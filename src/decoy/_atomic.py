@@ -79,6 +79,7 @@ __all__ = [
     "destination_entry",
     "fsync_directory",
     "is_device_name",
+    "is_written_through",
     "replace_symlink",
     "staged_destination",
     "staged_local_target",
@@ -461,6 +462,12 @@ def staged_destination(path: Path) -> Path:
     if found.through or found.entry is None:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
     return found.entry
+
+
+def is_written_through(path: Path) -> bool:
+    """Whether `path` is written as is and never staged (an fd alias, a FIFO, device or socket).
+    Raises `AtomicWriteError` as `staged_destination` does."""
+    return _classify(path).through
 
 
 @contextlib.contextmanager

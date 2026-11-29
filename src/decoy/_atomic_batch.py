@@ -8,9 +8,11 @@ test that patches `_atomic._publish` still reaches the batch. This module holds 
 locks and the order of the steps.
 
 Each target is resolved once into a `BatchEntry` (absolute destination, stage, backup, final
-mode). The locks, the publish, the journal and the recovery read that one record, and the stage
-and backup names are made and checked here alone (`create_stage`, `is_stage_for`,
-`is_backup_for`), so a journal reader cannot disagree with the writer about where a file is.
+mode, and the identity of the files the batch made and replaced). The locks, the publish, the
+journal and the recovery read that one record, and the stage and backup names are made and
+checked here alone (`create_stage`, `is_stage_for`, `is_backup_for`), so a journal reader cannot
+disagree with the writer about where a file is. `undo` is the only code that changes files for a
+journal, and it acts on a file only when its identity is in the record.
 """
 
 from __future__ import annotations
@@ -53,15 +55,18 @@ __all__ = [
     "BatchEntry",
     "BatchJournal",
     "BatchOutcome",
+    "FileId",
     "LocalTarget",
     "StagedTarget",
     "create_stage",
+    "file_id",
     "folder_locks",
     "is_backup_for",
     "is_stage_for",
     "publish_local_targets",
     "publish_staged",
-    "roll_back",
+    "sync_folders",
+    "undo",
 ]
 
 _STAGE_PREFIX = ".decoy-stage-"  # the name keeps its suffix, so a writer still sees `.gz`
@@ -95,16 +100,36 @@ class StagedTarget:
 
 
 @dataclass(frozen=True)
+class FileId:
+    """What one lstat says about a file: enough to tell the file a batch made from any other
+    file that later gets the same name (or the same inode number)."""
+
+    dev: int
+    ino: int
+    size: int
+    mtime_ns: int
+
+
+def file_id(path: str | Path) -> FileId:
+    """The identity of the file at `path`, links not followed. Raises plain `OSError`."""
+    info = os.lstat(path)
+    return FileId(info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+@dataclass(frozen=True)
 class BatchEntry:
     """One target of a batch, resolved once under the lock: the record the lock, the publish,
     the journal and the recovery all read. Every path is absolute; `stage` and `backup` sit
     beside `destination`; `backup` is None for a destination that did not exist; `bits` is the
-    mode the published file gets."""
+    mode the published file gets. `new` is the stage as it will be published and `old` the
+    device and inode of the replaced file (None for a new file): the proof `undo` needs."""
 
     destination: Path
     stage: Path
     backup: Path | None
     bits: int
+    new: FileId
+    old: tuple[int, int] | None
 
 
 @dataclass
@@ -122,17 +147,18 @@ class BatchJournal(Protocol):
     under the lock.
 
     `recover` undoes a crashed batch, taking each folder its entries name through `hold`;
-    `begin` makes the entries durable (file, then folder) before the first replace, or refuses
-    them before anything changed; `commit` removes it (the commit point); `discard` removes it
-    after a complete rollback.
+    `begin` makes the entries durable (file, then every folder they touch) before the first
+    replace, or refuses them before anything changed; `retire` is the one removal: it syncs
+    every folder of the entries, unlinks the journal and syncs its folder. A fault before the
+    unlink leaves the journal; a fault in the last sync raises `ATOMIC_SYNC_FAILED`, the journal
+    is already gone.
     """
 
     folder: Path
 
     def recover(self, hold: Callable[[Path], None]) -> None: ...
     def begin(self, entries: Sequence[BatchEntry]) -> None: ...
-    def commit(self) -> None: ...
-    def discard(self) -> None: ...
+    def retire(self) -> None: ...
 
 
 def _stage_name(destination: Path, token: str) -> str:
@@ -276,22 +302,85 @@ def folder_locks(claim_dir: Path | None = None) -> Iterator[Callable[[Path], Non
         yield hold
 
 
-def roll_back(entries: Sequence[BatchEntry]) -> tuple[list[str], list[str]]:
-    """Undo the entries of a crashed batch, as `_atomic._rollback` undoes a live one.
+def _matches(info: os.stat_result | None, ident: FileId) -> bool:
+    return info is not None and (
+        (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        == (ident.dev, ident.ino, ident.size, ident.mtime_ns)
+    )
 
-    Each stage left behind goes. A backup that is already gone was restored by an earlier,
-    cut-short recovery, so that entry is done. Returns the backups that could not be restored
-    and the names of new files that could not be removed.
+
+def _lstat(path: Path) -> os.stat_result | None:
+    """The lstat of `path`, None when absent. Any other fault is `OSError` (unprovable)."""
+    try:
+        return os.lstat(path)
+    except FileNotFoundError:
+        return None
+
+
+def _undo_state(entry: BatchEntry) -> bool | None:
+    """Pass 1 for one entry, reads only. True: the batch replaced it. False: still untouched.
+    None: its file is not provably the batch's, so nothing may be changed."""
+    try:
+        here = _lstat(entry.destination)
+        if _matches(here, entry.new):
+            if entry.old is None:
+                return True
+            held = None if entry.backup is None else _lstat(entry.backup)
+            if held is not None and (held.st_dev, held.st_ino) == entry.old:
+                return True
+            return None
+        if entry.old is None:
+            return False if here is None else None
+        if here is not None and (here.st_dev, here.st_ino) == entry.old:
+            return False
+    except OSError:
+        return None
+    return None
+
+
+def _drop(path: Path | None, ident: tuple[int, int]) -> None:
+    """Remove `path` only when its inode is the one the batch made (the name token is checked
+    by the journal reader). A missing file is done."""
+    if path is None:
+        return
+    here = _lstat(path)
+    if here is not None and (here.st_dev, here.st_ino) == ident:
+        os.unlink(path)
+
+
+def undo(entries: Sequence[BatchEntry]) -> bool:
+    """Undo a crashed batch from its journal, the only code that changes files for one.
+
+    Pass 1 reads only and puts each entry in a state: replaced (the destination is the file
+    the batch made, and its backup is the file it replaced), untouched (the destination is
+    still the old file, or absent for a new one) or unknown. If any entry is unknown nothing
+    is changed and False is returned. Pass 2, newest first, restores the backup (or removes
+    the new file), then removes the stage and the backup when each is the inode the batch
+    made. It can run again after a stop at any point. Entries it could not undo raise
+    `ATOMIC_ROLLBACK_INCOMPLETE` after the rest were tried.
     """
-    ledger = []
-    for entry in entries:
-        with contextlib.suppress(FileNotFoundError):
-            entry.stage.unlink()
-        if entry.backup is not None and not os.path.lexists(entry.backup):
-            continue
-        backup = None if entry.backup is None else str(entry.backup)
-        ledger.append(_atomic._Entry(entry.destination, backup, _atomic._Stage.REPLACED))
-    return _atomic._rollback(ledger)
+    states = [(entry, _undo_state(entry)) for entry in entries]
+    if any(state is None for _entry, state in states):
+        return False
+    stuck: list[str] = []
+    left: list[str] = []
+    for entry, replaced in reversed(states):
+        try:
+            if replaced and entry.old is None:
+                os.unlink(entry.destination)
+            elif replaced and entry.backup is not None:
+                os.replace(entry.backup, entry.destination)
+            _drop(entry.stage, (entry.new.dev, entry.new.ino))
+            if entry.old is not None:
+                _drop(entry.backup, entry.old)
+        except OSError:
+            if entry.old is None:
+                left.append(entry.destination.name)
+            else:
+                stuck.append(entry.backup.name if entry.backup is not None else "")
+    if stuck or left:
+        raise AtomicWriteError(ATOMIC_ROLLBACK_INCOMPLETE, kept=tuple(stuck), left=tuple(left))
+    return True
 
 
 def publish_local_targets(
@@ -405,19 +494,27 @@ def _plan(
     existing: Sequence[os.stat_result | None],
     staged: Sequence[tuple[str, int]],
     privates: Sequence[bool],
+    backups: Sequence[Path | None],
 ) -> list[BatchEntry]:
-    """Build the one record of each target: its backup name and the mode it is published with."""
-    return [
-        BatchEntry(
-            real,
-            Path(tmp),
-            None if old is None else Path(_atomic.backup_name(real)),
-            _final_bits(tmp, old, private, created),
+    """Build the one record of each target once every backup link exists: its backup name, the
+    mode it is published with, and the identity of the stage and of the file the backup holds
+    (read from the link, so it names the file a replace would remove)."""
+    planned = []
+    for real, old, (tmp, created), private, backup in zip(
+        reals, existing, staged, privates, backups, strict=True
+    ):
+        held = None if backup is None else os.lstat(backup)
+        planned.append(
+            BatchEntry(
+                real,
+                Path(tmp),
+                backup,
+                _final_bits(tmp, old, private, created),
+                file_id(tmp),
+                None if held is None else (held.st_dev, held.st_ino),
+            )
         )
-        for real, old, (tmp, created), private in zip(
-            reals, existing, staged, privates, strict=True
-        )
-    ]
+    return planned
 
 
 def _folders(reals: Sequence[Path], journal: BatchJournal | None) -> list[Path]:
@@ -429,7 +526,8 @@ def _folders(reals: Sequence[Path], journal: BatchJournal | None) -> list[Path]:
     return found
 
 
-def _sync_all(folders: Sequence[Path]) -> None:
+def sync_folders(folders: Sequence[Path]) -> None:
+    """Sync each folder; the first fault raises `ATOMIC_SYNC_FAILED`."""
     for folder in folders:
         _sync_directories(folder, None)
 
@@ -472,11 +570,15 @@ def _run(
                     if mode is WriteMode.CREATE_ONCE and old is not None:
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
                 staged.extend(stage_files())
-                planned = _plan(reals, existing, staged, privates)
-                for entry, record in zip(ledger, planned, strict=True):
-                    _link_backup(entry, record.backup)
+                backups = [
+                    None if old is None else Path(_atomic.backup_name(real))
+                    for real, old in zip(reals, existing, strict=True)
+                ]
+                for entry, backup in zip(ledger, backups, strict=True):
+                    _link_backup(entry, backup)
                 if check is not None:
-                    check([record.stage for record in planned])
+                    check([Path(tmp) for tmp, _created in staged])
+                planned = _plan(reals, existing, staged, privates, backups)
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
                     _before_commit(journal.begin, planned)
@@ -488,15 +590,14 @@ def _run(
                         entry.stage = _atomic._Stage.LINKED  # refused with nothing replaced
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
                 if journal is not None:
-                    _before_commit(_sync_all, folders)
-                    journal.commit()
-                outcome.committed = True
-                if journal is not None:
                     try:
-                        _sync_directories(journal.folder, None)
+                        journal.retire()  # the one removal: every folder synced, then the journal
                         durable = True
                     except AtomicWriteError as exc:
+                        if exc.code != _atomic.ATOMIC_SYNC_FAILED:
+                            raise
                         sync_failed = exc  # published, but the commit may not survive a crash
+                outcome.committed = True
             except BaseException as exc:
                 if outcome.committed:
                     raise  # nothing to undo; the cleanup below still runs
@@ -504,7 +605,7 @@ def _run(
                     stuck, left = _atomic._rollback(ledger)
                     if began and not (stuck or left):
                         with contextlib.suppress(OSError, AtomicWriteError):
-                            journal.discard()  # type: ignore[union-attr]
+                            journal.retire()  # type: ignore[union-attr]
                 except BaseException as second:
                     # A second interrupt: the first fault's text can name a path, so it is
                     # not chained onto the one that propagates.
@@ -554,7 +655,7 @@ def _run(
             )
         raise AtomicWriteError(failed_code, failed_errno)  # `failed` is set on this path
     if journal is None:
-        _sync_all(folders)  # no journal: this sync is what makes the replaces durable
+        sync_folders(folders)  # no journal: this sync is what makes the replaces durable
     elif _cleanup_sync_failed(folders):
         outcome.cleanup_failed = True
     return kept
@@ -564,7 +665,7 @@ def _cleanup_sync_failed(folders: Sequence[Path]) -> bool:
     """Sync the folders after the backups went; a fault is a cleanup fault (the commit is
     already durable)."""
     try:
-        _sync_all(folders)
+        sync_folders(folders)
     except AtomicWriteError:
         return True
     return False

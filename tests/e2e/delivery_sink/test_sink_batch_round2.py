@@ -22,7 +22,7 @@ import yaml
 
 from decoy import _atomic
 from decoy.cli.io import _delivery
-from decoy.cli.io._batch import JOURNAL_NAME, BatchStage, FolderJournal
+from decoy.cli.io._batch import JOURNAL_NAME, BatchStage
 from decoy.cli.run import _deliver, _evidence
 from tests.e2e.delivery_sink._support import document, post_scan, project, run
 
@@ -75,7 +75,7 @@ folder = Path(sys.argv[1])
 stage = BatchStage(folder)
 for rel in sys.argv[2:]:
     stage.reserve(folder / rel).write_bytes(b"new-" + rel.encode())
-FolderJournal.commit = lambda self: os._exit(9)
+FolderJournal.retire = lambda self: os._exit(9)
 stage.deliver(StageDecision(True, frozenset()), lambda: None)
 """
 
@@ -219,16 +219,18 @@ def test_f4_the_journal_removal_is_synced_before_any_backup_is_removed(
     out = tmp_path / "o"
     _old(out, ["a.csv", "b.csv"])
     events: list[str] = []
-    real_unlink, real_sync, real_commit = os.unlink, _atomic.fsync_directory, FolderJournal.commit
+    real_unlink, real_sync, real_path_unlink = os.unlink, _atomic.fsync_directory, Path.unlink
 
     def unlink(path, *args, **kwargs):
         if str(path).endswith(".bak"):
             events.append("backup")
         return real_unlink(path, *args, **kwargs)
 
-    def commit(self: FolderJournal) -> None:
-        real_commit(self)
-        events.append("journal")
+    def path_unlink(self: Path, *args, **kwargs):
+        result = real_path_unlink(self, *args, **kwargs)
+        if self.name == JOURNAL_NAME:
+            events.append("journal")
+        return result
 
     def sync(directory):
         events.append("sync")
@@ -238,8 +240,8 @@ def test_f4_the_journal_removal_is_synced_before_any_backup_is_removed(
     for name in ("a.csv", "b.csv"):
         stage.reserve(out / name).write_bytes(b"new")
     monkeypatch.setattr(os, "unlink", unlink)
+    monkeypatch.setattr(Path, "unlink", path_unlink)
     monkeypatch.setattr(_atomic, "fsync_directory", sync)
-    monkeypatch.setattr(FolderJournal, "commit", commit)
     receipt = stage.deliver(_decision(), lambda: None)
     monkeypatch.undo()
 

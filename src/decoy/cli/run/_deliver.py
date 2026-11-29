@@ -37,6 +37,10 @@ _BUSY_TEXT = (
 _JOURNAL_TEXT = (
     "the output folder holds a batch journal this version cannot read; nothing was changed."
 )
+_MISMATCH_TEXT = (
+    "the output folder holds a batch journal for files that are no longer the ones it names; "
+    "nothing was changed. Check the folder, then delete .decoy-batch.journal."
+)
 _ROLLED_BACK_TEXT = (
     "an earlier run stopped part way through delivering to this folder; its files were put back."
 )
@@ -67,7 +71,8 @@ def open_sink(ctx: RunContext) -> DeliverySink:
     )
     sink = DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
     if sink.recovery == "refused":
-        raise DeliveryRefusal(_JOURNAL_TEXT, code="publication_failed")
+        text = _MISMATCH_TEXT if sink.journal_mismatch else _JOURNAL_TEXT
+        raise DeliveryRefusal(text, code="publication_failed")
     if sink.recovery == "rolled_back":
         ctx.add_cli_warning("delivery_rolled_back", _ROLLED_BACK_TEXT)
     return sink

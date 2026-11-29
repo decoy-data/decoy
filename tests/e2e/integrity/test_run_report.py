@@ -101,7 +101,7 @@ def test_a_rerun_replaces_the_default_report(tmp_path: Path) -> None:
     assert stamps[0] != stamps[1]
 
 
-def test_a_report_that_cannot_be_written_exits_3_after_the_outputs(tmp_path: Path) -> None:
+def test_a_report_that_cannot_be_written_exits_3_and_delivers_nothing(tmp_path: Path) -> None:
     cfg = write_pipeline(tmp_path, post=REGEX_ONLY)
     blocked = tmp_path / "reports"
     blocked.mkdir()
@@ -112,19 +112,25 @@ def test_a_report_that_cannot_be_written_exits_3_after_the_outputs(tmp_path: Pat
 
     assert result.exit_code == 3, result.output
     doc = json.loads(result.stdout)
-    assert doc["code"] == "run.integrity_write_failed"
+    # Raised in the delivery stage, so the envelope has no `code`, as for the run folder (see
+    # `test_run_exit_paths`).
+    assert doc["status"] == "error"
+    assert "post-scan report" in doc["error"]
     assert str(chosen) in doc["error"]
-    assert (tmp_path / "masked" / "customers.csv").is_file()
+    # The report is a member of the fixed folder's batch: it fails before anything is live.
+    assert not (tmp_path / "masked" / "customers.csv").exists()
 
 
 def test_the_report_is_written_before_the_evidence_manifest(tmp_path: Path) -> None:
     from unittest import mock
 
-    from decoy.cli.run import _evidence, _flow
+    from decoy.cli.run import _deliver, _evidence
 
+    # A fixed folder delivers through the batch: the report is staged in `deliver`, the evidence
+    # manifest is written when the batch is about to become visible.
     cfg = write_pipeline(tmp_path, post=REGEX_ONLY)
     order: list[str] = []
-    real_report, real_evidence = _flow.write_run_report, _evidence.write_evidence
+    real_report, real_evidence = _deliver.write_run_report, _evidence.write_attempts
 
     def report(*args, **kwargs):
         order.append("report")
@@ -135,8 +141,8 @@ def test_the_report_is_written_before_the_evidence_manifest(tmp_path: Path) -> N
         return real_evidence(*args, **kwargs)
 
     with (
-        mock.patch.object(_flow, "write_run_report", report),
-        mock.patch.object(_evidence, "write_evidence", evidence),
+        mock.patch.object(_deliver, "write_run_report", report),
+        mock.patch.object(_evidence, "write_attempts", evidence),
     ):
         result = runner.invoke(app, ["run", str(cfg), "--evidence-out", str(tmp_path / "ev.json")])
 

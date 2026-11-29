@@ -111,21 +111,31 @@ def test_at21_the_next_open_restores_a_crashed_batch_and_says_so(tmp_path: Path)
     (out / "t1.csv").write_bytes(b"half-new")  # replaced, then the process died
     (out / ".t1.csv.decoy-aaaaaaaaaaaa.bak").write_bytes(b"old-t1")
     (out / "stray.csv").write_bytes(b"new-file")  # created by the dead batch
+    backup = os.lstat(out / ".t1.csv.decoy-aaaaaaaaaaaa.bak")
+    new_t1, new_stray = os.lstat(out / "t1.csv"), os.lstat(out / "stray.csv")
+
+    def made(info: os.stat_result) -> list[int]:
+        return [info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns]
+
     entries = [
         {
-            "destination": str(out / "t1.csv"),
-            "stage": str(out / ".decoy-stage-111111111111.t1.csv"),
-            "backup": str(out / ".t1.csv.decoy-aaaaaaaaaaaa.bak"),
+            "destination": "t1.csv",
+            "stage": ".decoy-stage-111111111111.t1.csv",
+            "backup": ".t1.csv.decoy-aaaaaaaaaaaa.bak",
             "mode": 0o644,
+            "new": made(new_t1),
+            "old": [backup.st_dev, backup.st_ino],
         },
         {
-            "destination": str(out / "stray.csv"),
-            "stage": str(out / ".decoy-stage-222222222222.stray.csv"),
+            "destination": "stray.csv",
+            "stage": ".decoy-stage-222222222222.stray.csv",
             "backup": None,
             "mode": 0o644,
+            "new": made(new_stray),
+            "old": None,
         },
     ]
-    (out / JOURNAL).write_text(json.dumps({"schema": 2, "entries": entries}), encoding="utf-8")
+    (out / JOURNAL).write_text(json.dumps({"schema": 3, "entries": entries}), encoding="utf-8")
 
     result = run(yml, "--out-dir", str(out))
 

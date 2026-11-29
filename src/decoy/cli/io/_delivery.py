@@ -190,6 +190,7 @@ class _Placer(Protocol):
     def report(self, final: Path, write: Callable[[Path], str | None]) -> str | None: ...
     def quarantine(self, config_dict: dict) -> str | None: ...
     def settle_quarantine(self, rows: int) -> None: ...
+    def side(self, final: Path) -> Path | None: ...
 
 
 class _VaultProbe:
@@ -244,6 +245,9 @@ class _Direct:
         return self._layout.place_quarantine(config_dict)
 
     def settle_quarantine(self, rows: int) -> None:
+        return None
+
+    def side(self, final: Path) -> Path | None:
         return None
 
 
@@ -309,6 +313,9 @@ class _Reserved:
         else:
             self._quarantine.omit()
 
+    def side(self, final: Path) -> Path | None:
+        return None  # the engine's commit cannot take the evidence: it follows the bind
+
 
 class DeliverySink:
     """Stage every output of one run, then deliver them together or not at all.
@@ -352,6 +359,10 @@ class DeliverySink:
     @property
     def recovery(self) -> str:  # what opening the folder found: none, rolled_back or refused
         return getattr(self._stage, "recovery", "none")
+
+    @property
+    def journal_mismatch(self) -> bool:  # "refused" because the journal named other files
+        return bool(getattr(self._stage, "journal_mismatch", False))
 
     @classmethod
     def open(
@@ -449,6 +460,12 @@ class DeliverySink:
         if isinstance(self._stage, _Strict):
             self._report_writer = write  # kept for a run that delivers nothing (AT-59)
         return self._placer.report(final, write)
+
+    def side_file(self, final: Path) -> Path | None:
+        """A staged member of the delivery for `final` (the evidence file, an explicit
+        `--integrity-out`), or None when the root cannot take one and the file is published
+        after the receipt."""
+        return self._placer.side(final)
 
     def keep_report(self, write: Callable[..., str | None]) -> None:
         """Remember how to write the report when `--integrity-out` carries it (strict only): a
@@ -559,8 +576,13 @@ class DeliverySink:
         self.state = "delivered"
         steps: list[Callable[[], None]] = [lambda: self._fill(ledger, decision)]
         if self.mode == "strict":  # in place, the run's tail does the rest
-            done = self._warn_uncertain if receipt.state == "uncertain" else self._pre.publish
-            steps = [self._link_current, done, self._pre.discard, *steps]
+            # A delivered run leaves an attempt only to its own publish; the others are dropped.
+            tail = [self._warn_uncertain, self._pre.discard]
+            steps = [
+                self._link_current,
+                *(tail if receipt.state == "uncertain" else [self._pre.publish]),
+                *steps,
+            ]
         self._step(lambda: self._run_steps(steps))
 
     def _run_steps(self, steps: list[Callable[[], None]]) -> None:

@@ -20,9 +20,11 @@ import pytest
 from decoy import _atomic, _atomic_batch, _private_file
 from decoy._atomic import AtomicWriteError
 from decoy._atomic_batch import (
+    FileId,
     LocalTarget,
     StagedTarget,
     create_stage,
+    file_id,
     folder_locks,
     publish_local_targets,
     publish_staged,
@@ -61,17 +63,28 @@ def _fail_on_call(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
 
 
 def _journal_text(entries: list[dict], **extra: object) -> str:
-    return json.dumps({"schema": 2, "entries": entries, **extra})
+    return json.dumps({"schema": 3, "entries": entries, **extra})
 
 
-def _entry(folder: Path, name: str, backup: str | None, mode: int = 0o644) -> dict:
-    """A journal row as the writer records it: every path absolute, beside the destination."""
+def _entry(
+    folder: Path, name: str, backup: str | None, mode: int = 0o644, *, made: bool = True
+) -> dict:
+    """A journal row as the writer records it: the destination relative to the journal's folder,
+    bare stage and backup names, and the identity of the file the batch made (`made`; else a
+    file that was never published) and of the one it replaced."""
     token = secrets.token_hex(6)
+    new = file_id(folder / name) if made else FileId(1, 1, 1, 1)
+    old = None
+    if backup is not None:
+        found = (folder / backup).exists()
+        old = os.lstat(folder / backup) if found else os.stat(folder)  # a stand-in identity
     return {
-        "destination": os.path.normpath(folder / name),
-        "stage": str(folder / f".decoy-stage-{token}.{name}"),
-        "backup": None if backup is None else str(folder / backup),
+        "destination": os.path.normpath(name),
+        "stage": f".decoy-stage-{token}.{name}",
+        "backup": backup,
         "mode": mode,
+        "new": [new.dev, new.ino, new.size, new.mtime_ns],
+        "old": None if old is None else [old.st_dev, old.st_ino],
     }
 
 
@@ -115,7 +128,7 @@ def test_at21_recovery_restores_replaced_removes_new_and_keeps_untouched(tmp_pat
     entries = [
         _entry(tmp_path, "a.csv", ".a.csv.decoy-aaaaaaaaaaaa.bak"),
         _entry(tmp_path, "b.csv", None),
-        _entry(tmp_path, "c.csv", ".c.csv.decoy-cccccccccccc.bak"),
+        _entry(tmp_path, "c.csv", ".c.csv.decoy-cccccccccccc.bak", made=False),
     ]
     (tmp_path / JOURNAL_NAME).write_text(_journal_text(entries), encoding="utf-8")
 
@@ -131,11 +144,11 @@ def test_at21_recovery_restores_replaced_removes_new_and_keeps_untouched(tmp_pat
 def _bad_journal(folder: Path, label: str) -> str:
     good = _entry(folder, "a.csv", None)
     rows = {
-        "relative": [{**good, "destination": "a.csv"}],
-        "parent_name": [{**good, "destination": f"{folder}/sub/../a.csv"}],
+        "absolute": [{**good, "destination": str(folder / "a.csv")}],
+        "parent_name": [{**good, "destination": "sub/../a.csv"}],
         "too_big": [good] * 40_000,
         "free_text": [{**good, "why": "disk"}],
-        "stage_elsewhere": [{**good, "stage": str(folder / ".decoy-stage-111111111111.b.csv")}],
+        "stage_elsewhere": [{**good, "stage": ".decoy-stage-111111111111.b.csv"}],
         "backup_elsewhere": [_entry(folder, "a.csv", ".b.csv.decoy-aaaaaaaaaaaa.bak")],
         "wide_mode": [{**good, "mode": 0o4755}],
         "twice": [good, _entry(folder, "a.csv", None)],
@@ -151,7 +164,7 @@ def _bad_journal(folder: Path, label: str) -> str:
 @pytest.mark.parametrize(
     "label",
     [
-        "relative",
+        "absolute",
         "parent_name",
         "too_big",
         "free_text",
@@ -510,14 +523,14 @@ def test_every_record_the_batch_plans_round_trips_through_the_journal(tmp_path: 
     def begin(self: FolderJournal, entries) -> None:
         seen.append(list(entries))
         real_begin(self, entries)
-        assert decode((tmp_path / JOURNAL_NAME).read_bytes()) == list(entries)
+        assert decode((tmp_path / JOURNAL_NAME).read_bytes(), tmp_path) == list(entries)
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(FolderJournal, "begin", begin)
         publish_staged(targets, journal=journal)
 
     (planned,) = seen
-    assert decode(encode(planned)) == planned
+    assert decode(encode(planned, tmp_path), tmp_path) == planned
     assert {e.destination for e in planned} == {t.path for t in targets}
     assert all(e.stage.parent == e.destination.parent for e in planned)
     assert (tmp_path / "actual.csv").read_bytes() == b"5"
