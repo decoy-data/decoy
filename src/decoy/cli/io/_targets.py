@@ -17,6 +17,7 @@ Source patterns: `cli/_sources.py` for the shape, and the platform's
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import itertools
 import math
 import numbers
@@ -551,13 +552,20 @@ PUBLIC_TARGET = _TargetPrivacy(staged_local_target, PUBLIC_MEMBER_MODE)
 PRIVATE_TARGET = _TargetPrivacy(staged_private_target, PRIVATE_MEMBER_MODE)
 
 
+# The final name of the table being written, set by `write_table` for a staged `path`. A context
+# variable keeps `_write_table` to one fixed call shape that G-ONE-TARGET-WRITE checks. Each
+# public writer sets it right before its one call, so a stale value is never read.
+_MEMBER_NAME: contextvars.ContextVar[Path | None] = contextvars.ContextVar(
+    "decoy_member_name", default=None
+)
+
+
 def _write_table(
     data: pa.Table | pd.DataFrame,
     fmt: str,
     path: Path,
     layout: Mapping[str, Any] | None,
     target: _TargetPrivacy,
-    name_as: Path | None = None,
 ) -> None:
     import pandas as pd
     import pyarrow.parquet as pq
@@ -578,11 +586,15 @@ def _write_table(
         check_csv_types("output", data.schema)
     with target.stage(path) as tmp:
         if isinstance(data, pd.DataFrame) and fmt == "csv":
-            with open_csv_sink(tmp, name_as or path, member_mode=target.member_mode) as sink:
+            with open_csv_sink(
+                tmp, _MEMBER_NAME.get() or path, member_mode=target.member_mode
+            ) as sink:
                 data.to_csv(sink, index=False)
         elif fmt == "csv":
             with (
-                open_csv_sink(tmp, name_as or path, member_mode=target.member_mode) as sink,
+                open_csv_sink(
+                    tmp, _MEMBER_NAME.get() or path, member_mode=target.member_mode
+                ) as sink,
                 pacsv.CSVWriter(
                     sink, _csv_schema(data.schema), write_options=_CSV_WRITE_OPTIONS
                 ) as writer,
@@ -612,7 +624,8 @@ def write_table(
     failure keeps the old file. An existing file keeps its mode bits. Fixed width goes straight
     to the engine writer, which stages and publishes by itself.
     """
-    _write_table(data, fmt, path, layout, PUBLIC_TARGET, name_as)
+    _MEMBER_NAME.set(name_as)
+    _write_table(data, fmt, path, layout, PUBLIC_TARGET)
 
 
 def write_private_table(
@@ -627,6 +640,7 @@ def write_private_table(
     """
     if fmt == "fixed_width":
         raise TargetFormatError(FORMAT_UNKNOWN, "a private output cannot be fixed_width")
+    _MEMBER_NAME.set(None)
     _write_table(data, fmt, path, layout, PRIVATE_TARGET)
 
 

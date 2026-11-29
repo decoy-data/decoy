@@ -548,8 +548,8 @@ class DeliverySink:
             self._step(self._pre.restore)
             return
         self.state = "delivered"
-        self._step(lambda: self._fill(ledger, decision))  # a no-op for `_Direct`
         if self.mode != "strict":
+            self._step(lambda: self._fill(ledger, decision))
             return  # the run's tail does the rest
         self._step(self._link_current)
         if receipt.state == "uncertain":
@@ -557,6 +557,8 @@ class DeliverySink:
         else:
             self._step(self._pre.publish)
         self._step(self._pre.discard)
+        # Last, so an interrupt in the fill leaves the new evidence already live.
+        self._step(lambda: self._fill(ledger, decision))
 
     def _warn_uncertain(self) -> None:
         d = LATEST_COMMIT_UNCERTAIN if self.kind is RootKind.run_folder else FOLDER_COMMIT_UNCERTAIN
