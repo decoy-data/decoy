@@ -1,4 +1,8 @@
-"""decoy.mask() / decoy.scan() -- the library one-liner API (OSS-launch S6).
+"""Experimental: decoy.mask() / decoy.scan() -- the library one-liner API (OSS-launch S6).
+
+The Python API is experimental: `mask`, `scan`, `MaskSecretConfigError`,
+`ConfigValidationError` and `UnsupportedCloudEndpointError` ship and work, and their names and
+shape may change in a 1.x minor release. See `docs/release/versioning.md`, "Stability tiers".
 
 Thin wrappers over `decoy_engine`'s existing public entrypoints. They reuse
 the exact CLI helper functions `decoy run` / `decoy scan` call
@@ -72,7 +76,7 @@ __all__ = [
 
 
 class MaskSecretConfigError(ValueError):
-    """A mask_secret / mask_secret_ref value was missing, malformed, or
+    """Experimental: a mask_secret / mask_secret_ref value was missing, malformed, or
     conflicting. Public-library equivalent of the CLI's
     `decoy.cli.run._prepare._MaskSecretUsageError` (`--mask-secret`) usage-error
     contract -- same checks, same fail-closed guarantees, library-shaped
@@ -80,7 +84,7 @@ class MaskSecretConfigError(ValueError):
 
 
 class ConfigValidationError(ValueError):
-    """The pipeline config failed `PipelineConfig` schema validation."""
+    """Experimental: the pipeline config failed `PipelineConfig` schema validation."""
 
 
 DataInput = "str | Path | pd.DataFrame | Mapping[str, pd.DataFrame | pa.Table] | None"
@@ -421,7 +425,7 @@ def mask(
     out: Any = None,
     native: bool | None = None,
 ) -> "pd.DataFrame | dict[str, pd.DataFrame]":
-    """Mask (or generate) data through the same engine path `decoy run` uses.
+    """Experimental: mask (or generate) data through the same engine path `decoy run` uses.
 
     Wraps `decoy_engine.run_pipeline` -- the unified entry point `decoy run`
     calls for non-chunked runs (profiles, compiles, and executes mask +
@@ -681,7 +685,8 @@ def scan(
     has_header: bool | None = None,
     column_names: Sequence[str] | None = None,
 ) -> dict[str, Any]:
-    """Scan a dataset for PII and re-identification risk, as `decoy scan --output` does.
+    """Experimental: scan a dataset for PII and re-identification risk, as
+    `decoy scan --output` does.
 
     It calls the same function `decoy scan` calls and returns the same value-free `scan-set/v1`
     document as a dict: counts, types, PII candidates and risk scores, never a cell value. It

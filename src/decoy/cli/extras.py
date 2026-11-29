@@ -119,7 +119,7 @@ CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
 class UnsupportedCloudEndpointError(Exception):
-    """Neither `decoy run` nor `decoy.mask()` can read from or write to
+    """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
     (`_load_sources_from_config` / `_write_mask_outputs` /
     `_run_chunked_mask` in run.py) only handle a `path`-typed source or

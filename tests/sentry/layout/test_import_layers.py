@@ -52,7 +52,7 @@ LAYERS: tuple[str, ...] = (
     "_atomic",
     "_config_file | _outbound | safe_url",
     "_private_file | _version | _yaml_errors | lang",
-    "_source_positions",
+    "_source_positions | _stability",
 )
 
 
