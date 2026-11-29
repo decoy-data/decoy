@@ -8,10 +8,7 @@ A declared format that contradicts the path suffix is refused before any source 
 This module holds every CLI table write, whole (`write_table`) and chunked
 (`write_chunked_output`), so one sentry can keep it that way. It also decides which format a
 CLI-written file is read back in (`input_format`, `entry_format`); the read calls themselves
-stay in `cli/_sources.py`.
-
-Source patterns: `cli/_sources.py` for the shape, and the platform's
-`api/jobs/fixed_width_output.py` for the fixed-width frame conversion.
+stay in `cli/_sources.py`. Fixed-width frames follow `api/jobs/fixed_width_output.py`.
 """
 
 from __future__ import annotations
@@ -552,12 +549,8 @@ PUBLIC_TARGET = _TargetPrivacy(staged_local_target, PUBLIC_MEMBER_MODE)
 PRIVATE_TARGET = _TargetPrivacy(staged_private_target, PRIVATE_MEMBER_MODE)
 
 
-# The final name of the table being written, set by `write_table` for a staged `path`. A context
-# variable keeps `_write_table` to one fixed call shape that G-ONE-TARGET-WRITE checks. Each
-# public writer sets it right before its one call, so a stale value is never read.
-_MEMBER_NAME: contextvars.ContextVar[Path | None] = contextvars.ContextVar(
-    "decoy_member_name", default=None
-)
+# A staged table's member name, set by each public writer just before its one `_write_table` call.
+_MEMBER_NAME: contextvars.ContextVar[Path | None] = contextvars.ContextVar("member", default=None)
 
 
 def _write_table(
@@ -584,17 +577,14 @@ def _write_table(
         raise TargetFormatError(FORMAT_UNKNOWN, "unsupported target format")
     if fmt == "csv" and not isinstance(data, pd.DataFrame):
         check_csv_types("output", data.schema)
+    named = _MEMBER_NAME.get() or path
     with target.stage(path) as tmp:
         if isinstance(data, pd.DataFrame) and fmt == "csv":
-            with open_csv_sink(
-                tmp, _MEMBER_NAME.get() or path, member_mode=target.member_mode
-            ) as sink:
+            with open_csv_sink(tmp, named, member_mode=target.member_mode) as sink:
                 data.to_csv(sink, index=False)
         elif fmt == "csv":
             with (
-                open_csv_sink(
-                    tmp, _MEMBER_NAME.get() or path, member_mode=target.member_mode
-                ) as sink,
+                open_csv_sink(tmp, named, member_mode=target.member_mode) as sink,
                 pacsv.CSVWriter(
                     sink, _csv_schema(data.schema), write_options=_CSV_WRITE_OPTIONS
                 ) as writer,
@@ -613,16 +603,14 @@ def write_table(
     fmt: str,
     path: Path,
     layout: Mapping[str, Any] | None = None,
-    *,
     name_as: Path | None = None,
 ) -> None:
     """Write one whole table. The only whole-table writer in the CLI.
 
-    `name_as`: the final path when `path` is a staged name (it names an archive member).
-
-    CSV and Parquet are staged beside `path` and published only when the write finishes, so a
-    failure keeps the old file. An existing file keeps its mode bits. Fixed width goes straight
-    to the engine writer, which stages and publishes by itself.
+    `name_as` is the final path when `path` is a staged name (it names an archive member). CSV
+    and Parquet are staged beside `path` and published only when the write finishes, so a failure
+    keeps the old file. An existing file keeps its mode bits. Fixed width goes straight to the
+    engine writer, which stages and publishes by itself.
     """
     _MEMBER_NAME.set(name_as)
     _write_table(data, fmt, path, layout, PUBLIC_TARGET)
@@ -691,11 +679,10 @@ def write_targets(
 ) -> dict[str, Path]:
     """Write each declared file target from `outputs`, by its declared format.
 
-    Callers run `check_target_formats` first so a contradiction is refused before the
-    first table is written; `layout` places each entry as it iterates. Returns table name to
-    path for the files actually published: `_publication` adds a path once its file is in place.
-    `published` is the caller's publication ledger; it is filled as each file is published, so
-    a later failure keeps the earlier entries. The paths come back as plain paths.
+    Callers run `check_target_formats` first so a contradiction is refused before the first
+    table is written; `layout` places each entry as it iterates. Returns table name to path
+    for the files published. `published` is the caller's ledger, filled as each file lands, so
+    a later failure keeps the earlier entries.
     """
     published = Ledger() if published is None else published
     preflight_csv_targets(config_dict, outputs)
@@ -705,19 +692,13 @@ def write_targets(
 
 
 def write_target(
-    table_name: str,
-    entry: dict,
-    table: pa.Table,
-    path: Path,
-    published: Ledger,
-    name_as: Path | None = None,
+    name: str, entry: dict, table: pa.Table, path: Path, ledger: Ledger, name_as: Path | None = None
 ) -> None:
     """Write one declared table to `path`: the one per-table writer, also used for staged slots."""
-    fmt = resolve_target_format(str(table_name), entry)
+    fmt = resolve_target_format(str(name), entry)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with _publication(published, str(table_name), path):
-        named = {} if name_as is None else {"name_as": name_as}
-        write_table(table, fmt, path, entry.get("layout"), **named)
+    with _publication(ledger, str(name), path):
+        write_table(table, fmt, path, entry.get("layout"), name_as)
 
 
 @contextlib.contextmanager

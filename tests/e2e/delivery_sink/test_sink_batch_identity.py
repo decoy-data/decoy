@@ -456,3 +456,108 @@ def test_guard_a_second_undo_after_an_interrupt_between_two_restores_finishes_th
     assert _atomic_batch.undo(entries) is True
     assert (out / "a.csv").read_bytes() == b"old-a.csv"
     assert (out / "b.csv").read_bytes() == b"old-b.csv"
+
+
+# --- Codex round 1: edges the redesign still had ---------------------------------------------
+
+
+@posix
+def test_b1_an_interrupt_after_the_journal_is_gone_keeps_the_committed_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out, sub, targets = _two_folder_batch(tmp_path)
+    gone = {"journal": False}
+    real_unlink, real_sync = Path.unlink, _atomic.fsync_directory
+
+    def unlink(path: Path, *args, **kwargs):
+        real_unlink(path, *args, **kwargs)
+        if _is_journal(path):
+            gone["journal"] = True
+
+    def sync(directory: Path) -> None:
+        if gone["journal"]:
+            raise KeyboardInterrupt  # Ctrl-C in the sync that follows the unlink
+        real_sync(directory)
+
+    monkeypatch.setattr(Path, "unlink", unlink)
+    monkeypatch.setattr(_atomic, "fsync_directory", sync)
+
+    with pytest.raises(KeyboardInterrupt):
+        publish_staged(targets, journal=FolderJournal(out))
+
+    # The unlink is the commit point: a journal that is gone cannot be rolled back from.
+    assert (out / "a.csv").read_bytes() == b"new-a.csv"
+    assert (sub / "b.csv").read_bytes() == b"new-b.csv"
+    assert not (out / JOURNAL_NAME).exists()
+
+
+@posix
+def test_b2_a_vanished_destination_folder_is_a_mismatch_not_a_silent_open(tmp_path: Path) -> None:
+    out = tmp_path / "o"
+    _old(out, ["a.csv"])
+    _crash_at_commit(out, "a.csv", "sub/b.csv")
+    shutil.rmtree(out / "sub")
+
+    stage = BatchStage(out)
+
+    assert stage.recovery == "refused"
+    assert stage.journal_mismatch is True
+    assert (out / "a.csv").read_bytes() == b"new-a.csv"  # nothing was changed
+    assert (out / JOURNAL_NAME).exists()
+
+
+@posix
+def test_b3_an_evidence_path_in_a_new_folder_still_delivers(tmp_path: Path) -> None:
+    _root, yml = project(tmp_path)
+    out = tmp_path / "o"
+    evidence = tmp_path / "absent" / "deeper" / "e.json"
+
+    result = run(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
+
+    assert result.exit_code == 0, result.output[-400:]
+    assert _new_evidence(evidence)
+    assert _names(out) == ["t1.csv", "t2.csv"]
+
+
+@posix
+def test_b4_folders_made_for_a_target_are_synced_with_their_parents(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from decoy_engine.publication import StageDecision
+
+    out = tmp_path / "o"
+    out.mkdir()
+    synced: list[Path] = []
+    real_sync = _atomic.fsync_directory
+    monkeypatch.setattr(
+        _atomic, "fsync_directory", lambda d: (synced.append(Path(d)), real_sync(d))[1]
+    )
+
+    stage = BatchStage(out)
+    stage.reserve(out / "a" / "b" / "t.csv").write_bytes(b"x")
+    stage.deliver(StageDecision(True, frozenset()), lambda: None)
+
+    assert (out / "a" / "b" / "t.csv").read_bytes() == b"x"
+    assert {out.resolve(), (out / "a").resolve(), (out / "a" / "b").resolve()} <= {
+        p.resolve() for p in synced
+    }
+
+
+@posix
+def test_b5_names_with_a_backslash_or_a_newline_round_trip_through_the_journal(
+    tmp_path: Path,
+) -> None:
+    out = tmp_path / "o"
+    out.mkdir()
+    names = ["back\\slash.csv", "new\nline.csv"]
+    targets = []
+    for name in names:
+        (out / name).write_bytes(b"old")
+        staged, created = create_stage(out / name)
+        staged.write_bytes(b"new")
+        targets.append(StagedTarget(out / name, staged, created))
+
+    publish_staged(targets, journal=FolderJournal(out))
+
+    assert [(out / n).read_bytes() for n in names] == [b"new", b"new"]
+    assert not (out / JOURNAL_NAME).exists()

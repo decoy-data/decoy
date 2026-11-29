@@ -653,12 +653,12 @@ reason = "Makes the lock folder in Decoy's own state, never in the output folder
 
 [[row]]
 file = "cli/io/_batch.py"
-function = "BatchStage.reserve"
+function = "BatchStage.make_folder"
 sink = "mkdir"
 ordinal = 1
 output_kind = "target"
 disposition = "entry"
-reason = "Makes the output folder before a table writer stages its file there, as write_target does for a direct write."
+reason = "Makes the output folder (and its missing parents) before a table writer stages its file there, as write_target does for a direct write."
 
 [[row]]
 file = "cli/io/_batch.py"

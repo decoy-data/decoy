@@ -92,8 +92,8 @@ def _name(raw: object) -> str:
     """A stage or backup field: one bare file name."""
     if not isinstance(raw, str) or not raw or raw in {".", ".."}:
         raise _refuse()
-    if "\0" in raw or "/" in raw or "\\" in raw:
-        raise _refuse()
+    if "\0" in raw or any(sep in raw for sep in (os.sep, os.altsep) if sep):
+        raise _refuse()  # the writer's own component rule: a backslash is a name on POSIX
     return raw
 
 
@@ -158,17 +158,25 @@ class FolderJournal:
         self.folder = folder
         self.path = folder / JOURNAL_NAME
         self.rolled_back = False
+        self.retired = False  # the journal file is gone (set by `retire`, cleared by `recover`)
         self.mismatch = False  # the last `recover` found files that are not the batch's
         self._entries: list[BatchEntry] = []
+        self._born: set[Path] = set()
+
+    def also_sync(self, folders: Sequence[Path]) -> None:
+        """Folders made for this batch's targets: their parents hold the new entries."""
+        self._born.update(folders)
 
     def _folders(self) -> list[Path]:
-        """Every folder the journal's entries touch (stage, backup and destination share one)."""
-        return sorted({e.destination.parent for e in self._entries})
+        """Every folder the journal's entries touch (stage, backup and destination share one),
+        and the parents of the folders the batch made."""
+        return sorted({e.destination.parent for e in self._entries} | self._born)
 
     def begin(self, entries: Sequence[BatchEntry]) -> None:
         """Write the journal, then sync every folder the entries touch, so the stages and the
         backup links are durable before the first replace."""
         self._entries = list(entries)
+        self.retired = False
         try:
             data = encode(entries, self.folder)
         except ValueError:
@@ -187,6 +195,7 @@ class FolderJournal:
             _atomic_batch.sync_folders(self._folders())
             with contextlib.suppress(FileNotFoundError):
                 self.path.unlink()
+            self.retired = True
         except (AtomicWriteError, OSError) as exc:
             failed = exc.errno or -1
         if failed is not None:
@@ -221,7 +230,10 @@ class FolderJournal:
             raise _refuse()  # a journal another user wrote is not ours to act on
         entries = decode(read.data, self.folder)
         self._entries = entries
-        for folder in self._folders():
+        folders = self._folders()
+        if not all(f.is_dir() for f in folders):
+            raise self._on_mismatch()  # a folder the batch wrote in is gone: nothing to prove
+        for folder in folders:
             hold(folder)
         if not _atomic_batch.undo(entries):
             raise self._on_mismatch()
@@ -232,6 +244,7 @@ class FolderJournal:
             failed = exc.errno or -1
         if failed is not None:  # a failed final sync is not a commit here: report it as a failure
             raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
+        self.retired = False  # a rollback is not a commit
         self.rolled_back = True
 
 
@@ -274,6 +287,7 @@ class BatchStage:
         self.cleanup_failed = False
         self._journal = FolderJournal(folder) if locked else None
         self._slots: dict[Path, _Slot] = {}
+        self._born: set[Path] = set()
         if self._journal is not None and folder.is_dir():
             self._recover_at_open(self._journal)
 
@@ -291,6 +305,21 @@ class BatchStage:
         elif journal.rolled_back:
             self.recovery = "rolled_back"
 
+    def make_folder(self, folder: Path) -> None:
+        """`mkdir -p` for a target's folder. The parent of each folder it makes is remembered:
+        its entry for the new folder has to reach the disk before the journal goes."""
+        failed: int | None = None
+        try:
+            probe = folder
+            while not probe.exists() and probe != probe.parent:
+                self._born.add(probe.parent)
+                probe = probe.parent
+            folder.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            failed = exc.errno or -1
+        if failed is not None:
+            raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
+
     def reserve(self, final: Path, *, private: bool = False) -> Path:
         """The owner-only stage a writer fills for `final`, beside the file it will replace.
 
@@ -300,12 +329,7 @@ class BatchStage:
         slot = self._slots.get(final)
         if slot is None:
             failed: int | None = None
-            try:
-                final.parent.mkdir(parents=True, exist_ok=True)
-            except OSError as exc:
-                failed = exc.errno or -1
-            if failed is not None:
-                raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
+            self.make_folder(final.parent)
             destination = _atomic.staged_destination(final)
             if any(s.destination == destination for s in self._slots.values()):
                 raise _refuse()
@@ -352,6 +376,8 @@ class BatchStage:
                 StagedTarget(s.destination, s.stage, s.created, private=s.private)
                 for s in self._slots.values()
             ]
+            if self._journal is not None:
+                self._journal.also_sync(sorted(self._born))
             try:
                 publish_staged(
                     targets, journal=self._journal, claim_dir=claim_dir(), outcome=outcome
@@ -408,6 +434,7 @@ class StagedPlacer:
         explicit `--integrity-out`), a member of the same batch, so it goes live at the same
         commit or not at all. None for a target that is written through (a pipe or an fd alias):
         it cannot be withheld, so the caller writes it after the commit as before."""
+        self._stage.make_folder(final.parent)  # the class of a path needs its folder to exist
         if _atomic.is_written_through(final):
             return None
         return self._stage.reserve(final, private=True)

@@ -71,7 +71,7 @@ __all__ = [
 
 _STAGE_PREFIX = ".decoy-stage-"  # the name keeps its suffix, so a writer still sees `.gz`
 _STAGE_TOKEN = re.compile(r"\.decoy-stage-([0-9a-f]{12})\.")
-_BACKUP_TOKEN = re.compile(r".*\.decoy-([0-9a-f]{12})\.bak")
+_BACKUP_TOKEN = re.compile(r".*\.decoy-([0-9a-f]{12})\.bak", re.DOTALL)  # a name may hold a newline
 
 
 @dataclass(frozen=True)
@@ -151,10 +151,12 @@ class BatchJournal(Protocol):
     replace, or refuses them before anything changed; `retire` is the one removal: it syncs
     every folder of the entries, unlinks the journal and syncs its folder. A fault before the
     unlink leaves the journal; a fault in the last sync raises `ATOMIC_SYNC_FAILED`, the journal
-    is already gone.
+    is already gone. `retired` turns true the moment the file is gone, so an interrupt in that
+    last sync is still seen as a commit; `recover` leaves it false.
     """
 
     folder: Path
+    retired: bool
 
     def recover(self, hold: Callable[[Path], None]) -> None: ...
     def begin(self, entries: Sequence[BatchEntry]) -> None: ...
@@ -599,6 +601,8 @@ def _run(
                         sync_failed = exc  # published, but the commit may not survive a crash
                 outcome.committed = True
             except BaseException as exc:
+                if began and journal is not None and journal.retired:
+                    outcome.committed = True  # the unlink was the commit point
                 if outcome.committed:
                     raise  # nothing to undo; the cleanup below still runs
                 try:

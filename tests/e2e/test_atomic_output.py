@@ -447,10 +447,9 @@ def test_an_artifact_write_failure_keeps_the_prior_file_and_renders_the_code(
     result = runner.invoke(app, args)
     flat = " ".join(result.output.split())
     if name == "evidence":
-        # The evidence replaces its live file after the outputs are delivered (AT-83): the run
-        # stays delivered and says so with the one cleanup warning.
-        assert result.exit_code == 0, result.output
-        assert "cleaning up after it did not" in flat, result.output
+        # The evidence joins the batch of a fixed-folder run: a failed publish delivers nothing.
+        assert result.exit_code == exit_code, result.output
+        assert "nothing was delivered" in flat, result.output
     else:
         assert result.exit_code == exit_code, result.output
         assert f"atomic_write_failed ({os.strerror(errno.EIO)})" in flat, result.output
