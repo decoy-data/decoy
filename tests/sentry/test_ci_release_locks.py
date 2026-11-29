@@ -266,3 +266,90 @@ def test_a_malformed_pin_or_digest_is_found(
     path = root / POLICY["locks"]["release_linux_x86_64"]
     path.write_text(edit(path.read_text("utf-8")), "utf-8")
     assert any(expected in f for f in release_lock_findings(root, POLICY)), label
+
+
+# Round 2 review findings: allowlist the command shape, no credit under masking, parse locks like pip.
+@pytest.mark.parametrize(
+    "run",
+    [
+        GOOD.replace("download", "--default-timeout 60 download"),
+        GOOD.replace("download", "--resume-retries 3 download"),
+        GOOD.replace("download", "-q download"),
+        GOOD + " --extra-index-url https://x/simple",
+        GOOD + " || true",
+        GOOD + " ; echo done",
+        GOOD + " && true",
+        BUILD.replace("install", "--default-timeout 60 install"),
+        BUILD + " --upgrade",
+    ],
+)
+def test_a_release_lock_command_outside_the_allowed_shapes_earns_no_credit(run: str) -> None:
+    found = _scan(FETCH, run, "pytest")
+    assert _has(found, "allowed pip command shapes") or _has(found, "exactly one allowed"), found
+    assert _has(found, "before release-locks"), "no gate credit"
+
+
+def test_an_unpinned_download_with_a_valued_global_option_is_found() -> None:
+    for run in (
+        "pip --default-timeout 60 download -d wheelhouse requests",
+        "pip --resume-retries 3 download -d wheelhouse requests",
+    ):
+        assert _has(_scan(FETCH, GOOD, run), "allowed pip command shapes"), run
+
+
+@pytest.mark.parametrize("run", [GOOD, BUILD, RUNTIME])
+def test_job_level_continue_on_error_or_if_on_the_gate_job_is_found(run: str) -> None:
+    for key, value in (("continue-on-error", True), ("continue-on-error", "${{ x }}"), ("if", "x")):
+        wf = {"jobs": {"build": {key: value, "steps": [{"run": FETCH}, {"run": run}]}}}
+        found = scan_workflow(wf, policy=_release_policy(), name="release.yml")
+        assert _has(found, "the job that supplies release-locks"), (key, found)
+
+
+def test_a_step_if_or_a_truthy_string_continue_on_error_on_the_gate_step_is_found() -> None:
+    for extra in ({"if": "always()"}, {"continue-on-error": "${{ matrix.x }}"}):
+        wf = {"jobs": {"build": {"steps": [{"run": FETCH}, {"run": GOOD, **extra}]}}}
+        found = scan_workflow(wf, policy=_release_policy(), name="release.yml")
+        assert _has(found, "the step that supplies release-locks"), extra
+
+
+def test_a_two_command_gate_step_is_found() -> None:
+    assert _has(_scan(FETCH, GOOD + "\necho ok"), "exactly one allowed command")
+
+
+@pytest.mark.parametrize(
+    ("label", "edit", "expected"),
+    [
+        (
+            "an invalid version",
+            lambda t: t.replace("build==1.2.2", "build==1..2"),
+            "not an exact pin",
+        ),
+        (
+            "a dropped continuation backslash",
+            lambda t: re.sub(r"(?m)^(\S+==\S+) \\\n", r"\1\n", t, count=1),
+            "option line",
+        ),
+        (
+            "a range beside the pin",
+            lambda t: t.replace("build==1.2.2", "build==1.2.2,>=1", 1),
+            "not an exact pin",
+        ),
+        ("a loose option line", lambda t: t + "\n--index-url https://x/simple\n", "option line"),
+    ],
+)
+def test_a_lock_is_read_the_way_pip_reads_it(
+    tmp_path: Path, label: str, edit, expected: str
+) -> None:
+    root = _tree_with_locks(tmp_path)
+    path = root / POLICY["locks"]["release_build"]
+    path.write_text(edit(path.read_text("utf-8")), "utf-8")
+    assert any(expected in f for f in release_lock_findings(root, POLICY)), label
+
+
+def test_a_hash_must_sit_on_the_same_logical_requirement(tmp_path: Path) -> None:
+    root = _tree_with_locks(tmp_path)
+    path = root / POLICY["locks"]["release_build"]
+    text = path.read_text("utf-8")
+    text = text.replace("build==1.2.2 \\\n", "build==1.2.2\n", 1)
+    path.write_text(text, "utf-8")
+    assert any("build" in f and "no hash" in f for f in release_lock_findings(root, POLICY))
