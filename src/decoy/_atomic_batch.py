@@ -5,7 +5,12 @@ are in `_atomic`'s docstring. This module depends on `_atomic` and `_atomic` nev
 Four steps that move or link a file (`_stage_bytes`, `_backup`, `_publish`, `_rollback`) stay
 in `_atomic`, the one choke point for them, and are read off that module at call time, so a
 test that patches `_atomic._publish` still reaches the batch. This module holds the folder
-lock and the order of the steps.
+locks and the order of the steps.
+
+Each target is resolved once into a `BatchEntry` (absolute destination, stage, backup, final
+mode). The locks, the publish, the journal and the recovery read that one record, and the stage
+and backup names are made and checked here alone (`create_stage`, `is_stage_for`,
+`is_backup_for`), so a journal reader cannot disagree with the writer about where a file is.
 """
 
 from __future__ import annotations
@@ -13,6 +18,8 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
+import re
+import secrets
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -43,12 +50,23 @@ from decoy._private_file import (
 )
 
 __all__ = [
+    "BatchEntry",
     "BatchJournal",
+    "BatchOutcome",
     "LocalTarget",
     "StagedTarget",
+    "create_stage",
+    "folder_locks",
+    "is_backup_for",
+    "is_stage_for",
     "publish_local_targets",
     "publish_staged",
+    "roll_back",
 ]
+
+_STAGE_PREFIX = ".decoy-stage-"  # the name keeps its suffix, so a writer still sees `.gz`
+_STAGE_TOKEN = re.compile(r"\.decoy-stage-([0-9a-f]{12})\.")
+_BACKUP_TOKEN = re.compile(r".*\.decoy-([0-9a-f]{12})\.bak")
 
 
 @dataclass(frozen=True)
@@ -63,26 +81,96 @@ class LocalTarget:
 
 @dataclass(frozen=True)
 class StagedTarget:
-    """One finished file of a `publish_staged` batch: `staged` moves onto `path`."""
+    """One finished file of a `publish_staged` batch: `staged` moves onto `path`.
+
+    `path` is the real destination (`staged_destination`), `staged` the owner-only file
+    `create_stage` made beside it and `created` the bits that create would have given a new file.
+    """
 
     path: Path
     staged: Path
+    created: int
     mode: WriteMode = WriteMode.REPLACE
     private: bool = False  # published 0600, never the wider bits of the file it replaces
 
 
-class BatchJournal(Protocol):
-    """The rollback journal of one batch, kept by the caller. Every call runs under the lock.
+@dataclass(frozen=True)
+class BatchEntry:
+    """One target of a batch, resolved once under the lock: the record the lock, the publish,
+    the journal and the recovery all read. Every path is absolute; `stage` and `backup` sit
+    beside `destination`; `backup` is None for a destination that did not exist; `bits` is the
+    mode the published file gets."""
 
-    `recover` undoes a crashed batch; `begin` makes the journal durable (file, then folder)
-    before the first replace, with one `(target, backup or None, staged)` row per target;
-    `commit` removes it (the commit point); `discard` removes it after a complete rollback.
+    destination: Path
+    stage: Path
+    backup: Path | None
+    bits: int
+
+
+@dataclass
+class BatchOutcome:
+    """What a batch did, readable after any exit, an interrupt included: `committed` turns
+    true at the commit point and `cleanup_failed` when a backup or folder sync after it
+    failed (the new files are in place)."""
+
+    committed: bool = False
+    cleanup_failed: bool = False
+
+
+class BatchJournal(Protocol):
+    """The rollback journal of one batch, kept by the caller in `folder`. Every call runs
+    under the lock.
+
+    `recover` undoes a crashed batch, taking each folder its entries name through `hold`;
+    `begin` makes the entries durable (file, then folder) before the first replace, or refuses
+    them before anything changed; `commit` removes it (the commit point); `discard` removes it
+    after a complete rollback.
     """
 
-    def recover(self) -> None: ...
-    def begin(self, rows: Sequence[tuple[str, str | None, str]]) -> None: ...
+    folder: Path
+
+    def recover(self, hold: Callable[[Path], None]) -> None: ...
+    def begin(self, entries: Sequence[BatchEntry]) -> None: ...
     def commit(self) -> None: ...
     def discard(self) -> None: ...
+
+
+def _stage_name(destination: Path, token: str) -> str:
+    return _private_file.fit_name(
+        destination.parent, f"{_STAGE_PREFIX}{token}.", destination.name, "", keep_end=True
+    )
+
+
+def create_stage(destination: Path) -> tuple[Path, int]:
+    """Create the owner-only stage a writer fills for `destination`, beside it.
+
+    Returns the stage and the bits a new file would get from the umask, which the publish
+    applies to a destination that did not exist. The stage stays 0600 until then, so no other
+    user reads the bytes early. Raises plain `OSError`.
+    """
+    tmp, created = _private_file.create_exclusive(
+        destination.parent,
+        destination.name,
+        private=False,
+        name=lambda: _stage_name(destination, secrets.token_hex(6)),
+    )
+    return Path(tmp), created
+
+
+def is_stage_for(destination: Path, stage: Path) -> bool:
+    """Whether `stage` is a name `create_stage` gives `destination` (rebuilt from its token)."""
+    found = _STAGE_TOKEN.match(stage.name)
+    return (
+        found is not None
+        and stage.parent == destination.parent
+        and stage.name == _stage_name(destination, found[1])
+    )
+
+
+def is_backup_for(destination: Path, backup: Path) -> bool:
+    """Whether `backup` is a name the batch gives the backup of `destination`."""
+    found = _BACKUP_TOKEN.fullmatch(backup.name)
+    return found is not None and str(backup) == _atomic.backup_name(destination, found[1])
 
 
 def _unlink_quietly(path: str | Path) -> None:
@@ -163,6 +251,49 @@ def _folder_lock(directory: Path, claim_dir: Path | None = None) -> Iterator[Non
         os.close(fd)  # closing releases the lock
 
 
+@contextlib.contextmanager
+def folder_locks(claim_dir: Path | None = None) -> Iterator[Callable[[Path], None]]:
+    """Hold the locks of one batch: `hold(folder)` locks a folder once per identity.
+
+    Every folder a batch or its recovery writes in is held, the journal's folder and every
+    destination's parent, until the block ends. Raises `AtomicWriteError` as `_folder_lock`.
+    """
+    held: set[tuple[int, int]] = set()
+    with contextlib.ExitStack() as stack:
+
+        def hold(directory: Path) -> None:
+            failed: int | None = None
+            try:
+                info = directory.stat()
+            except OSError as exc:
+                failed = exc.errno or -1
+            if failed is not None:
+                raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
+            if (info.st_dev, info.st_ino) not in held:
+                stack.enter_context(_folder_lock(directory, claim_dir))
+                held.add((info.st_dev, info.st_ino))
+
+        yield hold
+
+
+def roll_back(entries: Sequence[BatchEntry]) -> tuple[list[str], list[str]]:
+    """Undo the entries of a crashed batch, as `_atomic._rollback` undoes a live one.
+
+    Each stage left behind goes. A backup that is already gone was restored by an earlier,
+    cut-short recovery, so that entry is done. Returns the backups that could not be restored
+    and the names of new files that could not be removed.
+    """
+    ledger = []
+    for entry in entries:
+        with contextlib.suppress(FileNotFoundError):
+            entry.stage.unlink()
+        if entry.backup is not None and not os.path.lexists(entry.backup):
+            continue
+        backup = None if entry.backup is None else str(entry.backup)
+        ledger.append(_atomic._Entry(entry.destination, backup, _atomic._Stage.REPLACED))
+    return _atomic._rollback(ledger)
+
+
 def publish_local_targets(
     targets: Sequence[LocalTarget],
     *,
@@ -176,20 +307,22 @@ def publish_local_targets(
     backup (the old inode, so its bytes and mode return exactly). If a replace fails, the
     published files are restored or removed and `AtomicWriteError` is raised; so are they on
     any other exception, `KeyboardInterrupt` included, which then propagates. A restore that
-    fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE` instead. A `CREATE_ONCE`
-    target that exists once the lock is held is refused before anything changes. Lock, backup
-    or staging failures also refuse before the first replace. `check`, when given, receives the
-    staged temp paths (in target order) once everything is staged and before the first replace;
-    whatever it raises propagates and nothing has changed. The directory sync after the
-    last replace can fail with `ATOMIC_SYNC_FAILED`: the new files are then in place.
-    `claim_dir` is where a host with no folder lock keeps its claim file (see `_external_claim`).
+    fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE` instead, as does a backup
+    that cannot be removed after the publish. A `CREATE_ONCE` target that exists once the lock
+    is held is refused before anything changes. Lock, backup or staging failures also refuse
+    before the first replace. `check`, when given, receives the staged temp paths (in target
+    order) once everything is staged and before the first replace; whatever it raises
+    propagates and nothing has changed. The directory sync after the last replace can fail
+    with `ATOMIC_SYNC_FAILED`: the new files are then in place. `claim_dir` is where a host with
+    no folder lock keeps its claim file (see `_external_claim`).
     """
     if not targets:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
     for target in targets:
         _require_component(target.path.name)
-    reals, directory = _resolve([t.path for t in targets])
-    privates = [t.private for t in targets]
+    reals = _resolve([t.path for t in targets])
+    if len({r.parent for r in reals}) != 1:
+        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
 
     def stage() -> list[tuple[str, int]]:
         return [
@@ -197,7 +330,10 @@ def publish_local_targets(
             for t, real in zip(targets, reals, strict=True)
         ]
 
-    _run(directory, reals, [t.mode for t in targets], privates, stage, check, None, claim_dir)
+    modes, privates = [t.mode for t in targets], [t.private for t in targets]
+    kept = _run(reals, modes, privates, stage, check, None, claim_dir, BatchOutcome())
+    if kept:
+        raise AtomicWriteError(ATOMIC_ROLLBACK_INCOMPLETE, kept=tuple(Path(k).name for k in kept))
 
 
 def publish_staged(
@@ -206,49 +342,51 @@ def publish_staged(
     journal: BatchJournal | None,
     check: Callable[[list[Path]], None] | None = None,
     claim_dir: Path | None = None,
+    outcome: BatchOutcome | None = None,
 ) -> None:
     """Move already written files onto their targets as one unit, journalled when asked.
 
-    The same order and codes as `publish_local_targets`, except the files exist already (the
-    caller's writers made them beside the targets). With a `journal` the steps are: recover a
-    crashed batch, back up, write the journal, sync it and the folder, replace each target, sync
-    the folder, remove the journal. Without one (a host with no folder lock) a rollback is
-    in-process only. The staged files are removed on every outcome.
+    The same order and codes as `publish_local_targets`, except the files exist already and
+    the targets may sit in several folders: each one is locked. With a `journal` the steps
+    are: recover a crashed batch, back up, check and write the journal, sync it and the
+    folders, replace each target, sync the folders, remove the journal and sync its folder
+    (the commit), then drop the backups. Without one (a host with no folder lock) a rollback
+    is in-process only. A fault after the commit never reports a failure: `outcome` says the
+    batch committed and whether its cleanup failed. The staged files are removed on every
+    outcome.
     """
-    if not targets:
-        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
-    for target in targets:
-        _require_component(target.path.name)
-        if target.staged.parent != target.path.parent:
-            raise AtomicWriteError(ATOMIC_BATCH_INVALID)
-    reals, directory = _resolve([t.path for t in targets])
-
-    def stage() -> list[tuple[str, int]]:
-        found: list[tuple[str, int]] = []
-        for t in targets:
-            # A writer made this under the caller's umask; the publish opens it read-write.
-            created = _private_file.add_owner_read_write(str(t.staged))
-            found.append((str(t.staged), created))
-        return found
-
+    outcome = BatchOutcome() if outcome is None else outcome
     try:
-        _run(
-            directory,
-            reals,
-            [t.mode for t in targets],
-            [t.private for t in targets],
-            stage,
-            check,
-            journal,
-            claim_dir,
-        )
+        if not targets:
+            raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+        for target in targets:
+            # The same rules as at reserve time, so a link swapped in since is refused.
+            if (
+                _atomic.staged_destination(target.path) != target.path
+                or target.staged.parent != target.path.parent
+            ):
+                raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+        if len({t.path for t in targets}) != len(targets):
+            raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+
+        def stage() -> list[tuple[str, int]]:
+            found: list[tuple[str, int]] = []
+            for t in targets:
+                _private_file.restrict_stage(str(t.staged))  # owner-only up to the publish
+                found.append((str(t.staged), t.created))
+            return found
+
+        modes, privates = [t.mode for t in targets], [t.private for t in targets]
+        paths = [t.path for t in targets]
+        if _run(paths, modes, privates, stage, check, journal, claim_dir, outcome):
+            outcome.cleanup_failed = True
     finally:
         for target in targets:
             _unlink_quietly(target.staged)
 
 
-def _resolve(paths: Sequence[Path]) -> tuple[list[Path], Path]:
-    """The real entry of each path and their one folder, or the coded refusal."""
+def _resolve(paths: Sequence[Path]) -> list[Path]:
+    """The real entry of each path, all distinct, or the coded refusal."""
     resolve_failed = False
     resolve_errno: int | None = None
     try:
@@ -257,14 +395,46 @@ def _resolve(paths: Sequence[Path]) -> tuple[list[Path], Path]:
         resolve_failed, resolve_errno = True, exc.errno
     if resolve_failed:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, resolve_errno)
-    directory = reals[0].parent
-    if any(r.parent != directory for r in reals) or len({r.name for r in reals}) != len(reals):
+    if len(set(reals)) != len(reals):
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
-    return reals, directory
+    return reals
+
+
+def _plan(
+    reals: Sequence[Path],
+    existing: Sequence[os.stat_result | None],
+    staged: Sequence[tuple[str, int]],
+    privates: Sequence[bool],
+) -> list[BatchEntry]:
+    """Build the one record of each target: its backup name and the mode it is published with."""
+    return [
+        BatchEntry(
+            real,
+            Path(tmp),
+            None if old is None else Path(_atomic.backup_name(real)),
+            _final_bits(tmp, old, private, created),
+        )
+        for real, old, (tmp, created), private in zip(
+            reals, existing, staged, privates, strict=True
+        )
+    ]
+
+
+def _folders(reals: Sequence[Path], journal: BatchJournal | None) -> list[Path]:
+    """Every folder the batch writes in: the journal's, then each destination's, once each."""
+    found = [] if journal is None else [journal.folder]
+    for real in reals:
+        if real.parent not in found:
+            found.append(real.parent)
+    return found
+
+
+def _sync_all(folders: Sequence[Path]) -> None:
+    for folder in folders:
+        _sync_directories(folder, None)
 
 
 def _run(
-    directory: Path,
     reals: Sequence[Path],
     modes: Sequence[WriteMode],
     privates: Sequence[bool],
@@ -272,61 +442,64 @@ def _run(
     check: Callable[[list[Path]], None] | None,
     journal: BatchJournal | None,
     claim_dir: Path | None,
-) -> None:
-    """The one locked publish, shared by both entries: see `publish_local_targets`."""
+    outcome: BatchOutcome,
+) -> list[str]:
+    """The one locked publish, shared by both entries: see `publish_local_targets`.
+
+    Returns the backups a committed batch could not remove; every other fault raises.
+    """
     staged: list[tuple[str, int]] = []
     ledger = [_atomic._Entry(real) for real in reals]
+    folders = _folders(reals, journal)
     stuck: list[str] = []
     left: list[str] = []
     kept: list[str] = []
     pending: BaseException | None = None
-    committed = False
-    failed = False
     failed_code = ATOMIC_WRITE_FAILED
     failed_errno: int | None = None
     began = False
+    durable = journal is None  # with a journal, the commit is durable once its folder syncs
+    sync_failed: AtomicWriteError | None = None
     try:
-        with _folder_lock(directory, claim_dir):
+        with folder_locks(claim_dir) as hold:
+            for folder in folders:
+                hold(folder)
             try:
                 if journal is not None:
-                    journal.recover()
+                    journal.recover(hold)
                 existing = [_existing(real) for real in reals]
                 for mode, old in zip(modes, existing, strict=True):
                     if mode is WriteMode.CREATE_ONCE and old is not None:
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
                 staged.extend(stage_files())
-                for entry, old in zip(ledger, existing, strict=True):
-                    _link_backup(entry, old)
+                planned = _plan(reals, existing, staged, privates)
+                for entry, record in zip(ledger, planned, strict=True):
+                    _link_backup(entry, record.backup)
                 if check is not None:
-                    check([Path(tmp) for tmp, _created in staged])
+                    check([record.stage for record in planned])
                 if journal is not None:
                     began = True  # set first: a begin that fails after its rename leaves a file
-                    _before_commit(
-                        journal.begin,
-                        [
-                            (
-                                e.real.name,
-                                None if e.backup is None else Path(e.backup).name,
-                                Path(tmp).name,
-                            )
-                            for e, (tmp, _c) in zip(ledger, staged, strict=True)
-                        ],
-                    )
-                for mode, private, entry, old, (tmp, created) in zip(
-                    modes, privates, ledger, existing, staged, strict=True
-                ):
-                    bits = _final_bits(tmp, old, private, created)
+                    _before_commit(journal.begin, planned)
+                for mode, entry, record in zip(modes, ledger, planned, strict=True):
                     # Marked before the replace: an interrupt that lands just after it must
                     # still find this target in the rollback.
                     entry.stage = _atomic._Stage.REPLACED
-                    if not _atomic._publish(tmp, entry.real, bits, mode):
+                    if not _atomic._publish(str(record.stage), entry.real, record.bits, mode):
                         entry.stage = _atomic._Stage.LINKED  # refused with nothing replaced
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
                 if journal is not None:
-                    _before_commit(_sync_directories, directory, None)
+                    _before_commit(_sync_all, folders)
                     journal.commit()
-                committed = True
+                outcome.committed = True
+                if journal is not None:
+                    try:
+                        _sync_directories(journal.folder, None)
+                        durable = True
+                    except AtomicWriteError as exc:
+                        sync_failed = exc  # published, but the commit may not survive a crash
             except BaseException as exc:
+                if outcome.committed:
+                    raise  # nothing to undo; the cleanup below still runs
                 try:
                     stuck, left = _atomic._rollback(ledger)
                     if began and not (stuck or left):
@@ -340,7 +513,7 @@ def _run(
                 if stuck or left:
                     pass  # reported below, after the backups are left in place
                 elif isinstance(exc, OSError):
-                    failed, failed_errno = True, exc.errno
+                    failed_errno = exc.errno
                     if isinstance(exc, _TargetHeld):
                         failed_code = ATOMIC_TARGET_BUSY
                 else:
@@ -348,9 +521,17 @@ def _run(
     except BaseException as exc:
         pending = exc
     # Cleanup runs outside the handler, so an interrupt in it is raised with no chained fault
-    # (the fault's text can name a path). Backups settle first; every temp is still tried after
-    # an interrupt, and only the first interrupt is raised once all cleanup has run.
-    kept, interrupted = _settle(ledger, committed)
+    # (the fault's text can name a path). Backups settle first, and only once the commit is
+    # durable: a journal that could come back after a crash still needs them. Every temp is
+    # still tried after an interrupt, and only the first interrupt is raised once all cleanup
+    # has run.
+    if outcome.committed and not durable and sync_failed is None and journal is not None:
+        try:  # an interrupt cut the commit's sync short: the backups go only once it is done
+            _sync_directories(journal.folder, None)
+            durable = True
+        except AtomicWriteError as exc:
+            sync_failed = exc
+    kept, interrupted = _settle(ledger, outcome.committed and durable)
     for tmp, _created in staged:
         try:
             _unlink_quietly(tmp)
@@ -362,15 +543,31 @@ def _run(
         raise interrupted
     if pending is not None:
         raise pending
-    if kept or left:
-        raise AtomicWriteError(
-            ATOMIC_ROLLBACK_INCOMPLETE,
-            kept=tuple(Path(name).name for name in kept),
-            left=tuple(left),
-        )
-    if failed:
-        raise AtomicWriteError(failed_code, failed_errno)
-    _sync_directories(directory, None)
+    if sync_failed is not None:
+        raise sync_failed
+    if not outcome.committed:
+        if kept or left:
+            raise AtomicWriteError(
+                ATOMIC_ROLLBACK_INCOMPLETE,
+                kept=tuple(Path(name).name for name in kept),
+                left=tuple(left),
+            )
+        raise AtomicWriteError(failed_code, failed_errno)  # `failed` is set on this path
+    if journal is None:
+        _sync_all(folders)  # no journal: this sync is what makes the replaces durable
+    elif _cleanup_sync_failed(folders):
+        outcome.cleanup_failed = True
+    return kept
+
+
+def _cleanup_sync_failed(folders: Sequence[Path]) -> bool:
+    """Sync the folders after the backups went; a fault is a cleanup fault (the commit is
+    already durable)."""
+    try:
+        _sync_all(folders)
+    except AtomicWriteError:
+        return True
+    return False
 
 
 _P = ParamSpec("_P")
@@ -397,7 +594,7 @@ def _existing(real: Path) -> os.stat_result | None:
         return None
 
 
-def _link_backup(entry: _atomic._Entry, old: os.stat_result | None) -> None:
+def _link_backup(entry: _atomic._Entry, backup: Path | None) -> None:
     """Make the hard-link backup of one target; the name is owned only once the link returns.
 
     The name is proposed first, so a failed link (`EEXIST`, `EPERM`, `EXDEV`, anything) leaves
@@ -405,10 +602,10 @@ def _link_backup(entry: _atomic._Entry, old: os.stat_result | None) -> None:
     the link but before `os.link` returned; the fresh random name then shares the target's
     inode, which proves this run made it, so only that case is adopted.
     """
-    if old is None:
+    if backup is None:
         entry.stage = _atomic._Stage.LINKED  # a new target needs no backup
         return
-    name = _atomic._backup_name(entry.real)
+    name = str(backup)
     entry.backup = name
     try:
         _atomic._backup(entry.real, name)

@@ -19,16 +19,28 @@ import pytest
 
 from decoy import _atomic, _atomic_batch, _private_file
 from decoy._atomic import AtomicWriteError
-from decoy._atomic_batch import LocalTarget, StagedTarget, publish_local_targets, publish_staged
+from decoy._atomic_batch import (
+    LocalTarget,
+    StagedTarget,
+    create_stage,
+    folder_locks,
+    publish_local_targets,
+    publish_staged,
+)
 from decoy.cli.io._batch import JOURNAL_NAME, FolderJournal, claim_dir, receipt_for
 
 posix = pytest.mark.skipif(os.name == "nt", reason="POSIX directory locks and hard links")
 
 
 def _stage(folder: Path, name: str, data: bytes) -> StagedTarget:
-    staged = folder / f".decoy-stage-{secrets.token_hex(6)}.{name}"
+    staged, created = create_stage(folder / name)
     staged.write_bytes(data)
-    return StagedTarget(folder / name, staged)
+    return StagedTarget(folder / name, staged, created)
+
+
+def _recover(journal: FolderJournal) -> None:
+    with folder_locks() as hold:
+        journal.recover(hold)
 
 
 def _names(folder: Path) -> list[str]:
@@ -49,11 +61,18 @@ def _fail_on_call(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
 
 
 def _journal_text(entries: list[dict], **extra: object) -> str:
-    return json.dumps({"schema": 1, "entries": entries, **extra})
+    return json.dumps({"schema": 2, "entries": entries, **extra})
 
 
-def _entry(name: str, backup: str, staged: str = "drop") -> dict:
-    return {"target": name, "backup": backup, "staged": staged}
+def _entry(folder: Path, name: str, backup: str | None, mode: int = 0o644) -> dict:
+    """A journal row as the writer records it: every path absolute, beside the destination."""
+    token = secrets.token_hex(6)
+    return {
+        "destination": os.path.normpath(folder / name),
+        "stage": str(folder / f".decoy-stage-{token}.{name}"),
+        "backup": None if backup is None else str(folder / backup),
+        "mode": mode,
+    }
 
 
 @posix
@@ -94,14 +113,13 @@ def test_at21_recovery_restores_replaced_removes_new_and_keeps_untouched(tmp_pat
     (tmp_path / "c.csv").write_bytes(b"old-c")  # never replaced: the backup is its second link
     os.link(tmp_path / "c.csv", tmp_path / ".c.csv.decoy-cccccccccccc.bak")
     entries = [
-        _entry("a.csv", ".a.csv.decoy-aaaaaaaaaaaa.bak"),
-        _entry("b.csv", "new"),
-        _entry("c.csv", ".c.csv.decoy-cccccccccccc.bak"),
+        _entry(tmp_path, "a.csv", ".a.csv.decoy-aaaaaaaaaaaa.bak"),
+        _entry(tmp_path, "b.csv", None),
+        _entry(tmp_path, "c.csv", ".c.csv.decoy-cccccccccccc.bak"),
     ]
     (tmp_path / JOURNAL_NAME).write_text(_journal_text(entries), encoding="utf-8")
 
-    with _atomic_batch._folder_lock(tmp_path):
-        journal.recover()
+    _recover(journal)
 
     assert journal.rolled_back is True
     assert (tmp_path / "a.csv").read_bytes() == b"old-a"
@@ -110,30 +128,51 @@ def test_at21_recovery_restores_replaced_removes_new_and_keeps_untouched(tmp_pat
     assert _names(tmp_path) == ["a.csv", "c.csv"]
 
 
+def _bad_journal(folder: Path, label: str) -> str:
+    good = _entry(folder, "a.csv", None)
+    rows = {
+        "relative": [{**good, "destination": "a.csv"}],
+        "parent_name": [{**good, "destination": f"{folder}/sub/../a.csv"}],
+        "too_big": [good] * 40_000,
+        "free_text": [{**good, "why": "disk"}],
+        "stage_elsewhere": [{**good, "stage": str(folder / ".decoy-stage-111111111111.b.csv")}],
+        "backup_elsewhere": [_entry(folder, "a.csv", ".b.csv.decoy-aaaaaaaaaaaa.bak")],
+        "wide_mode": [{**good, "mode": 0o4755}],
+        "twice": [good, _entry(folder, "a.csv", None)],
+    }
+    if label == "schema_1":
+        return json.dumps({"schema": 1, "entries": [good]})
+    if label == "not_json":
+        return "{"
+    return _journal_text(rows[label])
+
+
 @posix
 @pytest.mark.parametrize(
-    ("label", "text"),
+    "label",
     [
-        ("parent_name", _journal_text([_entry("../x", "new")])),
-        ("too_big", _journal_text([_entry("a.csv", "new")], note="x" * 70_000)),
-        ("free_text", _journal_text([{**_entry("a.csv", "new"), "why": "disk"}])),
-        ("schema_2", json.dumps({"schema": 2, "entries": [_entry("a.csv", "new")]})),
-        (
-            "backup_elsewhere",
-            _journal_text([_entry("a.csv", ".b.csv.decoy-aaaaaaaaaaaa.bak")]),
-        ),
-        ("not_json", "{"),
+        "relative",
+        "parent_name",
+        "too_big",
+        "free_text",
+        "schema_1",
+        "stage_elsewhere",
+        "backup_elsewhere",
+        "wide_mode",
+        "twice",
+        "not_json",
     ],
 )
 def test_at32_a_journal_the_reader_does_not_accept_changes_nothing(
-    tmp_path: Path, label: str, text: str
+    tmp_path: Path, label: str
 ) -> None:
     (tmp_path / "a.csv").write_bytes(b"keep")
+    text = _bad_journal(tmp_path, label)
     (tmp_path / JOURNAL_NAME).write_text(text, encoding="utf-8")
     journal = FolderJournal(tmp_path)
 
-    with _atomic_batch._folder_lock(tmp_path), pytest.raises(AtomicWriteError) as caught:
-        journal.recover()
+    with pytest.raises(AtomicWriteError) as caught:
+        _recover(journal)
 
     assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID, label
     assert (tmp_path / "a.csv").read_bytes() == b"keep"
@@ -176,8 +215,8 @@ from decoy._atomic_batch import StagedTarget, publish_staged
 from decoy.cli.io import _batch
 from decoy.cli.io._batch import FolderJournal
 folder = Path(sys.argv[1]); point = sys.argv[2]
-targets = [StagedTarget(folder / "a.csv", folder / ".decoy-stage-111111111111.a.csv"),
-           StagedTarget(folder / "b.csv", folder / ".decoy-stage-222222222222.b.csv")]
+targets = [StagedTarget(folder / "a.csv", folder / ".decoy-stage-111111111111.a.csv", 0o644),
+           StagedTarget(folder / "b.csv", folder / ".decoy-stage-222222222222.b.csv", 0o644)]
 def die(*a, **k):
     os._exit(9)
 if point == "before_journal":
@@ -257,8 +296,7 @@ def test_at28_an_incomplete_rollback_keeps_the_journal_for_the_next_open(
     assert (tmp_path / JOURNAL_NAME).exists()  # the next open finishes the undo
     monkeypatch.setattr(_atomic, "_fault", None)
     journal = FolderJournal(tmp_path)
-    with _atomic_batch._folder_lock(tmp_path):
-        journal.recover()
+    _recover(journal)
     assert (tmp_path / "a.csv").read_bytes() == b"old-a"
     assert not (tmp_path / JOURNAL_NAME).exists()
 
@@ -420,9 +458,8 @@ def test_a_private_target_replacing_a_wide_file_ends_at_0600(tmp_path: Path) -> 
     private = _stage(tmp_path, "q.jsonl", b"rows")
     private.staged.chmod(0o600)
     plain = _stage(tmp_path, "t.csv", b"new")
-    plain = StagedTarget(plain.path, plain.staged)
     publish_staged(
-        [StagedTarget(private.path, private.staged, private=True), plain],
+        [StagedTarget(private.path, private.staged, private.created, private=True), plain],
         journal=FolderJournal(tmp_path),
     )
     assert (tmp_path / "q.jsonl").stat().st_mode & 0o777 == 0o600
@@ -434,9 +471,54 @@ def test_a_journal_owned_by_another_user_is_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     (tmp_path / "a.csv").write_bytes(b"keep")
-    (tmp_path / JOURNAL_NAME).write_text(_journal_text([_entry("a.csv", "new")]), encoding="utf-8")
+    text = _journal_text([_entry(tmp_path, "a.csv", None)])
+    (tmp_path / JOURNAL_NAME).write_text(text, encoding="utf-8")
     monkeypatch.setattr(os, "geteuid", lambda: tmp_path.stat().st_uid + 1)
-    with _atomic_batch._folder_lock(tmp_path), pytest.raises(AtomicWriteError) as caught:
-        FolderJournal(tmp_path).recover()
+    with pytest.raises(AtomicWriteError) as caught:
+        _recover(FolderJournal(tmp_path))
     assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID
     assert (tmp_path / "a.csv").read_bytes() == b"keep"
+
+
+# --- the one record: what the writer journals, the reader takes back unchanged --------------
+
+
+@posix
+def test_every_record_the_batch_plans_round_trips_through_the_journal(tmp_path: Path) -> None:
+    from decoy._atomic_batch import BatchEntry
+    from decoy.cli.io._batch import decode, encode
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (tmp_path / "actual.csv").write_bytes(b"old")
+    (tmp_path / "alias.csv").symlink_to(tmp_path / "actual.csv")
+    long = "t" * 236 + ".csv"
+    targets = [
+        _stage(tmp_path, "a.csv", b"1"),
+        _stage(sub, "a.csv", b"2"),
+        _stage(tmp_path, long, b"3"),
+        *[_stage(tmp_path, f"n{i:03d}.csv", b"4") for i in range(100)],
+    ]
+    real = _atomic.staged_destination(tmp_path / "alias.csv")
+    alias_stage, created = create_stage(real)
+    alias_stage.write_bytes(b"5")
+    targets.append(StagedTarget(real, alias_stage, created))
+    seen: list[list[BatchEntry]] = []
+    journal = FolderJournal(tmp_path)
+    real_begin = FolderJournal.begin
+
+    def begin(self: FolderJournal, entries) -> None:
+        seen.append(list(entries))
+        real_begin(self, entries)
+        assert decode((tmp_path / JOURNAL_NAME).read_bytes()) == list(entries)
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(FolderJournal, "begin", begin)
+        publish_staged(targets, journal=journal)
+
+    (planned,) = seen
+    assert decode(encode(planned)) == planned
+    assert {e.destination for e in planned} == {t.path for t in targets}
+    assert all(e.stage.parent == e.destination.parent for e in planned)
+    assert (tmp_path / "actual.csv").read_bytes() == b"5"
+    assert (tmp_path / "alias.csv").is_symlink()

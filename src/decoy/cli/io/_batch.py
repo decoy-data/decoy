@@ -3,12 +3,14 @@ together under a rollback journal.
 
 Pattern: SQLite's rollback journal (sqlite.org/atomiccommit.html). Back up each existing target
 with a hard link, write and sync the journal, sync the folder, replace each target, remove the
-journal as the commit point. A crash leaves the journal; the next open or deliver in that folder,
-under the same folder lock, puts the old files back. The lock, the backups and the replaces are
+journal and sync its folder as the commit point, then drop the backups. A crash leaves the
+journal; the next open or deliver in that folder, under the same folder locks, puts the old files
+back. The locks, the backups, the replaces and the stage and backup names are
 `decoy._atomic_batch`; this module owns the journal and the stage that feeds it.
 
-The journal is a private file of this protocol, not an engine record. Its reader is strict:
-anything it does not recognise refuses the run and changes nothing.
+The journal is a private file of this protocol, not an engine record. It holds every
+`BatchEntry` in full (absolute paths), so recovery acts on exactly the files the batch named. Its
+reader is strict: anything `encode` cannot make refuses the run and changes nothing.
 """
 
 from __future__ import annotations
@@ -16,15 +18,14 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import re
-import secrets
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from decoy import _atomic, _atomic_batch, _private_file
 from decoy._atomic import ATOMIC_BATCH_INVALID, ATOMIC_SYNC_FAILED, AtomicWriteError, WriteMode
-from decoy._atomic_batch import StagedTarget, publish_staged
+from decoy._atomic_batch import BatchEntry, BatchOutcome, StagedTarget, publish_staged
 from decoy.cli.io._layout import RunLayout
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 
@@ -32,9 +33,11 @@ if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryReceipt, StageDecision
 
 JOURNAL_NAME = ".decoy-batch.journal"
-_MAX_JOURNAL_BYTES = 64 * 1024
-_MAX_ENTRIES = 64
-_STAGE_PREFIX = ".decoy-stage-"  # the name keeps its suffix, so a writer still sees `.gz`
+_SCHEMA = 2
+# One limit pair for the writer and the reader: `begin` reads its own bytes back with the
+# reader before the first replace, so a journal the reader would refuse is never written.
+_MAX_ENTRIES = 4096
+_MAX_JOURNAL_BYTES = 4 * 1024 * 1024
 _FAILED = "publication_failed"
 
 
@@ -56,26 +59,47 @@ def _refuse() -> AtomicWriteError:
     return AtomicWriteError(ATOMIC_BATCH_INVALID)
 
 
-def _entry(raw: object) -> tuple[str, str, str]:
-    """One journal entry, checked against the shapes this module itself creates."""
-    if not isinstance(raw, dict) or set(raw) != {"target", "backup", "staged"}:
-        raise _refuse()
-    target, backup, staged = raw["target"], raw["backup"], raw["staged"]
-    if not all(isinstance(v, str) for v in (target, backup, staged)):
-        raise _refuse()
-    if not target or target in (".", "..") or any(c in target for c in "/\\\0"):
-        raise _refuse()
-    name = re.escape(target)
-    if backup != "new" and not re.fullmatch(rf"\.{name}\.decoy-[0-9a-f]{{12}}\.bak", backup):
-        raise _refuse()
-    if staged != "drop" and not re.fullmatch(
-        rf"{re.escape(_STAGE_PREFIX)}[0-9a-f]{{12}}\.{name}", staged
-    ):
-        raise _refuse()
-    return target, backup, staged
+def encode(entries: Sequence[BatchEntry]) -> bytes:
+    """The journal bytes: every field of every entry, nothing else."""
+    rows = [
+        {
+            "destination": str(e.destination),
+            "stage": str(e.stage),
+            "backup": None if e.backup is None else str(e.backup),
+            "mode": e.bits,
+        }
+        for e in entries
+    ]
+    return json.dumps({"schema": _SCHEMA, "entries": rows}).encode("utf-8")
 
 
-def _parse(data: bytes) -> list[tuple[str, str, str]]:
+def _absolute(raw: object) -> Path:
+    """A path field: an absolute, normal path, as the writer records it."""
+    if not isinstance(raw, str) or "\0" in raw:
+        raise _refuse()
+    if not Path(raw).is_absolute() or os.path.normpath(raw) != raw:
+        raise _refuse()
+    return Path(raw)
+
+
+def _entry(raw: object) -> BatchEntry:
+    """One journal entry, checked against the record and the names the batch itself makes."""
+    if not isinstance(raw, dict) or set(raw) != {"destination", "stage", "backup", "mode"}:
+        raise _refuse()
+    destination, stage = _absolute(raw["destination"]), _absolute(raw["stage"])
+    backup = None if raw["backup"] is None else _absolute(raw["backup"])
+    bits = raw["mode"]
+    if type(bits) is not int or not 0 <= bits <= 0o777:
+        raise _refuse()
+    if destination.parent == destination or not _atomic_batch.is_stage_for(destination, stage):
+        raise _refuse()
+    if backup is not None and not _atomic_batch.is_backup_for(destination, backup):
+        raise _refuse()
+    return BatchEntry(destination, stage, backup, bits)
+
+
+def decode(data: bytes) -> list[BatchEntry]:
+    """The entries of a journal, or `ATOMIC_BATCH_INVALID` for anything `encode` cannot make."""
     if len(data) > _MAX_JOURNAL_BYTES:
         raise _refuse()
     try:
@@ -85,12 +109,12 @@ def _parse(data: bytes) -> list[tuple[str, str, str]]:
     if not isinstance(doc, dict) or set(doc) != {"schema", "entries"}:
         raise _refuse()
     schema, entries = doc["schema"], doc["entries"]
-    if type(schema) is not int or schema != 1:
+    if type(schema) is not int or schema != _SCHEMA:
         raise _refuse()
     if not isinstance(entries, list) or not 0 < len(entries) <= _MAX_ENTRIES:
         raise _refuse()
     found = [_entry(e) for e in entries]
-    if len({t for t, _b, _s in found}) != len(found):
+    if len({e.destination for e in found}) != len(found):
         raise _refuse()
     return found
 
@@ -103,9 +127,10 @@ class FolderJournal:
         self.path = folder / JOURNAL_NAME
         self.rolled_back = False
 
-    def begin(self, rows: Sequence[tuple[str, str | None, str]]) -> None:
-        entries = [{"target": t, "backup": b or "new", "staged": s} for t, b, s in rows]
-        data = json.dumps({"schema": 1, "entries": entries}).encode("utf-8")
+    def begin(self, entries: Sequence[BatchEntry]) -> None:
+        data = encode(entries)
+        if decode(data) != list(entries):  # the reader must give back exactly what was written
+            raise _refuse()
         write_journal_file(self.path, data)
 
     def commit(self) -> None:
@@ -116,12 +141,12 @@ class FolderJournal:
             self.path.unlink()
         _atomic.fsync_directory(self.folder)
 
-    def recover(self) -> None:
+    def recover(self, hold: Callable[[Path], None]) -> None:
         """Undo a crashed batch, newest entry first, then remove the journal.
 
-        The undo is the batch's own `_rollback`: it restores a backup, or removes a file the
-        batch created. A backup that is already gone was restored by an earlier, cut-short
-        recovery. If anything cannot be undone the journal stays for the next open.
+        Every folder an entry names is locked through `hold` first. The undo restores a
+        backup, or removes a file the batch created. If anything cannot be undone the journal
+        stays for the next open.
         """
         unsafe = False
         read = None
@@ -135,32 +160,26 @@ class FolderJournal:
             return
         if hasattr(os, "geteuid") and read.uid != os.geteuid():
             raise _refuse()  # a journal another user wrote is not ours to act on
-        ledger = [self._entry(*e) for e in _parse(read.data)]
-        stuck, left = _atomic._rollback([e for e in ledger if e is not None])
+        entries = decode(read.data)
+        folders = sorted({e.destination.parent for e in entries})
+        for folder in folders:
+            hold(folder)
+        stuck, left = _atomic_batch.roll_back(entries)
         if stuck or left:
             raise AtomicWriteError(
                 _atomic.ATOMIC_ROLLBACK_INCOMPLETE, kept=tuple(stuck), left=tuple(left)
             )
-        self._finish(read.data)
+        self._finish(entries, folders)
 
-    def _entry(self, target: str, backup: str, staged: str) -> _atomic._Entry | None:
-        with contextlib.suppress(FileNotFoundError):
-            if staged != "drop":
-                (self.folder / staged).unlink()
-        real = self.folder / target
-        kept = None if backup == "new" else str(self.folder / backup)
-        if kept is not None and not os.path.lexists(kept):
-            return None  # restored by an earlier recovery that stopped before the journal went
-        return _atomic._Entry(real, kept, _atomic._Stage.REPLACED)
-
-    def _finish(self, data: bytes) -> None:
+    def _finish(self, entries: Sequence[BatchEntry], folders: Sequence[Path]) -> None:
         failed: int | None = None
         try:
-            for _target, backup, _staged in _parse(data):
-                if backup != "new":
+            for entry in entries:
+                if entry.backup is not None:
                     with contextlib.suppress(FileNotFoundError):
-                        (self.folder / backup).unlink()  # backup of an untouched target
-            _atomic.fsync_directory(self.folder)
+                        entry.backup.unlink()  # backup of an untouched target
+            for folder in folders:
+                _atomic.fsync_directory(folder)
             self.path.unlink()
             _atomic.fsync_directory(self.folder)
         except OSError as exc:
@@ -180,12 +199,24 @@ def receipt_for(exc: AtomicWriteError) -> DeliveryReceipt:
     return DeliveryReceipt("nothing", _FAILED)
 
 
+@dataclass(frozen=True)
+class _Slot:
+    """One reserved output: its real destination, the owner-only stage a writer fills, and
+    the bits a new file gets at publish."""
+
+    destination: Path
+    stage: Path
+    created: int
+    private: bool
+
+
 class BatchStage:
     """`SinkStage` for a fixed folder: writers fill staged names; `deliver` replaces them together.
 
     `mode` is `strict` where the folder lock is real. Without it a second run could roll back a
     live publisher's replace, so there is no journal and no recovery: an in-process rollback on a
-    caught failure only, and `mode` says `in_place`.
+    caught failure only, and `mode` says `in_place`. `cleanup_failed` is set when the batch
+    committed but could not finish cleaning up after itself.
     """
 
     def __init__(self, folder: Path) -> None:
@@ -193,17 +224,18 @@ class BatchStage:
         locked = _private_file.advisory_lock_available()
         self.mode: Literal["strict", "in_place"] = "strict" if locked else "in_place"
         self.recovery: Literal["none", "rolled_back", "refused"] = "none"
+        self.cleanup_failed = False
         self._journal = FolderJournal(folder) if locked else None
-        self._slots: dict[Path, Path] = {}
-        self._private: set[Path] = set()
+        self._slots: dict[Path, _Slot] = {}
         if self._journal is not None and folder.is_dir():
             self._recover_at_open(self._journal)
 
     def _recover_at_open(self, journal: FolderJournal) -> None:
         refused = False
         try:
-            with _atomic_batch._folder_lock(self.folder, claim_dir()):
-                journal.recover()
+            with _atomic_batch.folder_locks(claim_dir()) as hold:
+                hold(self.folder)
+                journal.recover(hold)
         except AtomicWriteError as exc:
             refused = exc.code == ATOMIC_BATCH_INVALID  # busy or unreadable: deliver decides
         if refused:
@@ -212,29 +244,46 @@ class BatchStage:
             self.recovery = "rolled_back"
 
     def reserve(self, final: Path, *, private: bool = False) -> Path:
-        """The staged name a writer fills for `final`, beside it."""
-        staged = self._slots.get(final)
-        if staged is None:
-            final.parent.mkdir(parents=True, exist_ok=True)
-            staged = final.parent / f"{_STAGE_PREFIX}{secrets.token_hex(6)}.{final.name}"
-            self._slots[final] = staged
-            if private:
-                self._private.add(final)
-        return staged
+        """The owner-only stage a writer fills for `final`, beside the file it will replace.
+
+        `final` is resolved once here by the writers' own destination rules; a target that
+        cannot be staged, or a second spelling of a reserved one, is refused before any write.
+        """
+        slot = self._slots.get(final)
+        if slot is None:
+            failed: int | None = None
+            try:
+                final.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                failed = exc.errno or -1
+            if failed is not None:
+                raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
+            destination = _atomic.staged_destination(final)
+            if any(s.destination == destination for s in self._slots.values()):
+                raise _refuse()
+            try:
+                stage, created = _atomic_batch.create_stage(destination)
+            except OSError as exc:
+                failed = exc.errno or -1
+            if failed is not None:
+                raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
+            slot = self._slots[final] = _Slot(destination, stage, created, private)
+        return slot.stage
 
     def staged_for(self, final: Path) -> Path:
-        return self._slots.get(final, final)
+        slot = self._slots.get(final)
+        return final if slot is None else slot.stage
 
     def drop(self, final: Path) -> None:
-        staged = self._slots.pop(final, None)
-        if staged is not None:
+        slot = self._slots.pop(final, None)
+        if slot is not None:
             with contextlib.suppress(OSError):
-                Path(staged).unlink()
+                slot.stage.unlink()
 
     def abort(self) -> None:
-        for staged in self._slots.values():
+        for slot in self._slots.values():
             with contextlib.suppress(OSError):
-                Path(staged).unlink()
+                slot.stage.unlink()
 
     def deliver(
         self,
@@ -249,15 +298,26 @@ class BatchStage:
             return DeliveryReceipt("nothing")
         before_visible()
         failure: AtomicWriteError | None = None
+        outcome = BatchOutcome()
         if self._slots:
             targets = [
-                StagedTarget(final, staged, private=final in self._private)
-                for final, staged in self._slots.items()
+                StagedTarget(s.destination, s.stage, s.created, private=s.private)
+                for s in self._slots.values()
             ]
             try:
-                publish_staged(targets, journal=self._journal, claim_dir=claim_dir())
+                publish_staged(
+                    targets, journal=self._journal, claim_dir=claim_dir(), outcome=outcome
+                )
             except AtomicWriteError as exc:
                 failure = exc
+            except BaseException:
+                # An interrupt after the commit: the new files are live, so the run's own
+                # files follow them before the interrupt goes on.
+                if outcome.committed and reconcile is not None:
+                    self.cleanup_failed = True
+                    reconcile(DeliveryReceipt("delivered"))
+                raise
+        self.cleanup_failed = outcome.cleanup_failed
         receipt = DeliveryReceipt("delivered") if failure is None else receipt_for(failure)
         if reconcile is not None:
             reconcile(receipt)

@@ -112,10 +112,20 @@ def test_at21_the_next_open_restores_a_crashed_batch_and_says_so(tmp_path: Path)
     (out / ".t1.csv.decoy-aaaaaaaaaaaa.bak").write_bytes(b"old-t1")
     (out / "stray.csv").write_bytes(b"new-file")  # created by the dead batch
     entries = [
-        {"target": "t1.csv", "backup": ".t1.csv.decoy-aaaaaaaaaaaa.bak", "staged": "drop"},
-        {"target": "stray.csv", "backup": "new", "staged": "drop"},
+        {
+            "destination": str(out / "t1.csv"),
+            "stage": str(out / ".decoy-stage-111111111111.t1.csv"),
+            "backup": str(out / ".t1.csv.decoy-aaaaaaaaaaaa.bak"),
+            "mode": 0o644,
+        },
+        {
+            "destination": str(out / "stray.csv"),
+            "stage": str(out / ".decoy-stage-222222222222.stray.csv"),
+            "backup": None,
+            "mode": 0o644,
+        },
     ]
-    (out / JOURNAL).write_text(json.dumps({"schema": 1, "entries": entries}), encoding="utf-8")
+    (out / JOURNAL).write_text(json.dumps({"schema": 2, "entries": entries}), encoding="utf-8")
 
     result = run(yml, "--out-dir", str(out))
 

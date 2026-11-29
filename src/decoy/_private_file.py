@@ -38,6 +38,7 @@ import secrets
 import stat
 import sys
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 
 try:
@@ -57,9 +58,11 @@ __all__ = [
     "create_private_directory",
     "create_private_exclusive",
     "create_private_temp",
+    "fit_name",
     "lock_exclusive",
     "open_private",
     "restrict_owner_only",
+    "restrict_stage",
     "try_lock_exclusive",
 ]
 
@@ -117,30 +120,42 @@ def restrict_owner_only(fd: int, path: str, *, directory: bool = False) -> None:
         raise OSError(errno.EPERM, "mode did not stick")
 
 
-def _temp_name(base: str, parent: Path) -> str:
-    """`.<base>.decoy-<hex>.tmp`, with `base` cut by whole characters to fit the filesystem."""
+def fit_name(parent: Path, head: str, base: str, tail: str, *, keep_end: bool = False) -> str:
+    """`head + base + tail`, with `base` cut by whole characters to fit `parent`'s name limit.
+
+    The one long-name rule for every hidden name the CLI makes beside a file (temp, stage,
+    backup). `keep_end` cuts from the front of `base`, so a stage name keeps the suffix a writer
+    reads (`.csv.gz`). The same inputs give the same name, so a reader can rebuild a name to
+    check it.
+    """
     try:
         limit = os.pathconf(parent, "PC_NAME_MAX")
     except (AttributeError, ValueError, OSError):
         limit = _FALLBACK_NAME_MAX
-    suffix = f".decoy-{secrets.token_hex(8)}.tmp"
-    while len(os.fsencode(f".{base}{suffix}")) > limit and base:
-        base = base[:-1]
-    return f".{base}{suffix}"
+    while len(os.fsencode(f"{head}{base}{tail}")) > limit and base:
+        base = base[1:] if keep_end else base[:-1]
+    return f"{head}{base}{tail}"
 
 
-def create_exclusive(parent: Path, base: str, *, private: bool) -> tuple[str, int]:
+def _temp_name(base: str, parent: Path) -> str:
+    """`.<base>.decoy-<hex>.tmp`, with `base` cut by whole characters to fit the filesystem."""
+    return fit_name(parent, ".", base, f".decoy-{secrets.token_hex(8)}.tmp")
+
+
+def create_exclusive(
+    parent: Path, base: str, *, private: bool, name: Callable[[], str] | None = None
+) -> tuple[str, int]:
     """Create a staging file exclusively and narrow it to owner-only while it is written.
 
     Returns its path and the mode bits the create gave it (before narrowing), which a public
     write uses as the mode of a new file. `O_EXCL | O_NOFOLLOW` means a planted entry at the
-    random name is a collision, so the loop retries with a fresh name. If narrowing fails the
-    file is closed and removed here, because the caller has no name to clean up yet.
-    Raises plain `OSError`.
+    random name is a collision, so the loop retries with a fresh name. `name` makes each
+    candidate name (default: the temp name of `base`). If narrowing fails the file is closed and
+    removed here, because the caller has no name to clean up yet. Raises plain `OSError`.
     """
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
     while True:
-        tmp = str(parent / _temp_name(base, parent))
+        tmp = str(parent / (name() if name is not None else _temp_name(base, parent)))
         try:
             fd = os.open(tmp, flags, _OWNER_FILE if private else 0o666)
         except FileExistsError:
@@ -165,18 +180,19 @@ def create_exclusive(parent: Path, base: str, *, private: bool) -> tuple[str, in
     return tmp, bits
 
 
-def add_owner_read_write(path: str) -> int:
-    """Add owner read and write to an existing file and return the mode bits it had before.
+def restrict_stage(path: str) -> None:
+    """Make a staged file owner-only again, by path, before it is published.
 
-    For a staged file a caller's writer made under the caller's umask. Raises plain `OSError`.
+    The stage was created owner-only, but a writer may have replaced it with a file of its own
+    under the caller's umask, even one without the owner's read bit, which no descriptor could
+    open to repair. The owner can always change the mode by path. Anything but a regular file
+    is refused (`EINVAL`). Raises plain `OSError`.
     """
-    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-    try:
-        before = stat.S_IMODE(os.fstat(fd).st_mode)
-        apply_mode(fd, path, before | _OWNER_FILE)
-    finally:
-        os.close(fd)
-    return before
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode):
+        raise OSError(errno.EINVAL, "not a regular file")
+    if stat.S_IMODE(info.st_mode) != _OWNER_FILE:
+        Path(path).chmod(_OWNER_FILE)
 
 
 def open_private(path: Path, *, new_parent: bool, truncate: bool = False) -> None:

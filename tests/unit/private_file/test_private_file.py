@@ -570,11 +570,15 @@ def test_models_install_folders_and_files_are_owner_only_under_umask_zero(tmp_pa
 
 @posix_only
 def test_the_batch_journal_is_owner_only_under_umask_zero(tmp_path: Path) -> None:
+    from decoy._atomic_batch import BatchEntry
     from decoy.cli.io._batch import JOURNAL_NAME, FolderJournal
 
+    entry = BatchEntry(
+        tmp_path / "a.csv", tmp_path / ".decoy-stage-aaaaaaaaaaaa.a.csv", None, 0o644
+    )
     old = os.umask(0)
     try:
-        FolderJournal(tmp_path).begin([("a.csv", None, ".decoy-stage-aaaaaaaaaaaa.a.csv")])
+        FolderJournal(tmp_path).begin([entry])
     finally:
         os.umask(old)
     assert stat.S_IMODE((tmp_path / JOURNAL_NAME).stat().st_mode) == 0o600

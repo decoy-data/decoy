@@ -451,8 +451,9 @@ class DeliverySink:
         return self._placer.report(final, write)
 
     def keep_report(self, write: Callable[..., str | None]) -> None:
-        """Remember how to write the report when `--integrity-out` carries it (kind R only)."""
-        if isinstance(self._stage, _Strict):
+        """Remember how to write the report when `--integrity-out` carries it (strict only): a
+        run that delivers nothing still replaces it with this run's verdict."""
+        if self.mode == "strict":
             self._report_writer = write
 
     def final_paths(self) -> dict[str, Path]:
@@ -479,9 +480,11 @@ class DeliverySink:
                 before = self._pre.write_attempts if self.mode == "strict" else _nothing
                 receipt = self._stage.deliver(decision, before, reconcile)
             except BaseException:
-                if not self._bound():
+                if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
                 raise
+        if getattr(self._stage, "cleanup_failed", False):
+            self.cleanup_failed = True  # committed, but a backup or a folder sync was left
         if self.receipt is None:  # a withheld decision aborts without calling `reconcile`
             self.receipt = receipt
             self.state = "aborted" if receipt.state == "nothing" else "delivered"
@@ -502,11 +505,16 @@ class DeliverySink:
         the explicit `--integrity-out`). It runs once; a failure is one warning and never
         changes the exit."""
         write, run, folder = self._report_writer, self._layout.run, self._layout.pipeline_dir
-        if write is None or run is None or folder is None or self._report_tried:
+        explicit = self._hooks.integrity_out
+        if explicit is not None:
+            path = explicit
+        elif run is not None and folder is not None:
+            path = folder / not_delivered_report_name(run.run_id)
+        else:
+            return  # a fixed folder's implicit report is already the placed file
+        if write is None or self._report_tried:
             return
         self._report_tried = True
-        explicit = self._hooks.integrity_out
-        path = explicit or folder / not_delivered_report_name(run.run_id)
         failed = True
         with contextlib.suppress(Exception):
             with contextlib.ExitStack() as held:
@@ -541,24 +549,28 @@ class DeliverySink:
         return self.report_path
 
     def _reconcile(self, receipt: DeliveryReceipt, decision: StageDecision, ledger: Ledger) -> None:
-        """Runs once under the pointer lock and must not raise; each step has its own handler."""
+        """Runs once under the pointer lock. An `Exception` in a step only sets a flag; an
+        interrupt is raised once every step ran."""
         self.receipt = receipt
         if receipt.state == "nothing":
             self.state = "aborted"
             self._step(self._pre.restore)
             return
         self.state = "delivered"
-        if self.mode != "strict":
-            self._step(lambda: self._fill(ledger, decision))
-            return  # the run's tail does the rest
-        self._step(self._link_current)
-        if receipt.state == "uncertain":
-            self._step(self._warn_uncertain)
-        else:
-            self._step(self._pre.publish)
-        self._step(self._pre.discard)
-        # Last, so an interrupt in the fill leaves the new evidence already live.
-        self._step(lambda: self._fill(ledger, decision))
+        steps: list[Callable[[], None]] = [lambda: self._fill(ledger, decision)]
+        if self.mode == "strict":  # in place, the run's tail does the rest
+            done = self._warn_uncertain if receipt.state == "uncertain" else self._pre.publish
+            steps = [self._link_current, done, self._pre.discard, *steps]
+        self._step(lambda: self._run_steps(steps))
+
+    def _run_steps(self, steps: list[Callable[[], None]]) -> None:
+        """Each step in order; an interrupt in one still runs the rest (`finally`), so the
+        evidence always follows the new outputs, and goes on once they ran."""
+        if steps:
+            try:
+                self._step(steps[0])
+            finally:
+                self._run_steps(steps[1:])
 
     def _warn_uncertain(self) -> None:
         d = LATEST_COMMIT_UNCERTAIN if self.kind is RootKind.run_folder else FOLDER_COMMIT_UNCERTAIN
