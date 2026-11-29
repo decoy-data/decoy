@@ -165,6 +165,20 @@ def create_exclusive(parent: Path, base: str, *, private: bool) -> tuple[str, in
     return tmp, bits
 
 
+def add_owner_read_write(path: str) -> int:
+    """Add owner read and write to an existing file and return the mode bits it had before.
+
+    For a staged file a caller's writer made under the caller's umask. Raises plain `OSError`.
+    """
+    fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        before = stat.S_IMODE(os.fstat(fd).st_mode)
+        apply_mode(fd, path, before | _OWNER_FILE)
+    finally:
+        os.close(fd)
+    return before
+
+
 def open_private(path: Path, *, new_parent: bool, truncate: bool = False) -> None:
     """Create `path` if missing and leave it owner-only, for a writer that opens it itself.
 

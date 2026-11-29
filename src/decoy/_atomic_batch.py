@@ -13,11 +13,10 @@ from __future__ import annotations
 import contextlib
 import errno
 import os
-import stat
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import ParamSpec, Protocol
 
 from decoy import _atomic, _private_file
 from decoy._atomic import (
@@ -227,9 +226,8 @@ def publish_staged(
     def stage() -> list[tuple[str, int]]:
         found: list[tuple[str, int]] = []
         for t in targets:
-            created = stat.S_IMODE(t.staged.stat().st_mode)
             # A writer made this under the caller's umask; the publish opens it read-write.
-            os.chmod(t.staged, created | stat.S_IRUSR | stat.S_IWUSR)
+            created = _private_file.add_owner_read_write(str(t.staged))
             found.append((str(t.staged), created))
         return found
 
@@ -375,12 +373,15 @@ def _run(
     _sync_directories(directory, None)
 
 
-def _before_commit(work: Callable[..., None], *args: Any) -> None:
+_P = ParamSpec("_P")
+
+
+def _before_commit(work: Callable[_P, None], *args: _P.args, **kwargs: _P.kwargs) -> None:
     """Run a step that must finish before the commit. A sync fault here is a write failure: the
     batch is rolled back, so the sync code (which means "published") must not reach the caller."""
     failed: int | None = None
     try:
-        work(*args)
+        work(*args, **kwargs)
     except AtomicWriteError as exc:
         if exc.code != _atomic.ATOMIC_SYNC_FAILED:
             raise
