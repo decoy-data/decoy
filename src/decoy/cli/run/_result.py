@@ -32,6 +32,7 @@ from decoy.cli.exit_codes import run_exit_code
 from decoy.cli.io import declared_format
 from decoy.cli.run._context import (
     RunContext,
+    delivery_withheld,
     library_choice,
     library_label,
     output_placement,
@@ -81,7 +82,7 @@ def _output(ctx: RunContext, path: Path) -> str | None:
 def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None = None) -> Any:
     from decoy_engine.run_result import TableDelivery
 
-    if sink is not None and sink.withheld and sink.mode == "strict":
+    if sink is not None and delivery_withheld(ctx):
         from decoy_engine import reasons
         from decoy_engine.reasons import ReasonRecord
 

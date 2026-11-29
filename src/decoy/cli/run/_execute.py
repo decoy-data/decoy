@@ -37,7 +37,7 @@ from decoy.cli.io import (
     resolve_path as _resolve_path,
 )
 from decoy.cli.run import _progress
-from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext
+from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, subset_request
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
@@ -476,7 +476,7 @@ def execute(ctx: RunContext) -> None:
             quarantine_path=sink.place_quarantine(ctx.config_dict),
             # The config's `subset:` block stays as written; `--no-subset` only tells the engine
             # to leave it unapplied.
-            subset_request="skip" if ctx.no_subset else "config",
+            subset_request=subset_request(ctx),
             **_key_kwargs,
             **_report_kwargs,
             **_native_gate.run_pipeline_kwargs(ctx.gate_result),

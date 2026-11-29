@@ -32,6 +32,7 @@ from decoy.cli.run._context import (
     RunContext,
     RunRefusal,
     UsageRefusal,
+    sample_discarded,
 )
 from decoy.cli.run._notify import (
     _begin_trace,
@@ -205,7 +206,7 @@ def _phases(ctx: RunContext) -> None:
                 ctx.progress.add(_trace.recorder.on_event)
                 _scopes.enter_context(use_progress(_trace.recorder))
             if ctx.sample is not None:
-                _sample.begin(ctx, _scopes)
+                _sample.prepare_sample(ctx, _scopes)
             if ctx.rows is None and ctx.out_dir is not None:
                 failed = False
                 try:
@@ -216,13 +217,14 @@ def _phases(ctx: RunContext) -> None:
                     raise _errors.OutDirUsageError()
             if ctx.rows is None:
                 _prepare.prepare(ctx, _scopes)
+                _sample.attach_request(ctx)
                 _execute.execute(ctx)
             else:
                 _prepare.prepare_preview(ctx)
                 _execute.execute_preview(ctx)
         finished = True
     except Exception as exc:
-        if ctx._sink is not None and ctx._sink.settled():
+        if ctx.sample is None and ctx._sink is not None and ctx._sink.settled():
             # Delivered before this error, whatever it is (a teardown fault, a late writer, an
             # exit raised on the way out): the run stays delivered, with one cleanup warning, and
             # takes the success tail. `BaseException` is not caught, so Ctrl-C still propagates.
@@ -234,6 +236,8 @@ def _phases(ctx: RunContext) -> None:
             raise
         else:
             _failed_with = type(exc).__name__
+            # Before the failure document is built, so it names nothing the folder held.
+            _sample.discard_scratch(ctx)
             _errors.fail(ctx, exc)
     finally:
         # A run that failed before writing anything leaves no empty run folder.
@@ -260,12 +264,16 @@ def _phases(ctx: RunContext) -> None:
         _render.finish_preview(ctx)
         return
 
-    if ctx._sink is None or ctx._sink.mode == "in_place":
+    _sample.settle(ctx)
+    if sample_discarded(ctx):
+        pass  # blocked: the folder is gone, so no report, evidence or pointer follows
+    elif ctx._sink is None or ctx._sink.mode == "in_place":
         # No strict stage (the chunked route until C2a-2, a fixed folder, a host without the
         # engine's lock): the report and evidence follow the outputs and `LATEST` moves last, as
         # before the sink.
         failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
         if failed is not None:
+            _sample.discard_scratch(ctx)  # the last write that can fail ends a sample
             raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
         _evidence.write_evidence(ctx)
         _render.commit_latest(ctx)

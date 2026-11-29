@@ -1,7 +1,7 @@
 """`decoy run --sample N` options and refusals (SAMPLE SC1: AT-C1, AT-C2, AT-C2a, AT-C3a).
 
-Every refusal exits 1 with fixed text before any engine run; until SC2 lands the run branch, a
-sample that passes them stops with one more refusal and leaves no scratch folder behind.
+Every refusal exits 1 with fixed text before any engine run. A sample that passes them runs into
+the project library's scratch folder (SC2).
 """
 
 from __future__ import annotations
@@ -91,6 +91,7 @@ def test_a_non_integer_size_is_a_usage_error(tmp_path: Path) -> None:
         ["--chunk-size", "50"],
         ["--vault", "v.json"],
         ["--evidence-out", "e.json"],
+        ["--integrity-out", "i.json"],
         ["--notify", "email:ops@example.com"],
         ["--duckdb-source", "people=db.duckdb"],
         ["--out-dir", "elsewhere"],
@@ -199,7 +200,7 @@ def test_outside_a_project_exits_1_before_a_scratch_folder_or_engine_call(
     assert _files(work) == before  # no .decoy library, no scratch folder
 
 
-def test_inside_a_project_the_scratch_comes_from_the_project_library_and_is_removed(
+def test_inside_a_project_the_scratch_comes_from_the_project_library_and_is_kept(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root = _project(tmp_path)
@@ -218,11 +219,10 @@ def test_inside_a_project_the_scratch_comes_from_the_project_library_and_is_remo
 
     res = runner.invoke(app, ["run", str(cfg), "--sample", "5"])
 
-    assert res.exit_code == 1, res.output
-    assert "--sample is not available yet" in _flat(res.output)
+    assert res.exit_code == 0, res.output
     assert roots and roots[0] == root.resolve() / ".decoy"
-    scratch = root / ".decoy" / "scratch"
-    assert not scratch.exists() or not any(scratch.iterdir())
+    (kept,) = (root / ".decoy" / "scratch").iterdir()  # kept for 24 hours
+    assert (kept / "people.csv").is_file()
     assert not (root / "people_out.csv").exists() and not (root / "out").exists()
 
 
@@ -257,7 +257,6 @@ def test_an_external_decoy_library_never_receives_the_sample_scratch(
 
     res = runner.invoke(app, ["run", str(cfg), "--sample", "5"])
 
-    assert res.exit_code == 1, res.output
-    assert "--sample is not available yet" in _flat(res.output)
+    assert res.exit_code == 0, res.output
     assert roots == [root.resolve() / ".decoy"]
     assert _snapshot(outside) == before

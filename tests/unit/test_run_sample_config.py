@@ -1,13 +1,37 @@
-"""`sample_config`, `sample_placement` and `open_sample_layout` (SAMPLE SC1: AT-C3)."""
+"""`sample_config`, the sample placement and `open_sample_layout` (SAMPLE SC1: AT-C3)."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from decoy.cli.io import LayoutError, layout_issues
 from decoy.cli.run import _sample
+from decoy.cli.run._context import output_placement
+
+
+def _sample_placement(scratch: Path):
+    """The gate's placement for a sample context whose scratch folder is `scratch`."""
+    ctx = SimpleNamespace(
+        evidence_out=None,
+        integrity_out=None,
+        vault=None,
+        result=None,
+        duckdb_source=[],
+        config=scratch / "p.yaml",
+        chunked=False,
+        out_dir=None,
+        no_library=False,
+        rows=None,
+        sample=5,
+        _library=None,
+        _sample_dir=scratch,
+        _sample_protect=(),
+        _sample_roots=(),
+    )
+    return output_placement(ctx)  # type: ignore[arg-type]
 
 
 def _cfg(targets: dict, **extra: object) -> dict:
@@ -66,7 +90,7 @@ def test_unusual_table_names_still_work(name: str, tmp_path: Path) -> None:
     scratch = tmp_path / "scratch"
     scratch.mkdir()
     cfg_path = tmp_path / "p.yaml"
-    assert layout_issues(cfg_path, out, _sample.sample_placement(scratch)) == []
+    assert layout_issues(cfg_path, out, _sample_placement(scratch)) == []
 
 
 @pytest.mark.parametrize("name", ["a/b", "..", ".", "a\\b", "", "x/../y"])
@@ -90,14 +114,14 @@ def test_a_case_fold_pair_is_the_gates_collision(tmp_path: Path, monkeypatch) ->
     )
     scratch = tmp_path / "scratch"
     scratch.mkdir()
-    issues = layout_issues(tmp_path / "p.yaml", out, _sample.sample_placement(scratch))
+    issues = layout_issues(tmp_path / "p.yaml", out, _sample_placement(scratch))
     assert [err.code for _loc, err in issues] == ["layout.output_path_collision"]
 
 
 def test_the_placement_and_layout_are_the_out_dir_ones(tmp_path: Path) -> None:
     scratch = tmp_path / "s"
     scratch.mkdir()
-    placement = _sample.sample_placement(scratch)
+    placement = _sample_placement(scratch)
     assert placement.kind == "fixed" and placement.directory == scratch.resolve()
     layout = _sample.open_sample_layout(scratch)
     assert layout.output_dir() == scratch.resolve()

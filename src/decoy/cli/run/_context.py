@@ -203,11 +203,17 @@ class RunContext:
     _collector: Any = field(init=False, default=None)
     _execution: Any = field(init=False, default=None)
 
-    # `--sample`: the project found for the pipeline, the library holding its scratch, and the
-    # private scratch folder every sample output lands in (`_sample`).
+    # `--sample`: the project found for the pipeline, the library holding its scratch, the
+    # private scratch folder every sample output lands in (`_scratch`, cleared when discarded) and
+    # the same folder kept as `_sample_dir` so a later check still sees where it was (`_sample`).
     _sample_project: Any = field(init=False, default=None)
-    _library: Any = field(init=False, default=None)
+    _sample_library: Any = field(init=False, default=None)
     _scratch: Path | None = field(init=False, default=None)
+    _sample_dir: Path | None = field(init=False, default=None)
+    _sample_request: Any = field(init=False, default=None)
+    # What a typed side file may not land on or in: the declared outputs the sample replaced.
+    _sample_protect: tuple = field(init=False, default=())
+    _sample_roots: tuple = field(init=False, default=())
 
     # Temp dir holding Parquet snapshots acquired from --duckdb-source inputs;
     # created only when the flag is used, torn down in the run's finally.
@@ -291,9 +297,36 @@ class RunContext:
         return members
 
 
+def sample_discarded(ctx: RunContext) -> bool:
+    """Whether a sample's scratch folder was taken and then removed: nothing it held may be named."""
+    return ctx._sample_dir is not None and ctx._scratch is None
+
+
+def subset_request(ctx: RunContext) -> object:
+    """The `subset_request` the engine call takes: the run's own, or the sample's.
+
+    A sample with no request raises, so it can never reach the engine with the run's request and
+    mask the whole source into scratch.
+    """
+    if ctx.sample is None:
+        return "skip" if ctx.no_subset else "config"
+    if ctx._sample_request is None:
+        raise RuntimeError("a sample reached the engine without its request")
+    return ctx._sample_request
+
+
+def delivery_withheld(ctx: RunContext) -> bool:
+    """Whether the sink withheld this delivery for the post-scan rule. The strict stage withholds;
+    a sample withholds on any route, because its blocked rows must not stay in scratch."""
+    sink = ctx._sink
+    return sink is not None and sink.withheld and (sink.mode == "strict" or ctx.sample is not None)
+
+
 def outputs_shown(ctx: RunContext) -> bool:
     """Whether a renderer may name where the run's outputs are: the one receipt check. On the
     strict route an uncertain or missing receipt shows no location, though the run delivered."""
+    if sample_discarded(ctx):
+        return False
     sink = ctx._sink
     return sink is None or sink.mode != "strict" or sink.confirmed
 
@@ -326,6 +359,17 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
             continue
         databases.append(resolve_path(flag.db_path, ctx.config.parent))
     library = library_choice(ctx).root
+    if ctx._sample_dir is not None:
+        # Judged on the scratch folder, kept after a discard so a late `--result` check agrees.
+        return OutputPlacement.fixed(
+            ctx._sample_dir,
+            typed,
+            ctx.chunked,
+            tuple(databases),
+            library,
+            ctx._sample_protect,
+            ctx._sample_roots,
+        )
     if ctx.out_dir is not None:
         return OutputPlacement.fixed(ctx.out_dir, typed, ctx.chunked, tuple(databases), library)
     return OutputPlacement(
@@ -357,7 +401,9 @@ def library_choice(ctx: RunContext) -> LibraryChoice:
 
 
 def _resolve_library(ctx: RunContext) -> LibraryChoice:
-    if ctx.no_library or ctx.rows is not None:
+    # A sample with a scratch folder stores no evidence and no run-result record (L3b, 1.x); a
+    # refusal before the folder keeps the run's own library, so `--result` still avoids it.
+    if ctx.no_library or ctx.rows is not None or ctx._sample_dir is not None:
         return LibraryChoice()
     from decoy.cli.library import LibraryError, StoreOutcome, resolve_root
 
