@@ -394,11 +394,11 @@ def test_a_runtime_failure_after_a_write_removes_the_stage_and_leaves_latest(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     real, calls = _targets.write_table, []
 
-    def second_fails(table, fmt, path, layout=None):
+    def second_fails(table, fmt, path, layout=None, name_as=None):
         calls.append(path.name)
         if len(calls) == 2:
             raise OSError(5, "boom")
-        real(table, fmt, path, layout)
+        real(table, fmt, path, layout, name_as)
 
     monkeypatch.setattr(_targets, "write_table", second_fails)
     result = _run(cfg)
@@ -415,8 +415,8 @@ def test_an_interrupt_after_a_write_removes_the_stage_and_leaves_latest(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     real = _targets.write_table
 
-    def write_then_interrupt(table, fmt, path, layout=None):
-        real(table, fmt, path, layout)
+    def write_then_interrupt(table, fmt, path, layout=None, name_as=None):
+        real(table, fmt, path, layout, name_as)
         raise KeyboardInterrupt
 
     monkeypatch.setattr(_targets, "write_table", write_then_interrupt)

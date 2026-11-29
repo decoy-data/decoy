@@ -11,6 +11,7 @@ from pathlib import Path
 from rich.text import Text
 
 from decoy.cli.io import (
+    DELIVERY_ROLLED_BACK,
     INTEGRITY_WRITE_FAILED,
     PUBLICATION_FAILED,
     DeliveryHooks,
@@ -93,7 +94,7 @@ def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
         text = _MISMATCH_TEXT if mismatch else _JOURNAL_TEXT
         raise DeliveryRefusal(text, code=PUBLICATION_FAILED)
     if recovery == "rolled_back":
-        ctx.add_cli_warning("delivery_rolled_back", _ROLLED_BACK_TEXT)
+        ctx.add_cli_warning(DELIVERY_ROLLED_BACK, _ROLLED_BACK_TEXT)
 
 
 def side_files(ctx: RunContext) -> tuple[SideFile, ...]:

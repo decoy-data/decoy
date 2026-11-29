@@ -14,6 +14,7 @@ from decoy.cli.run._context import (
     EvidenceWriteRefusal,
     IntegrityWriteRefusal,
     RunContext,
+    RunRefusal,
     library_choice,
     library_label,
 )
@@ -138,27 +139,37 @@ def write_attempts(ctx: RunContext, staged_file: Callable[[str], Path] | None) -
         failed = write_run_report(ctx._post_scan, ctx.integrity_out, ctx.config_sha256)
         if failed is not None:
             raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-    if ctx._manifest is not None and ctx.evidence_out is not None:
-        failed = None
-        try:
-            where = _where(ctx, ctx.evidence_out, "e")
-            _put(where, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
-        except AtomicWriteError as exc:
-            failed = describe(exc)
-        if failed is not None:
-            # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
-            raise EvidenceWriteRefusal(failed)
-    if ctx.integrity_out is not None and ctx._post_scan is not None:
-        failed = None
-        try:
-            where = _where(ctx, ctx.integrity_out, "i")
-        except AtomicWriteError as exc:
-            failed = describe(exc)
-        if failed is not None:
-            raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-        failed = write_run_report(ctx._post_scan, where, ctx.config_sha256)
-        if failed is not None:
-            raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+    _write_evidence_attempt(ctx)
+    _write_integrity_attempt(ctx)
+
+
+def _write_evidence_attempt(ctx: RunContext) -> None:
+    if ctx._manifest is None or ctx.evidence_out is None:
+        return
+    failed = None
+    try:
+        where = _where(ctx, ctx.evidence_out, "e")
+        _put(where, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
+    except AtomicWriteError as exc:
+        failed = describe(exc)
+    if failed is not None:
+        # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
+        raise EvidenceWriteRefusal(failed)
+
+
+def _write_integrity_attempt(ctx: RunContext) -> None:
+    if ctx.integrity_out is None or ctx._post_scan is None:
+        return
+    failed = None
+    try:
+        where = _where(ctx, ctx.integrity_out, "i")
+    except AtomicWriteError as exc:
+        failed = describe(exc)
+    if failed is not None:
+        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+    failed = write_run_report(ctx._post_scan, where, ctx.config_sha256)
+    if failed is not None:
+        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
 
 
 def publish_attempts(ctx: RunContext) -> None:
@@ -166,7 +177,7 @@ def publish_attempts(ctx: RunContext) -> None:
     library record. The library store never changes the exit code (plan 4.17).
 
     A fixed folder has no attempts: its evidence went live with the outputs. An attempt is
-    removed only after its own publish returned or failed with an `Exception`. A
+    removed only after its own publish returned or failed with a refusal or an `OSError`. A
     `KeyboardInterrupt` runs that publish once more, the loop finishes, and the interrupt is
     raised last, so the evidence follows the new outputs however the run is stopped.
     """
@@ -180,7 +191,7 @@ def publish_attempts(ctx: RunContext) -> None:
             except KeyboardInterrupt as stop:
                 interrupt = interrupt or stop
                 _replace(ctx, attempt, final)
-        except Exception as exc:
+        except (RunRefusal, OSError) as exc:
             failure = failure or exc
         del ctx._attempts[0]
         with contextlib.suppress(FileNotFoundError):

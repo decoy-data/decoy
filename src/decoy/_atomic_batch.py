@@ -347,7 +347,7 @@ def _drop(path: Path | None, ident: tuple[int, int]) -> None:
         return
     here = _lstat(path)
     if here is not None and (here.st_dev, here.st_ino) == ident:
-        os.unlink(path)
+        path.unlink()
 
 
 def undo(entries: Sequence[BatchEntry]) -> bool:
@@ -369,9 +369,9 @@ def undo(entries: Sequence[BatchEntry]) -> bool:
     for entry, replaced in reversed(states):
         try:
             if replaced and entry.old is None:
-                os.unlink(entry.destination)
+                entry.destination.unlink()
             elif replaced and entry.backup is not None:
-                os.replace(entry.backup, entry.destination)
+                _atomic.restore_file(entry.backup, entry.destination)
             _drop(entry.stage, (entry.new.dev, entry.new.ino))
             if entry.old is not None:
                 _drop(entry.backup, entry.old)

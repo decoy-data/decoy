@@ -624,6 +624,11 @@ def replace_symlink(link: Path, target: str) -> None:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
 
 
+def restore_file(backup: str | Path, destination: Path) -> None:
+    """Move `backup` back over `destination`: the one inline replace a batch rollback needs."""
+    os.replace(backup, destination)
+
+
 def fsync_directory(directory: Path) -> None:
     """Make a rename or unlink in `directory` durable. Raises plain `OSError`.
 
@@ -726,7 +731,7 @@ def _rollback(entries: Sequence[_Entry]) -> tuple[list[str], list[str]]:
                 _fault_point("rollback_samefile_checked", real, backup)
                 if not same:  # else the replace never ran
                     _fault_point("rollback_before_restore", real, backup)
-                    os.replace(backup, real)
+                    restore_file(backup, real)
             entry.stage = _Stage.RESTORED
         except OSError:
             if backup is None:

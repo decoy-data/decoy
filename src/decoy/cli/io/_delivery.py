@@ -513,7 +513,7 @@ class DeliverySink:
                 if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
                 raise
-        if getattr(self._stage, "cleanup_failed", False):
+        if isinstance(self._stage, BatchStage) and self._stage.cleanup_failed:
             self.cleanup_failed = True  # committed, but a backup or a folder sync was left
         if self.receipt is None:  # a withheld decision aborts without calling `reconcile`
             self.receipt = receipt

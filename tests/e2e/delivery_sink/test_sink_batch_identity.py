@@ -307,7 +307,7 @@ def _two_folder_batch(tmp_path: Path) -> tuple[Path, Path, list[StagedTarget]]:
 
 
 def _is_journal(path: object) -> bool:
-    return os.path.basename(str(path)) == JOURNAL_NAME
+    return Path(str(path)).name == JOURNAL_NAME
 
 
 @posix

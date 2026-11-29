@@ -185,11 +185,11 @@ def test_a_path_is_recorded_only_after_its_file_is_published(tmp_path: Path) -> 
     real_write = _targets.write_table
     calls: list[str] = []
 
-    def write_then_fail(table, fmt, path, layout=None):
+    def write_then_fail(table, fmt, path, layout=None, name_as=None):
         calls.append(path.name)
         if len(calls) == 2:
             raise OSError
-        real_write(table, fmt, path, layout)
+        real_write(table, fmt, path, layout, name_as)
 
     outputs = {"a": pa.table({"x": [1]}), "b": pa.table({"x": [2]})}
     with mock.patch.object(_targets, "write_table", write_then_fail):

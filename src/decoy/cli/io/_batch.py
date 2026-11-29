@@ -25,6 +25,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
+from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK as DELIVERY_ROLLED_BACK
+from decoy_engine.reasons.decoy import PUBLICATION_FAILED
+
 from decoy import _atomic, _atomic_batch, _private_file
 from decoy._atomic import ATOMIC_BATCH_INVALID, ATOMIC_SYNC_FAILED, AtomicWriteError, WriteMode
 from decoy._atomic_batch import BatchEntry, BatchOutcome, FileId, StagedTarget, publish_staged
@@ -40,7 +43,6 @@ _SCHEMA = 3
 # reader before the first replace, so a journal the reader would refuse is never written.
 _MAX_ENTRIES = 4096
 _MAX_JOURNAL_BYTES = 4 * 1024 * 1024
-PUBLICATION_FAILED = "publication_failed"
 
 
 def claim_dir() -> Path:
@@ -64,7 +66,7 @@ def _refuse() -> AtomicWriteError:
 def encode(entries: Sequence[BatchEntry], folder: Path) -> bytes:
     """The journal bytes: every field of every entry, nothing else. Destinations are written
     relative to the real path of `folder`, the stage and backup as bare names."""
-    base = os.path.realpath(folder)
+    base = str(_atomic.destination_entry(folder / JOURNAL_NAME).parent)
     rows = [
         {
             "destination": os.path.relpath(e.destination, base),
@@ -83,9 +85,9 @@ def _relative(raw: object, base: str) -> Path:
     """The destination field: a normal relative path under `base` (`..` allowed), made absolute."""
     if not isinstance(raw, str) or not raw or "\0" in raw or raw == ".":
         raise _refuse()
-    if os.path.isabs(raw) or os.path.normpath(raw) != raw:
+    if Path(raw).is_absolute() or os.path.normpath(raw) != raw:
         raise _refuse()
-    return Path(os.path.normpath(os.path.join(base, raw)))
+    return Path(os.path.normpath(Path(base) / raw))
 
 
 def _name(raw: object) -> str:
@@ -144,7 +146,7 @@ def decode(data: bytes, folder: Path) -> list[BatchEntry]:
         raise _refuse()
     if not isinstance(entries, list) or not 0 < len(entries) <= _MAX_ENTRIES:
         raise _refuse()
-    base = os.path.realpath(folder)
+    base = str(_atomic.destination_entry(folder / JOURNAL_NAME).parent)
     found = [_entry(e, base) for e in entries]
     if len({e.destination for e in found}) != len(found):
         raise _refuse()
@@ -179,8 +181,11 @@ class FolderJournal:
         self.retired = False
         try:
             data = encode(entries, self.folder)
+            refused = False
         except ValueError:
-            raise _refuse() from None
+            refused = True
+        if refused:  # outside the block: the refusal carries no context
+            raise _refuse()
         if decode(data, self.folder) != list(entries):  # the reader must give back what was written
             raise _refuse()
         write_journal_file(self.path, data)

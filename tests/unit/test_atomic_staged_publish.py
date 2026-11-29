@@ -77,7 +77,7 @@ def _entry(
     old = None
     if backup is not None:
         found = (folder / backup).exists()
-        old = os.lstat(folder / backup) if found else os.stat(folder)  # a stand-in identity
+        old = os.lstat(folder / backup) if found else folder.stat()  # a stand-in identity
     return {
         "destination": os.path.normpath(name),
         "stage": f".decoy-stage-{token}.{name}",
