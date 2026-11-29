@@ -68,6 +68,7 @@ def test_expected_sha_mismatch_refuses_before_rename(tmp_path):
     ]
 
 
+@pytest.mark.serial  # measures peak memory: other workers would skew it
 def test_memory_stays_at_one_row_group(tmp_path, monkeypatch):
     def peak(rows: int) -> tuple[int, int]:
         sizes: list[int] = []
