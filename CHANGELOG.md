@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.
+
 ### Breaking
 
 - **A target nested more than 8 folders deep is refused at preflight on a project run (DELIV C2a, `layout.delivery_member_too_deep`).** The engine's publication takes member paths of at most 8 components, so a deeper relative target in a project run now stops before any write with that code, naming the table and the limit. Shorten the path. A host with no strict stage and a `--out-dir` run keep the old behavior.

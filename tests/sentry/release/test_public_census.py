@@ -1,0 +1,292 @@
+"""Every name of the CLI's Python surface has exactly one tier, frozen or experimental.
+
+The surface is `decoy.__init__` (the lazy names and `__version__`), `decoy.api.__all__` and
+`decoy.cli.exit_codes.__all__`. The tiers come from `src/decoy/_stability.py`; the engine's
+identity rule comes from the seam `decoy_engine.contracts.stability`. This file also holds the
+guards that keep the CLI from growing a second copy of that rule (E12) and the provenance check
+that the labels are imported, never retyped (AT-8).
+"""
+
+from __future__ import annotations
+
+import ast
+import subprocess
+import sys
+from pathlib import Path
+from types import ModuleType, SimpleNamespace
+
+import pytest
+from decoy_engine import sdk
+from tests.sentry.release import _census
+from tests.sentry.release._census import Export, classify, collect, live
+
+import decoy
+import decoy.api
+import decoy.cli.exit_codes
+import decoy.cli.extras
+from decoy._stability import EXPERIMENTAL, FROZEN, SURFACE_MODULES
+
+ROOT = Path(__file__).resolve().parents[3]
+STABILITY = ROOT / "src" / "decoy" / "_stability.py"
+CENSUS = ROOT / "tests" / "sentry" / "release" / "_census.py"
+
+EXPERIMENTAL_NAMES = {
+    "mask",
+    "scan",
+    "MaskSecretConfigError",
+    "ConfigValidationError",
+    "UnsupportedCloudEndpointError",
+}
+SEAM_NAMES = (
+    "FROZEN",
+    "EXPERIMENTAL",
+    "INTERNAL",
+    "TIERS",
+    "EXPERIMENTAL_MARKER",
+    "is_experimental_export",
+    "tier_key",
+)
+SEAM_MODULE = "decoy_engine.contracts.stability"
+# Names and attributes that mean "this code decides an engine tier itself" (E12).
+BANNED = {"EXPERIMENTAL_MODULE", "EXPERIMENTAL_OBJECTS", "__module__", "__qualname__"}
+
+
+def second_rule_findings(file: str, source: str) -> list[str]:
+    """E12: a use of the engine tables, `__module__`, `__qualname__` or `id()`."""
+    found = []
+    for node in ast.walk(ast.parse(source)):
+        hit = (
+            (isinstance(node, ast.Name) and node.id in BANNED)
+            or (isinstance(node, ast.Attribute) and node.attr in BANNED)
+            or (isinstance(node, ast.Constant) and node.value in BANNED)
+            or (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "id"
+            )
+        )
+        if hit:
+            found.append(f"second engine tier rule in {file}:{node.lineno}")
+    return found
+
+
+def _bound_names(node: ast.AST) -> list[str]:
+    if isinstance(node, ast.Assign):
+        targets = node.targets
+    elif isinstance(node, (ast.AnnAssign, ast.AugAssign, ast.NamedExpr)):
+        targets = [node.target]
+    elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        return [node.name]
+    else:
+        return []
+    return [n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)]
+
+
+def provenance_findings(source: str) -> list[str]:
+    """AT-8: each seam name is bound by one `from <seam> import` and never assigned."""
+    tree = ast.parse(source)
+    imported = {
+        a.name
+        for n in ast.walk(tree)
+        if isinstance(n, ast.ImportFrom) and n.module == SEAM_MODULE and n.level == 0
+        for a in n.names
+        if a.asname is None
+    }
+    found = [f"{n}: not imported from {SEAM_MODULE}" for n in SEAM_NAMES if n not in imported]
+    for node in ast.walk(tree):
+        found += [
+            f"{n}: bound here, not imported (line {node.lineno})"
+            for n in _bound_names(node)
+            if n in SEAM_NAMES
+        ]
+    return found
+
+
+def _mod(name: str, all_: list[str], **attrs: object) -> ModuleType:
+    mod = ModuleType(name)
+    mod.__dict__.update(attrs)
+    mod.__all__ = all_  # type: ignore[attr-defined]
+    return mod
+
+
+def _fn() -> None:
+    pass
+
+
+def _seeded(lazy: set[str], api: ModuleType, *others: ModuleType) -> tuple[list[Export], list[str]]:
+    root = SimpleNamespace(_LAZY_API=lazy, __version__="1.2.3")
+    return collect(root, {"decoy.api": api, **{m.__name__: m for m in others}})
+
+
+class TestLiveSurface:
+    def test_every_name_has_one_tier_and_no_finding(self) -> None:
+        exports, found = live()
+        tiers, more = classify(exports)
+        assert found + more == []
+        assert len(tiers) == len(exports)
+
+    def test_tiers_equal_the_plan_table(self) -> None:
+        tiers, _ = classify(live()[0])
+        expected = {("decoy", n): EXPERIMENTAL for n in EXPERIMENTAL_NAMES}
+        expected |= {("decoy.api", n): EXPERIMENTAL for n in EXPERIMENTAL_NAMES}
+        expected[("decoy", "__version__")] = FROZEN
+        names = decoy.cli.exit_codes.__all__
+        assert len(names) == 9
+        expected |= {("decoy.cli.exit_codes", n): FROZEN for n in names}
+        assert tiers == expected
+
+    def test_the_surface_has_20_exports_and_15_objects(self) -> None:
+        exports, _ = live()
+        assert len(exports) == 20
+        assert len({_census.tier_key(e.name, e.obj) for e in exports}) == 15
+
+    def test_a_lazy_name_is_the_api_object(self) -> None:
+        for name in decoy._LAZY_API:
+            assert getattr(decoy, name) is getattr(decoy.api, name)
+        assert (
+            decoy.api.UnsupportedCloudEndpointError
+            is decoy.cli.extras.UnsupportedCloudEndpointError
+        )
+
+    def test_a_bare_import_loads_no_api_module(self) -> None:
+        code = "import sys, decoy; decoy.__version__; sys.exit('decoy.api' in sys.modules)"
+        assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0
+
+
+class TestSeededCells:
+    def test_a_lazy_name_with_no_target(self) -> None:
+        api = _mod("decoy.api", ["mask"], mask=_fn)
+        exports, found = _seeded({"mask", "demo"}, api)
+        assert found == ["decoy.demo: lazy name has no target"]
+        assert classify(exports)[1] == []
+
+    def test_a_root_object_no_surface_module_exports(self) -> None:
+        api = _mod("decoy.api", ["mask"], mask=_fn, Path=Path)
+        exports, found = _seeded({"mask", "Path"}, api)
+        assert found == []
+        assert classify(exports)[1] == ["decoy.Path: no tier"]
+
+    def test_an_object_in_two_modules_under_one_name(self) -> None:
+        api = _mod("decoy.api", ["mask"], mask=_fn)
+        codes = _mod("seeded.codes", ["mask"], mask=_fn)
+        exports, _ = _seeded({"mask"}, api, codes)
+        surface = {"decoy.api": EXPERIMENTAL, "seeded.codes": FROZEN}
+        assert classify(exports, surface=surface)[1] == [
+            "one object, two tiers: decoy.api.mask=experimental, decoy.mask=experimental, "
+            "seeded.codes.mask=frozen"
+        ]
+
+    def test_an_alias_under_another_name_is_found_by_identity(self) -> None:
+        api = _mod("decoy.api", ["mask"], mask=_fn)
+        codes = _mod("seeded.codes", ["apply_mask"], apply_mask=_fn)
+        exports, _ = _seeded({"mask"}, api, codes)
+        surface = {"decoy.api": EXPERIMENTAL, "seeded.codes": FROZEN}
+        assert classify(exports, surface=surface)[1] == [
+            "one object, two tiers: decoy.api.mask=experimental, decoy.mask=experimental, "
+            "seeded.codes.apply_mask=frozen"
+        ]
+
+    def test_an_explicit_row_loses_to_the_tier_of_the_other_spelling(self) -> None:
+        api = _mod("decoy.api", ["mask"], mask=_fn)
+        exports, _ = _seeded({"mask"}, api)
+        rows = (("decoy", "mask", FROZEN), ("decoy", "__version__", FROZEN))
+        assert classify(exports, exceptions=rows)[1] == [
+            "one object, two tiers: decoy.api.mask=experimental, decoy.mask=frozen"
+        ]
+
+    def test_a_stale_exception_row(self) -> None:
+        api = _mod("decoy.api", ["mask"], mask=_fn)
+        exports, _ = _seeded({"mask"}, api)
+        rows = (("decoy", "__version__", FROZEN), ("decoy", "gone", FROZEN))
+        assert classify(exports, exceptions=rows)[1] == ["decoy.gone: stale row"]
+
+
+class TestEngineSeam:
+    surface = {"seeded.frozen": FROZEN}
+
+    def _frozen(self, name: str, obj: object) -> list[str]:
+        return classify([Export("seeded.frozen", name, obj)], surface=self.surface, exceptions=())[
+            1
+        ]
+
+    def test_a_frozen_constant_over_an_sdk_constant_fails(self) -> None:
+        assert self._frozen("SDK_VERSION", sdk.SDK_VERSION) == [
+            "seeded.frozen.SDK_VERSION: frozen CLI name over an engine experimental object"
+        ]
+
+    def test_a_frozen_class_over_an_sdk_class_fails(self) -> None:
+        assert self._frozen("FileSource", sdk.FileSource) == [
+            "seeded.frozen.FileSource: frozen CLI name over an engine experimental object"
+        ]
+
+    def test_a_frozen_engine_error_that_sdk_re_exports_passes(self) -> None:
+        assert self._frozen("ConfigError", sdk.ConfigError) == []
+
+    def test_an_empty_read_fails_closed(self) -> None:
+        with pytest.raises(ValueError):
+            classify(
+                [Export("seeded.frozen", "X", 1)],
+                surface=self.surface,
+                exceptions=(),
+                read=lambda _module: "",
+            )
+
+    def test_the_census_hands_the_seam_its_own_reader(self) -> None:
+        assert classify.__kwdefaults__["read"] is _census.read_source
+        calls = [
+            n
+            for n in ast.walk(ast.parse(CENSUS.read_text(encoding="utf-8")))
+            if isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Name)
+            and n.func.id == "is_experimental_export"
+        ]
+        assert calls
+        for call in calls:
+            assert len(call.args) == 3
+            assert isinstance(call.args[2], ast.Name) and call.args[2].id == "read"
+
+
+class TestProvenance:
+    def test_the_registry_imports_every_engine_name(self) -> None:
+        assert provenance_findings(STABILITY.read_text(encoding="utf-8")) == []
+
+    def test_a_retyped_label_is_found(self) -> None:
+        source = (
+            f"from {SEAM_MODULE} import "
+            "FROZEN, INTERNAL, TIERS, EXPERIMENTAL_MARKER, is_experimental_export, tier_key\n"
+            'EXPERIMENTAL = "experimental"\n'
+        )
+        found = provenance_findings(source)
+        assert any(f.startswith("EXPERIMENTAL: not imported") for f in found)
+        assert any(f.startswith("EXPERIMENTAL: bound here") for f in found)
+
+    @pytest.mark.parametrize("shape", ["def tier_key(n, o):\n    return n", "tier_key = id"])
+    def test_a_redefined_function_is_found(self, shape: str) -> None:
+        names = ", ".join(n for n in SEAM_NAMES if n != "tier_key")
+        found = provenance_findings(f"from {SEAM_MODULE} import {names}, tier_key\n{shape}\n")
+        assert any(f.startswith("tier_key: bound here") for f in found)
+
+
+class TestNoSecondRule:
+    def test_the_census_and_the_registry_decide_no_engine_tier(self) -> None:
+        for path in (CENSUS, STABILITY):
+            source = path.read_text(encoding="utf-8")
+            assert second_rule_findings(path.name, source) == []
+
+    @pytest.mark.parametrize(
+        "source",
+        [
+            "x = EXPERIMENTAL_MODULE\n",
+            "ok = obj.__module__ == 'decoy_engine.sdk'\n",
+            "q = getattr(obj, '__qualname__')\n",
+            "k = id(obj)\n",
+        ],
+    )
+    def test_a_second_rule_is_found_with_file_and_line(self, source: str) -> None:
+        assert second_rule_findings("seed.py", "pass\n" + source) == [
+            "second engine tier rule in seed.py:2"
+        ]
+
+
+def test_the_surface_modules_are_the_two_the_plan_names() -> None:
+    assert SURFACE_MODULES == {"decoy.api": EXPERIMENTAL, "decoy.cli.exit_codes": FROZEN}
