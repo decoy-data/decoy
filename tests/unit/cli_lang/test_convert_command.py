@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import stat
 from pathlib import Path
 
 import pytest
@@ -169,7 +170,7 @@ def test_converting_leaves_the_input_untouched(tmp_path: Path) -> None:
     before = path.read_bytes()
     _convert(str(path))
     assert path.read_bytes() == before
-    assert os.listdir(tmp_path) == ["p.decoy"]
+    assert [p.name for p in tmp_path.iterdir()] == ["p.decoy"]
 
 
 def test_an_output_of_the_wrong_kind_is_a_usage_error_for_a_yaml_input(tmp_path: Path) -> None:
@@ -197,3 +198,21 @@ def test_the_failed_write_hint_says_no_file_when_the_target_is_new(
     monkeypatch.setattr("decoy._atomic.os.replace", boom)
     code, _, err = _convert(str(source), "-o", str(tmp_path / "new.decoy"))
     assert code == 3 and "no file was written" in err and "old file" not in err
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_a_new_output_is_owner_only_under_umask_022_and_an_existing_mode_is_kept(
+    tmp_path: Path,
+) -> None:
+    source = _file(tmp_path, YAML_OK, "p.yaml")
+    new = tmp_path / "new.decoy"
+    old = _file(tmp_path, "decoy 1\n", "old.decoy")
+    old.chmod(0o640)
+    before = os.umask(0o022)
+    try:
+        assert _convert(str(source), "-o", str(new))[0] == 0
+        assert _convert(str(source), "-o", str(old))[0] == 0
+    finally:
+        os.umask(before)
+    assert stat.S_IMODE(new.stat().st_mode) == 0o600
+    assert stat.S_IMODE(old.stat().st_mode) == 0o640

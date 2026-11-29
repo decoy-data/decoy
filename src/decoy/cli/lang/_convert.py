@@ -9,7 +9,6 @@ YAML is written.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 
@@ -25,7 +24,7 @@ from decoy._config_file import (
 )
 from decoy.cli.gate import GateFinding, run_config_gate
 from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
-from decoy.ui.output import OutputMode, emit_json, setup_output
+from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
 from decoy.ui.theme import success
 
 CONVERT_EPILOG = """\
@@ -43,9 +42,44 @@ Examples:
 
 def _same_file(a: Path, b: Path) -> bool:
     try:
-        return os.path.samefile(a, b)
+        return a.samefile(b)
     except OSError:
         return False
+
+
+def _check_usage(json_: bool, file: Path, output: Path | None) -> None:
+    """Refuse an `-o` that would lose or mislabel a file: usage errors, exit 2."""
+    if output is None:
+        if json_:
+            raise typer.BadParameter(
+                "--json needs -o, so no program text goes into the JSON result."
+            )
+        return
+    if _same_file(file, output):
+        raise typer.BadParameter("-o names the input file.")
+    if is_decoy_path(output) == is_decoy_path(file):
+        raise typer.BadParameter(
+            "-o must name a YAML file for a .decoy input, and a .decoy file for a YAML input."
+        )
+
+
+def _converted(state: OutputState, file: Path) -> str:
+    """The converted text, or a refusal that exits."""
+    failure: ConfigFileError | OSError | None = None
+    converted: str | None = None
+    problems: list[Problem] = []
+    try:
+        if is_decoy_path(file):
+            converted, problems = _to_yaml(file)
+        else:
+            converted, problems = _to_decoy(load_pipeline(file))
+    except (ConfigFileError, OSError) as exc:
+        failure = exc
+    if failure is not None:
+        refuse_read(state, "convert", failure)
+    if converted is None:
+        refuse(state, "convert", problems)
+    return converted
 
 
 def convert_command(
@@ -72,30 +106,9 @@ def convert_command(
     the mark.
     """
     state = setup_output(json_, quiet, verbose)
-    if json_ and output is None:
-        raise typer.BadParameter("--json needs -o, so no program text goes into the JSON result.")
-    if output is not None and _same_file(file, output):
-        raise typer.BadParameter("-o names the input file.")
-
+    _check_usage(json_, file, output)
     from_decoy = is_decoy_path(file)
-    if output is not None and is_decoy_path(output) == from_decoy:
-        raise typer.BadParameter(
-            "-o must name a YAML file for a .decoy input, and a .decoy file for a YAML input."
-        )
-    failure: ConfigFileError | OSError | None = None
-    converted: str | None = None
-    problems: list[Problem] = []
-    try:
-        if from_decoy:
-            converted, problems = _to_yaml(file)
-        else:
-            converted, problems = _to_decoy(load_pipeline(file))
-    except (ConfigFileError, OSError) as exc:
-        failure = exc
-    if failure is not None:
-        refuse_read(state, "convert", failure)
-    if converted is None:
-        refuse(state, "convert", problems)
+    converted = _converted(state, file)
 
     if output is not None:
         publish_text(state, "convert", output, converted)

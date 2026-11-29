@@ -649,7 +649,7 @@ sink = "staged_local_target"
 ordinal = 1
 output_kind = "not-run"
 disposition = "public"
-reason = "`decoy fmt --write` and `decoy convert -o` replace a pipeline file the user owns, which holds no data. The staged replace keeps an existing file's mode bits, so a 0640 file stays 0640."
+reason = "`decoy fmt --write` and `decoy convert -o` replace a pipeline file the user owns, which holds no data. The staged replace keeps an existing file's mode bits, so a 0640 file stays 0640. A new file takes the owner-only `write_local_target` branch instead."
 
 [[row]]
 file = "cli/lang/_shared.py"

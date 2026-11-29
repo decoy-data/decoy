@@ -10,11 +10,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer
 
-from decoy._atomic import AtomicWriteError, describe, staged_local_target
+from decoy._atomic import (
+    AtomicWriteError,
+    WriteMode,
+    describe,
+    staged_local_target,
+    write_local_target,
+)
 from decoy._config_file import ConfigFileError, config_refusal
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
@@ -38,15 +44,20 @@ class Problem:
         return out
 
 
-def _placed(message: str, span: Any) -> str:
-    if span is None:
+def _placed(message: str, line: int | None, column: int | None) -> str:
+    if line is None:
         return message
-    return f"line {span.line}, column {span.column}: {message}"
+    return f"line {line}, column {column}: {message}"
 
 
 def lang_problems(failure: "LangError") -> list[Problem]:
     """A compile or format failure as problems, in source order."""
-    return [Problem(d.code, _placed(d.message, d.span), d.hint) for d in failure.diagnostics]
+    return [
+        Problem(
+            d.code, _placed(d.message, d.span and d.span.line, d.span and d.span.column), d.hint
+        )
+        for d in failure.diagnostics
+    ]
 
 
 def config_problems(failure: ConfigFileError) -> list[Problem]:
@@ -87,15 +98,19 @@ def refuse_read(state: OutputState, command: str, failure: ConfigFileError | OSE
 
 
 def publish_text(state: OutputState, command: str, path: Path, text: str) -> None:
-    """Replace `path` with `text` atomically, keeping an existing file's mode.
+    """Replace `path` with `text` atomically.
 
-    A failure leaves the old file as it was and exits 3 with fixed text: an `OSError` text names
+    An existing file keeps its mode. A new file is owner-only (0600): a converted pipeline can
+    hold a credential literal, and the umask would make it readable by others. A failure leaves the old file as it was and exits 3 with fixed text: an `OSError` text names
     the path."""
     failure: str | None = None
     existed = path.exists()
     try:
-        with staged_local_target(path) as staged:
-            staged.write_bytes(text.encode("utf-8"))
+        if existed:
+            with staged_local_target(path) as staged:
+                staged.write_bytes(text.encode("utf-8"))
+        else:
+            write_local_target(path, text.encode("utf-8"), WriteMode.REPLACE)
     except AtomicWriteError as exc:
         failure = describe(exc)
     except OSError as exc:

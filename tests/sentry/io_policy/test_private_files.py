@@ -170,6 +170,8 @@ PRIVATE_CASES: dict[str, str] = {
     "cli/library/_fs.py::open_database::open_private::1": _LIBRARY_LOCK,
     "cli/library/_fs.py::open_database::sqlite3.connect::1": _LIBRARY_LOCK,
     "cli/library/_fs.py::_write_local::write_local_target::1": _LIBRARY,
+    "cli/lang/_shared.py::publish_text::write_local_target::1": _E2E
+    + "test_convert_new_output_is_private",
 }
 _CASE_MODULES = {
     "e2e:test_private_surfaces.py": ROOT / "tests/e2e/private_file/test_private_surfaces.py",
@@ -631,10 +633,10 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_74_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_75_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 74
-    assert len([s for s in sinks if is_entry(s)]) == 28
+    assert len(sinks) == 75
+    assert len([s for s in sinks if is_entry(s)]) == 29
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:
