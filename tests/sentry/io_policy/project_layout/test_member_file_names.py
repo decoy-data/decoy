@@ -64,3 +64,63 @@ def test_a_seeded_spelling_is_seen() -> None:
     assert name_sites('p = root / "pipelines" / name / "pipeline.yaml"\n') == [("<module>", 1)]
     assert name_sites('def f(r):\n    return r / "pipeline.decoy"\n') == [("f", 2)]
     assert name_sites('HELP = "run pipeline.yaml here"\n') == []
+
+
+# --- the second half of the class: naming the member folder or table outside the leaf ----------
+
+LEAF_NAMES = frozenset({"PIPELINES_DIR", "PIPELINE_FILES"})
+NAME_ALLOWED = frozenset(
+    {
+        ("project/_new.py", "create_project"),
+        ("project/_scaffold.py", "check_folder"),
+        ("io/_pipelines.py", "list_pipelines"),
+    }
+)
+
+
+def leaf_name_sites(source: str) -> list[tuple[str, int]]:
+    """(top-level function or `<module>`, line) of each use of a leaf-owned name.
+
+    Import statements and `__all__` entries are not uses. A module that builds a member path from
+    `PIPELINES_DIR` or `PIPELINE_FILES` itself skips the ambiguity and link rules of the leaf.
+    """
+    tree = ast.parse(source)
+    found: list[tuple[str, int]] = []
+    for node in tree.body:
+        scope = (
+            node.name if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) else "<module>"
+        )
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            continue
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and sub.id in LEAF_NAMES:
+                found.append((scope, sub.lineno))
+    return found
+
+
+def test_no_cli_module_builds_a_member_path_outside_the_leaf() -> None:
+    stray: dict[str, list[tuple[str, int]]] = {}
+    for path in sorted(CLI.rglob("*.py")):
+        rel = path.relative_to(CLI).as_posix()
+        if rel in (LEAF, "io/__init__.py"):
+            continue
+        hits = [
+            (scope, line)
+            for scope, line in leaf_name_sites(path.read_text(encoding="utf-8"))
+            if (rel, scope) not in NAME_ALLOWED
+        ]
+        if hits:
+            stray[rel] = hits
+    assert stray == {}
+
+
+def test_the_allowed_name_sites_still_exist() -> None:
+    for rel, scope in sorted(NAME_ALLOWED):
+        hits = leaf_name_sites((CLI / rel).read_text(encoding="utf-8"))
+        assert any(s == scope for s, _ in hits), (rel, scope)
+
+
+def test_a_seeded_member_path_is_seen() -> None:
+    assert leaf_name_sites("p = root / PIPELINES_DIR / name\n") == [("<module>", 1)]
+    assert leaf_name_sites("def f():\n    return PIPELINE_FILES[0]\n") == [("f", 2)]
+    assert leaf_name_sites("from x import PIPELINES_DIR\n") == []

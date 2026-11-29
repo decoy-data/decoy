@@ -23,7 +23,7 @@ from decoy._config_file import (
     read_decoy_text,
 )
 from decoy.cli.gate import GateFinding, run_config_gate
-from decoy.cli.io import other_member_file
+from decoy.cli.io import LayoutError, find_project, other_member_file
 from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
 from decoy.ui.theme import success, warn
@@ -89,7 +89,11 @@ def _warn_if_ambiguous(state: OutputState, output: Path) -> None:
     The folder then fails every lookup with `layout.pipeline_file_ambiguous`. The warning is fixed
     text on stderr, so `--json` stdout stays one record.
     """
-    if other_member_file(output) is None:
+    try:
+        project = find_project(output.resolve().parent, None)
+    except LayoutError:
+        return
+    if project.implicit or other_member_file(project.root, output) is None:
         return
     state.err_console.print(
         warn("warning:"),

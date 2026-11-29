@@ -108,6 +108,7 @@ from decoy.cli.io._lazy import lazy_sources
 from decoy.cli.io._member_file import (
     PIPELINE_FILES,
     PIPELINES_DIR,
+    check_member_output,
     member_destination,
     member_file,
     member_has_link,
@@ -255,6 +256,7 @@ __all__ = [
     "blocked_run",
     "check_csv_types",
     "check_declared_before_acquire",
+    "check_member_output",
     "check_output_path",
     "check_path_budget",
     "check_target_formats",

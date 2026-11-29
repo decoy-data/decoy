@@ -263,3 +263,81 @@ def test_convert_into_a_folder_without_the_sibling_does_not_warn(tmp_path: Path)
     result = runner.invoke(app, ["convert", str(twin), "-o", str(out)])
     assert result.exit_code == 0, result.output
     assert "ambiguous" not in result.output
+
+
+# --- explicit path, claim, init -o, and the outside-project warning -----------------------------
+
+
+def test_an_explicit_path_to_either_file_refuses_when_both_exist(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path)
+    yaml_file, decoy_file = _both(root)
+    monkeypatch.chdir(root)
+    for member in (decoy_file, yaml_file):
+        result = runner.invoke(app, ["run", str(member), "--quiet"])
+        _assert_ambiguous(result, root / "pipelines" / "orders")
+    assert not (root / "out" / "orders").exists()
+
+
+def test_run_yaml_convert_delete_yaml_then_run_the_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path)
+    member = _yaml_member(root, "orders")
+    monkeypatch.chdir(root)
+    first = runner.invoke(app, ["run", "orders", "--quiet"])
+    assert first.exit_code == 0, first.output
+    out = root / "pipelines" / "orders" / "pipeline.decoy"
+    converted = runner.invoke(app, ["convert", str(member), "-o", str(out), "--quiet"])
+    assert converted.exit_code == 0, converted.output
+    member.unlink()
+    second = runner.invoke(app, ["run", "orders", "--quiet"])
+    assert second.exit_code == 0, second.output
+    assert "pipeline_name_collision" not in second.output
+
+
+def test_init_output_onto_a_member_path_refuses_when_the_other_kind_exists(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path)
+    existing = _decoy_member(root, "orders")
+    before = existing.read_bytes()
+    monkeypatch.chdir(root)
+    target = root / "pipelines" / "orders" / "pipeline.yaml"
+    result = runner.invoke(
+        app, ["init", "--preset", "minimal", "-o", str(target), "--yes", "--quiet"]
+    )
+    _assert_ambiguous(result, root / "pipelines" / "orders")
+    assert existing.read_bytes() == before and not target.exists()
+
+
+def test_a_directory_named_like_the_other_file_does_not_block_init(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = _project(tmp_path)
+    (root / "pipelines" / "orders" / "pipeline.decoy").mkdir(parents=True)
+    monkeypatch.chdir(root)
+    result = runner.invoke(app, ["init", "orders", "--preset", "minimal", "--yes", "--quiet"])
+    assert CODE not in result.output
+
+
+def test_convert_outside_a_project_does_not_warn(tmp_path: Path) -> None:
+    twin = tmp_path / "pipeline.yaml"
+    twin.write_text(yaml.safe_dump(_config(_project(tmp_path), "x")), encoding="utf-8")
+    result = runner.invoke(app, ["convert", str(twin), "-o", str(tmp_path / "pipeline.decoy")])
+    assert result.exit_code == 0, result.output
+    assert "ambiguous" not in result.output
+
+
+@posix_only
+def test_convert_does_not_warn_for_a_linked_sibling(tmp_path: Path) -> None:
+    root = _project(tmp_path)
+    folder = root / "pipelines" / "orders"
+    folder.mkdir(parents=True)
+    real = _yaml_member(root, "real")
+    (folder / "pipeline.yaml").symlink_to(real)
+    twin, out = _converted(root, tmp_path, "orders")
+    result = runner.invoke(app, ["convert", str(twin), "-o", str(out)])
+    assert result.exit_code == 0, result.output
+    assert "ambiguous" not in result.output

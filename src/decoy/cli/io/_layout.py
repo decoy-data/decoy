@@ -35,7 +35,12 @@ from decoy.cli.io._layout_errors import (
     PIPELINE_NAME_MISMATCH,
     LayoutWarning,
 )
-from decoy.cli.io._member_file import PIPELINE_FILES, PIPELINES_DIR, present_files
+from decoy.cli.io._member_file import (
+    ensure_unambiguous,
+    held_member_path,
+    member_path_name,
+    same_member_claim,
+)
 from decoy.cli.io._pointer import latest_shown, swap_latest
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._small_file import read_small_bytes
@@ -294,12 +299,11 @@ def read_claim(out: Path, name: str) -> str | None:
 def _taken(root: Path, name: str, yaml_rel: str) -> str | None:
     """The other YAML that holds `name`: by claim, or by a `pipelines/<name>/` folder."""
     claimed = read_claim(root / "out", name)
-    if claimed is not None and claimed != yaml_rel:
+    if claimed is not None and not same_member_claim(claimed, yaml_rel):
         return claimed
-    if not (root / PIPELINES_DIR / name).exists():
+    member = held_member_path(root, name)
+    if member is None:
         return None
-    present = present_files(root, name)
-    member = f"{PIPELINES_DIR}/{name}/{present[0].name if present else PIPELINE_FILES[0]}"
     return member if member != yaml_rel else None
 
 
@@ -315,11 +319,11 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
     Raises `LayoutError`.
     """
     yaml_rel = project_relative_posix(root, yaml)
-    parts = yaml_rel.split("/")
-    if len(parts) == 3 and parts[0] == PIPELINES_DIR and parts[2] in PIPELINE_FILES:
-        folder = parts[1]
+    folder = member_path_name(root, yaml_rel)
+    if folder is not None:
         if not is_valid_name(folder):
             raise PIPELINE_NAME_INVALID.error(name=folder)
+        ensure_unambiguous(root, folder)
         if declared is not None and declared != folder:
             raise PIPELINE_NAME_MISMATCH.error(path=yaml_rel, declared=declared, folder=folder)
         return PipelineName(folder, True, yaml_rel)
@@ -371,7 +375,7 @@ def write_claim(folder: Path, yaml_rel: str) -> str | None:
     if created:
         return None
     existing = read_claim(folder.parent, folder.name)
-    return None if existing == yaml_rel else (existing or "")
+    return None if existing and same_member_claim(existing, yaml_rel) else (existing or "")
 
 
 # --- run ids and run folders -------------------------------------------------------------

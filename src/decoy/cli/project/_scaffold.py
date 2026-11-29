@@ -29,6 +29,7 @@ from decoy.cli.io import (
     PIPELINES_DIR,
     PROJECT_NOT_FOUND,
     LayoutError,
+    check_member_output,
     find_project,
     is_valid_name,
     looks_like_path,
@@ -113,6 +114,19 @@ def member_placement(root: Path, name: str) -> Placement:
     return Placement("member", member_destination(root, name, "yaml"), name, root)
 
 
+def _check_member_output(out: Path, explicit: Path | None) -> None:
+    """An `-o` that lands on a project member path obeys the member rules. Raises `LayoutError`."""
+    anchor = out.resolve().parent
+    while not anchor.exists() and anchor != anchor.parent:
+        anchor = anchor.parent
+    try:
+        project = find_project(anchor, explicit)
+    except LayoutError:
+        return
+    if not project.implicit:
+        check_member_output(project.root, out)
+
+
 def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placement:
     """The destination for `init`. Raises `LayoutError` (from `decoy.cli.io`) or `ScaffoldRefused`, before any prompt.
 
@@ -122,6 +136,7 @@ def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placem
     if out is not None:
         if str(out) == "-":
             return Placement("stdout")
+        _check_member_output(out, explicit)
         return Placement("file", out, argument.name)
     project = find_project(None, explicit)
     if project.implicit:
