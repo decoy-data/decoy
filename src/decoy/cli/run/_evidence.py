@@ -118,6 +118,7 @@ def _where(ctx: RunContext, final: Path, role: str) -> Path:
         return member
     attempt = _attempt_name(ctx, final, role)
     ctx._attempts.append((attempt, final))
+    ctx._unpublished.add(final)
     return attempt
 
 
@@ -188,13 +189,15 @@ def publish_attempts(ctx: RunContext) -> None:
         try:
             try:
                 _replace(ctx, attempt, final)
+                ctx._unpublished.discard(final)
             except KeyboardInterrupt as stop:
                 interrupt = interrupt or stop
                 _replace(ctx, attempt, final)
+                ctx._unpublished.discard(final)
         except (RunRefusal, OSError, MemoryError) as exc:
             failure = failure or exc
         del ctx._attempts[0]
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(OSError):
             attempt.unlink()
     if failure is not None:
         raise interrupt or failure
@@ -276,7 +279,7 @@ def discard_attempts(ctx: RunContext) -> None:
     """Remove the attempt files that remain. Live files are never touched."""
     leftover, ctx._attempts[:] = list(ctx._attempts), []
     for attempt, _final in leftover:
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(OSError):
             attempt.unlink()
 
 

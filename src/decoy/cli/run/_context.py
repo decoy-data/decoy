@@ -237,6 +237,9 @@ class RunContext:
     # Attempt files `(attempt, final)` the sink publishes after the visibility point, and the
     # evidence manifest they were written from.
     _attempts: list[tuple[Path, Path]] = field(init=False, default_factory=list)
+    # Finals of attempts not yet published. A path leaves only when its publish returned, so a
+    # failure of any kind leaves it here and the run never shows it as this run's report.
+    _unpublished: set[Path] = field(init=False, default_factory=set)
     _manifest: dict | None = field(init=False, default=None)
     # Per-table {name, rows, path} for the summary; rows is None on a chunked run.
     _table_records: list[dict] = field(init=False, default_factory=list)

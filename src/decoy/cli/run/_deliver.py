@@ -140,8 +140,19 @@ def shown_tables(ctx: RunContext) -> list[dict]:
 
 def shown_report(ctx: RunContext) -> Path | None:
     """The post-scan report path both renderers show: where it really is, or none."""
+    if ctx._post_scan_file in ctx._unpublished:
+        return None
     sink = ctx._sink
     return ctx._post_scan_file if sink is None else sink.report_location(ctx._post_scan_file)
+
+
+def report_unpublished(ctx: RunContext, receipt_state: str) -> bool:
+    """True when the run delivered but its `--integrity-out` report never went live."""
+    return (
+        receipt_state == "delivered"
+        and ctx.integrity_out is not None
+        and ctx.integrity_out in ctx._unpublished
+    )
 
 
 def note_cleanup(ctx: RunContext) -> None:
@@ -215,7 +226,7 @@ def deliver(ctx: RunContext) -> None:
     if busy:
         # Raised outside the handler, so the refusal carries no context.
         raise DeliveryRefusal(_BUSY_TEXT, code=DELIVERY_SIDE_FILE_BUSY)
-    if sink.report_failed:
+    if sink.report_failed or report_unpublished(ctx, receipt.state):
         ctx.add_cli_warning(_REPORT_CODE, _REPORT_TEXT)
     if sink.cleanup_failed:
         note_cleanup(ctx)

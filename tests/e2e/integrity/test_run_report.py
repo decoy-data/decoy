@@ -162,3 +162,38 @@ def test_integrity_out_joins_the_typed_collision_rule(tmp_path: Path, clash: str
 
     assert result.exit_code == 1, result.output
     assert not default_report(tmp_path).exists()
+
+
+def test_a_report_publish_that_fails_on_a_rerun_shows_no_report_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import yaml
+
+    from decoy.cli.run import _evidence
+    from tests.e2e.delivery_sink._support import project
+
+    _root, yml = project(tmp_path)
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    cfg["post_scan"] = REGEX_ONLY
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    chosen = tmp_path / "reports" / "scan.json"
+    chosen.parent.mkdir()
+    first = runner.invoke(app, ["run", str(yml), "--integrity-out", str(chosen)])
+    assert first.exit_code == 0, first.output
+    stale = chosen.read_bytes()
+    real = _evidence._replace
+
+    def replace(ctx, attempt: Path, final: Path) -> None:
+        if final == chosen:
+            raise OSError("disk full")
+        real(ctx, attempt, final)
+
+    monkeypatch.setattr(_evidence, "_replace", replace)
+    as_json = runner.invoke(app, ["run", str(yml), "--integrity-out", str(chosen), "--json"])
+    as_text = runner.invoke(app, ["run", str(yml), "--integrity-out", str(chosen)])
+
+    assert chosen.read_bytes() == stale
+    for result in (as_json, as_text):
+        assert result.exit_code == 0, result.output
+        assert "scan.json" not in result.output.replace("\n", ""), result.output
+    assert "post_scan_report_write_failed" in as_json.output
