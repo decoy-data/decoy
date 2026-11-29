@@ -13,19 +13,21 @@ Design points:
   dates keep the changed share of a shifted column near 60/61.
 - The disk check runs first and groups every needed path by device. A write goes to
   `.staging-<random>/` under the fixture root, is verified against its own pins, then is renamed
-  to the final name in one step. A killed writer leaves only a staging folder; the next call
-  removes stale staging folders (one writer per fixture root).
+  to the final name in one step. A killed writer leaves only a staging folder. Writers on one
+  root take an exclusive lock, and the holder removes stale staging folders before it checks disk.
 """
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import math
 import os
 import secrets
 import shutil
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -253,18 +255,58 @@ def _write_table_file(path: Path, table: str, rows: int, seed: int, row_group_ro
         writer.close()
 
 
-def verify_fixture(directory: Path, pins: dict[str, object]) -> None:
-    """Check the recorded pins equal `pins`, and every file's sha256 equals its recorded pin."""
+def verify_fixture(
+    directory: Path,
+    pins: dict[str, object],
+    *,
+    tables: Sequence[str],
+    rows: int,
+    expected_sha256: dict[str, str] | None = None,
+) -> None:
+    """Check a fixture folder is the one asked for: record, pins, tables, rows and every sha256.
+
+    The record is not trusted to say which files exist: the table set, the row count and the file
+    names are compared with the request, and each file is hashed. `expected_sha256` (the caller's
+    own pins) is compared with the recorded digests as well.
+    """
     try:
         record = json.loads((directory / "fixture.json").read_text())
     except (OSError, ValueError) as error:
         raise FixtureError(f"unreadable fixture record in {directory.name}") from error
+    if not isinstance(record, dict) or record.get("schema") != PINS_SCHEMA:
+        raise FixtureError(f"fixture record schema differs in {directory.name}")
     if record.get("pins") != pins:
         raise FixtureError(f"fixture pins differ from the current pins in {directory.name}")
-    for table, entry in record["files"].items():
-        path = directory / entry["file"]
-        if not path.is_file() or _sha256(path) != entry["sha256"]:
+    files = record.get("files")
+    if (
+        record.get("rows") != rows
+        or record.get("tables") != list(tables)
+        or not isinstance(files, dict)
+        or set(files) != set(tables)
+    ):
+        raise FixtureError(f"fixture record does not match the request in {directory.name}")
+    for table in tables:
+        entry = files[table]
+        path = directory / f"{table}.parquet"
+        if not isinstance(entry, dict) or entry.get("file") != path.name or not path.is_file():
+            raise FixtureError(f"file of {table} is missing in {directory.name}")
+        digest = _sha256(path)
+        if digest != entry.get("sha256"):
             raise FixtureError(f"sha256 of {table} differs from its pin in {directory.name}")
+        if expected_sha256 is not None and digest != expected_sha256.get(table):
+            raise FixtureError(f"sha256 of {table} differs from its pin")
+
+
+@contextmanager
+def _root_lock(root: Path) -> Iterator[None]:
+    """One writer per fixture root: stale staging is reclaimed only while holding this lock."""
+    root.mkdir(parents=True, exist_ok=True)
+    with (root / ".writer.lock").open("a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle, fcntl.LOCK_UN)
 
 
 def write_fixture(
@@ -281,10 +323,11 @@ def write_fixture(
 ) -> Path:
     """Write (or find) the fixture for `tables` at `rows` and return its folder.
 
-    `needs` lists every other path the run will use, with its bytes; the fixture's own budget is
-    `fixture_bytes` (default: a conservative estimate) under `root`. An existing fixture is
-    verified and returned untouched. `expected_sha256` maps a table name to the pinned digest a
-    fresh write must match before it is renamed into place. `before_rename` is a test seam.
+    `needs` lists every other path the run will use, with its bytes; it is checked on every call.
+    The fixture's own budget is `fixture_bytes` (default: a conservative estimate) under `root`,
+    charged only for a fresh write. An existing fixture is verified (including `expected_sha256`)
+    and returned untouched. `expected_sha256` maps a table name to the pinned digest a fresh
+    write must match before it is renamed into place. `before_rename` is a test seam.
     """
     for table in tables:
         if table not in SCHEMAS:
@@ -293,34 +336,43 @@ def write_fixture(
         raise FixtureError("rows and row_group_rows must be positive")
     final = root / fixture_name(tables, rows, seed)
     pins = fixture_pins(row_group_rows, seed)
-    if final.exists():
-        verify_fixture(final, pins)
-        return final
     own = estimate_fixture_bytes(tables, rows) if fixture_bytes is None else fixture_bytes
-    check_disk([DiskNeed(root, own), *needs])
-    root.mkdir(parents=True, exist_ok=True)
-    for stale in root.glob(".staging-*"):
-        shutil.rmtree(stale, ignore_errors=True)
-    staging = root / f".staging-{secrets.token_hex(6)}"
-    staging.mkdir(mode=0o700)
-    files: dict[str, dict[str, object]] = {}
-    for table in tables:
-        path = staging / f"{table}.parquet"
-        _write_table_file(path, table, rows, seed, row_group_rows)
-        digest = _sha256(path)
-        if expected_sha256 is not None and digest != expected_sha256.get(table):
-            raise FixtureError(f"sha256 of {table} differs from its pin")
-        files[table] = {"file": path.name, "sha256": digest, "bytes": path.stat().st_size}
-    record = {
-        "schema": PINS_SCHEMA,
-        "rows": rows,
-        "tables": list(tables),
-        "pins": pins,
-        "files": files,
-    }
-    (staging / "fixture.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
-    verify_fixture(staging, pins)
-    if before_rename is not None:
-        before_rename(staging)
-    os.rename(staging, final)  # one step; fails if `final` appeared meanwhile
+
+    def reuse() -> Path:
+        verify_fixture(final, pins, tables=tables, rows=rows, expected_sha256=expected_sha256)
+        check_disk(list(needs))
+        return final
+
+    if final.exists():
+        return reuse()
+    if not root.exists():
+        check_disk([DiskNeed(root, own), *needs])  # refuse before the root is even created
+    with _root_lock(root):
+        if final.exists():  # another writer finished while this one waited
+            return reuse()
+        for stale in root.glob(".staging-*"):
+            shutil.rmtree(stale, ignore_errors=True)
+        check_disk([DiskNeed(root, own), *needs])
+        staging = root / f".staging-{secrets.token_hex(6)}"
+        staging.mkdir(mode=0o700)
+        files: dict[str, dict[str, object]] = {}
+        for table in tables:
+            path = staging / f"{table}.parquet"
+            _write_table_file(path, table, rows, seed, row_group_rows)
+            digest = _sha256(path)
+            if expected_sha256 is not None and digest != expected_sha256.get(table):
+                raise FixtureError(f"sha256 of {table} differs from its pin")
+            files[table] = {"file": path.name, "sha256": digest, "bytes": path.stat().st_size}
+        record = {
+            "schema": PINS_SCHEMA,
+            "rows": rows,
+            "tables": list(tables),
+            "pins": pins,
+            "files": files,
+        }
+        (staging / "fixture.json").write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
+        verify_fixture(staging, pins, tables=tables, rows=rows)
+        if before_rename is not None:
+            before_rename(staging)
+        os.rename(staging, final)  # one step; fails if `final` appeared meanwhile
     return final

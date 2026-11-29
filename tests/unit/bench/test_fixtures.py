@@ -13,6 +13,7 @@ from scripts.bench import fixtures as fx
 
 ROWS = 3_000
 GROUP = 1_000
+LOCK = ".writer.lock"  # the per-root writer lock file, not fixture content
 
 
 def _write(root: Path, rows: int = ROWS, **kw):
@@ -62,7 +63,9 @@ def test_pins_are_in_fixture_json_and_verified(tmp_path):
 def test_expected_sha_mismatch_refuses_before_rename(tmp_path):
     with pytest.raises(fx.FixtureError, match="differs from its pin"):
         _write(tmp_path, expected_sha256={"customers": "0" * 64, "orders": "0" * 64})
-    assert not [p for p in tmp_path.iterdir() if not p.name.startswith(".staging-")]
+    assert not [
+        p for p in tmp_path.iterdir() if not p.name.startswith(".staging-") and p.name != LOCK
+    ]
 
 
 def test_memory_stays_at_one_row_group(tmp_path, monkeypatch):
@@ -130,8 +133,10 @@ def test_interrupt_leaves_only_staging_and_retry_works(tmp_path):
 
     with pytest.raises(KeyboardInterrupt):
         _write(root, rows=ROWS, before_rename=interrupt)
-    assert next(p.name for p in root.iterdir() if p.name != other.name).startswith(".staging-")
-    assert len(list(root.iterdir())) == 2
+    assert next(p.name for p in root.iterdir() if p.name not in (other.name, LOCK)).startswith(
+        ".staging-"
+    )
+    assert len([p for p in root.iterdir() if p.name != LOCK]) == 2
     assert not (root / fx.fixture_name(("customers", "orders"), ROWS)).exists()
     assert {k for k in _snapshot(tmp_path) if ".staging-" not in k} == set(before)
 
@@ -222,3 +227,86 @@ def test_date_columns_use_many_distinct_days(shape):
         days = pc.cast(col, pa.int32())
         assert pc.min(days).as_py() >= fx.DATE_BASE_DAY
         assert pc.max(days).as_py() < fx.DATE_BASE_DAY + fx.DATE_SPAN_DAYS
+
+
+# --- reuse and concurrency (Codex round 1) --------------------------------------------------
+
+
+def test_reuse_checks_the_callers_digest_pin(tmp_path):
+    _write(tmp_path)
+    with pytest.raises(fx.FixtureError, match="differs from its pin"):
+        _write(tmp_path, expected_sha256={"customers": "0" * 64, "orders": "0" * 64})
+
+
+def test_reuse_does_not_trust_the_record_for_the_file_list(tmp_path):
+    import json
+
+    d = _write(tmp_path)
+    record = json.loads((d / "fixture.json").read_text())
+    record["files"] = {}
+    (d / "fixture.json").write_text(json.dumps(record))
+    (d / "customers.parquet").unlink()
+    with pytest.raises(fx.FixtureError, match="does not match the request"):
+        _write(tmp_path)
+
+
+def test_a_small_fixture_moved_under_a_larger_name_is_refused(tmp_path):
+    small = _write(tmp_path, 2_000)
+    small.rename(tmp_path / fx.fixture_name(("customers", "orders"), ROWS))
+    with pytest.raises(fx.FixtureError, match="does not match the request"):
+        _write(tmp_path)
+
+
+def test_reuse_still_checks_the_other_disk_needs(tmp_path):
+    _write(tmp_path)
+    with pytest.raises(fx.DiskShort):
+        _write(tmp_path, needs=[fx.DiskNeed(tmp_path / "out", 10**20)])
+
+
+def test_a_second_writer_does_not_delete_the_first_writers_staging(tmp_path):
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+    results: dict[str, object] = {}
+
+    def first_hook(_staging):
+        started.set()
+        assert release.wait(30)
+
+    def first():
+        results["a"] = fx.write_fixture(
+            tmp_path, ("orders",), 1_500, row_group_rows=GROUP, before_rename=first_hook
+        )
+
+    def second():
+        results["b"] = fx.write_fixture(tmp_path, ("customers",), 1_500, row_group_rows=GROUP)
+
+    t1 = threading.Thread(target=first)
+    t1.start()
+    assert started.wait(30)
+    t2 = threading.Thread(target=second)
+    t2.start()
+    t2.join(1.0)
+    assert t2.is_alive()  # the second writer waits on the root lock
+    release.set()
+    t1.join(30)
+    t2.join(30)
+    assert (tmp_path / fx.fixture_name(("orders",), 1_500)).is_dir()
+    assert (tmp_path / fx.fixture_name(("customers",), 1_500)).is_dir()
+
+
+def test_stale_staging_is_reclaimed_before_the_disk_check(tmp_path, monkeypatch):
+    root = tmp_path / "fixtures"
+    stale = root / ".staging-dead"
+    stale.mkdir(parents=True)
+    (stale / "big.bin").write_bytes(b"x" * 4096)
+    seen: list[bool] = []
+    real = fx.check_disk
+
+    def spy(needs):
+        seen.append(stale.exists())
+        return real(needs)
+
+    monkeypatch.setattr(fx, "check_disk", spy)
+    _write(root)
+    assert seen and not any(seen)
