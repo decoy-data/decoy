@@ -217,6 +217,33 @@ def test_whole_archive_mode_refuses_a_member_that_escapes_the_tree(
     assert not (tmp_path / "evil").exists() and not (tmp_path.parent / "evil").exists()
 
 
+def test_whole_archive_mode_refuses_a_symlinked_destination(tmp_path: Path) -> None:
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "python").mkdir()
+    link = tmp_path / "out"
+    link.symlink_to(outside)
+    policy = _policy(tmp_path, _interpreter_archive(tmp_path))
+    assert _run(policy, "--extract-to", str(link)) == 1
+    assert not any(outside.rglob("*.txt")) and not (outside / "python" / "bin").exists()
+
+
+def test_whole_archive_mode_refuses_a_destination_holding_a_directory_symlink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A reused destination with `python -> outside` must not be written through, with or
+    without the stdlib extraction filter."""
+    monkeypatch.delattr(tarfile, "data_filter", raising=False)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "python").symlink_to(outside)
+    policy = _policy(tmp_path, _interpreter_archive(tmp_path))
+    assert _run(policy, "--extract-to", str(out)) == 1
+    assert not any(outside.rglob("*")), "nothing was written outside the destination"
+
+
 def test_whole_archive_mode_refuses_an_archive_without_the_named_tree(tmp_path: Path) -> None:
     policy = _policy(tmp_path, _interpreter_archive(tmp_path), member="nothing/")
     assert _run(policy, "--extract-to", str(tmp_path / "out")) == 1

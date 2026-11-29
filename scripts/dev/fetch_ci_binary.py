@@ -113,12 +113,15 @@ def fetch_tree(entry: dict[str, str], dest: Path) -> Path:
     if digest != entry["sha256"]:
         raise ValueError(f"sha256 mismatch for {entry['name']}: got {digest}")
     prefix = entry["member"]
+    if not hasattr(tarfile, "data_filter"):
+        # Without the filter nothing stops a member from writing through a link, so refuse.
+        raise ValueError("this Python has no tarfile data_filter; whole-archive extraction refused")
+    if dest.is_symlink() or (dest.exists() and (not dest.is_dir() or any(dest.iterdir()))):
+        raise ValueError(f"extract destination {dest} must be a new or empty directory")
     with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
         members = _safe_tree_members(tar, prefix, dest)
         dest.mkdir(parents=True, exist_ok=True)
-        tar.extractall(
-            dest, members=members, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {})
-        )
+        tar.extractall(dest, members=members, filter="data")
     return dest / prefix.rstrip("/")
 
 

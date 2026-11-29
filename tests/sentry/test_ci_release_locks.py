@@ -193,3 +193,76 @@ def test_a_registered_lock_that_is_missing_or_unregistered_is_found(tmp_path: Pa
     stray = root / LOCKS / "extra.lock"
     stray.write_text("x==1 --hash=sha256:" + "0" * 64 + "\n")
     assert any("not registered" in f for f in release_lock_findings(root, POLICY))
+
+
+# Round 1 review findings.
+BUILD = f"pip install --require-hashes --only-binary :all: --no-deps -r {LOCKS}/build.lock"
+RUNTIME = BUILD.replace("build.lock", "runtime-linux-x86_64.lock")
+
+
+def test_a_runtime_lock_install_is_accepted_like_the_build_lock() -> None:
+    for key in ("release_linux_x86_64", "release_linux_aarch64", "release_macos_arm64"):
+        assert (
+            _scan(FETCH, BUILD.replace("packaging_tools/locks/build.lock", POLICY["locks"][key]))
+            == []
+        ), key
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        "pip -q download -d wheelhouse requests",
+        "python -m pip --quiet download -d wheelhouse requests",
+        "pip --retries 2 download -d wheelhouse requests==1.0",
+    ],
+)
+def test_a_pip_global_option_does_not_hide_an_unpinned_download(run: str) -> None:
+    found = _scan(FETCH, GOOD, run)
+    assert _has(found, "exactly one registered release lock") or _has(found, "positional"), found
+
+
+@pytest.mark.parametrize(
+    ("label", "run"),
+    [
+        ("download dry run", GOOD + " --dry-run"),
+        ("install dry run", BUILD + " --dry-run"),
+    ],
+)
+def test_a_dry_run_earns_no_gate_credit(label: str, run: str) -> None:
+    assert _has(_scan(FETCH, run), "--dry-run"), label
+
+
+@pytest.mark.parametrize("run", [GOOD, BUILD, RUNTIME])
+def test_continue_on_error_on_the_gate_step_is_found(run: str) -> None:
+    wf = {"jobs": {"build": {"steps": [{"run": FETCH}, {"run": run, "continue-on-error": True}]}}}
+    found = scan_workflow(wf, policy=_release_policy(), name="release.yml")
+    assert _has(found, "continue-on-error"), found
+
+
+@pytest.mark.parametrize(
+    ("label", "edit", "expected"),
+    [
+        (
+            "a wildcard version",
+            lambda t: re.sub(r"(?m)^(\S+)==\S+ \\", r"\1==1.* \\", t, count=1),
+            "not an exact pin",
+        ),
+        (
+            "a truncated digest",
+            lambda t: re.sub(r"--hash=sha256:[0-9a-f]{64}", "--hash=sha256:abc123", t, count=1),
+            "full sha256",
+        ),
+        (
+            "a non-sha256 hash",
+            lambda t: re.sub(r"--hash=sha256:", "--hash=md5:", t, count=1),
+            "full sha256",
+        ),
+    ],
+)
+def test_a_malformed_pin_or_digest_is_found(
+    tmp_path: Path, label: str, edit, expected: str
+) -> None:
+    root = _tree_with_locks(tmp_path)
+    path = root / POLICY["locks"]["release_linux_x86_64"]
+    path.write_text(edit(path.read_text("utf-8")), "utf-8")
+    assert any(expected in f for f in release_lock_findings(root, POLICY)), label
