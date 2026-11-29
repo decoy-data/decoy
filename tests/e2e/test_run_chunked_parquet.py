@@ -169,6 +169,118 @@ class TestChunkedParquet:
         assert set(table.column_names) == {"ssn", "email", "visits"}
 
 
+# CHUNKED-STRUCT S2: nested passthrough columns (struct, list, map) next to a masked sibling.
+_NESTED_SCHEMA = pa.schema(
+    [
+        ("email", pa.string()),
+        ("addr", pa.struct([("city", pa.string()), ("zip", pa.int32())])),
+        ("tags", pa.list_(pa.string())),
+        ("attrs", pa.map_(pa.string(), pa.string())),
+    ]
+)
+_NESTED_ROWS = {
+    "email": ["a0@example.com", "a1@example.com", "a2@example.com"],
+    "addr": [{"city": "c0", "zip": 0}, {"city": "c1", "zip": 1}, None],
+    "tags": [["t0", "x"], ["t1", "x"], None],
+    "attrs": [[("k", "v0")], [("k", "v1")], None],
+}
+
+
+def _nested_table(*, with_email: bool) -> pa.Table:
+    """Fixture F (with `email`) or F-N (every column nested). The last row is null in
+    every nested column, so chunk size 2 ends on a null-only single-row chunk."""
+    fields = [f for f in _NESTED_SCHEMA if with_email or f.name != "email"]
+    schema = pa.schema(fields)
+    return pa.table({f.name: _NESTED_ROWS[f.name] for f in fields}, schema=schema)
+
+
+def _nested_pipeline(tmp_path: Path, table: pa.Table, *, tgt_fmt: str = "parquet") -> Path:
+    src = tmp_path / "nested_in.parquet"
+    pq.write_table(table, src)
+    columns = [
+        {"name": n, "strategy": "redact" if n == "email" else "passthrough"}
+        for n in table.schema.names
+    ]
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"people": file_source(src, "parquet")},
+        "tables": [{"name": "people", "columns": columns}],
+        "targets": {
+            "people": {
+                "type": "file",
+                "format": tgt_fmt,
+                "path": str(tmp_path / f"nested_out.{tgt_fmt}"),
+            }
+        },
+    }
+    p = tmp_path / "nested_pipeline.yaml"
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return p
+
+
+def _row_groups(path: Path) -> list[int]:
+    meta = pq.ParquetFile(str(path)).metadata
+    return [meta.row_group(i).num_rows for i in range(meta.num_row_groups)]
+
+
+class TestNestedPassthroughColumns:
+    @pytest.mark.parametrize("with_email", [True, False], ids=["F", "F-N"])
+    def test_chunked_equals_plain_and_keeps_types(self, tmp_path: Path, with_email: bool) -> None:
+        table = _nested_table(with_email=with_email)
+        cfg = _nested_pipeline(tmp_path, table)
+        out = tmp_path / "nested_out.parquet"
+
+        plain = runner.invoke(app, ["run", str(cfg)])
+        assert plain.exit_code == 0, plain.output
+        plain_table = pq.read_table(str(out))
+        plain_groups = _row_groups(out)
+        out.unlink()
+
+        chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "2"])
+        assert chunked.exit_code == 0, chunked.output
+        chunked_table = pq.read_table(str(out))
+
+        # Row groups prove --chunk-size 2 took effect, so the last all-null chunk was written.
+        assert plain_groups == [3]
+        assert _row_groups(out) == [2, 1]
+        assert chunked_table.num_rows == 3
+        assert chunked_table.equals(plain_table)
+        source_schema = pq.read_table(str(tmp_path / "nested_in.parquet")).schema
+        assert chunked_table.schema.equals(source_schema)
+        for name in ("addr", "tags", "attrs"):
+            assert chunked_table.column(name).to_pylist() == table.column(name).to_pylist()
+        if with_email:
+            leaked = set(_NESTED_ROWS["email"]) & set(chunked_table.column("email").to_pylist())
+            assert not leaked
+
+    @pytest.mark.parametrize("with_email", [True, False], ids=["F", "F-N"])
+    def test_plain_run_keeps_source_schema(self, tmp_path: Path, with_email: bool) -> None:
+        table = _nested_table(with_email=with_email)
+        cfg = _nested_pipeline(tmp_path, table)
+        result = runner.invoke(app, ["run", str(cfg)])
+        assert result.exit_code == 0, result.output
+        out = pq.read_table(str(tmp_path / "nested_out.parquet"))
+        source_schema = pq.read_table(str(tmp_path / "nested_in.parquet")).schema
+        assert out.schema.equals(source_schema)
+        assert out.num_rows == 3
+
+    def test_csv_target_refuses_a_nested_column_the_same_way_in_both_modes(
+        self, tmp_path: Path
+    ) -> None:
+        # Main's CSV writer has no text form for struct, list or map (cli_fmt CSV type gate,
+        # #397), so a nested column to a CSV target is refused before any write, plain or chunked.
+        cfg = _nested_pipeline(tmp_path, _nested_table(with_email=True), tgt_fmt="csv")
+        out = tmp_path / "nested_out.csv"
+        plain = runner.invoke(app, ["run", str(cfg)])
+        chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "2"])
+        for result in (plain, chunked):
+            assert result.exit_code == 1, result.output
+            assert "column 'addr' has Arrow type struct" in result.output
+            assert "which a CSV target cannot write" in result.output
+        assert not out.exists()
+
+
 # ---------------------------------------------------------------------------------------
 # PARQUET-CHUNKED-NULLABLE-INT S2: `--chunked` keeps one source type per column. Fixtures F
 # (nullable int, uint64, date), M (the type matrix) and R (values pandas refuses) are the
