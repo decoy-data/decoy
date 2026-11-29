@@ -78,6 +78,10 @@ def convert_command(
         raise typer.BadParameter("-o names the input file.")
 
     from_decoy = is_decoy_path(file)
+    if output is not None and is_decoy_path(output) == from_decoy:
+        raise typer.BadParameter(
+            "-o must name a YAML file for a .decoy input, and a .decoy file for a YAML input."
+        )
     failure: ConfigFileError | OSError | None = None
     converted: str | None = None
     problems: list[Problem] = []

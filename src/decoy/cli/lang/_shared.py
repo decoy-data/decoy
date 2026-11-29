@@ -92,6 +92,7 @@ def publish_text(state: OutputState, command: str, path: Path, text: str) -> Non
     A failure leaves the old file as it was and exits 3 with fixed text: an `OSError` text names
     the path."""
     failure: str | None = None
+    existed = path.exists()
     try:
         with staged_local_target(path) as staged:
             staged.write_bytes(text.encode("utf-8"))
@@ -100,5 +101,6 @@ def publish_text(state: OutputState, command: str, path: Path, text: str) -> Non
     except OSError as exc:
         failure = f"could not write the file: {type(exc).__name__}"
     if failure is not None:
-        emit_error(state, command, f"file not written: {failure}", hint="the old file is kept.")
+        hint = "the old file is kept." if existed else "no file was written."
+        emit_error(state, command, f"file not written: {failure}", hint=hint)
         raise typer.Exit(code=EXIT_RUNTIME)

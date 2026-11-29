@@ -170,3 +170,30 @@ def test_converting_leaves_the_input_untouched(tmp_path: Path) -> None:
     _convert(str(path))
     assert path.read_bytes() == before
     assert os.listdir(tmp_path) == ["p.decoy"]
+
+
+def test_an_output_of_the_wrong_kind_is_a_usage_error_for_a_yaml_input(tmp_path: Path) -> None:
+    source = _file(tmp_path, YAML_OK, "p.yaml")
+    existing = _file(tmp_path, "version: 2\n", "existing.yaml")
+    assert _convert(str(source), "-o", str(existing))[0] == 2
+    assert existing.read_bytes() == b"version: 2\n"
+
+
+def test_an_output_of_the_wrong_kind_is_a_usage_error_for_a_decoy_input(tmp_path: Path) -> None:
+    source = _file(tmp_path, MESSY, "p.decoy")
+    existing = _file(tmp_path, "decoy 1\n", "existing.decoy")
+    assert _convert(str(source), "-o", str(existing))[0] == 2
+    assert existing.read_bytes() == b"decoy 1\n"
+
+
+def test_the_failed_write_hint_says_no_file_when_the_target_is_new(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = _file(tmp_path, YAML_OK, "p.yaml")
+
+    def boom(*_args: object, **_kwargs: object) -> None:
+        raise OSError(5, "x")
+
+    monkeypatch.setattr("decoy._atomic.os.replace", boom)
+    code, _, err = _convert(str(source), "-o", str(tmp_path / "new.decoy"))
+    assert code == 3 and "no file was written" in err and "old file" not in err
