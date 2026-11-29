@@ -48,6 +48,37 @@ Triage empties this page. Each item gets exactly one outcome:
   its order follows the string hash. en_US is stable. Likely blocks 1.0 (broken today: same-seed
   masking must be reproducible). Separately, unseeded module-level `random` makes `passport_*` and
   some es_ES, es_MX, uk_UA, sv_SE, th and el_GR providers non-reproducible in generation.
+- 2026-11-28, V2-LOG, FIXED-LIST-NULL (PARQUET-FIXEDLIST-NULL S1, planner probe): no CLI source (CSV, Parquet, fixed width, DuckDB, Postgres, cloud) can deliver a null fixed-size list to the CLI Parquet writers. DuckDB refuses the write. Not V1. The 1.0 row in run.md still needs to move here in the next roadmap PR.
+- 2026-11-28, V2-LOG, F25 G7-3 (Fable advisor review): target anchoring, a runtime audit hook (9.1 to 9.3), about 100 fault-matrix cells, and a rerun of mutations G47, G48, G50 to G55 and G14 to G33. Not V1: no caller changes the working directory mid-run, and the static scanner covers the current code.
+- 2026-11-28, V2-LOG, E1 r4: mutation witness notes (M4 R8 lone newline, M5, H2).
+- 2026-11-28, V2-LOG, E1 rev 5: percent-encoded URLs in name positions (X15, N1) pass `approve_name`. This is an edge case. The CLI d6 plan rows 57 to 60 need their example values edited before the repin.
+- 2026-11-28, V2-LOG, E1 G3: the sentry checks field-list membership, not the class. A misclassified future pointer could pass.
+- 2026-11-28, V2-LOG, TEST-SPEED: the baseline-ids slice (stopped-running, `ran_sha`, failing-id expiry) moved here. Codex G1 r2 findings 1 to 3 are design input.
+- 2026-11-28, V2-LOG, E1 export: the judge header ref keys use `local_form`. The CLI grammar bounds them today.
+- 2026-11-28, V2-LOG, E1 export: `holds_refused` skips the placeholder at path positions only. A re-export lists the name placeholder as unstripped again.
+- 2026-11-28, V2-LOG, E1 export: the text `(remote location)` also shows for refused names that are not locations (run_id, warning column).
+- 2026-11-28, V2-LOG, `records/_kinds.py`: the same tuple goes to both `path_fields` and `pointer_rule`.
+- 2026-11-28, V2-LOG, G7-3: the R1a/M fault fires at the ledger's pre-removal `lstat`, not inside `rmtree`. A `MemoryError` in `rmtree` is covered elsewhere.
+- 2026-11-28, V2-LOG, TEST-SPEED E1 to E2: the env-change guard test fails if `DECOY_X=1` is already set. Clear it before the first lookup.
+- 2026-11-28, V2-LOG, PROP-FALLBACK: name and narrow the three catch-all handlers in `_text_redact_kernel.py`.
+- 2026-11-28, V2-LOG, #812: drop the empty `TYPE_CHECKING` block in `_publication_observer.py`.
+- 2026-11-28, V2-LOG, check: the eight strict ids in `test_loader_outcomes_value_free` fail on Mac main (FileAccessDenied). Confirm that it is Mac-only. `import_layers` fails in the vm-run venv because importlinter is missing. Add importlinter to the node venvs.
+- 2026-11-28, V2-LOG, #824: the scp-shape search is quadratic. Check that the linear test covers it. Seed a sentry for prefix removal and the keyword regex. Fold `_codeset_loader._display_path` into `scan_locator` in E-S2.
+- 2026-11-28, V2-LOG, PUSH-GATE: the plan header says plugin main has no `devloop/` folder, which is stale. The AT32, AT33 and B6 narrowing of `check_base_pushes` is unverified. Rerun `mutations.sh` with the venv.
+- 2026-11-28, V2-LOG, RUN-STATUS plan V2: (A) validate the goal block in `project.py` at load; (B) the I10 replay waits for S2 event mode; (C) a per-repo label for the I2 shipped-log match; (D) headless `snapshot.build` reads the questions page after the invariants; (E) count dispatch `started_at` as I12 activity.
+- 2026-11-28, V2-LOG, DASH-GOAL B5: the security review flags the write token that every page carries (CSRF and DNS rebinding). The threat model is a local, single-user LAN. Later, consider a Host allowlist (192.168.4.55, localhost) and a per-session token.
+- 2026-11-28, V2-LOG, DASH-GOAL Codex r1 edge cases (deferred under the owner's no-edge-case rule): an unpaired surrogate in a goal title gives a 500 (fix it in the shared line normalizer). A non-UTF-8 group filename drops the goal (keep the filename bytes). `view.py` and `test_controls.py` are past 900 lines.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: a damaged slice file turns every check UNCHECKED. Limit that to the checks that read the damaged slice.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: events-unreadable stays open until the owner closes it. Consider a transient form.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: a cache of merged PRs would cut cold-cache GraphQL calls for a long DONE history.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: the I7 last-run head fallback is not built. An open PR with no slice head reads unchecked.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: `state_cli`, `evidence`, `board.close_row_checked` and the `slices.py` overlap check still raise on a damaged slice file.
+- 2026-11-28, V2-LOG, RUN-STATUS S1: the questions page read in `dash/view.py` does not catch a decode error.
+- 2026-11-28, V2-LOG, UF-S2: `_with_source_hints` in `_source_types.py` repeats `_file_metadata._with_carried_entries` and uses plain `json.loads`. Fold it into the carried metadata path.
+- 2026-11-28, V2-LOG, UF-S2: no flag-on and flag-off parity test exists for the newly admitted lossy types (plan U9 is not built).
+- 2026-11-28, V2-LOG, UF-S2: `designates_stored_index` is a third pandas `index_columns` parser. The test helper `_pandas_written` is dead. The name `_unified_slice_resident_types.py` no longer matches its contents.
+- 2026-11-28, V2-LOG, #818: on a case-insensitive volume, `remove_tree('.DECOY-ARENA')` can unlink the marker.
+- 2026-11-28, V2-LOG, UF-S2: the route-parity test strips schema metadata before it compares.
 
 Carried from the track on 2026-11-18 (the "V2-LOG" list found at the 2026-11-17 merges):
 
