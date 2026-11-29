@@ -19,7 +19,10 @@ def test_a_memory_error_on_the_first_attempt_still_publishes_the_second(
     first.write_text("evidence", encoding="utf-8")
     second.write_text("report", encoding="utf-8")
     ctx = SimpleNamespace(
-        _attempts=[(first, evidence), (second, report)], _manifest=None, _unpublished=set()
+        _attempts=[(first, evidence), (second, report)],
+        _manifest=None,
+        _unpublished=set(),
+        _cleanup_incomplete=False,
     )
 
     def replace(_ctx, attempt: Path, final: Path) -> None:
@@ -46,6 +49,7 @@ def _ctx(tmp_path: Path, pairs: list[tuple[str, str]]) -> SimpleNamespace:
         _attempts=attempts,
         _manifest=None,
         _unpublished={final for _a, final in attempts},
+        _cleanup_incomplete=False,
         _post_scan_file=attempts[-1][1],
         _sink=None,
         integrity_out=attempts[-1][1],
@@ -98,6 +102,7 @@ def test_an_attempt_that_cannot_be_unlinked_does_not_stop_the_next_publish(
     assert (tmp_path / "r.json").read_text(encoding="utf-8") == "new"
     assert _deliver.shown_report(ctx) == tmp_path / "r.json"  # type: ignore[arg-type]
     assert ctx._unpublished == set()
+    assert ctx._cleanup_incomplete, "a leftover attempt file is reported as incomplete cleanup"
 
 
 def test_a_published_report_is_shown_and_the_set_is_empty(tmp_path: Path, monkeypatch) -> None:

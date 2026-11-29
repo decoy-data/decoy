@@ -197,8 +197,11 @@ def publish_attempts(ctx: RunContext) -> None:
         except (RunRefusal, OSError, MemoryError) as exc:
             failure = failure or exc
         del ctx._attempts[0]
-        with contextlib.suppress(OSError):
-            attempt.unlink()
+        try:
+            attempt.unlink(missing_ok=True)
+        except OSError:
+            # A leftover attempt file is harmless, so later files still publish; it is reported.
+            ctx._cleanup_incomplete = True
     if failure is not None:
         raise interrupt or failure
     if ctx._manifest is None:

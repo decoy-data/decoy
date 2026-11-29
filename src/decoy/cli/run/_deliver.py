@@ -49,7 +49,7 @@ _ROLLED_BACK_TEXT = (
     "an earlier run stopped part way through delivering to this folder; its files were put back."
 )
 _REPORT_CODE = "post_scan_report_write_failed"
-_REPORT_TEXT = "the post-scan report of a run that delivered nothing could not be written."
+_REPORT_TEXT = "the post-scan report could not be published."
 _CLEANUP_CODE = "delivery_cleanup_incomplete"
 _CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
@@ -228,7 +228,7 @@ def deliver(ctx: RunContext) -> None:
         raise DeliveryRefusal(_BUSY_TEXT, code=DELIVERY_SIDE_FILE_BUSY)
     if sink.report_failed or report_unpublished(ctx, receipt.state):
         ctx.add_cli_warning(_REPORT_CODE, _REPORT_TEXT)
-    if sink.cleanup_failed:
+    if sink.cleanup_failed or ctx._cleanup_incomplete:
         note_cleanup(ctx)
     if receipt.state == "nothing" and decision.deliver:
         cause = None if receipt.cause is None else str(receipt.cause)

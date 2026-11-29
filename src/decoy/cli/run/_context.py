@@ -240,6 +240,8 @@ class RunContext:
     # Finals of attempts not yet published. A path leaves only when its publish returned, so a
     # failure of any kind leaves it here and the run never shows it as this run's report.
     _unpublished: set[Path] = field(init=False, default_factory=set)
+    # An attempt file left behind after its publish; reported once as an incomplete cleanup.
+    _cleanup_incomplete: bool = field(init=False, default=False)
     _manifest: dict | None = field(init=False, default=None)
     # Per-table {name, rows, path} for the summary; rows is None on a chunked run.
     _table_records: list[dict] = field(init=False, default_factory=list)
