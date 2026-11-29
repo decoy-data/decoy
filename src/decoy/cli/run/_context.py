@@ -40,6 +40,7 @@ CLI_WARNING_CODES: frozenset[str] = frozenset(
     {
         "chunked_key_check_not_run",
         "delivery_cleanup_incomplete",
+        "delivery_rolled_back",
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",

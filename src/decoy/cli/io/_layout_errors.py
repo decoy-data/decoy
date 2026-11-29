@@ -148,6 +148,10 @@ LATEST_COMMIT_UNCERTAIN = Descriptor(
     "layout.publication_commit_uncertain",
     "LATEST was replaced, but the folder could not be synced; it may not survive a crash.",
 )
+FOLDER_COMMIT_UNCERTAIN = Descriptor(
+    "layout.folder_commit_uncertain",
+    "The files were replaced, but the folder could not be synced; they may not survive a crash.",
+)
 GITIGNORE_WRITE_FAILED = Descriptor(
     "layout.gitignore_write_failed",
     "Could not write {path}; the run goes on without it.",
@@ -201,6 +205,7 @@ WARNING_DESCRIPTORS: tuple[Descriptor, ...] = (
     LATEST_LINK_FAILED,
     LATEST_WRITE_FAILED,
     LATEST_COMMIT_UNCERTAIN,
+    FOLDER_COMMIT_UNCERTAIN,
     GITIGNORE_WRITE_FAILED,
     REPORT_NOT_WRITTEN,
     PROJECT_NESTED,

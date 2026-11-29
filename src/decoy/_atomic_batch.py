@@ -11,12 +11,15 @@ lock and the order of the steps.
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
+import stat
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Protocol
 
-from decoy import _atomic
+from decoy import _atomic, _private_file
 from decoy._atomic import (
     ATOMIC_BATCH_BUSY,
     ATOMIC_BATCH_INVALID,
@@ -36,11 +39,17 @@ from decoy._private_file import (
     PRIVATE_BUSY,
     PRIVATE_OPEN_FAILED,
     PrivateFileError,
-    advisory_lock_available,
+    create_private_exclusive,
     try_lock_exclusive,
 )
 
-__all__ = ["LocalTarget", "publish_local_targets"]
+__all__ = [
+    "BatchJournal",
+    "LocalTarget",
+    "StagedTarget",
+    "publish_local_targets",
+    "publish_staged",
+]
 
 
 @dataclass(frozen=True)
@@ -53,19 +62,84 @@ class LocalTarget:
     private: bool = False
 
 
+@dataclass(frozen=True)
+class StagedTarget:
+    """One finished file of a `publish_staged` batch: `staged` moves onto `path`."""
+
+    path: Path
+    staged: Path
+    mode: WriteMode = WriteMode.REPLACE
+
+
+class BatchJournal(Protocol):
+    """The rollback journal of one batch, kept by the caller. Every call runs under the lock.
+
+    `recover` undoes a crashed batch; `begin` makes the journal durable (file, then folder)
+    before the first replace, with one `(target, backup or None, staged)` row per target;
+    `commit` removes it (the commit point); `discard` removes it after a complete rollback.
+    """
+
+    def recover(self) -> None: ...
+    def begin(self, rows: Sequence[tuple[str, str | None, str]]) -> None: ...
+    def commit(self) -> None: ...
+    def discard(self) -> None: ...
+
+
 def _unlink_quietly(path: str | Path) -> None:
     with contextlib.suppress(OSError):
         os.unlink(path)
 
 
+def _claim_path(directory: Path, claim_dir: Path) -> Path:
+    """The claim file of one folder on a host with no advisory lock.
+
+    It lives in `claim_dir`, Decoy's own state (never the output folder), and is keyed by the
+    folder's file-system identity, so two spellings of one folder share one claim.
+    """
+    info = directory.stat()
+    return claim_dir / f"{info.st_dev:x}-{info.st_ino:x}.claim"
+
+
 @contextlib.contextmanager
-def _folder_lock(directory: Path) -> Iterator[None]:
+def _external_claim(directory: Path, claim_dir: Path | None) -> Iterator[None]:
+    """Exclusive claim by creating the claim file with `O_EXCL`: an existing file means busy.
+
+    Only the claimant removes it. A crash leaves a stale claim that an operator removes once
+    every publisher has stopped; nothing is ever read from the output folder to decide that.
+    """
+    failure: tuple[str, int | None] | None = None
+    claim = None
+    try:
+        if claim_dir is None:
+            raise OSError(errno.ENOLCK, "no lock folder")  # a host with no lock needs one
+        claim = _claim_path(directory, claim_dir)
+        locks = claim_dir
+        here = directory.resolve()
+        if locks.resolve() in (here, *here.parents):
+            failure = (ATOMIC_BATCH_INVALID, None)  # publishing into the lock directory
+        else:
+            locks.mkdir(parents=True, exist_ok=True)
+            if not create_private_exclusive(claim):
+                failure = (ATOMIC_BATCH_BUSY if claim.exists() else ATOMIC_WRITE_FAILED, None)
+    except OSError as exc:
+        failure = (ATOMIC_WRITE_FAILED, exc.errno)
+    if failure is not None:
+        raise AtomicWriteError(*failure)
+    try:
+        yield
+    finally:
+        _unlink_quietly(claim)  # type: ignore[arg-type]
+
+
+@contextlib.contextmanager
+def _folder_lock(directory: Path, claim_dir: Path | None = None) -> Iterator[None]:
     """Hold a non-blocking exclusive lock on the folder itself, so no loose lock file exists.
 
-    POSIX only: without `fcntl` (Windows) there is no lock and two publishers can interleave.
+    Without `fcntl` (Windows) the exclusive claim is a file in Decoy's own state instead.
     """
-    if not advisory_lock_available():
-        yield
+    if not _private_file.advisory_lock_available():
+        with _external_claim(directory, claim_dir):
+            yield
         return
     failure: PrivateFileError | None = None
     fd = -1
@@ -90,7 +164,10 @@ def _folder_lock(directory: Path) -> Iterator[None]:
 
 
 def publish_local_targets(
-    targets: Sequence[LocalTarget], *, check: Callable[[list[Path]], None] | None = None
+    targets: Sequence[LocalTarget],
+    *,
+    check: Callable[[list[Path]], None] | None = None,
+    claim_dir: Path | None = None,
 ) -> None:
     """Publish every target in order, or none: on any failure the old files come back.
 
@@ -105,15 +182,75 @@ def publish_local_targets(
     staged temp paths (in target order) once everything is staged and before the first replace;
     whatever it raises propagates and nothing has changed. The directory sync after the
     last replace can fail with `ATOMIC_SYNC_FAILED`: the new files are then in place.
+    `claim_dir` is where a host with no folder lock keeps its claim file (see `_external_claim`).
     """
     if not targets:
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
     for target in targets:
         _require_component(target.path.name)
+    reals, directory = _resolve([t.path for t in targets])
+    privates = [t.private for t in targets]
+
+    def stage() -> list[tuple[str, int]]:
+        return [
+            _atomic._stage_bytes(real, t.data, t.private)
+            for t, real in zip(targets, reals, strict=True)
+        ]
+
+    _run(directory, reals, [t.mode for t in targets], privates, stage, check, None, claim_dir)
+
+
+def publish_staged(
+    targets: Sequence[StagedTarget],
+    *,
+    journal: BatchJournal | None,
+    check: Callable[[list[Path]], None] | None = None,
+    claim_dir: Path | None = None,
+) -> None:
+    """Move already written files onto their targets as one unit, journalled when asked.
+
+    The same order and codes as `publish_local_targets`, except the files exist already (the
+    caller's writers made them beside the targets). With a `journal` the steps are: recover a
+    crashed batch, back up, write the journal, sync it and the folder, replace each target, sync
+    the folder, remove the journal. Without one (a host with no folder lock) a rollback is
+    in-process only. The staged files are removed on every outcome.
+    """
+    if not targets:
+        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+    for target in targets:
+        _require_component(target.path.name)
+        if target.staged.parent != target.path.parent:
+            raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+    reals, directory = _resolve([t.path for t in targets])
+
+    def stage() -> list[tuple[str, int]]:
+        found: list[tuple[str, int]] = []
+        for t in targets:
+            found.append((str(t.staged), stat.S_IMODE(t.staged.stat().st_mode)))
+        return found
+
+    try:
+        _run(
+            directory,
+            reals,
+            [t.mode for t in targets],
+            [False] * len(targets),
+            stage,
+            check,
+            journal,
+            claim_dir,
+        )
+    finally:
+        for target in targets:
+            _unlink_quietly(target.staged)
+
+
+def _resolve(paths: Sequence[Path]) -> tuple[list[Path], Path]:
+    """The real entry of each path and their one folder, or the coded refusal."""
     resolve_failed = False
     resolve_errno: int | None = None
     try:
-        reals = [destination_entry(t.path, follow_final=True) for t in targets]
+        reals = [destination_entry(p, follow_final=True) for p in paths]
     except OSError as exc:
         resolve_failed, resolve_errno = True, exc.errno
     if resolve_failed:
@@ -121,7 +258,20 @@ def publish_local_targets(
     directory = reals[0].parent
     if any(r.parent != directory for r in reals) or len({r.name for r in reals}) != len(reals):
         raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+    return reals, directory
 
+
+def _run(
+    directory: Path,
+    reals: Sequence[Path],
+    modes: Sequence[WriteMode],
+    privates: Sequence[bool],
+    stage_files: Callable[[], list[tuple[str, int]]],
+    check: Callable[[list[Path]], None] | None,
+    journal: BatchJournal | None,
+    claim_dir: Path | None,
+) -> None:
+    """The one locked publish, shared by both entries: see `publish_local_targets`."""
     staged: list[tuple[str, int]] = []
     ledger = [_atomic._Entry(real) for real in reals]
     stuck: list[str] = []
@@ -132,33 +282,53 @@ def publish_local_targets(
     failed = False
     failed_code = ATOMIC_WRITE_FAILED
     failed_errno: int | None = None
+    began = False
     try:
-        with _folder_lock(directory):
+        with _folder_lock(directory, claim_dir):
             try:
+                if journal is not None:
+                    journal.recover()
                 existing = [_existing(real) for real in reals]
-                for target, old in zip(targets, existing, strict=True):
-                    if target.mode is WriteMode.CREATE_ONCE and old is not None:
+                for mode, old in zip(modes, existing, strict=True):
+                    if mode is WriteMode.CREATE_ONCE and old is not None:
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
-                for target, real in zip(targets, reals, strict=True):
-                    staged.append(_atomic._stage_bytes(real, target.data, target.private))
+                staged.extend(stage_files())
                 for entry, old in zip(ledger, existing, strict=True):
                     _link_backup(entry, old)
                 if check is not None:
                     check([Path(tmp) for tmp, _created in staged])
-                for target, entry, old, (tmp, created) in zip(
-                    targets, ledger, existing, staged, strict=True
+                if journal is not None:
+                    journal.begin(
+                        [
+                            (
+                                e.real.name,
+                                None if e.backup is None else Path(e.backup).name,
+                                Path(tmp).name,
+                            )
+                            for e, (tmp, _c) in zip(ledger, staged, strict=True)
+                        ]
+                    )
+                    began = True
+                for mode, private, entry, old, (tmp, created) in zip(
+                    modes, privates, ledger, existing, staged, strict=True
                 ):
-                    bits = _final_bits(tmp, old, target.private, created)
+                    bits = _final_bits(tmp, old, private, created)
                     # Marked before the replace: an interrupt that lands just after it must
                     # still find this target in the rollback.
                     entry.stage = _atomic._Stage.REPLACED
-                    if not _atomic._publish(tmp, entry.real, bits, target.mode):
+                    if not _atomic._publish(tmp, entry.real, bits, mode):
                         entry.stage = _atomic._Stage.LINKED  # refused with nothing replaced
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
+                if journal is not None:
+                    _sync_directories(directory, None)
+                    journal.commit()
                 committed = True
             except BaseException as exc:
                 try:
                     stuck, left = _atomic._rollback(ledger)
+                    if began and not (stuck or left):
+                        with contextlib.suppress(OSError, AtomicWriteError):
+                            journal.discard()  # type: ignore[union-attr]
                 except BaseException as second:
                     # A second interrupt: the first fault's text can name a path, so it is
                     # not chained onto the one that propagates.

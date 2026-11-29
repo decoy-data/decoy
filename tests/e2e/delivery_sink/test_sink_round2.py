@@ -559,13 +559,15 @@ def test_at83_an_exit_raised_after_delivery_from_the_entered_scope_keeps_the_run
 
 
 @posix
-def test_at83_a_kind_a_run_with_an_error_after_the_files_keeps_its_exit(tmp_path: Path) -> None:
+def test_at83_a_kind_a_run_with_an_error_after_the_files_stays_delivered(tmp_path: Path) -> None:
     _root, yml = project(tmp_path)
     out = tmp_path / "o"
-    with mock.patch.object(_evidence, "write_evidence", side_effect=RuntimeError("late")):
+    with mock.patch.object(_evidence, "publish_attempts", side_effect=RuntimeError("late")):
         result = run(yml, "--out-dir", str(out), "--evidence-out", str(tmp_path / "e.json"))
-    assert result.exit_code != 0
+    assert result.exit_code == 0, result.output[-400:]
     assert sorted(p.name for p in out.glob("*.csv")) == ["t1.csv", "t2.csv"]
+    codes = [w["code"] for w in json.loads(result.output[result.output.index("{") :])["warnings"]]
+    assert codes.count("delivery_cleanup_incomplete") == 1
 
 
 # --- AT-86: the shared inventory sees both stage siblings, and an aborted run ----------------

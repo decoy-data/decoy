@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Final
 
+from decoy import _private_file
 from decoy._atomic import AtomicWriteError, describe, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._private_file import PrivateFileError
@@ -221,6 +222,17 @@ def strict_route(root: DeliveryRoot, *, chunked: bool = False) -> bool:
     engine's pointer. An absolute folder, `--out-dir` and a run with no local output pass through.
     """
     return isinstance(root, Relative) and not chunked and _pointer.pointer_supported()
+
+
+def batch_folder(root: DeliveryRoot, *, chunked: bool = False) -> Path | None:
+    """The folder whose journalled batch (`_batch.py`) delivers this run, or None.
+
+    Chunked runs keep their own staging until that route moves to the sink; a host with no
+    folder lock has a batch but no journal, so it has nothing to reserve either.
+    """
+    if isinstance(root, Fixed) and not chunked and _private_file.advisory_lock_available():
+        return root.folder
+    return None
 
 
 def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
@@ -448,7 +460,8 @@ def layout_issues(
     for location, _raw in urls:
         issues.append((location, OUTPUT_PATH_ESCAPES.error(path="a URL", base=base)))
     # The strict stage is the one with a member depth limit and its own files in the run folder.
-    strict = strict_route(delivery_root(config_dict, fixed), chunked=placement.chunked)
+    root = delivery_root(config_dict, fixed)
+    strict = strict_route(root, chunked=placement.chunked)
     for location, raw in placed:
         if not names_a_file_inside(raw) or (
             fixed is not None and fixed.exists() and contained_path(folder or fixed, raw) is None
@@ -493,7 +506,14 @@ def layout_issues(
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
         clash = resolved_output_collisions(
-            run_outputs(config_dict, placement, config, where, strict=strict),
+            run_outputs(
+                config_dict,
+                placement,
+                config,
+                where,
+                strict=strict,
+                batch=batch_folder(root, chunked=placement.chunked),
+            ),
             protected_inputs(config, config_dict, placement.inputs),
             placement.library,
         )

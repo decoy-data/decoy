@@ -19,6 +19,17 @@ from decoy.__main__ import app
 from tests.e2e.run_result.test_run_result import MARKER, _model, _write
 
 runner = CliRunner()
+
+
+@pytest.fixture(autouse=True)
+def _no_folder_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """These cases pin the run tail (report, evidence, `LATEST`) that follows the outputs on a
+    host with no folder lock. A fixed folder with the lock delivers them through the batch."""
+    from decoy import _private_file
+
+    monkeypatch.setattr(_private_file, "advisory_lock_available", lambda: False)
+
+
 ADDED = {"result", "result_status"}
 # The `--json` members each path printed before this slice, recorded on the base head. A path
 # that printed nothing before has no entry: its set is new and the changelog says so.

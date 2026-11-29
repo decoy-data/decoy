@@ -34,6 +34,12 @@ from decoy.ui.theme import warn
 _BUSY_TEXT = (
     "another run holds the vault or evidence file this run would publish; nothing was delivered."
 )
+_JOURNAL_TEXT = (
+    "the output folder holds a batch journal this version cannot read; nothing was changed."
+)
+_ROLLED_BACK_TEXT = (
+    "an earlier run stopped part way through delivering to this folder; its files were put back."
+)
 _REPORT_CODE = "post_scan_report_write_failed"
 _REPORT_TEXT = "the post-scan report of a run that delivered nothing could not be written."
 _CLEANUP_CODE = "delivery_cleanup_incomplete"
@@ -59,7 +65,12 @@ def open_sink(ctx: RunContext) -> DeliverySink:
         integrity_out=ctx.integrity_out,
         side_files=side_files(ctx),
     )
-    return DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
+    sink = DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
+    if sink.recovery == "refused":
+        raise DeliveryRefusal(_JOURNAL_TEXT, code="publication_failed")
+    if sink.recovery == "rolled_back":
+        ctx.add_cli_warning("delivery_rolled_back", _ROLLED_BACK_TEXT)
+    return sink
 
 
 def side_files(ctx: RunContext) -> tuple[SideFile, ...]:

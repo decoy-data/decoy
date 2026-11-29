@@ -1,0 +1,411 @@
+"""`publish_staged` and the batch journal of a fixed folder (DELIV C2b).
+
+AT-20 (unit form), AT-21, AT-28, AT-32, AT-34 and AT-88 (the no-`fcntl` branch).
+"""
+
+from __future__ import annotations
+
+import errno
+import json
+import os
+import secrets
+import subprocess
+import sys
+import textwrap
+import threading
+from pathlib import Path
+
+import pytest
+
+from decoy import _atomic, _atomic_batch, _private_file
+from decoy._atomic import AtomicWriteError
+from decoy._atomic_batch import LocalTarget, StagedTarget, publish_local_targets, publish_staged
+from decoy.cli.io._batch import JOURNAL_NAME, FolderJournal, claim_dir, receipt_for
+
+posix = pytest.mark.skipif(os.name == "nt", reason="POSIX directory locks and hard links")
+
+
+def _stage(folder: Path, name: str, data: bytes) -> StagedTarget:
+    staged = folder / f".decoy-stage-{secrets.token_hex(6)}.{name}"
+    staged.write_bytes(data)
+    return StagedTarget(folder / name, staged)
+
+
+def _names(folder: Path) -> list[str]:
+    return sorted(p.name for p in folder.iterdir())
+
+
+def _fail_on_call(monkeypatch: pytest.MonkeyPatch, n: int) -> None:
+    real = _atomic._publish
+    calls = {"n": 0}
+
+    def flaky(*args: object, **kwargs: object) -> bool:
+        calls["n"] += 1
+        if calls["n"] == n:
+            raise OSError(errno.EIO, "disk fault")
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(_atomic, "_publish", flaky)
+
+
+def _journal_text(entries: list[dict], **extra: object) -> str:
+    return json.dumps({"schema": 1, "entries": entries, **extra})
+
+
+def _entry(name: str, backup: str, staged: str = "drop") -> dict:
+    return {"target": name, "backup": backup, "staged": staged}
+
+
+@posix
+def test_publishes_every_staged_file_and_leaves_no_litter(tmp_path: Path) -> None:
+    (tmp_path / "a.csv").write_bytes(b"old-a")
+    targets = [_stage(tmp_path, "a.csv", b"new-a"), _stage(tmp_path, "b.csv", b"new-b")]
+
+    publish_staged(targets, journal=FolderJournal(tmp_path))
+
+    assert (tmp_path / "a.csv").read_bytes() == b"new-a"
+    assert (tmp_path / "b.csv").read_bytes() == b"new-b"
+    assert _names(tmp_path) == ["a.csv", "b.csv"]
+
+
+@posix
+def test_at20_a_failed_second_replace_restores_all_three_and_leaves_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("a.csv", "b.csv"):
+        (tmp_path / name).write_bytes(b"old-" + name.encode())
+    targets = [_stage(tmp_path, n, b"new-" + n.encode()) for n in ("a.csv", "b.csv", "c.csv")]
+    _fail_on_call(monkeypatch, 3)  # call 1 is the journal write
+
+    with pytest.raises(AtomicWriteError):
+        publish_staged(targets, journal=FolderJournal(tmp_path))
+
+    assert (tmp_path / "a.csv").read_bytes() == b"old-a.csv"
+    assert (tmp_path / "b.csv").read_bytes() == b"old-b.csv"
+    assert _names(tmp_path) == ["a.csv", "b.csv"]  # no backup, no journal, no new file
+
+
+@posix
+def test_at21_recovery_restores_replaced_removes_new_and_keeps_untouched(tmp_path: Path) -> None:
+    journal = FolderJournal(tmp_path)
+    (tmp_path / "a.csv").write_bytes(b"new-a")  # replaced; its old bytes are in the backup
+    (tmp_path / ".a.csv.decoy-aaaaaaaaaaaa.bak").write_bytes(b"old-a")
+    (tmp_path / "b.csv").write_bytes(b"new-b")  # created by the batch
+    (tmp_path / "c.csv").write_bytes(b"old-c")  # never replaced: the backup is its second link
+    os.link(tmp_path / "c.csv", tmp_path / ".c.csv.decoy-cccccccccccc.bak")
+    entries = [
+        _entry("a.csv", ".a.csv.decoy-aaaaaaaaaaaa.bak"),
+        _entry("b.csv", "new"),
+        _entry("c.csv", ".c.csv.decoy-cccccccccccc.bak"),
+    ]
+    (tmp_path / JOURNAL_NAME).write_text(_journal_text(entries), encoding="utf-8")
+
+    with _atomic_batch._folder_lock(tmp_path):
+        journal.recover()
+
+    assert journal.rolled_back is True
+    assert (tmp_path / "a.csv").read_bytes() == b"old-a"
+    assert not (tmp_path / "b.csv").exists()
+    assert (tmp_path / "c.csv").read_bytes() == b"old-c"
+    assert _names(tmp_path) == ["a.csv", "c.csv"]
+
+
+@posix
+@pytest.mark.parametrize(
+    ("label", "text"),
+    [
+        ("parent_name", _journal_text([_entry("../x", "new")])),
+        ("too_big", _journal_text([_entry("a.csv", "new")], note="x" * 70_000)),
+        ("free_text", _journal_text([{**_entry("a.csv", "new"), "why": "disk"}])),
+        ("schema_2", json.dumps({"schema": 2, "entries": [_entry("a.csv", "new")]})),
+        (
+            "backup_elsewhere",
+            _journal_text([_entry("a.csv", ".b.csv.decoy-aaaaaaaaaaaa.bak")]),
+        ),
+        ("not_json", "{"),
+    ],
+)
+def test_at32_a_journal_the_reader_does_not_accept_changes_nothing(
+    tmp_path: Path, label: str, text: str
+) -> None:
+    (tmp_path / "a.csv").write_bytes(b"keep")
+    (tmp_path / JOURNAL_NAME).write_text(text, encoding="utf-8")
+    journal = FolderJournal(tmp_path)
+
+    with _atomic_batch._folder_lock(tmp_path), pytest.raises(AtomicWriteError) as caught:
+        journal.recover()
+
+    assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID, label
+    assert (tmp_path / "a.csv").read_bytes() == b"keep"
+    assert (tmp_path / JOURNAL_NAME).read_text(encoding="utf-8") == text
+
+
+@posix
+def test_at34_the_folder_is_synced_after_the_journal_and_again_after_the_replaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[tuple[str, bool]] = []
+    journal_path = tmp_path / JOURNAL_NAME
+    real_sync, real_publish = _atomic.fsync_directory, _atomic._publish
+
+    def sync(directory: Path) -> None:
+        events.append(("sync", journal_path.exists()))
+        real_sync(directory)
+
+    def publish(*args: object, **kwargs: object) -> bool:
+        events.append(("replace", journal_path.exists()))
+        return real_publish(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(_atomic, "fsync_directory", sync)
+    monkeypatch.setattr(_atomic, "_publish", publish)
+    targets = [_stage(tmp_path, "a.csv", b"1"), _stage(tmp_path, "b.csv", b"2")]
+    publish_staged(targets, journal=FolderJournal(tmp_path))
+
+    first = events.index(("replace", True))
+    assert ("sync", True) in events[:first]  # journal, then the folder, then the first replace
+    last_replace = max(i for i, e in enumerate(events) if e[0] == "replace")
+    assert ("sync", True) in events[last_replace + 1 :]  # the folder again, journal still there
+    assert events[-1] == ("sync", False)  # and once more after the journal is gone
+
+
+_CRASH = """
+import os, sys
+from pathlib import Path
+from decoy import _atomic
+from decoy._atomic_batch import StagedTarget, publish_staged
+from decoy.cli.io import _batch
+from decoy.cli.io._batch import FolderJournal
+folder = Path(sys.argv[1]); point = sys.argv[2]
+targets = [StagedTarget(folder / "a.csv", folder / ".decoy-stage-111111111111.a.csv"),
+           StagedTarget(folder / "b.csv", folder / ".decoy-stage-222222222222.b.csv")]
+def die(*a, **k):
+    os._exit(9)
+if point == "before_journal":
+    _batch.write_journal_file = die
+else:
+    real = _atomic._publish
+    def publish(tmp, target, bits, mode):
+        if Path(target).name.endswith(".journal"):
+            return real(tmp, target, bits, mode)
+        die()
+    _atomic._publish = publish
+publish_staged(targets, journal=FolderJournal(folder))
+"""
+
+
+@posix
+@pytest.mark.parametrize("point", ["before_journal", "before_first_replace"])
+def test_at34_a_crash_before_the_first_replace_is_rolled_back_by_the_next_batch(
+    tmp_path: Path, point: str
+) -> None:
+    (tmp_path / "a.csv").write_bytes(b"old-a")
+    (tmp_path / ".decoy-stage-111111111111.a.csv").write_bytes(b"new-a")
+    (tmp_path / ".decoy-stage-222222222222.b.csv").write_bytes(b"new-b")
+
+    died = subprocess.run(
+        [sys.executable, "-c", textwrap.dedent(_CRASH), str(tmp_path), point], check=False
+    )
+    assert died.returncode == 9
+    assert (tmp_path / "a.csv").read_bytes() == b"old-a"  # nothing was replaced yet
+
+    journal = FolderJournal(tmp_path)
+    targets = [_stage(tmp_path, "a.csv", b"next-a")]
+    publish_staged(targets, journal=journal)
+
+    assert journal.rolled_back is (point == "before_first_replace")
+    assert (tmp_path / "a.csv").read_bytes() == b"next-a"
+    assert not (tmp_path / "b.csv").exists()
+    assert not (tmp_path / JOURNAL_NAME).exists()
+
+
+@posix
+@pytest.mark.parametrize(
+    ("code", "state"),
+    [
+        (_atomic.ATOMIC_WRITE_FAILED, "nothing"),
+        (_atomic.ATOMIC_BATCH_BUSY, "nothing"),
+        (_atomic.ATOMIC_TARGET_BUSY, "nothing"),
+        (_atomic.ATOMIC_TARGET_EXISTS, "nothing"),
+        (_atomic.ATOMIC_BATCH_INVALID, "nothing"),
+        (_atomic.ATOMIC_BAD_NAME, "nothing"),
+        (_atomic.ATOMIC_ROLLBACK_INCOMPLETE, "nothing"),
+        (_atomic.ATOMIC_SYNC_FAILED, "uncertain"),
+    ],
+)
+def test_at28_each_batch_code_maps_to_one_receipt_state(code: str, state: str) -> None:
+    assert receipt_for(AtomicWriteError(code)).state == state
+
+
+@posix
+def test_at28_an_incomplete_rollback_keeps_the_journal_for_the_next_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a.csv").write_bytes(b"old-a")
+    (tmp_path / "b.csv").write_bytes(b"old-b")
+    targets = [_stage(tmp_path, "a.csv", b"new-a"), _stage(tmp_path, "b.csv", b"new-b")]
+    _fail_on_call(monkeypatch, 3)  # call 1 is the journal write
+
+    def no_restore(point: str, real: Path, backup: str | None) -> None:
+        if point == "rollback_before_restore":
+            raise OSError(errno.EIO, "cannot restore")
+
+    monkeypatch.setattr(_atomic, "_fault", no_restore)
+    with pytest.raises(AtomicWriteError) as caught:
+        publish_staged(targets, journal=FolderJournal(tmp_path))
+
+    assert caught.value.code == _atomic.ATOMIC_ROLLBACK_INCOMPLETE
+    assert (tmp_path / JOURNAL_NAME).exists()  # the next open finishes the undo
+    monkeypatch.setattr(_atomic, "_fault", None)
+    journal = FolderJournal(tmp_path)
+    with _atomic_batch._folder_lock(tmp_path):
+        journal.recover()
+    assert (tmp_path / "a.csv").read_bytes() == b"old-a"
+    assert not (tmp_path / JOURNAL_NAME).exists()
+
+
+# --- AT-88: a host with no advisory lock --------------------------------------------------
+
+
+@pytest.fixture
+def no_flock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """No `fcntl`: the folder lock is the external claim under a Decoy home in `tmp_path`."""
+    home = tmp_path / "decoy-home"
+    monkeypatch.setenv("DECOY_HOME", str(home))
+    monkeypatch.setattr(_private_file, "advisory_lock_available", lambda: False)
+    return home
+
+
+def _folder(tmp_path: Path) -> Path:
+    folder = tmp_path / "out"
+    folder.mkdir()
+    return folder
+
+
+def _claims(home: Path) -> list[Path]:
+    return [p for p in home.rglob("*") if p.is_file()]
+
+
+def test_at88a_a_failed_replace_is_undone_in_process_and_writes_no_journal(
+    tmp_path: Path, no_flock: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = _folder(tmp_path)
+    (folder / "x.csv").write_bytes(b"old-x")
+    (folder / "y.csv").write_bytes(b"old-y")
+    targets = [_stage(folder, "x.csv", b"new-x"), _stage(folder, "y.csv", b"new-y")]
+    _fail_on_call(monkeypatch, 2)
+
+    with pytest.raises(AtomicWriteError):
+        publish_staged(targets, journal=None, claim_dir=claim_dir())
+
+    assert (folder / "x.csv").read_bytes() == b"old-x"
+    assert (folder / "y.csv").read_bytes() == b"old-y"
+    assert _names(folder) == ["x.csv", "y.csv"]
+    assert _claims(no_flock) == []  # the claim is released
+
+
+def test_at88b_a_second_publisher_is_refused_before_any_replace_and_a_later_one_delivers(
+    tmp_path: Path, no_flock: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    folder = _folder(tmp_path)
+    (folder / "x.csv").write_bytes(b"pre-x")
+    (folder / "y.csv").write_bytes(b"pre-y")
+    real = _atomic._publish
+    paused, resume = threading.Event(), threading.Event()
+    calls = {"n": 0}
+
+    def pausing(*args: object, **kwargs: object) -> bool:
+        calls["n"] += 1
+        if calls["n"] == 2 and threading.current_thread().name == "publisher-a":
+            paused.set()
+            assert resume.wait(10)
+            raise OSError(errno.EIO, "fault")
+        return real(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(_atomic, "_publish", pausing)
+    failures: list[BaseException] = []
+
+    def publisher_a() -> None:
+        targets = [_stage(folder, "x.csv", b"a-x"), _stage(folder, "y.csv", b"a-y")]
+        try:
+            publish_staged(targets, journal=None, claim_dir=claim_dir())
+        except AtomicWriteError as exc:
+            failures.append(exc)
+
+    worker = threading.Thread(target=publisher_a, name="publisher-a")
+    worker.start()
+    assert paused.wait(10)
+    try:
+        targets = [_stage(folder, "x.csv", b"b-x"), _stage(folder, "y.csv", b"b-y")]
+        with pytest.raises(AtomicWriteError) as caught:
+            publish_staged(targets, journal=None, claim_dir=claim_dir())
+        assert caught.value.code == _atomic.ATOMIC_BATCH_BUSY
+    finally:
+        resume.set()
+        worker.join(10)
+
+    assert len(failures) == 1  # A's second replace failed and A rolled back
+    assert (folder / "x.csv").read_bytes() == b"pre-x"
+    assert (folder / "y.csv").read_bytes() == b"pre-y"
+    monkeypatch.setattr(_atomic, "_publish", real)
+    publish_staged(
+        [_stage(folder, "x.csv", b"c-x"), _stage(folder, "y.csv", b"c-y")],
+        journal=None,
+        claim_dir=claim_dir(),
+    )
+    assert (folder / "x.csv").read_bytes() == b"c-x"
+    assert (folder / "y.csv").read_bytes() == b"c-y"
+
+
+def test_at88d_a_stale_claim_in_decoy_state_refuses_before_any_replace(
+    tmp_path: Path, no_flock: Path
+) -> None:
+    folder = _folder(tmp_path)
+    (folder / "x.csv").write_bytes(b"old-x")
+    claim = _atomic_batch._claim_path(folder, claim_dir())
+    claim.parent.mkdir(parents=True)
+    claim.write_bytes(b"")
+
+    with pytest.raises(AtomicWriteError) as caught:
+        publish_staged([_stage(folder, "x.csv", b"new-x")], journal=None, claim_dir=claim_dir())
+
+    assert caught.value.code == _atomic.ATOMIC_BATCH_BUSY
+    assert (folder / "x.csv").read_bytes() == b"old-x"
+    assert claim.exists()  # only the claimant removes a claim
+
+
+@pytest.mark.parametrize("marker", [b"", b"decoy-batch-lock/1\nuser bytes\n"])
+def test_at88e_g_a_user_file_named_like_a_lock_survives_every_outcome(
+    tmp_path: Path, no_flock: Path, monkeypatch: pytest.MonkeyPatch, marker: bytes
+) -> None:
+    folder = _folder(tmp_path)
+    user = folder / ".decoy-batch.lock"
+    user.write_bytes(marker)
+    publish_local_targets(
+        [LocalTarget(folder / "x.csv", b"1"), LocalTarget(folder / "y.csv", b"2")],
+        claim_dir=claim_dir(),
+    )
+    assert user.read_bytes() == marker
+
+    _fail_on_call(monkeypatch, 2)
+    with pytest.raises(AtomicWriteError):
+        publish_local_targets(
+            [LocalTarget(folder / "x.csv", b"3"), LocalTarget(folder / "y.csv", b"4")],
+            claim_dir=claim_dir(),
+        )
+    assert user.read_bytes() == marker
+    assert (folder / "x.csv").read_bytes() == b"1"
+
+    claim = _atomic_batch._claim_path(folder, claim_dir())
+    claim.parent.mkdir(parents=True, exist_ok=True)
+    claim.write_bytes(b"")  # a stale claim
+    claim.unlink()  # the operator removes it once every publisher has stopped
+    assert user.read_bytes() == marker
+
+
+def test_a_folder_inside_the_lock_directory_is_refused(tmp_path: Path, no_flock: Path) -> None:
+    claim = _atomic_batch._claim_path(_folder(tmp_path), claim_dir())
+    claim.parent.mkdir(parents=True)
+    with pytest.raises(AtomicWriteError) as caught:
+        publish_staged([_stage(claim.parent, "x.csv", b"1")], journal=None, claim_dir=claim_dir())
+    assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID
+    assert not (claim.parent / "x.csv").exists()
