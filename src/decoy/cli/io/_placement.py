@@ -246,8 +246,10 @@ def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
     relative_key = _destination_key(fixed) if fixed is not None else ("relative",)
     roots: list[tuple[str, tuple]] = []
     folders: list[Path] = []
+    placed = False
     for location, raw in relative_outputs(config_dict):
         if is_placed_relative(raw):
+            placed = True
             roots.append((location, relative_key))
         elif Path(raw).is_absolute():
             landed = _landing(Path(raw), replaces_final(location)).parent
@@ -256,8 +258,8 @@ def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
     for location, key in roots[1:]:
         if key != roots[0][1]:
             return Split(roots[0][0], location)
-    if fixed is not None:
-        return Fixed(fixed)
+    if fixed is not None and (placed or not folders):
+        return Fixed(fixed)  # an `--out-dir` that no output uses is not the delivery folder
     if not roots:
         return NoLocalOutput()
     return Fixed(folders[0]) if folders else Relative()
