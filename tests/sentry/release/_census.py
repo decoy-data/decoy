@@ -13,7 +13,7 @@ import functools
 import importlib
 import inspect
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 from typing import Any, NamedTuple
 
 from decoy._stability import (
@@ -42,7 +42,7 @@ def read_source(module: str) -> str:
 
 
 def collect(
-    root: Any,
+    root: ModuleType | SimpleNamespace,
     surface: Mapping[str, Any],
     *,
     root_name: str = ROOT_MODULE,
