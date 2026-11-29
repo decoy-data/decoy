@@ -435,7 +435,7 @@ def test_a_journal_owned_by_another_user_is_refused(
 ) -> None:
     (tmp_path / "a.csv").write_bytes(b"keep")
     (tmp_path / JOURNAL_NAME).write_text(_journal_text([_entry("a.csv", "new")]), encoding="utf-8")
-    monkeypatch.setattr(os, "geteuid", lambda: os.stat(tmp_path).st_uid + 1)
+    monkeypatch.setattr(os, "geteuid", lambda: tmp_path.stat().st_uid + 1)
     with _atomic_batch._folder_lock(tmp_path), pytest.raises(AtomicWriteError) as caught:
         FolderJournal(tmp_path).recover()
     assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID
