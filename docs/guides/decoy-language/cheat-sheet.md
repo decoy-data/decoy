@@ -25,9 +25,10 @@ pipeline my_pipeline {
 ```
 decoy validate pipeline.decoy       check a file
 decoy run pipeline.decoy            run it
+decoy fmt pipeline.decoy --write    canonical layout, comments kept
+decoy convert pipeline.yaml         print the YAML pipeline as .decoy
+decoy convert pipeline.decoy        print the compiled YAML
 ```
-
-Converting from YAML and formatting are not available from the command line yet.
 
 ## Values and names
 

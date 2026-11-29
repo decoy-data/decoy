@@ -1,4 +1,13 @@
 {
+  "convert": {
+    "paths": {
+      "/command": "string",
+      "/from": "string",
+      "/output": "string",
+      "/status": "string",
+      "/to": "string"
+    }
+  },
   "demo": {
     "paths": {
       "/command": "string",
@@ -58,6 +67,14 @@
       "/status": "string",
       "/value_policy": "string",
       "/warnings": "[]"
+    }
+  },
+  "fmt": {
+    "paths": {
+      "/changed": "boolean",
+      "/command": "string",
+      "/file": "string",
+      "/status": "string"
     }
   },
   "info": {

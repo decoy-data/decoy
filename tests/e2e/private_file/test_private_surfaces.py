@@ -271,6 +271,18 @@ def test_ci_report_and_debug_log_are_private(tmp_path: Path) -> None:
     assert _mode(repo / "debug.log") == 0o600
 
 
+def test_convert_new_output_is_private(tmp_path: Path) -> None:
+    (tmp_path / "p.yaml").write_text(
+        "version: 2\nglobal_settings: {seed: 1}\n"
+        "sources:\n  t: {type: file, path: in.csv, format: csv, has_header: true}\n"
+        "targets:\n  t: {type: file, path: out.csv, format: csv}\n"
+        "tables:\n  - name: t\n    columns:\n      - {name: a, strategy: redact}\n",
+        encoding="utf-8",
+    )
+    _decoy(tmp_path, "convert", "p.yaml", "-o", "p.decoy")
+    assert _mode(tmp_path / "p.decoy") == 0o600
+
+
 def test_mask_spool_is_private_while_it_exists(tmp_path: Path) -> None:
     cfg = _config(tmp_path, _HASH)
     code = textwrap.dedent(
