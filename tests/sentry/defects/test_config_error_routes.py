@@ -26,6 +26,7 @@ route cells are what catches a spelling it does not.
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -451,6 +452,18 @@ MARKER_ONLY: dict[str, str] = {
     "unmask": "smoke only: reads strategies from the raw YAML and never runs the schema",
     "report vault --config": "smoke only: reads the seed from the raw YAML and never runs the schema",
 }
+# What a MARKER_ONLY cell must show for both kinds: the exit code and a text that only appears
+# after the config was read and parsed. A reader that cannot open the `.decoy` file stops earlier
+# with a different exit code or text.
+AFTER_READ: dict[str, tuple[int, str]] = {
+    "validate compile": (0, "Compile OK"),
+    "validate compile --json": (0, '"status": "ok"'),
+    "unmask": (1, "unmask_columns_missing"),
+    "report vault --config": (1, "keyed_strategy_requires_secret"),
+}
+# The finding every other `--json` cell must carry in both kinds before the two lists are compared.
+JSON_FINDING = "extra_forbidden"
+JSON_FINDING_OVERRIDE = {"validate preflight --json": "schema.field"}
 # Commands that print only the first problem rather than the full list.
 FIRST_ONLY = frozenset({"subset", "subset --json", "run", "run --json", "validate config"})
 # Exit codes that differ from EXIT_USAGE and did before this change (A3 changes text, not codes).
@@ -504,11 +517,18 @@ def _invoke(label: str, cfg: Path, tmp_path: Path) -> tuple[list[str], Any, str]
     return argv, result, (result.stdout or "") + (result.stderr or "")
 
 
-def _finding_codes(label: str, stdout: str) -> list[str]:
-    """Every `code` value in a `--json` document, in order. Human output has no stable code
-    document, so a cell without `--json` compares exit codes only."""
-    if "--json" not in label:
-        return []
+_CODE_SHAPE = re.compile(r"[a-z][a-z_]*(\.(?!decoy$|yaml$|yml$|csv$)[a-z_]+)+|[a-z]+_[a-z_]+")
+
+
+def _finding_codes(argv: list[str], stdout: str) -> list[str] | None:
+    """Every finding code in a `--json` document, in order, or `None` when `argv` has no `--json`.
+
+    Most documents carry a `code` key per finding. The report commands put the engine's codes in
+    the error text as `[code]`, and `validate preflight` names each check, so those are read too. Human output has no stable code document,
+    so a run without `--json` compares exit codes only. The choice comes from the real argv, not
+    from the cell label."""
+    if "--json" not in argv:
+        return None
     import json
 
     found: list[str] = []
@@ -516,10 +536,14 @@ def _finding_codes(label: str, stdout: str) -> list[str]:
     def walk(node: object) -> None:
         if isinstance(node, dict):
             for key, value in node.items():
-                if key == "code" and isinstance(value, str):
-                    found.append(value)
+                if key == "code" and isinstance(value, str) and _CODE_SHAPE.fullmatch(value):
+                    found.append(value)  # `run --json` also has a `code` that holds a file name
+                elif key == "name" and isinstance(value, str) and _CODE_SHAPE.fullmatch(value):
+                    found.append(value)  # a preflight check name, such as `schema.field`
                 else:
                     walk(value)
+        elif isinstance(node, str):
+            found.extend(re.findall(r"\[([a-z][a-z_.]*)\]", node))
         elif isinstance(node, list):
             for item in node:
                 walk(item)
@@ -585,7 +609,14 @@ def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_pat
     y_argv, y_result, y_out = _invoke(label, twin, tmp_path / "y")
     for argv, out in ((d_argv, d_out), (y_argv, y_out)):
         assert _MARKER not in out, f"`decoy {' '.join(argv)}` printed a config value:\n{out}"
-    if label not in MARKER_ONLY:
+    if label in MARKER_ONLY:
+        code, text = AFTER_READ[label]
+        for argv, out, result in ((d_argv, d_out, d_result), (y_argv, y_out, y_result)):
+            assert result.exit_code == code, (
+                f"`decoy {' '.join(argv)}` exited {result.exit_code}, expected {code}:\n{out}"
+            )
+            assert text in out, f"`decoy {' '.join(argv)}` never showed {text!r}:\n{out}"
+    else:
         for argv, out in ((d_argv, d_out), (y_argv, y_out)):
             assert _FIRST_DECOY in out, (
                 f"`decoy {' '.join(argv)}` did not name the offending key:\n{out}"
@@ -603,8 +634,26 @@ def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_pat
     )
     for result in (d_result, y_result):
         assert result.exception is None or isinstance(result.exception, SystemExit)
-    if label not in MARKER_ONLY:
-        assert _finding_codes(label, d_result.stdout) == _finding_codes(label, y_result.stdout)
+    d_codes = _finding_codes(d_argv, d_result.stdout)
+    y_codes = _finding_codes(y_argv, y_result.stdout)
+    if d_codes is not None and label not in MARKER_ONLY:
+        want = JSON_FINDING_OVERRIDE.get(label, JSON_FINDING)
+        assert want in d_codes, f"{label}: .decoy run lists {d_codes}"
+        assert want in (y_codes or []), f"{label}: twin run lists {y_codes}"
+    assert d_codes == y_codes
+    if label == "validate compile --json":
+        # The hash covers the parsed config, so equal hashes mean both kinds were read alike.
+        assert _json_field(d_result.stdout, "pipeline_config_hash") == _json_field(
+            y_result.stdout, "pipeline_config_hash"
+        )
+
+
+def _json_field(stdout: str, key: str) -> object:
+    import json
+
+    value = json.loads(stdout)[key]
+    assert value
+    return value
 
 
 _LOWERING_LABELS = ["validate _gate", "validate _gate --json", "validate config", "run"]
