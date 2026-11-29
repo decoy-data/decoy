@@ -219,6 +219,11 @@ def _nested_pipeline(tmp_path: Path, table: pa.Table, *, tgt_fmt: str = "parquet
     return p
 
 
+def _row_groups(path: Path) -> list[int]:
+    meta = pq.ParquetFile(str(path)).metadata
+    return [meta.row_group(i).num_rows for i in range(meta.num_row_groups)]
+
+
 class TestNestedPassthroughColumns:
     @pytest.mark.parametrize("with_email", [True, False], ids=["F", "F-N"])
     def test_chunked_equals_plain_and_keeps_types(self, tmp_path: Path, with_email: bool) -> None:
@@ -229,15 +234,20 @@ class TestNestedPassthroughColumns:
         plain = runner.invoke(app, ["run", str(cfg)])
         assert plain.exit_code == 0, plain.output
         plain_table = pq.read_table(str(out))
+        plain_groups = _row_groups(out)
         out.unlink()
 
         chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "2"])
         assert chunked.exit_code == 0, chunked.output
         chunked_table = pq.read_table(str(out))
 
+        # Row groups prove --chunk-size 2 took effect, so the last all-null chunk was written.
+        assert plain_groups == [3]
+        assert _row_groups(out) == [2, 1]
         assert chunked_table.num_rows == 3
         assert chunked_table.equals(plain_table)
-        assert chunked_table.schema.types == table.schema.types
+        source_schema = pq.read_table(str(tmp_path / "nested_in.parquet")).schema
+        assert chunked_table.schema.equals(source_schema)
         for name in ("addr", "tags", "attrs"):
             assert chunked_table.column(name).to_pylist() == table.column(name).to_pylist()
         if with_email:
@@ -251,7 +261,8 @@ class TestNestedPassthroughColumns:
         result = runner.invoke(app, ["run", str(cfg)])
         assert result.exit_code == 0, result.output
         out = pq.read_table(str(tmp_path / "nested_out.parquet"))
-        assert out.schema.types == table.schema.types
+        source_schema = pq.read_table(str(tmp_path / "nested_in.parquet")).schema
+        assert out.schema.equals(source_schema)
         assert out.num_rows == 3
 
     def test_csv_target_refuses_a_nested_column_the_same_way_in_both_modes(
