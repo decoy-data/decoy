@@ -435,9 +435,9 @@ class DeliverySink:
         scratch = Ledger()  # a slot path is never a published path
         for name, entry, raw, table in file_targets(config_dict, outputs):
             path = self._placer.place(str(name), raw)
-            self._finals[str(name)] = self._layout.place_target(raw)
+            final = self._finals[str(name)] = self._layout.place_target(raw)
             try:
-                write_target(name, entry, table, path, scratch)
+                write_target(name, entry, table, path, scratch, final)
             except BaseException:
                 self._placer.done(str(name), ok=False)
                 raise
@@ -548,15 +548,15 @@ class DeliverySink:
             self._step(self._pre.restore)
             return
         self.state = "delivered"
+        self._step(lambda: self._fill(ledger, decision))  # a no-op for `_Direct`
         if self.mode != "strict":
-            return  # the writers filled the ledger; the run's tail does the rest
+            return  # the run's tail does the rest
         self._step(self._link_current)
         if receipt.state == "uncertain":
             self._step(self._warn_uncertain)
         else:
             self._step(self._pre.publish)
         self._step(self._pre.discard)
-        self._step(lambda: self._fill(ledger, decision))
 
     def _warn_uncertain(self) -> None:
         d = LATEST_COMMIT_UNCERTAIN if self.kind is RootKind.run_folder else FOLDER_COMMIT_UNCERTAIN

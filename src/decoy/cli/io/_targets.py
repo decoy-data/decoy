@@ -557,6 +557,7 @@ def _write_table(
     path: Path,
     layout: Mapping[str, Any] | None,
     target: _TargetPrivacy,
+    name_as: Path | None = None,
 ) -> None:
     import pandas as pd
     import pyarrow.parquet as pq
@@ -577,11 +578,11 @@ def _write_table(
         check_csv_types("output", data.schema)
     with target.stage(path) as tmp:
         if isinstance(data, pd.DataFrame) and fmt == "csv":
-            with open_csv_sink(tmp, path, member_mode=target.member_mode) as sink:
+            with open_csv_sink(tmp, name_as or path, member_mode=target.member_mode) as sink:
                 data.to_csv(sink, index=False)
         elif fmt == "csv":
             with (
-                open_csv_sink(tmp, path, member_mode=target.member_mode) as sink,
+                open_csv_sink(tmp, name_as or path, member_mode=target.member_mode) as sink,
                 pacsv.CSVWriter(
                     sink, _csv_schema(data.schema), write_options=_CSV_WRITE_OPTIONS
                 ) as writer,
@@ -600,14 +601,18 @@ def write_table(
     fmt: str,
     path: Path,
     layout: Mapping[str, Any] | None = None,
+    *,
+    name_as: Path | None = None,
 ) -> None:
     """Write one whole table. The only whole-table writer in the CLI.
+
+    `name_as`: the final path when `path` is a staged name (it names an archive member).
 
     CSV and Parquet are staged beside `path` and published only when the write finishes, so a
     failure keeps the old file. An existing file keeps its mode bits. Fixed width goes straight
     to the engine writer, which stages and publishes by itself.
     """
-    _write_table(data, fmt, path, layout, PUBLIC_TARGET)
+    _write_table(data, fmt, path, layout, PUBLIC_TARGET, name_as)
 
 
 def write_private_table(
@@ -686,13 +691,19 @@ def write_targets(
 
 
 def write_target(
-    table_name: str, entry: dict, table: pa.Table, path: Path, published: Ledger
+    table_name: str,
+    entry: dict,
+    table: pa.Table,
+    path: Path,
+    published: Ledger,
+    name_as: Path | None = None,
 ) -> None:
     """Write one declared table to `path`: the one per-table writer, also used for staged slots."""
     fmt = resolve_target_format(str(table_name), entry)
     path.parent.mkdir(parents=True, exist_ok=True)
     with _publication(published, str(table_name), path):
-        write_table(table, fmt, path, entry.get("layout"))
+        named = {} if name_as is None else {"name_as": name_as}
+        write_table(table, fmt, path, entry.get("layout"), **named)
 
 
 @contextlib.contextmanager

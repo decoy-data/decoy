@@ -17,7 +17,7 @@ import stat
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from decoy import _atomic, _private_file
 from decoy._atomic import (
@@ -227,7 +227,10 @@ def publish_staged(
     def stage() -> list[tuple[str, int]]:
         found: list[tuple[str, int]] = []
         for t in targets:
-            found.append((str(t.staged), stat.S_IMODE(t.staged.stat().st_mode)))
+            created = stat.S_IMODE(t.staged.stat().st_mode)
+            # A writer made this under the caller's umask; the publish opens it read-write.
+            os.chmod(t.staged, created | stat.S_IRUSR | stat.S_IWUSR)
+            found.append((str(t.staged), created))
         return found
 
     try:
@@ -299,7 +302,9 @@ def _run(
                 if check is not None:
                     check([Path(tmp) for tmp, _created in staged])
                 if journal is not None:
-                    journal.begin(
+                    began = True  # set first: a begin that fails after its rename leaves a file
+                    _before_commit(
+                        journal.begin,
                         [
                             (
                                 e.real.name,
@@ -307,9 +312,8 @@ def _run(
                                 Path(tmp).name,
                             )
                             for e, (tmp, _c) in zip(ledger, staged, strict=True)
-                        ]
+                        ],
                     )
-                    began = True
                 for mode, private, entry, old, (tmp, created) in zip(
                     modes, privates, ledger, existing, staged, strict=True
                 ):
@@ -321,7 +325,7 @@ def _run(
                         entry.stage = _atomic._Stage.LINKED  # refused with nothing replaced
                         raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
                 if journal is not None:
-                    _sync_directories(directory, None)
+                    _before_commit(_sync_directories, directory, None)
                     journal.commit()
                 committed = True
             except BaseException as exc:
@@ -369,6 +373,20 @@ def _run(
     if failed:
         raise AtomicWriteError(failed_code, failed_errno)
     _sync_directories(directory, None)
+
+
+def _before_commit(work: Callable[..., None], *args: Any) -> None:
+    """Run a step that must finish before the commit. A sync fault here is a write failure: the
+    batch is rolled back, so the sync code (which means "published") must not reach the caller."""
+    failed: int | None = None
+    try:
+        work(*args)
+    except AtomicWriteError as exc:
+        if exc.code != _atomic.ATOMIC_SYNC_FAILED:
+            raise
+        failed = exc.errno or -1
+    if failed is not None:
+        raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
 
 
 def _existing(real: Path) -> os.stat_result | None:
