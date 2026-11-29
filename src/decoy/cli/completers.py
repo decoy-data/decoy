@@ -142,7 +142,8 @@ def pipeline_names(ctx: typer.Context, incomplete: str) -> list[str]:
     The project is `--project` already on the line, else `DECOY_PROJECT`, else the walk from the
     current folder. Typer 0.26 turns every `autocompletion` entry into a plain item (its
     `compat_autocompletion` rejects `CompletionItem`), so the shell's own file completion is not
-    available here and the path candidates come from `_config_paths`. A failed project lookup
+    available here and the path candidates come from `_config_paths`. A failed project lookup,
+    or a project with an ambiguous member (`layout.pipeline_file_ambiguous`), lists no names and
     leaves the paths alone: it never breaks Tab.
     """
     names: list[str] = []

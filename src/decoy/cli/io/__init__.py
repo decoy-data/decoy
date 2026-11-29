@@ -55,7 +55,6 @@ from decoy.cli.io._integrity_report import (
     write_run_report,
 )
 from decoy.cli.io._layout import (
-    PIPELINES_DIR,
     PipelineName,
     RunFolder,
     RunLayout,
@@ -66,7 +65,6 @@ from decoy.cli.io._layout import (
     is_absolute_local,
     is_placed_relative,
     is_valid_name,
-    member_yaml,
     mint_invocation_id,
     name_dir,
     name_slug,
@@ -107,6 +105,14 @@ from decoy.cli.io._layout_errors import (
     LayoutWarning,
 )
 from decoy.cli.io._lazy import lazy_sources
+from decoy.cli.io._member_file import (
+    PIPELINE_FILES,
+    PIPELINES_DIR,
+    member_destination,
+    member_file,
+    member_has_link,
+    other_member_file,
+)
 from decoy.cli.io._pipelines import (
     PipelineEntry,
     PipelineRef,
@@ -115,7 +121,6 @@ from decoy.cli.io._pipelines import (
     explicit_project,
     list_pipelines,
     looks_like_path,
-    member_has_link,
     member_ref,
     out_dir_option,
     parse_pipeline_token,
@@ -202,6 +207,7 @@ __all__ = [
     "OUTPUT_PATH_COLLISION",
     "OUTPUT_PATH_ESCAPES",
     "PIPELINES_DIR",
+    "PIPELINE_FILES",
     "PIPELINE_NAME_INVALID",
     "PROJECT_NESTED",
     "PROJECT_NOT_FOUND",
@@ -281,9 +287,10 @@ __all__ = [
     "load_detector_set",
     "load_scan_set",
     "looks_like_path",
+    "member_destination",
+    "member_file",
     "member_has_link",
     "member_ref",
-    "member_yaml",
     "mint_invocation_id",
     "name_dir",
     "name_slug",
@@ -291,6 +298,7 @@ __all__ = [
     "new_run_id",
     "open_out_dir",
     "open_run_layout",
+    "other_member_file",
     "out_dir_option",
     "owning_pipeline",
     "parquet_schema",

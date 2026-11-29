@@ -23,9 +23,10 @@ from decoy._config_file import (
     read_decoy_text,
 )
 from decoy.cli.gate import GateFinding, run_config_gate
+from decoy.cli.io import other_member_file
 from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
-from decoy.ui.theme import success
+from decoy.ui.theme import success, warn
 
 CONVERT_EPILOG = """\
 Examples:
@@ -82,6 +83,22 @@ def _converted(state: OutputState, file: Path) -> str:
     return converted
 
 
+def _warn_if_ambiguous(state: OutputState, output: Path) -> None:
+    """After a publish into a member folder, say when the other member file is still there.
+
+    The folder then fails every lookup with `layout.pipeline_file_ambiguous`. The warning is fixed
+    text on stderr, so `--json` stdout stays one record.
+    """
+    if other_member_file(output) is None:
+        return
+    state.err_console.print(
+        warn("warning:"),
+        "this pipeline folder now holds both a YAML and a .decoy file, so it is ambiguous until "
+        "you remove one.",
+        markup=False,
+    )
+
+
 def convert_command(
     file: Path = typer.Argument(
         ..., help="A YAML pipeline, or a .decoy pipeline.", show_default=False
@@ -112,6 +129,7 @@ def convert_command(
 
     if output is not None:
         publish_text(state, "convert", output, converted)
+        _warn_if_ambiguous(state, output)
     if state.mode is OutputMode.json:
         emit_json(
             state,

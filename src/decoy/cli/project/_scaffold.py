@@ -32,8 +32,8 @@ from decoy.cli.io import (
     find_project,
     is_valid_name,
     looks_like_path,
+    member_destination,
     member_has_link,
-    member_yaml,
     name_slug,
 )
 from decoy.ui.output import OutputMode, OutputState, emit_error
@@ -106,10 +106,11 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
 
 
 def member_placement(root: Path, name: str) -> Placement:
-    """`pipelines/<name>/pipeline.yaml` of the project at `root`. Raises `LayoutError`."""
+    """`pipelines/<name>/pipeline.yaml` of the project at `root`. Raises `LayoutError`, also when
+    the folder already holds a `.decoy` member."""
     if not is_valid_name(name):
         raise PIPELINE_NAME_INVALID.error(name=name)
-    return Placement("member", member_yaml(root, name), name, root)
+    return Placement("member", member_destination(root, name, "yaml"), name, root)
 
 
 def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placement:

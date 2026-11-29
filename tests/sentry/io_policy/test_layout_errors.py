@@ -187,6 +187,7 @@ LAYOUT_GATE_CODES = frozenset(
         "layout.pipeline_name_invalid",
         "layout.pipeline_name_mismatch",
         "layout.pipeline_name_collision",
+        "layout.pipeline_file_ambiguous",
         "layout.output_path_escapes",
         "layout.path_too_long",
         "layout.output_path_collision",
