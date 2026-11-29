@@ -26,7 +26,8 @@ A `.decoy` file runs like a YAML file:
 decoy run pipeline.decoy
 ```
 
-Converting from YAML and formatting are not available from the command line yet.
+Two commands work on the file itself: `decoy fmt` puts it in the canonical layout, and
+`decoy convert` turns a YAML pipeline into a `.decoy` program or the other way round.
 
 | Page | For |
 |---|---|

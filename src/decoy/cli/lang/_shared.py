@@ -1,0 +1,104 @@
+"""What `decoy fmt` and `decoy convert` share: the refusal output and the one file write.
+
+A refusal lists every problem it holds, each led by its line and column when it has them. No
+message here holds text from the file: the compiler's diagnostics and the loader's problems are
+value-free by their own rules, and an `OSError` is shown as its type name only.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, NoReturn
+
+import typer
+
+from decoy._atomic import AtomicWriteError, describe, staged_local_target
+from decoy._config_file import ConfigFileError, config_refusal
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
+
+if TYPE_CHECKING:
+    from decoy.lang import LangError
+
+
+@dataclass(frozen=True)
+class Problem:
+    """One reason a command refuses: a registry code, a value-free message, and an optional fix."""
+
+    code: str
+    message: str
+    hint: str | None = None
+
+    def as_json(self) -> dict[str, JsonValue]:
+        out: dict[str, JsonValue] = {"code": self.code, "message": self.message}
+        if self.hint:
+            out["hint"] = self.hint
+        return out
+
+
+def _placed(message: str, span: Any) -> str:
+    if span is None:
+        return message
+    return f"line {span.line}, column {span.column}: {message}"
+
+
+def lang_problems(failure: "LangError") -> list[Problem]:
+    """A compile or format failure as problems, in source order."""
+    return [Problem(d.code, _placed(d.message, d.span), d.hint) for d in failure.diagnostics]
+
+
+def config_problems(failure: ConfigFileError) -> list[Problem]:
+    """A loader refusal as problems; `ConfigProblem.text` leads with the place when it has one."""
+    return [Problem(p.code, p.text, p.hint) for p in failure.problems]
+
+
+def refuse(
+    state: OutputState, command: str, problems: Sequence[Problem], code: int = EXIT_USAGE
+) -> NoReturn:
+    """Print every problem in the active mode and exit.
+
+    `--json` writes one error object for the first problem with all of them under `problems`;
+    the other modes print one `error:` line each."""
+    first = problems[0]
+    if state.mode is OutputMode.json:
+        emit_error(
+            state,
+            command,
+            first.message,
+            code=first.code,
+            hint=first.hint,
+            context={"problems": [p.as_json() for p in problems]},
+        )
+    else:
+        for p in problems:
+            emit_error(state, command, p.message, code=p.code, hint=p.hint)
+    raise typer.Exit(code=code)
+
+
+def refuse_read(state: OutputState, command: str, failure: ConfigFileError | OSError) -> NoReturn:
+    """Exit for a file that cannot be read: a bad file is 1, a failed read is 3."""
+    if isinstance(failure, ConfigFileError):
+        refuse(state, command, config_problems(failure), exit_code_for(failure))
+    refusal = config_refusal(failure)
+    emit_error(state, command, str(refusal["message"]), code=refusal["code"])
+    raise typer.Exit(code=exit_code_for(failure))
+
+
+def publish_text(state: OutputState, command: str, path: Path, text: str) -> None:
+    """Replace `path` with `text` atomically, keeping an existing file's mode.
+
+    A failure leaves the old file as it was and exits 3 with fixed text: an `OSError` text names
+    the path."""
+    failure: str | None = None
+    try:
+        with staged_local_target(path) as staged:
+            staged.write_bytes(text.encode("utf-8"))
+    except AtomicWriteError as exc:
+        failure = describe(exc)
+    except OSError as exc:
+        failure = f"could not write the file: {type(exc).__name__}"
+    if failure is not None:
+        emit_error(state, command, f"file not written: {failure}", hint="the old file is kept.")
+        raise typer.Exit(code=EXIT_RUNTIME)

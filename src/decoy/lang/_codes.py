@@ -48,6 +48,7 @@ CODES: dict[str, str] = {
     "lang.link_unknown_table": "The parent table is not in the pipeline",
     "lang.name_empty": "A quoted name is empty",
     "lang.nesting": "Lists, maps or brackets are nested too deeply",
+    "lang.not_convertible": "`decoy convert` cannot write a YAML pipeline as a `.decoy` program; the message gives the reason",
     "lang.not_utf8": "The pipeline file is not UTF-8 text",
     "lang.number": "A number is too large to hold",
     "lang.option_not_allowed": "The option has its own syntax, or is set by the statement itself",
@@ -212,6 +213,7 @@ CONVERT_LANGUAGE = Code("lang.convert", "the language cannot write this config: 
 CONVERT_NESTING = Code("lang.convert", "the config is nested too deeply to write")
 CONVERT_SHAPE = Code("lang.convert", "the config has a shape this writer cannot read")
 CONVERT_DIFFERS = Code("lang.convert", "the program for this would not compile back to it")
+NOT_CONVERTIBLE = Code("lang.not_convertible", "{reason}")
 UNPRINTABLE_NAME_EMPTY = Code("lang.unprintable_name", "a name cannot be empty")
 UNPRINTABLE_NAME_CHARS = Code(
     "lang.unprintable_name", "a name with a quote or a line break cannot be written"
@@ -302,6 +304,7 @@ DESCRIPTORS: tuple[Code, ...] = (
     CONVERT_NESTING,
     CONVERT_SHAPE,
     CONVERT_DIFFERS,
+    NOT_CONVERTIBLE,
     UNPRINTABLE_NAME_EMPTY,
     UNPRINTABLE_NAME_CHARS,
     UNPRINTABLE_NUMBER,

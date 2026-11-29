@@ -26,6 +26,7 @@
   "lang.link_unknown_table",
   "lang.name_empty",
   "lang.nesting",
+  "lang.not_convertible",
   "lang.not_utf8",
   "lang.number",
   "lang.option_not_allowed",
