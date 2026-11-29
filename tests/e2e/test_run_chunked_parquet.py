@@ -254,15 +254,20 @@ class TestNestedPassthroughColumns:
         assert out.schema.types == table.schema.types
         assert out.num_rows == 3
 
-    def test_csv_target_chunked_bytes_equal_plain(self, tmp_path: Path) -> None:
+    def test_csv_target_refuses_a_nested_column_the_same_way_in_both_modes(
+        self, tmp_path: Path
+    ) -> None:
+        # Main's CSV writer has no text form for struct, list or map (cli_fmt CSV type gate,
+        # #397), so a nested column to a CSV target is refused before any write, plain or chunked.
         cfg = _nested_pipeline(tmp_path, _nested_table(with_email=True), tgt_fmt="csv")
         out = tmp_path / "nested_out.csv"
-        assert runner.invoke(app, ["run", str(cfg)]).exit_code == 0
-        plain_bytes = out.read_bytes()
-        out.unlink()
-        result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "2"])
-        assert result.exit_code == 0, result.output
-        assert out.read_bytes() == plain_bytes
+        plain = runner.invoke(app, ["run", str(cfg)])
+        chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "2"])
+        for result in (plain, chunked):
+            assert result.exit_code == 1, result.output
+            assert "column 'addr' has Arrow type struct" in result.output
+            assert "which a CSV target cannot write" in result.output
+        assert not out.exists()
 
 
 # ---------------------------------------------------------------------------------------
