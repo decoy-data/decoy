@@ -107,6 +107,8 @@ presets are `minimal`, `hipaa`, `pci`, `gdpr` and `generate`. The file
 | `decoy project new <dir>`        | Make a project folder (`decoy.yaml`, `pipelines/`, `out/`). `decoy project show` and `list` inspect projects. |
 | `decoy setup`                    | Set the maximum memory and threads for this machine. `--max-memory` and `--threads` override one run. |
 | `decoy models list`              | Show which detector models can run here; `decoy models install ner` installs spaCy and the pinned model. |
+| `decoy fmt <file.decoy>`         | Print a `.decoy` file in the canonical layout. `--write` rewrites it and `--check` exits 1 when it would change. |
+| `decoy convert <file>`           | Convert a pipeline between YAML and `.decoy`; the input's kind picks the direction. `-o FILE` writes the result. |
 | `decoy tokenize <path>`          | Replace each `strategy: tokenize` column with a deterministic surrogate. Record the mapping in a local vault. A mask secret is required. |
 | `decoy detokenize <path> <file>` | Reverse a tokenized file from its vault. Fails closed on a missing or wrong vault. |
 | `decoy fit <source.csv>`         | Fit a distribution snapshot of a CSV for `statistical` generate columns. Sensitive columns keep no cell values. |

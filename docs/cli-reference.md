@@ -16,6 +16,8 @@ Try one of:
   decoy init &lt;name&gt;                Scaffold a pipeline in the current project.
   decoy setup                      Set this box&#x27;s max memory and threads for `decoy run`.
   decoy models list                Show which detector models can run here; `models install ner`.
+  decoy fmt pipeline.decoy         Put a .decoy file in the canonical layout (`--check`, `--write`).
+  decoy convert pipeline.yaml      Convert a pipeline between YAML and .decoy (`-o FILE` writes it).
   decoy project new acme           Make a project folder for one client&#x27;s pipelines and outputs.
   decoy list templates             Browse bundled pipeline templates.
   decoy show template hipaa        Dump one bundled template to stdout.
@@ -64,6 +66,8 @@ Generate synthetic data: decoy fit source.csv, then decoy run pipeline.yaml, the
 * `setup`: Set this box&#x27;s max memory and threads for...
 * `subset`: Cut a referentially-complete FK-aware...
 * `upgrade`: Upgrade (or pin) the managed Decoy runtime...
+* `fmt`: Format a .decoy file: one layout, no...
+* `convert`: Convert a pipeline between YAML and the...
 * `validate`: Pre-run validation gate.
 * `project`: Make and inspect projects: one folder per...
 * `scan`: Profile a dataset for PII and...
@@ -936,6 +940,82 @@ Examples:
 
 Verification: the version document and the bundle are both checked against the pinned
 release key before anything is swapped. A bad signature or checksum refuses the upgrade.
+
+
+## `decoy fmt`
+
+Format a .decoy file: one layout, no options, every comment and `?` mark kept.
+
+Without a flag the formatted program goes to stdout and the file is not touched. `--write`
+replaces the file only when its text changes. The result parses to the same program as the
+input and holds every comment, or the command refuses. A syntax error exits 1 with its line
+and column and never quotes the file.
+
+**Usage**:
+
+```console
+$ decoy fmt [OPTIONS] FILE
+```
+
+**Arguments**:
+
+* `FILE`: The .decoy file to format.  [required]
+
+**Options**:
+
+* `-w, --write`: Replace the file with the result.
+* `--check`: Exit 1 when the file would change. Writes nothing.
+* `--json`: Emit a JSON result instead of text.
+* `-q, --quiet`: Suppress stdout. Errors still go to stderr.
+* `-v, --verbose`: Enable debug logs on stderr.
+* `--help`: Show this message and exit.
+
+Examples:
+
+  decoy fmt pipeline.decoy            Print the file in the canonical layout.
+
+  decoy fmt pipeline.decoy --write    Rewrite the file in place; its mode is kept.
+
+  decoy fmt pipeline.decoy --check    Exit 1 when the file would change; write nothing.
+
+
+## `decoy convert`
+
+Convert a pipeline between YAML and the .decoy language.
+
+A `.decoy` file becomes the YAML it compiles to, after the engine&#x27;s own checks. A YAML file
+becomes a `.decoy` program, checked to compile back to the same pipeline. The command
+refuses, with a reason that names no value from the file, rather than write anything it
+cannot express. A `.decoy` file with a rule still marked `?` is refused: YAML cannot keep
+the mark.
+
+**Usage**:
+
+```console
+$ decoy convert [OPTIONS] FILE
+```
+
+**Arguments**:
+
+* `FILE`: A YAML pipeline, or a .decoy pipeline.  [required]
+
+**Options**:
+
+* `-o, --output PATH`: Write the result to this file instead of stdout.
+* `--json`: Emit a JSON result instead of text. Needs -o.
+* `-q, --quiet`: Suppress stdout. Errors still go to stderr.
+* `-v, --verbose`: Enable debug logs on stderr.
+* `--help`: Show this message and exit.
+
+Examples:
+
+  decoy convert pipeline.yaml                   Print the pipeline as a .decoy program.
+
+  decoy convert pipeline.yaml -o pipeline.decoy  Write it to a file.
+
+  decoy convert pipeline.decoy                  Print the compiled YAML.
+
+  decoy convert pipeline.decoy -o pipeline.yaml --json   Write it and print a JSON result.
 
 
 ## `decoy validate`

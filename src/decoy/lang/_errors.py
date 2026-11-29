@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from decoy.lang._codes import Code
+from decoy.lang._codes import NOT_CONVERTIBLE, Code
 
 
 @dataclass(frozen=True)
@@ -80,5 +80,6 @@ class ConvertError(Exception):
 
     @property
     def diagnostic(self) -> Diagnostic:
-        """The error as a diagnostic, so it is shown by the one `render` path."""
-        return Diagnostic(self.code.code, str(self))
+        """The error as a diagnostic, so it is shown by the one `render` path. The code is
+        `lang.not_convertible`: what the caller of the converter sees, whatever block refused."""
+        return diagnostic(NOT_CONVERTIBLE, reason=str(self))
