@@ -340,13 +340,13 @@ def test_walk_leaves_the_choke_point_alone(source: str) -> None:
 # ---------------------------------------------------------------------------------------------
 
 _MARKER = "VFE_MARKER"
-_FIRST = "sources.customers"  # the first problem's location, a name: it must stay visible
-_EXTRA = "zz_extra_key"  # the extra key's location: shown by every renderer of the full list
+_FIRST_YAML = "sources.customers"  # the first problem's location, a name: it must stay visible
+_EXTRA_YAML = "zz_extra_key"  # the extra key's location: shown by every renderer of the full list
 _BAD_CONFIG = f"""\
 version: 2
 global_settings:
   seed: 1
-{_EXTRA}: {_MARKER}_EXTRA
+{_EXTRA_YAML}: {_MARKER}_EXTRA
 sources:
   customers:
     type: {_MARKER}_TAG
@@ -360,6 +360,44 @@ targets:
     type: file
     format: csv
     path: out.csv
+"""
+# The `.decoy` kind. The program parses and lowers cleanly; the engine schema then refuses the two
+# unknown top-level keys that `options { }` carries through. Its names and markers differ from the
+# YAML run's, so a marker in the output proves which kind leaked.
+_FIRST_DECOY = "zz_first_decoy"
+_EXTRA_DECOY = "zz_extra_decoy"
+_DECOY_PROGRAM = f"""\
+decoy 1
+
+pipeline {{
+  seed 42
+
+  mask people from csv("./input.csv", header: true) to csv("./output.csv") {{
+    ssn : redact
+  }}
+
+  options {{
+    {_FIRST_DECOY}: "{_MARKER}_FIRST_DECOY"
+    {_EXTRA_DECOY}: "{_MARKER}_EXTRA_DECOY"
+  }}
+}}
+"""
+# A lowering error (not a schema error): `tables` has block syntax of its own, so naming it in
+# `options { }` fails inside the compiler. The value carries the marker; the diagnostic may name only the key.
+_LOWERING_PROGRAM = f"""\
+decoy 1
+
+pipeline {{
+  seed 42
+
+  mask people from csv("./input.csv", header: true) to csv("./output.csv") {{
+    ssn : redact
+  }}
+
+  options {{
+    tables: "{_MARKER}_LOWERING"
+  }}
+}}
 """
 _WIDE_ENV = {"COLUMNS": "10000"}  # keep Rich from cutting a marker mid-string
 
@@ -451,32 +489,138 @@ def test_cells_name_real_commands() -> None:
     assert not stale, f"cells for commands that no longer take a config: {stale}"
 
 
-@pytest.mark.parametrize("label", list(CELLS))
-def test_config_error_output_is_value_free(label: str, tmp_path: Path) -> None:
-    cfg = tmp_path / "bad.yaml"
-    cfg.write_text(_BAD_CONFIG, encoding="utf-8")
+def _files(tmp_path: Path) -> tuple[str, str]:
     src = tmp_path / "src.csv"
     src.write_text("id\n1\n", encoding="utf-8")
     out = tmp_path / "out.csv"
     out.write_text("id\n1\n", encoding="utf-8")
+    return str(src), str(out)
 
-    argv = CELLS[label](str(cfg), str(src), str(out))
+
+def _invoke(label: str, cfg: Path, tmp_path: Path) -> tuple[list[str], Any, str]:
+    src, out = _files(tmp_path)
+    argv = CELLS[label](str(cfg), src, out)
     result = runner.invoke(app, argv, env=_WIDE_ENV, catch_exceptions=True)
-    combined = (result.stdout or "") + (result.stderr or "")
+    return argv, result, (result.stdout or "") + (result.stderr or "")
+
+
+def _finding_codes(label: str, stdout: str) -> list[str]:
+    """Every `code` value in a `--json` document, in order. Human output has no stable code
+    document, so a cell without `--json` compares exit codes only."""
+    if "--json" not in label:
+        return []
+    import json
+
+    found: list[str] = []
+
+    def walk(node: object) -> None:
+        if isinstance(node, dict):
+            for key, value in node.items():
+                if key == "code" and isinstance(value, str):
+                    found.append(value)
+                else:
+                    walk(value)
+        elif isinstance(node, list):
+            for item in node:
+                walk(item)
+
+    walk(json.loads(stdout))
+    return found
+
+
+@pytest.mark.parametrize("label", list(CELLS))
+def test_config_error_output_is_value_free(label: str, tmp_path: Path) -> None:
+    cfg = tmp_path / "bad.yaml"
+    cfg.write_text(_BAD_CONFIG, encoding="utf-8")
+    argv, result, combined = _invoke(label, cfg, tmp_path)
     assert _MARKER not in combined, f"`decoy {' '.join(argv)}` printed a config value:\n{combined}"
     if label in MARKER_ONLY:
         return
-    assert _FIRST in combined, (
+    assert _FIRST_YAML in combined, (
         f"`decoy {' '.join(argv)}` did not name the offending key, so it may not have reached "
         f"config validation:\n{combined}"
     )
     if label not in FIRST_ONLY:
-        assert _EXTRA in combined, (
+        assert _EXTRA_YAML in combined, (
             f"`decoy {' '.join(argv)}` dropped a structural name:\n{combined}"
         )
     expected = EXIT_OVERRIDE.get(label, EXIT_USAGE)
     assert result.exit_code == expected, (
         f"`decoy {' '.join(argv)}` exited {result.exit_code}, expected {expected}:\n{combined}"
+    )
+    assert result.exception is None or isinstance(result.exception, SystemExit)
+
+
+def _decoy_and_twin(tmp_path: Path) -> tuple[Path, Path]:
+    """The handwritten `.decoy` program and its YAML twin, dumped from what the loader lowered."""
+    import yaml
+
+    from decoy._config_file import load_pipeline
+
+    program = tmp_path / "bad.decoy"
+    program.write_text(_DECOY_PROGRAM, encoding="utf-8")
+    twin = tmp_path / "twin.yaml"
+    twin.write_text(
+        yaml.safe_dump(load_pipeline(program).config, sort_keys=False), encoding="utf-8"
+    )
+    return program, twin
+
+
+def test_decoy_program_lowers_and_fails_only_the_schema(tmp_path: Path) -> None:
+    """The cell fixture is what the plan says it is: clean to lower, refused by the schema."""
+    from decoy._config_file import load_pipeline
+
+    program, _ = _decoy_and_twin(tmp_path)
+    config = load_pipeline(program).config
+    assert {_FIRST_DECOY, _EXTRA_DECOY} <= set(config)
+    assert _MARKER in config[_FIRST_DECOY]
+
+
+@pytest.mark.parametrize("label", list(CELLS))
+def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_path: Path) -> None:
+    program, twin = _decoy_and_twin(tmp_path)
+    (tmp_path / "d").mkdir()
+    (tmp_path / "y").mkdir()
+    d_argv, d_result, d_out = _invoke(label, program, tmp_path / "d")
+    y_argv, y_result, y_out = _invoke(label, twin, tmp_path / "y")
+    for argv, out in ((d_argv, d_out), (y_argv, y_out)):
+        assert _MARKER not in out, f"`decoy {' '.join(argv)}` printed a config value:\n{out}"
+    if label not in MARKER_ONLY:
+        for argv, out in ((d_argv, d_out), (y_argv, y_out)):
+            assert _FIRST_DECOY in out, (
+                f"`decoy {' '.join(argv)}` did not name the offending key:\n{out}"
+            )
+            if label not in FIRST_ONLY:
+                assert _EXTRA_DECOY in out, (
+                    f"`decoy {' '.join(argv)}` dropped a structural name:\n{out}"
+                )
+        expected = EXIT_OVERRIDE.get(label, EXIT_USAGE)
+        assert d_result.exit_code == expected, (
+            f"`decoy {' '.join(d_argv)}` exited {d_result.exit_code}, expected {expected}:\n{d_out}"
+        )
+    assert d_result.exit_code == y_result.exit_code, (
+        f"{label}: .decoy exited {d_result.exit_code}, its YAML twin {y_result.exit_code}"
+    )
+    for result in (d_result, y_result):
+        assert result.exception is None or isinstance(result.exception, SystemExit)
+    if label not in MARKER_ONLY:
+        assert _finding_codes(label, d_result.stdout) == _finding_codes(label, y_result.stdout)
+
+
+_LOWERING_LABELS = ["validate _gate", "validate _gate --json", "validate config", "run"]
+
+
+@pytest.mark.parametrize("label", _LOWERING_LABELS)
+def test_decoy_lowering_error_names_no_value_and_exits_one(label: str, tmp_path: Path) -> None:
+    cfg = tmp_path / "lowering.decoy"
+    cfg.write_text(_LOWERING_PROGRAM, encoding="utf-8")
+    argv, result, combined = _invoke(label, cfg, tmp_path)
+    assert result.exit_code == EXIT_USAGE == 1, (
+        f"`decoy {' '.join(argv)}` exited {result.exit_code}:\n{combined}"
+    )
+    assert _MARKER not in combined, f"`decoy {' '.join(argv)}` printed a value:\n{combined}"
+    assert "not written in `options`" in combined, (
+        f"`decoy {' '.join(argv)}` did not report the lowering error:\n{combined}"
     )
     assert result.exception is None or isinstance(result.exception, SystemExit)
 
@@ -495,7 +639,7 @@ def test_api_mask_config_error_is_value_free_and_chainless(tmp_path: Path) -> No
     rendered = "".join(traceback.format_exception(exc))
     assert _MARKER not in str(exc)
     assert _MARKER not in rendered
-    assert _FIRST in str(exc)
+    assert _FIRST_YAML in str(exc)
     assert exc.__cause__ is None
     assert exc.__context__ is None
 
