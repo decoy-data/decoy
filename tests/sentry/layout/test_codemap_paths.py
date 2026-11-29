@@ -23,6 +23,7 @@ HEADER = ("Kind", "Goes in", "File naming", "Tests", "Sentries and registries")
 KINDS = frozenset(
     {
         "Command module",
+        "Benchmark tooling (not shipped)",
         "Decoy language compiler (one module per compile stage; statement kinds lower in their own module)",
         "Command-private helpers",
         "Local record library (LIB): root rule, store, and later refs, index, scratch and logs; commands import the facade, never its `_` modules",
