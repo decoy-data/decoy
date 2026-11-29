@@ -11,6 +11,18 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-11-29: DATE-SHIFT-TYPED S1b-1b, F31-AUDIT AE3, ENGINE-SELECT S1, TEST-SPEED E1 to E2
+
+No row closed. All four are engine merges after the 0.28.5 pin, so each waits on the next engine release. Rows moved:
+
+- DATE-SHIFT-TYPED (S1b-1b): engine #849 (2026-11-29, `866a2217a`) adds a sentry for the source-read boundary. An Arrow-to-pandas read outside the one conversion point now fails the check, however the call is spelled. Existing reads sit in a baseline that can only shrink.
+- F31-AUDIT (AE3): engine #809 (2026-11-29, `327b78977`) adds a log filter on every engine handler. An exception in a log record prints as its type label, and a traceback prints file and line only, with no source lines or values. Text built before the log call (an f-string or `str(exc)`) is a known gap, held by an expected-fail test.
+- ENGINE-SELECT (S1): engine #834 (2026-11-29, `e17eb1faa`) adds the tools that build and read a measured test impact map. Nothing uses the map yet. The map should let engine t1 run select far fewer tests than the import scan does now.
+
+Other merges:
+
+- **Engine #845 (2026-11-29, `afc27abb0`):** TEST-SPEED E1 to E2. Two slow test files do their setup once. The proof manifest test drops from about 9 minutes to under 1 on the Dell. The auto-chunk output test drops from about 38 minutes to 19.
+
 ## 2026-11-28: C2a project delivery, engine main green, spent census row removed
 
 No row closed. Rows moved:
@@ -19,6 +31,14 @@ No row closed. Rows moved:
 
 Other merges:
 
+- **Engine #789 (2026-11-28, `e37baf5b5`):** F25 G7-1 (row 58). Reading an S3 or GCS table no longer downloads the whole object. Parquet is read one column chunk per ranged request, and CSV streams in 1 MiB ranges. Each ranged read is pinned to the object version seen at open, so a changed object stops the read with `source_changed`. A GCS object stored gzip-compressed is refused. The memory target was not met: peak growth was 683 MiB against a target under 132 MiB, and the rest is logged for V2.
+- **Engine #828 (2026-11-28, `8414da35c`):** COLUMN-SHAPE-RULE E5. Scan records each column's value shape, and the starter rules and the strategy catalog read it, so a rule is only suggested where the shape fits.
+- **Engine #829 (2026-11-28, `12c7bd2a8`):** PER-COLUMN-ROUTING S0. Moves the chunked oracle step into its own module before per-column routing starts. No behavior change.
+- **Engine #803 (2026-11-28, `7910475ed`):** FPE-CHECKSUM-NATIVE S1. Every route and the wrapper now ask one function whether an FPE checksum scheme can run natively. No behavior change: every scheme still declines as before.
+- **Engine #837 (2026-11-28, `733342ce9`):** date-range sentinel S4. Text masking redacts a date span that a shift pushes past the calendar, and keeps four-digit years when a shifted span prints.
+- **Engine #842 (2026-11-28, `e7e752396`):** date-range sentinel S5b. A plan now refuses fitted date bins that fall outside the sampled year range when it compiles, and every route uses the same live-bin year rule.
+- **Engine #805 (2026-11-28, `9ab6058b3`):** PREFLIGHT-ARROW-PROFILE S1b. The bounded profile of a local, S3 or GCS Parquet source, or of a `pa.Table`, is computed from Arrow without pandas. A time value with nanoseconds, or a date outside years 1 to 9999, no longer makes `profile_source` or `estimate_job_capacity` fail on a valid file.
+- **Engine #843 (2026-11-28, `550791eff`):** RATCHET-BURNDOWN BD-A0. Docs only. A ledger lists every sentry guard with its helper, current count and target floor, so each burndown slice has a signed target.
 - **Engine #846 (2026-11-28):** engine main was red after #812. A validators entry refusal was built with `config_position`, which raises `TypeError` on a config root key (rule S7 from #807). The fix uses `config_root_position` for that one call and adds a regression test.
 - **Engine #847 (2026-11-28):** removes the spent platform-census approval row for `_fdtree.py`. An approval row counts once, so the next raise of that cap needs a fresh row. Row 58 adds it. The cap does not change.
 
