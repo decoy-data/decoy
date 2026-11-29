@@ -101,3 +101,34 @@ def test_a_late_report_failure_exits_3_and_keeps_no_folder(tmp_path: Path) -> No
 
     assert res.exit_code == 3, res.output[-600:]
     assert scratch_dirs(root) == []
+
+
+@pytest.mark.parametrize("route", ["enforced", "missing"])
+def test_a_blocked_run_never_calls_the_report_writer(tmp_path: Path, route: str) -> None:
+    root, yml = project(tmp_path)
+    _post_scan(yml)
+    flags = ["--post-validate-enforce"] if route == "enforced" else []
+    name = "_enforced" if route == "enforced" else "_gate_withholds"
+
+    with (
+        mock.patch.object(_deliver, name, _withhold),
+        mock.patch("decoy.cli.run._flow.write_run_report", return_value="disk says no") as writer,
+    ):
+        res = run(yml, "--sample", "5", *flags, "--json")
+
+    assert res.exit_code == 4, res.output[-600:]
+    assert writer.call_count == 0
+    assert scratch_dirs(root) == []
+
+
+def test_an_engine_block_prints_no_report_line_or_warning(tmp_path: Path) -> None:
+    root, yml = project(tmp_path)
+    _post_scan(yml)
+
+    with mock.patch("decoy_engine.run_pipeline", side_effect=blocked_error()):
+        res = run(yml, "--sample", "5")
+
+    assert res.exit_code == 4, res.output[-600:]
+    assert "was not written" not in res.output  # nothing tried to publish a report
+    assert scratch_dirs(root) == []
+    assert not list(root.rglob("*.post-scan.json"))
