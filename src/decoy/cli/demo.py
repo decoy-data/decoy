@@ -18,7 +18,7 @@ from decoy.cli._sources import (
     refusal_message,
     resolved_source_config,
 )
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import exit_code_for
 from decoy.cli.io import RunLayout, prepared_sources
 from decoy.cli.io._targets import check_target_formats, write_targets
 from decoy.ui.card import render_card
@@ -149,14 +149,15 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
 
     if state.mode is OutputMode.default:
         state.console.print(accent("[2/3]"), "Scanning...")
-    from decoy.cli._sources import csv_file_source
+    from decoy.cli._sources import csv_file_source, scan_prepared_sources
     from decoy.cli.scanning import core_bytes, scan_descriptors, table_name_from_path
 
     # The shape `decoy scan --output` saves: the value-free `scan-set/v1` core.
     descriptors = {
         table_name_from_path(sample_csv): csv_file_source(sample_csv.resolve(), has_header=True)
     }
-    run = scan_descriptors(descriptors, rows=None, strategy="full")
+    prepared = scan_prepared_sources({"sources": descriptors}, base_dir=out_dir)
+    run = scan_descriptors(prepared, rows=None, strategy="full")
     core = run.core
     scan_json.write_text(core_bytes(core).decode("utf-8"))
     scanned = core["tables"][0]
@@ -343,11 +344,8 @@ def _demo(
         # CLI QA fix (2026-06-02, F7): preserve inner typer.Exit codes.
         raise
     except Exception as exc:
-        # Audit H10 (2026-06-12): dispatch on exception type so scripts
-        # can tell "your config is wrong" (EXIT_USAGE, per the
-        # exit_codes.py contract) from "the run blew up" (EXIT_RUNTIME).
-        from decoy_engine import ConfigError, PipelineValidationError
-        from decoy_engine.plan import PlanCompileError
+        # The exit is the one owner map's, the same as `decoy run` gives the exception.
+        from decoy_engine import PipelineValidationError
 
         if isinstance(exc, PipelineValidationError):
             # A declared-source refusal: the one emitter, code once (r12.3).
@@ -360,12 +358,8 @@ def _demo(
             )
             if state.verbose:
                 print_traceback(state)
-            raise typer.Exit(code=EXIT_USAGE)
-        _exit_code = (
-            EXIT_USAGE
-            if isinstance(exc, (PlanCompileError, PipelineValidationError, ConfigError))
-            else EXIT_RUNTIME
-        )
+            raise typer.Exit(code=exit_code_for(exc))
+        _exit_code = exit_code_for(exc)
         # CLI QA fix (2026-06-02, F8): truncate the error message at
         # 500 chars before emitting through --json.
         error_text = str(exc)

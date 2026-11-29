@@ -1,6 +1,8 @@
 """How `decoy run` executes: the chunked and plain branches, and the source and target I/O."""
 
-from functools import partial
+from collections.abc import Iterator
+from contextlib import ExitStack
+from functools import cache, partial
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +11,7 @@ from decoy.cli import gen
 from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
 from decoy.cli.io import (
     DuckDBSourceError,
+    Ledger,
     RunLayout,
     check_target_formats,
     duckdb_probe_config,
@@ -35,7 +38,12 @@ from decoy.cli.io import (
 )
 from decoy.cli.run import _progress
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext
+from decoy.cli.run._deliver import deliver as _deliver
+from decoy.cli.run._deliver import open_sink
+from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
 from decoy.cli.run._vault import _commit_vault
+from decoy.ui.output import OutputMode
+from decoy.ui.theme import warn
 
 
 class _ChunkedGenerateError(Exception):
@@ -49,7 +57,7 @@ class _ChunkedFixedWidthError(Exception):
 class _ChunkedQuarantineError(Exception):
     """--chunked with quarantine enabled; user error (exits EXIT_USAGE).
 
-    The chunked path streams through `run_mask_pipeline_chunked`, which takes no quarantine
+    The chunked path streams through `run_mask_chunked`, which takes no quarantine
     path, so the rows quarantine would hold are never written there. Refused before any
     source is read rather than run without the quarantine the config asks for.
     """
@@ -80,20 +88,29 @@ def _run_chunked_mask(
     chunk_size: int,
     layout: RunLayout,
     key_provider=None,
-    ledger: dict[str, Path] | None = None,
+    ledger: Ledger | None = None,
+    *,
+    evidence: list | None = None,
+    pandas_only: bool = False,
 ) -> dict[str, Path | None]:
     """WS4 chunked mask path: stream each mask table's source through
-    `decoy_engine.run_mask_pipeline_chunked`, writing output per chunk, on
-    the engine's one execution adapter (pandas; the chunked path has no
-    `ExecutionResult`, so the caller labels the route itself).
+    `decoy_engine.run_mask_chunked`, writing output per chunk. The engine runs compiled
+    kernels when the whole table admits and a companion is installed, and the pandas
+    oracle otherwise; it fixes one Arrow type per column for the whole call and carries
+    passthrough columns from the source, so a column keeps its source type in every chunk.
+
+    `evidence` receives one `NativeRouteEvidence` per table, which `classify_route` reads
+    after the streams are exhausted to label what ran. `pandas_only` (`--no-native`) runs
+    every table on the oracle leg with no carry.
 
     The engine's `check_chunked_compatibility` rejects anything that is
     not value-keyed (PlanCompileError -> EXIT_USAGE via the H10 typed
-    dispatch), so a chunked run that starts is guaranteed byte-identical
-    to a plain run of the same config for CSV targets. Parquet targets
-    are VALUE-equal to a plain run; their file bytes are stable for a
-    fixed (chunk_size, pyarrow version) but not across chunk sizes,
-    because each chunk writes one row group.
+    dispatch). A CSV source reads every column as a string, so a chunked run on one is
+    byte-identical to a plain run for CSV targets. A Parquet source keeps its types in
+    full on a chunked run; a plain run keeps them once the CLI pins an engine with the
+    untouched-column fix (engine #770), and before that widens a nullable integer. A
+    Parquet target's file bytes are stable for a fixed (chunk_size, pyarrow version) but
+    not across chunk sizes, because each chunk writes one row group.
 
     Formats: CSV and parquet, on either side independently. The source
     reader and the writer follow the declared `format` of the source and the
@@ -109,48 +126,119 @@ def _run_chunked_mask(
     # No reader or iterator exists until every source column is declared.
     prepared_sources(config_dict, base_dir=base_dir)
 
-    from decoy_engine import __version__ as engine_version
-    from decoy_engine import run_mask_pipeline_chunked
-
     sources = config_dict.get("sources") or {}
     targets = config_dict.get("targets") or {}
     published: dict[str, Path | None] = {}
-    for table_entry in config_dict.get("tables") or []:
-        if not isinstance(table_entry, dict) or not table_entry.get("columns"):
-            continue
-        name = table_entry.get("name")
-        assert isinstance(name, str)  # pydantic guarantees a str table name
-        src_spec = sources.get(name) if isinstance(sources, dict) else None
-        tgt_spec = targets.get(name) if isinstance(targets, dict) else None
-        if not isinstance(src_spec, dict) or not isinstance(src_spec.get("path"), str):
-            continue
-        src_path = _resolve_path(src_spec["path"], base_dir)
-        if not isinstance(tgt_spec, dict) or not isinstance(tgt_spec.get("path"), str):
-            continue
+    # Every target is staged on this stack and published only when it exits cleanly, so a bad
+    # chunk in any target (a type outside the CSV allowlist, a schema change) publishes none.
+    with ExitStack() as staged:
+        for table_entry in config_dict.get("tables") or []:
+            if not isinstance(table_entry, dict) or not table_entry.get("columns"):
+                continue
+            name = table_entry.get("name")
+            assert isinstance(name, str)  # pydantic guarantees a str table name
+            src_spec = sources.get(name) if isinstance(sources, dict) else None
+            tgt_spec = targets.get(name) if isinstance(targets, dict) else None
+            if not isinstance(src_spec, dict) or not isinstance(src_spec.get("path"), str):
+                continue
+            if not isinstance(tgt_spec, dict) or not isinstance(tgt_spec.get("path"), str):
+                continue
+            src_path = _resolve_path(src_spec["path"], base_dir)
+            empty = (
+                partial(parquet_schema, src_path) if src_spec.get("format") == "parquet" else None
+            )
+            stream = _masked_chunks(
+                name,
+                src_spec,
+                config_dict,
+                base_dir,
+                chunk_size,
+                key_provider,
+                evidence=evidence,
+                pandas_only=pandas_only,
+            )
+            # A refusal unwinds this stack, so every stream it opened is closed with it.
+            staged.callback(getattr(stream, "close", _no_close))
+            published[name] = write_chunked_output(
+                stream,
+                resolve_target_format(name, tgt_spec),
+                tgt_spec["path"],
+                layout,
+                empty_schema=empty,
+                ledger=ledger,
+                name=name,
+                defer=staged,
+            )
+    return published
 
-        source_schema, chunks = source_schema_and_chunks(
-            name, src_spec, base_dir, iter_source_chunks(name, src_spec, base_dir, chunk_size)
-        )
-        masked_iter = run_mask_pipeline_chunked(
+
+@cache
+def _pandas_only_adapter_type() -> type:
+    """The pandas adapter as a subclass, built on first use so the engine import stays lazy.
+
+    `run_mask_chunked` runs a table on the oracle leg with no carry when the adapter is not
+    exactly `PandasExecutionAdapter` (engine `_dispatch.py` and `_chunked_carry.py`), which is
+    how `--no-native` turns every compiled kernel off. The engine pins that rule in its
+    compatibility contract.
+    """
+    from decoy_engine import PandasExecutionAdapter
+
+    class _PandasOnlyAdapter(PandasExecutionAdapter):
+        pass
+
+    return _PandasOnlyAdapter
+
+
+def _masked_chunks(
+    name: str,
+    src_spec: dict,
+    config_dict: dict,
+    base_dir: Path,
+    chunk_size: int,
+    key_provider,
+    *,
+    evidence: list | None = None,
+    pandas_only: bool = False,
+) -> Iterator[Any]:
+    """The one factory of a chunked table's masked stream."""
+    from decoy_engine import __version__ as engine_version
+    from decoy_engine import run_mask_chunked
+
+    # The factory is the one place a chunked source is opened, so it carries its own gate: no
+    # reader exists until every declared source column is checked (G-ONE-DECLARED-READ).
+    prepared_sources(config_dict, base_dir=base_dir)
+    failure: Exception | None = None
+    try:
+        # Opening the reader and taking the source schema fail on a source cell here: a csv
+        # reads its whole first chunk before the engine starts.
+        chunks = iter_source_chunks(name, src_spec, base_dir, chunk_size)
+        # `run_mask_chunked` takes no source schema; the reader gives the chunks and the empty
+        # Parquet schema, so the call stays.
+        _source_schema, chunks = source_schema_and_chunks(name, src_spec, base_dir, chunks)
+    except Exception as exc:
+        failure = _value_free_failure(exc, reading=True)
+        if failure is None:
+            raise
+    if failure is not None:
+        raise failure
+    try:
+        # The first chunk is profiled when the engine is called, so it can fail right here.
+        stream = run_mask_chunked(
             resolved_source_config(config_dict, base_dir),
-            chunks,
+            _value_free(chunks, reading=True),
             table=name,
             engine_version=engine_version,
             key_provider=key_provider,
-            source_schema=source_schema,
+            route_evidence_sink=evidence,
+            adapter=_pandas_only_adapter_type()() if pandas_only else None,
         )
-        published[name] = write_chunked_output(
-            masked_iter,
-            resolve_target_format(name, tgt_spec),
-            tgt_spec["path"],
-            layout,
-            empty_schema=(
-                partial(parquet_schema, src_path) if src_spec.get("format") == "parquet" else None
-            ),
-            ledger=ledger,
-            name=name,
-        )
-    return published
+    except Exception as exc:
+        failure = _value_free_failure(exc)
+        if failure is None:
+            raise
+    if failure is not None:
+        raise failure
+    return _value_free(stream)
 
 
 _CHUNKED_INTEGRITY_MESSAGE = (
@@ -303,7 +391,7 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool =
 
 
 def _write_mask_outputs(
-    config_dict: dict, result, layout: RunLayout, published: dict[str, Path] | None = None
+    config_dict: dict, result, layout: RunLayout, published: Ledger | None = None
 ) -> dict[str, Path]:
     """Write each declared target from the V2 ExecutionResult.
 
@@ -333,6 +421,7 @@ def execute(ctx: RunContext) -> None:
     layout = ctx.layout
     ctx.execution_started = True
     if ctx.chunked:
+        chunked_evidence: list = []
         _chunk_paths = _run_chunked_mask(
             ctx.config_dict,
             ctx.config.parent,
@@ -340,16 +429,22 @@ def execute(ctx: RunContext) -> None:
             layout,
             ctx.key_provider,
             ctx._published,
+            evidence=chunked_evidence,
+            pandas_only=not ctx.gate_result.unified_slice_enabled,
         )
         ctx._table_records = table_records(dict.fromkeys(_chunk_paths), _chunk_paths)
+        # Every stream is exhausted here, so the engine's executed flags are final.
         ctx._native_route = _native_gate.classify_route(
             chunked=True,
             any_generate=ctx.any_generate,
             quality_metrics=None,
+            chunked_evidence=chunked_evidence,
         )
     else:
         from decoy_engine import run_pipeline
 
+        # Before the first write: the stage is opened, and a quarantine file is a reserved slot.
+        sink = ctx._sink = open_sink(ctx)
         _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}
         instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
         # S5 report kwargs are passed only when a report flag was requested, so
@@ -378,7 +473,7 @@ def execute(ctx: RunContext) -> None:
             # casting, relationship jobs without a bounded route, gated transforms).
             resident_fallback=True,
             **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
-            quarantine_path=layout.place_quarantine(ctx.config_dict),
+            quarantine_path=sink.place_quarantine(ctx.config_dict),
             # The config's `subset:` block stays as written; `--no-subset` only tells the engine
             # to leave it unapplied.
             subset_request="skip" if ctx.no_subset else "config",
@@ -388,6 +483,11 @@ def execute(ctx: RunContext) -> None:
             **_resources.run_pipeline_kwargs(ctx._res),
         )
         ctx._execution = result
+        notice = _native_gate.fallback_notice(result, intent=ctx.native_intent)
+        if notice is not None and ctx.state.mode is not OutputMode.quiet:
+            ctx.state.err_console.print(
+                warn("warning:"), notice, markup=False, highlight=False, soft_wrap=True
+            )
         ctx._subset_metrics = result.quality_metrics.get("subset")
         ctx._post_scan = run_report(ctx.config_dict, result.quality_metrics)
         ctx._native_route = _native_gate.classify_route(
@@ -400,12 +500,19 @@ def execute(ctx: RunContext) -> None:
         # default/--no-native intent.
         _native_gate.post_run_verify(intent=ctx.native_intent, route=ctx._native_route)
         # The vault is durable BEFORE any output is published: masked output whose
-        # vault was lost can never be reversed.
+        # vault was lost can never be reversed. Kind R hands it to the stage (rule V).
         if ctx.vault_writer is not None:
-            _commit_vault(ctx.vault_writer, ctx.vault)
-        _written = _write_mask_outputs(ctx.config_dict, result, layout, ctx._published)
+
+            def commit_vault() -> None:
+                _commit_vault(ctx.vault_writer, ctx.vault)
+
+            sink.attach_vault(ctx.vault_writer, ctx.vault, commit_vault)
+        _require_local_io_endpoints(ctx.config_dict)
+        sink.settle_quarantine(result.quality_metrics)
+        sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
         ctx._table_records = table_records(
-            {name: len(tbl) for name, tbl in result.outputs.items()}, _written
+            {name: len(tbl) for name, tbl in result.outputs.items()},
+            sink.final_paths() or ctx._published,
         )
         # S5: capture the quality metrics so the tail can render the
         # requested report sections and apply the enforce -> EXIT_FINDINGS
@@ -418,6 +525,7 @@ def execute(ctx: RunContext) -> None:
         ctx._ev_timings = result.timings
         ctx._ev_engine_warnings = result.warnings
         ctx._notify_row_count = sum(len(tbl) for tbl in result.outputs.values())
+        _deliver(ctx)
 
 
 def execute_preview(ctx: RunContext) -> None:

@@ -81,7 +81,7 @@ EXIT_USAGE (the user gave bad input) and EXIT_RUNTIME (the CLI crashed)."""
 
 EXIT_CAPACITY: int = 5
 """The job needs more memory than this host (or the budget it was given) has.
-Raised by `decoy run` when the engine refuses a job for memory, and by
+Raised by `decoy run` and `decoy demo` when the engine refuses a job for memory, and by
 `decoy validate preflight` when its capacity check predicts the same refusal before
 the run starts. The fix is a bigger host/cgroup ceiling or a smaller job -- not a
 config mistake (EXIT_USAGE) and not an engine defect (EXIT_RUNTIME).
@@ -160,6 +160,38 @@ def run_exit_code(category: str | None = None, *, blocking_failed: bool = False)
     ).exit_code
 
 
+def run_category_for(exc: BaseException) -> str | None:
+    """The `decoy run` failure category of `exc`, read back from `exit_code_for`.
+
+    The inverse of the `("failed", category)` rows of `RUN_EXIT_MAP`, so the category fact keeps
+    one home. A blocking finding (exit 4) has no category: the caller sets `blocking_failed`. An
+    exit with no row raises, so a new exit code cannot pass through the run error arm silently.
+    """
+    code = exit_code_for(exc)
+    if code == EXIT_FINDINGS:
+        return None
+    for (status, category), mapped in RUN_EXIT_MAP.items():
+        if status == "failed" and mapped == code:
+            return category
+    raise RuntimeError("exit_code_for returned an exit with no RUN_EXIT_MAP failure row")
+
+
+def _vault_input_codes() -> frozenset[str]:
+    """The vault refusals the caller causes: the wrong secret, file or format, or a missing extra."""
+    from decoy_engine.reasons import runtime as reasons_runtime
+
+    return frozenset(
+        {
+            reasons_runtime.VAULT_CRYPTO_NOT_INSTALLED,
+            reasons_runtime.VAULT_KEY_MISMATCH,
+            reasons_runtime.WEAK_MASK_SECRET,
+            reasons_runtime.VAULT_UNREADABLE,
+            reasons_runtime.VAULT_FORMAT_UNSUPPORTED,
+            reasons_runtime.VAULT_PROTOCOL_VERSION_MISMATCH,
+        }
+    )
+
+
 def exit_code_for(exc: BaseException) -> int:
     """The exit integer a command gives `exc`: the one exception-to-exit map.
 
@@ -177,9 +209,8 @@ def exit_code_for(exc: BaseException) -> int:
     The engine and CLI exception types are imported here, not at module level: the CI modules
     and `ui.output` import this file and must not load the engine.
 
-    Until CL4 (DUP-FREEZE) the run classifier in `cli/run/_errors.py`, `demo`'s map and `fit`'s
-    arms still decide for themselves; `tests/unit/test_exit_code_for.py` holds this function
-    equal to each of them.
+    `decoy run`, `decoy demo` and `decoy fit` all take their exit from here;
+    `tests/unit/test_exit_code_for.py` holds it to a table recorded before they did.
     """
     if isinstance(exc, KeyboardInterrupt):
         return _EXIT_INTERRUPTED
@@ -199,9 +230,12 @@ def exit_code_for(exc: BaseException) -> int:
     from decoy_engine.quality.dp import DpError
     from decoy_engine.quality.dp_budget import DpBudgetError
     from decoy_engine.quality.dp_provenance import ProvenanceError
+    from decoy_engine.reasons import runtime as reasons_runtime
     from decoy_engine.reasons.quality import DP_SCHEDULE_MISMATCH
     from decoy_engine.reasons.runtime import VAULT_EXISTS
     from decoy_engine.verification.postmask import PostScanBlockedError
+
+    from decoy.cli.run._value_free import is_out_of_memory
 
     if isinstance(exc, ProvenanceError):
         return EXIT_RUNTIME
@@ -210,7 +244,7 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, (DpError, CarrierError)):
         return EXIT_USAGE
 
-    if isinstance(exc, MemoryError):
+    if is_out_of_memory(exc):
         return EXIT_CAPACITY
     if isinstance(exc, DecoyError) and getattr(exc, "code", None) in capacity_codes():
         return EXIT_CAPACITY
@@ -226,6 +260,14 @@ def exit_code_for(exc: BaseException) -> int:
         return EXIT_FINDINGS
     # An existing vault is the caller's to resolve.
     if isinstance(exc, VaultError) and exc.code == VAULT_EXISTS:
+        return EXIT_USAGE
+    # A vault that fails its own authentication was changed or damaged after it was written:
+    # a run-time failure. `unmask` meets it as an `ExecutionError` carrying the same code, so
+    # the match is on the code. The other refusals of a vault the caller named (wrong secret,
+    # not a vault, another format or protocol version) are the caller's input.
+    if getattr(exc, "code", None) == reasons_runtime.VAULT_TAMPERED:
+        return EXIT_RUNTIME
+    if isinstance(exc, VaultError) and exc.code in _vault_input_codes():
         return EXIT_USAGE
     if isinstance(exc, usage_error_types()):
         return EXIT_USAGE
@@ -260,6 +302,7 @@ def usage_error_types() -> tuple[type, ...]:
 
     from decoy import _native_gate, _resources
     from decoy.cli.extras import MissingExtraError, UnsupportedCloudEndpointError
+    from decoy.cli.gen._fit import FitSourceError
     from decoy.cli.io import DuckDBSourceError, LayoutError, TargetFormatError
     from decoy.cli.run._context import UsageRefusal
     from decoy.cli.run._errors import OutDirUsageError
@@ -309,6 +352,8 @@ def usage_error_types() -> tuple[type, ...]:
         OutDirUsageError,
         MissingExtraError,
         UnsupportedCloudEndpointError,
+        # `fit` reports the caller's file, columns or flags with it.
+        FitSourceError,
         *ner,
         _native_gate.NativeGateError,
         *mask_secret,

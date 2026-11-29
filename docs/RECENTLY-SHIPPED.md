@@ -11,6 +11,97 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-11-28: C2a project delivery, engine main green, spent census row removed
+
+No row closed. Rows moved:
+
+- CLI delivery (row 61, C2a): CLI #435 makes a project run deliver through the engine's strict stage on POSIX. The run stages its output, binds it, swaps `LATEST` and re-points `current` under one lock. A plain run outside a project uses the same delivery sink without the strict route.
+
+Other merges:
+
+- **Engine #846 (2026-11-28):** engine main was red after #812. A validators entry refusal was built with `config_position`, which raises `TypeError` on a config root key (rule S7 from #807). The fix uses `config_root_position` for that one call and adds a regression test.
+- **Engine #847 (2026-11-28):** removes the spent platform-census approval row for `_fdtree.py`. An approval row counts once, so the next raise of that cap needs a fresh row. Row 58 adds it. The cap does not change.
+
+## 2026-11-27: six engine slices (TRS S1a, test-flight fix, F06, parquet S1, RG-E2, GEN-STREAM-ALL S1a)
+
+No row closed. Rows moved:
+
+- TEXT-REDACT-RUST-SPLICE (S1a): engine #806 (2026-11-27, `5d768b2c7`) adds the `text_span_splice` Arrow entry to the native companion, with a bound probe.
+- TEST-FLIGHT-FIX (bucket_perturb dates): engine #819 (2026-11-27, `046d42950`) sets `date_format` on bucket_perturb text dates in the test flight and reports the error type when a flight fails.
+- TEST-FLAKE (F06): engine #836 (2026-11-27, `c981c79ea`) makes the root-relative path test portable, so it passes on the Mac.
+- PARQUET-CHUNKED-NULLABLE-INT (S1): engine #833 (2026-11-27, `2ee01100a`) makes chunked nullable-int Parquet output match the full-frame route, with a schema error that carries no values.
+- RATCHET-GROWTH (RG-E2): engine #801 (2026-11-27, `564881a3e`) makes each ratchet bound carry a max or a min.
+- GEN-STREAM-ALL (S1a): engine #813 (2026-11-27, `9812da814`) adds `pool_take` and makes the batch assembler accept Arrow arrays, the base for streamed generation.
+
+## 2026-11-27: engine 0.28.5 repin (CLI)
+
+- **CLI**: the engine repin to 0.28.5 (tag `v0.28.5`, `c786122fd`). `requirements-certified.txt` keeps its 70 pins, `jsonpath-ng` included; fingerprint is now `4a1765c9...`, a certified row in the engine. The empty fixed-width parity test passes with no expected-fail mark.
+
+## 2026-11-27: INIT-SCAN-SCAFFOLD E2, F31-AUDIT AE1a1, GEN-NONFAKER-DRAWS S2
+
+No row closed. Rows moved:
+
+- INIT-SCAN-SCAFFOLD (E2): engine #831 (2026-11-27, `8e4eb23ba`) makes the starter config from the init scan read the model detector hits. It also refuses column headers that look suspect.
+- F31-AUDIT (AE1a1): engine #795 (2026-11-27, `8a580c8e8`) makes the safe-text sentry scan every `.const` and `.literal_template` call in every engine module. Before, it only scanned modules that mention SafeText.
+- GEN-NONFAKER-DRAWS (S2): engine #797 (2026-11-27, `fd44de88b`) runs `uuid` and string `random_choice` on the sequential and out-of-core routes, and pools `lorem_text`. Its generated values change, so the change ships as a breaking entry in the changelog fragment.
+
+## 2026-11-26: PROP-SURFACE E-S1a, DECOY-LANG S2, delivery C2p, PRE-SCAN-RUN C0, EXPERIMENTAL-TIER S0
+
+No row closed. Rows moved:
+
+- PROP-SURFACE (row 24zj, E-S1a): engine #822 (2026-11-26, `6d6e1aca3`) drops 21 root names that now import from their sub-packages, and removes `TelemetryClient`, `ExecutionEvent` and `event_to_legacy_dict` from the engine surface.
+- CLI delivery (row 61, C2p): CLI #420 (2026-11-26, `43e1a070`) writes the `LATEST` run pointer through one module, `io/_pointer.py`, under the engine pointer lock. Windows keeps today's write. A new G-ONE-POINTER sentry stops a second pointer writer. C2a is next, after the engine 0.28.5 release and BE0.
+- DECOY-LANG (S2): CLI #419 (2026-11-26, `a0bcd3a3`) reports `.decoy` findings on their source line in JSON and SARIF output. This unblocks S4, S6 and init C5a.
+- PRE-SCAN-RUN (C0): CLI #418 (2026-11-26, `0179eb8b`) adds a test-only route manifest and the G-CONFIG-READER sentry, so every run path is proven to execute a pipeline's `pre_scan` block.
+- EXPERIMENTAL-TIER (S0): engine #832 (2026-11-26, `f54ad388b`) moves the experimental-export check and tier key into `contracts.stability`, so the CLI census reads one source.
+
+Other merges:
+
+- **Engine #791 (2026-11-26, `3a9ecb2b1`):** EMPTY-LAYOUT-PARITY. An empty fixed-width read now takes its column types from the layout, the same as a non-empty one.
+- **Engine #817 (2026-11-26, `843eae66b`):** C6C-I. A test fix: the mixed-hash call site passes table, columns and strategy as keywords.
+- **CLI #428 (2026-11-26, `56f51406`):** a test fix. The pytest-timeout sentry no longer fails when the test machine is busy.
+- **CLI #415 (2026-11-26, `7455f185`):** roadmap docs only. Adds the engine audit findings and STRUCTURE-REVIEW to 1.x.
+
+## 2026-11-25: CLI-SPLIT report and fit splits, FPE-CHECKSUM-NATIVE S2a
+
+No row closed. Rows moved:
+
+- CLI-SPLIT: CLI #411 (2026-11-25, `d0826aa9`) splits `cli/report.py` into a package. CLI #413 (2026-11-25, `cbee83af`) does the same for `cli/fit.py`. Left: `cli/preflight.py`.
+- FPE-CHECKSUM-NATIVE: S2a is engine #815 (2026-11-25, `393f0d47c`): shared check-digit arithmetic in the native crate with known-answer tests.
+- PROP-SURFACE (row 24zj): engine #821 (2026-11-25, `0952fbae2`) widens the plan to every name on the engine root. No code change.
+
+Other merges:
+
+- **Engine #814 (2026-11-24, `2b8a47fbe`):** a test fix tied to no row. It counts only the results a b6b run creates.
+- **CLI #414 (2026-11-25, `3df9c13a`):** roadmap docs only.
+
+## 2026-11-24: row 24zf DUP-FREEZE closed
+
+- Row 24zf (DUP-FREEZE): CL4 is CLI #406 (2026-11-24): one owner each for the duplicate exit codes and error emitters. With E1, E2, E3, E4 and CL0 to CL5 merged, every surface that freezes at REL-GATE has one owner.
+
+## 2026-11-23: rows 27, 79, 56, NATIVE-MISSING-WARN, NESTED-FREEZE, CSV-WRITE-FAST and FAKER-NATIVE-WIDEN closed
+
+Rows closed (each leaves its group file):
+
+- Row 27 (SCAN-MULTI S1c-cli): S1c.2 is CLI #400 (2026-11-23, `87f87b59`): scan, demo and `decoy.scan()` share one gated scan call. S1c.1 was CLI #166.
+- CSV-WRITE-FAST: CLI #397 (2026-11-23) writes Arrow CSV targets with pyarrow in bounded batches. Its one slice.
+- FAKER-NATIVE-WIDEN: engine #776 (2026-11-23) runs the name, email, phone and address providers native (plan rev 6 plus A1; S0, S1 and S2 as one artifact). S3 moved to the new item FAKER-POOL-STREAMED-BUILD. The old wait on FAKER-MIGRATE no longer applies. CLI users get it with the next engine release and CLI repin.
+- Row 56 (NAME-REMOVAL, CLI half): C3a and C3b are both merged in CLI #389 (2026-11-23).
+- NESTED-FREEZE: engine #772 (2026-11-23, `9d7b9675d`) limits the nested `target` path to a closed JSONPath subset, checked at compile time. Its only slice.
+- Row 79 (F09, 1.0 part): CLI #390 (2026-11-23) shows the v3 vault header and refuses a tampered vault, on engine 0.28.3. Every 1.0 part is merged. Rotation and remap stay in row 79b (1.2).
+- NATIVE-MISSING-WARN: C1 is CLI #384 (2026-11-22): the CLI prints the engine's native fallback notice after a run. E1 was engine #758.
+
+Other merges:
+
+- **Engine #765 (FIT-CODES-TEXT, 2026-11-23):** `decoy fit` keeps zero-padded codes as text. The CLI picks it up with the engine 0.28.4 pin bump.
+- **Engine #753 (COLUMN-SHAPE-RULE E3, 2026-11-23):** the column-shape rule for numeric strategies.
+- **Engine #762 (COLUMN-SHAPE-RULE E2, 2026-11-23):** slice E2 of the column-shape rule. The row stays open.
+- **Engine #768 (FAKER-DEFAULT-POOL, 2026-11-23):** a `faker` column with no `pool_size` takes the default of 10,000 on every route. Its one slice; the row stays in the mask group file with a CLOSED cell until the next close pass.
+- **Engine #766 (DELIV E2f, 2026-11-23):** `publish_unit` binds nested and non-Parquet members under a closed stage. Row 61 stays open.
+- **Engine #767 (NONFK-OOM S4b, 2026-11-23):** a no-FK full-frame job that cannot fit is refused before it opens an output (exit 5). Left: S4c and S5.
+- **Engine #769 (WHEN-READS-SOURCE S1, 2026-11-23):** `source.` and `masked.` prefixes and backtick names in `when:`. S2 is in build.
+- **Engine #771, #773 and #779 (2026-11-23):** CI and test fixes tied to no row. #771 runs the sentry gate step in parallel. #773 repairs companion-only test reds and runs the companion tests on pushes to main. #779 fixes a nested-child test after #772.
+
 ## 2026-11-22: roadmap catch-up for merges of 2026-11-21 to 2026-11-22
 
 Rows closed (each leaves its group file):

@@ -136,11 +136,23 @@ def _project_entries(name: str, pipelines: tuple[str, ...], records: int) -> lis
 def _pipeline_out(
     project: str, name: str, runs: dict[str, tuple[str, ...]], latest: str
 ) -> list[str]:
-    """`out/<name>/` with its run folders (each with its files), claim, pointer and link."""
+    """`out/<name>/` with its run folders (each with its files), claim, pointer, its lock and link."""
     base = f"work/{project}/out/{name}"
-    lines = [f"{base}/", f"{base}/LATEST", f"{base}/PIPELINE", f"{base}/current -> {latest}"]
+    lines = [
+        f"{base}/",
+        f"{base}/.LATEST.decoy-lock",
+        f"{base}/LATEST",
+        f"{base}/PIPELINE",
+        f"{base}/current -> {latest}",
+    ]
     for run_id, files in runs.items():
-        lines.append(f"{base}/{run_id}/")
+        # The engine's delivery leaves the run's own lock, a descriptor and a stage marker.
+        lines += [
+            f"{base}/.{run_id}.decoy-lock",
+            f"{base}/{run_id}/",
+            f"{base}/{run_id}/_decoy_publication.json",
+            f"{base}/{run_id}/.decoy-publication-stage",
+        ]
         lines += [f"{base}/{run_id}/{f}" for f in files]
     return lines
 

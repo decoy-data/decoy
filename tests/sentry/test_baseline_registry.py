@@ -45,6 +45,7 @@ CREATED_IN = {
     "root-help-omitted": "X0a",
     "readme-table-omitted": "X0a",
     "atomic-writer-allow": "L1b.1",
+    "serial-resources": "CLI-PAR-S1",
     "gate-single-entry-allow": "VALIDATE-ALWAYS-P1",
     "csv-read-allow": "CLI-DIALECT-C",
     "scan-call-allow": "FREEZE-ITEM3-C1",
@@ -69,11 +70,11 @@ CREATED_IN = {
     "json-stdout-writes": "CL2",
     "exit-code-owner": "CL3",
     "config-load-allow": "CL3",
-    "retired-name-pending": "NAME-REMOVAL-C1",
     "banned-text-allow": "PROP-C-G1",
     "outbound-network-owners": "FREEZE-S6",
     "old-org-refs": "CLI-REL-S0id",
     "lint-debt": "LINTDEBT-A1",
+    "config-field-readers": "PRE-SCAN-RUN-C0",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")
@@ -415,3 +416,15 @@ def test_a_helper_module_holding_an_allowlist_is_caught() -> None:
     assert inline_allowlists(helper, set()) == [
         "tests/sentry/cli_text/_helper.py: constant ALLOWLIST"
     ]
+
+
+ADDITIVE_SPLIT_ROWS = frozenset({"lint-debt"})
+
+
+def test_only_additive_rows_may_split() -> None:
+    """``split = true`` is for counts that add across files; a module-size ``max`` never does."""
+    flagged = {r["id"] for r in registry_rows() if r.get("split") is True}
+    assert flagged == ADDITIVE_SPLIT_ROWS
+    for row in registry_rows():
+        if row["id"] not in ADDITIVE_SPLIT_ROWS:
+            assert "split_from" not in _doc(row["id"])

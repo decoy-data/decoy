@@ -121,7 +121,7 @@ def test_chunked_run_that_publishes_nothing_counts_no_file(
 ) -> None:
     # The same stream-yields-nothing seam as AT-A9: the CSV writer publishes no file.
     pipeline = _chunked_config(tmp_path, "full_name\nAda Example\n")
-    monkeypatch.setattr(decoy_engine, "run_mask_pipeline_chunked", lambda *a, **k: iter(()))
+    monkeypatch.setattr(decoy_engine, "run_mask_chunked", lambda *a, **k: iter(()))
 
     human = runner.invoke(app, ["run", str(pipeline), "--chunked"])
     machine = runner.invoke(app, ["run", str(pipeline), "--chunked", "--json"])
@@ -201,6 +201,7 @@ def test_a_path_is_recorded_only_after_its_file_is_published(tmp_path: Path) -> 
     while tb is not None and tb.tb_frame.f_code.co_name != "write_targets":
         tb = tb.tb_next
     assert tb is not None
-    assert tb.tb_frame.f_locals["published"] == {"a": first}
+    ledger = tb.tb_frame.f_locals["published"]
+    assert {name: out.path for name, out in ledger.items()} == {"a": first}
     assert first.is_file()
     assert not second.exists()

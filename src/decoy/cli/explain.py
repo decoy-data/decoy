@@ -234,12 +234,21 @@ _TOPICS: dict[str, _Topic] = {
             "re-identify every vaulted value. Needs the engine's vault extra\n"
             "(cryptography). FPE columns are reversible on their own and do not use\n"
             "the vault.\n\n"
+            "The file is `decoy-vault/v3`. Its header (format, key version, entry\n"
+            "count) is bound into every encrypted segment, so editing the header, or\n"
+            "reordering, dropping or splicing segments, is refused with exit 3 and\n"
+            "`vault_tampered`. A wrong secret is refused first, with\n"
+            "`vault_key_mismatch`. See what a vault holds, without any values, with:\n\n"
+            "  decoy report vault vault.bin --config pipeline.yaml\n\n"
+            "An older `decoy-vault/v2` file still opens, read-only, but its header is\n"
+            "not authenticated; re-mask to get a v3 vault.\n\n"
             "This is not the token vault that `decoy tokenize` writes; that one is a\n"
             "plaintext SQLite file (see `decoy explain tokenize`)."
         ),
         see_also=(
             "decoy run --help",
             "decoy unmask --help",
+            "decoy report vault --help",
             "decoy explain keys",
             "decoy explain tokenize",
         ),
@@ -290,12 +299,27 @@ _TOPICS: dict[str, _Topic] = {
             "By default a run loads the whole source into memory. For inputs too\n"
             "large to fit, stream them chunk-by-chunk:\n\n"
             "  decoy run pipeline.yaml --chunked --chunk-size 100000\n\n"
-            "Chunked output is byte-identical to a plain run for CSV targets. Only\n"
-            "value-keyed strategies qualify -- ones whose output depends only on the\n"
-            "input value, not on the rest of the column: hash, fpe, redact, truncate,\n"
-            "text_redact, date_shift, bucketize (plus faker/categorical when the\n"
-            "config declares an explicit pool). Anything that needs the whole column\n"
-            "(e.g. shuffle) is rejected with a usage error.\n\n"
+            "A chunked run keeps one Arrow type per column for the whole run and writes\n"
+            "each passthrough column as the source holds it. Its output is identical to\n"
+            "a plain run for CSV sources, and equal in values and types for Parquet\n"
+            "sources.\n"
+            "--chunked can run compiled kernels (one thread) when the decoy-engine-native\n"
+            "companion is installed. The Route line says `chunked stream (native)`,\n"
+            "`chunked stream (pandas)` or `chunked stream (mixed)`; see decoy explain\n"
+            "native.\n\n"
+            "Strategies that qualify are ones whose output does not depend on the rest of\n"
+            "the column, for example hash, fpe, redact, truncate, text_redact, date_shift\n"
+            "and bucketize. Deterministic faker columns qualify and need no pool_size.\n"
+            "A categorical column qualifies when it has a namespace and its categories\n"
+            "are declared in config (not taken from a profile). If it is deterministic\n"
+            "(`deterministic: true` or `allow_collisions: true`), any declared categories\n"
+            "work. If it is not deterministic, the categories must be strings, numeric\n"
+            "categories are refused, and the weights must be ones the engine can build\n"
+            "chunk-safe: very uneven weights such as [1, 1e-9, 1, 1] are refused. A\n"
+            "`when` condition on such a column works only in the engine's supported\n"
+            "form, and the column and every column it reads must hold text or null in\n"
+            "every chunk. Anything that needs\n"
+            "the whole column (e.g. shuffle) is rejected with a usage error.\n\n"
             "Sources and targets use their declared format (csv or parquet), independently\n"
             "of each other. fixed_width sources and targets, and CSV targets inside a\n"
             "zip or tar archive, are not supported with --chunked."
@@ -335,7 +359,10 @@ _TOPICS: dict[str, _Topic] = {
             "A present-but-broken companion (a bad build, a mismatched ABI) is\n"
             "treated as a deployment defect, not a fallback: by default `decoy run`\n"
             "refuses closed with the classified reason rather than silently masking\n"
-            "on pandas. `--no-native` downgrades that refusal to a warned fallback.\n\n"
+            "on pandas. `--no-native` downgrades that refusal to a warned fallback.\n"
+            "`--chunked` is the exception: it can run compiled kernels, but a broken\n"
+            "companion does not refuse it. Each table whose kernel fails to load runs\n"
+            "on pandas and the Route line says `chunked stream (pandas)`.\n\n"
             "No install path exists yet: decoy-engine-native has no PyPI release, so\n"
             "there is no `decoy-cli[native]` extra and no published wheel to point at\n"
             "(the engine repo's native-companion.yml CI workflow builds one per\n"
@@ -351,12 +378,16 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "substrate": _Topic(
         name="substrate",
-        summary="pandas is the only masking substrate; polars was removed.",
+        summary="Masking runs on pandas or compiled kernels; polars was removed.",
         body=(
-            "Masking runs on pandas. It is the only substrate for both plain and\n"
-            "--chunked runs, via the engine's unified run_pipeline (V2 path) and\n"
-            "its internal PandasExecutionAdapter. There is nothing to select:\n"
-            "the engine ships one execution adapter.\n\n"
+            "A plain run uses the engine's unified slice. It runs a compiled kernel\n"
+            "only when the decoy-engine-native companion is healthy and the table's\n"
+            "strategies have one; it can also run with no kernel, and otherwise falls\n"
+            "back to pandas (see decoy explain native). A --chunked run goes through\n"
+            "run_mask_chunked with the same rule. Being admitted is not running a\n"
+            "kernel: the Route line reports what executed, `chunked stream (native)`,\n"
+            "`(pandas)` or `(mixed)` for --chunked. --no-native forces pandas on both.\n"
+            "There is nothing to select beyond that.\n\n"
             "The polars masking substrate was removed from the engine: it was\n"
             "value-equal to pandas and not faster for the per-value keyed-crypto\n"
             "masking workload. (Polars is still used elsewhere in Decoy for FK\n"
@@ -453,7 +484,7 @@ _TOPICS: dict[str, _Topic] = {
             "      run's output. The fix is in the data being checked, not\n"
             "      in the CLI invocation. Pattern source:\n"
             "      semgrep's exit-code split.\n"
-            "  5   Capacity. `decoy run` or `decoy validate preflight` refused\n"
+            "  5   Capacity. `decoy run`, `decoy demo` or `decoy validate preflight` refused\n"
             "      the job because it needs more memory than the host (or\n"
             "      budget) has, either hit mid-run or predicted up front. The\n"
             "      engine decides which refusals count: the out-of-core-FK\n"

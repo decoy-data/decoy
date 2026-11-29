@@ -21,9 +21,11 @@ import pytest
 from decoy_engine import NativeCompanionStatus
 
 from decoy._native_gate import (
+    FALLBACK_HINT,
     NativeGateError,
     PreGateResult,
     classify_route,
+    fallback_notice,
     is_unified_slice_candidate,
     post_run_verify,
     pre_execution_gate,
@@ -397,11 +399,53 @@ def test_candidate_requires_non_chunked_and_mask_only():
 # ---------------------------------------------------------------------------
 
 
-def test_classify_route_chunked_is_not_applicable_and_labels_the_one_adapter():
-    route = classify_route(chunked=True, any_generate=False, quality_metrics=None)
+def _evidence(*, ran: bool = False, pool: bool = False, admitted: bool = True, reason=None):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        native_admitted=admitted,
+        reroute_reason=reason,
+        compiled_kernel_executed=ran,
+        pool_select_executed=pool,
+    )
+
+
+def _chunked_label(*evidence) -> str:
+    route = classify_route(
+        chunked=True, any_generate=False, quality_metrics=None, chunked_evidence=list(evidence)
+    )
     assert route.applicable is False
     assert route.state is None
-    assert route.label == "pandas chunked stream"
+    return route.label
+
+
+def test_classify_route_chunked_without_evidence_is_pandas():
+    assert _chunked_label() == "chunked stream (pandas)"
+    route = classify_route(chunked=True, any_generate=False, quality_metrics=None)
+    assert route.label == "chunked stream (pandas)"
+
+
+def test_classify_route_chunked_reads_executed_flags_not_admission():
+    # admitted but nothing executed is pandas (M-C5)
+    assert _chunked_label(_evidence(admitted=True)) == "chunked stream (pandas)"
+    assert _chunked_label(_evidence(ran=True)) == "chunked stream (native)"
+    assert _chunked_label(_evidence(pool=True)) == "chunked stream (native)"
+
+
+def test_classify_route_chunked_mixed_reads_every_table():
+    native = _evidence(ran=True)
+    pandas = _evidence(admitted=False, reason="adapter_requested")
+    assert _chunked_label(native, pandas) == "chunked stream (mixed)"
+    assert _chunked_label(pandas, native) == "chunked stream (mixed)"  # M-C9: not first only
+    assert _chunked_label(native, native) == "chunked stream (native)"
+    assert _chunked_label(pandas, pandas) == "chunked stream (pandas)"
+
+
+def test_classify_route_chunked_leaves_empty_input_tables_out():
+    empty = _evidence(admitted=False, reason="empty_input")
+    assert _chunked_label(empty, _evidence(ran=True)) == "chunked stream (native)"  # M-C12
+    assert _chunked_label(empty) == "chunked stream (pandas)"
+    assert _chunked_label(empty, empty) == "chunked stream (pandas)"
 
 
 def test_classify_route_generate_only_reports_execution_mode():
@@ -500,6 +544,22 @@ def test_require_rejects_chunked_before_dispatch():
             intent="require", chunked=True, any_generate=False, config_dict={}, status=_ABSENT
         )
     assert exc_info.value.code == "native_require_not_a_candidate"
+    text = str(exc_info.value)
+    assert "--native is not supported with --chunked" in text
+    assert "could never" not in text
+
+
+def test_chunked_default_gate_does_not_check_the_companion():
+    """A broken companion does not refuse a chunked run: the engine downgrades a table whose
+    kernel fails to load, and the label says pandas (AT-C16, M-C11)."""
+    result = pre_execution_gate(
+        intent="default",
+        chunked=True,
+        any_generate=False,
+        config_dict=_eligible_config(),
+        status=_KAT_CORRUPT,
+    )
+    assert result.unified_slice_enabled is True
 
 
 def test_require_rejects_generate_config_before_dispatch():
@@ -543,7 +603,7 @@ def test_require_refuses_absent_or_broken_companion(status):
             config_dict=_eligible_config(),
             status=status,
         )
-    assert exc_info.value.code == f"native_require_{status.reason}"
+    assert exc_info.value.code == f"native_require_{status.reason}".replace("-", "_")
 
 
 def test_require_proceeds_on_healthy_companion():
@@ -649,7 +709,7 @@ def test_default_on_ineligible_shape_never_probes_and_stays_enabled():
     assert result.info_message is None
 
 
-def test_default_on_eligible_shape_with_absent_companion_hints_install():
+def test_default_on_eligible_shape_with_absent_companion_is_silent():
     result = pre_execution_gate(
         intent="default",
         chunked=False,
@@ -658,8 +718,7 @@ def test_default_on_eligible_shape_with_absent_companion_hints_install():
         status=_ABSENT,
     )
     assert result.unified_slice_enabled is True
-    assert result.info_message is not None
-    assert "decoy explain native" in result.info_message
+    assert result.info_message is None
 
 
 def test_default_on_eligible_shape_with_healthy_companion_is_silent():
@@ -706,7 +765,7 @@ def test_default_on_eligible_shape_with_broken_companion_fails_closed(status):
             config_dict=_eligible_config(),
             status=status,
         )
-    assert exc_info.value.code == f"native_companion_{status.reason}"
+    assert exc_info.value.code == f"native_companion_{status.reason}".replace("-", "_")
     assert "cause" not in str(exc_info.value).lower()
 
 
@@ -725,7 +784,7 @@ def test_default_broken_companion_fails_closed_despite_unloaded_extra_source():
             config_dict=config,
             status=_KAT_CORRUPT,
         )
-    assert exc_info.value.code == "native_companion_kat-corrupt"
+    assert exc_info.value.code == "native_companion_kat_corrupt"
 
 
 def test_default_broken_companion_message_never_echoes_cause_object():
@@ -811,3 +870,81 @@ def test_no_native_passes_the_keyword_whatever_the_run_pipeline_signature(monkey
         "unified_slice_enabled": False
     }
     assert run_pipeline_kwargs(PreGateResult(unified_slice_enabled=True)) == {}
+
+
+def test_fallback_notice_default_intent_gives_summary_and_hint():
+    from types import SimpleNamespace
+
+    from decoy_engine import reasons
+
+    code = str(reasons.warning.NATIVE_COMPANION_MISSING)
+    spec = reasons.find("warning", code)
+    assert spec is not None
+    result = SimpleNamespace(native_fallback_code=code)
+    assert fallback_notice(result, intent="default") == f"{spec.summary} {FALLBACK_HINT}"
+
+
+def test_fallback_notice_is_none_for_require_disable_and_no_code():
+    from types import SimpleNamespace
+
+    from decoy_engine import reasons
+
+    code = str(reasons.warning.NATIVE_COMPANION_MISSING)
+    assert fallback_notice(SimpleNamespace(native_fallback_code=code), intent="require") is None
+    assert fallback_notice(SimpleNamespace(native_fallback_code=code), intent="disable") is None
+    assert fallback_notice(SimpleNamespace(native_fallback_code=None), intent="default") is None
+
+
+# AT-15: every code a native refusal promotes to the `--json` envelope is a valid reason code,
+# at the producer. The literal spellings are the frozen contract (plan 7.3).
+_BROKEN_CODES = {
+    "abi-mismatch": "abi_mismatch",
+    "kat-corrupt": "kat_corrupt",
+    "load-error": "load_error",
+}
+
+
+def _refusal(intent: str, status, **kwargs):
+    with pytest.raises(NativeGateError) as info:
+        pre_execution_gate(
+            intent=intent,  # type: ignore[arg-type]
+            chunked=kwargs.pop("chunked", False),
+            any_generate=False,
+            config_dict=_eligible_config(),
+            status=status,
+            **kwargs,
+        )
+    return info.value
+
+
+@pytest.mark.parametrize("reason", sorted(_BROKEN_CODES))
+def test_the_broken_companion_codes_are_valid_reason_codes_in_both_modes(reason):
+    from decoy.ui.output import is_reason_code
+
+    status = _status(reason, present=True, ok=False, abi_actual=_ABI)
+    require = _refusal("require", status)
+    default = _refusal("default", status)
+
+    assert require.code == f"native_require_{_BROKEN_CODES[reason]}"
+    assert default.code == f"native_companion_{_BROKEN_CODES[reason]}"
+    assert is_reason_code(require.code) and is_reason_code(default.code)
+    assert reason in str(require) and reason in str(default)  # the message keeps the engine reason
+
+
+def test_require_with_an_absent_companion_has_a_valid_code():
+    from decoy.ui.output import is_reason_code
+
+    assert _refusal("require", _ABSENT).code == "native_require_absent"
+    assert is_reason_code("native_require_absent")
+
+
+def test_every_other_native_refusal_code_is_a_valid_reason_code():
+    from decoy.ui.output import is_reason_code
+
+    codes = {
+        _refusal("require", _PRESENT_OK, chunked=True).code: "native_require_not_a_candidate",
+        _refusal("require", _PRESENT_OK, vault_active=True).code: "native_require_vault_active",
+    }
+    for got, expected in codes.items():
+        assert got == expected
+        assert is_reason_code(got)

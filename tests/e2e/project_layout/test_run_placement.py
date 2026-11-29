@@ -29,7 +29,7 @@ from decoy.cli.io import (
     LayoutError,
     PipelineName,
     RunLayout,
-    _layout,
+    _pointer,
     mint_invocation_id,
     write_targets,
 )
@@ -269,7 +269,7 @@ def test_evidence_for_an_unwritten_target_names_the_run_folder_not_the_cwd(
     """A chunked CSV whose stream yields nothing publishes nothing; a cwd file must not stand in."""
     import decoy_engine
 
-    monkeypatch.setattr(decoy_engine, "run_mask_pipeline_chunked", lambda *a, **k: iter(()))
+    monkeypatch.setattr(decoy_engine, "run_mask_chunked", lambda *a, **k: iter(()))
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     elsewhere = tmp_path / "elsewhere"
@@ -315,7 +315,7 @@ def test_a_clean_run_moves_latest(tmp_path: Path) -> None:
 
 def test_the_latest_file_and_link_names_do_not_fold_together() -> None:
     """macOS and Windows fold case by default, so `LATEST` and the link need distinct names."""
-    assert _layout._LATEST_FILE.casefold() != _layout._LATEST_LINK.casefold()
+    assert _pointer._LATEST_FILE.casefold() != _pointer._LATEST_LINK.casefold()
 
 
 def test_no_two_names_in_the_pipeline_folder_fold_together(tmp_path: Path) -> None:
@@ -358,8 +358,31 @@ def test_a_failed_run_leaves_latest_and_an_empty_run_folder_is_removed(tmp_path:
     assert (root / "out" / "orders" / "LATEST").read_text(encoding="utf-8").strip() == kept.name
 
 
-def test_a_runtime_failure_after_a_write_keeps_the_folder_and_leaves_latest(
-    tmp_path: Path, monkeypatch
+@pytest.fixture(params=["strict", "in_place"])
+def host(request, monkeypatch) -> str:
+    """The strict stage, and a host with none (the pass-through keeps the old expectations)."""
+    from decoy.cli.io import _pointer
+
+    if request.param == "in_place":
+        monkeypatch.setattr(_pointer, "_pointer_supported", lambda: False)
+    return request.param
+
+
+def _failed_run_leaves(root: Path, written: str | None = None) -> None:
+    """DELIV C2a: the strict stage is removed on a failure, so no run folder stays; a host with
+    no strict stage keeps the folder with what was written. LATEST is untouched in both."""
+    from decoy.cli.io._pointer import pointer_supported
+
+    if pointer_supported():  # patched to False by the `host` fixture on the second host
+        assert _runs(root, "orders") == []
+    else:
+        (run,) = _runs(root, "orders")
+        assert (run / written).is_file() if written else any(run.iterdir())
+    assert not (root / "out" / "orders" / "LATEST").exists()
+
+
+def test_a_runtime_failure_after_a_write_removes_the_stage_and_leaves_latest(
+    tmp_path: Path, monkeypatch, host: str
 ) -> None:
     from decoy.cli.io import _targets
 
@@ -380,13 +403,11 @@ def test_a_runtime_failure_after_a_write_keeps_the_folder_and_leaves_latest(
     monkeypatch.setattr(_targets, "write_table", second_fails)
     result = _run(cfg)
     assert result.exit_code == 3, result.output
-    (run,) = _runs(root, "orders")
-    assert any(run.iterdir())
-    assert not (root / "out" / "orders" / "LATEST").exists()
+    _failed_run_leaves(root)
 
 
-def test_an_interrupt_after_a_write_keeps_the_folder_and_leaves_latest(
-    tmp_path: Path, monkeypatch
+def test_an_interrupt_after_a_write_removes_the_stage_and_leaves_latest(
+    tmp_path: Path, monkeypatch, host: str
 ) -> None:
     from decoy.cli.io import _targets
 
@@ -401,9 +422,7 @@ def test_an_interrupt_after_a_write_keeps_the_folder_and_leaves_latest(
     monkeypatch.setattr(_targets, "write_table", write_then_interrupt)
     result = _run(cfg)
     assert result.exit_code != 0, result.output
-    (run,) = _runs(root, "orders")
-    assert (run / "masked.csv").is_file()
-    assert not (root / "out" / "orders" / "LATEST").exists()
+    _failed_run_leaves(root, "masked.csv")
 
 
 @posix_only
@@ -478,14 +497,14 @@ def _plant_latest(kind: str, latest: Path, later_id: str, scratch: Path) -> Path
     # The target names a later run, so reading through the link would hold LATEST back.
     target = scratch / "victim.txt"
     target.write_text(f"{later_id}\n", encoding="utf-8")
-    os.symlink(target, latest)
+    latest.symlink_to(target)
     return target
 
 
 @posix_only
 @pytest.mark.parametrize("gap", [False, True], ids=["all flags", "no O_NOFOLLOW"])
 @pytest.mark.parametrize("kind", ["fifo", "link to a later run id", "device link"])
-def test_a_latest_that_is_not_a_regular_file_is_warned_and_replaced(
+def test_a_latest_that_is_not_a_regular_file_is_warned_and_kept(
     tmp_path: Path, kind: str, gap: bool, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A device node needs root to make, so a link to /dev/zero stands in for it."""
@@ -495,11 +514,14 @@ def test_a_latest_that_is_not_a_regular_file_is_warned_and_replaced(
     latest = root / "out" / "orders" / "LATEST"
     target = _plant_latest(kind, latest, later.run.run_id, tmp_path)
     _drop_flags(monkeypatch, gap)
+    planted = os.lstat(latest)
     warnings = _commit_within(layout, latest)
-    assert [w.code for w in warnings] == ["layout.latest_invalid"]
-    assert latest.is_file() and not latest.is_symlink()
-    assert latest.read_text(encoding="utf-8").strip() == layout.run.run_id
+    assert [w.code for w in warnings] == ["layout.latest_write_failed"]
+    # The planted entry is unchanged: same kind, same inode, and a link still points where it did.
+    kept = os.lstat(latest)
+    assert (kept.st_mode, kept.st_ino) == (planted.st_mode, planted.st_ino)
     if target is not None:
+        assert latest.is_symlink() and latest.readlink() == target
         assert target.read_text(encoding="utf-8") == f"{later.run.run_id}\n"
 
 
@@ -651,7 +673,7 @@ def _spy_run_pipeline(monkeypatch) -> list[dict]:
 
 
 def test_quarantine_goes_to_the_engine_as_the_placed_path_not_in_the_config(
-    tmp_path: Path, monkeypatch
+    tmp_path: Path, monkeypatch, host: str
 ) -> None:
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _quarantine_config(root))
@@ -660,7 +682,20 @@ def test_quarantine_goes_to_the_engine_as_the_placed_path_not_in_the_config(
     assert result.exit_code == 0, result.output
     (run,) = _runs(root, "orders")
     (call,) = seen
-    assert call["quarantine_path"] == str(run.resolve() / "q.jsonl")
+    from decoy.cli.io._pointer import pointer_supported
+
+    placed = Path(call["quarantine_path"])
+    assert placed.name == "q.jsonl"
+    if pointer_supported():
+        # The engine writes into the reserved stage slot, a hidden sibling of the run folder
+        # in the pipeline folder; delivery moves the file into the run folder.
+        from decoy.cli.io._run_outputs import _STAGE_SIBLING
+
+        slot = next(a for a in placed.parents if a.parent == run.resolve().parent)
+        assert slot != run.resolve()
+        assert _STAGE_SIBLING.fullmatch(slot.name)
+    else:
+        assert placed == run.resolve() / "q.jsonl"
     assert call["config"]["quarantine"]["output_path"] == "q.jsonl"
 
 

@@ -90,6 +90,7 @@ _LEAF = frozenset(
         "write_text", "write_bytes", "to_csv", "to_parquet", "write_table", "ParquetWriter",
         "write_to_dataset", "write_dataset", "write_csv", "CSVWriter", "write_fixed_width",
         "extractall", "staged_local_target", "chmod", "lchmod",
+        "CompressedOutputStream", "GzipFile", "BZ2File", "LZMAFile", "ZipFile",
     }
 )  # fmt: skip
 # Raw sinks matched by the dotted name a bound import resolves to.
@@ -135,11 +136,11 @@ PRIVATE_CASES: dict[str, str] = {
     "cli/ci.py::check::write_local_target::1": _CI,
     "cli/compile_explain.py::compile::write_local_target::1": _E2E
     + "test_compile_output_is_private_and_its_bytes_are_the_rendered_plan",
-    "cli/fit.py::fit::write_local_target::1": _FIT_SCAN,
+    "cli/fit/_command.py::fit::write_local_target::1": _FIT_SCAN,
     "cli/scanning/_multi.py::run_scan::write_local_target::1": _FIT_SCAN,
-    "cli/report.py::_write_out::write_local_target::1": _REPORT,
-    "cli/report.py::_render::write_local_target::1": _REPORT,
-    "cli/run/_evidence.py::write_evidence::write_local_target::1": _E2E
+    "cli/report/_shared.py::_write_out::write_local_target::1": _REPORT,
+    "cli/report/_render.py::_render::write_local_target::1": _REPORT,
+    "cli/run/_evidence.py::_put::write_local_target::1": _E2E
     + "test_run_vault_and_evidence_are_private",
     "cli/run/_result.py::_write_file::write_local_target::1": _E2E
     + "test_run_result_file_is_private",
@@ -160,8 +161,8 @@ PRIVATE_CASES: dict[str, str] = {
     + "test_layout_files_are_owner_only_under_umask_zero",
     "cli/io/_layout.py::write_claim::write_atomic::1": _UNIT
     + "test_layout_files_are_owner_only_under_umask_zero",
-    "cli/io/_layout.py::RunLayout.commit_latest::write_atomic::1": _UNIT
-    + "test_layout_files_are_owner_only_under_umask_zero",
+    "cli/io/_pointer.py::_write_latest::write_atomic::1": _UNIT
+    + "test_latest_written_without_the_engine_lock_is_owner_only_under_umask_zero",
     "cli/io/_project.py::_create_once::write_local_target::1": _UNIT
     + "test_layout_files_are_owner_only_under_umask_zero",
     "cli/library/_fs.py::ensure_private_dir::create_private_directory::1": _LIBRARY,
@@ -630,15 +631,15 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_62_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 62
+    assert len(sinks) == 72
     assert len([s for s in sinks if is_entry(s)]) == 28
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:
             counts[r.disposition] = counts.get(r.disposition, 0) + 1
-    assert counts == {"public": 20, "private": 4, "staged": 2, "temp": 2, "read": 6}
+    assert counts == {"public": 29, "private": 4, "staged": 3, "temp": 2, "read": 6}
 
 
 def test_the_baseline_has_two_rows_with_exits() -> None:

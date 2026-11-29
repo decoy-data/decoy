@@ -12,6 +12,7 @@ Writes under the library root (records, index, scratch) belong to the library an
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import Enum
@@ -20,14 +21,15 @@ from typing import TYPE_CHECKING
 
 from decoy.cli.io._layout import (
     _CLAIM_NAME,
-    _LATEST_FILE,
-    _LATEST_LINK,
     has_placed_output,
     is_placed_relative,
     names_a_file_inside,
     relative_outputs,
     side_file_name,
 )
+from decoy.cli.io._pointer import _LATEST_FILE, _LATEST_LINK, lock_name
+from decoy.cli.io._run_id import is_run_id
+from decoy.cli.io._side_lock import SideFile, resolved
 
 if TYPE_CHECKING:
     from decoy.cli.io._placement import OutputPlacement
@@ -36,6 +38,8 @@ __all__ = [
     "OutputKind",
     "RunOutput",
     "implicit_report_path",
+    "in_flight_name",
+    "not_delivered_report_name",
     "replaces_final",
     "run_outputs",
 ]
@@ -131,7 +135,26 @@ def _implicit_report(config_dict: dict, config_path: Path, base: Path | None) ->
     )
 
 
-def _layout_outputs(base: Path) -> list[RunOutput]:
+def _bound_unit_names() -> tuple[str, str]:
+    """The two files the engine's bind leaves in a run folder: its descriptor and stage marker."""
+    from decoy_engine.fileaccess import DESCRIPTOR_NAME, STAGE_MARKER
+
+    return DESCRIPTOR_NAME, STAGE_MARKER
+
+
+def not_delivered_report_name(run_id: str) -> str:
+    """The name of the post-scan report of a run that delivered nothing, in `out/<name>/`."""
+    return implicit_report_path(Path("_"), Path(run_id)).name
+
+
+def _lock_beside(out: RunOutput) -> RunOutput:
+    """The `.<leaf>.decoy-lock` file the engine leaves beside the vault or evidence file the
+    writer really replaces (a final symlink of `--evidence-out` is followed)."""
+    entry = resolved(SideFile(out.path, follow_final=not out.replaces_final)) or out.path
+    return RunOutput(RUN_FOLDER, OutputKind.LAYOUT, entry.with_name(lock_name(entry.name)))
+
+
+def _layout_outputs(base: Path, *, strict: bool) -> list[RunOutput]:
     """What the project layout writes around a run folder `base` (`out/<name>/<run-id>`)."""
     pipeline = base.parent
     found = [
@@ -142,6 +165,15 @@ def _layout_outputs(base: Path) -> list[RunOutput]:
     ]
     if os.name == "posix":
         found.insert(3, pipeline / _LATEST_LINK)
+        # The engine's pointer lock stays in place after every swap.
+        found.insert(4, pipeline / lock_name(_LATEST_FILE))
+    if strict:
+        # Only the engine's stage makes these: the run folder's lock and its descriptor member,
+        # and the verdict of a run that delivers nothing, under its own leaf lock (AT-59).
+        found.append(pipeline / lock_name(base.name))
+        found.extend(base / name for name in _bound_unit_names())
+        report = pipeline / not_delivered_report_name(base.name)
+        found.extend((report, report.with_name(lock_name(report.name))))
     return [RunOutput(RUN_FOLDER, OutputKind.LAYOUT, path) for path in found]
 
 
@@ -150,11 +182,15 @@ def run_outputs(
     placement: OutputPlacement,
     config_path: Path,
     base: Path | None,
+    *,
+    strict: bool = True,
 ) -> tuple[RunOutput, ...]:
     """Every file this run writes outside the library, in a fixed order.
 
     `base` is the folder relative outputs land in (None when it is unknown). The project run
     folder's own files are listed only under project placement with a relative output.
+    `strict` is whether the engine's stage runs: only it makes the stage files and the side-file
+    locks, so a pass-through route reserves none of those names.
     """
     declared = _declared_outputs(config_dict, base)
     typed: dict[OutputKind, list[RunOutput]] = {kind: [] for kind in _FLAG_KINDS.values()}
@@ -167,7 +203,7 @@ def run_outputs(
         else [out for out in [_implicit_report(config_dict, config_path, base)] if out]
     )
     layout = (
-        _layout_outputs(base)
+        _layout_outputs(base, strict=strict)
         if placement.kind == "project" and base is not None and has_placed_output(config_dict)
         else []
     )
@@ -178,5 +214,36 @@ def run_outputs(
         *typed[OutputKind.RESULT],
         *typed[OutputKind.EVIDENCE],
         *typed[OutputKind.VAULT],
+        *(
+            _lock_beside(out)
+            for out in (*typed[OutputKind.EVIDENCE], *typed[OutputKind.VAULT])
+            if strict
+        ),
         *layout,
     )
+
+
+# What the engine's delivery stage keeps beside the run folder while a run is open: the unit
+# stage and the slots stage. Both are gone when the run ends, so only a listing taken inside the
+# delivery sees them. The shapes are copied from the engine, which keeps its names private.
+_STAGE_SIBLING = re.compile(r"\._decoy_(?:publication_pending|delivery_slots)_[0-9a-f]{12}")
+
+
+# The verdict of a run that delivered nothing (`<run-id>.post-scan.json`), and the lock the
+# engine leaves beside it (`.<run-id>.post-scan.json.decoy-lock`).
+_REPORT_SUFFIX = ".post-scan.json"
+_LOCK_SUFFIX = ".decoy-lock"
+
+
+def _report_sibling(name: str) -> bool:
+    """Whether `name` is the not-delivered report or its leaf lock, judged by the run-id rule."""
+    if name.startswith(".") and name.endswith(_LOCK_SUFFIX):  # the lock form has the leading dot
+        name = name[1:].removesuffix(_LOCK_SUFFIX)
+    return name.endswith(_REPORT_SUFFIX) and is_run_id(name.removesuffix(_REPORT_SUFFIX))
+
+
+def in_flight_name(name: str) -> bool:
+    """Whether `name`, found in `out/<name>/` while a delivery is open, is a known shape."""
+    if name in {_CLAIM_NAME, _LATEST_FILE, _LATEST_LINK, lock_name(_LATEST_FILE)}:
+        return True
+    return is_run_id(name) or _STAGE_SIBLING.fullmatch(name) is not None or _report_sibling(name)

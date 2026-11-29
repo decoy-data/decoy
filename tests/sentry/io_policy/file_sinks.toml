@@ -158,7 +158,7 @@ sink = "to_csv"
 ordinal = 1
 output_kind = "target"
 disposition = "staged"
-reason = "Writes into the stager the caller passes; G-ONE-TARGET-WRITE checks the stager."
+reason = "Writes into the open_csv_sink stream over the descriptor's stager temp; G-ONE-TARGET-WRITE checks both."
 
 [[row]]
 file = "cli/io/_targets.py"
@@ -171,7 +171,7 @@ reason = "Writes into the stager the caller passes; G-ONE-TARGET-WRITE checks th
 
 [[row]]
 file = "cli/io/_targets.py"
-function = "write_targets"
+function = "write_target"
 sink = "write_table"
 ordinal = 1
 output_kind = "target"
@@ -180,7 +180,7 @@ reason = "Masked whole-table output keeps the old file's mode bits (OQ3); masked
 
 [[row]]
 file = "cli/io/_targets.py"
-function = "write_chunked_output"
+function = "_staged_chunked"
 sink = "staged_local_target"
 ordinal = 1
 output_kind = "target"
@@ -208,11 +208,101 @@ reason = "Chunked masked output keeps the old file's mode bits (OQ3)."
 [[row]]
 file = "cli/io/_targets.py"
 function = "write_chunked_output"
-sink = "to_csv"
+sink = "CSVWriter"
 ordinal = 1
 output_kind = "target"
 disposition = "public"
-reason = "Chunked masked output keeps the old file's mode bits (OQ3)."
+reason = "Chunked masked output keeps the old file's mode bits (OQ3); the writer feeds the staged temp."
+
+[[row]]
+file = "cli/io/_targets.py"
+function = "_write_table"
+sink = "CSVWriter"
+ordinal = 1
+output_kind = "target"
+disposition = "staged"
+reason = "Writes into the open_csv_sink stream over the stager's temp; G-ONE-TARGET-WRITE checks both."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "open_csv_sink"
+sink = "open"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Opens the staged temp the caller's stager made for writing; the stager owns the file mode (OQ3 or 0600)."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "open_csv_sink"
+sink = "open"
+ordinal = 2
+output_kind = "target"
+disposition = "public"
+reason = "The zip member stream inside that same staged temp; no other file is created."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "open_csv_sink"
+sink = "tempfile.TemporaryFile"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Anonymous spool of the tar member (mode 0600, no name, gone at close); the archive built from it goes to the staged temp."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "open_csv_sink"
+sink = "open"
+ordinal = 3
+output_kind = "target"
+disposition = "public"
+reason = "Writes the tar blocks into the stream over the staged temp; no other file is created."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "_stream_codec"
+sink = "GzipFile"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Wraps the caller's stream over the staged temp in the frozen GzipFile codec; creates no file."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "_stream_codec"
+sink = "BZ2File"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Wraps the caller's stream over the staged temp in the frozen BZ2File codec; creates no file."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "_stream_codec"
+sink = "LZMAFile"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Wraps the caller's stream over the staged temp in the frozen LZMAFile codec; creates no file."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "_stream_codec"
+sink = "CompressedOutputStream"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Wraps the caller's stream over the staged temp in the frozen CompressedOutputStream codec; creates no file."
+
+[[row]]
+file = "cli/io/_compression.py"
+function = "open_csv_sink"
+sink = "ZipFile"
+ordinal = 1
+output_kind = "target"
+disposition = "public"
+reason = "Writes the zip central directory into the stream over the staged temp; creates no file."
 
 [[row]]
 file = "cli/io/_small_file.py"
@@ -418,8 +508,8 @@ reason = "the folder `--out-dir` names, made before targets are written"
 output_kind = "target"
 
 [[row]]
-file = "cli/io/_layout.py"
-function = "RunLayout.commit_latest"
+file = "cli/io/_pointer.py"
+function = "_write_latest"
 sink = "write_atomic"
 ordinal = 1
 disposition = "entry"
@@ -427,8 +517,8 @@ reason = "`out/<name>/LATEST`"
 output_kind = "layout"
 
 [[row]]
-file = "cli/io/_layout.py"
-function = "RunLayout.commit_latest"
+file = "cli/io/_pointer.py"
+function = "_link_current"
 sink = "replace_symlink"
 ordinal = 1
 disposition = "entry"
@@ -455,7 +545,7 @@ output_kind = "not-run"
 
 [[row]]
 file = "cli/io/_targets.py"
-function = "write_targets"
+function = "write_target"
 sink = "mkdir"
 ordinal = 1
 disposition = "entry"
@@ -509,16 +599,16 @@ output_kind = "not-run"
 
 [[row]]
 file = "cli/run/_evidence.py"
-function = "write_evidence"
+function = "_put"
 sink = "write_local_target"
 ordinal = 1
 disposition = "entry"
-reason = "`--evidence-out`"
+reason = "`--evidence-out`: written under an attempt name beside it, then replaces the live file after delivery"
 output_kind = "evidence"
 
 [[row]]
 file = "cli/run/_execute.py"
-function = "execute"
+function = "execute.commit_vault"
 sink = "_commit_vault"
 ordinal = 1
 disposition = "entry"

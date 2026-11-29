@@ -8,8 +8,8 @@ from rich.text import Text
 
 from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
-from decoy.cli.run import _result
-from decoy.cli.run._context import Mode, RunContext
+from decoy.cli.run import _deliver, _result
+from decoy.cli.run._context import Mode, RunContext, outputs_shown
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
@@ -62,15 +62,8 @@ def _next_hint_for_run(raw_cfg: dict | None, mode: "Mode") -> str | None:
 
 
 def _blocking_failed(ctx: RunContext) -> bool:
-    """Whether `--post-validate-enforce` blocks this run: the one place the decision is made.
-
-    The engine never fails the job on a hard-failed validator check, it stamps `failed_checks`;
-    under enforce the CLI turns a non-empty list into the findings exit, after the outputs and
-    the evidence are written. Without enforce the checks only warn.
-    """
-    return bool(
-        ctx.post_validate_enforce and (ctx._report_quality_metrics or {}).get("failed_checks")
-    )
+    """Whether the run exits 4 (findings): see `_deliver.blocking_failed`, the one decision."""
+    return _deliver.blocking_failed(ctx)
 
 
 def commit_latest(ctx: RunContext) -> None:
@@ -121,12 +114,12 @@ def finish(ctx: RunContext) -> None:
             "config": ctx.config_str,
             "mode": ctx.yaml_mode,
             "elapsed_s": round(ctx.elapsed, 3),
-            "tables": ctx._table_records,
+            "tables": _deliver.shown_tables(ctx),
             "warnings": _warnings,
             **_where_written(ctx),
         }
         payload["resources"] = ctx._resources_record
-        payload.update(post_scan_members(ctx._post_scan, ctx._post_scan_file))
+        payload.update(post_scan_members(ctx._post_scan, _deliver.shown_report(ctx)))
         if ctx.library_outcome is not None:
             payload["library"] = ctx.library_outcome.to_json()
         if ctx._subset_metrics is not None:
@@ -161,15 +154,17 @@ def finish(ctx: RunContext) -> None:
         ("Pipeline", ctx.config.name),
         ("Mode", ctx.yaml_mode),
         ("Elapsed", f"{ctx.elapsed:.2f}s"),
-        ("Tables", str(len(ctx._table_records))),
+        ("Tables", str(len(_deliver.shown_tables(ctx)))),
         (
             "Rows",
-            "n/a (chunked)" if ctx.chunked else str(sum(r["rows"] for r in ctx._table_records)),
+            "n/a (chunked)"
+            if ctx.chunked
+            else str(sum(r["rows"] for r in _deliver.shown_tables(ctx))),
         ),
-        ("Files", str(sum(1 for r in ctx._table_records if r["path"] is not None))),
+        ("Files", str(sum(1 for r in _deliver.shown_tables(ctx) if r["path"] is not None))),
     ]
     if ctx.layout is not None:
-        facts.extend(ctx.layout.summary_facts())
+        facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
     if _warnings:
         facts.append(("Warnings", str(len(_warnings))))
     facts.extend(_library_facts(ctx.library_outcome))
@@ -198,11 +193,11 @@ def finish(ctx: RunContext) -> None:
         ctx.state,
         [
             {**r, "path": shown_path(Path(r["path"]).resolve()) if r["path"] else None}
-            for r in ctx._table_records
+            for r in _deliver.shown_tables(ctx)
         ],
     )
     render_warnings(ctx.state, _warnings)
-    print_post_scan(ctx.state, ctx._post_scan, ctx._post_scan_file)
+    print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))
     if ctx.explain_plan:
         render_execution_route(ctx.state, _qm.get("execution_plan"))
     if ctx.fidelity:

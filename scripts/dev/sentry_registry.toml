@@ -9,6 +9,10 @@
 #              load_allowlist("<id>") and no other file may (checked by test_baseline_registry)
 #   from_scan  the keys are recomputed from the source tree by a scanner module
 #   from_file  the keys are read from a committed config file (a reader in _baseline_sources.py)
+#
+# split = true marks a row whose counted ceilings add across files (lint-debt hits), so the
+# baseline may carry a top-level `split_from`. Leave it off any row whose ceiling does not add
+# (a module size `max`): one oversize exception must never become several.
 
 [[sentry]]
 id = "engine-internal-allow"
@@ -165,12 +169,6 @@ kind = "json"
 consumer = "tests/sentry/io_policy/test_config_load_choke_point.py"
 
 [[sentry]]
-id = "retired-name-pending"
-baseline = "tests/sentry/baselines/retired-name-pending.json"
-kind = "json"
-consumer = "tests/sentry/release/test_retired_name_residual.py"
-
-[[sentry]]
 id = "banned-text-allow"
 baseline = "tests/sentry/baselines/banned-text-allow.json"
 kind = "json"
@@ -201,7 +199,20 @@ kind = "json"
 consumer = "tests/sentry/release/test_old_org_refs.py"
 
 [[sentry]]
+id = "serial-resources"
+baseline = "tests/sentry/baselines/serial-resources.json"
+kind = "json"
+consumer = "tests/sentry/tooling/test_serial_resources.py"
+
+[[sentry]]
+id = "config-field-readers"
+baseline = "tests/sentry/baselines/config-field-readers.json"
+kind = "json"
+consumer = "tests/sentry/config/test_config_field_readers.py"
+
+[[sentry]]
 id = "lint-debt"
 baseline = "tests/sentry/baselines/lint-debt.json"
 kind = "json"
 consumer = "tests/sentry/test_lint_debt.py"
+split = true

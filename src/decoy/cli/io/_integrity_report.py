@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -141,28 +141,36 @@ def run_report(config: Mapping[str, Any], metrics: Mapping[str, Any]) -> dict | 
     return next((dict(m) for m in reports if m.get("schema_version") == SCHEMA_VERSION), None)
 
 
-def _write(path: Path, report: Mapping[str, Any], sha: str | None) -> str | None:
+def _write(
+    path: Path, report: Mapping[str, Any], sha: str | None, mode: WriteMode = WriteMode.REPLACE
+) -> str | None:
     """Write the stamped report; the failure text (code and path) when it cannot be written."""
     data = json.dumps({**report, "config_sha256": sha}, indent=2).encode("utf-8")
     try:
         # As the target writer does: a blocked run never made the first target's folder.
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_local_target(path, data, WriteMode.REPLACE)
+        wrote = write_local_target(path, data, mode)
     except OSError as exc:
         return f"could not write the post-scan report {path}: {type(exc).__name__}"
     except AtomicWriteError as exc:
         return f"could not write the post-scan report {path}: {describe(exc)}"
+    if not wrote and mode is WriteMode.CREATE_ONCE:  # a file was already there: not ours to show
+        return f"could not write the post-scan report {path}: it already exists"
     return None
 
 
 def write_run_report(
-    report: Mapping[str, Any] | None, path: Path | None, sha: str | None
+    report: Mapping[str, Any] | None,
+    path: Path | None,
+    sha: str | None,
+    *,
+    create_only: bool = False,
 ) -> str | None:
     """Write a finished run's report after its outputs; the failure text when it cannot be
     written. It never ends the run: `run/_flow.py` raises the typed refusal (exit 3)."""
     if report is None or path is None:
         return None
-    return _write(path, report, sha)
+    return _write(path, report, sha, WriteMode.CREATE_ONCE if create_only else WriteMode.REPLACE)
 
 
 def _detectors(report: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -212,7 +220,12 @@ def print_post_scan(
 
 
 def blocked_run(
-    state: OutputState, exc: Any, path: Path | None, sha: str | None
+    state: OutputState,
+    exc: Any,
+    path: Path | None,
+    sha: str | None,
+    *,
+    side: Callable[[Callable[..., str | None]], Path | None] | None = None,
 ) -> tuple[str, dict[str, Any]]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
     carries, print the post-scan line, and return the fixed safe summary and the `--json`
@@ -223,8 +236,16 @@ def blocked_run(
     known = bool(code) and reasons.find(namespace, code) is not None
     summary = reasons.get(namespace, code).summary if known else _BLOCKED_FALLBACK
     report = dict(getattr(exc, "report", None) or {})
-    failed = _write(path, report, sha) if path is not None else "no report path"
-    written = path if failed is None else None
+    if side is not None:
+        # The strict route: the sink keeps the verdict beside the run folder, create-only, under
+        # its own lock, and says where (or that it could not).
+        written = side(
+            lambda p, create_only=False: write_run_report(report, p, sha, create_only=create_only)
+        )
+        failed = None if written is not None else "the report was not written"
+    else:
+        failed = _write(path, report, sha) if path is not None else "no report path"
+        written = path if failed is None else None
     if state.mode is not OutputMode.json and state.mode is not OutputMode.quiet:
         state.err_console.print(post_scan_line(report, written), markup=False)
         if failed is not None:

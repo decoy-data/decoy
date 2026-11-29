@@ -46,6 +46,7 @@ from decoy.cli.io import (
     prepared_sources,
     resolved_output_collisions,
     run_outputs,
+    scan_prepared_sources,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
 from decoy.cli.run import (
@@ -508,7 +509,7 @@ def mask(
             cannot use the unified slice, on an absent/broken companion, or
             on a job that finished without compiled-kernel evidence.
 
-    Does NOT support `--chunked` streaming (`run_mask_pipeline_chunked`);
+    Does NOT support `--chunked` streaming (`run_mask_chunked`);
     that path exists for datasets too large to load into memory, which is
     orthogonal to an in-memory one-liner. Use the CLI directly for that.
     """
@@ -580,13 +581,12 @@ def mask(
             any_generate=any_generate,
             config_dict=config_dict,
         )
-        # `info_message` (absent companion) is normal portable operation --
-        # the CLI shows it at most as a hint, never a warning (M4
-        # remediation: an earlier version used `warnings.warn` for BOTH
-        # messages, which would raise under a caller's `-W error` / strict
-        # `filterwarnings` policy for the ordinary, expected case). Only
-        # `warn_message` (a broken companion, downgraded via `native=False`)
-        # is an actual anomaly worth a real warning.
+        # An absent companion is normal portable operation and prints nothing
+        # here (the engine's fallback notice is a CLI-only line). Only
+        # `warn_message` (a broken companion, downgraded via `native=False`) is
+        # an actual anomaly worth a real warning; an earlier version used
+        # `warnings.warn` for both, which would raise under a caller's
+        # `-W error` policy for the ordinary case.
         if gate_result.warn_message:
             warnings.warn(gate_result.warn_message, stacklevel=2)
 
@@ -711,6 +711,9 @@ def scan(
     Raises:
         ValueError: A usage error, found before any file is read.
         TypeError: `data` is neither a path nor a DataFrame, or Arrow cannot convert it.
+        PipelineConfigError: The engine refused the source descriptor before any row was read
+            (a `ValueError`). A `PipelineValidationError` or a dialect `ConfigError` is raised
+            the same way.
     """
     is_frame = isinstance(data, pd.DataFrame)
     if not is_frame and not isinstance(data, (str, Path)):
@@ -741,7 +744,8 @@ def scan(
             )
             if source_label:
                 descriptors = {source_label: next(iter(descriptors.values()))}
-        core = scan_descriptors(descriptors, rows=rows, strategy=strategy).core
+        prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
+        core = scan_descriptors(prepared, rows=rows, strategy=strategy).core
     finally:
         for tmp_path in tmp_paths:
             tmp_path.unlink(missing_ok=True)

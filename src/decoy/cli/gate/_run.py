@@ -16,6 +16,7 @@ from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
     GateRoute,
+    finding_message,
     gate_exit_code,
     run_gate_on_config,
     run_static_gate,
@@ -117,11 +118,13 @@ class PreRunCheckError(Exception):
             messages=[_message(f) for f in result.findings],
         )
 
-    def json_members(self) -> dict[str, Any]:
-        """The members a refusal adds to run's `--json` error envelope."""
+    def context_members(self) -> dict[str, Any]:
+        """The members a refusal adds to a command's `--json` error object, beside the code.
+
+        The code is not among them: `emit_error` owns it as a fixed member, and a caller passes
+        `self.code` as `code=`.
+        """
         members: dict[str, Any] = {"error_kind": self.error_kind}
-        if self.code is not None:
-            members["code"] = self.code
         if self.extra is not None:
             members["extra"] = self.extra
         members["messages"] = self.messages
@@ -129,15 +132,8 @@ class PreRunCheckError(Exception):
 
 
 def _message(f: GateFinding) -> dict[str, Any]:
-    """One `messages[]` entry: the shape `decoy validate --json` emits, message capped."""
-    return {
-        "layer": f.layer,
-        "severity": f.severity,
-        "code": f.code,
-        "message": cap_error_text(f.message),
-        "location": f.location,
-        **({"hint": f.hint} if f.hint else {}),
-    }
+    """One `messages[]` entry: the shared `finding_message` shape, message capped."""
+    return {**finding_message(f), "message": cap_error_text(f.message)}
 
 
 def check_before_run(
