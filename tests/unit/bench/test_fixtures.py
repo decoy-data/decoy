@@ -310,3 +310,20 @@ def test_stale_staging_is_reclaimed_before_the_disk_check(tmp_path, monkeypatch)
     monkeypatch.setattr(fx, "check_disk", spy)
     _write(root)
     assert seen and not any(seen)
+
+
+def test_reuse_reclaims_stale_staging_before_the_disk_check(tmp_path, monkeypatch):
+    kept = _write(tmp_path / "fixtures", 2_000)
+    stale = tmp_path / "fixtures" / ".staging-dead"
+    stale.mkdir()
+    (stale / "big.bin").write_bytes(b"x" * 4096)
+    seen: list[bool] = []
+    real = fx.check_disk
+
+    def spy(needs):
+        seen.append(stale.exists())
+        return real(needs)
+
+    monkeypatch.setattr(fx, "check_disk", spy)
+    assert _write(tmp_path / "fixtures", 2_000) == kept
+    assert seen == [False]

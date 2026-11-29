@@ -343,15 +343,14 @@ def write_fixture(
         check_disk(list(needs))
         return final
 
-    if final.exists():
-        return reuse()
     if not root.exists():
         check_disk([DiskNeed(root, own), *needs])  # refuse before the root is even created
     with _root_lock(root):
-        if final.exists():  # another writer finished while this one waited
-            return reuse()
+        # Reclaim first, so a killed writer's leftovers never count against a reuse or a retry.
         for stale in root.glob(".staging-*"):
             shutil.rmtree(stale, ignore_errors=True)
+        if final.exists():
+            return reuse()
         check_disk([DiskNeed(root, own), *needs])
         staging = root / f".staging-{secrets.token_hex(6)}"
         staging.mkdir(mode=0o700)
