@@ -408,6 +408,8 @@ class DeliverySink:
         if not isinstance(root, Fixed):
             return "none", False
         batch = BatchStage(root.folder)
+        if batch.recovery_failed:
+            return "failed", False
         return batch.recovery, batch.journal_mismatch
 
     # --- writers -------------------------------------------------------------------------

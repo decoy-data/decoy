@@ -42,6 +42,10 @@ _MISMATCH_TEXT = (
     "the output folder holds a batch journal for files that are no longer the ones it names; "
     "nothing was changed. Check the folder, then delete .decoy-batch.journal."
 )
+_FAILED_TEXT = (
+    "the output folder holds a batch journal that could not be applied (another run holds the "
+    "folder, or a restore failed); this run wrote nothing. Run again, or check the folder."
+)
 _ROLLED_BACK_TEXT = (
     "an earlier run stopped part way through delivering to this folder; its files were put back."
 )
@@ -83,6 +87,8 @@ def recover_for_chunked(ctx: RunContext) -> None:
 
 
 def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
+    if recovery == "failed":
+        raise DeliveryRefusal(_FAILED_TEXT, code=PUBLICATION_FAILED)
     if recovery == "refused":
         text = _MISMATCH_TEXT if mismatch else _JOURNAL_TEXT
         raise DeliveryRefusal(text, code=PUBLICATION_FAILED)

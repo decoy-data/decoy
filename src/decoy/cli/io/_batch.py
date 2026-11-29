@@ -283,6 +283,7 @@ class BatchStage:
         locked = _private_file.advisory_lock_available()
         self.mode: Literal["strict", "in_place"] = "strict" if locked else "in_place"
         self.recovery: Literal["none", "rolled_back", "refused"] = "none"
+        self.recovery_failed = False  # the journal could not be applied (busy, or a restore failed)
         self.journal_mismatch = False  # "refused" because the files were not the batch's
         self.cleanup_failed = False
         self._journal = FolderJournal(folder) if locked else None
@@ -299,6 +300,7 @@ class BatchStage:
                 journal.recover(hold)
         except AtomicWriteError as exc:
             refused = exc.code == ATOMIC_BATCH_INVALID  # busy or unreadable: deliver decides
+            self.recovery_failed = not refused
         if refused:
             self.recovery = "refused"
             self.journal_mismatch = journal.mismatch

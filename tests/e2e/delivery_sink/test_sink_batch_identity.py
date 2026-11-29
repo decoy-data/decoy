@@ -592,3 +592,25 @@ def test_b6_a_chunked_run_refuses_a_journal_for_files_that_are_not_the_batchs(
     assert result.exit_code == 3, result.output[-400:]
     assert (out / "t1.csv").read_bytes() == b"someone else's file"
     assert (out / JOURNAL_NAME).exists()
+
+
+@posix
+def test_b7_a_chunked_run_stops_when_the_journal_cannot_be_applied(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _root, yml = project(tmp_path)
+    out = tmp_path / "o"
+    _old(out, ["t1.csv"])
+    _crash_at_commit(out, "t1.csv", "t2.csv")
+    new_t1 = (out / "t1.csv").read_bytes()
+
+    def stuck(self: FolderJournal, hold: object) -> None:
+        raise AtomicWriteError(_atomic.ATOMIC_ROLLBACK_INCOMPLETE)
+
+    monkeypatch.setattr(FolderJournal, "recover", stuck)
+
+    result = run(yml, "--out-dir", str(out), "--chunked")
+
+    assert result.exit_code == 3, result.output[-400:]
+    assert (out / "t1.csv").read_bytes() == new_t1  # the chunked writer never ran
+    assert (out / JOURNAL_NAME).exists()
