@@ -26,6 +26,7 @@ route cells are what catches a spelling it does not.
 from __future__ import annotations
 
 import ast
+import json
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -529,8 +530,6 @@ def _finding_codes(argv: list[str], stdout: str) -> list[str] | None:
     from the cell label."""
     if "--json" not in argv:
         return None
-    import json
-
     found: list[str] = []
 
     def walk(node: object) -> None:
@@ -616,6 +615,12 @@ def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_pat
                 f"`decoy {' '.join(argv)}` exited {result.exit_code}, expected {code}:\n{out}"
             )
             assert text in out, f"`decoy {' '.join(argv)}` never showed {text!r}:\n{out}"
+            if "--json" in argv:
+                # The promise is in the JSON document, not only on stderr.
+                document = json.dumps(json.loads(result.stdout))
+                assert text in document, (
+                    f"`decoy {' '.join(argv)}` stdout JSON lacks {text!r}:\n{result.stdout}"
+                )
     else:
         for argv, out in ((d_argv, d_out), (y_argv, y_out)):
             assert _FIRST_DECOY in out, (
@@ -649,8 +654,6 @@ def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_pat
 
 
 def _json_field(stdout: str, key: str) -> object:
-    import json
-
     value = json.loads(stdout)[key]
     assert value
     return value
