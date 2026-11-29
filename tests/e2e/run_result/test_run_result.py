@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import pandas as pd
+import pytest
 import yaml
 from typer.testing import CliRunner
 
@@ -266,7 +267,8 @@ def test_collector_registered(tmp_path: Path) -> None:
     assert doc["tables"][0]["rows_out"] == 2
 
 
-def test_one_blocking_decision(tmp_path: Path) -> None:
+def test_one_blocking_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECOY_HOME", str(tmp_path / "decoy-home"))  # claims stay out of ~/.decoy
     cfg = _write(tmp_path)
     metrics = {"failed_checks": [{"code": "zz_check"}], "quality_summary": {}}
 

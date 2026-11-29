@@ -707,7 +707,11 @@ def test_an_absolute_quarantine_path_is_honored(tmp_path: Path, monkeypatch) -> 
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     seen = _spy_run_pipeline(monkeypatch)
     assert _run(cfg).exit_code == 0
-    assert seen[0]["quarantine_path"] == str(tmp_path / "abs-q.jsonl")
+    # An absolute folder delivers through the batch: the engine writes a staged name beside the
+    # declared path, and the batch publishes it under the declared name.
+    staged = Path(seen[0]["quarantine_path"])
+    assert staged.parent == tmp_path
+    assert re.fullmatch(r"\.decoy-stage-[0-9a-f]{12}\.abs-q\.jsonl", staged.name)
 
 
 def test_a_config_without_quarantine_passes_a_none_quarantine_path(
