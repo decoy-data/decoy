@@ -22,7 +22,7 @@
 <polygon fill="black" stroke="black" points="13647.88,-319.26 13656.82,-312.91 13651.59,-318.53 13657.69,-317.32 13657.69,-317.32 13657.69,-317.32 13651.59,-318.53 13658.56,-321.73 13647.88,-319.26"/>
 </g>
 <!-- decoy._version -->
-<g id="node16" class="node">
+<g id="node17" class="node">
 <title>decoy._version</title>
 <polygon fill="none" stroke="black" points="14791.38,-2484 14672.62,-2484 14672.62,-2448 14791.38,-2448 14791.38,-2484"/>
 <text xml:space="preserve" text-anchor="start" x="14680.62" y="-2461.32" font-family="Times,serif" font-size="14.00">decoy._version</text>
@@ -34,7 +34,7 @@
 <polygon fill="black" stroke="black" points="14733.72,-2446.54 14730.24,-2436.14 14734.1,-2442.78 14734.72,-2436.59 14734.72,-2436.59 14734.72,-2436.59 14734.1,-2442.78 14739.2,-2437.04 14733.72,-2446.54"/>
 </g>
 <!-- decoy.api -->
-<g id="node18" class="node">
+<g id="node19" class="node">
 <title>decoy.api</title>
 <polygon fill="none" stroke="black" points="13304.62,-396 13223.38,-396 13223.38,-360 13304.62,-360 13304.62,-396"/>
 <text xml:space="preserve" text-anchor="start" x="13231.38" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.api</text>
@@ -70,7 +70,7 @@
 <polygon fill="black" stroke="black" points="16956.67,-2750.56 16966.49,-2745.67 16960.45,-2750.41 16966.66,-2750.17 16966.66,-2750.17 16966.66,-2750.17 16960.45,-2750.41 16966.83,-2754.67 16956.67,-2750.56"/>
 </g>
 <!-- decoy._update_check -->
-<g id="node15" class="node">
+<g id="node16" class="node">
 <title>decoy._update_check</title>
 <polygon fill="none" stroke="black" points="16068.5,-252 15905.5,-252 15905.5,-216 16068.5,-216 16068.5,-252"/>
 <text xml:space="preserve" text-anchor="start" x="15913.5" y="-229.32" font-family="Times,serif" font-size="14.00">decoy._update_check</text>
@@ -82,7 +82,7 @@
 <polygon fill="black" stroke="black" points="15982.36,-214.39 15975.24,-206.05 15981.3,-210.76 15979.56,-204.79 15979.56,-204.79 15979.56,-204.79 15981.3,-210.76 15983.88,-203.53 15982.36,-214.39"/>
 </g>
 <!-- decoy.cli.ci -->
-<g id="node36" class="node">
+<g id="node37" class="node">
 <title>decoy.cli.ci</title>
 <polygon fill="none" stroke="black" points="2848.25,-252 2755.75,-252 2755.75,-216 2848.25,-216 2848.25,-252"/>
 <text xml:space="preserve" text-anchor="start" x="2763.75" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.ci</text>
@@ -94,7 +94,7 @@
 <polygon fill="black" stroke="black" points="2849.52,-219.9 2858.01,-212.96 2853.17,-218.92 2859.18,-217.31 2859.18,-217.31 2859.18,-217.31 2853.17,-218.92 2860.34,-221.65 2849.52,-219.9"/>
 </g>
 <!-- decoy.cli.cockpit -->
-<g id="node37" class="node">
+<g id="node38" class="node">
 <title>decoy.cli.cockpit</title>
 <polygon fill="none" stroke="black" points="3811.75,-2412 3680.25,-2412 3680.25,-2376 3811.75,-2376 3811.75,-2412"/>
 <text xml:space="preserve" text-anchor="start" x="3688.25" y="-2389.32" font-family="Times,serif" font-size="14.00">decoy.cli.cockpit</text>
@@ -106,7 +106,7 @@
 <polygon fill="black" stroke="black" points="3678.93,-2390.19 3668.7,-2394.16 3675.15,-2389.99 3668.94,-2389.66 3668.94,-2389.66 3668.94,-2389.66 3675.15,-2389.99 3669.18,-2385.17 3678.93,-2390.19"/>
 </g>
 <!-- decoy.cli.demo -->
-<g id="node40" class="node">
+<g id="node41" class="node">
 <title>decoy.cli.demo</title>
 <polygon fill="none" stroke="black" points="7199.75,-396 7080.25,-396 7080.25,-360 7199.75,-360 7199.75,-396"/>
 <text xml:space="preserve" text-anchor="start" x="7088.25" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.cli.demo</text>
@@ -118,7 +118,7 @@
 <polygon fill="black" stroke="black" points="7201.18,-376.87 7210.97,-371.93 7204.96,-376.7 7211.17,-376.42 7211.17,-376.42 7211.17,-376.42 7204.96,-376.7 7211.37,-380.92 7201.18,-376.87"/>
 </g>
 <!-- decoy.cli.exit_codes -->
-<g id="node42" class="node">
+<g id="node43" class="node">
 <title>decoy.cli.exit_codes</title>
 <polygon fill="none" stroke="black" points="8293.38,-684 8138.62,-684 8138.62,-648 8293.38,-648 8293.38,-684"/>
 <text xml:space="preserve" text-anchor="start" x="8146.62" y="-661.33" font-family="Times,serif" font-size="14.00">decoy.cli.exit_codes</text>
@@ -130,7 +130,7 @@
 <polygon fill="black" stroke="black" points="8294.83,-652.41 8303.73,-645.99 8298.54,-651.65 8304.63,-650.4 8304.63,-650.4 8304.63,-650.4 8298.54,-651.65 8305.53,-654.81 8294.83,-652.41"/>
 </g>
 <!-- decoy.cli.explain -->
-<g id="node43" class="node">
+<g id="node44" class="node">
 <title>decoy.cli.explain</title>
 <polygon fill="none" stroke="black" points="3831.12,-2340 3698.88,-2340 3698.88,-2304 3831.12,-2304 3831.12,-2340"/>
 <text xml:space="preserve" text-anchor="start" x="3706.88" y="-2317.32" font-family="Times,serif" font-size="14.00">decoy.cli.explain</text>
@@ -142,7 +142,7 @@
 <polygon fill="black" stroke="black" points="3697.5,-2320.76 3687.4,-2325.03 3693.72,-2320.67 3687.5,-2320.53 3687.5,-2320.53 3687.5,-2320.53 3693.72,-2320.67 3687.6,-2316.03 3697.5,-2320.76"/>
 </g>
 <!-- decoy.cli.fit -->
-<g id="node45" class="node">
+<g id="node46" class="node">
 <title>decoy.cli.fit</title>
 <polygon fill="none" stroke="black" points="7920.75,-540 7825.25,-540 7825.25,-504 7920.75,-504 7920.75,-540"/>
 <text xml:space="preserve" text-anchor="start" x="7833.25" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.fit</text>
@@ -154,7 +154,7 @@
 <polygon fill="black" stroke="black" points="7873,-502.29 7868.5,-492.29 7873,-498.51 7873,-492.29 7873,-492.29 7873,-492.29 7873,-498.51 7877.5,-492.29 7873,-502.29"/>
 </g>
 <!-- decoy.cli.info -->
-<g id="node58" class="node">
+<g id="node59" class="node">
 <title>decoy.cli.info</title>
 <polygon fill="none" stroke="black" points="14992.75,-252 14885.25,-252 14885.25,-216 14992.75,-216 14992.75,-252"/>
 <text xml:space="preserve" text-anchor="start" x="14893.25" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.info</text>
@@ -166,7 +166,7 @@
 <polygon fill="black" stroke="black" points="14937.49,-214.32 14931.79,-204.95 14937.02,-210.57 14936.26,-204.39 14936.26,-204.39 14936.26,-204.39 14937.02,-210.57 14940.72,-203.84 14937.49,-214.32"/>
 </g>
 <!-- decoy.cli.init -->
-<g id="node59" class="node">
+<g id="node60" class="node">
 <title>decoy.cli.init</title>
 <polygon fill="none" stroke="black" points="8706.25,-252 8601.75,-252 8601.75,-216 8706.25,-216 8706.25,-252"/>
 <text xml:space="preserve" text-anchor="start" x="8609.75" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.init</text>
@@ -178,7 +178,7 @@
 <polygon fill="black" stroke="black" points="8656.06,-214.76 8652.77,-204.3 8656.51,-211.01 8657.24,-204.83 8657.24,-204.83 8657.24,-204.83 8656.51,-211.01 8661.71,-205.37 8656.06,-214.76"/>
 </g>
 <!-- decoy.cli.lang -->
-<g id="node80" class="node">
+<g id="node81" class="node">
 <title>decoy.cli.lang</title>
 <polygon fill="none" stroke="black" points="2908.62,-468 2797.38,-468 2797.38,-432 2908.62,-432 2908.62,-468"/>
 <text xml:space="preserve" text-anchor="start" x="2805.38" y="-445.32" font-family="Times,serif" font-size="14.00">decoy.cli.lang</text>
@@ -190,7 +190,7 @@
 <polygon fill="black" stroke="black" points="2795.88,-444.22 2785.53,-447.85 2792.11,-443.9 2785.91,-443.37 2785.91,-443.37 2785.91,-443.37 2792.11,-443.9 2786.3,-438.88 2795.88,-444.22"/>
 </g>
 <!-- decoy.cli.library -->
-<g id="node84" class="node">
+<g id="node85" class="node">
 <title>decoy.cli.library</title>
 <polygon fill="none" stroke="black" points="11667.25,-1404 11538.75,-1404 11538.75,-1368 11667.25,-1368 11667.25,-1404"/>
 <text xml:space="preserve" text-anchor="start" x="11546.75" y="-1381.33" font-family="Times,serif" font-size="14.00">decoy.cli.library</text>
@@ -202,7 +202,7 @@
 <polygon fill="black" stroke="black" points="11668.72,-1381.97 11678.5,-1377 11672.5,-1381.79 11678.71,-1381.5 11678.71,-1381.5 11678.71,-1381.5 11672.5,-1381.79 11678.92,-1385.99 11668.72,-1381.97"/>
 </g>
 <!-- decoy.cli.models -->
-<g id="node107" class="node">
+<g id="node108" class="node">
 <title>decoy.cli.models</title>
 <polygon fill="none" stroke="black" points="2996.75,-2484 2865.25,-2484 2865.25,-2448 2996.75,-2448 2996.75,-2484"/>
 <text xml:space="preserve" text-anchor="start" x="2873.25" y="-2461.32" font-family="Times,serif" font-size="14.00">decoy.cli.models</text>
@@ -214,7 +214,7 @@
 <polygon fill="black" stroke="black" points="2863.69,-2449.23 2852.91,-2451.25 2860.01,-2448.34 2853.97,-2446.87 2853.97,-2446.87 2853.97,-2446.87 2860.01,-2448.34 2855.03,-2442.5 2863.69,-2449.23"/>
 </g>
 <!-- decoy.cli.project -->
-<g id="node116" class="node">
+<g id="node117" class="node">
 <title>decoy.cli.project</title>
 <polygon fill="none" stroke="black" points="9383.38,-1764 9252.62,-1764 9252.62,-1728 9383.38,-1728 9383.38,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="9260.62" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.project</text>
@@ -226,7 +226,7 @@
 <polygon fill="black" stroke="black" points="9251.12,-1728.83 9240.24,-1730.21 9247.5,-1727.72 9241.55,-1725.91 9241.55,-1725.91 9241.55,-1725.91 9247.5,-1727.72 9242.87,-1721.6 9251.12,-1728.83"/>
 </g>
 <!-- decoy.cli.reference -->
-<g id="node124" class="node">
+<g id="node125" class="node">
 <title>decoy.cli.reference</title>
 <polygon fill="none" stroke="black" points="3444.38,-540 3295.62,-540 3295.62,-504 3444.38,-504 3444.38,-540"/>
 <text xml:space="preserve" text-anchor="start" x="3303.62" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.reference</text>
@@ -238,7 +238,7 @@
 <polygon fill="black" stroke="black" points="3407.57,-503.16 3414.63,-494.77 3410.98,-501.52 3416.58,-498.83 3416.58,-498.83 3416.58,-498.83 3410.98,-501.52 3418.53,-502.88 3407.57,-503.16"/>
 </g>
 <!-- decoy.cli.report -->
-<g id="node125" class="node">
+<g id="node126" class="node">
 <title>decoy.cli.report</title>
 <polygon fill="none" stroke="black" points="5425.75,-1548 5300.25,-1548 5300.25,-1512 5425.75,-1512 5425.75,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="5308.25" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.report</text>
@@ -250,7 +250,7 @@
 <polygon fill="black" stroke="black" points="5298.9,-1528.63 5288.86,-1533.04 5295.12,-1528.59 5288.9,-1528.54 5288.9,-1528.54 5288.9,-1528.54 5295.12,-1528.59 5288.94,-1524.04 5298.9,-1528.63"/>
 </g>
 <!-- decoy.cli.run -->
-<g id="node139" class="node">
+<g id="node140" class="node">
 <title>decoy.cli.run</title>
 <polygon fill="none" stroke="black" points="11889.62,-828 11784.38,-828 11784.38,-792 11889.62,-792 11889.62,-828"/>
 <text xml:space="preserve" text-anchor="start" x="11792.38" y="-805.33" font-family="Times,serif" font-size="14.00">decoy.cli.run</text>
@@ -262,7 +262,7 @@
 <polygon fill="black" stroke="black" points="11891.21,-803.23 11900.61,-797.58 11894.97,-802.78 11901.14,-802.05 11901.14,-802.05 11901.14,-802.05 11894.97,-802.78 11901.67,-806.52 11891.21,-803.23"/>
 </g>
 <!-- decoy.cli.scan -->
-<g id="node154" class="node">
+<g id="node155" class="node">
 <title>decoy.cli.scan</title>
 <polygon fill="none" stroke="black" points="6951.38,-396 6838.62,-396 6838.62,-360 6951.38,-360 6951.38,-396"/>
 <text xml:space="preserve" text-anchor="start" x="6846.62" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.cli.scan</text>
@@ -274,7 +274,7 @@
 <polygon fill="black" stroke="black" points="6895.43,-358.29 6891.14,-348.2 6895.51,-354.51 6895.64,-348.3 6895.64,-348.3 6895.64,-348.3 6895.51,-354.51 6900.14,-348.39 6895.43,-358.29"/>
 </g>
 <!-- decoy.cli.schema -->
-<g id="node162" class="node">
+<g id="node163" class="node">
 <title>decoy.cli.schema</title>
 <polygon fill="none" stroke="black" points="15319.25,-612 15184.75,-612 15184.75,-576 15319.25,-576 15319.25,-612"/>
 <text xml:space="preserve" text-anchor="start" x="15192.75" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.schema</text>
@@ -286,7 +286,7 @@
 <polygon fill="black" stroke="black" points="15287.3,-574.91 15293.56,-565.91 15290.54,-572.96 15295.87,-569.77 15295.87,-569.77 15295.87,-569.77 15290.54,-572.96 15298.19,-573.63 15287.3,-574.91"/>
 </g>
 <!-- decoy.cli.setup -->
-<g id="node163" class="node">
+<g id="node164" class="node">
 <title>decoy.cli.setup</title>
 <polygon fill="none" stroke="black" points="12893.12,-108 12772.88,-108 12772.88,-72 12893.12,-72 12893.12,-108"/>
 <text xml:space="preserve" text-anchor="start" x="12780.88" y="-85.33" font-family="Times,serif" font-size="14.00">decoy.cli.setup</text>
@@ -298,7 +298,7 @@
 <polygon fill="black" stroke="black" points="12771.53,-88.39 12761.49,-92.79 12767.75,-88.35 12761.53,-88.29 12761.53,-88.29 12761.53,-88.29 12767.75,-88.35 12761.58,-83.79 12771.53,-88.39"/>
 </g>
 <!-- decoy.cli.subset -->
-<g id="node168" class="node">
+<g id="node169" class="node">
 <title>decoy.cli.subset</title>
 <polygon fill="none" stroke="black" points="6532.88,-612 6405.12,-612 6405.12,-576 6532.88,-576 6532.88,-612"/>
 <text xml:space="preserve" text-anchor="start" x="6413.12" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.subset</text>
@@ -310,7 +310,7 @@
 <polygon fill="black" stroke="black" points="6534.33,-582.08 6543.29,-575.76 6538.04,-581.36 6544.15,-580.18 6544.15,-580.18 6544.15,-580.18 6538.04,-581.36 6545,-584.6 6534.33,-582.08"/>
 </g>
 <!-- decoy.cli.tokenize -->
-<g id="node170" class="node">
+<g id="node171" class="node">
 <title>decoy.cli.tokenize</title>
 <polygon fill="none" stroke="black" points="12548.25,-252 12407.75,-252 12407.75,-216 12548.25,-216 12548.25,-252"/>
 <text xml:space="preserve" text-anchor="start" x="12415.75" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.tokenize</text>
@@ -322,7 +322,7 @@
 <polygon fill="black" stroke="black" points="12406.3,-230 12396.12,-234.08 12402.52,-229.84 12396.31,-229.58 12396.31,-229.58 12396.31,-229.58 12402.52,-229.84 12396.5,-225.08 12406.3,-230"/>
 </g>
 <!-- decoy.cli.unmask -->
-<g id="node171" class="node">
+<g id="node172" class="node">
 <title>decoy.cli.unmask</title>
 <polygon fill="none" stroke="black" points="9046,-252 8910,-252 8910,-216 9046,-216 9046,-252"/>
 <text xml:space="preserve" text-anchor="start" x="8918" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.unmask</text>
@@ -334,7 +334,7 @@
 <polygon fill="black" stroke="black" points="8953.99,-215.04 8943.29,-212.65 8950.97,-212.77 8945.99,-209.05 8945.99,-209.05 8945.99,-209.05 8950.97,-212.77 8948.68,-205.44 8953.99,-215.04"/>
 </g>
 <!-- decoy.cli.upgrade -->
-<g id="node172" class="node">
+<g id="node173" class="node">
 <title>decoy.cli.upgrade</title>
 <polygon fill="none" stroke="black" points="15813.88,-180 15674.12,-180 15674.12,-144 15813.88,-144 15813.88,-180"/>
 <text xml:space="preserve" text-anchor="start" x="15682.12" y="-157.32" font-family="Times,serif" font-size="14.00">decoy.cli.upgrade</text>
@@ -346,7 +346,7 @@
 <polygon fill="black" stroke="black" points="15691.6,-143.15 15680.7,-144.36 15688.01,-141.99 15682.09,-140.07 15682.09,-140.07 15682.09,-140.07 15688.01,-141.99 15683.47,-135.79 15691.6,-143.15"/>
 </g>
 <!-- decoy.cli.validate -->
-<g id="node173" class="node">
+<g id="node174" class="node">
 <title>decoy.cli.validate</title>
 <polygon fill="none" stroke="black" points="8136.75,-540 7999.25,-540 7999.25,-504 8136.75,-504 8136.75,-540"/>
 <text xml:space="preserve" text-anchor="start" x="8007.25" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.validate</text>
@@ -358,7 +358,7 @@
 <polygon fill="black" stroke="black" points="8054.34,-502.66 8044.9,-497.08 8052.16,-499.57 8048.58,-494.48 8048.58,-494.48 8048.58,-494.48 8052.16,-499.57 8052.26,-491.89 8054.34,-502.66"/>
 </g>
 <!-- decoy.distribution -->
-<g id="node174" class="node">
+<g id="node175" class="node">
 <title>decoy.distribution</title>
 <polygon fill="none" stroke="black" points="17636.75,-396 17493.25,-396 17493.25,-360 17636.75,-360 17636.75,-396"/>
 <text xml:space="preserve" text-anchor="start" x="17501.25" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.distribution</text>
@@ -370,7 +370,7 @@
 <polygon fill="black" stroke="black" points="17638.42,-374.56 17648.24,-369.68 17642.2,-374.41 17648.41,-374.17 17648.41,-374.17 17648.41,-374.17 17642.2,-374.41 17648.59,-378.67 17638.42,-374.56"/>
 </g>
 <!-- decoy.distribution.release_key -->
-<g id="node183" class="node">
+<g id="node184" class="node">
 <title>decoy.distribution.release_key</title>
 <polygon fill="none" stroke="black" points="18020.62,-252 17789.38,-252 17789.38,-216 18020.62,-216 18020.62,-252"/>
 <text xml:space="preserve" text-anchor="start" x="17797.38" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.distribution.release_key</text>
@@ -382,7 +382,7 @@
 <polygon fill="black" stroke="black" points="17886.11,-214.91 17875.64,-211.64 17883.28,-212.4 17878.63,-208.27 17878.63,-208.27 17878.63,-208.27 17883.28,-212.4 17881.62,-204.91 17886.11,-214.91"/>
 </g>
 <!-- decoy.distribution.runtime_guard -->
-<g id="node184" class="node">
+<g id="node185" class="node">
 <title>decoy.distribution.runtime_guard</title>
 <polygon fill="none" stroke="black" points="16699.88,-180 16446.12,-180 16446.12,-144 16699.88,-144 16699.88,-180"/>
 <text xml:space="preserve" text-anchor="start" x="16454.12" y="-157.32" font-family="Times,serif" font-size="14.00">decoy.distribution.runtime_guard</text>
@@ -394,7 +394,7 @@
 <polygon fill="black" stroke="black" points="16480.32,-143.29 16469.67,-145.93 16476.6,-142.62 16470.48,-141.5 16470.48,-141.5 16470.48,-141.5 16476.6,-142.62 16471.29,-137.07 16480.32,-143.29"/>
 </g>
 <!-- decoy.ui.output -->
-<g id="node217" class="node">
+<g id="node218" class="node">
 <title>decoy.ui.output</title>
 <polygon fill="none" stroke="black" points="13537.38,-2700 13412.62,-2700 13412.62,-2664 13537.38,-2664 13537.38,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="13420.62" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy.ui.output</text>
@@ -406,7 +406,7 @@
 <polygon fill="black" stroke="black" points="13539.08,-2680.89 13549.07,-2676.37 13542.86,-2680.88 13549.08,-2680.87 13549.08,-2680.87 13549.08,-2680.87 13542.86,-2680.88 13549.09,-2685.37 13539.08,-2680.89"/>
 </g>
 <!-- decoy.ui.theme -->
-<g id="node222" class="node">
+<g id="node223" class="node">
 <title>decoy.ui.theme</title>
 <polygon fill="none" stroke="black" points="5871.25,-2772 5748.75,-2772 5748.75,-2736 5871.25,-2736 5871.25,-2772"/>
 <text xml:space="preserve" text-anchor="start" x="5756.75" y="-2749.32" font-family="Times,serif" font-size="14.00">decoy.ui.theme</text>
@@ -484,7 +484,7 @@
 <polygon fill="black" stroke="black" points="1930.11,-2879.04 1935.45,-2869.46 1933.15,-2876.78 1938.13,-2873.07 1938.13,-2873.07 1938.13,-2873.07 1933.15,-2876.78 1940.82,-2876.68 1930.11,-2879.04"/>
 </g>
 <!-- decoy._yaml_errors -->
-<g id="node17" class="node">
+<g id="node18" class="node">
 <title>decoy._yaml_errors</title>
 <polygon fill="none" stroke="black" points="2495.88,-2700 2344.12,-2700 2344.12,-2664 2495.88,-2664 2495.88,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="2352.12" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy._yaml_errors</text>
@@ -496,7 +496,7 @@
 <polygon fill="black" stroke="black" points="2386.87,-2663.16 2375.93,-2662.38 2383.54,-2661.37 2378.07,-2658.42 2378.07,-2658.42 2378.07,-2658.42 2383.54,-2661.37 2380.2,-2654.46 2386.87,-2663.16"/>
 </g>
 <!-- decoy.lang -->
-<g id="node191" class="node">
+<g id="node192" class="node">
 <title>decoy.lang</title>
 <polygon fill="none" stroke="black" points="1244.12,-2700 1153.88,-2700 1153.88,-2664 1244.12,-2664 1244.12,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="1161.88" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy.lang</text>
@@ -544,7 +544,7 @@
 <polygon fill="black" stroke="black" points="9814.74,-2750.39 9824.53,-2745.45 9818.52,-2750.22 9824.73,-2749.95 9824.73,-2749.95 9824.73,-2749.95 9818.52,-2750.22 9824.93,-2754.44 9814.74,-2750.39"/>
 </g>
 <!-- decoy.distribution.layout -->
-<g id="node178" class="node">
+<g id="node179" class="node">
 <title>decoy.distribution.layout</title>
 <polygon fill="none" stroke="black" points="16163.12,-2700 15970.88,-2700 15970.88,-2664 16163.12,-2664 16163.12,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="15978.88" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy.distribution.layout</text>
@@ -560,6 +560,12 @@
 <title>decoy._row_sample</title>
 <polygon fill="none" stroke="black" points="5572.5,-2700 5421.5,-2700 5421.5,-2664 5572.5,-2664 5572.5,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="5429.5" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy._row_sample</text>
+</g>
+<!-- decoy._stability -->
+<g id="node15" class="node">
+<title>decoy._stability</title>
+<polygon fill="none" stroke="black" points="8895.38,-36 8770.62,-36 8770.62,0 8895.38,0 8895.38,-36"/>
+<text xml:space="preserve" text-anchor="start" x="8778.62" y="-13.32" font-family="Times,serif" font-size="14.00">decoy._stability</text>
 </g>
 <!-- decoy._update_check&#45;&gt;decoy -->
 <g id="edge45" class="edge">
@@ -598,7 +604,7 @@
 <polygon fill="black" stroke="black" points="16067,-2662.29 16062.5,-2652.29 16067,-2658.51 16067,-2652.29 16067,-2652.29 16067,-2652.29 16067,-2658.51 16071.5,-2652.29 16067,-2662.29"/>
 </g>
 <!-- decoy.distribution.version_document -->
-<g id="node190" class="node">
+<g id="node191" class="node">
 <title>decoy.distribution.version_document</title>
 <polygon fill="none" stroke="black" points="16948.88,-324 16671.12,-324 16671.12,-288 16948.88,-288 16948.88,-324"/>
 <text xml:space="preserve" text-anchor="start" x="16679.12" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.distribution.version_document</text>
@@ -646,7 +652,7 @@
 <polygon fill="black" stroke="black" points="13618.37,-2825.43 13628.38,-2820.95 13622.15,-2825.44 13628.37,-2825.45 13628.37,-2825.45 13628.37,-2825.45 13622.15,-2825.44 13628.36,-2829.95 13618.37,-2825.43"/>
 </g>
 <!-- decoy.cli._sources -->
-<g id="node34" class="node">
+<g id="node35" class="node">
 <title>decoy.cli._sources</title>
 <polygon fill="none" stroke="black" points="7898,-1908 7756,-1908 7756,-1872 7898,-1872 7898,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="7764" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli._sources</text>
@@ -658,7 +664,7 @@
 <polygon fill="black" stroke="black" points="7859.27,-1870.87 7865.28,-1861.7 7862.46,-1868.83 7867.7,-1865.49 7867.7,-1865.49 7867.7,-1865.49 7862.46,-1868.83 7870.13,-1869.28 7859.27,-1870.87"/>
 </g>
 <!-- decoy.cli.extras -->
-<g id="node44" class="node">
+<g id="node45" class="node">
 <title>decoy.cli.extras</title>
 <polygon fill="none" stroke="black" points="7449.75,-2700 7324.25,-2700 7324.25,-2664 7449.75,-2664 7449.75,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="7332.25" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy.cli.extras</text>
@@ -670,7 +676,7 @@
 <polygon fill="black" stroke="black" points="7371.3,-2662.84 7361.45,-2658.02 7368.89,-2659.93 7364.91,-2655.15 7364.91,-2655.15 7364.91,-2655.15 7368.89,-2659.93 7368.37,-2652.27 7371.3,-2662.84"/>
 </g>
 <!-- decoy.cli.io -->
-<g id="node60" class="node">
+<g id="node61" class="node">
 <title>decoy.cli.io</title>
 <polygon fill="none" stroke="black" points="9458.62,-1980 9365.38,-1980 9365.38,-1944 9458.62,-1944 9458.62,-1980"/>
 <text xml:space="preserve" text-anchor="start" x="9373.38" y="-1957.33" font-family="Times,serif" font-size="14.00">decoy.cli.io</text>
@@ -682,7 +688,7 @@
 <polygon fill="black" stroke="black" points="9460.2,-1960.29 9470.1,-1955.58 9463.98,-1960.21 9470.19,-1960.08 9470.19,-1960.08 9470.19,-1960.08 9463.98,-1960.21 9470.29,-1964.58 9460.2,-1960.29"/>
 </g>
 <!-- decoy.cli.io._targets -->
-<g id="node79" class="node">
+<g id="node80" class="node">
 <title>decoy.cli.io._targets</title>
 <polygon fill="none" stroke="black" points="8266.12,-2124 8109.88,-2124 8109.88,-2088 8266.12,-2088 8266.12,-2124"/>
 <text xml:space="preserve" text-anchor="start" x="8117.88" y="-2101.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._targets</text>
@@ -700,7 +706,7 @@
 <polygon fill="black" stroke="black" points="11891.18,-803.13 11900.67,-797.65 11894.94,-802.75 11901.12,-802.12 11901.12,-802.12 11901.12,-802.12 11894.94,-802.75 11901.58,-806.6 11891.18,-803.13"/>
 </g>
 <!-- decoy.cli.scanning -->
-<g id="node155" class="node">
+<g id="node156" class="node">
 <title>decoy.cli.scanning</title>
 <polygon fill="none" stroke="black" points="6267.12,-468 6122.88,-468 6122.88,-432 6267.12,-432 6267.12,-468"/>
 <text xml:space="preserve" text-anchor="start" x="6130.88" y="-445.32" font-family="Times,serif" font-size="14.00">decoy.cli.scanning</text>
@@ -712,19 +718,19 @@
 <polygon fill="black" stroke="black" points="6268.81,-448.27 6278.77,-443.67 6272.59,-448.23 6278.81,-448.17 6278.81,-448.17 6278.81,-448.17 6272.59,-448.23 6278.86,-452.67 6268.81,-448.27"/>
 </g>
 <!-- decoy.ci -->
-<g id="node19" class="node">
+<g id="node20" class="node">
 <title>decoy.ci</title>
 <polygon fill="none" stroke="black" points="2066.75,-612 1995.25,-612 1995.25,-576 2066.75,-576 2066.75,-612"/>
 <text xml:space="preserve" text-anchor="start" x="2003.25" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.ci</text>
 </g>
 <!-- decoy.ci._git -->
-<g id="node20" class="node">
+<g id="node21" class="node">
 <title>decoy.ci._git</title>
 <polygon fill="none" stroke="black" points="2199.12,-540 2096.88,-540 2096.88,-504 2199.12,-504 2199.12,-540"/>
 <text xml:space="preserve" text-anchor="start" x="2104.88" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.ci._git</text>
 </g>
 <!-- decoy.ci.adapters -->
-<g id="node21" class="node">
+<g id="node22" class="node">
 <title>decoy.ci.adapters</title>
 <polygon fill="none" stroke="black" points="3919.5,-396 3780.5,-396 3780.5,-360 3919.5,-360 3919.5,-396"/>
 <text xml:space="preserve" text-anchor="start" x="3788.5" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.ci.adapters</text>
@@ -736,7 +742,7 @@
 <polygon fill="black" stroke="black" points="1877.91,-2878.95 1867.06,-2877.4 1874.72,-2876.92 1869.47,-2873.59 1869.47,-2873.59 1869.47,-2873.59 1874.72,-2876.92 1871.87,-2869.79 1877.91,-2878.95"/>
 </g>
 <!-- decoy.ci.contracts -->
-<g id="node22" class="node">
+<g id="node23" class="node">
 <title>decoy.ci.contracts</title>
 <polygon fill="none" stroke="black" points="2473.38,-540 2330.62,-540 2330.62,-504 2473.38,-504 2473.38,-540"/>
 <text xml:space="preserve" text-anchor="start" x="2338.62" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.ci.contracts</text>
@@ -748,7 +754,7 @@
 <polygon fill="black" stroke="black" points="2474.91,-503.74 2483.52,-496.94 2478.58,-502.82 2484.61,-501.3 2484.61,-501.3 2484.61,-501.3 2478.58,-502.82 2485.71,-505.66 2474.91,-503.74"/>
 </g>
 <!-- decoy.ci.debug -->
-<g id="node23" class="node">
+<g id="node24" class="node">
 <title>decoy.ci.debug</title>
 <polygon fill="none" stroke="black" points="4053.12,-468 3932.88,-468 3932.88,-432 4053.12,-432 4053.12,-468"/>
 <text xml:space="preserve" text-anchor="start" x="3940.88" y="-445.32" font-family="Times,serif" font-size="14.00">decoy.ci.debug</text>
@@ -760,7 +766,7 @@
 <polygon fill="black" stroke="black" points="3956.64,-431.2 3945.68,-430.85 3953.25,-429.54 3947.66,-426.81 3947.66,-426.81 3947.66,-426.81 3953.25,-429.54 3949.64,-422.77 3956.64,-431.2"/>
 </g>
 <!-- decoy.ci.manifest -->
-<g id="node25" class="node">
+<g id="node26" class="node">
 <title>decoy.ci.manifest</title>
 <polygon fill="none" stroke="black" points="2057.12,-468 1918.88,-468 1918.88,-432 2057.12,-432 2057.12,-468"/>
 <text xml:space="preserve" text-anchor="start" x="1926.88" y="-445.32" font-family="Times,serif" font-size="14.00">decoy.ci.manifest</text>
@@ -772,7 +778,7 @@
 <polygon fill="black" stroke="black" points="2058.67,-437.32 2067.97,-431.51 2062.42,-436.81 2068.58,-435.97 2068.58,-435.97 2068.58,-435.97 2062.42,-436.81 2069.19,-440.43 2058.67,-437.32"/>
 </g>
 <!-- decoy.ci.rule_codes -->
-<g id="node27" class="node">
+<g id="node28" class="node">
 <title>decoy.ci.rule_codes</title>
 <polygon fill="none" stroke="black" points="2830.88,-1908 2679.12,-1908 2679.12,-1872 2830.88,-1872 2830.88,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="2687.12" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.ci.rule_codes</text>
@@ -784,7 +790,7 @@
 <polygon fill="black" stroke="black" points="2735.6,-1870.84 2725.63,-1866.26 2733.11,-1867.99 2729.02,-1863.3 2729.02,-1863.3 2729.02,-1863.3 2733.11,-1867.99 2732.41,-1860.34 2735.6,-1870.84"/>
 </g>
 <!-- decoy.cli.evidence -->
-<g id="node41" class="node">
+<g id="node42" class="node">
 <title>decoy.cli.evidence</title>
 <polygon fill="none" stroke="black" points="5517.75,-1908 5374.25,-1908 5374.25,-1872 5517.75,-1872 5517.75,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="5382.25" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.evidence</text>
@@ -802,7 +808,7 @@
 <polygon fill="black" stroke="black" points="8136.99,-663.25 8126.85,-667.44 8133.21,-663.13 8126.99,-662.94 8126.99,-662.94 8126.99,-662.94 8133.21,-663.13 8127.13,-658.44 8136.99,-663.25"/>
 </g>
 <!-- decoy.cli.gate -->
-<g id="node48" class="node">
+<g id="node49" class="node">
 <title>decoy.cli.gate</title>
 <polygon fill="none" stroke="black" points="8189,-1404 8077,-1404 8077,-1368 8189,-1368 8189,-1404"/>
 <text xml:space="preserve" text-anchor="start" x="8085" y="-1381.33" font-family="Times,serif" font-size="14.00">decoy.cli.gate</text>
@@ -832,7 +838,7 @@
 <polygon fill="black" stroke="black" points="2068.09,-586 2077.08,-579.73 2071.8,-585.3 2077.91,-584.15 2077.91,-584.15 2077.91,-584.15 2071.8,-585.3 2078.75,-588.57 2068.09,-586"/>
 </g>
 <!-- decoy.cli -->
-<g id="node30" class="node">
+<g id="node31" class="node">
 <title>decoy.cli</title>
 <polygon fill="none" stroke="black" points="4615,-2412 4539,-2412 4539,-2376 4615,-2376 4615,-2412"/>
 <text xml:space="preserve" text-anchor="start" x="4547" y="-2389.32" font-family="Times,serif" font-size="14.00">decoy.cli</text>
@@ -856,7 +862,7 @@
 <polygon fill="black" stroke="black" points="9697.27,-2752.7 9687.24,-2757.15 9693.48,-2752.68 9687.27,-2752.65 9687.27,-2752.65 9687.27,-2752.65 9693.48,-2752.68 9687.29,-2748.15 9697.27,-2752.7"/>
 </g>
 <!-- decoy.ci.engine_logging -->
-<g id="node24" class="node">
+<g id="node25" class="node">
 <title>decoy.ci.engine_logging</title>
 <polygon fill="none" stroke="black" points="2105,-324 1921,-324 1921,-288 2105,-288 2105,-324"/>
 <text xml:space="preserve" text-anchor="start" x="1929" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.ci.engine_logging</text>
@@ -886,7 +892,7 @@
 <polygon fill="black" stroke="black" points="2329.19,-508.69 2318.58,-511.46 2325.46,-508.06 2319.33,-507.02 2319.33,-507.02 2319.33,-507.02 2325.46,-508.06 2320.08,-502.59 2329.19,-508.69"/>
 </g>
 <!-- decoy.ci.reporting -->
-<g id="node26" class="node">
+<g id="node27" class="node">
 <title>decoy.ci.reporting</title>
 <polygon fill="none" stroke="black" points="2256.75,-468 2113.25,-468 2113.25,-432 2256.75,-432 2256.75,-468"/>
 <text xml:space="preserve" text-anchor="start" x="2121.25" y="-445.32" font-family="Times,serif" font-size="14.00">decoy.ci.reporting</text>
@@ -916,7 +922,7 @@
 <polygon fill="black" stroke="black" points="1232.37,-2663.13 1239.04,-2654.43 1235.7,-2661.34 1241.17,-2658.39 1241.17,-2658.39 1241.17,-2658.39 1235.7,-2661.34 1243.31,-2662.35 1232.37,-2663.13"/>
 </g>
 <!-- decoy.ci.runner -->
-<g id="node28" class="node">
+<g id="node29" class="node">
 <title>decoy.ci.runner</title>
 <polygon fill="none" stroke="black" points="2551.38,-324 2426.62,-324 2426.62,-288 2551.38,-288 2551.38,-324"/>
 <text xml:space="preserve" text-anchor="start" x="2434.62" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.ci.runner</text>
@@ -952,7 +958,7 @@
 <polygon fill="black" stroke="black" points="2058.47,-434.49 2067.4,-428.12 2062.18,-433.75 2068.28,-432.54 2068.28,-432.54 2068.28,-432.54 2062.18,-433.75 2069.16,-436.95 2058.47,-434.49"/>
 </g>
 <!-- decoy.ci.staged -->
-<g id="node29" class="node">
+<g id="node30" class="node">
 <title>decoy.ci.staged</title>
 <polygon fill="none" stroke="black" points="2551,-468 2427,-468 2427,-432 2551,-432 2551,-468"/>
 <text xml:space="preserve" text-anchor="start" x="2435" y="-445.32" font-family="Times,serif" font-size="14.00">decoy.ci.staged</text>
@@ -988,19 +994,19 @@
 <polygon fill="black" stroke="black" points="8137,-662.69 8126.84,-666.83 8133.22,-662.56 8127,-662.33 8127,-662.33 8127,-662.33 8133.22,-662.56 8127.17,-657.83 8137,-662.69"/>
 </g>
 <!-- decoy.cli._default_group -->
-<g id="node31" class="node">
+<g id="node32" class="node">
 <title>decoy.cli._default_group</title>
 <polygon fill="none" stroke="black" points="8042.12,-612 7855.88,-612 7855.88,-576 8042.12,-576 8042.12,-612"/>
 <text xml:space="preserve" text-anchor="start" x="7863.88" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli._default_group</text>
 </g>
 <!-- decoy.cli._duckdb_source -->
-<g id="node32" class="node">
+<g id="node33" class="node">
 <title>decoy.cli._duckdb_source</title>
 <polygon fill="none" stroke="black" points="8349.5,-2052 8156.5,-2052 8156.5,-2016 8349.5,-2016 8349.5,-2052"/>
 <text xml:space="preserve" text-anchor="start" x="8164.5" y="-2029.33" font-family="Times,serif" font-size="14.00">decoy.cli._duckdb_source</text>
 </g>
 <!-- decoy.cli._init_inference -->
-<g id="node33" class="node">
+<g id="node34" class="node">
 <title>decoy.cli._init_inference</title>
 <polygon fill="none" stroke="black" points="8936.38,-1908 8751.62,-1908 8751.62,-1872 8936.38,-1872 8936.38,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="8759.62" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli._init_inference</text>
@@ -1030,7 +1036,7 @@
 <polygon fill="black" stroke="black" points="13410.92,-2680.75 13400.9,-2685.21 13407.14,-2680.74 13400.92,-2680.71 13400.92,-2680.71 13400.92,-2680.71 13407.14,-2680.74 13400.94,-2676.21 13410.92,-2680.75"/>
 </g>
 <!-- decoy.cli._token_vault -->
-<g id="node35" class="node">
+<g id="node36" class="node">
 <title>decoy.cli._token_vault</title>
 <polygon fill="none" stroke="black" points="15734.88,-756 15565.12,-756 15565.12,-720 15734.88,-720 15734.88,-756"/>
 <text xml:space="preserve" text-anchor="start" x="15573.12" y="-733.33" font-family="Times,serif" font-size="14.00">decoy.cli._token_vault</text>
@@ -1132,7 +1138,7 @@
 <polygon fill="black" stroke="black" points="8137.26,-669.39 8127.41,-674.2 8133.48,-669.51 8127.27,-669.71 8127.27,-669.71 8127.27,-669.71 8133.48,-669.51 8127.13,-665.21 8137.26,-669.39"/>
 </g>
 <!-- decoy.cli.gen -->
-<g id="node53" class="node">
+<g id="node54" class="node">
 <title>decoy.cli.gen</title>
 <polygon fill="none" stroke="black" points="4439.38,-2484 4332.62,-2484 4332.62,-2448 4439.38,-2448 4439.38,-2484"/>
 <text xml:space="preserve" text-anchor="start" x="4340.62" y="-2461.32" font-family="Times,serif" font-size="14.00">decoy.cli.gen</text>
@@ -1156,7 +1162,7 @@
 <polygon fill="black" stroke="black" points="13410.91,-2681.01 13400.91,-2685.52 13407.13,-2681.01 13400.91,-2681.02 13400.91,-2681.02 13400.91,-2681.02 13407.13,-2681.01 13400.91,-2676.52 13410.91,-2681.01"/>
 </g>
 <!-- decoy.ui.table -->
-<g id="node221" class="node">
+<g id="node222" class="node">
 <title>decoy.ui.table</title>
 <polygon fill="none" stroke="black" points="3394.75,-2700 3281.25,-2700 3281.25,-2664 3394.75,-2664 3394.75,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="3289.25" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy.ui.table</text>
@@ -1174,7 +1180,7 @@
 <polygon fill="black" stroke="black" points="5747.4,-2752.75 5737.38,-2757.2 5743.62,-2752.73 5737.4,-2752.7 5737.4,-2752.7 5737.4,-2752.7 5743.62,-2752.73 5737.42,-2748.2 5747.4,-2752.75"/>
 </g>
 <!-- decoy.cli.compile_explain -->
-<g id="node38" class="node">
+<g id="node39" class="node">
 <title>decoy.cli.compile_explain</title>
 <polygon fill="none" stroke="black" points="7049.25,-612 6854.75,-612 6854.75,-576 7049.25,-576 7049.25,-612"/>
 <text xml:space="preserve" text-anchor="start" x="6862.75" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.compile_explain</text>
@@ -1228,7 +1234,7 @@
 <polygon fill="black" stroke="black" points="9363.86,-1958.66 9353.65,-1962.66 9360.09,-1958.48 9353.87,-1958.17 9353.87,-1958.17 9353.87,-1958.17 9360.09,-1958.48 9354.1,-1953.68 9363.86,-1958.66"/>
 </g>
 <!-- decoy.cli.plan -->
-<g id="node114" class="node">
+<g id="node115" class="node">
 <title>decoy.cli.plan</title>
 <polygon fill="none" stroke="black" points="7737.62,-1908 7626.38,-1908 7626.38,-1872 7737.62,-1872 7737.62,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="7634.38" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.plan</text>
@@ -1258,7 +1264,7 @@
 <polygon fill="black" stroke="black" points="5747.09,-2751.98 5737.02,-2756.3 5743.31,-2751.91 5737.1,-2751.81 5737.1,-2751.81 5737.1,-2751.81 5743.31,-2751.91 5737.17,-2747.31 5747.09,-2751.98"/>
 </g>
 <!-- decoy.cli.completers -->
-<g id="node39" class="node">
+<g id="node40" class="node">
 <title>decoy.cli.completers</title>
 <polygon fill="none" stroke="black" points="3979,-2268 3819,-2268 3819,-2232 3979,-2232 3979,-2268"/>
 <text xml:space="preserve" text-anchor="start" x="3827" y="-2245.32" font-family="Times,serif" font-size="14.00">decoy.cli.completers</text>
@@ -1282,7 +1288,7 @@
 <polygon fill="black" stroke="black" points="9363.72,-1963.83 9353.81,-1968.52 9359.94,-1963.9 9353.72,-1964.02 9353.72,-1964.02 9353.72,-1964.02 9359.94,-1963.9 9353.64,-1959.52 9363.72,-1963.83"/>
 </g>
 <!-- decoy.templates -->
-<g id="node212" class="node">
+<g id="node213" class="node">
 <title>decoy.templates</title>
 <polygon fill="none" stroke="black" points="4093.38,-2340 3962.62,-2340 3962.62,-2304 4093.38,-2304 4093.38,-2340"/>
 <text xml:space="preserve" text-anchor="start" x="3970.62" y="-2317.32" font-family="Times,serif" font-size="14.00">decoy.templates</text>
@@ -1324,7 +1330,7 @@
 <polygon fill="black" stroke="black" points="6268.78,-444.5 6278.48,-439.39 6272.55,-444.27 6278.76,-443.88 6278.76,-443.88 6278.76,-443.88 6272.55,-444.27 6279.04,-448.38 6268.78,-444.5"/>
 </g>
 <!-- decoy.ui.card -->
-<g id="node215" class="node">
+<g id="node216" class="node">
 <title>decoy.ui.card</title>
 <polygon fill="none" stroke="black" points="6403.5,-2196 6294.5,-2196 6294.5,-2160 6403.5,-2160 6403.5,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="6302.5" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.ui.card</text>
@@ -1354,7 +1360,7 @@
 <polygon fill="black" stroke="black" points="9363.79,-1960.15 9353.72,-1964.47 9360.01,-1960.08 9353.8,-1959.97 9353.8,-1959.97 9353.8,-1959.97 9360.01,-1960.08 9353.88,-1955.47 9363.79,-1960.15"/>
 </g>
 <!-- decoy.safe_url -->
-<g id="node210" class="node">
+<g id="node211" class="node">
 <title>decoy.safe_url</title>
 <polygon fill="none" stroke="black" points="5371.88,-2196 5256.12,-2196 5256.12,-2160 5371.88,-2160 5371.88,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="5264.12" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.safe_url</text>
@@ -1402,7 +1408,7 @@
 <polygon fill="black" stroke="black" points="8136.01,-1366.36 8133.03,-1355.81 8136.57,-1362.62 8137.48,-1356.47 8137.48,-1356.47 8137.48,-1356.47 8136.57,-1362.62 8141.93,-1357.13 8136.01,-1366.36"/>
 </g>
 <!-- decoy.cli.gen._fit -->
-<g id="node54" class="node">
+<g id="node55" class="node">
 <title>decoy.cli.gen._fit</title>
 <polygon fill="none" stroke="black" points="5563.5,-2628 5430.5,-2628 5430.5,-2592 5563.5,-2592 5563.5,-2628"/>
 <text xml:space="preserve" text-anchor="start" x="5438.5" y="-2605.32" font-family="Times,serif" font-size="14.00">decoy.cli.gen._fit</text>
@@ -1420,7 +1426,7 @@
 <polygon fill="black" stroke="black" points="9363.86,-1958.88 9353.66,-1962.92 9360.08,-1958.71 9353.87,-1958.42 9353.87,-1958.42 9353.87,-1958.42 9360.08,-1958.71 9354.08,-1953.92 9363.86,-1958.88"/>
 </g>
 <!-- decoy.cli.run._context -->
-<g id="node140" class="node">
+<g id="node141" class="node">
 <title>decoy.cli.run._context</title>
 <polygon fill="none" stroke="black" points="12239.88,-1332 12070.12,-1332 12070.12,-1296 12239.88,-1296 12239.88,-1332"/>
 <text xml:space="preserve" text-anchor="start" x="12078.12" y="-1309.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._context</text>
@@ -1432,7 +1438,7 @@
 <polygon fill="black" stroke="black" points="12183.58,-1294.84 12189.02,-1285.32 12186.64,-1292.62 12191.67,-1288.96 12191.67,-1288.96 12191.67,-1288.96 12186.64,-1292.62 12194.32,-1292.6 12183.58,-1294.84"/>
 </g>
 <!-- decoy.cli.run._errors -->
-<g id="node142" class="node">
+<g id="node143" class="node">
 <title>decoy.cli.run._errors</title>
 <polygon fill="none" stroke="black" points="9984.38,-756 9823.62,-756 9823.62,-720 9984.38,-720 9984.38,-756"/>
 <text xml:space="preserve" text-anchor="start" x="9831.62" y="-733.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._errors</text>
@@ -1444,7 +1450,7 @@
 <polygon fill="black" stroke="black" points="9822.04,-734.56 9811.9,-738.74 9818.26,-734.44 9812.04,-734.25 9812.04,-734.25 9812.04,-734.25 9818.26,-734.44 9812.18,-729.75 9822.04,-734.56"/>
 </g>
 <!-- decoy.cli.run._execute -->
-<g id="node144" class="node">
+<g id="node145" class="node">
 <title>decoy.cli.run._execute</title>
 <polygon fill="none" stroke="black" points="11005,-1116 10833,-1116 10833,-1080 11005,-1080 11005,-1116"/>
 <text xml:space="preserve" text-anchor="start" x="10841" y="-1093.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._execute</text>
@@ -1456,7 +1462,7 @@
 <polygon fill="black" stroke="black" points="10831.39,-1080.96 10820.75,-1083.59 10827.67,-1080.28 10821.55,-1079.16 10821.55,-1079.16 10821.55,-1079.16 10827.67,-1080.28 10822.36,-1074.74 10831.39,-1080.96"/>
 </g>
 <!-- decoy.cli.run._notify -->
-<g id="node146" class="node">
+<g id="node147" class="node">
 <title>decoy.cli.run._notify</title>
 <polygon fill="none" stroke="black" points="12454.88,-972 12297.12,-972 12297.12,-936 12454.88,-936 12454.88,-972"/>
 <text xml:space="preserve" text-anchor="start" x="12305.12" y="-949.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._notify</text>
@@ -1468,7 +1474,7 @@
 <polygon fill="black" stroke="black" points="12381.79,-934.54 12380.1,-923.71 12382.79,-930.9 12384.44,-924.9 12384.44,-924.9 12384.44,-924.9 12382.79,-930.9 12388.78,-926.09 12381.79,-934.54"/>
 </g>
 <!-- decoy.cli.run._prepare -->
-<g id="node147" class="node">
+<g id="node148" class="node">
 <title>decoy.cli.run._prepare</title>
 <polygon fill="none" stroke="black" points="11432.38,-1044 11259.62,-1044 11259.62,-1008 11432.38,-1008 11432.38,-1044"/>
 <text xml:space="preserve" text-anchor="start" x="11267.62" y="-1021.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._prepare</text>
@@ -1480,7 +1486,7 @@
 <polygon fill="black" stroke="black" points="11277.76,-1007.23 11266.95,-1009.08 11274.1,-1006.28 11268.08,-1004.73 11268.08,-1004.73 11268.08,-1004.73 11274.1,-1006.28 11269.2,-1000.37 11277.76,-1007.23"/>
 </g>
 <!-- decoy.cli.run._value_free -->
-<g id="node152" class="node">
+<g id="node153" class="node">
 <title>decoy.cli.run._value_free</title>
 <polygon fill="none" stroke="black" points="9239,-1188 9049,-1188 9049,-1152 9239,-1152 9239,-1188"/>
 <text xml:space="preserve" text-anchor="start" x="9057" y="-1165.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._value_free</text>
@@ -1492,7 +1498,7 @@
 <polygon fill="black" stroke="black" points="9130.51,-1150.95 9120.84,-1145.79 9128.2,-1147.96 9124.4,-1143.04 9124.4,-1143.04 9124.4,-1143.04 9128.2,-1147.96 9127.96,-1140.29 9130.51,-1150.95"/>
 </g>
 <!-- decoy.cli.run._vault -->
-<g id="node153" class="node">
+<g id="node154" class="node">
 <title>decoy.cli.run._vault</title>
 <polygon fill="none" stroke="black" points="11251.25,-1188 11098.75,-1188 11098.75,-1152 11251.25,-1152 11251.25,-1188"/>
 <text xml:space="preserve" text-anchor="start" x="11106.75" y="-1165.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._vault</text>
@@ -1564,7 +1570,7 @@
 <polygon fill="black" stroke="black" points="8137.23,-665.25 8127.14,-669.57 8133.44,-665.18 8127.23,-665.07 8127.23,-665.07 8127.23,-665.07 8133.44,-665.18 8127.31,-660.57 8137.23,-665.25"/>
 </g>
 <!-- decoy.cli.fit._command -->
-<g id="node47" class="node">
+<g id="node48" class="node">
 <title>decoy.cli.fit._command</title>
 <polygon fill="none" stroke="black" points="7457.88,-612 7282.12,-612 7282.12,-576 7457.88,-576 7457.88,-612"/>
 <text xml:space="preserve" text-anchor="start" x="7290.12" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.fit._command</text>
@@ -1600,7 +1606,7 @@
 <polygon fill="black" stroke="black" points="5747.27,-2753.17 5737.28,-2757.69 5743.49,-2753.18 5737.27,-2753.19 5737.27,-2753.19 5737.27,-2753.19 5743.49,-2753.18 5737.26,-2748.69 5747.27,-2753.17"/>
 </g>
 <!-- decoy.cli.fit._args -->
-<g id="node46" class="node">
+<g id="node47" class="node">
 <title>decoy.cli.fit._args</title>
 <polygon fill="none" stroke="black" points="7612.12,-684 7473.88,-684 7473.88,-648 7612.12,-648 7612.12,-684"/>
 <text xml:space="preserve" text-anchor="start" x="7481.88" y="-661.33" font-family="Times,serif" font-size="14.00">decoy.cli.fit._args</text>
@@ -1648,7 +1654,7 @@
 <polygon fill="black" stroke="black" points="13539.01,-2679.37 13548.87,-2674.57 13542.79,-2679.26 13549.01,-2679.07 13549.01,-2679.07 13549.01,-2679.07 13542.79,-2679.26 13549.14,-2683.57 13539.01,-2679.37"/>
 </g>
 <!-- decoy.ui.summary -->
-<g id="node220" class="node">
+<g id="node221" class="node">
 <title>decoy.ui.summary</title>
 <polygon fill="none" stroke="black" points="4399.12,-1908 4254.88,-1908 4254.88,-1872 4399.12,-1872 4399.12,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="4262.88" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.ui.summary</text>
@@ -1666,7 +1672,7 @@
 <polygon fill="black" stroke="black" points="5747.34,-2753.06 5737.34,-2757.56 5743.56,-2753.06 5737.34,-2753.06 5737.34,-2753.06 5737.34,-2753.06 5743.56,-2753.06 5737.34,-2748.56 5747.34,-2753.06"/>
 </g>
 <!-- decoy.cli.gate._layers -->
-<g id="node50" class="node">
+<g id="node51" class="node">
 <title>decoy.cli.gate._layers</title>
 <polygon fill="none" stroke="black" points="7483.38,-1836 7316.62,-1836 7316.62,-1800 7483.38,-1800 7483.38,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="7324.62" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.gate._layers</text>
@@ -1678,7 +1684,7 @@
 <polygon fill="black" stroke="black" points="7484.97,-1815.86 7494.85,-1811.08 7488.75,-1815.75 7494.97,-1815.58 7494.97,-1815.58 7494.97,-1815.58 7488.75,-1815.75 7495.09,-1820.08 7484.97,-1815.86"/>
 </g>
 <!-- decoy.cli.gate._models -->
-<g id="node51" class="node">
+<g id="node52" class="node">
 <title>decoy.cli.gate._models</title>
 <polygon fill="none" stroke="black" points="7532.12,-1908 7357.88,-1908 7357.88,-1872 7532.12,-1872 7532.12,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="7365.88" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.gate._models</text>
@@ -1690,7 +1696,7 @@
 <polygon fill="black" stroke="black" points="7356.44,-1872.24 7345.47,-1872.29 7352.98,-1870.71 7347.3,-1868.18 7347.3,-1868.18 7347.3,-1868.18 7352.98,-1870.71 7349.12,-1864.07 7356.44,-1872.24"/>
 </g>
 <!-- decoy.cli.gate._run -->
-<g id="node52" class="node">
+<g id="node53" class="node">
 <title>decoy.cli.gate._run</title>
 <polygon fill="none" stroke="black" points="8323,-1764 8175,-1764 8175,-1728 8323,-1728 8323,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="8183" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.gate._run</text>
@@ -1702,7 +1708,7 @@
 <polygon fill="black" stroke="black" points="8243.09,-1726.75 8235.72,-1718.62 8241.92,-1723.15 8240,-1717.23 8240,-1717.23 8240,-1717.23 8241.92,-1723.15 8244.28,-1715.85 8243.09,-1726.75"/>
 </g>
 <!-- decoy.cli.gate._capacity_text -->
-<g id="node49" class="node">
+<g id="node50" class="node">
 <title>decoy.cli.gate._capacity_text</title>
 <polygon fill="none" stroke="black" points="10009.88,-1980 9792.12,-1980 9792.12,-1944 10009.88,-1944 10009.88,-1980"/>
 <text xml:space="preserve" text-anchor="start" x="9800.12" y="-1957.33" font-family="Times,serif" font-size="14.00">decoy.cli.gate._capacity_text</text>
@@ -1756,7 +1762,7 @@
 <polygon fill="black" stroke="black" points="7624.95,-1874.84 7614.16,-1876.8 7621.28,-1873.93 7615.25,-1872.43 7615.25,-1872.43 7615.25,-1872.43 7621.28,-1873.93 7616.33,-1868.06 7624.95,-1874.84"/>
 </g>
 <!-- decoy.cli.preflight -->
-<g id="node115" class="node">
+<g id="node116" class="node">
 <title>decoy.cli.preflight</title>
 <polygon fill="none" stroke="black" points="9725,-1908 9583,-1908 9583,-1872 9725,-1872 9725,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="9591" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.preflight</text>
@@ -1816,7 +1822,7 @@
 <polygon fill="black" stroke="black" points="5429.07,-2598.96 5418.52,-2601.96 5425.33,-2598.41 5419.18,-2597.51 5419.18,-2597.51 5419.18,-2597.51 5425.33,-2598.41 5419.83,-2593.06 5429.07,-2598.96"/>
 </g>
 <!-- decoy.cli.gen._preview -->
-<g id="node55" class="node">
+<g id="node56" class="node">
 <title>decoy.cli.gen._preview</title>
 <polygon fill="none" stroke="black" points="4476.5,-2628 4301.5,-2628 4301.5,-2592 4476.5,-2592 4476.5,-2628"/>
 <text xml:space="preserve" text-anchor="start" x="4309.5" y="-2605.32" font-family="Times,serif" font-size="14.00">decoy.cli.gen._preview</text>
@@ -1828,7 +1834,7 @@
 <polygon fill="black" stroke="black" points="4410.21,-2590.64 4413.72,-2580.25 4412.78,-2587.87 4417.02,-2583.32 4417.02,-2583.32 4417.02,-2583.32 4412.78,-2587.87 4420.31,-2586.38 4410.21,-2590.64"/>
 </g>
 <!-- decoy.cli.gen._scaffold -->
-<g id="node56" class="node">
+<g id="node57" class="node">
 <title>decoy.cli.gen._scaffold</title>
 <polygon fill="none" stroke="black" points="8329.38,-2556 8156.62,-2556 8156.62,-2520 8329.38,-2520 8329.38,-2556"/>
 <text xml:space="preserve" text-anchor="start" x="8164.62" y="-2533.32" font-family="Times,serif" font-size="14.00">decoy.cli.gen._scaffold</text>
@@ -1840,7 +1846,7 @@
 <polygon fill="black" stroke="black" points="8155.1,-2535.4 8145.02,-2539.72 8151.32,-2535.34 8145.1,-2535.22 8145.1,-2535.22 8145.1,-2535.22 8151.32,-2535.34 8145.18,-2530.72 8155.1,-2535.4"/>
 </g>
 <!-- decoy.cli.gen._topic -->
-<g id="node57" class="node">
+<g id="node58" class="node">
 <title>decoy.cli.gen._topic</title>
 <polygon fill="none" stroke="black" points="4424.62,-2556 4271.38,-2556 4271.38,-2520 4424.62,-2520 4424.62,-2556"/>
 <text xml:space="preserve" text-anchor="start" x="4279.38" y="-2533.32" font-family="Times,serif" font-size="14.00">decoy.cli.gen._topic</text>
@@ -1978,7 +1984,7 @@
 <polygon fill="black" stroke="black" points="4036.77,-2302.44 4036.02,-2291.5 4038.08,-2298.89 4040.24,-2293.06 4040.24,-2293.06 4040.24,-2293.06 4038.08,-2298.89 4044.46,-2294.62 4036.77,-2302.44"/>
 </g>
 <!-- decoy.ui.banner -->
-<g id="node214" class="node">
+<g id="node215" class="node">
 <title>decoy.ui.banner</title>
 <polygon fill="none" stroke="black" points="15310.88,-2412 15183.12,-2412 15183.12,-2376 15310.88,-2376 15310.88,-2412"/>
 <text xml:space="preserve" text-anchor="start" x="15191.12" y="-2389.32" font-family="Times,serif" font-size="14.00">decoy.ui.banner</text>
@@ -2086,7 +2092,7 @@
 <polygon fill="black" stroke="black" points="7899.5,-1896.23 7909.81,-1892.49 7903.27,-1896.51 7909.47,-1896.98 7909.47,-1896.98 7909.47,-1896.98 7903.27,-1896.51 7909.14,-1901.47 7899.5,-1896.23"/>
 </g>
 <!-- decoy.cli.io._component -->
-<g id="node62" class="node">
+<g id="node63" class="node">
 <title>decoy.cli.io._component</title>
 <polygon fill="none" stroke="black" points="10209.62,-2268 10026.38,-2268 10026.38,-2232 10209.62,-2232 10209.62,-2268"/>
 <text xml:space="preserve" text-anchor="start" x="10034.38" y="-2245.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._component</text>
@@ -2098,7 +2104,7 @@
 <polygon fill="black" stroke="black" points="10115.94,-2230.34 10110.06,-2221.08 10115.4,-2226.6 10114.52,-2220.44 10114.52,-2220.44 10114.52,-2220.44 10115.4,-2226.6 10118.97,-2219.8 10115.94,-2230.34"/>
 </g>
 <!-- decoy.cli.io._delivery -->
-<g id="node64" class="node">
+<g id="node65" class="node">
 <title>decoy.cli.io._delivery</title>
 <polygon fill="none" stroke="black" points="9343.12,-2052 9180.88,-2052 9180.88,-2016 9343.12,-2016 9343.12,-2052"/>
 <text xml:space="preserve" text-anchor="start" x="9188.88" y="-2029.33" font-family="Times,serif" font-size="14.00">decoy.cli.io._delivery</text>
@@ -2110,7 +2116,7 @@
 <polygon fill="black" stroke="black" points="9294.17,-2015.21 9301.2,-2006.79 9297.57,-2013.55 9303.17,-2010.84 9303.17,-2010.84 9303.17,-2010.84 9297.57,-2013.55 9305.13,-2014.88 9294.17,-2015.21"/>
 </g>
 <!-- decoy.cli.io._integrity_report -->
-<g id="node65" class="node">
+<g id="node66" class="node">
 <title>decoy.cli.io._integrity_report</title>
 <polygon fill="none" stroke="black" points="9658.25,-2124 9439.75,-2124 9439.75,-2088 9658.25,-2088 9658.25,-2124"/>
 <text xml:space="preserve" text-anchor="start" x="9447.75" y="-2101.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._integrity_report</text>
@@ -2122,7 +2128,7 @@
 <polygon fill="black" stroke="black" points="9531.65,-2087.01 9521.46,-2082.94 9529.02,-2084.29 9524.7,-2079.82 9524.7,-2079.82 9524.7,-2079.82 9529.02,-2084.29 9527.94,-2076.69 9531.65,-2087.01"/>
 </g>
 <!-- decoy.cli.io._layout -->
-<g id="node66" class="node">
+<g id="node67" class="node">
 <title>decoy.cli.io._layout</title>
 <polygon fill="none" stroke="black" points="9308.38,-2268 9159.62,-2268 9159.62,-2232 9308.38,-2232 9308.38,-2268"/>
 <text xml:space="preserve" text-anchor="start" x="9167.62" y="-2245.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._layout</text>
@@ -2134,7 +2140,7 @@
 <polygon fill="black" stroke="black" points="9268.92,-2230.94 9275.3,-2222.02 9272.19,-2229.04 9277.56,-2225.91 9277.56,-2225.91 9277.56,-2225.91 9272.19,-2229.04 9279.83,-2229.79 9268.92,-2230.94"/>
 </g>
 <!-- decoy.cli.io._layout_errors -->
-<g id="node67" class="node">
+<g id="node68" class="node">
 <title>decoy.cli.io._layout_errors</title>
 <polygon fill="none" stroke="black" points="8991.88,-2412 8792.12,-2412 8792.12,-2376 8991.88,-2376 8991.88,-2412"/>
 <text xml:space="preserve" text-anchor="start" x="8800.12" y="-2389.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._layout_errors</text>
@@ -2146,7 +2152,7 @@
 <polygon fill="black" stroke="black" points="8790.73,-2387.23 8780.44,-2391.03 8786.95,-2386.97 8780.75,-2386.54 8780.75,-2386.54 8780.75,-2386.54 8786.95,-2386.97 8781.06,-2382.05 8790.73,-2387.23"/>
 </g>
 <!-- decoy.cli.io._lazy -->
-<g id="node68" class="node">
+<g id="node69" class="node">
 <title>decoy.cli.io._lazy</title>
 <polygon fill="none" stroke="black" points="10703.5,-2052 10570.5,-2052 10570.5,-2016 10703.5,-2016 10703.5,-2052"/>
 <text xml:space="preserve" text-anchor="start" x="10578.5" y="-2029.33" font-family="Times,serif" font-size="14.00">decoy.cli.io._lazy</text>
@@ -2158,7 +2164,7 @@
 <polygon fill="black" stroke="black" points="10568.93,-2029.11 10558.69,-2033.03 10565.15,-2028.89 10558.94,-2028.54 10558.94,-2028.54 10558.94,-2028.54 10565.15,-2028.89 10559.2,-2024.05 10568.93,-2029.11"/>
 </g>
 <!-- decoy.cli.io._pipelines -->
-<g id="node69" class="node">
+<g id="node70" class="node">
 <title>decoy.cli.io._pipelines</title>
 <polygon fill="none" stroke="black" points="8805.5,-2196 8636.5,-2196 8636.5,-2160 8805.5,-2160 8805.5,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="8644.5" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._pipelines</text>
@@ -2170,7 +2176,7 @@
 <polygon fill="black" stroke="black" points="8743.96,-2158.78 8749.23,-2149.16 8746.98,-2156.5 8751.94,-2152.76 8751.94,-2152.76 8751.94,-2152.76 8746.98,-2156.5 8754.65,-2156.35 8743.96,-2158.78"/>
 </g>
 <!-- decoy.cli.io._placement -->
-<g id="node70" class="node">
+<g id="node71" class="node">
 <title>decoy.cli.io._placement</title>
 <polygon fill="none" stroke="black" points="9194.38,-2124 9015.62,-2124 9015.62,-2088 9194.38,-2088 9194.38,-2124"/>
 <text xml:space="preserve" text-anchor="start" x="9023.62" y="-2101.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._placement</text>
@@ -2182,7 +2188,7 @@
 <polygon fill="black" stroke="black" points="9107.37,-2086.52 9107.32,-2075.56 9108.91,-2083.07 9111.43,-2077.38 9111.43,-2077.38 9111.43,-2077.38 9108.91,-2083.07 9115.54,-2079.21 9107.37,-2086.52"/>
 </g>
 <!-- decoy.cli.io._pointer -->
-<g id="node71" class="node">
+<g id="node72" class="node">
 <title>decoy.cli.io._pointer</title>
 <polygon fill="none" stroke="black" points="9495.12,-2340 9338.88,-2340 9338.88,-2304 9495.12,-2304 9495.12,-2340"/>
 <text xml:space="preserve" text-anchor="start" x="9346.88" y="-2317.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._pointer</text>
@@ -2194,7 +2200,7 @@
 <polygon fill="black" stroke="black" points="9496.71,-2310.54 9506.06,-2304.81 9500.46,-2310.06 9506.63,-2309.28 9506.63,-2309.28 9506.63,-2309.28 9500.46,-2310.06 9507.2,-2313.74 9496.71,-2310.54"/>
 </g>
 <!-- decoy.cli.io._project -->
-<g id="node72" class="node">
+<g id="node73" class="node">
 <title>decoy.cli.io._project</title>
 <polygon fill="none" stroke="black" points="9093.38,-2340 8938.62,-2340 8938.62,-2304 9093.38,-2304 9093.38,-2340"/>
 <text xml:space="preserve" text-anchor="start" x="8946.62" y="-2317.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._project</text>
@@ -2206,7 +2212,7 @@
 <polygon fill="black" stroke="black" points="9043.68,-2303.12 9049.53,-2293.84 9046.83,-2301.03 9052.01,-2297.6 9052.01,-2297.6 9052.01,-2297.6 9046.83,-2301.03 9054.5,-2301.35 9043.68,-2303.12"/>
 </g>
 <!-- decoy.cli.io._published -->
-<g id="node73" class="node">
+<g id="node74" class="node">
 <title>decoy.cli.io._published</title>
 <polygon fill="none" stroke="black" points="8390.12,-2196 8215.88,-2196 8215.88,-2160 8390.12,-2160 8390.12,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="8223.88" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._published</text>
@@ -2218,7 +2224,7 @@
 <polygon fill="black" stroke="black" points="8383.56,-2159.26 8392.2,-2152.51 8387.23,-2158.36 8393.27,-2156.88 8393.27,-2156.88 8393.27,-2156.88 8387.23,-2158.36 8394.35,-2161.25 8383.56,-2159.26"/>
 </g>
 <!-- decoy.cli.io._run_id -->
-<g id="node74" class="node">
+<g id="node75" class="node">
 <title>decoy.cli.io._run_id</title>
 <polygon fill="none" stroke="black" points="9602.75,-2412 9453.25,-2412 9453.25,-2376 9602.75,-2376 9602.75,-2412"/>
 <text xml:space="preserve" text-anchor="start" x="9461.25" y="-2389.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._run_id</text>
@@ -2230,7 +2236,7 @@
 <polygon fill="black" stroke="black" points="9604.13,-2390.53 9613.7,-2385.18 9607.89,-2390.2 9614.09,-2389.66 9614.09,-2389.66 9614.09,-2389.66 9607.89,-2390.2 9614.48,-2394.15 9604.13,-2390.53"/>
 </g>
 <!-- decoy.cli.io._run_outputs -->
-<g id="node75" class="node">
+<g id="node76" class="node">
 <title>decoy.cli.io._run_outputs</title>
 <polygon fill="none" stroke="black" points="9706.38,-2196 9515.62,-2196 9515.62,-2160 9706.38,-2160 9706.38,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="9523.62" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._run_outputs</text>
@@ -2242,7 +2248,7 @@
 <polygon fill="black" stroke="black" points="9638.34,-2158.79 9642.98,-2148.85 9641.21,-2156.32 9645.92,-2152.26 9645.92,-2152.26 9645.92,-2152.26 9641.21,-2156.32 9648.85,-2155.67 9638.34,-2158.79"/>
 </g>
 <!-- decoy.cli.io._scan_set -->
-<g id="node76" class="node">
+<g id="node77" class="node">
 <title>decoy.cli.io._scan_set</title>
 <polygon fill="none" stroke="black" points="8609.62,-2052 8444.38,-2052 8444.38,-2016 8609.62,-2016 8609.62,-2052"/>
 <text xml:space="preserve" text-anchor="start" x="8452.38" y="-2029.33" font-family="Times,serif" font-size="14.00">decoy.cli.io._scan_set</text>
@@ -2254,7 +2260,7 @@
 <polygon fill="black" stroke="black" points="8611.2,-2017.69 8620.5,-2011.9 8614.94,-2017.19 8621.11,-2016.36 8621.11,-2016.36 8621.11,-2016.36 8614.94,-2017.19 8621.71,-2020.82 8611.2,-2017.69"/>
 </g>
 <!-- decoy.cli.io._side_lock -->
-<g id="node77" class="node">
+<g id="node78" class="node">
 <title>decoy.cli.io._side_lock</title>
 <polygon fill="none" stroke="black" points="9855.5,-2268 9686.5,-2268 9686.5,-2232 9855.5,-2232 9855.5,-2268"/>
 <text xml:space="preserve" text-anchor="start" x="9694.5" y="-2245.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._side_lock</text>
@@ -2266,7 +2272,7 @@
 <polygon fill="black" stroke="black" points="9774.4,-2230.61 9771.12,-2220.14 9774.85,-2226.85 9775.59,-2220.68 9775.59,-2220.68 9775.59,-2220.68 9774.85,-2226.85 9780.06,-2221.21 9774.4,-2230.61"/>
 </g>
 <!-- decoy.cli.io._small_file -->
-<g id="node78" class="node">
+<g id="node79" class="node">
 <title>decoy.cli.io._small_file</title>
 <polygon fill="none" stroke="black" points="9396.62,-2412 9225.38,-2412 9225.38,-2376 9396.62,-2376 9396.62,-2412"/>
 <text xml:space="preserve" text-anchor="start" x="9233.38" y="-2389.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._small_file</text>
@@ -2284,7 +2290,7 @@
 <polygon fill="black" stroke="black" points="8267.8,-2100.93 8277.52,-2095.85 8271.58,-2100.71 8277.78,-2100.34 8277.78,-2100.34 8277.78,-2100.34 8271.58,-2100.71 8278.05,-2104.83 8267.8,-2100.93"/>
 </g>
 <!-- decoy.cli.io._cloud -->
-<g id="node61" class="node">
+<g id="node62" class="node">
 <title>decoy.cli.io._cloud</title>
 <polygon fill="none" stroke="black" points="9080.38,-2196 8937.62,-2196 8937.62,-2160 9080.38,-2160 9080.38,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="8945.62" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._cloud</text>
@@ -2308,7 +2314,7 @@
 <polygon fill="black" stroke="black" points="9761.94,-2734.76 9760.61,-2723.88 9763.06,-2731.15 9764.9,-2725.21 9764.9,-2725.21 9764.9,-2725.21 9763.06,-2731.15 9769.2,-2726.54 9761.94,-2734.76"/>
 </g>
 <!-- decoy.cli.io._compression -->
-<g id="node63" class="node">
+<g id="node64" class="node">
 <title>decoy.cli.io._compression</title>
 <polygon fill="none" stroke="black" points="8160.25,-2196 7965.75,-2196 7965.75,-2160 8160.25,-2160 8160.25,-2196"/>
 <text xml:space="preserve" text-anchor="start" x="7973.75" y="-2173.32" font-family="Times,serif" font-size="14.00">decoy.cli.io._compression</text>
@@ -2746,7 +2752,7 @@
 <polygon fill="black" stroke="black" points="8273.6,-2159.11 8262.72,-2157.75 8270.37,-2157.14 8265.06,-2153.91 8265.06,-2153.91 8265.06,-2153.91 8270.37,-2157.14 8267.4,-2150.06 8273.6,-2159.11"/>
 </g>
 <!-- decoy.cli.lang._convert -->
-<g id="node81" class="node">
+<g id="node82" class="node">
 <title>decoy.cli.lang._convert</title>
 <polygon fill="none" stroke="black" points="2819.25,-540 2642.75,-540 2642.75,-504 2819.25,-504 2819.25,-540"/>
 <text xml:space="preserve" text-anchor="start" x="2650.75" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.lang._convert</text>
@@ -2758,7 +2764,7 @@
 <polygon fill="black" stroke="black" points="2762.14,-503.13 2768.57,-494.25 2765.42,-501.25 2770.81,-498.16 2770.81,-498.16 2770.81,-498.16 2765.42,-501.25 2773.05,-502.06 2762.14,-503.13"/>
 </g>
 <!-- decoy.cli.lang._fmt -->
-<g id="node82" class="node">
+<g id="node83" class="node">
 <title>decoy.cli.lang._fmt</title>
 <polygon fill="none" stroke="black" points="2984.62,-540 2837.38,-540 2837.38,-504 2984.62,-504 2984.62,-540"/>
 <text xml:space="preserve" text-anchor="start" x="2845.38" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.lang._fmt</text>
@@ -2782,7 +2788,7 @@
 <polygon fill="black" stroke="black" points="8075.31,-1383.32 8065.1,-1387.31 8071.54,-1383.13 8065.33,-1382.82 8065.33,-1382.82 8065.33,-1382.82 8071.54,-1383.13 8065.55,-1378.32 8075.31,-1383.32"/>
 </g>
 <!-- decoy.cli.lang._shared -->
-<g id="node83" class="node">
+<g id="node84" class="node">
 <title>decoy.cli.lang._shared</title>
 <polygon fill="none" stroke="black" points="2805.62,-612 2634.38,-612 2634.38,-576 2805.62,-576 2805.62,-612"/>
 <text xml:space="preserve" text-anchor="start" x="2642.38" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.lang._shared</text>
@@ -2872,7 +2878,7 @@
 <polygon fill="black" stroke="black" points="13467.51,-2662.47 13459.65,-2654.83 13466.12,-2658.96 13463.83,-2653.18 13463.83,-2653.18 13463.83,-2653.18 13466.12,-2658.96 13468.02,-2651.52 13467.51,-2662.47"/>
 </g>
 <!-- decoy.cli.library._commands -->
-<g id="node86" class="node">
+<g id="node87" class="node">
 <title>decoy.cli.library._commands</title>
 <polygon fill="none" stroke="black" points="12035,-1476 11821,-1476 11821,-1440 12035,-1440 12035,-1476"/>
 <text xml:space="preserve" text-anchor="start" x="11829" y="-1453.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._commands</text>
@@ -2884,7 +2890,7 @@
 <polygon fill="black" stroke="black" points="11839.7,-1439.27 11828.99,-1441.6 11836,-1438.48 11829.92,-1437.2 11829.92,-1437.2 11829.92,-1437.2 11836,-1438.48 11830.85,-1432.8 11839.7,-1439.27"/>
 </g>
 <!-- decoy.cli.library._diff -->
-<g id="node88" class="node">
+<g id="node89" class="node">
 <title>decoy.cli.library._diff</title>
 <polygon fill="none" stroke="black" points="6131.38,-1476 5970.62,-1476 5970.62,-1440 6131.38,-1440 6131.38,-1476"/>
 <text xml:space="preserve" text-anchor="start" x="5978.62" y="-1453.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._diff</text>
@@ -2896,7 +2902,7 @@
 <polygon fill="black" stroke="black" points="6132.95,-1455.97 6142.89,-1451.34 6136.73,-1455.92 6142.95,-1455.84 6142.95,-1455.84 6142.95,-1455.84 6136.73,-1455.92 6143,-1460.34 6132.95,-1455.97"/>
 </g>
 <!-- decoy.cli.library._errors -->
-<g id="node89" class="node">
+<g id="node90" class="node">
 <title>decoy.cli.library._errors</title>
 <polygon fill="none" stroke="black" points="12511.88,-1980 12330.12,-1980 12330.12,-1944 12511.88,-1944 12511.88,-1980"/>
 <text xml:space="preserve" text-anchor="start" x="12338.12" y="-1957.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._errors</text>
@@ -2908,7 +2914,7 @@
 <polygon fill="black" stroke="black" points="12513.39,-1954.62 12522.47,-1948.47 12517.12,-1953.97 12523.25,-1952.91 12523.25,-1952.91 12523.25,-1952.91 12517.12,-1953.97 12524.02,-1957.34 12513.39,-1954.62"/>
 </g>
 <!-- decoy.cli.library._exporting -->
-<g id="node91" class="node">
+<g id="node92" class="node">
 <title>decoy.cli.library._exporting</title>
 <polygon fill="none" stroke="black" points="12393.25,-1476 12186.75,-1476 12186.75,-1440 12393.25,-1440 12393.25,-1476"/>
 <text xml:space="preserve" text-anchor="start" x="12194.75" y="-1453.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._exporting</text>
@@ -2920,7 +2926,7 @@
 <polygon fill="black" stroke="black" points="12185.06,-1442.52 12174.58,-1445.75 12181.31,-1442.05 12175.14,-1441.28 12175.14,-1441.28 12175.14,-1441.28 12181.31,-1442.05 12175.69,-1436.82 12185.06,-1442.52"/>
 </g>
 <!-- decoy.cli.library._fs -->
-<g id="node92" class="node">
+<g id="node93" class="node">
 <title>decoy.cli.library._fs</title>
 <polygon fill="none" stroke="black" points="11826.12,-1908 11675.88,-1908 11675.88,-1872 11826.12,-1872 11826.12,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="11683.88" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._fs</text>
@@ -2932,7 +2938,7 @@
 <polygon fill="black" stroke="black" points="11674.25,-1880.92 11663.76,-1884.1 11670.5,-1880.44 11664.34,-1879.64 11664.34,-1879.64 11664.34,-1879.64 11670.5,-1880.44 11664.92,-1875.17 11674.25,-1880.92"/>
 </g>
 <!-- decoy.cli.library._fsck -->
-<g id="node93" class="node">
+<g id="node94" class="node">
 <title>decoy.cli.library._fsck</title>
 <polygon fill="none" stroke="black" points="11655,-1548 11489,-1548 11489,-1512 11655,-1512 11655,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="11497" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._fsck</text>
@@ -2944,7 +2950,7 @@
 <polygon fill="black" stroke="black" points="11529.01,-1510.93 11518.22,-1509.01 11525.89,-1508.8 11520.75,-1505.29 11520.75,-1505.29 11520.75,-1505.29 11525.89,-1508.8 11523.29,-1501.58 11529.01,-1510.93"/>
 </g>
 <!-- decoy.cli.library._fsck_codes -->
-<g id="node94" class="node">
+<g id="node95" class="node">
 <title>decoy.cli.library._fsck_codes</title>
 <polygon fill="none" stroke="black" points="12582.62,-1620 12369.38,-1620 12369.38,-1584 12582.62,-1584 12582.62,-1620"/>
 <text xml:space="preserve" text-anchor="start" x="12377.38" y="-1597.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._fsck_codes</text>
@@ -2956,7 +2962,7 @@
 <polygon fill="black" stroke="black" points="12561.6,-1583.21 12569.84,-1575.97 12565.21,-1582.1 12571.16,-1580.27 12571.16,-1580.27 12571.16,-1580.27 12565.21,-1582.1 12572.48,-1584.57 12561.6,-1583.21"/>
 </g>
 <!-- decoy.cli.library._index -->
-<g id="node95" class="node">
+<g id="node96" class="node">
 <title>decoy.cli.library._index</title>
 <polygon fill="none" stroke="black" points="12327.25,-1764 12150.75,-1764 12150.75,-1728 12327.25,-1728 12327.25,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="12158.75" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._index</text>
@@ -2968,7 +2974,7 @@
 <polygon fill="black" stroke="black" points="12249.58,-1726.8 12250.24,-1715.86 12251.34,-1723.45 12254.23,-1717.95 12254.23,-1717.95 12254.23,-1717.95 12251.34,-1723.45 12258.21,-1720.04 12249.58,-1726.8"/>
 </g>
 <!-- decoy.cli.library._paths -->
-<g id="node97" class="node">
+<g id="node98" class="node">
 <title>decoy.cli.library._paths</title>
 <polygon fill="none" stroke="black" points="11722.62,-1836 11545.38,-1836 11545.38,-1800 11722.62,-1800 11722.62,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="11553.38" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._paths</text>
@@ -2980,7 +2986,7 @@
 <polygon fill="black" stroke="black" points="11544.02,-1803.99 11533.46,-1806.94 11540.28,-1803.42 11534.14,-1802.49 11534.14,-1802.49 11534.14,-1802.49 11540.28,-1803.42 11534.81,-1798.04 11544.02,-1803.99"/>
 </g>
 <!-- decoy.cli.library._policy -->
-<g id="node98" class="node">
+<g id="node99" class="node">
 <title>decoy.cli.library._policy</title>
 <polygon fill="none" stroke="black" points="11136.75,-1764 10957.25,-1764 10957.25,-1728 11136.75,-1728 11136.75,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="10965.25" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._policy</text>
@@ -2992,7 +2998,7 @@
 <polygon fill="black" stroke="black" points="10955.64,-1728.19 10944.92,-1730.51 10951.94,-1727.4 10945.86,-1726.11 10945.86,-1726.11 10945.86,-1726.11 10951.94,-1727.4 10946.8,-1721.7 10955.64,-1728.19"/>
 </g>
 <!-- decoy.cli.library._prune -->
-<g id="node99" class="node">
+<g id="node100" class="node">
 <title>decoy.cli.library._prune</title>
 <polygon fill="none" stroke="black" points="11692.75,-1476 11513.25,-1476 11513.25,-1440 11692.75,-1440 11692.75,-1476"/>
 <text xml:space="preserve" text-anchor="start" x="11521.25" y="-1453.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._prune</text>
@@ -3004,7 +3010,7 @@
 <polygon fill="black" stroke="black" points="11597.02,-1438.68 11591.87,-1429 11596.77,-1434.91 11596.36,-1428.7 11596.36,-1428.7 11596.36,-1428.7 11596.77,-1434.91 11600.85,-1428.4 11597.02,-1438.68"/>
 </g>
 <!-- decoy.cli.library._resolve -->
-<g id="node103" class="node">
+<g id="node104" class="node">
 <title>decoy.cli.library._resolve</title>
 <polygon fill="none" stroke="black" points="11470.62,-1548 11281.38,-1548 11281.38,-1512 11470.62,-1512 11470.62,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="11289.38" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._resolve</text>
@@ -3016,7 +3022,7 @@
 <polygon fill="black" stroke="black" points="11397.38,-1510.86 11402.26,-1501.04 11400.31,-1508.47 11405.11,-1504.52 11405.11,-1504.52 11405.11,-1504.52 11400.31,-1508.47 11407.97,-1508 11397.38,-1510.86"/>
 </g>
 <!-- decoy.cli.library._run_records -->
-<g id="node104" class="node">
+<g id="node105" class="node">
 <title>decoy.cli.library._run_records</title>
 <polygon fill="none" stroke="black" points="11130.5,-1548 10907.5,-1548 10907.5,-1512 11130.5,-1512 11130.5,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="10915.5" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._run_records</text>
@@ -3028,7 +3034,7 @@
 <polygon fill="black" stroke="black" points="11037.81,-1511.04 11042.29,-1501.03 11040.63,-1508.53 11045.28,-1504.4 11045.28,-1504.4 11045.28,-1504.4 11040.63,-1508.53 11048.27,-1507.76 11037.81,-1511.04"/>
 </g>
 <!-- decoy.cli.library._scratch -->
-<g id="node105" class="node">
+<g id="node106" class="node">
 <title>decoy.cli.library._scratch</title>
 <polygon fill="none" stroke="black" points="11325,-1692 11135,-1692 11135,-1656 11325,-1656 11325,-1692"/>
 <text xml:space="preserve" text-anchor="start" x="11143" y="-1669.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._scratch</text>
@@ -3040,7 +3046,7 @@
 <polygon fill="black" stroke="black" points="11133.55,-1666.43 11123.01,-1669.46 11129.81,-1665.9 11123.65,-1665.01 11123.65,-1665.01 11123.65,-1665.01 11129.81,-1665.9 11124.29,-1660.56 11133.55,-1666.43"/>
 </g>
 <!-- decoy.cli.library._store -->
-<g id="node106" class="node">
+<g id="node107" class="node">
 <title>decoy.cli.library._store</title>
 <polygon fill="none" stroke="black" points="11571.12,-1620 11396.88,-1620 11396.88,-1584 11571.12,-1584 11571.12,-1620"/>
 <text xml:space="preserve" text-anchor="start" x="11404.88" y="-1597.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._store</text>
@@ -3052,7 +3058,7 @@
 <polygon fill="black" stroke="black" points="11395.33,-1586.69 11384.7,-1589.39 11391.61,-1586.03 11385.48,-1584.95 11385.48,-1584.95 11385.48,-1584.95 11391.61,-1586.03 11386.26,-1580.52 11395.33,-1586.69"/>
 </g>
 <!-- decoy.cli.library._cli -->
-<g id="node85" class="node">
+<g id="node86" class="node">
 <title>decoy.cli.library._cli</title>
 <polygon fill="none" stroke="black" points="12275,-1620 12121,-1620 12121,-1584 12275,-1584 12275,-1620"/>
 <text xml:space="preserve" text-anchor="start" x="12129" y="-1597.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._cli</text>
@@ -3100,7 +3106,7 @@
 <polygon fill="black" stroke="black" points="12126.42,-1583.16 12115.53,-1584.48 12122.81,-1582.04 12116.87,-1580.18 12116.87,-1580.18 12116.87,-1580.18 12122.81,-1582.04 12118.21,-1575.89 12126.42,-1583.16"/>
 </g>
 <!-- decoy.cli.library._destructive -->
-<g id="node87" class="node">
+<g id="node88" class="node">
 <title>decoy.cli.library._destructive</title>
 <polygon fill="none" stroke="black" points="12621.25,-1548 12402.75,-1548 12402.75,-1512 12621.25,-1512 12621.25,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="12410.75" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._destructive</text>
@@ -3112,7 +3118,7 @@
 <polygon fill="black" stroke="black" points="12401.51,-1515.76 12391.05,-1519.03 12397.76,-1515.31 12391.58,-1514.57 12391.58,-1514.57 12391.58,-1514.57 12397.76,-1515.31 12392.12,-1510.1 12401.51,-1515.76"/>
 </g>
 <!-- decoy.cli.library._export -->
-<g id="node90" class="node">
+<g id="node91" class="node">
 <title>decoy.cli.library._export</title>
 <polygon fill="none" stroke="black" points="12233,-1548 12049,-1548 12049,-1512 12233,-1512 12233,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="12057" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._export</text>
@@ -3124,7 +3130,7 @@
 <polygon fill="black" stroke="black" points="12086.95,-1511.24 12076.05,-1512.39 12083.36,-1510.06 12077.45,-1508.12 12077.45,-1508.12 12077.45,-1508.12 12083.36,-1510.06 12078.86,-1503.84 12086.95,-1511.24"/>
 </g>
 <!-- decoy.cli.library._read -->
-<g id="node100" class="node">
+<g id="node101" class="node">
 <title>decoy.cli.library._read</title>
 <polygon fill="none" stroke="black" points="10680.88,-1548 10511.12,-1548 10511.12,-1512 10680.88,-1512 10680.88,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="10519.12" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._read</text>
@@ -3244,7 +3250,7 @@
 <polygon fill="black" stroke="black" points="12328.92,-1732.36 12337.91,-1726.08 12332.63,-1731.65 12338.74,-1730.5 12338.74,-1730.5 12338.74,-1730.5 12332.63,-1731.65 12339.58,-1734.92 12328.92,-1732.36"/>
 </g>
 <!-- decoy.cli.library._inventory -->
-<g id="node96" class="node">
+<g id="node97" class="node">
 <title>decoy.cli.library._inventory</title>
 <polygon fill="none" stroke="black" points="11954.88,-1548 11749.12,-1548 11749.12,-1512 11954.88,-1512 11954.88,-1548"/>
 <text xml:space="preserve" text-anchor="start" x="11757.12" y="-1525.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._inventory</text>
@@ -3322,7 +3328,7 @@
 <polygon fill="black" stroke="black" points="11619.31,-1798.72 11609.72,-1793.4 11617.05,-1795.69 11613.33,-1790.71 11613.33,-1790.71 11613.33,-1790.71 11617.05,-1795.69 11616.93,-1788.02 11619.31,-1798.72"/>
 </g>
 <!-- decoy.cli.library._refs -->
-<g id="node101" class="node">
+<g id="node102" class="node">
 <title>decoy.cli.library._refs</title>
 <polygon fill="none" stroke="black" points="12056.62,-1692 11891.38,-1692 11891.38,-1656 12056.62,-1656 12056.62,-1692"/>
 <text xml:space="preserve" text-anchor="start" x="11899.38" y="-1669.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._refs</text>
@@ -3556,7 +3562,7 @@
 <polygon fill="black" stroke="black" points="11572.74,-1613.08 11583.22,-1609.84 11576.5,-1613.55 11582.67,-1614.31 11582.67,-1614.31 11582.67,-1614.31 11576.5,-1613.55 11582.12,-1618.77 11572.74,-1613.08"/>
 </g>
 <!-- decoy.cli.library._remote -->
-<g id="node102" class="node">
+<g id="node103" class="node">
 <title>decoy.cli.library._remote</title>
 <polygon fill="none" stroke="black" points="11759.25,-1692 11570.75,-1692 11570.75,-1656 11759.25,-1656 11759.25,-1692"/>
 <text xml:space="preserve" text-anchor="start" x="11578.75" y="-1669.33" font-family="Times,serif" font-size="14.00">decoy.cli.library._remote</text>
@@ -3718,7 +3724,7 @@
 <polygon fill="black" stroke="black" points="11288.32,-1655.29 11296.72,-1648.24 11291.96,-1654.26 11297.94,-1652.57 11297.94,-1652.57 11297.94,-1652.57 11291.96,-1654.26 11299.17,-1656.9 11288.32,-1655.29"/>
 </g>
 <!-- decoy.cli.models._commands -->
-<g id="node108" class="node">
+<g id="node109" class="node">
 <title>decoy.cli.models._commands</title>
 <polygon fill="none" stroke="black" points="3918.62,-2556 3699.38,-2556 3699.38,-2520 3918.62,-2520 3918.62,-2556"/>
 <text xml:space="preserve" text-anchor="start" x="3707.38" y="-2533.32" font-family="Times,serif" font-size="14.00">decoy.cli.models._commands</text>
@@ -3730,7 +3736,7 @@
 <polygon fill="black" stroke="black" points="3697.72,-2528.13 3687.39,-2531.82 3693.95,-2527.83 3687.75,-2527.33 3687.75,-2527.33 3687.75,-2527.33 3693.95,-2527.83 3688.11,-2522.85 3697.72,-2528.13"/>
 </g>
 <!-- decoy.cli.models._errors -->
-<g id="node109" class="node">
+<g id="node110" class="node">
 <title>decoy.cli.models._errors</title>
 <polygon fill="none" stroke="black" points="3648.5,-2772 3461.5,-2772 3461.5,-2736 3648.5,-2736 3648.5,-2772"/>
 <text xml:space="preserve" text-anchor="start" x="3469.5" y="-2749.32" font-family="Times,serif" font-size="14.00">decoy.cli.models._errors</text>
@@ -3754,7 +3760,7 @@
 <polygon fill="black" stroke="black" points="3556.86,-2734.34 3553.88,-2723.79 3557.42,-2730.6 3558.33,-2724.45 3558.33,-2724.45 3558.33,-2724.45 3557.42,-2730.6 3562.78,-2725.11 3556.86,-2734.34"/>
 </g>
 <!-- decoy.cli.models._install -->
-<g id="node110" class="node">
+<g id="node111" class="node">
 <title>decoy.cli.models._install</title>
 <polygon fill="none" stroke="black" points="3848.5,-2628 3661.5,-2628 3661.5,-2592 3848.5,-2592 3848.5,-2628"/>
 <text xml:space="preserve" text-anchor="start" x="3669.5" y="-2605.32" font-family="Times,serif" font-size="14.00">decoy.cli.models._install</text>
@@ -3766,7 +3772,7 @@
 <polygon fill="black" stroke="black" points="3768.94,-2590.93 3771.48,-2580.26 3771.25,-2587.94 3775.05,-2583.01 3775.05,-2583.01 3775.05,-2583.01 3771.25,-2587.94 3778.61,-2585.76 3768.94,-2590.93"/>
 </g>
 <!-- decoy.cli.models._status -->
-<g id="node113" class="node">
+<g id="node114" class="node">
 <title>decoy.cli.models._status</title>
 <polygon fill="none" stroke="black" points="4206.5,-2628 4019.5,-2628 4019.5,-2592 4206.5,-2592 4206.5,-2628"/>
 <text xml:space="preserve" text-anchor="start" x="4027.5" y="-2605.32" font-family="Times,serif" font-size="14.00">decoy.cli.models._status</text>
@@ -3802,7 +3808,7 @@
 <polygon fill="black" stroke="black" points="3562.58,-2734.43 3562.75,-2723.47 3564.19,-2731.01 3566.83,-2725.38 3566.83,-2725.38 3566.83,-2725.38 3564.19,-2731.01 3570.9,-2727.29 3562.58,-2734.43"/>
 </g>
 <!-- decoy.cli.models._private -->
-<g id="node111" class="node">
+<g id="node112" class="node">
 <title>decoy.cli.models._private</title>
 <polygon fill="none" stroke="black" points="3935.88,-2772 3742.12,-2772 3742.12,-2736 3935.88,-2736 3935.88,-2772"/>
 <text xml:space="preserve" text-anchor="start" x="3750.12" y="-2749.32" font-family="Times,serif" font-size="14.00">decoy.cli.models._private</text>
@@ -3814,7 +3820,7 @@
 <polygon fill="black" stroke="black" points="3838.56,-2734.48 3833.27,-2724.87 3838.26,-2730.71 3837.76,-2724.51 3837.76,-2724.51 3837.76,-2724.51 3838.26,-2730.71 3842.24,-2724.15 3838.56,-2734.48"/>
 </g>
 <!-- decoy.cli.models._source -->
-<g id="node112" class="node">
+<g id="node113" class="node">
 <title>decoy.cli.models._source</title>
 <polygon fill="none" stroke="black" points="3811,-2700 3621,-2700 3621,-2664 3811,-2664 3811,-2700"/>
 <text xml:space="preserve" text-anchor="start" x="3629" y="-2677.32" font-family="Times,serif" font-size="14.00">decoy.cli.models._source</text>
@@ -3922,7 +3928,7 @@
 <polygon fill="black" stroke="black" points="5872.74,-2752.19 5882.66,-2747.53 5876.52,-2752.13 5882.73,-2752.03 5882.73,-2752.03 5882.73,-2752.03 5876.52,-2752.13 5882.81,-2756.53 5872.74,-2752.19"/>
 </g>
 <!-- decoy.cli.project._columns -->
-<g id="node117" class="node">
+<g id="node118" class="node">
 <title>decoy.cli.project._columns</title>
 <polygon fill="none" stroke="black" points="9032.62,-1836 8831.38,-1836 8831.38,-1800 9032.62,-1800 9032.62,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="8839.38" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._columns</text>
@@ -3934,7 +3940,7 @@
 <polygon fill="black" stroke="black" points="9033.98,-1800.47 9043.1,-1794.39 9037.71,-1799.85 9043.84,-1798.82 9043.84,-1798.82 9043.84,-1798.82 9037.71,-1799.85 9044.59,-1803.26 9033.98,-1800.47"/>
 </g>
 <!-- decoy.cli.project._list -->
-<g id="node119" class="node">
+<g id="node120" class="node">
 <title>decoy.cli.project._list</title>
 <polygon fill="none" stroke="black" points="10819.25,-1908 10654.75,-1908 10654.75,-1872 10819.25,-1872 10819.25,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="10662.75" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._list</text>
@@ -3946,7 +3952,7 @@
 <polygon fill="black" stroke="black" points="10653.39,-1881.88 10643.05,-1885.52 10649.62,-1881.56 10643.43,-1881.03 10643.43,-1881.03 10643.43,-1881.03 10649.62,-1881.56 10643.81,-1876.55 10653.39,-1881.88"/>
 </g>
 <!-- decoy.cli.project._new -->
-<g id="node120" class="node">
+<g id="node121" class="node">
 <title>decoy.cli.project._new</title>
 <polygon fill="none" stroke="black" points="9260.62,-1836 9089.38,-1836 9089.38,-1800 9260.62,-1800 9260.62,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="9097.38" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._new</text>
@@ -3958,7 +3964,7 @@
 <polygon fill="black" stroke="black" points="9211.36,-1799.2 9218.36,-1790.77 9214.75,-1797.54 9220.34,-1794.81 9220.34,-1794.81 9220.34,-1794.81 9214.75,-1797.54 9222.32,-1798.85 9211.36,-1799.2"/>
 </g>
 <!-- decoy.cli.project._run_all -->
-<g id="node121" class="node">
+<g id="node122" class="node">
 <title>decoy.cli.project._run_all</title>
 <polygon fill="none" stroke="black" points="11185.38,-1836 10994.62,-1836 10994.62,-1800 11185.38,-1800 11185.38,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="11002.62" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._run_all</text>
@@ -3970,7 +3976,7 @@
 <polygon fill="black" stroke="black" points="10993.24,-1812.66 10983.05,-1816.72 10989.46,-1812.49 10983.25,-1812.22 10983.25,-1812.22 10983.25,-1812.22 10989.46,-1812.49 10983.45,-1807.73 10993.24,-1812.66"/>
 </g>
 <!-- decoy.cli.project._scaffold -->
-<g id="node122" class="node">
+<g id="node123" class="node">
 <title>decoy.cli.project._scaffold</title>
 <polygon fill="none" stroke="black" points="12127.38,-1836 11930.62,-1836 11930.62,-1800 12127.38,-1800 12127.38,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="11938.62" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._scaffold</text>
@@ -3982,7 +3988,7 @@
 <polygon fill="black" stroke="black" points="11929.17,-1810.24 11918.91,-1814.11 11925.4,-1810.01 11919.19,-1809.62 11919.19,-1809.62 11919.19,-1809.62 11925.4,-1810.01 11919.47,-1805.13 11929.17,-1810.24"/>
 </g>
 <!-- decoy.cli.project._show -->
-<g id="node123" class="node">
+<g id="node124" class="node">
 <title>decoy.cli.project._show</title>
 <polygon fill="none" stroke="black" points="9685.38,-1836 9506.62,-1836 9506.62,-1800 9685.38,-1800 9685.38,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="9514.62" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._show</text>
@@ -4000,7 +4006,7 @@
 <polygon fill="black" stroke="black" points="8866.76,-1870.89 8871.79,-1861.15 8869.72,-1868.54 8874.59,-1864.67 8874.59,-1864.67 8874.59,-1864.67 8869.72,-1868.54 8877.39,-1868.19 8866.76,-1870.89"/>
 </g>
 <!-- decoy.cli.project._common -->
-<g id="node118" class="node">
+<g id="node119" class="node">
 <title>decoy.cli.project._common</title>
 <polygon fill="none" stroke="black" points="9232,-1908 9030,-1908 9030,-1872 9232,-1872 9232,-1908"/>
 <text xml:space="preserve" text-anchor="start" x="9038" y="-1885.33" font-family="Times,serif" font-size="14.00">decoy.cli.project._common</text>
@@ -4150,7 +4156,7 @@
 <polygon fill="black" stroke="black" points="15183.08,-592.67 15173.06,-597.12 15179.3,-592.65 15173.08,-592.62 15173.08,-592.62 15173.08,-592.62 15179.3,-592.65 15173.1,-588.12 15183.08,-592.67"/>
 </g>
 <!-- decoy.cli.templates -->
-<g id="node169" class="node">
+<g id="node170" class="node">
 <title>decoy.cli.templates</title>
 <polygon fill="none" stroke="black" points="3382.88,-612 3231.12,-612 3231.12,-576 3382.88,-576 3382.88,-612"/>
 <text xml:space="preserve" text-anchor="start" x="3239.12" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.templates</text>
@@ -4186,7 +4192,7 @@
 <polygon fill="black" stroke="black" points="5427.14,-1542.2 5435.43,-1535.02 5430.76,-1541.12 5436.72,-1539.33 5436.72,-1539.33 5436.72,-1539.33 5430.76,-1541.12 5438.01,-1543.64 5427.14,-1542.2"/>
 </g>
 <!-- decoy.cli.report._compare -->
-<g id="node126" class="node">
+<g id="node127" class="node">
 <title>decoy.cli.report._compare</title>
 <polygon fill="none" stroke="black" points="6083.12,-1836 5884.88,-1836 5884.88,-1800 6083.12,-1800 6083.12,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="5892.88" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._compare</text>
@@ -4198,7 +4204,7 @@
 <polygon fill="black" stroke="black" points="5987.98,-1798.4 5984.84,-1787.9 5988.48,-1794.65 5989.3,-1788.49 5989.3,-1788.49 5989.3,-1788.49 5988.48,-1794.65 5993.76,-1789.08 5987.98,-1798.4"/>
 </g>
 <!-- decoy.cli.report._diff -->
-<g id="node127" class="node">
+<g id="node128" class="node">
 <title>decoy.cli.report._diff</title>
 <polygon fill="none" stroke="black" points="5650,-1764 5490,-1764 5490,-1728 5650,-1728 5650,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="5498" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._diff</text>
@@ -4210,7 +4216,7 @@
 <polygon fill="black" stroke="black" points="5552.48,-1726.89 5542.3,-1722.83 5549.85,-1724.17 5545.53,-1719.7 5545.53,-1719.7 5545.53,-1719.7 5549.85,-1724.17 5548.77,-1716.58 5552.48,-1726.89"/>
 </g>
 <!-- decoy.cli.report._fidelity -->
-<g id="node128" class="node">
+<g id="node129" class="node">
 <title>decoy.cli.report._fidelity</title>
 <polygon fill="none" stroke="black" points="5968.12,-1764 5781.88,-1764 5781.88,-1728 5968.12,-1728 5968.12,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="5789.88" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._fidelity</text>
@@ -4222,7 +4228,7 @@
 <polygon fill="black" stroke="black" points="5832.02,-1727.04 5821.06,-1727.33 5828.53,-1725.58 5822.8,-1723.18 5822.8,-1723.18 5822.8,-1723.18 5828.53,-1725.58 5824.53,-1719.03 5832.02,-1727.04"/>
 </g>
 <!-- decoy.cli.report._html -->
-<g id="node129" class="node">
+<g id="node130" class="node">
 <title>decoy.cli.report._html</title>
 <polygon fill="none" stroke="black" points="4596.88,-1836 4427.12,-1836 4427.12,-1800 4596.88,-1800 4596.88,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="4435.12" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._html</text>
@@ -4234,7 +4240,7 @@
 <polygon fill="black" stroke="black" points="4566.39,-1799.21 4574.4,-1791.72 4569.97,-1797.99 4575.85,-1795.98 4575.85,-1795.98 4575.85,-1795.98 4569.97,-1797.99 4577.3,-1800.24 4566.39,-1799.21"/>
 </g>
 <!-- decoy.cli.report._integrity -->
-<g id="node130" class="node">
+<g id="node131" class="node">
 <title>decoy.cli.report._integrity</title>
 <polygon fill="none" stroke="black" points="4653.5,-1764 4454.5,-1764 4454.5,-1728 4653.5,-1728 4653.5,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="4462.5" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._integrity</text>
@@ -4246,7 +4252,7 @@
 <polygon fill="black" stroke="black" points="4654.97,-1729.79 4664.26,-1723.96 4658.72,-1729.27 4664.88,-1728.42 4664.88,-1728.42 4664.88,-1728.42 4658.72,-1729.27 4665.49,-1732.88 4654.97,-1729.79"/>
 </g>
 <!-- decoy.cli.report._markdown -->
-<g id="node131" class="node">
+<g id="node132" class="node">
 <title>decoy.cli.report._markdown</title>
 <polygon fill="none" stroke="black" points="4940.88,-1836 4729.12,-1836 4729.12,-1800 4940.88,-1800 4940.88,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="4737.12" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._markdown</text>
@@ -4258,7 +4264,7 @@
 <polygon fill="black" stroke="black" points="4868.88,-1799.02 4875.63,-1790.38 4872.22,-1797.26 4877.72,-1794.36 4877.72,-1794.36 4877.72,-1794.36 4872.22,-1797.26 4879.82,-1798.34 4868.88,-1799.02"/>
 </g>
 <!-- decoy.cli.report._render -->
-<g id="node132" class="node">
+<g id="node133" class="node">
 <title>decoy.cli.report._render</title>
 <polygon fill="none" stroke="black" points="5200.38,-1764 5015.62,-1764 5015.62,-1728 5200.38,-1728 5200.38,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="5023.62" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._render</text>
@@ -4270,7 +4276,7 @@
 <polygon fill="black" stroke="black" points="5129.47,-1726.98 5134.23,-1717.11 5132.36,-1724.55 5137.13,-1720.56 5137.13,-1720.56 5137.13,-1720.56 5132.36,-1724.55 5140.02,-1724 5129.47,-1726.98"/>
 </g>
 <!-- decoy.cli.report._show -->
-<g id="node134" class="node">
+<g id="node135" class="node">
 <title>decoy.cli.report._show</title>
 <polygon fill="none" stroke="black" points="4921.75,-1764 4748.25,-1764 4748.25,-1728 4921.75,-1728 4921.75,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="4756.25" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._show</text>
@@ -4282,7 +4288,7 @@
 <polygon fill="black" stroke="black" points="4923.25,-1736.77 4932.3,-1730.58 4926.97,-1736.1 4933.09,-1735.01 4933.09,-1735.01 4933.09,-1735.01 4926.97,-1736.1 4933.88,-1739.44 4923.25,-1736.77"/>
 </g>
 <!-- decoy.cli.report._verify -->
-<g id="node135" class="node">
+<g id="node136" class="node">
 <title>decoy.cli.report._verify</title>
 <polygon fill="none" stroke="black" points="5472,-1764 5294,-1764 5294,-1728 5472,-1728 5472,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="5302" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._verify</text>
@@ -4294,7 +4300,7 @@
 <polygon fill="black" stroke="black" points="5381.28,-1726.55 5375.87,-1717.02 5380.92,-1722.79 5380.35,-1716.6 5380.35,-1716.6 5380.35,-1716.6 5380.92,-1722.79 5384.83,-1716.18 5381.28,-1726.55"/>
 </g>
 <!-- decoy.cli.reports -->
-<g id="node136" class="node">
+<g id="node137" class="node">
 <title>decoy.cli.reports</title>
 <polygon fill="none" stroke="black" points="9200.5,-1620 9067.5,-1620 9067.5,-1584 9200.5,-1584 9200.5,-1620"/>
 <text xml:space="preserve" text-anchor="start" x="9075.5" y="-1597.33" font-family="Times,serif" font-size="14.00">decoy.cli.reports</text>
@@ -4348,7 +4354,7 @@
 <polygon fill="black" stroke="black" points="5883.33,-1799.98 5872.72,-1802.75 5879.6,-1799.35 5873.47,-1798.31 5873.47,-1798.31 5873.47,-1798.31 5879.6,-1799.35 5874.22,-1793.87 5883.33,-1799.98"/>
 </g>
 <!-- decoy.cli.report._shared -->
-<g id="node133" class="node">
+<g id="node134" class="node">
 <title>decoy.cli.report._shared</title>
 <polygon fill="none" stroke="black" points="5638.75,-1836 5453.25,-1836 5453.25,-1800 5638.75,-1800 5638.75,-1836"/>
 <text xml:space="preserve" text-anchor="start" x="5461.25" y="-1813.33" font-family="Times,serif" font-size="14.00">decoy.cli.report._shared</text>
@@ -4678,7 +4684,7 @@
 <polygon fill="black" stroke="black" points="5270.63,-2159.09 5259.66,-2158.95 5267.2,-2157.49 5261.56,-2154.87 5261.56,-2154.87 5261.56,-2154.87 5267.2,-2157.49 5263.46,-2150.79 5270.63,-2159.09"/>
 </g>
 <!-- decoy.ui.evidence_card -->
-<g id="node216" class="node">
+<g id="node217" class="node">
 <title>decoy.ui.evidence_card</title>
 <polygon fill="none" stroke="black" points="5051.38,-2124 4872.62,-2124 4872.62,-2088 5051.38,-2088 5051.38,-2124"/>
 <text xml:space="preserve" text-anchor="start" x="4880.62" y="-2101.32" font-family="Times,serif" font-size="14.00">decoy.ui.evidence_card</text>
@@ -4738,7 +4744,7 @@
 <polygon fill="black" stroke="black" points="5747.27,-2751.75 5737.18,-2756.04 5743.49,-2751.67 5737.27,-2751.54 5737.27,-2751.54 5737.27,-2751.54 5743.49,-2751.67 5737.37,-2747.04 5747.27,-2751.75"/>
 </g>
 <!-- decoy.cli.reports._refusal -->
-<g id="node137" class="node">
+<g id="node138" class="node">
 <title>decoy.cli.reports._refusal</title>
 <polygon fill="none" stroke="black" points="9594.88,-1764 9401.12,-1764 9401.12,-1728 9594.88,-1728 9594.88,-1764"/>
 <text xml:space="preserve" text-anchor="start" x="9409.12" y="-1741.33" font-family="Times,serif" font-size="14.00">decoy.cli.reports._refusal</text>
@@ -4750,7 +4756,7 @@
 <polygon fill="black" stroke="black" points="9429.22,-1727.23 9418.37,-1728.86 9425.58,-1726.21 9419.59,-1724.53 9419.59,-1724.53 9419.59,-1724.53 9425.58,-1726.21 9420.81,-1720.2 9429.22,-1727.23"/>
 </g>
 <!-- decoy.cli.reports._vault -->
-<g id="node138" class="node">
+<g id="node139" class="node">
 <title>decoy.cli.reports._vault</title>
 <polygon fill="none" stroke="black" points="9509.12,-1692 9328.88,-1692 9328.88,-1656 9509.12,-1656 9509.12,-1692"/>
 <text xml:space="preserve" text-anchor="start" x="9336.88" y="-1669.33" font-family="Times,serif" font-size="14.00">decoy.cli.reports._vault</text>
@@ -4852,7 +4858,7 @@
 <polygon fill="black" stroke="black" points="10936.27,-1078.79 10941.31,-1069.05 10939.23,-1076.44 10944.1,-1072.57 10944.1,-1072.57 10944.1,-1072.57 10939.23,-1076.44 10946.9,-1076.1 10936.27,-1078.79"/>
 </g>
 <!-- decoy.cli.run._flow -->
-<g id="node145" class="node">
+<g id="node146" class="node">
 <title>decoy.cli.run._flow</title>
 <polygon fill="none" stroke="black" points="11885.88,-900 11740.12,-900 11740.12,-864 11885.88,-864 11885.88,-900"/>
 <text xml:space="preserve" text-anchor="start" x="11748.12" y="-877.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._flow</text>
@@ -4930,7 +4936,7 @@
 <polygon fill="black" stroke="black" points="5872.72,-2751.59 5882.59,-2746.81 5876.5,-2751.48 5882.72,-2751.3 5882.72,-2751.3 5882.72,-2751.3 5876.5,-2751.48 5882.84,-2755.8 5872.72,-2751.59"/>
 </g>
 <!-- decoy.cli.run._deliver -->
-<g id="node141" class="node">
+<g id="node142" class="node">
 <title>decoy.cli.run._deliver</title>
 <polygon fill="none" stroke="black" points="11633,-1188 11467,-1188 11467,-1152 11633,-1152 11633,-1188"/>
 <text xml:space="preserve" text-anchor="start" x="11475" y="-1165.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._deliver</text>
@@ -4954,7 +4960,7 @@
 <polygon fill="black" stroke="black" points="12068.54,-1297.73 12058.01,-1300.8 12064.79,-1297.21 12058.64,-1296.34 12058.64,-1296.34 12058.64,-1296.34 12064.79,-1297.21 12059.26,-1291.89 12068.54,-1297.73"/>
 </g>
 <!-- decoy.cli.run._evidence -->
-<g id="node143" class="node">
+<g id="node144" class="node">
 <title>decoy.cli.run._evidence</title>
 <polygon fill="none" stroke="black" points="11332.75,-1260 11153.25,-1260 11153.25,-1224 11332.75,-1224 11332.75,-1260"/>
 <text xml:space="preserve" text-anchor="start" x="11161.25" y="-1237.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._evidence</text>
@@ -5062,7 +5068,7 @@
 <polygon fill="black" stroke="black" points="12358.29,-934.7 12348.09,-930.68 12355.65,-931.99 12351.31,-927.54 12351.31,-927.54 12351.31,-927.54 12355.65,-931.99 12354.53,-924.4 12358.29,-934.7"/>
 </g>
 <!-- decoy.cli.run._result -->
-<g id="node150" class="node">
+<g id="node151" class="node">
 <title>decoy.cli.run._result</title>
 <polygon fill="none" stroke="black" points="9657.25,-1260 9498.75,-1260 9498.75,-1224 9657.25,-1224 9657.25,-1260"/>
 <text xml:space="preserve" text-anchor="start" x="9506.75" y="-1237.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._result</text>
@@ -5200,7 +5206,7 @@
 <polygon fill="black" stroke="black" points="11465.6,-1153.13 11455.08,-1156.23 11461.85,-1152.62 11455.69,-1151.77 11455.69,-1151.77 11455.69,-1151.77 11461.85,-1152.62 11456.31,-1147.31 11465.6,-1153.13"/>
 </g>
 <!-- decoy.cli.run._progress -->
-<g id="node148" class="node">
+<g id="node149" class="node">
 <title>decoy.cli.run._progress</title>
 <polygon fill="none" stroke="black" points="11448.75,-1188 11269.25,-1188 11269.25,-1152 11448.75,-1152 11448.75,-1188"/>
 <text xml:space="preserve" text-anchor="start" x="11277.25" y="-1165.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._progress</text>
@@ -5302,7 +5308,7 @@
 <polygon fill="black" stroke="black" points="11450.22,-1153.23 11459.28,-1147.06 11453.94,-1152.57 11460.07,-1151.49 11460.07,-1151.49 11460.07,-1151.49 11453.94,-1152.57 11460.85,-1155.92 11450.22,-1153.23"/>
 </g>
 <!-- decoy.cli.run._render -->
-<g id="node149" class="node">
+<g id="node150" class="node">
 <title>decoy.cli.run._render</title>
 <polygon fill="none" stroke="black" points="9649.25,-972 9484.75,-972 9484.75,-936 9649.25,-936 9649.25,-972"/>
 <text xml:space="preserve" text-anchor="start" x="9492.75" y="-949.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._render</text>
@@ -5320,7 +5326,7 @@
 <polygon fill="black" stroke="black" points="9656.42,-1223.26 9665.18,-1216.67 9660.1,-1222.43 9666.17,-1221.06 9666.17,-1221.06 9666.17,-1221.06 9660.1,-1222.43 9667.16,-1225.45 9656.42,-1223.26"/>
 </g>
 <!-- decoy.cli.run._sample -->
-<g id="node151" class="node">
+<g id="node152" class="node">
 <title>decoy.cli.run._sample</title>
 <polygon fill="none" stroke="black" points="11518.75,-1260 11351.25,-1260 11351.25,-1224 11518.75,-1224 11518.75,-1260"/>
 <text xml:space="preserve" text-anchor="start" x="11359.25" y="-1237.33" font-family="Times,serif" font-size="14.00">decoy.cli.run._sample</text>
@@ -5338,7 +5344,7 @@
 <polygon fill="black" stroke="black" points="13539.02,-2680.59 13548.98,-2676 13542.8,-2680.56 13549.02,-2680.5 13549.02,-2680.5 13549.02,-2680.5 13542.8,-2680.56 13549.07,-2685 13539.02,-2680.59"/>
 </g>
 <!-- decoy.ui.progress -->
-<g id="node218" class="node">
+<g id="node219" class="node">
 <title>decoy.ui.progress</title>
 <polygon fill="none" stroke="black" points="14939.25,-972 14798.75,-972 14798.75,-936 14939.25,-936 14939.25,-972"/>
 <text xml:space="preserve" text-anchor="start" x="14806.75" y="-949.33" font-family="Times,serif" font-size="14.00">decoy.ui.progress</text>
@@ -5374,7 +5380,7 @@
 <polygon fill="black" stroke="black" points="12241.39,-1295.66 12249.69,-1288.5 12245.02,-1294.58 12250.98,-1292.81 12250.98,-1292.81 12250.98,-1292.81 12245.02,-1294.58 12252.26,-1297.12 12241.39,-1295.66"/>
 </g>
 <!-- decoy.notify -->
-<g id="node209" class="node">
+<g id="node210" class="node">
 <title>decoy.notify</title>
 <polygon fill="none" stroke="black" points="11166.38,-1044 11065.62,-1044 11065.62,-1008 11166.38,-1008 11166.38,-1044"/>
 <text xml:space="preserve" text-anchor="start" x="11073.62" y="-1021.33" font-family="Times,serif" font-size="14.00">decoy.notify</text>
@@ -5386,7 +5392,7 @@
 <polygon fill="black" stroke="black" points="11167.99,-1010.22 11176.97,-1003.92 11171.7,-1009.51 11177.81,-1008.34 11177.81,-1008.34 11177.81,-1008.34 11171.7,-1009.51 11178.66,-1012.76 11167.99,-1010.22"/>
 </g>
 <!-- decoy.telemetry -->
-<g id="node211" class="node">
+<g id="node212" class="node">
 <title>decoy.telemetry</title>
 <polygon fill="none" stroke="black" points="14738.62,-1044 14609.38,-1044 14609.38,-1008 14738.62,-1008 14738.62,-1044"/>
 <text xml:space="preserve" text-anchor="start" x="14617.38" y="-1021.33" font-family="Times,serif" font-size="14.00">decoy.telemetry</text>
@@ -5728,7 +5734,7 @@
 <polygon fill="black" stroke="black" points="5747.14,-2752.35 5737.1,-2756.74 5743.36,-2752.31 5737.14,-2752.24 5737.14,-2752.24 5737.14,-2752.24 5743.36,-2752.31 5737.19,-2747.74 5747.14,-2752.35"/>
 </g>
 <!-- decoy.cli.scanning._detectors -->
-<g id="node156" class="node">
+<g id="node157" class="node">
 <title>decoy.cli.scanning._detectors</title>
 <polygon fill="none" stroke="black" points="8359.5,-612 8136.5,-612 8136.5,-576 8359.5,-576 8359.5,-612"/>
 <text xml:space="preserve" text-anchor="start" x="8144.5" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.scanning._detectors</text>
@@ -5740,7 +5746,7 @@
 <polygon fill="black" stroke="black" points="8233.94,-574.73 8224.05,-570.01 8231.5,-571.85 8227.48,-567.1 8227.48,-567.1 8227.48,-567.1 8231.5,-571.85 8230.92,-564.19 8233.94,-574.73"/>
 </g>
 <!-- decoy.cli.scanning._diff -->
-<g id="node157" class="node">
+<g id="node158" class="node">
 <title>decoy.cli.scanning._diff</title>
 <polygon fill="none" stroke="black" points="5837.38,-540 5658.62,-540 5658.62,-504 5837.38,-504 5837.38,-540"/>
 <text xml:space="preserve" text-anchor="start" x="5666.62" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.scanning._diff</text>
@@ -5752,7 +5758,7 @@
 <polygon fill="black" stroke="black" points="5839.03,-505.3 5848.19,-499.27 5842.77,-504.7 5848.91,-503.71 5848.91,-503.71 5848.91,-503.71 5842.77,-504.7 5849.62,-508.15 5839.03,-505.3"/>
 </g>
 <!-- decoy.cli.scanning._engine_call -->
-<g id="node158" class="node">
+<g id="node159" class="node">
 <title>decoy.cli.scanning._engine_call</title>
 <polygon fill="none" stroke="black" points="5864.5,-612 5629.5,-612 5629.5,-576 5864.5,-576 5864.5,-612"/>
 <text xml:space="preserve" text-anchor="start" x="5637.5" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.scanning._engine_call</text>
@@ -5764,7 +5770,7 @@
 <polygon fill="black" stroke="black" points="5866.08,-575.6 5875.28,-569.62 5869.82,-575.02 5875.97,-574.07 5875.97,-574.07 5875.97,-574.07 5869.82,-575.02 5876.65,-578.52 5866.08,-575.6"/>
 </g>
 <!-- decoy.cli.scanning._help -->
-<g id="node159" class="node">
+<g id="node160" class="node">
 <title>decoy.cli.scanning._help</title>
 <polygon fill="none" stroke="black" points="6042.12,-540 5855.88,-540 5855.88,-504 6042.12,-504 6042.12,-540"/>
 <text xml:space="preserve" text-anchor="start" x="5863.88" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.scanning._help</text>
@@ -5776,7 +5782,7 @@
 <polygon fill="black" stroke="black" points="6011.26,-503.28 6019.64,-496.22 6014.89,-502.25 6020.87,-500.55 6020.87,-500.55 6020.87,-500.55 6014.89,-502.25 6022.11,-504.88 6011.26,-503.28"/>
 </g>
 <!-- decoy.cli.scanning._multi -->
-<g id="node161" class="node">
+<g id="node162" class="node">
 <title>decoy.cli.scanning._multi</title>
 <polygon fill="none" stroke="black" points="6291.5,-540 6098.5,-540 6098.5,-504 6291.5,-504 6291.5,-540"/>
 <text xml:space="preserve" text-anchor="start" x="6106.5" y="-517.33" font-family="Times,serif" font-size="14.00">decoy.cli.scanning._multi</text>
@@ -5812,7 +5818,7 @@
 <polygon fill="black" stroke="black" points="13539.04,-2671.52 13548.11,-2665.36 13542.76,-2670.87 13548.89,-2669.79 13548.89,-2669.79 13548.89,-2669.79 13542.76,-2670.87 13549.67,-2674.23 13539.04,-2671.52"/>
 </g>
 <!-- decoy.cli.scanning._layout -->
-<g id="node160" class="node">
+<g id="node161" class="node">
 <title>decoy.cli.scanning._layout</title>
 <polygon fill="none" stroke="black" points="6196.88,-612 5997.12,-612 5997.12,-576 6196.88,-576 6196.88,-612"/>
 <text xml:space="preserve" text-anchor="start" x="6005.12" y="-589.33" font-family="Times,serif" font-size="14.00">decoy.cli.scanning._layout</text>
@@ -5872,7 +5878,7 @@
 <polygon fill="black" stroke="black" points="13538.99,-2679.28 13548.85,-2674.48 13542.77,-2679.17 13548.99,-2678.98 13548.99,-2678.98 13548.99,-2678.98 13542.77,-2679.17 13549.12,-2683.47 13538.99,-2679.28"/>
 </g>
 <!-- decoy.ui.scan_progress -->
-<g id="node219" class="node">
+<g id="node220" class="node">
 <title>decoy.ui.scan_progress</title>
 <polygon fill="none" stroke="black" points="6959.75,-2628 6780.25,-2628 6780.25,-2592 6959.75,-2592 6959.75,-2628"/>
 <text xml:space="preserve" text-anchor="start" x="6788.25" y="-2605.32" font-family="Times,serif" font-size="14.00">decoy.ui.scan_progress</text>
@@ -5932,7 +5938,7 @@
 <polygon fill="black" stroke="black" points="2915.58,-2446.61 2905.66,-2441.92 2913.12,-2443.73 2909.09,-2439 2909.09,-2439 2909.09,-2439 2913.12,-2443.73 2912.51,-2436.08 2915.58,-2446.61"/>
 </g>
 <!-- decoy.cli.setup._sections -->
-<g id="node166" class="node">
+<g id="node167" class="node">
 <title>decoy.cli.setup._sections</title>
 <polygon fill="none" stroke="black" points="10350,-180 10160,-180 10160,-144 10350,-144 10350,-180"/>
 <text xml:space="preserve" text-anchor="start" x="10168" y="-157.32" font-family="Times,serif" font-size="14.00">decoy.cli.setup._sections</text>
@@ -5944,7 +5950,7 @@
 <polygon fill="black" stroke="black" points="10351.58,-158.38 10361.45,-153.61 10355.36,-158.27 10361.57,-158.11 10361.57,-158.11 10361.57,-158.11 10355.36,-158.27 10361.7,-162.6 10351.58,-158.38"/>
 </g>
 <!-- decoy.cli.setup._step -->
-<g id="node167" class="node">
+<g id="node168" class="node">
 <title>decoy.cli.setup._step</title>
 <polygon fill="none" stroke="black" points="9263.12,-324 9100.88,-324 9100.88,-288 9263.12,-288 9263.12,-324"/>
 <text xml:space="preserve" text-anchor="start" x="9108.88" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.cli.setup._step</text>
@@ -5962,7 +5968,7 @@
 <polygon fill="black" stroke="black" points="17638.17,-371.15 17647.62,-365.58 17641.93,-370.73 17648.11,-370.06 17648.11,-370.06 17648.11,-370.06 17641.93,-370.73 17648.6,-374.53 17638.17,-371.15"/>
 </g>
 <!-- decoy.distribution.lock -->
-<g id="node180" class="node">
+<g id="node181" class="node">
 <title>decoy.distribution.lock</title>
 <polygon fill="none" stroke="black" points="18097.25,-324 17920.75,-324 17920.75,-288 18097.25,-288 18097.25,-324"/>
 <text xml:space="preserve" text-anchor="start" x="17928.75" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.distribution.lock</text>
@@ -5986,7 +5992,7 @@
 <polygon fill="black" stroke="black" points="5810,-2734.29 5805.5,-2724.29 5810,-2730.51 5810,-2724.29 5810,-2724.29 5810,-2724.29 5810,-2730.51 5814.5,-2724.29 5810,-2734.29"/>
 </g>
 <!-- decoy.cli.setup._models -->
-<g id="node164" class="node">
+<g id="node165" class="node">
 <title>decoy.cli.setup._models</title>
 <polygon fill="none" stroke="black" points="8254.25,-252 8071.75,-252 8071.75,-216 8254.25,-216 8254.25,-252"/>
 <text xml:space="preserve" text-anchor="start" x="8079.75" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.setup._models</text>
@@ -6004,7 +6010,7 @@
 <polygon fill="black" stroke="black" points="9099.32,-299.32 9089.04,-303.12 9095.55,-299.06 9089.34,-298.63 9089.34,-298.63 9089.34,-298.63 9095.55,-299.06 9089.65,-294.15 9099.32,-299.32"/>
 </g>
 <!-- decoy.cli.setup._resources -->
-<g id="node165" class="node">
+<g id="node166" class="node">
 <title>decoy.cli.setup._resources</title>
 <polygon fill="none" stroke="black" points="13718.62,-252 13517.38,-252 13517.38,-216 13718.62,-216 13718.62,-252"/>
 <text xml:space="preserve" text-anchor="start" x="13525.38" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.cli.setup._resources</text>
@@ -6304,7 +6310,7 @@
 <polygon fill="black" stroke="black" points="17589.89,-358.84 17594.59,-348.93 17592.77,-356.39 17597.51,-352.36 17597.51,-352.36 17597.51,-352.36 17592.77,-356.39 17600.42,-355.79 17589.89,-358.84"/>
 </g>
 <!-- decoy.distribution.installer -->
-<g id="node177" class="node">
+<g id="node178" class="node">
 <title>decoy.distribution.installer</title>
 <polygon fill="none" stroke="black" points="16592.62,-252 16385.38,-252 16385.38,-216 16592.62,-216 16592.62,-252"/>
 <text xml:space="preserve" text-anchor="start" x="16393.38" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.distribution.installer</text>
@@ -6400,13 +6406,13 @@
 <polygon fill="black" stroke="black" points="5747.26,-2752.34 5737.21,-2756.72 5743.48,-2752.29 5737.26,-2752.22 5737.26,-2752.22 5737.26,-2752.22 5743.48,-2752.29 5737.31,-2747.72 5747.26,-2752.34"/>
 </g>
 <!-- decoy.distribution.errors -->
-<g id="node175" class="node">
+<g id="node176" class="node">
 <title>decoy.distribution.errors</title>
 <polygon fill="none" stroke="black" points="16325.12,-396 16132.88,-396 16132.88,-360 16325.12,-360 16325.12,-396"/>
 <text xml:space="preserve" text-anchor="start" x="16140.88" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.distribution.errors</text>
 </g>
 <!-- decoy.distribution.first_install -->
-<g id="node176" class="node">
+<g id="node177" class="node">
 <title>decoy.distribution.first_install</title>
 <polygon fill="none" stroke="black" points="17129.12,-180 16900.88,-180 16900.88,-144 17129.12,-144 17129.12,-180"/>
 <text xml:space="preserve" text-anchor="start" x="16908.88" y="-157.32" font-family="Times,serif" font-size="14.00">decoy.distribution.first_install</text>
@@ -6484,7 +6490,7 @@
 <polygon fill="black" stroke="black" points="17919.31,-299.43 17909.06,-303.32 17915.54,-299.2 17909.33,-298.83 17909.33,-298.83 17909.33,-298.83 17915.54,-299.2 17909.6,-294.33 17919.31,-299.43"/>
 </g>
 <!-- decoy.distribution.manifest -->
-<g id="node181" class="node">
+<g id="node182" class="node">
 <title>decoy.distribution.manifest</title>
 <polygon fill="none" stroke="black" points="17794.12,-2772 17583.88,-2772 17583.88,-2736 17794.12,-2736 17794.12,-2772"/>
 <text xml:space="preserve" text-anchor="start" x="17591.88" y="-2749.32" font-family="Times,serif" font-size="14.00">decoy.distribution.manifest</text>
@@ -6496,7 +6502,7 @@
 <polygon fill="black" stroke="black" points="17697.15,-2734.78 17696.77,-2723.82 17698.58,-2731.28 17700.94,-2725.52 17700.94,-2725.52 17700.94,-2725.52 17698.58,-2731.28 17705.1,-2727.23 17697.15,-2734.78"/>
 </g>
 <!-- decoy.distribution.release_identity -->
-<g id="node182" class="node">
+<g id="node183" class="node">
 <title>decoy.distribution.release_identity</title>
 <polygon fill="none" stroke="black" points="16605,-396 16343,-396 16343,-360 16605,-360 16605,-396"/>
 <text xml:space="preserve" text-anchor="start" x="16351" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.distribution.release_identity</text>
@@ -6508,7 +6514,7 @@
 <polygon fill="black" stroke="black" points="16347.79,-359.34 16337.24,-362.33 16344.05,-358.79 16337.9,-357.88 16337.9,-357.88 16337.9,-357.88 16344.05,-358.79 16338.56,-353.43 16347.79,-359.34"/>
 </g>
 <!-- decoy.distribution.signing -->
-<g id="node186" class="node">
+<g id="node187" class="node">
 <title>decoy.distribution.signing</title>
 <polygon fill="none" stroke="black" points="16861.25,-396 16660.75,-396 16660.75,-360 16861.25,-360 16861.25,-396"/>
 <text xml:space="preserve" text-anchor="start" x="16668.75" y="-373.32" font-family="Times,serif" font-size="14.00">decoy.distribution.signing</text>
@@ -6520,7 +6526,7 @@
 <polygon fill="black" stroke="black" points="16659.29,-361.58 16648.72,-364.5 16655.56,-361 16649.41,-360.05 16649.41,-360.05 16649.41,-360.05 16655.56,-361 16650.1,-355.6 16659.29,-361.58"/>
 </g>
 <!-- decoy.distribution.targets -->
-<g id="node187" class="node">
+<g id="node188" class="node">
 <title>decoy.distribution.targets</title>
 <polygon fill="none" stroke="black" points="16652.88,-324 16453.12,-324 16453.12,-288 16652.88,-288 16652.88,-324"/>
 <text xml:space="preserve" text-anchor="start" x="16461.12" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.distribution.targets</text>
@@ -6532,7 +6538,7 @@
 <polygon fill="black" stroke="black" points="16536.54,-287 16526.47,-282.65 16533.99,-284.21 16529.79,-279.62 16529.79,-279.62 16529.79,-279.62 16533.99,-284.21 16533.11,-276.58 16536.54,-287"/>
 </g>
 <!-- decoy.distribution.trust_state -->
-<g id="node188" class="node">
+<g id="node189" class="node">
 <title>decoy.distribution.trust_state</title>
 <polygon fill="none" stroke="black" points="16397,-324 16171,-324 16171,-288 16397,-288 16397,-324"/>
 <text xml:space="preserve" text-anchor="start" x="16179" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.distribution.trust_state</text>
@@ -6544,7 +6550,7 @@
 <polygon fill="black" stroke="black" points="16336.06,-287.22 16344.07,-279.73 16339.64,-286 16345.52,-283.99 16345.52,-283.99 16345.52,-283.99 16339.64,-286 16346.97,-288.25 16336.06,-287.22"/>
 </g>
 <!-- decoy.distribution.verify_extracted -->
-<g id="node189" class="node">
+<g id="node190" class="node">
 <title>decoy.distribution.verify_extracted</title>
 <polygon fill="none" stroke="black" points="17307.12,-324 17042.88,-324 17042.88,-288 17307.12,-288 17307.12,-324"/>
 <text xml:space="preserve" text-anchor="start" x="17050.88" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.distribution.verify_extracted</text>
@@ -6580,7 +6586,7 @@
 <polygon fill="black" stroke="black" points="17582.31,-2748.4 17572.12,-2752.46 17578.53,-2748.23 17572.32,-2747.96 17572.32,-2747.96 17572.32,-2747.96 17578.53,-2748.23 17572.51,-2743.47 17582.31,-2748.4"/>
 </g>
 <!-- decoy.distribution.layout_point -->
-<g id="node179" class="node">
+<g id="node180" class="node">
 <title>decoy.distribution.layout_point</title>
 <polygon fill="none" stroke="black" points="17560.88,-324 17325.12,-324 17325.12,-288 17560.88,-288 17560.88,-324"/>
 <text xml:space="preserve" text-anchor="start" x="17333.12" y="-301.32" font-family="Times,serif" font-size="14.00">decoy.distribution.layout_point</text>
@@ -6622,7 +6628,7 @@
 <polygon fill="black" stroke="black" points="16164.54,-2664.02 16173.45,-2657.63 16168.24,-2663.27 16174.34,-2662.04 16174.34,-2662.04 16174.34,-2662.04 16168.24,-2663.27 16175.23,-2666.45 16164.54,-2664.02"/>
 </g>
 <!-- decoy.distribution.selfcheck -->
-<g id="node185" class="node">
+<g id="node186" class="node">
 <title>decoy.distribution.selfcheck</title>
 <polygon fill="none" stroke="black" points="15225,-252 15011,-252 15011,-216 15225,-216 15225,-252"/>
 <text xml:space="preserve" text-anchor="start" x="15019" y="-229.32" font-family="Times,serif" font-size="14.00">decoy.distribution.selfcheck</text>
@@ -6712,7 +6718,7 @@
 <polygon fill="black" stroke="black" points="16773.67,-358.9 16775.72,-348.12 16775.84,-355.8 16779.41,-350.71 16779.41,-350.71 16779.41,-350.71 16775.84,-355.8 16783.09,-353.29 16773.67,-358.9"/>
 </g>
 <!-- decoy.lang._ast -->
-<g id="node192" class="node">
+<g id="node193" class="node">
 <title>decoy.lang._ast</title>
 <polygon fill="none" stroke="black" points="949.62,-3060 826.38,-3060 826.38,-3024 949.62,-3024 949.62,-3060"/>
 <text xml:space="preserve" text-anchor="start" x="834.38" y="-3037.32" font-family="Times,serif" font-size="14.00">decoy.lang._ast</text>
@@ -6724,7 +6730,7 @@
 <polygon fill="black" stroke="black" points="942.41,-3023.01 949.78,-3014.9 945.87,-3021.51 951.58,-3019.03 951.58,-3019.03 951.58,-3019.03 945.87,-3021.51 953.37,-3023.16 942.41,-3023.01"/>
 </g>
 <!-- decoy.lang._codes -->
-<g id="node193" class="node">
+<g id="node194" class="node">
 <title>decoy.lang._codes</title>
 <polygon fill="none" stroke="black" points="831,-3204 689,-3204 689,-3168 831,-3168 831,-3204"/>
 <text xml:space="preserve" text-anchor="start" x="697" y="-3181.32" font-family="Times,serif" font-size="14.00">decoy.lang._codes</text>
@@ -6736,7 +6742,7 @@
 <polygon fill="black" stroke="black" points="687.44,-3183.36 677.33,-3187.6 683.66,-3183.26 677.45,-3183.1 677.45,-3183.1 677.45,-3183.1 683.66,-3183.26 677.56,-3178.6 687.44,-3183.36"/>
 </g>
 <!-- decoy.lang._convert -->
-<g id="node195" class="node">
+<g id="node196" class="node">
 <title>decoy.lang._convert</title>
 <polygon fill="none" stroke="black" points="998.75,-2772 843.25,-2772 843.25,-2736 998.75,-2736 998.75,-2772"/>
 <text xml:space="preserve" text-anchor="start" x="851.25" y="-2749.32" font-family="Times,serif" font-size="14.00">decoy.lang._convert</text>
@@ -6748,7 +6754,7 @@
 <polygon fill="black" stroke="black" points="985.52,-2735.25 994.08,-2728.4 989.18,-2734.31 995.2,-2732.76 995.2,-2732.76 995.2,-2732.76 989.18,-2734.31 996.32,-2737.12 985.52,-2735.25"/>
 </g>
 <!-- decoy.lang._errors -->
-<g id="node196" class="node">
+<g id="node197" class="node">
 <title>decoy.lang._errors</title>
 <polygon fill="none" stroke="black" points="1069.88,-3132 924.12,-3132 924.12,-3096 1069.88,-3096 1069.88,-3132"/>
 <text xml:space="preserve" text-anchor="start" x="932.12" y="-3109.32" font-family="Times,serif" font-size="14.00">decoy.lang._errors</text>
@@ -6760,7 +6766,7 @@
 <polygon fill="black" stroke="black" points="1071.55,-3113.38 1081.52,-3108.83 1075.33,-3113.36 1081.55,-3113.33 1081.55,-3113.33 1081.55,-3113.33 1075.33,-3113.36 1081.57,-3117.83 1071.55,-3113.38"/>
 </g>
 <!-- decoy.lang._format -->
-<g id="node198" class="node">
+<g id="node199" class="node">
 <title>decoy.lang._format</title>
 <polygon fill="none" stroke="black" points="1467.75,-2844 1318.25,-2844 1318.25,-2808 1467.75,-2808 1467.75,-2844"/>
 <text xml:space="preserve" text-anchor="start" x="1326.25" y="-2821.32" font-family="Times,serif" font-size="14.00">decoy.lang._format</text>
@@ -6772,7 +6778,7 @@
 <polygon fill="black" stroke="black" points="1371.23,-2806.75 1361.02,-2802.75 1368.59,-2804.04 1364.24,-2799.6 1364.24,-2799.6 1364.24,-2799.6 1368.59,-2804.04 1367.46,-2796.45 1371.23,-2806.75"/>
 </g>
 <!-- decoy.lang._lower -->
-<g id="node202" class="node">
+<g id="node203" class="node">
 <title>decoy.lang._lower</title>
 <polygon fill="none" stroke="black" points="686.62,-2844 545.38,-2844 545.38,-2808 686.62,-2808 686.62,-2844"/>
 <text xml:space="preserve" text-anchor="start" x="553.38" y="-2821.32" font-family="Times,serif" font-size="14.00">decoy.lang._lower</text>
@@ -6784,7 +6790,7 @@
 <polygon fill="black" stroke="black" points="621.15,-2806.74 622.44,-2795.85 623.1,-2803.49 626.3,-2798.16 626.3,-2798.16 626.3,-2798.16 623.1,-2803.49 630.16,-2800.47 621.15,-2806.74"/>
 </g>
 <!-- decoy.lang._parse -->
-<g id="node203" class="node">
+<g id="node204" class="node">
 <title>decoy.lang._parse</title>
 <polygon fill="none" stroke="black" points="1593.62,-2916 1452.38,-2916 1452.38,-2880 1593.62,-2880 1593.62,-2916"/>
 <text xml:space="preserve" text-anchor="start" x="1460.38" y="-2893.32" font-family="Times,serif" font-size="14.00">decoy.lang._parse</text>
@@ -6796,7 +6802,7 @@
 <polygon fill="black" stroke="black" points="1510.5,-2878.66 1502.15,-2871.56 1508.88,-2875.25 1506.21,-2869.63 1506.21,-2869.63 1506.21,-2869.63 1508.88,-2875.25 1510.28,-2867.7 1510.5,-2878.66"/>
 </g>
 <!-- decoy.lang._validate -->
-<g id="node208" class="node">
+<g id="node209" class="node">
 <title>decoy.lang._validate</title>
 <polygon fill="none" stroke="black" points="1751.25,-2844 1592.75,-2844 1592.75,-2808 1751.25,-2808 1751.25,-2844"/>
 <text xml:space="preserve" text-anchor="start" x="1600.75" y="-2821.32" font-family="Times,serif" font-size="14.00">decoy.lang._validate</text>
@@ -6814,7 +6820,7 @@
 <polygon fill="black" stroke="black" points="969.1,-3095.08 958.25,-3093.46 965.92,-3093.04 960.68,-3089.68 960.68,-3089.68 960.68,-3089.68 965.92,-3093.04 963.11,-3085.89 969.1,-3095.08"/>
 </g>
 <!-- decoy.lang._connectors -->
-<g id="node194" class="node">
+<g id="node195" class="node">
 <title>decoy.lang._connectors</title>
 <polygon fill="none" stroke="black" points="473.75,-2988 294.25,-2988 294.25,-2952 473.75,-2952 473.75,-2988"/>
 <text xml:space="preserve" text-anchor="start" x="302.25" y="-2965.32" font-family="Times,serif" font-size="14.00">decoy.lang._connectors</text>
@@ -6874,7 +6880,7 @@
 <polygon fill="black" stroke="black" points="1011.8,-3094.94 1014.63,-3084.35 1014.19,-3092.01 1018.12,-3087.19 1018.12,-3087.19 1018.12,-3087.19 1014.19,-3092.01 1021.61,-3090.03 1011.8,-3094.94"/>
 </g>
 <!-- decoy.lang._expressions -->
-<g id="node197" class="node">
+<g id="node198" class="node">
 <title>decoy.lang._expressions</title>
 <polygon fill="none" stroke="black" points="792.12,-2988 605.88,-2988 605.88,-2952 792.12,-2952 792.12,-2988"/>
 <text xml:space="preserve" text-anchor="start" x="613.88" y="-2965.32" font-family="Times,serif" font-size="14.00">decoy.lang._expressions</text>
@@ -6886,7 +6892,7 @@
 <polygon fill="black" stroke="black" points="714.8,-2950.69 717.94,-2940.18 717.28,-2947.83 721.35,-2943.13 721.35,-2943.13 721.35,-2943.13 717.28,-2947.83 724.75,-2946.07 714.8,-2950.69"/>
 </g>
 <!-- decoy.lang._generate -->
-<g id="node199" class="node">
+<g id="node200" class="node">
 <title>decoy.lang._generate</title>
 <polygon fill="none" stroke="black" points="473.62,-2916 308.38,-2916 308.38,-2880 473.62,-2880 473.62,-2916"/>
 <text xml:space="preserve" text-anchor="start" x="316.38" y="-2893.32" font-family="Times,serif" font-size="14.00">decoy.lang._generate</text>
@@ -6898,7 +6904,7 @@
 <polygon fill="black" stroke="black" points="413.59,-2878.98 418.88,-2869.37 416.61,-2876.71 421.58,-2872.97 421.58,-2872.97 421.58,-2872.97 416.61,-2876.71 424.29,-2876.57 413.59,-2878.98"/>
 </g>
 <!-- decoy.lang._links -->
-<g id="node201" class="node">
+<g id="node202" class="node">
 <title>decoy.lang._links</title>
 <polygon fill="none" stroke="black" points="1185.62,-2988 1050.38,-2988 1050.38,-2952 1185.62,-2952 1185.62,-2988"/>
 <text xml:space="preserve" text-anchor="start" x="1058.38" y="-2965.32" font-family="Times,serif" font-size="14.00">decoy.lang._links</text>
@@ -6922,7 +6928,7 @@
 <polygon fill="black" stroke="black" points="1450.75,-2879.96 1439.99,-2882.04 1447.07,-2879.09 1441.02,-2877.66 1441.02,-2877.66 1441.02,-2877.66 1447.07,-2879.09 1442.05,-2873.28 1450.75,-2879.96"/>
 </g>
 <!-- decoy.lang._print -->
-<g id="node204" class="node">
+<g id="node205" class="node">
 <title>decoy.lang._print</title>
 <polygon fill="none" stroke="black" points="1454.38,-2988 1317.62,-2988 1317.62,-2952 1454.38,-2952 1454.38,-2988"/>
 <text xml:space="preserve" text-anchor="start" x="1325.62" y="-2965.32" font-family="Times,serif" font-size="14.00">decoy.lang._print</text>
@@ -6934,7 +6940,7 @@
 <polygon fill="black" stroke="black" points="1346.88,-2951 1335.92,-2950.9 1343.45,-2949.42 1337.8,-2946.82 1337.8,-2946.82 1337.8,-2946.82 1343.45,-2949.42 1339.68,-2942.73 1346.88,-2951"/>
 </g>
 <!-- decoy.lang._safety -->
-<g id="node205" class="node">
+<g id="node206" class="node">
 <title>decoy.lang._safety</title>
 <polygon fill="none" stroke="black" points="993.5,-2988 848.5,-2988 848.5,-2952 993.5,-2952 993.5,-2988"/>
 <text xml:space="preserve" text-anchor="start" x="856.5" y="-2965.32" font-family="Times,serif" font-size="14.00">decoy.lang._safety</text>
@@ -6946,7 +6952,7 @@
 <polygon fill="black" stroke="black" points="921,-2950.55 916.5,-2940.55 921,-2946.77 921,-2940.55 921,-2940.55 921,-2940.55 921,-2946.77 925.5,-2940.55 921,-2950.55"/>
 </g>
 <!-- decoy.lang._subset -->
-<g id="node206" class="node">
+<g id="node207" class="node">
 <title>decoy.lang._subset</title>
 <polygon fill="none" stroke="black" points="252.38,-2916 103.62,-2916 103.62,-2880 252.38,-2880 252.38,-2916"/>
 <text xml:space="preserve" text-anchor="start" x="111.62" y="-2893.32" font-family="Times,serif" font-size="14.00">decoy.lang._subset</text>
@@ -6994,7 +7000,7 @@
 <polygon fill="black" stroke="black" points="922.61,-3097.5 911.8,-3099.31 918.95,-3096.54 912.94,-3094.96 912.94,-3094.96 912.94,-3094.96 918.95,-3096.54 914.08,-3090.61 922.61,-3097.5"/>
 </g>
 <!-- decoy.lang._grammar -->
-<g id="node200" class="node">
+<g id="node201" class="node">
 <title>decoy.lang._grammar</title>
 <polygon fill="none" stroke="black" points="1287.75,-3060 1120.25,-3060 1120.25,-3024 1287.75,-3024 1287.75,-3060"/>
 <text xml:space="preserve" text-anchor="start" x="1128.25" y="-3037.32" font-family="Times,serif" font-size="14.00">decoy.lang._grammar</text>
@@ -7006,7 +7012,7 @@
 <polygon fill="black" stroke="black" points="1118.62,-3029.16 1108.09,-3032.25 1114.87,-3028.65 1108.71,-3027.79 1108.71,-3027.79 1108.71,-3027.79 1114.87,-3028.65 1109.33,-3023.33 1118.62,-3029.16"/>
 </g>
 <!-- decoy.lang._tokens -->
-<g id="node207" class="node">
+<g id="node208" class="node">
 <title>decoy.lang._tokens</title>
 <polygon fill="none" stroke="black" points="1530.38,-3060 1381.62,-3060 1381.62,-3024 1530.38,-3024 1530.38,-3060"/>
 <text xml:space="preserve" text-anchor="start" x="1389.62" y="-3037.32" font-family="Times,serif" font-size="14.00">decoy.lang._tokens</text>
@@ -7360,10 +7366,10 @@
 <polygon fill="black" stroke="black" points="14758.2,-2446.9 14763.46,-2437.28 14761.21,-2444.62 14766.17,-2440.87 14766.17,-2440.87 14766.17,-2440.87 14761.21,-2444.62 14768.89,-2444.46 14758.2,-2446.9"/>
 </g>
 <!-- decoy.ui -->
-<g id="node213" class="node">
+<g id="node214" class="node">
 <title>decoy.ui</title>
-<polygon fill="none" stroke="black" points="8843.5,-36 8770.5,-36 8770.5,0 8843.5,0 8843.5,-36"/>
-<text xml:space="preserve" text-anchor="start" x="8778.5" y="-13.32" font-family="Times,serif" font-size="14.00">decoy.ui</text>
+<polygon fill="none" stroke="black" points="8986.5,-36 8913.5,-36 8913.5,0 8986.5,0 8986.5,-36"/>
+<text xml:space="preserve" text-anchor="start" x="8921.5" y="-13.32" font-family="Times,serif" font-size="14.00">decoy.ui</text>
 </g>
 <!-- decoy.ui.banner&#45;&gt;decoy._version -->
 <g id="edge981" class="edge">
