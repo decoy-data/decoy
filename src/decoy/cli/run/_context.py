@@ -17,7 +17,6 @@ import typer
 from decoy import _native_gate, _resources
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
-    DELIVERY_ROLLED_BACK,
     DuckDBSourceError,
     LayoutError,
     Ledger,
@@ -36,12 +35,13 @@ from decoy.ui.theme import warn
 DEFAULT_CHUNK_SIZE = 100_000
 
 # The machine-readable `code` of each warning the CLI raises itself. Closed: a new code is
-# added here, so the `--json` `warnings` vocabulary has one list.
+# added here, so the `--json` `warnings` vocabulary has one list. The engine-owned
+# `delivery_rolled_back` is also accepted (`add_cli_warning`); it is read lazily so the engine
+# stays out of CLI startup.
 CLI_WARNING_CODES: frozenset[str] = frozenset(
     {
         "chunked_key_check_not_run",
         "delivery_cleanup_incomplete",
-        DELIVERY_ROLLED_BACK,
         "post_scan_report_write_failed",
         "run_result_build_failed",
         "run_result_write_failed",
@@ -271,7 +271,9 @@ class RunContext:
 
     def add_cli_warning(self, code: str, message: str) -> None:
         """Record a CLI warning for the run summary, the only place it is printed."""
-        if code not in CLI_WARNING_CODES:
+        from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK
+
+        if code not in CLI_WARNING_CODES and code != DELIVERY_ROLLED_BACK:
             raise ValueError(f"unknown CLI warning code: {code!r}")
         self._cli_warnings.append({"code": code, "message": message})
 

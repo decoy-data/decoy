@@ -25,9 +25,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK as DELIVERY_ROLLED_BACK
-from decoy_engine.reasons.decoy import PUBLICATION_FAILED
-
 from decoy import _atomic, _atomic_batch, _private_file
 from decoy._atomic import ATOMIC_BATCH_INVALID, ATOMIC_SYNC_FAILED, AtomicWriteError, WriteMode
 from decoy._atomic_batch import BatchEntry, BatchOutcome, FileId, StagedTarget, publish_staged
@@ -257,6 +254,7 @@ def receipt_for(exc: AtomicWriteError) -> DeliveryReceipt:
     """The one state of a failed batch. The files are in place only after a failed final sync;
     every other code left the old files (a kept journal finishes an incomplete undo)."""
     from decoy_engine.publication import DeliveryReceipt
+    from decoy_engine.reasons.decoy import PUBLICATION_FAILED
 
     if exc.code == ATOMIC_SYNC_FAILED:
         return DeliveryReceipt("uncertain", "delivery_commit_uncertain")

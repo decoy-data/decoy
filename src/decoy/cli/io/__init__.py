@@ -33,8 +33,6 @@ from decoy.cli._sources import (
     scan_prepared_sources,
     source_schema_and_chunks,
 )
-from decoy.cli.io._batch import DELIVERY_ROLLED_BACK as DELIVERY_ROLLED_BACK
-from decoy.cli.io._batch import PUBLICATION_FAILED as PUBLICATION_FAILED
 from decoy.cli.io._batch import claim_dir as claim_dir
 from decoy.cli.io._component import is_portable_component
 from decoy.cli.io._delivery import DeliveryHooks as DeliveryHooks

@@ -11,9 +11,7 @@ from pathlib import Path
 from rich.text import Text
 
 from decoy.cli.io import (
-    DELIVERY_ROLLED_BACK,
     INTEGRITY_WRITE_FAILED,
-    PUBLICATION_FAILED,
     DeliveryHooks,
     DeliverySink,
     LayoutWarning,
@@ -88,6 +86,8 @@ def recover_for_chunked(ctx: RunContext) -> None:
 
 
 def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
+    from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK, PUBLICATION_FAILED
+
     if recovery == "failed":
         raise DeliveryRefusal(_FAILED_TEXT, code=PUBLICATION_FAILED)
     if recovery == "refused":

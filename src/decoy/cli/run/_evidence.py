@@ -177,7 +177,7 @@ def publish_attempts(ctx: RunContext) -> None:
     library record. The library store never changes the exit code (plan 4.17).
 
     A fixed folder has no attempts: its evidence went live with the outputs. An attempt is
-    removed only after its own publish returned or failed with a refusal or an `OSError`. A
+    removed only after its own publish returned or failed with a refusal, an `OSError` or a `MemoryError`. A
     `KeyboardInterrupt` runs that publish once more, the loop finishes, and the interrupt is
     raised last, so the evidence follows the new outputs however the run is stopped.
     """
@@ -191,7 +191,7 @@ def publish_attempts(ctx: RunContext) -> None:
             except KeyboardInterrupt as stop:
                 interrupt = interrupt or stop
                 _replace(ctx, attempt, final)
-        except (RunRefusal, OSError) as exc:
+        except (RunRefusal, OSError, MemoryError) as exc:
             failure = failure or exc
         del ctx._attempts[0]
         with contextlib.suppress(FileNotFoundError):
