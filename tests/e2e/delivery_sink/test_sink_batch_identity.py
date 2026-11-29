@@ -561,3 +561,34 @@ def test_b5_names_with_a_backslash_or_a_newline_round_trip_through_the_journal(
 
     assert [(out / n).read_bytes() for n in names] == [b"new", b"new"]
     assert not (out / JOURNAL_NAME).exists()
+
+
+@posix
+def test_b6_a_chunked_run_recovers_a_crashed_batch_before_it_writes(tmp_path: Path) -> None:
+    _root, yml = project(tmp_path)
+    out = tmp_path / "o"
+    _old(out, ["t1.csv"])
+    _crash_at_commit(out, "t1.csv", "t2.csv")  # the crashed batch left new files and a journal
+
+    result = run(yml, "--out-dir", str(out), "--chunked")
+
+    assert result.exit_code == 0, result.output[-400:]
+    assert "delivery_rolled_back" in result.output
+    assert not (out / JOURNAL_NAME).exists()
+
+
+@posix
+def test_b6_a_chunked_run_refuses_a_journal_for_files_that_are_not_the_batchs(
+    tmp_path: Path,
+) -> None:
+    _root, yml = project(tmp_path)
+    out = tmp_path / "o"
+    _old(out, ["t1.csv"])
+    _crash_at_commit(out, "t1.csv")
+    (out / "t1.csv").write_bytes(b"someone else's file")
+
+    result = run(yml, "--out-dir", str(out), "--chunked")
+
+    assert result.exit_code == 3, result.output[-400:]
+    assert (out / "t1.csv").read_bytes() == b"someone else's file"
+    assert (out / JOURNAL_NAME).exists()

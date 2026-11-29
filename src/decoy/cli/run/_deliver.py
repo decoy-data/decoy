@@ -12,6 +12,7 @@ from rich.text import Text
 
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
+    PUBLICATION_FAILED,
     DeliveryHooks,
     DeliverySink,
     LayoutWarning,
@@ -70,12 +71,23 @@ def open_sink(ctx: RunContext) -> DeliverySink:
         side_files=side_files(ctx),
     )
     sink = DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
-    if sink.recovery == "refused":
-        text = _MISMATCH_TEXT if sink.journal_mismatch else _JOURNAL_TEXT
-        raise DeliveryRefusal(text, code="publication_failed")
-    if sink.recovery == "rolled_back":
-        ctx.add_cli_warning("delivery_rolled_back", _ROLLED_BACK_TEXT)
+    _surface_recovery(ctx, sink.recovery, sink.journal_mismatch)
     return sink
+
+
+def recover_for_chunked(ctx: RunContext) -> None:
+    """The chunked route writes its own files, not through the batch: a journal left by a
+    crashed batch run is recovered or refused first, as `open_sink` does."""
+    assert ctx.layout is not None
+    _surface_recovery(ctx, *DeliverySink.recover_fixed_folder(ctx.layout, ctx.config_dict))
+
+
+def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
+    if recovery == "refused":
+        text = _MISMATCH_TEXT if mismatch else _JOURNAL_TEXT
+        raise DeliveryRefusal(text, code=PUBLICATION_FAILED)
+    if recovery == "rolled_back":
+        ctx.add_cli_warning("delivery_rolled_back", _ROLLED_BACK_TEXT)
 
 
 def side_files(ctx: RunContext) -> tuple[SideFile, ...]:

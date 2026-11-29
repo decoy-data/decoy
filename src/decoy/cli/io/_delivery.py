@@ -399,6 +399,17 @@ class DeliverySink:
         )
         return cls(RootKind.run_folder, _Strict(stage), _Reserved(layout, stage), layout, hooks)
 
+    @staticmethod
+    def recover_fixed_folder(layout: RunLayout, config_dict: dict) -> tuple[str, bool]:
+        """What a leftover journal in the fixed output folder does, for a route that does not
+        deliver through the batch (`--chunked`): it must be rolled back or refused before that
+        route writes over a file the journal names. Returns `(recovery, journal_mismatch)`."""
+        root = delivery_root(config_dict, layout.contained_base)
+        if not isinstance(root, Fixed):
+            return "none", False
+        batch = BatchStage(root.folder)
+        return batch.recovery, batch.journal_mismatch
+
     # --- writers -------------------------------------------------------------------------
 
     def attach_vault(self, writer: object, vault: Path, commit: Callable[[], None]) -> None:

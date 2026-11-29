@@ -40,7 +40,7 @@ _SCHEMA = 3
 # reader before the first replace, so a journal the reader would refuse is never written.
 _MAX_ENTRIES = 4096
 _MAX_JOURNAL_BYTES = 4 * 1024 * 1024
-_FAILED = "publication_failed"
+PUBLICATION_FAILED = "publication_failed"
 
 
 def claim_dir() -> Path:
@@ -255,7 +255,7 @@ def receipt_for(exc: AtomicWriteError) -> DeliveryReceipt:
 
     if exc.code == ATOMIC_SYNC_FAILED:
         return DeliveryReceipt("uncertain", "delivery_commit_uncertain")
-    return DeliveryReceipt("nothing", _FAILED)
+    return DeliveryReceipt("nothing", PUBLICATION_FAILED)
 
 
 @dataclass(frozen=True)
