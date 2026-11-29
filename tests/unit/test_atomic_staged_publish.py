@@ -409,3 +409,34 @@ def test_a_folder_inside_the_lock_directory_is_refused(tmp_path: Path, no_flock:
         publish_staged([_stage(claim.parent, "x.csv", b"1")], journal=None, claim_dir=claim_dir())
     assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID
     assert not (claim.parent / "x.csv").exists()
+
+
+@posix
+def test_a_private_target_replacing_a_wide_file_ends_at_0600(tmp_path: Path) -> None:
+    (tmp_path / "q.jsonl").write_bytes(b"old")
+    (tmp_path / "q.jsonl").chmod(0o644)
+    (tmp_path / "t.csv").write_bytes(b"old")
+    (tmp_path / "t.csv").chmod(0o644)
+    private = _stage(tmp_path, "q.jsonl", b"rows")
+    private.staged.chmod(0o600)
+    plain = _stage(tmp_path, "t.csv", b"new")
+    plain = StagedTarget(plain.path, plain.staged)
+    publish_staged(
+        [StagedTarget(private.path, private.staged, private=True), plain],
+        journal=FolderJournal(tmp_path),
+    )
+    assert (tmp_path / "q.jsonl").stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "t.csv").stat().st_mode & 0o777 == 0o644  # a public output keeps its bits
+
+
+@posix
+def test_a_journal_owned_by_another_user_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a.csv").write_bytes(b"keep")
+    (tmp_path / JOURNAL_NAME).write_text(_journal_text([_entry("a.csv", "new")]), encoding="utf-8")
+    monkeypatch.setattr(os, "geteuid", lambda: os.stat(tmp_path).st_uid + 1)
+    with _atomic_batch._folder_lock(tmp_path), pytest.raises(AtomicWriteError) as caught:
+        FolderJournal(tmp_path).recover()
+    assert caught.value.code == _atomic.ATOMIC_BATCH_INVALID
+    assert (tmp_path / "a.csv").read_bytes() == b"keep"

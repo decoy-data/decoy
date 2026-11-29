@@ -133,6 +133,8 @@ class FolderJournal:
             raise _refuse()
         if read is None:
             return
+        if hasattr(os, "geteuid") and read.uid != os.geteuid():
+            raise _refuse()  # a journal another user wrote is not ours to act on
         ledger = [self._entry(*e) for e in _parse(read.data)]
         stuck, left = _atomic._rollback([e for e in ledger if e is not None])
         if stuck or left:
@@ -193,6 +195,7 @@ class BatchStage:
         self.recovery: Literal["none", "rolled_back", "refused"] = "none"
         self._journal = FolderJournal(folder) if locked else None
         self._slots: dict[Path, Path] = {}
+        self._private: set[Path] = set()
         if self._journal is not None and folder.is_dir():
             self._recover_at_open(self._journal)
 
@@ -208,13 +211,15 @@ class BatchStage:
         elif journal.rolled_back:
             self.recovery = "rolled_back"
 
-    def reserve(self, final: Path) -> Path:
+    def reserve(self, final: Path, *, private: bool = False) -> Path:
         """The staged name a writer fills for `final`, beside it."""
         staged = self._slots.get(final)
         if staged is None:
             final.parent.mkdir(parents=True, exist_ok=True)
             staged = final.parent / f"{_STAGE_PREFIX}{secrets.token_hex(6)}.{final.name}"
             self._slots[final] = staged
+            if private:
+                self._private.add(final)
         return staged
 
     def staged_for(self, final: Path) -> Path:
@@ -245,7 +250,10 @@ class BatchStage:
         before_visible()
         failure: AtomicWriteError | None = None
         if self._slots:
-            targets = [StagedTarget(final, staged) for final, staged in self._slots.items()]
+            targets = [
+                StagedTarget(final, staged, private=final in self._private)
+                for final, staged in self._slots.items()
+            ]
             try:
                 publish_staged(targets, journal=self._journal, claim_dir=claim_dir())
             except AtomicWriteError as exc:
@@ -281,7 +289,7 @@ class StagedPlacer:
         if raw is None:
             return None
         self._quarantine = Path(raw)
-        return str(self._stage.reserve(self._quarantine))
+        return str(self._stage.reserve(self._quarantine, private=True))  # raw rows
 
     def settle_quarantine(self, rows: int) -> None:
         if self._quarantine is not None and rows <= 0:

@@ -69,6 +69,7 @@ class StagedTarget:
     path: Path
     staged: Path
     mode: WriteMode = WriteMode.REPLACE
+    private: bool = False  # published 0600, never the wider bits of the file it replaces
 
 
 class BatchJournal(Protocol):
@@ -234,7 +235,7 @@ def publish_staged(
             directory,
             reals,
             [t.mode for t in targets],
-            [False] * len(targets),
+            [t.private for t in targets],
             stage,
             check,
             journal,
