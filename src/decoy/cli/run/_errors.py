@@ -18,6 +18,7 @@ from decoy.cli.gate import PreRunCheckError, cap_error_text, capacity_codes
 from decoy.cli.io import OUTPUT_DIR_UNUSABLE, LayoutError, blocked_run
 from decoy.cli.run import _result
 from decoy.cli.run._context import (
+    DeliveryRefusal,
     EvidenceWriteRefusal,
     IntegrityWriteRefusal,
     RunContext,
@@ -80,7 +81,14 @@ def _cli_refusal_types() -> tuple[type, ...]:
     the gate refusal (exit 1 or 5) and the evidence write refusal (exit 3).
     """
     owned = tuple(t for t in _exit_codes.usage_error_types() if not _engine_family(t))
-    return (*owned, _VaultWriteError, PreRunCheckError, EvidenceWriteRefusal, IntegrityWriteRefusal)
+    return (
+        *owned,
+        _VaultWriteError,
+        PreRunCheckError,
+        DeliveryRefusal,
+        EvidenceWriteRefusal,
+        IntegrityWriteRefusal,
+    )
 
 
 class _Failure(NamedTuple):
@@ -247,7 +255,11 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     )
     blocked: dict[str, Any] = {}
     if isinstance(exc, PostScanBlockedError):  # writes the report; the text is the fixed summary
-        error_text, blocked = blocked_run(ctx.state, exc, ctx._post_scan_file, ctx.config_sha256)
+        sink = ctx._sink
+        side = sink.publish_blocked_report if sink is not None and sink.mode == "strict" else None
+        error_text, blocked = blocked_run(
+            ctx.state, exc, ctx._post_scan_file, ctx.config_sha256, side=side
+        )
     keyed_refusal = _mask_secret_guidance.is_keyed_secret_refusal(exc)
     if isinstance(exc, _mask_secret_error_types):
         # Constant text by code; the engine message never reaches the terminal or --json.
