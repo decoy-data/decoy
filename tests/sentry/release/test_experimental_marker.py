@@ -31,22 +31,21 @@ def marked_defs(source: str, module: str) -> set[tuple[str, str]]:
     """`(module, qualname)` of every def or class whose docstring starts with the marker."""
     found: set[tuple[str, str]] = set()
 
-    def visit(body: list[ast.stmt], prefix: str) -> None:
-        for node in body:
+    def visit(parent: ast.AST, prefix: str) -> None:
+        # Every child node, not a fixed list of statement kinds: a def inside `match`, `with`,
+        # `try` or any later syntax is reached by construction.
+        for node in ast.iter_child_nodes(parent):
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 qual = prefix + node.name
                 doc = ast.get_docstring(node, clean=False)
                 if doc is not None and doc.lstrip().startswith(EXPERIMENTAL_MARKER):
                     found.add((module, qual))
                 nested = ".<locals>." if not isinstance(node, ast.ClassDef) else "."
-                visit(node.body, qual + nested)
-            elif isinstance(node, (ast.If, ast.Try, ast.With, ast.For, ast.While)):
-                for field in ("body", "orelse", "finalbody"):
-                    visit(getattr(node, field, []), prefix)
-                for handler in getattr(node, "handlers", []):
-                    visit(handler.body, prefix)
+                visit(node, qual + nested)
+            else:
+                visit(node, prefix)
 
-    visit(ast.parse(source).body, "")
+    visit(ast.parse(source), "")
     return found
 
 
@@ -116,6 +115,21 @@ def test_the_walk_finds_a_marker_on_a_nested_method_and_an_async_def() -> None:
         '    """Plain."""\n'
     )
     assert marked_defs(source, "seed") == {("seed", "A.m"), ("seed", "f")}
+
+
+def test_the_walk_finds_a_marker_on_a_def_inside_a_match_case() -> None:
+    source = (
+        "def f(x):\n"
+        "    match x:\n"
+        "        case 1:\n"
+        "            def inner():\n"
+        '                """Experimental: hidden in a case."""\n'
+        "        case _:\n"
+        "            with ctx():\n"
+        "                class K:\n"
+        '                    """Experimental: k."""\n'
+    )
+    assert marked_defs(source, "seed") == {("seed", "f.<locals>.inner"), ("seed", "f.<locals>.K")}
 
 
 def test_a_marked_docstring_on_a_frozen_function_is_found() -> None:

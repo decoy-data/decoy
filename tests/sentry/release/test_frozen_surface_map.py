@@ -50,14 +50,14 @@ def registry_experimental() -> set[str]:
     return experimental_names(classify(live()[0])[0])
 
 
-def experimental_table_names(table: list[list[str]]) -> set[str]:
-    """The code spans of each `Python API:` row's surface cell."""
-    return {
+def experimental_table_names(table: list[list[str]]) -> list[str]:
+    """The code spans of each `Python API:` row's surface cell, one entry per occurrence."""
+    return [
         n
         for r in table
         if r[SURFACE].startswith("Python API:")
         for n in re.findall(r"`([^`]+)`", r[SURFACE])
-    }
+    ]
 
 
 def tier_list(versioning: str) -> set[str]:
@@ -100,8 +100,13 @@ def findings(text: str, versioning: str | None = None) -> list[str]:
     ]
     names = registry_experimental()
     listed = experimental_table_names(experimental)
-    found += [f"experimental table: missing {n}" for n in sorted(names - listed)]
-    found += [f"experimental table: stray {n}" for n in sorted(listed - names)]
+    found += [f"experimental table: missing {n}" for n in sorted(names - set(listed))]
+    found += [f"experimental table: stray {n}" for n in sorted(set(listed) - names)]
+    found += [
+        f"experimental table: {n} listed {listed.count(n)} times"
+        for n in sorted(names)
+        if listed.count(n) > 1
+    ]
     found += [
         f"experimental table: missing command {c}"
         for c in EXPERIMENTAL_COMMANDS
@@ -210,6 +215,17 @@ def test_a_stray_experimental_row_is_named() -> None:
     row = next(ln for ln in text.splitlines() if ln.startswith("| Python API: `mask` |"))
     seeded = text.replace(row, row + "\n" + row.replace("`mask`", "`demo`"))
     assert "experimental table: stray demo" in findings(seeded)
+
+
+def test_a_duplicated_experimental_name_is_named() -> None:
+    text = MAP.read_text(encoding="utf-8")
+    row = next(
+        ln for ln in text.splitlines() if ln.startswith("| Python API: `ConfigValidationError`")
+    )
+    seeded = text.replace(
+        row, row.replace("`ConfigValidationError`", "`ConfigValidationError`, `scan`", 1), 1
+    )
+    assert "experimental table: scan listed 2 times" in findings(seeded)
 
 
 def test_an_experimental_name_in_the_frozen_table_is_named() -> None:

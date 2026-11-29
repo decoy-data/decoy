@@ -15,12 +15,14 @@ import sys
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
+import decoy_engine.contracts.stability as seam
 import pytest
 from decoy_engine import sdk
 from tests.sentry.release import _census
 from tests.sentry.release._census import Export, classify, collect, live
 
 import decoy
+import decoy._stability as registry
 import decoy.api
 import decoy.cli.exit_codes
 import decoy.cli.extras
@@ -55,6 +57,11 @@ def second_rule_findings(file: str, source: str) -> list[str]:
     """E12: a use of the engine tables, `__module__`, `__qualname__` or `id()`."""
     found = []
     for node in ast.walk(ast.parse(source)):
+        # `from seam import EXPERIMENTAL_OBJECTS as rules`: the banned name is the alias's
+        # original name, which no Name node carries, so check the import statement itself.
+        if isinstance(node, ast.ImportFrom) and any(a.name in BANNED for a in node.names):
+            found.append(f"second engine tier rule in {file}:{node.lineno}")
+            continue
         hit = (
             (isinstance(node, ast.Name) and node.id in BANNED)
             or (isinstance(node, ast.Attribute) and node.attr in BANNED)
@@ -82,24 +89,65 @@ def _bound_names(node: ast.AST) -> list[str]:
     return [n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name)]
 
 
+def _import_bindings(node: ast.AST) -> list[tuple[str, bool]]:
+    """`(bound name, is the seam's own original name)` for each name an import binds."""
+    if isinstance(node, ast.ImportFrom):
+        from_seam = node.module == SEAM_MODULE and node.level == 0
+        return [(a.asname or a.name, from_seam and a.asname in (None, a.name)) for a in node.names]
+    if isinstance(node, ast.Import):
+        return [((a.asname or a.name).split(".")[0], False) for a in node.names]
+    return []
+
+
 def provenance_findings(source: str) -> list[str]:
-    """AT-8: each seam name is bound by one `from <seam> import` and never assigned."""
+    """AT-8: each seam name has exactly one binding, a plain `from <seam> import <name>`.
+
+    Every other binding of a protected name fails, whatever its spelling: an assignment, a
+    `def` or `class`, an import from another module, or an alias. A star import fails too,
+    because it can bind a protected name without writing it.
+    """
     tree = ast.parse(source)
-    imported = {
-        a.name
-        for n in ast.walk(tree)
-        if isinstance(n, ast.ImportFrom) and n.module == SEAM_MODULE and n.level == 0
-        for a in n.names
-        if a.asname is None
-    }
-    found = [f"{n}: not imported from {SEAM_MODULE}" for n in SEAM_NAMES if n not in imported]
+    found: list[str] = []
+    seam_imports: dict[str, int] = {}
     for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and any(a.name == "*" for a in node.names):
+            found.append(f"star import (line {node.lineno})")
+        for name, plain_seam in _import_bindings(node):
+            if name not in SEAM_NAMES:
+                continue
+            if plain_seam:
+                seam_imports[name] = seam_imports.get(name, 0) + 1
+            else:
+                found.append(f"{name}: bound here, not imported from seam (line {node.lineno})")
         found += [
             f"{n}: bound here, not imported (line {node.lineno})"
             for n in _bound_names(node)
             if n in SEAM_NAMES
         ]
+    for n in SEAM_NAMES:
+        if seam_imports.get(n, 0) == 0:
+            found.append(f"{n}: not imported from {SEAM_MODULE}")
+        elif seam_imports[n] > 1:
+            found.append(f"{n}: imported from {SEAM_MODULE} {seam_imports[n]} times")
     return found
+
+
+def _values(namespace: dict[str, object]) -> dict[str, object]:
+    return {
+        n: v
+        for n, v in namespace.items()
+        if not n.startswith("__") and not callable(v) and not isinstance(v, ModuleType)
+    }
+
+
+def copied_values(registry: dict[str, object], engine: dict[str, object]) -> list[str]:
+    """Registry values that equal an engine value without being that same object (AT-8)."""
+    return [
+        f"{n} equals engine {m} but is a different object"
+        for n, v in _values(registry).items()
+        for m, e in _values(engine).items()
+        if v == e and v is not e
+    ]
 
 
 def _mod(name: str, all_: list[str], **attrs: object) -> ModuleType:
@@ -266,6 +314,55 @@ class TestProvenance:
         found = provenance_findings(f"from {SEAM_MODULE} import {names}, tier_key\n{shape}\n")
         assert any(f.startswith("tier_key: bound here") for f in found)
 
+    def test_a_shadowing_import_from_another_module_is_found(self) -> None:
+        source = (
+            f"from {SEAM_MODULE} import {', '.join(SEAM_NAMES)}\n"
+            "from another_module import tier_key\n"
+        )
+        found = provenance_findings(source)
+        assert any(f.startswith("tier_key: bound here, not imported from seam") for f in found)
+
+    def test_an_aliased_seam_import_is_not_the_name(self) -> None:
+        names = ", ".join(n for n in SEAM_NAMES if n != "tier_key")
+        source = f"from {SEAM_MODULE} import {names}, tier_key as other\n"
+        found = provenance_findings(source)
+        assert "tier_key: not imported from " + SEAM_MODULE in found
+
+    def test_a_protected_name_aliased_over_another_seam_name_is_found(self) -> None:
+        source = f"from {SEAM_MODULE} import {', '.join(SEAM_NAMES)}\nfrom {SEAM_MODULE} import FROZEN as TIERS\n"
+        assert any(f.startswith("TIERS: bound here") for f in provenance_findings(source))
+
+    def test_a_second_seam_import_is_found(self) -> None:
+        names = ", ".join(SEAM_NAMES)
+        found = provenance_findings(
+            f"from {SEAM_MODULE} import {names}\nfrom {SEAM_MODULE} import tier_key\n"
+        )
+        assert f"tier_key: imported from {SEAM_MODULE} 2 times" in found
+
+    def test_a_star_import_is_found(self) -> None:
+        source = f"from {SEAM_MODULE} import {', '.join(SEAM_NAMES)}\nfrom other import *\n"
+        assert provenance_findings(source) == ["star import (line 2)"]
+
+
+class TestRuntimeIdentity:
+    """The CLI registry hands out the engine's own objects, whatever the source spells."""
+
+    def test_every_protected_name_is_the_engine_object(self) -> None:
+        for name in SEAM_NAMES:
+            assert getattr(registry, name) is getattr(seam, name), name
+
+    def test_no_other_value_equals_an_engine_table_without_being_it(self) -> None:
+        assert copied_values(vars(registry), vars(seam)) == []
+
+    def test_a_retyped_engine_table_is_found(self) -> None:
+        mine = {"MY_TIERS": dict(seam.PACKAGE_TIERS), "OWN": ("unrelated",)}
+        assert copied_values(mine, vars(seam)) == [
+            "MY_TIERS equals engine PACKAGE_TIERS but is a different object"
+        ]
+
+    def test_the_same_object_under_another_name_passes(self) -> None:
+        assert copied_values({"RULES": seam.PACKAGE_TIERS}, vars(seam)) == []
+
 
 class TestNoSecondRule:
     def test_the_census_and_the_registry_decide_no_engine_tier(self) -> None:
@@ -280,6 +377,8 @@ class TestNoSecondRule:
             "ok = obj.__module__ == 'decoy_engine.sdk'\n",
             "q = getattr(obj, '__qualname__')\n",
             "k = id(obj)\n",
+            f"from {SEAM_MODULE} import EXPERIMENTAL_OBJECTS as rules\nx = rules\n",
+            f"from {SEAM_MODULE} import EXPERIMENTAL_MODULE as m\n",
         ],
     )
     def test_a_second_rule_is_found_with_file_and_line(self, source: str) -> None:
