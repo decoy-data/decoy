@@ -19,6 +19,7 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from decoy.cli.io._batch import JOURNAL_NAME
 from decoy.cli.io._layout import (
     _CLAIM_NAME,
     has_placed_output,
@@ -184,13 +185,16 @@ def run_outputs(
     base: Path | None,
     *,
     strict: bool = True,
+    batch: Path | None = None,
 ) -> tuple[RunOutput, ...]:
     """Every file this run writes outside the library, in a fixed order.
 
     `base` is the folder relative outputs land in (None when it is unknown). The project run
     folder's own files are listed only under project placement with a relative output.
     `strict` is whether the engine's stage runs: only it makes the stage files and the side-file
-    locks, so a pass-through route reserves none of those names.
+    locks, so a pass-through route reserves none of those names. `batch` is the fixed folder
+    whose journalled batch delivers the run: it takes the side-file locks and keeps its journal
+    there (its staged and backup names are random, so only the journal is a fixed name).
     """
     declared = _declared_outputs(config_dict, base)
     typed: dict[OutputKind, list[RunOutput]] = {kind: [] for kind in _FLAG_KINDS.values()}
@@ -217,8 +221,9 @@ def run_outputs(
         *(
             _lock_beside(out)
             for out in (*typed[OutputKind.EVIDENCE], *typed[OutputKind.VAULT])
-            if strict
+            if strict or batch is not None
         ),
+        *([RunOutput(RUN_FOLDER, OutputKind.LAYOUT, batch / JOURNAL_NAME)] if batch else []),
         *layout,
     )
 

@@ -90,6 +90,17 @@ pipeline {
 }
 """
 
+_FMT_DECOY = """decoy 1
+
+pipeline {
+  seed 7
+
+  mask patients from csv("patients.csv", header: true) to csv("out/patients.csv") {
+    ssn : redact
+  }
+}
+"""
+
 _TYPES = {bool: "boolean", int: "integer", float: "number", str: "string", type(None): "null"}
 
 
@@ -308,6 +319,7 @@ def build_workspace(root: Path) -> None:
     )
     (root / "pipeline.yaml").write_text(_PIPELINE, encoding="utf-8")
     (root / "bad.decoy").write_text(_BAD_DECOY, encoding="utf-8")
+    (root / "fmt.decoy").write_text(_FMT_DECOY, encoding="utf-8")
     (root / "integrity.yaml").write_text(_INTEGRITY, encoding="utf-8")
     (root / "tokenize.yaml").write_text(_TOKENIZE, encoding="utf-8")
     (root / "vaulted.yaml").write_text(_VAULTED, encoding="utf-8")
@@ -414,6 +426,8 @@ def _steps() -> list[tuple[str, list[Any]]]:
         ("explain", ["explain", "keys"]),
         ("list", ["list", "templates"]),
         ("show", ["show", "template", "minimal"]),
+        ("fmt", ["fmt", "fmt.decoy"]),
+        ("convert", ["convert", "pipeline.yaml", "-o", "converted.decoy"]),
         ("info", ["info"]),
         ("models list", ["models", "list"]),
         ("models install", ["models", "install", "ner", "--from", "wheels", "--yes"]),

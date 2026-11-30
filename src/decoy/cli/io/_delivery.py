@@ -7,9 +7,9 @@ table, writes into the reserved slot, completes it, and hands the engine a decis
 
 Two stages sit behind one `SinkStage` protocol, so the sink never branches on kind after open:
 the engine's strict stage (kind R, the project run folder) and `PassThroughStage` (kind A, one
-fixed folder, and a project run on a host without the engine's lock). The pass-through calls
-today's writers, has no strict guarantee and says so: its `mode` is `in_place`. C2b replaces it
-with the journalled batch for kind A.
+fixed folder; a run with no file output; a project run on a host without the engine's lock).
+The pass-through calls today's writers, has no strict guarantee and says so: its `mode` is
+`in_place`. A fixed folder with outputs uses `BatchStage` (`_batch.py`) instead.
 
 `cli/io` never imports `cli/run`: the CLI-side work (evidence, warnings) arrives as one
 `DeliveryHooks` value of callables.
@@ -26,9 +26,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
 from decoy.cli.io import _pointer
+from decoy.cli.io._batch import BatchStage, StagedPlacer
 from decoy.cli.io._layout import RunLayout, quarantine_enabled
 from decoy.cli.io._layout_errors import (
     DELIVERY_ROOT_SPLIT,
+    FOLDER_COMMIT_UNCERTAIN,
     LATEST_COMMIT_UNCERTAIN,
     LayoutWarning,
 )
@@ -68,20 +70,18 @@ def _nothing() -> None:
 class SideFileBusy(Exception):
     """Another run holds the lock on a vault or evidence file this run would publish.
 
-    Raised before the stage is entered, so nothing is delivered and the caller turns it into
-    one fixed refusal. The text carries no path.
-    """
+    Raised before the stage is entered; the caller turns it into one fixed refusal."""
 
 
 class RootKind(enum.Enum):
-    """Where a run is delivered: the project run folder, or one fixed folder."""
+    """The project run folder, or one fixed folder."""
 
     run_folder = "run_folder"
     fixed_folder = "fixed_folder"
 
 
 class SinkStage(Protocol):
-    """What the sink needs of a stage; `DeliveryStage` fits `abort` and `deliver` as it is."""
+    """What the sink needs of a stage."""
 
     mode: Literal["strict", "in_place"]
 
@@ -114,9 +114,8 @@ class DeliveryHooks:
 class PreVisible:
     """The work before the visibility point, and its undo.
 
-    `write_attempts` writes the evidence manifest and an explicit `--integrity-out` beside their
-    final names, under an attempt name. Nothing live changes until `publish`, which runs only
-    after a delivered receipt. `restore` and `discard` remove attempt files only.
+    `write_attempts` writes the evidence manifest and an explicit `--integrity-out` under attempt
+    names. Nothing live changes until `publish`, after a delivered receipt.
     """
 
     def __init__(self, hooks: DeliveryHooks, staged_file: Callable[[str], Path]) -> None:
@@ -159,10 +158,8 @@ class _Strict:
 class PassThroughStage:
     """Today's writers, named as such: no stage, no strict claim, `mode` `in_place`.
 
-    The outputs are already in place when `deliver` runs, so the decision cannot withhold them,
-    and `before_visible` has nothing to stage: the run's own tail still writes the report and the
-    evidence after the outputs and moves `LATEST` last (a project run on a host without the
-    engine's lock), exactly as before the sink.
+    The outputs are already in place when `deliver` runs, so the decision cannot withhold them:
+    the run's own tail writes the report and the evidence and moves `LATEST` last, as before.
     """
 
     mode: Literal["strict", "in_place"] = "in_place"
@@ -193,14 +190,14 @@ class _Placer(Protocol):
     def report(self, final: Path, write: Callable[[Path], str | None]) -> str | None: ...
     def quarantine(self, config_dict: dict) -> str | None: ...
     def settle_quarantine(self, rows: int) -> None: ...
+    def side(self, final: Path) -> Path | None: ...
 
 
 class _VaultProbe:
-    """Records what the vault writer's one publish did, by wrapping that call on the writer.
+    """Records what the vault writer's one publish did, by wrapping that call.
 
-    The engine's receipt does not say whether rule V ran, and the file system cannot say whose
-    file it is, so the sink keeps the writer's own outcome. The engine insists on a real
-    `VaultWriter`, so the writer stays the writer: only its `publish` is wrapped.
+    The receipt does not say whether rule V ran and the file system cannot say whose file it
+    is, so the sink keeps the writer's own outcome. Only `publish` is wrapped.
     """
 
     def __init__(self, writer: object) -> None:
@@ -248,6 +245,9 @@ class _Direct:
         return self._layout.place_quarantine(config_dict)
 
     def settle_quarantine(self, rows: int) -> None:
+        return None
+
+    def side(self, final: Path) -> Path | None:
         return None
 
 
@@ -313,13 +313,15 @@ class _Reserved:
         else:
             self._quarantine.omit()
 
+    def side(self, final: Path) -> Path | None:
+        return None  # the engine's commit cannot take the evidence: it follows the bind
+
 
 class DeliverySink:
     """Stage every output of one run, then deliver them together or not at all.
 
-    States: `open`, `delivering`, `delivered`, `aborted`. The state becomes `delivered` in the
-    stage's `reconcile` call, which runs in the statement that passes the visibility point, so
-    a Ctrl-C after it leaves the run delivered. `abort` after `delivered` is a no-op.
+    States: `open`, `delivering`, `delivered`, `aborted`. `delivered` is set in the stage's
+    `reconcile` call, so a Ctrl-C after the visibility point leaves the run delivered.
     """
 
     def __init__(
@@ -354,6 +356,14 @@ class DeliverySink:
     def mode(self) -> Literal["strict", "in_place"]:
         return self._stage.mode
 
+    @property
+    def recovery(self) -> str:  # what opening the folder found: none, rolled_back or refused
+        return getattr(self._stage, "recovery", "none")
+
+    @property
+    def journal_mismatch(self) -> bool:  # "refused" because the journal named other files
+        return bool(getattr(self._stage, "journal_mismatch", False))
+
     @classmethod
     def open(
         cls, layout: RunLayout, config_dict: dict, hooks: DeliveryHooks, operation_id: str
@@ -362,7 +372,10 @@ class DeliverySink:
         root = delivery_root(config_dict, layout.contained_base)
         if isinstance(root, Split):
             raise DELIVERY_ROOT_SPLIT.error(first=root.first, second=root.second)
-        if isinstance(root, Fixed | NoLocalOutput):
+        if isinstance(root, Fixed):
+            batch = BatchStage(root.folder)
+            return cls(RootKind.fixed_folder, batch, StagedPlacer(layout, batch), layout, hooks)
+        if isinstance(root, NoLocalOutput):
             return cls(RootKind.fixed_folder, PassThroughStage(), _Direct(layout), layout, hooks)
         if not isinstance(root, Relative):  # a new DeliveryRoot variant needs its own stage
             raise TypeError(type(root).__name__)
@@ -386,11 +399,23 @@ class DeliverySink:
         )
         return cls(RootKind.run_folder, _Strict(stage), _Reserved(layout, stage), layout, hooks)
 
+    @staticmethod
+    def recover_fixed_folder(layout: RunLayout, config_dict: dict) -> tuple[str, bool]:
+        """What a leftover journal in the fixed output folder does, for a route that does not
+        deliver through the batch (`--chunked`): it must be rolled back or refused before that
+        route writes over a file the journal names. Returns `(recovery, journal_mismatch)`."""
+        root = delivery_root(config_dict, layout.contained_base)
+        if not isinstance(root, Fixed):
+            return "none", False
+        batch = BatchStage(root.folder)
+        if batch.recovery_failed:
+            return "failed", False
+        return batch.recovery, batch.journal_mismatch
+
     # --- writers -------------------------------------------------------------------------
 
     def attach_vault(self, writer: object, vault: Path, commit: Callable[[], None]) -> None:
-        """Kind R hands the vault to the stage (rule V publishes it create-only before the
-        bind); kind A commits it now, before any output, as before."""
+        """Kind R hands the vault to the stage (rule V); kind A commits it now, as before."""
         if not isinstance(self._stage, _Strict):
             commit()
             self._vault_fact = "committed"
@@ -434,9 +459,9 @@ class DeliverySink:
         scratch = Ledger()  # a slot path is never a published path
         for name, entry, raw, table in file_targets(config_dict, outputs):
             path = self._placer.place(str(name), raw)
-            self._finals[str(name)] = self._layout.place_target(raw)
+            final = self._finals[str(name)] = self._layout.place_target(raw)
             try:
-                write_target(name, entry, table, path, scratch)
+                write_target(name, entry, table, path, scratch, final)
             except BaseException:
                 self._placer.done(str(name), ok=False)
                 raise
@@ -449,9 +474,16 @@ class DeliverySink:
             self._report_writer = write  # kept for a run that delivers nothing (AT-59)
         return self._placer.report(final, write)
 
+    def side_file(self, final: Path) -> Path | None:
+        """A staged member of the delivery for `final` (the evidence file, an explicit
+        `--integrity-out`), or None when the root cannot take one and the file is published
+        after the receipt."""
+        return self._placer.side(final)
+
     def keep_report(self, write: Callable[..., str | None]) -> None:
-        """Remember how to write the report when `--integrity-out` carries it (kind R only)."""
-        if isinstance(self._stage, _Strict):
+        """Remember how to write the report when `--integrity-out` carries it (strict only): a
+        run that delivers nothing still replaces it with this run's verdict."""
+        if self.mode == "strict":
             self._report_writer = write
 
     def final_paths(self) -> dict[str, Path]:
@@ -478,9 +510,11 @@ class DeliverySink:
                 before = self._pre.write_attempts if self.mode == "strict" else _nothing
                 receipt = self._stage.deliver(decision, before, reconcile)
             except BaseException:
-                if not self._bound():
+                if not self._bound() and not self.settled():
                     self._publish_side_report()  # a failure before the bind keeps the verdict
                 raise
+        if isinstance(self._stage, BatchStage) and self._stage.cleanup_failed:
+            self.cleanup_failed = True  # committed, but a backup or a folder sync was left
         if self.receipt is None:  # a withheld decision aborts without calling `reconcile`
             self.receipt = receipt
             self.state = "aborted" if receipt.state == "nothing" else "delivered"
@@ -501,11 +535,16 @@ class DeliverySink:
         the explicit `--integrity-out`). It runs once; a failure is one warning and never
         changes the exit."""
         write, run, folder = self._report_writer, self._layout.run, self._layout.pipeline_dir
-        if write is None or run is None or folder is None or self._report_tried:
+        explicit = self._hooks.integrity_out
+        if explicit is not None:
+            path = explicit
+        elif run is not None and folder is not None:
+            path = folder / not_delivered_report_name(run.run_id)
+        else:
+            return  # a fixed folder's implicit report is already the placed file
+        if write is None or self._report_tried:
             return
         self._report_tried = True
-        explicit = self._hooks.integrity_out
-        path = explicit or folder / not_delivered_report_name(run.run_id)
         failed = True
         with contextlib.suppress(Exception):
             with contextlib.ExitStack() as held:
@@ -532,8 +571,7 @@ class DeliverySink:
 
     def report_location(self, staged_for: Path | None) -> Path | None:
         """Where the post-scan report really is: the run folder when the run bound, the
-        not-delivered file when it was written, otherwise nowhere. An uncertain receipt shows no
-        path, and its attempt report was discarded."""
+        not-delivered file when it was written, otherwise nowhere."""
         if self.mode != "strict":
             return staged_for
         if self.confirmed:
@@ -541,26 +579,37 @@ class DeliverySink:
         return self.report_path
 
     def _reconcile(self, receipt: DeliveryReceipt, decision: StageDecision, ledger: Ledger) -> None:
-        """Runs once under the pointer lock and must not raise. Each step is its own handler, so
-        a failure in one never skips a later one, and the `current` re-point cannot be skipped."""
+        """Runs once under the pointer lock. An `Exception` in a step only sets a flag; an
+        interrupt is raised once every step ran."""
         self.receipt = receipt
         if receipt.state == "nothing":
             self.state = "aborted"
             self._step(self._pre.restore)
             return
         self.state = "delivered"
-        if not isinstance(self._stage, _Strict):
-            return  # the writers filled the ledger; the run's tail does the rest
-        self._step(self._link_current)
-        if receipt.state == "uncertain":
-            self._step(self._warn_uncertain)
-        else:
-            self._step(self._pre.publish)
-        self._step(self._pre.discard)
-        self._step(lambda: self._fill(ledger, decision))
+        steps: list[Callable[[], None]] = [lambda: self._fill(ledger, decision)]
+        if self.mode == "strict":  # in place, the run's tail does the rest
+            # A delivered run leaves an attempt only to its own publish; the others are dropped.
+            tail = [self._warn_uncertain, self._pre.discard]
+            steps = [
+                self._link_current,
+                *(tail if receipt.state == "uncertain" else [self._pre.publish]),
+                *steps,
+            ]
+        self._step(lambda: self._run_steps(steps))
+
+    def _run_steps(self, steps: list[Callable[[], None]]) -> None:
+        """Each step in order; an interrupt in one still runs the rest (`finally`), so the
+        evidence always follows the new outputs, and goes on once they ran."""
+        if steps:
+            try:
+                self._step(steps[0])
+            finally:
+                self._run_steps(steps[1:])
 
     def _warn_uncertain(self) -> None:
-        self._hooks.show_warning(LATEST_COMMIT_UNCERTAIN.warning())
+        d = LATEST_COMMIT_UNCERTAIN if self.kind is RootKind.run_folder else FOLDER_COMMIT_UNCERTAIN
+        self._hooks.show_warning(d.warning())
 
     def _link_current(self) -> None:
         run, folder = self._layout.run, self._layout.pipeline_dir

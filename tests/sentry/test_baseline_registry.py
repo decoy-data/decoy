@@ -62,6 +62,8 @@ CREATED_IN = {
     "import-layers": "LAYOUT-C3",
     "canonical-json-allow": "L1b.2",
     "library-writer-allow": "L1b.2",
+    "member-file-names-allow": "DECOY-LANG-S4",
+    "member-name-sites-allow": "DECOY-LANG-S4",
     "kind-canary-pending": "L1c.2",
     "one-error-emitter": "CL0",
     "run-exit-owners": "RESULT-C-DOC2",

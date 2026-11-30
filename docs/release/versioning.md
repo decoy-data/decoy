@@ -29,8 +29,28 @@ These are NOT stable and may change across MINOR boundaries:
 1. Help-text wording.
 2. Spinner text and `--verbose` log line shape.
 3. `decoy explain <topic>` body text.
-4. Internal modules under `decoy.cli._*`, `decoy.ui.*`, `decoy.templates.*`.
+4. Internal modules under `decoy.cli._*`, `decoy.ui.*`, `decoy.templates.*`, and every other module (see "Stability tiers").
 5. The default Faker / Mimesis adoption matrix.
+
+## Stability tiers
+
+Every name of the CLI's Python surface has one tier, set in `src/decoy/_stability.py`. The surface is the root `decoy` names, `decoy.api` and `decoy.cli.exit_codes`. A sentry fails on a name with no tier.
+
+- **Frozen.** `decoy.__version__` and the names in `decoy.cli.exit_codes.__all__`. They follow the rules above. A frozen name cannot become experimental inside a major version.
+- **Experimental.** The names below. They ship and work. Their names and shape may change in a MINOR release, and the CHANGELOG says when they do. Each docstring starts with `Experimental:`. Determinism is not experimental: `decoy.mask` output follows the same engine contract as `decoy run`.
+- **Internal.** Every other module and name, including `decoy.cli.*`, `decoy.ci`, `decoy.lang` and any path other than the three above. The promise covers only the three surface paths; another path to a surface object is an internal path to it.
+
+The experimental names, one per line:
+
+```
+ConfigValidationError
+MaskSecretConfigError
+UnsupportedCloudEndpointError
+mask
+scan
+```
+
+The connector SDK and the custom provider functions belong to the engine and are experimental there. See engine contract 3.6.
 
 ## Pre-1.0
 

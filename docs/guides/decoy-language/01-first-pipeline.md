@@ -38,8 +38,8 @@ decoy validate pipeline.decoy
 decoy run pipeline.decoy
 ```
 
-Converting a YAML pipeline and formatting a `.decoy` file are not available from the command
-line yet.
+`decoy fmt pipeline.decoy --write` puts the file in the canonical layout. `decoy convert
+pipeline.yaml` prints a YAML pipeline as a `.decoy` program ([page 6](06-from-yaml.md)).
 
 A mistake is reported with its line and column, a code, and usually a hint:
 

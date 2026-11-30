@@ -35,6 +35,12 @@ from decoy.cli.io._layout_errors import (
     PIPELINE_NAME_MISMATCH,
     LayoutWarning,
 )
+from decoy.cli.io._member_file import (
+    ensure_unambiguous,
+    held_member_path,
+    member_path_name,
+    same_member_claim,
+)
 from decoy.cli.io._pointer import latest_shown, swap_latest
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._small_file import read_small_bytes
@@ -45,15 +51,6 @@ if TYPE_CHECKING:
 MAX_RUN_ID_LENGTH = 55
 WINDOWS_PATH_LIMIT = 259
 _CLAIM_NAME = "PIPELINE"
-PIPELINES_DIR = "pipelines"
-PIPELINE_YAML = "pipeline.yaml"
-
-
-def member_yaml(root: Path, name: str) -> Path:
-    """Where the member `name` lives: the one spelling of `pipelines/<name>/pipeline.yaml`."""
-    return root / PIPELINES_DIR / name / PIPELINE_YAML
-
-
 _SLUG_MAX = 56
 _SLUG_BAD = re.compile(r"[^A-Za-z0-9_.-]+")
 _DASH_RUNS = re.compile(r"-{2,}")
@@ -302,18 +299,18 @@ def read_claim(out: Path, name: str) -> str | None:
 def _taken(root: Path, name: str, yaml_rel: str) -> str | None:
     """The other YAML that holds `name`: by claim, or by a `pipelines/<name>/` folder."""
     claimed = read_claim(root / "out", name)
-    if claimed is not None and claimed != yaml_rel:
+    if claimed is not None and not same_member_claim(claimed, yaml_rel):
         return claimed
-    member = f"{PIPELINES_DIR}/{name}/{PIPELINE_YAML}"
-    if member_yaml(root, name).parent.exists() and member != yaml_rel:
-        return member
-    return None
+    member = held_member_path(root, name)
+    if member is None:
+        return None
+    return member if member != yaml_rel else None
 
 
 def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
     """The name a pipeline YAML runs under (plan 3.5), checking claims read-only.
 
-    1. `<root>/pipelines/<dir>/pipeline.yaml` is named `<dir>`; the folder must pass the engine's
+    1. `<root>/pipelines/<dir>/pipeline.yaml` or `pipeline.decoy` is named `<dir>`; the folder must pass the engine's
        name rule and a differing `name:` is refused.
     2. Any other YAML with `name:` takes it; an invalid or already-held name is refused.
     3. Otherwise the file stem is slugged; a changed, empty, reserved or held slug gets
@@ -322,11 +319,11 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
     Raises `LayoutError`.
     """
     yaml_rel = project_relative_posix(root, yaml)
-    parts = yaml_rel.split("/")
-    if len(parts) == 3 and parts[0] == PIPELINES_DIR and parts[2] == PIPELINE_YAML:
-        folder = parts[1]
+    folder = member_path_name(root, yaml_rel)
+    if folder is not None:
         if not is_valid_name(folder):
             raise PIPELINE_NAME_INVALID.error(name=folder)
+        ensure_unambiguous(root, folder)
         if declared is not None and declared != folder:
             raise PIPELINE_NAME_MISMATCH.error(path=yaml_rel, declared=declared, folder=folder)
         return PipelineName(folder, True, yaml_rel)
@@ -378,7 +375,7 @@ def write_claim(folder: Path, yaml_rel: str) -> str | None:
     if created:
         return None
     existing = read_claim(folder.parent, folder.name)
-    return None if existing == yaml_rel else (existing or "")
+    return None if existing and same_member_claim(existing, yaml_rel) else (existing or "")
 
 
 # --- run ids and run folders -------------------------------------------------------------

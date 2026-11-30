@@ -11,6 +11,36 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-11-29 (later): C2b fixed-folder delivery, FPE S2b-core, FREEZE-OUTPUT and FIXED-LIST-NULL closed
+
+Rows closed: FREEZE-OUTPUT (every slice merged; O2 was CLI #403, 2026-11-23) and FIXED-LIST-NULL (engine #781, 2026-11-24). Both were already merged and are now marked in the roadmap. Rows moved:
+
+- CLI delivery (row 61, C2b): CLI #443 (2026-11-29, `f5748cc3`) makes a run into one fixed folder replace its files together or not at all. This covers `--out-dir` and a project whose file targets are absolute paths in one folder. Each output is written beside its target under a hidden stage name, then moved into place under a journal. If a replace fails, every old file comes back and the run exits 3. If the process dies part way, the next run restores the old files first, or refuses a journal it cannot trust.
+- FPE-CHECKSUM-NATIVE (S2b-core): engine #859 (2026-11-29, `44bda3388`) adds a native checksum batch path. A known-answer test locks it in both directions. It waits on the next engine release.
+- WHEN-READS-SOURCE (S2): engine #783 (2026-11-29, `a380fecfb`) makes a `when:` rule read the original value of every column it names. The row is not closed in the row state yet.
+- EXPERIMENTAL-TIER (S1): CLI #441 (2026-11-29, `aab8a15e`) labels `decoy.mask`, `decoy.scan` and three error classes as experimental. No behavior changes.
+- PERF-GUIDE (S1a): CLI #440 (2026-11-29, `83602db3`) adds a seeded fixture writer for the benchmark data.
+
+Other merges:
+
+- **CLI #439 (2026-11-29, `f0483eed`):** caps `duckdb` below 2.0 to match the engine pin. The Postgres source loads its extension offline and fails closed on a DuckDB version mismatch.
+- **CLI #442 (2026-11-29, `0f91f04d`):** a test proves that plain and chunked runs write equal Parquet and CSV output.
+- **CLI #444 and #445 (2026-11-29, `7cd08273` and `19204b9a`):** every config-error route is tested on `.decoy` and its YAML twin. `decoy fmt` and `decoy convert` are added.
+- **Engine #861 (2026-11-29, `578cb6be0`):** a test fixture change. The error-text fixture names a declared table as its target. No product change.
+- **Engine #856 (2026-11-29, `e7e3e1339`), being reverted:** UF-S2 kept untouched passthrough columns in Arrow. It turned the native companion tests red on main. Engine #860 reverts it, and the change returns on its own branch. Do not count it as shipped.
+
+## 2026-11-29: DATE-SHIFT-TYPED S1b-1b, F31-AUDIT AE3, ENGINE-SELECT S1, TEST-SPEED E1 to E2
+
+No row closed. All four are engine merges after the 0.28.5 pin, so each waits on the next engine release. Rows moved:
+
+- DATE-SHIFT-TYPED (S1b-1b): engine #849 (2026-11-29, `866a2217a`) adds a sentry for the source-read boundary. An Arrow-to-pandas read outside the one conversion point now fails the check, however the call is spelled. Existing reads sit in a baseline that can only shrink.
+- F31-AUDIT (AE3): engine #809 (2026-11-29, `327b78977`) adds a log filter on every engine handler. An exception in a log record prints as its type label, and a traceback prints file and line only, with no source lines or values. Text built before the log call (an f-string or `str(exc)`) is a known gap, held by an expected-fail test.
+- ENGINE-SELECT (S1): engine #834 (2026-11-29, `e17eb1faa`) adds the tools that build and read a measured test impact map. Nothing uses the map yet. The map should let engine t1 run select far fewer tests than the import scan does now.
+
+Other merges:
+
+- **Engine #845 (2026-11-29, `afc27abb0`):** TEST-SPEED E1 to E2. Two slow test files do their setup once. The proof manifest test drops from about 9 minutes to under 1 on the Dell. The auto-chunk output test drops from about 38 minutes to 19.
+
 ## 2026-11-28: C2a project delivery, engine main green, spent census row removed
 
 No row closed. Rows moved:
@@ -19,6 +49,14 @@ No row closed. Rows moved:
 
 Other merges:
 
+- **Engine #789 (2026-11-28, `e37baf5b5`):** F25 G7-1 (row 58). Reading an S3 or GCS table no longer downloads the whole object. Parquet is read one column chunk per ranged request, and CSV streams in 1 MiB ranges. Each ranged read is pinned to the object version seen at open, so a changed object stops the read with `source_changed`. A GCS object stored gzip-compressed is refused. The memory target was not met: peak growth was 683 MiB against a target under 132 MiB, and the rest is logged for V2.
+- **Engine #828 (2026-11-28, `8414da35c`):** COLUMN-SHAPE-RULE E5. Scan records each column's value shape, and the starter rules and the strategy catalog read it, so a rule is only suggested where the shape fits.
+- **Engine #829 (2026-11-28, `12c7bd2a8`):** PER-COLUMN-ROUTING S0. Moves the chunked oracle step into its own module before per-column routing starts. No behavior change.
+- **Engine #803 (2026-11-28, `7910475ed`):** FPE-CHECKSUM-NATIVE S1. Every route and the wrapper now ask one function whether an FPE checksum scheme can run natively. No behavior change: every scheme still declines as before.
+- **Engine #837 (2026-11-28, `733342ce9`):** date-range sentinel S4. Text masking redacts a date span that a shift pushes past the calendar, and keeps four-digit years when a shifted span prints.
+- **Engine #842 (2026-11-28, `e7e752396`):** date-range sentinel S5b. A plan now refuses fitted date bins that fall outside the sampled year range when it compiles, and every route uses the same live-bin year rule.
+- **Engine #805 (2026-11-28, `9ab6058b3`):** PREFLIGHT-ARROW-PROFILE S1b. The bounded profile of a local, S3 or GCS Parquet source, or of a `pa.Table`, is computed from Arrow without pandas. A time value with nanoseconds, or a date outside years 1 to 9999, no longer makes `profile_source` or `estimate_job_capacity` fail on a valid file.
+- **Engine #843 (2026-11-28, `550791eff`):** RATCHET-BURNDOWN BD-A0. Docs only. A ledger lists every sentry guard with its helper, current count and target floor, so each burndown slice has a signed target.
 - **Engine #846 (2026-11-28):** engine main was red after #812. A validators entry refusal was built with `config_position`, which raises `TypeError` on a config root key (rule S7 from #807). The fix uses `config_root_position` for that one call and adds a regression test.
 - **Engine #847 (2026-11-28):** removes the spent platform-census approval row for `_fdtree.py`. An approval row counts once, so the next raise of that cap needs a fresh row. Row 58 adds it. The cap does not change.
 
@@ -832,46 +870,6 @@ a table from a DuckDB file as a masking source: opens read-only, snapshots the r
 parquet (reserved-word / case-variant safe via catalog-resolved double-quoting, default-schema-only),
 and masks via the ordinary parquet path (no engine change). Double-gated; 18 e2e tests. Completes the
 B-1 DuckDB-in item.
-
-## 2026-10-24: Environments / release RBAC (B-7, PR #100)
-
-Typed per-environment pipeline resource bindings (`pipeline_resource_bindings`, the `${resource.*}`
-scope) plus promotion/release RBAC merged to main (`14209a19`). The remote worker's branch was rebased
-onto current main (migration re-pointed onto the `genapi1e` head for a single alembic head), then
-double-gated across several rounds. The gate closed: the ENV-2 cross-user validate-yaml binding leak
-(HIGH, foreign user now 404s with zero decrypt), value-free refusals (no submitted field, descriptor
-type, or role echoed anywhere), a false-green `${resource.db.<field>}` at validate time (now matches
-the run-time field walk, bare NO_DEFAULT references too), and existence-only validate (no decrypt on
-the reject path). dennis GO + Codex GO. The in-app admin/RM/user roles are the V1 model; owner/grant
-self-service de-token stays V2.
-
-## 2026-10-24: Served PipelineConfig JSON Schema endpoint
-
-`GET /api/pipelines/config-schema` now serves the engine's `PipelineConfig.model_json_schema()` (in an
-envelope with the installed engine version) so the web client can pre-check a pipeline document's shape
-before a server round-trip. Read-only, authenticated with the standard pipelines gate, no new
-permission. The served schema is the engine model's own, so it can never fork from server validation;
-`validate-yaml` and job-preview stay the authority. First of the 2026-10-24 remote-worker `feature/*`
-batch to clear the gate (dennis GO, Codex GO-WITH-CHANGES on docs only). Merged `a69265e0`; branch
-deleted. Plan: `docs/plans/2026-10-24-served-pipelineconfig-json-schema.md`.
-
-## 2026-10-24: MCP server (B-8) + platform-wide file-source authorization
-
-The in-app MCP server merged to platform main (`ababaf6c`): an agent-facing `/mcp` surface with a
-capability-tier registry, a fail-closed `CuratedTargetGuard` (exact-route allowlist, refuses to mount if
-any curated route is missing), and a `wait_for_job` long-poll that releases its DB connection before
-sleeping and caps waiters per-principal and globally. It ships with `api/jobs/source_authz.py`, a single
-choke-point that authorizes every pipeline file source under the caller's principal at four entry points
-(create_job, job preview, node preview, workflow-step build): a non-admin may read only their own managed
-uploads; absolute/external paths stay admin-only; foreign and missing uploads return an identical 403 (no
-existence oracle); any descriptor that is not a literal `s3`/`gcs` binding type has its path authorized,
-so a variable/missing/unknown source type cannot smuggle an absolute path past the check. Double-gated
-(dennis + Codex); the cross-model gate caught and closed, across rounds, a path-injection tier bypass, a
-source-authz BOLA, an unbounded download, a connection-pool exhaustion, and the variable-typed-source
-escape. Deferred (documented): a claim-time re-check for jobs queued before the fix and for iteration
-children (defense-in-depth for the single-org trust boundary). Supersedes the earlier MCP branches and
-PR #101 (landed via the rebased `feat/mcp-b8-complete`). Plan:
-`docs/plans/archive/2026-10-22-mcp-server-buildout.md`.
 
 ## Older entries
 

@@ -34,8 +34,22 @@ from decoy.ui.theme import warn
 _BUSY_TEXT = (
     "another run holds the vault or evidence file this run would publish; nothing was delivered."
 )
+_JOURNAL_TEXT = (
+    "the output folder holds a batch journal this version cannot read; nothing was changed."
+)
+_MISMATCH_TEXT = (
+    "the output folder holds a batch journal for files that are no longer the ones it names; "
+    "nothing was changed. Check the folder, then delete .decoy-batch.journal."
+)
+_FAILED_TEXT = (
+    "the output folder holds a batch journal that could not be applied (another run holds the "
+    "folder, or a restore failed); this run wrote nothing. Run again, or check the folder."
+)
+_ROLLED_BACK_TEXT = (
+    "an earlier run stopped part way through delivering to this folder; its files were put back."
+)
 _REPORT_CODE = "post_scan_report_write_failed"
-_REPORT_TEXT = "the post-scan report of a run that delivered nothing could not be written."
+_REPORT_TEXT = "the post-scan report could not be published."
 _CLEANUP_CODE = "delivery_cleanup_incomplete"
 _CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
@@ -59,7 +73,28 @@ def open_sink(ctx: RunContext) -> DeliverySink:
         integrity_out=ctx.integrity_out,
         side_files=side_files(ctx),
     )
-    return DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
+    sink = DeliverySink.open(ctx.layout, ctx.config_dict, hooks, ctx.invocation_id)
+    _surface_recovery(ctx, sink.recovery, sink.journal_mismatch)
+    return sink
+
+
+def recover_for_chunked(ctx: RunContext) -> None:
+    """The chunked route writes its own files, not through the batch: a journal left by a
+    crashed batch run is recovered or refused first, as `open_sink` does."""
+    assert ctx.layout is not None
+    _surface_recovery(ctx, *DeliverySink.recover_fixed_folder(ctx.layout, ctx.config_dict))
+
+
+def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
+    from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK, PUBLICATION_FAILED
+
+    if recovery == "failed":
+        raise DeliveryRefusal(_FAILED_TEXT, code=PUBLICATION_FAILED)
+    if recovery == "refused":
+        text = _MISMATCH_TEXT if mismatch else _JOURNAL_TEXT
+        raise DeliveryRefusal(text, code=PUBLICATION_FAILED)
+    if recovery == "rolled_back":
+        ctx.add_cli_warning(DELIVERY_ROLLED_BACK, _ROLLED_BACK_TEXT)
 
 
 def side_files(ctx: RunContext) -> tuple[SideFile, ...]:
@@ -105,8 +140,19 @@ def shown_tables(ctx: RunContext) -> list[dict]:
 
 def shown_report(ctx: RunContext) -> Path | None:
     """The post-scan report path both renderers show: where it really is, or none."""
+    if ctx._post_scan_file in ctx._unpublished:
+        return None
     sink = ctx._sink
     return ctx._post_scan_file if sink is None else sink.report_location(ctx._post_scan_file)
+
+
+def report_unpublished(ctx: RunContext, receipt_state: str) -> bool:
+    """True when the run delivered but its `--integrity-out` report never went live."""
+    return (
+        receipt_state == "delivered"
+        and ctx.integrity_out is not None
+        and ctx.integrity_out in ctx._unpublished
+    )
 
 
 def note_cleanup(ctx: RunContext) -> None:
@@ -116,11 +162,16 @@ def note_cleanup(ctx: RunContext) -> None:
 
 
 def _gate_withholds(ctx: RunContext) -> bool:
-    """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing."""
+    """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing.
+
+    An enforced failure withholds only in a project run folder. A fixed folder keeps its output
+    and exits with the findings code, as documented for `--post-validate-enforce`."""
     from decoy_engine.config import post_scan_integrity_requested
 
     missing = post_scan_integrity_requested(ctx.config_dict) and ctx._post_scan is None
-    return missing or _enforced(ctx)
+    sink = ctx._sink
+    run_folder = sink is not None and sink.kind.value == "run_folder"
+    return missing or (_enforced(ctx) and run_folder)
 
 
 # The target types `plan_delivery` gives a state to. The engine keeps the set private, so a
@@ -180,9 +231,9 @@ def deliver(ctx: RunContext) -> None:
     if busy:
         # Raised outside the handler, so the refusal carries no context.
         raise DeliveryRefusal(_BUSY_TEXT, code=DELIVERY_SIDE_FILE_BUSY)
-    if sink.report_failed:
+    if sink.report_failed or report_unpublished(ctx, receipt.state):
         ctx.add_cli_warning(_REPORT_CODE, _REPORT_TEXT)
-    if sink.cleanup_failed:
+    if sink.cleanup_failed or ctx._cleanup_incomplete:
         note_cleanup(ctx)
     if receipt.state == "nothing" and decision.deliver:
         cause = None if receipt.cause is None else str(receipt.cause)

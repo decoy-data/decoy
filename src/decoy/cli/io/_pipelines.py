@@ -31,10 +31,7 @@ from decoy._config_file import PIPELINE_SUFFIXES
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io._layout import (
-    PIPELINE_YAML,
-    PIPELINES_DIR,
     is_valid_name,
-    member_yaml,
     pipeline_folder,
     project_out_folder,
     project_relative_posix,
@@ -49,6 +46,7 @@ from decoy.cli.io._layout_errors import (
     LayoutError,
     LayoutWarning,
 )
+from decoy.cli.io._member_file import PIPELINES_DIR, member_file
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
@@ -80,7 +78,7 @@ class PipelineRef:
 
 @dataclass(frozen=True)
 class PipelineEntry:
-    """A member of a project: `pipelines/<name>/pipeline.yaml`."""
+    """A member of a project: `pipelines/<name>/pipeline.yaml` or `pipeline.decoy`."""
 
     name: str
     yaml: Path
@@ -180,38 +178,16 @@ def out_dir_option() -> Any:
     )
 
 
-def member_has_link(root: Path, name: str) -> bool:
-    """True when `pipelines/`, `pipelines/<name>/` or its `pipeline.yaml` is a symbolic link.
-
-    The one link rule for a member, shared by lookup and by `decoy init`'s write. May raise
-    `OSError` from the filesystem probe.
-    """
-    yaml = member_yaml(root, name)
-    return any(p.is_symlink() for p in (root / PIPELINES_DIR, yaml.parent, yaml))
-
-
-def _member(root: Path, name: str) -> Path | None:
-    """`<root>/pipelines/<name>/pipeline.yaml` when a regular file, with no link on the way.
-
-    A linked folder or YAML would run under the name of its target (run folder, claim, LATEST),
-    so a link is not a member. A failed filesystem probe is not a member; link loops stay safe.
-    """
-    yaml = member_yaml(root, name)
-    try:
-        if member_has_link(root, name):
-            return None
-        return yaml if yaml.is_file() else None
-    except OSError:
-        return None
-
-
 def list_pipelines(project: Project) -> list[PipelineEntry]:
-    """The project's members by name: valid names whose YAML passes the same checks as a lookup."""
+    """The project's members by name: valid names whose file passes the same checks as a lookup.
+
+    Raises `LayoutError` for a folder that holds both file kinds, so no member is hidden.
+    """
     try:
         folders = sorted(os.listdir(project.root / PIPELINES_DIR))
     except OSError:
         return []
-    found = ((n, _member(project.root, n)) for n in folders if is_valid_name(n))
+    found = ((n, member_file(project.root, n)) for n in folders if is_valid_name(n))
     return [PipelineEntry(n, y) for n, y in found if y is not None]
 
 
@@ -282,7 +258,7 @@ def _by_name(token: PipelineToken) -> PipelineRef:
     project = find_project(None, _select(token.project_flag))
     if project.implicit:
         raise PROJECT_NOT_FOUND.error(where="the current folder")
-    if _member(project.root, name) is None:
+    if member_file(project.root, name) is None:
         names = [entry.name for entry in list_pipelines(project)]
         close = difflib.get_close_matches(name, names, n=1)
         raise PIPELINE_UNKNOWN.error(
@@ -301,13 +277,13 @@ def member_ref(project: Project, name: str) -> PipelineRef:
     would put outputs in another project than the one selected, so that is refused here for a
     name given on the command line and for one picked from `list_pipelines` alike.
     """
-    yaml = _member(project.root, name)
+    yaml = member_file(project.root, name)
     if yaml is None:
         raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known="none", close="")
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, project.root):
         raise PROJECT_MISMATCH.error(
-            path=f"{PIPELINES_DIR}/{name}/{PIPELINE_YAML}", actual=walked.root, given=project.root
+            path=yaml.relative_to(project.root).as_posix(), actual=walked.root, given=project.root
         )
     return PipelineRef(yaml, project, name, "name")
 

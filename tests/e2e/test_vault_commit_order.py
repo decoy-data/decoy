@@ -65,7 +65,12 @@ def _vault_failed_text() -> str:
 
 
 def _leftovers(directory: Path, vault_name: str) -> list[str]:
-    return sorted(p.name for p in directory.iterdir() if p.name.startswith(f".{vault_name}"))
+    # The engine's leaf lock beside a vault is a listed run output since C2b, not a temp file.
+    return sorted(
+        p.name
+        for p in directory.iterdir()
+        if p.name.startswith(f".{vault_name}") and not p.name.endswith("-lock")
+    )
 
 
 def _fail_vault_write(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -209,15 +214,20 @@ def test_run_writes_the_vault_durably_before_any_output(
     """The vault is published first, with owner-only mode and no stage left behind."""
     from decoy_engine.vault import VaultWriter
 
-    from decoy.cli.io import _delivery
+    from decoy.cli.io import _batch, _delivery
 
     events: list[str] = []
     real_outputs, real_write = _delivery.write_targets, VaultWriter.write
+    real_publish = _batch.publish_staged
     vault = tmp_path / "vault.bin"
 
     def _outputs(*a, **k):
         events.append("outputs")
         return real_outputs(*a, **k)
+
+    def _publish(*a, **k):
+        events.append("outputs")  # a fixed folder fills staged names; this is its publication
+        return real_publish(*a, **k)
 
     def _write(self, path):
         events.append("vault_write")
@@ -225,6 +235,7 @@ def test_run_writes_the_vault_durably_before_any_output(
 
     # The sink is the one writer of run outputs; its pass-through calls `write_targets`.
     monkeypatch.setattr(_delivery, "write_targets", _outputs)
+    monkeypatch.setattr(_batch, "publish_staged", _publish)
     monkeypatch.setattr(VaultWriter, "write", _write)
     result = runner.invoke(app, ["run", str(_pipeline(tmp_path)), "--vault", str(vault)])
     assert result.exit_code == 0, result.output
