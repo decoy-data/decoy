@@ -18,7 +18,7 @@ import yaml
 import decoy
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_RUNTIME
-from decoy.cli.io import DeliverySink
+from decoy.cli.io import DeliverySink, LayoutError
 from tests.e2e.delivery_sink._support import RUN_ID, project, runner
 from tests.e2e.test_tokenize_cli import _TOKENIZE_COLS
 from tests.e2e.test_tokenize_cli import _pipeline as tokenize_pipeline
@@ -163,15 +163,9 @@ def _tree(folder: Path) -> list[str]:
 def test_at39_api_mask_refuses_relative_targets_in_two_folders(tmp_path: Path) -> None:
     yml = _relative_split_config(tmp_path)
     before = _tree(yml.parent)
-    caught: Exception | None = None
-    try:
+    with pytest.raises(LayoutError) as caught:
         decoy.mask(config=str(yml))
-    except Exception as exc:
-        caught = exc
-    assert caught is not None, (
-        f"no refusal; new files: {sorted(set(_tree(yml.parent)) - set(before))}"
-    )
-    assert getattr(caught, "code", None) == "layout.delivery_root_split"
+    assert caught.value.code == "layout.delivery_root_split"
     assert _tree(yml.parent) == before, "a file or a stage was left behind"
 
 
