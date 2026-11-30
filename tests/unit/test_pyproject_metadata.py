@@ -236,3 +236,9 @@ def test_versioning_has_no_pypi_or_engine_floor() -> None:
     assert not re.search(r"pypi|trusted[- ]publishing", text, re.IGNORECASE)
     assert not re.search(r"decoy-engine\s*>=", text)
     assert "decoy-engine==" in text
+
+
+def test_sdist_leaves_out_the_bench_scripts() -> None:
+    """scripts/bench is repo-only tooling; the sdist must not ship it."""
+    exclude = _load()["tool"]["hatch"]["build"]["targets"]["sdist"]["exclude"]
+    assert "scripts/bench" in exclude
