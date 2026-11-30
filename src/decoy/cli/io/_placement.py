@@ -570,7 +570,11 @@ def result_not_replaceable(path: Path) -> bool:
         found = read_small_file(landing, len(RESULT_PREFIX))
     except (UnsafeFileError, ValueError):
         return True
-    return found is not None and found.data != RESULT_PREFIX
+    if found is None:
+        # Nothing at the path is writable only under a real folder: `file.json/child.json` lands
+        # under a regular file, and the reader reports that as missing.
+        return not landing.parent.is_dir()
+    return found.data != RESULT_PREFIX
 
 
 def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, str | None]]:
