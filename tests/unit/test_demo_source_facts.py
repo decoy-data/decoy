@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
 
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -49,7 +48,7 @@ def test_demo_compiles_with_source_facts(tmp_path: Path, monkeypatch: pytest.Mon
     seen: list[object] = []
     real = decoy_engine.compile_plan
 
-    def spy(*args: Any, **kwargs: Any) -> object:
+    def spy(*args: object, **kwargs: object) -> object:
         seen.append(kwargs["sources"])
         return real(*args, **kwargs)
 

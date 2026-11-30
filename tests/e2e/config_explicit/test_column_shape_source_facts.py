@@ -12,15 +12,17 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -58,7 +60,7 @@ def _id_col(rows: int) -> pa.Array:
 def _config(
     tmp_path: Path,
     tables: dict[str, tuple[Path, str, list[dict[str, Any]]]],
-    **extra: Any,
+    **extra: object,
 ) -> Path:
     """One config: each table is (source path, source format, columns)."""
     cfg: dict[str, Any] = {
@@ -87,7 +89,7 @@ def _out(tmp_path: Path, table: str = "t") -> pa.Table:
     return pq.read_table(tmp_path / f"out_{table}.parquet")
 
 
-def _code(result: Any) -> str | None:
+def _code(result: Result) -> str | None:
     """The first refusal code of a `--json` result, whichever command printed it."""
     try:
         doc = json.loads(result.stdout)
@@ -290,16 +292,16 @@ def test_validate_reads_no_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     real_init = pq.ParquetFile.__init__
     real_close = pq.ParquetFile.close
 
-    def counting_init(self: Any, source: Any, *args: Any, **kwargs: Any) -> None:
+    def counting_init(self: object, source: object, *args: object, **kwargs: object) -> None:
         opened.append(Path(str(source)).name)
         real_init(self, source, *args, **kwargs)
 
-    def counting_close(self: Any, *args: Any, **kwargs: Any) -> None:
+    def counting_close(self: object, *args: object, **kwargs: object) -> None:
         closed.append(1)
         real_close(self, *args, **kwargs)
 
-    def forbid(name: str) -> Any:
-        def refuse(*args: Any, **kwargs: Any) -> None:
+    def forbid(name: str) -> Callable[..., NoReturn]:
+        def refuse(*args: object, **kwargs: object) -> NoReturn:
             raise AssertionError(f"{name} read a row")
 
         return refuse
@@ -367,7 +369,7 @@ def test_file_changed_after_gate_is_refused_by_engine(
     seen = {"gate_returned": False, "swapped": False}
     real = prepare.check_before_run
 
-    def gate_then_swap(*args: Any, **kwargs: Any) -> Any:
+    def gate_then_swap(*args: object, **kwargs: object) -> object:
         validated = real(*args, **kwargs)
         seen["gate_returned"] = True
         text = pa.array([str(v) for v in BALANCES], pa.string())
@@ -417,7 +419,7 @@ def test_duckdb_probe_skips_the_placeholder(
     connects: list[str] = []
     real_connect = duckdb.connect
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
+    def spy(*args: object, **kwargs: object) -> object:
         connects.append("connect")
         return real_connect(*args, **kwargs)
 

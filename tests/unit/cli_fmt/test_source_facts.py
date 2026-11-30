@@ -40,10 +40,11 @@ def test_a_relative_path_resolves_against_the_base_dir(tmp_path: Path) -> None:
     assert dict(facts.schemas) == {"t": SCHEMA}
 
 
-def test_a_type_less_file_entry_counts_as_a_file(tmp_path: Path) -> None:
+def test_an_entry_without_type_file_is_skipped(tmp_path: Path) -> None:
+    """The run resolves and reads only `type: file` entries, so the facts follow the same rule."""
     _write(tmp_path / "t.parquet")
     entry = {"format": "parquet", "path": str(tmp_path / "t.parquet")}
-    assert set(pipeline_source_facts({"sources": {"t": entry}}, tmp_path).schemas) == {"t"}
+    assert pipeline_source_facts({"sources": {"t": entry}}, tmp_path) == NO_SOURCES
 
 
 def test_csv_and_fixed_width_get_no_facts(tmp_path: Path) -> None:
