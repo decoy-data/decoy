@@ -162,11 +162,16 @@ def note_cleanup(ctx: RunContext) -> None:
 
 
 def _gate_withholds(ctx: RunContext) -> bool:
-    """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing."""
+    """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing.
+
+    An enforced failure withholds only in a project run folder. A fixed folder keeps its output
+    and exits with the findings code, as documented for `--post-validate-enforce`."""
     from decoy_engine.config import post_scan_integrity_requested
 
     missing = post_scan_integrity_requested(ctx.config_dict) and ctx._post_scan is None
-    return missing or _enforced(ctx)
+    sink = ctx._sink
+    run_folder = sink is not None and sink.kind.value == "run_folder"
+    return missing or (_enforced(ctx) and run_folder)
 
 
 # The target types `plan_delivery` gives a state to. The engine keeps the set private, so a
