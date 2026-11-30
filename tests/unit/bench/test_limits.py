@@ -28,43 +28,68 @@ def _meminfo(tmp: Path, kib: int) -> Path:
     return path
 
 
-def _cgroup_v2(tmp: Path, chain: dict[str, str | None], own: str = "/a/b") -> tuple[Path, Path]:
-    """A v2 tree. `chain` maps a cgroup path ("/", "/a", "/a/b") to its `memory.max` text."""
+def _mount(mountpoint: Path, fstype: str, options: str = "rw") -> str:
+    return f"31 25 0:27 / {mountpoint} rw,nosuid - {fstype} {fstype} {options}"
+
+
+def _layout(tmp: Path, mounts: list[str], proc_lines: list[str], root: Path) -> dict:
+    (tmp / "mountinfo").write_text("\n".join(mounts) + "\n")
+    (tmp / "proc_cgroup").write_text("\n".join(proc_lines) + "\n")
+    return {
+        "proc_cgroup": tmp / "proc_cgroup",
+        "mountinfo": tmp / "mountinfo",
+        "cgroup_root": root,
+    }
+
+
+def _put(base: Path, rel: str, name: str, text: str | None) -> None:
+    directory = base / rel.strip("/")
+    directory.mkdir(parents=True, exist_ok=True)
+    if text is not None:
+        (directory / name).write_text(text + "\n")
+
+
+def _cgroup_v2(
+    tmp: Path,
+    chain: dict[str, str | None],
+    own: str = "/a/b",
+    cpu: dict[str, str | None] | None = None,
+) -> dict:
+    """A pure v2 host. `chain` maps a cgroup path to its `memory.max`, `cpu` to its `cpu.max`."""
     root = tmp / "cg"
     for rel, text in chain.items():
-        directory = root / rel.strip("/")
-        directory.mkdir(parents=True, exist_ok=True)
-        if text is not None:
-            (directory / "memory.max").write_text(text + "\n")
-    proc = tmp / "proc_cgroup"
-    proc.write_text(f"0::{own}\n")
-    return proc, root
+        _put(root, rel, "memory.max", text)
+    for rel, text in (cpu or {}).items():
+        _put(root, rel, "cpu.max", text)
+    return _layout(tmp, [_mount(root, "cgroup2")], [f"0::{own}"], root)
 
 
-def _cgroup_v1(tmp: Path, limits: dict[str, str], own: str = "/a/b") -> tuple[Path, Path]:
+def _cgroup_v1(
+    tmp: Path,
+    limits: dict[str, str],
+    own: str = "/a/b",
+    quota: dict[str, str] | None = None,
+) -> dict:
+    """A pure v1 host: a memory mount and a cpu mount, no cgroup2 mount."""
     root = tmp / "cg"
     for rel, text in limits.items():
-        directory = root / "memory" / rel.strip("/")
-        directory.mkdir(parents=True, exist_ok=True)
-        (directory / "memory.limit_in_bytes").write_text(text + "\n")
-    proc = tmp / "proc_cgroup"
-    proc.write_text(f"4:memory:{own}\n3:cpu,cpuacct:{own}\n")
-    return proc, root
+        _put(root / "memory", rel, "memory.limit_in_bytes", text)
+    for rel in limits:
+        _put(root / "cpu", rel, "cpu.cfs_quota_us", (quota or {}).get(rel, "-1"))
+    mounts = [
+        _mount(root / "memory", "cgroup", "rw,memory"),
+        _mount(root / "cpu", "cgroup", "rw,cpu,cpuacct"),
+    ]
+    return _layout(tmp, mounts, [f"4:memory:{own}", f"3:cpu,cpuacct:{own}"], root)
 
 
-def _read(tmp: Path, proc: Path, root: Path, *, kib: int = SMALL_KIB, cpus: int = 4):
-    return lim.read_host(
-        "linux",
-        meminfo=_meminfo(tmp, kib),
-        proc_cgroup=proc,
-        cgroup_root=root,
-        cpu_count=lambda: cpus,
-    )
+def _read(tmp: Path, layout: dict, *, kib: int = SMALL_KIB, cpus: int = 4):
+    return lim.read_host("linux", meminfo=_meminfo(tmp, kib), cpu_count=lambda: cpus, **layout)
 
 
 def _linux_host(tmp: Path, *, kib: int = SMALL_KIB, cpus: int = 4, chain=None) -> lim.HostFacts:
-    proc, root = _cgroup_v2(tmp, chain or {"/": None, "/a": "max", "/a/b": "max"})
-    return _read(tmp, proc, root, kib=kib, cpus=cpus)
+    layout = _cgroup_v2(tmp, chain or {"/": None, "/a": "max", "/a/b": "max"})
+    return _read(tmp, layout, kib=kib, cpus=cpus)
 
 
 # --- uncapped Linux ---------------------------------------------------------------------------
@@ -111,21 +136,97 @@ def test_missing_memory_max_files_count_as_no_limit(tmp_path):
 
 
 def test_unreadable_memory_max_fails_closed(tmp_path):
-    proc, root = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    (root / "a" / "b" / "memory.max").write_text("not a number\n")
-    assert _read(tmp_path, proc, root).cgroup_unlimited is False
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    (layout["cgroup_root"] / "a" / "b" / "memory.max").write_text("not a number\n")
+    assert _read(tmp_path, layout).cgroup_unlimited is False
 
 
 def test_v1_limit_below_memtotal_fails(tmp_path):
-    proc, root = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": str(2 * GIB), "/a/b": UNLIMITED_V1})
-    facts = _read(tmp_path, proc, root)
+    layout = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": str(2 * GIB), "/a/b": UNLIMITED_V1})
+    facts = _read(tmp_path, layout)
     assert facts.cgroup_unlimited is False
     assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_limit"]
 
 
 def test_v1_unset_limits_pass(tmp_path):
-    proc, root = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1})
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, proc, root)) == []
+    layout = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1})
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == []
+
+
+# Finding 1: only the two pure layouts are accepted, and the mounts come from mountinfo.
+
+
+def test_hybrid_layout_with_cgroup2_off_the_root_fails_closed(tmp_path):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    root = layout["cgroup_root"]
+    layout = _layout(
+        tmp_path,
+        [_mount(root / "unified", "cgroup2"), _mount(root / "memory", "cgroup", "rw,memory")],
+        ["4:memory:/a/b", "0::/a/b"],
+        root,
+    )
+    facts = _read(tmp_path, layout)
+    assert facts.cgroup_unlimited is False
+    assert "hybrid" in facts.cgroup_reason or "layout" in facts.cgroup_reason
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
+
+
+def test_v2_with_extra_v1_lines_in_proc_cgroup_fails_closed(tmp_path):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    (tmp_path / "proc_cgroup").write_text("4:memory:/a/b\n0::/a/b\n")
+    facts = _read(tmp_path, layout)
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
+
+
+def test_v1_with_a_cgroup2_mount_anywhere_fails_closed(tmp_path):
+    layout = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1})
+    with (tmp_path / "mountinfo").open("a") as out:
+        out.write(_mount(tmp_path / "elsewhere", "cgroup2") + "\n")
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cgroup_layout"]
+
+
+def test_no_cgroup_mount_at_all_fails_closed(tmp_path):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    (tmp_path / "mountinfo").write_text("")
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cgroup_layout"]
+
+
+def test_unreadable_ancestor_directory_fails_closed(tmp_path):
+    # The cgroup `/a/b` has no directory, so the walk cannot read that level of the chain.
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max"})
+    facts = _read(tmp_path, layout)
+    assert facts.cgroup_unlimited is False
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
+
+
+# Finding 2: a CPU quota anywhere in the chain fails the class.
+
+
+def test_finite_v2_cpu_max_at_an_ancestor_fails(tmp_path):
+    layout = _cgroup_v2(
+        tmp_path,
+        {"/": None, "/a": "max", "/a/b": "max"},
+        cpu={"/": None, "/a": "200000 100000", "/a/b": "max 100000"},
+    )
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cpu_quota"]
+
+
+def test_unlimited_v2_cpu_max_passes(tmp_path):
+    layout = _cgroup_v2(
+        tmp_path,
+        {"/": None, "/a": "max", "/a/b": "max"},
+        cpu={"/a": "max 100000", "/a/b": "max 100000"},
+    )
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == []
+
+
+def test_v1_cpu_quota_at_an_ancestor_fails(tmp_path):
+    layout = _cgroup_v1(
+        tmp_path,
+        {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1},
+        quota={"/a": "50000"},
+    )
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cpu_quota"]
 
 
 def test_a_linux_host_cannot_stand_in_for_the_laptop(tmp_path):
@@ -164,8 +265,13 @@ def test_real_mac_reports_the_pinned_memsize():
 # --- bundle-Python values ---------------------------------------------------------------------
 
 
-def _resources(memory: int, threads: int) -> dict:
-    return {"max_memory_bytes": memory, "threads": threads}
+def _resources(memory: object, threads: object, source: str = "auto") -> dict:
+    return {
+        "max_memory_bytes": memory,
+        "threads": threads,
+        "max_memory_source": source,
+        "threads_source": source,
+    }
 
 
 def test_child_values_equal_the_bundle_values_pass():
@@ -203,7 +309,48 @@ def test_missing_child_fields_fail():
         "max_memory_bytes",
         "threads_bundle",
         "threads_class",
+        "max_memory_source",
+        "threads_source",
     ]
+
+
+# Finding 3: both values must come from `auto`, not from a flag or a config.
+
+
+@pytest.mark.parametrize("field", ["max_memory_source", "threads_source"])
+def test_a_source_other_than_auto_fails(field):
+    bundle = lim.BundleValues(budget_bytes=4 * GIB, cpus=4)
+    resources = _resources(4 * GIB, 4) | {field: "flag"}
+    assert lim.check_resources(sc.CLASSES["Small"], resources, bundle) == [field]
+
+
+# Finding 4: values compare as JSON integers, so a float or a bool never equals an int.
+
+
+def test_a_float_or_bool_child_value_fails():
+    bundle = lim.BundleValues(budget_bytes=4 * GIB, cpus=4)
+    assert lim.check_resources(sc.CLASSES["Small"], _resources(4 * GIB, 4.0), bundle) == [
+        "threads_bundle",
+        "threads_class",
+    ]
+    assert lim.check_resources(sc.CLASSES["Small"], _resources(float(4 * GIB), 4), bundle) == [
+        "max_memory_bytes"
+    ]
+    one = lim.BundleValues(budget_bytes=1, cpus=1)
+    assert "max_memory_bytes" in lim.check_resources(sc.CLASSES["Small"], _resources(True, 1), one)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"budget_bytes": 1, "cpus": 4.9}',
+        '{"budget_bytes": 1.5, "cpus": 4}',
+        '{"budget_bytes": true, "cpus": 4}',
+        '{"budget_bytes": 1, "cpus": "4"}',
+    ],
+)
+def test_non_integer_bundle_output_is_refused(text):
+    assert lim.parse_bundle_output(text) is None
 
 
 def _fake_python(tmp: Path, body: str) -> Path:
@@ -257,6 +404,9 @@ def test_child_env_keeps_only_the_allowlist(tmp_path):
     base = {
         "PATH": "/usr/bin",
         "LANG": "C.UTF-8",
+        "LC_ALL": "de_DE",
+        "LC_CTYPE": "de_DE",
+        "TZ": "Asia/Tokyo",
         "HOME": "/real/home",
         "PYTHONPATH": "/checkout/src",
         "DECOY_HOME": "/real/decoy",
@@ -268,7 +418,16 @@ def test_child_env_keeps_only_the_allowlist(tmp_path):
     env = lim.child_env(home, base=base)
     assert env["PATH"] == "/usr/bin"
     assert env["LANG"] == "C.UTF-8"
-    for leaked in ("PYTHONPATH", "DECOY_TELEMETRY_URL", "XDG_CONFIG_HOME", "AWS_SECRET_ACCESS_KEY"):
+    assert set(env) == {"PATH", "LANG", "HOME", "DECOY_HOME", "TMPDIR", "DECOY_NO_UPDATE_CHECK"}
+    for leaked in (
+        "LC_ALL",
+        "LC_CTYPE",
+        "TZ",
+        "PYTHONPATH",
+        "DECOY_TELEMETRY_URL",
+        "XDG_CONFIG_HOME",
+        "AWS_SECRET_ACCESS_KEY",
+    ):
         assert leaked not in env
     assert sc.KEY_ENV not in env  # the mask key goes in only when the caller passes it
     assert env["DECOY_NO_UPDATE_CHECK"] == "1"

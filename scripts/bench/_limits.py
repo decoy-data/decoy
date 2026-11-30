@@ -3,8 +3,9 @@
 Three jobs, all read-only and each testable with fake files:
 
 1. Host facts. On Linux, `MemTotal` plus a walk of the harness's own cgroup chain up to the
-   root: every `memory.max` must be `max` (cgroup v2), or every `memory.limit_in_bytes` at least
-   `MemTotal` (v1). The child runs in the same cgroup, so a finite limit anywhere would shrink the
+   root, on a pure v2 or pure v1 layout only (read from mountinfo, never guessed): every
+   `memory.max` must be `max` and every `cpu.max` quota `max` (v2), or every
+   `memory.limit_in_bytes` at least `MemTotal` and every `cpu.cfs_quota_us` -1 (v1). The child runs in the same cgroup, so a finite limit anywhere would shrink the
    box the page claims. On macOS, `hw.memsize` must equal the pinned bytes.
 2. Bundle values. The engine's public `resolve_conservative_ooc_budget_bytes()` and
    `detect_usable_cpus()` run in the installed bundle's Python under the child's environment, so
@@ -34,7 +35,7 @@ LAPTOP_HW_MEMSIZE = 17_179_869_184
 # below its nominal size. A host below this share of the class is a smaller machine type.
 MEMTOTAL_MIN_SHARE = 0.9
 
-_ENV_ALLOWLIST = ("PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ")
+_ENV_ALLOWLIST = ("PATH", "LANG")
 
 # Run in the bundle's Python: print one JSON line with the two engine values.
 BUNDLE_CODE = (
@@ -49,7 +50,16 @@ class HostFacts:
     platform: str  # "linux" or "darwin"
     mem_bytes: int  # `MemTotal` or `hw.memsize`
     cpus: int
-    cgroup_unlimited: bool | None  # None on macOS, where there is no cgroup
+    # (code, reason) per cgroup problem; None on macOS, where there is no cgroup.
+    cgroup_problems: tuple[tuple[str, str], ...] | None = None
+
+    @property
+    def cgroup_unlimited(self) -> bool | None:
+        return None if self.cgroup_problems is None else not self.cgroup_problems
+
+    @property
+    def cgroup_reason(self) -> str:
+        return "; ".join(reason for _, reason in self.cgroup_problems or ())
 
 
 @dataclass(frozen=True)
@@ -66,6 +76,7 @@ def read_host(
     *,
     meminfo: Path = Path("/proc/meminfo"),
     proc_cgroup: Path = Path("/proc/self/cgroup"),
+    mountinfo: Path = Path("/proc/self/mountinfo"),
     cgroup_root: Path = Path("/sys/fs/cgroup"),
     sysctl: Callable[[str], str] | None = None,
     cpu_count: Callable[[], int | None] = os.cpu_count,
@@ -75,7 +86,8 @@ def read_host(
         run = sysctl or _sysctl
         return HostFacts("darwin", int(run("hw.memsize").strip()), cpus, None)
     mem = _mem_total(meminfo)
-    return HostFacts("linux", mem, cpus, _cgroup_unlimited(proc_cgroup, cgroup_root, mem))
+    problems = tuple(_cgroup_problems(proc_cgroup, mountinfo, cgroup_root, mem))
+    return HostFacts("linux", mem, cpus, problems)
 
 
 def _sysctl(name: str) -> str:
@@ -91,40 +103,86 @@ def _mem_total(meminfo: Path) -> int:
     raise ValueError("no MemTotal line")
 
 
-def _cgroup_unlimited(proc_cgroup: Path, root: Path, mem_total: int) -> bool:
-    """True when no level of the harness's cgroup chain limits memory. Unreadable means False."""
-    lines = [line.split(":", 2) for line in proc_cgroup.read_text().splitlines() if line]
-    v1 = [path for _, controllers, path in lines if "memory" in controllers.split(",")]
+def _mounts(mountinfo: Path) -> list[tuple[Path, str, set[str]]]:
+    """(mount point, fstype, options) for each cgroup or cgroup2 mount in `mountinfo`."""
+    found = []
+    for line in mountinfo.read_text().splitlines():
+        left, sep, right = line.partition(" - ")
+        fields, rest = left.split(), right.split()
+        if sep and len(fields) >= 5 and rest and rest[0] in ("cgroup", "cgroup2"):
+            options = set(rest[2].split(",")) if len(rest) > 2 else set()
+            found.append((Path(fields[4]), rest[0], options))
+    return found
+
+
+def _cgroup_problems(
+    proc_cgroup: Path, mountinfo: Path, v2_root: Path, mem_total: int
+) -> list[tuple[str, str]]:
+    """Problems of the harness's cgroup chain. Only pure v2 and pure v1 layouts are accepted.
+
+    Any other layout (hybrid, no mount, an unreadable ancestor) fails closed with a reason: a
+    guessed mount point could miss the limit that shrinks the box.
+    """
     try:
-        if v1:
-            return all(_v1_unlimited(d, mem_total) for d in _chain(root / "memory", v1[0]))
-        v2 = [path for hierarchy, _, path in lines if hierarchy == "0"]
-        return bool(v2) and all(_v2_max(d) for d in _chain(root, v2[0]))
-    except (OSError, ValueError):
-        return False
+        lines = [line.split(":", 2) for line in proc_cgroup.read_text().splitlines() if line]
+        mounts = _mounts(mountinfo)
+        v2 = [m for m in mounts if m[1] == "cgroup2"]
+        if v2:
+            if len(v2) != 1 or v2[0][0] != v2_root or any(h != "0" for h, _, _ in lines):
+                return [("cgroup_layout", "hybrid or unexpected cgroup layout")]
+            return _v2_problems(v2_root, lines[0][2])
+        memory = [m for m in mounts if "memory" in m[2]]
+        cpu = [m for m in mounts if "cpu" in m[2]]
+        paths = {c: path for _, controllers, path in lines for c in controllers.split(",")}
+        if len(memory) != 1 or len(cpu) != 1 or "memory" not in paths or "cpu" not in paths:
+            return [("cgroup_layout", "no pure v1 memory and cpu mounts")]
+        return _v1_problems(memory[0][0], paths["memory"], cpu[0][0], paths["cpu"], mem_total)
+    except (OSError, ValueError, IndexError) as exc:
+        return [("cgroup_layout", f"cannot read the cgroup chain ({type(exc).__name__})")]
 
 
 def _chain(base: Path, cgroup_path: str) -> list[Path]:
-    """The cgroup directory and every ancestor up to `base` itself."""
+    """The cgroup directory and every ancestor up to `base` itself. Each one must be readable."""
     parts = [p for p in cgroup_path.split("/") if p]
-    return [base.joinpath(*parts[:n]) for n in range(len(parts), -1, -1)]
+    chain = [base.joinpath(*parts[:n]) for n in range(len(parts), -1, -1)]
+    for directory in chain:
+        if not directory.is_dir() or not os.access(directory, os.R_OK | os.X_OK):
+            raise OSError(f"cannot read {directory}")
+    return chain
 
 
-def _v2_max(directory: Path) -> bool:
-    """A missing `memory.max` means the controller is off at that level: no limit."""
-    file = directory / "memory.max"
-    if not file.exists():
-        return True
-    text = file.read_text().strip()
-    if text == "max":
-        return True
-    int(text)  # a number is a finite limit; junk raises ValueError, which fails closed
-    return False
+def _text(directory: Path, name: str) -> str | None:
+    """File text, or None when the file is absent (the controller is off at that level)."""
+    file = directory / name
+    return file.read_text().strip() if file.exists() else None
 
 
-def _v1_unlimited(directory: Path, mem_total: int) -> bool:
-    file = directory / "memory.limit_in_bytes"
-    return not file.exists() or int(file.read_text().strip()) >= mem_total
+def _v2_problems(root: Path, cgroup_path: str) -> list[tuple[str, str]]:
+    problems = []
+    for directory in _chain(root, cgroup_path):
+        memory = _text(directory, "memory.max")
+        if memory is not None and memory != "max":
+            int(memory)  # junk raises ValueError: the chain is unreadable, so fail closed
+            problems.append(("cgroup_limit", f"memory.max is {memory} at {directory}"))
+        cpu = _text(directory, "cpu.max")
+        if cpu is not None and cpu.split()[0] != "max":
+            problems.append(("cpu_quota", f"cpu.max is {cpu} at {directory}"))
+    return problems
+
+
+def _v1_problems(
+    memory_root: Path, memory_path: str, cpu_root: Path, cpu_path: str, mem_total: int
+) -> list[tuple[str, str]]:
+    problems = []
+    for directory in _chain(memory_root, memory_path):
+        limit = _text(directory, "memory.limit_in_bytes")
+        if limit is not None and int(limit) < mem_total:
+            problems.append(("cgroup_limit", f"memory.limit_in_bytes is {limit} at {directory}"))
+    for directory in _chain(cpu_root, cpu_path):
+        quota = _text(directory, "cpu.cfs_quota_us")
+        if quota is not None and int(quota) != -1:
+            problems.append(("cpu_quota", f"cpu.cfs_quota_us is {quota} at {directory}"))
+    return problems
 
 
 def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
@@ -142,8 +200,9 @@ def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
         failures.append("memory_total")
     if facts.cpus != cls.cpus:
         failures.append("cpus")
-    if facts.cgroup_unlimited is False:
-        failures.append("cgroup_limit")
+    for code in ("cgroup_layout", "cgroup_limit", "cpu_quota"):
+        if any(c == code for c, _ in facts.cgroup_problems or ()):
+            failures.append(code)
     return failures
 
 
@@ -153,9 +212,15 @@ def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
 def parse_bundle_output(text: str) -> BundleValues | None:
     try:
         data = json.loads(text.strip().splitlines()[-1])
-        return BundleValues(budget_bytes=int(data["budget_bytes"]), cpus=int(data["cpus"]))
+        budget, cpus = data["budget_bytes"], data["cpus"]
     except (IndexError, KeyError, TypeError, ValueError):
         return None
+    return BundleValues(budget, cpus) if _is_int(budget) and _is_int(cpus) else None
+
+
+def _is_int(value: object) -> bool:
+    """A JSON integer: not a bool, not a float that happens to equal one."""
+    return type(value) is int
 
 
 def bundle_values(python: Path, env: Mapping[str, str]) -> BundleValues | None:
@@ -173,14 +238,17 @@ def check_resources(
     cls: scenarios.MachineClass, resources: Mapping[str, object], bundle: BundleValues
 ) -> list[str]:
     """Failure codes when the child's `resources` block differs from the bundle's own values."""
+    memory, threads = resources.get("max_memory_bytes"), resources.get("threads")
     failures = []
-    if resources.get("max_memory_bytes") != bundle.budget_bytes:
+    if not _is_int(memory) or memory != bundle.budget_bytes:
         failures.append("max_memory_bytes")
-    threads = resources.get("threads")
-    if threads != bundle.cpus:
+    if not _is_int(threads) or threads != bundle.cpus:
         failures.append("threads_bundle")
-    if threads != cls.cpus:
+    if not _is_int(threads) or threads != cls.cpus:
         failures.append("threads_class")
+    for field in ("max_memory_source", "threads_source"):
+        if resources.get(field) != "auto":
+            failures.append(field)
     return failures
 
 
