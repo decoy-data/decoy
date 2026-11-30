@@ -69,6 +69,17 @@ def test_wall_time_and_tree_rss_include_the_grandchild():
     assert run.peak_rss_bytes >= 50 * MB
 
 
+def test_wall_time_stops_when_the_child_exits():
+    # The end stamp must come from a blocking wait. CPython polls on a timed wait, with ticks near
+    # 63, 113, 163 ms, so a 0.12 s child is stamped near 163 ms by the polling code.
+    walls = [
+        sup.supervise(["/bin/sleep", "0.12"], timeout_s=60, interval_s=0.02).wall_ns
+        for _ in range(3)
+    ]
+    assert min(walls) >= 0.12 * 1e9
+    assert max(walls) < (0.12 + 0.025) * 1e9, [w / 1e9 for w in walls]
+
+
 def test_a_large_run_does_not_raise_the_next_figure():
     big = sup.supervise(_py(_HOLDER.format(mb=120, nap=0.3)), timeout_s=60, interval_s=0.02)
     small = sup.supervise(_py("import time; time.sleep(0.3)"), timeout_s=60, interval_s=0.02)

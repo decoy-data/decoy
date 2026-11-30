@@ -161,15 +161,24 @@ def supervise(
             return Supervised(argv_t, None, False, 0, 0, 0, "", "", type(exc).__name__)
         sampler = _Sampler(proc.pid, interval_s)
         sampler.start()
+        # A timed `Popen.wait` polls and stamps up to ~40 ms late, so a blocking wait in its own
+        # thread takes the end stamp the moment the child is reaped.
+        end_ns: list[int] = []
+
+        def _wait() -> None:
+            proc.wait()
+            end_ns.append(time.monotonic_ns())
+
+        waiter = threading.Thread(target=_wait, daemon=True)
+        waiter.start()
         timed_out = False
         try:
-            try:
-                proc.wait(timeout=timeout_s)
-            except subprocess.TimeoutExpired:
+            waiter.join(timeout=timeout_s)
+            if waiter.is_alive():
                 timed_out = True
                 _kill_group(proc.pid)
-                proc.wait(timeout=_REAP_SECONDS)
-            wall_ns = time.monotonic_ns() - start
+                waiter.join(timeout=_REAP_SECONDS)
+            wall_ns = (end_ns[0] if end_ns else time.monotonic_ns()) - start
         finally:
             # A normal exit can leave workers behind; the group is the unit of cleanup.
             _kill_group(proc.pid)
