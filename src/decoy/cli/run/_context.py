@@ -305,7 +305,7 @@ class RunContext:
 
 def sample_discarded(ctx: RunContext) -> bool:
     """Whether a sample's scratch folder was taken and then removed: nothing it held may be named."""
-    return ctx._sample_dir is not None and ctx._scratch is None
+    return ctx.sample is not None and ctx._sample_dir is not None and ctx._scratch is None
 
 
 def subset_request(ctx: RunContext) -> object:

@@ -23,6 +23,7 @@ def test_a_memory_error_on_the_first_attempt_still_publishes_the_second(
         _manifest=None,
         _unpublished=set(),
         _cleanup_incomplete=False,
+        sample=None,  # a real context always has it; shown_* read it first
     )
 
     def replace(_ctx, attempt: Path, final: Path) -> None:
@@ -53,6 +54,7 @@ def _ctx(tmp_path: Path, pairs: list[tuple[str, str]]) -> SimpleNamespace:
         _post_scan_file=attempts[-1][1],
         _sink=None,
         integrity_out=attempts[-1][1],
+        sample=None,  # a real context always has it; shown_* read it first
     )
 
 
