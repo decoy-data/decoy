@@ -53,9 +53,12 @@ def _bootstrap_copy(tmp_path: Path) -> Path:
         "ci/ci-tools.in",
         "ci/ci-tools.lock",
         ".github/workflows/ci.yml",
+        "packaging_tools/release_inputs.toml",
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(REPO / rel, tmp_path / rel)
+    # lock.sh --check also verifies the release locks, so they travel with the copy.
+    shutil.copytree(REPO / "packaging_tools" / "locks", tmp_path / "packaging_tools" / "locks")
     shutil.copytree(DEV, tmp_path / "scripts" / "dev")
     return tmp_path
 
