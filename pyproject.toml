@@ -283,6 +283,7 @@ packages = ["src/decoy"]
 # folders stay out too: they are records, not product, and they may name the retired product.
 exclude = [
     "tests",
+    "scripts/bench",
     "docs/plans",
     "docs/records",
     "docs/archive",
