@@ -130,6 +130,10 @@ CALLER_NAMED: dict[tuple[str, str], str] = {
         "cli/report/_compare.py",
         "compare_data",
     ): "reads the output files two evidence manifests recorded",
+    (
+        "cli/io/_source_facts.py",
+        "_local_parquet_schema",
+    ): "reads only the Parquet footer schema for the compile layer, never a row, and runs before any column check by design",
 }
 
 REQUIRED: tuple[tuple[str, str], ...] = (

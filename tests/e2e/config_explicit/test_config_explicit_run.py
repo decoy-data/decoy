@@ -397,7 +397,8 @@ def test_the_static_gate_does_no_source_io_on_placeholder_sources(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # r13.3: the probe carries `staged.parquet` placeholders that exist nowhere. A valid config
-    # passes the config and compile layers without any reader being called.
+    # passes the config and compile layers without any reader being called. The probe names its
+    # flagged tables as `staged`, so the compile layer reads no footer for them either.
     import pandas as pd_mod
     import pyarrow.parquet as pq
 
@@ -417,7 +418,9 @@ def test_the_static_gate_does_no_source_io_on_placeholder_sources(
     raw = yaml.safe_load(_config(tmp_path, None, _ALL).read_text())
     probe = duckdb_probe_raw(raw, parse_flags(["people=x.duckdb"]))
     assert probe is not None and probe["sources"]["people"]["path"] == "staged.parquet"
-    validated = check_static_before_acquire(probe, tmp_path / "pipeline.yaml")
+    validated = check_static_before_acquire(
+        probe, tmp_path / "pipeline.yaml", staged=frozenset({"people"})
+    )
     assert validated["tables"][0]["name"] == "people"
     assert not (tmp_path / "staged.parquet").exists()
 

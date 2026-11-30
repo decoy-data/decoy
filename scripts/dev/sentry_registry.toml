@@ -45,6 +45,12 @@ kind = "json"
 consumer = "tests/sentry/test_gate_single_entry.py"
 
 [[sentry]]
+id = "source-facts-allow"
+baseline = "tests/sentry/baselines/source-facts-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/test_source_facts_single_builder.py"
+
+[[sentry]]
 id = "scan-call-allow"
 baseline = "tests/sentry/baselines/scan-call-allow.json"
 kind = "json"
