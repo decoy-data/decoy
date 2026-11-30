@@ -286,11 +286,17 @@ def test_validate_reads_no_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     cfg = _two_table_config(tmp_path)
     opened: list[str] = []
+    closed: list[int] = []
     real_init = pq.ParquetFile.__init__
+    real_close = pq.ParquetFile.close
 
     def counting_init(self: Any, source: Any, *args: Any, **kwargs: Any) -> None:
         opened.append(Path(str(source)).name)
         real_init(self, source, *args, **kwargs)
+
+    def counting_close(self: Any, *args: Any, **kwargs: Any) -> None:
+        closed.append(1)
+        real_close(self, *args, **kwargs)
 
     def forbid(name: str) -> Any:
         def refuse(*args: Any, **kwargs: Any) -> None:
@@ -299,16 +305,20 @@ def test_validate_reads_no_rows(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
         return refuse
 
     monkeypatch.setattr(pq.ParquetFile, "__init__", counting_init)
+    monkeypatch.setattr(pq.ParquetFile, "close", counting_close)
     for member in ("read", "read_row_group", "read_row_groups", "iter_batches"):
         monkeypatch.setattr(pq.ParquetFile, member, forbid(member))
     monkeypatch.setattr(pq, "read_table", forbid("read_table"))
 
     assert runner.invoke(app, ["validate", "compile", str(cfg), "--json"]).exit_code == 0
     assert sorted(opened) == ["a.parquet", "b.parquet"]
+    assert len(closed) == len(opened)  # every footer handle is closed, not left to the collector
     opened.clear()
+    closed.clear()
     gate = run_static_gate(yaml.safe_load(cfg.read_text(encoding="utf-8")), cfg)
     assert gate.compile_findings == []
     assert sorted(opened) == ["a.parquet", "b.parquet"]
+    assert len(closed) == len(opened)
 
 
 # AT-7
