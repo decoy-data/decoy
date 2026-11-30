@@ -203,9 +203,9 @@ def test_at_c7_a_second_sample_takes_a_new_folder(tmp_path: Path) -> None:
 
 def test_at_c8_a_write_failure_in_the_second_table_removes_the_folder(tmp_path: Path) -> None:
     root, yml = project(tmp_path)
-    from decoy.cli.io import _targets
+    from decoy.cli.io import _delivery
 
-    real = _targets.write_target
+    real = _delivery.write_target
     calls: list[str] = []
 
     def second_fails(name, *args, **kwargs):
@@ -214,7 +214,7 @@ def test_at_c8_a_write_failure_in_the_second_table_removes_the_folder(tmp_path: 
             raise OSError("disk says no")
         return real(name, *args, **kwargs)
 
-    with mock.patch.object(_targets, "write_target", second_fails):
+    with mock.patch.object(_delivery, "write_target", second_fails):
         res = run(yml, "--sample", "5")
 
     assert res.exit_code == 3, res.output

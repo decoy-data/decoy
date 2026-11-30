@@ -1,9 +1,9 @@
 """A post-scan block removes the sample folder and exits 4 (SAMPLE SC3: AT-C6b).
 
 Three routes block a run: the engine raises `PostScanBlockedError`, `--post-validate-enforce` has
-failed checks, and a requested report is missing. A sample's folder is a fixed folder, so it takes
-the in-place sink on this base. The strict mode arrives with DELIV C2b; `delivery_withheld` is
-the one predicate for both, and these cases rerun unchanged on that head.
+failed checks, and a requested report is missing. A sample's folder goes through the one strict
+sink since DELIV C2b, so these cases run in the strict mode; the in-place tail in `_flow` keeps
+its own discard (see the late-failure case) for hosts without the folder lock.
 """
 
 from __future__ import annotations
@@ -93,10 +93,7 @@ def test_a_late_report_failure_exits_3_and_keeps_no_folder(tmp_path: Path) -> No
     root, yml = project(tmp_path)
     _post_scan(yml)
 
-    with (
-        mock.patch("decoy.cli.io._placement.strict_route", return_value=False),
-        mock.patch("decoy.cli.run._flow.write_run_report", return_value="disk says no"),
-    ):
+    with mock.patch("decoy.cli.run._deliver.write_run_report", return_value="disk says no"):
         res = run(yml, "--sample", "5", "--json")
 
     assert res.exit_code == 3, res.output[-600:]
@@ -112,12 +109,13 @@ def test_a_blocked_run_never_calls_the_report_writer(tmp_path: Path, route: str)
 
     with (
         mock.patch.object(_deliver, name, _withhold),
-        mock.patch("decoy.cli.run._flow.write_run_report", return_value="disk says no") as writer,
+        mock.patch("decoy.cli.run._flow.write_run_report", return_value="disk says no") as late,
+        mock.patch("decoy.cli.run._deliver.write_run_report", return_value="no") as staged,
     ):
         res = run(yml, "--sample", "5", *flags, "--json")
 
     assert res.exit_code == 4, res.output[-600:]
-    assert writer.call_count == 0
+    assert late.call_count == 0 and staged.call_count == 0
     assert scratch_dirs(root) == []
 
 
