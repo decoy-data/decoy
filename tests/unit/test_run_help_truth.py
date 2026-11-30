@@ -29,6 +29,7 @@ def test_chunked_help_limits_identity_claim_to_csv_bytes() -> None:
     assert "identical to a plain run for CSV sources" not in text
     assert "rows and values match a plain run" in text
     assert "Parquet" in text and "file bytes can differ" in text
+    assert "one row group per chunk" not in text
 
 
 def test_enforce_help_states_the_withhold_rule() -> None:
