@@ -1,0 +1,15 @@
+# What the release build pins, read by lock.sh and the release scripts. The interpreter archives
+# and their sha256 are [[binary_tool]] entries in ci/install-policy.toml; the python value here is
+# the one version those entries and the target locks agree on.
+
+# Floor written into version.json: a CLI below it is told to upgrade. 0.1.0 means no floor yet.
+min_supported = "0.1.0"
+
+# The engine's native companion wheels: the release tag they come from and the version inside it.
+# The tag does not exist until the first native release (owner step R0); fetch-inputs refuses
+# until then.
+native_tag = "native-v0.1.0"
+native_version = "0.1.0"
+
+# The bundled CPython (python-build-standalone), one patch version for all three targets.
+python = "3.12.16"
