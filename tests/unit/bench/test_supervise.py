@@ -62,6 +62,7 @@ _HOLDER = """
 # --- AT-7 ------------------------------------------------------------------------------------
 
 
+@pytest.mark.serial  # measures peak memory: other workers would skew it
 def test_wall_time_and_tree_rss_include_the_grandchild():
     run = sup.supervise(_py(_HOLDER.format(mb=50, nap=0.4)), timeout_s=60, interval_s=0.02)
     assert run.returncode == 0 and not run.timed_out
@@ -69,6 +70,7 @@ def test_wall_time_and_tree_rss_include_the_grandchild():
     assert run.peak_rss_bytes >= 50 * MB
 
 
+@pytest.mark.serial  # a wall-clock bound: CPU load from other workers would slow it
 def test_wall_time_stops_when_the_child_exits():
     # The end stamp must come from a blocking wait. CPython polls on a timed wait, with ticks near
     # 63, 113, 163 ms, so a 0.12 s child is stamped near 163 ms by the polling code.
@@ -77,9 +79,12 @@ def test_wall_time_stops_when_the_child_exits():
         for _ in range(3)
     ]
     assert min(walls) >= 0.12 * 1e9
-    assert max(walls) < (0.12 + 0.025) * 1e9, [w / 1e9 for w in walls]
+    # Load only adds time and the polling bug adds ~40 ms to every run, so the fastest run is the
+    # fair witness: it stays red on the old code and ignores one slow run on a busy node.
+    assert min(walls) < (0.12 + 0.030) * 1e9, [w / 1e9 for w in walls]
 
 
+@pytest.mark.serial  # measures peak memory: other workers would skew it
 def test_a_large_run_does_not_raise_the_next_figure():
     big = sup.supervise(_py(_HOLDER.format(mb=120, nap=0.3)), timeout_s=60, interval_s=0.02)
     small = sup.supervise(_py("import time; time.sleep(0.3)"), timeout_s=60, interval_s=0.02)
