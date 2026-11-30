@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import threading
 from pathlib import Path
 from typing import NoReturn
 
@@ -97,6 +99,7 @@ def test_an_unreadable_footer_gives_no_facts_and_no_exception(
         raise exc(f"cannot read {path}")
 
     monkeypatch.setattr("decoy.cli.io._source_facts.parquet_schema", refuse)
+    _write(tmp_path / "t.parquet")
     sources = {"t": _parquet(str(tmp_path / "t.parquet"))}
     assert pipeline_source_facts({"sources": sources}, tmp_path) == NO_SOURCES
 
@@ -119,5 +122,50 @@ def test_any_other_exception_is_a_defect_and_propagates(
         raise KeyError("defect")
 
     monkeypatch.setattr("decoy.cli.io._source_facts.parquet_schema", broken)
+    _write(tmp_path / "t.parquet")
     with pytest.raises(KeyError):
         pipeline_source_facts({"sources": {"t": _parquet("t.parquet")}}, tmp_path)
+
+
+def _loop(tmp_path: Path, name: str = "loop.parquet") -> str:
+    """A relative symlink that points at itself; resolving it raises on Python 3.11."""
+    (tmp_path / name).symlink_to(name)
+    return name
+
+
+def test_a_symlink_loop_on_an_excluded_source_costs_nothing(tmp_path: Path) -> None:
+    """Staged, CSV, fixed-width and cloud entries are skipped before their path is touched."""
+    _write(tmp_path / "ok.parquet")
+    loop = _loop(tmp_path)
+    sources = {
+        "ok": _parquet("ok.parquet"),
+        "staged": _parquet(loop),
+        "csv": {"type": "file", "format": "csv", "path": loop},
+        "fw": {"type": "file", "format": "fixed_width", "path": loop},
+        "cloud": {"type": "s3", "format": "parquet", "path": loop},
+    }
+    facts = pipeline_source_facts({"sources": sources}, tmp_path, staged={"staged"})
+    assert set(facts.schemas) == {"ok"}
+
+
+def test_a_symlink_loop_on_an_eligible_source_gives_no_facts_for_it_alone(tmp_path: Path) -> None:
+    _write(tmp_path / "ok.parquet")
+    sources = {"ok": _parquet("ok.parquet"), "bad": _parquet(_loop(tmp_path))}
+    facts = pipeline_source_facts({"sources": sources}, tmp_path)
+    assert set(facts.schemas) == {"ok"}
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs os.mkfifo")
+def test_an_idle_fifo_is_never_opened(tmp_path: Path) -> None:
+    os.mkfifo(tmp_path / "pipe.parquet")
+    result: list[object] = []
+    worker = threading.Thread(
+        target=lambda: result.append(
+            pipeline_source_facts({"sources": {"t": _parquet("pipe.parquet")}}, tmp_path)
+        ),
+        daemon=True,
+    )
+    worker.start()
+    worker.join(timeout=20)
+    assert not worker.is_alive(), "the footer read blocked on a FIFO with no writer"
+    assert result == [NO_SOURCES]

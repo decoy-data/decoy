@@ -30,8 +30,14 @@ if TYPE_CHECKING:
 _UNREADABLE = (OSError, pa.ArrowException, ValueError, RuntimeError)
 
 
-def _local_parquet_schema(entry: object) -> pa.Schema | None:
-    if not isinstance(entry, Mapping):
+def _local_parquet_schema(entry: object, base_dir: Path) -> pa.Schema | None:
+    """The footer schema of one local Parquet entry, or None when it gives no facts.
+
+    The path resolves through `resolved_source_config`, the resolver the run itself uses, one
+    entry at a time and inside the handler, so a bad path in this source (a symlink loop raises
+    `RuntimeError` on Python 3.11) costs only this source. Only a regular file is opened: a
+    FIFO with no writer would block the open for ever, and preflight already reports it."""
+    if not isinstance(entry, dict):
         return None
     if entry.get("type") != "file" or entry.get("format") != "parquet":
         return None
@@ -39,7 +45,11 @@ def _local_parquet_schema(entry: object) -> pa.Schema | None:
     if not isinstance(path, str) or not path:
         return None
     try:
-        return parquet_schema(Path(path))
+        resolved = resolved_source_config({"sources": {"t": entry}}, base_dir)["sources"]["t"]
+        file = Path(resolved["path"])
+        if not file.is_file():
+            return None
+        return parquet_schema(file)
     except _UNREADABLE:
         # Value-free on purpose: the error text can carry a path or cell text, and the
         # compile layer already refuses an unknown column with a coded finding.
@@ -53,17 +63,17 @@ def pipeline_source_facts(
     Parquet source. CSV and fixed width stay text through their format; cloud, staged,
     missing and unreadable sources stay unknown. Reads no row and never raises.
 
-    Paths resolve through `resolved_source_config`, the copy the run itself reads, so the
-    facts and the run name the same file."""
+    A source that is staged, not `type: file` or not `format: parquet` is skipped before its
+    path is touched."""
     from decoy_engine.contracts.column_shape import build_source_facts
 
-    sources = resolved_source_config(config, base_dir).get("sources")
+    sources = config.get("sources")
     caller: dict[str, pa.Schema | None] = {}
     if isinstance(sources, Mapping):
         for table, entry in sources.items():
             if table in staged:
                 continue
-            schema = _local_parquet_schema(entry)
+            schema = _local_parquet_schema(entry, base_dir)
             if schema is not None:
                 caller[table] = schema
     return build_source_facts(caller=caller)

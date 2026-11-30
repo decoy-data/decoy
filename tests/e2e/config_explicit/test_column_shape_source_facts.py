@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
+import threading
 from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
@@ -353,6 +355,25 @@ def test_missing_or_corrupt_parquet_keeps_todays_codes(kind: str, tmp_path: Path
     for text in (result.stdout, result.stderr):
         for word in ("magic", "Traceback", "pyarrow"):
             assert word not in text
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="needs os.mkfifo")
+def test_an_idle_fifo_source_does_not_hang_the_command(tmp_path: Path) -> None:
+    """The footer read opens regular files only; preflight reports the FIFO as it did before."""
+    path = tmp_path / "t.parquet"
+    os.mkfifo(path)
+    cols = [{"name": "id", "strategy": "passthrough"}, {"name": "balance", **BUCKET}]
+    cfg = _config(tmp_path, {"t": (path, "parquet", cols)})
+    done: list[Result] = []
+    worker = threading.Thread(
+        target=lambda: done.append(runner.invoke(app, ["validate", str(cfg), "--json"])),
+        daemon=True,
+    )
+    worker.start()
+    worker.join(timeout=30)
+    assert not worker.is_alive(), "validate blocked on a FIFO source"
+    codes = [m["code"] for m in json.loads(done[0].stdout)["messages"]]
+    assert (done[0].exit_code, codes) == (1, [REQUIRED, "source.t.is_file"])
 
 
 # AT-8
