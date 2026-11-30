@@ -29,7 +29,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
-from decoy.cli.io import declared_format
+from decoy.cli.io import declared_format, result_not_replaceable
 from decoy.cli.run._context import (
     RunContext,
     delivery_withheld,
@@ -352,6 +352,9 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
     code = None
     if document.payload is None:
         code = status["code"]
+    elif ctx.sample is not None and result_not_replaceable(ctx.result):
+        # The one allowlist for a sample's result, on every exit path: nothing else is replaced.
+        code = "output_path_refused"
     elif (refused := _placement_refused(ctx)) is not None:
         code = refused
     else:

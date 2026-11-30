@@ -70,9 +70,8 @@ class OutputPlacement:
     the `(flag, path)` side files (`--evidence-out`, `--vault`, `--result`) that join the collision rule.
     `library` is the resolved record-library root when this run stores records: no output or
     side file may land at or inside it. `chunked` is the route, which the cloud kind cannot use.
-    `protect` and `protect_roots` are destinations and folders a typed side file may not land on
-    or in, though this run writes none of them (a sample: the declared outputs it replaced, the
-    project `out/` folder and the record libraries).
+    `result_allowlist` limits `--result` to a new file or a previous run result (a sample): the
+    one rule that holds however a protected path is spelled.
     """
 
     kind: str = "project"
@@ -81,8 +80,7 @@ class OutputPlacement:
     chunked: bool = False
     inputs: tuple[Path, ...] = ()
     library: Path | None = None
-    protect: tuple[tuple[str, Path], ...] = ()
-    protect_roots: tuple[tuple[str, Path], ...] = ()
+    result_allowlist: bool = False
 
     @classmethod
     def fixed(
@@ -92,8 +90,7 @@ class OutputPlacement:
         chunked: bool = False,
         inputs: tuple[Path, ...] = (),
         library: Path | None = None,
-        protect: tuple[tuple[str, Path], ...] = (),
-        protect_roots: tuple[tuple[str, Path], ...] = (),
+        result_allowlist: bool = False,
     ) -> OutputPlacement:
         return cls(
             "fixed",
@@ -102,8 +99,7 @@ class OutputPlacement:
             chunked,
             inputs,
             library,
-            protect,
-            protect_roots,
+            result_allowlist,
         )
 
     @classmethod
@@ -540,27 +536,49 @@ def layout_issues(
             issues.append(
                 (first_location, OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]))
             )
-        elif (held := protected_clash(placement)) is not None:
-            issues.append((None, OUTPUT_PATH_COLLISION.error(first=held[0], second=held[1])))
+        elif placement.result_allowlist and any(
+            flag == "--result" and result_not_replaceable(path) for flag, path in placement.typed
+        ):
+            issues.append(
+                (
+                    None,
+                    OUTPUT_PATH_COLLISION.error(
+                        first="a file that is not a previous run result", second="--result"
+                    ),
+                )
+            )
     return issues
 
 
-def protected_clash(placement: OutputPlacement) -> tuple[str, str] | None:
-    """`(protected label, flag)` for the first typed side file on a protected destination or in
-    a protected folder; judged by `_destination_key`, so links and hard links are covered."""
-    for flag, path in placement.typed:
-        side = RunOutput(flag, OutputKind.RESULT, Path(path).absolute(), replaces_final(flag))
-        keys = {
-            _destination_key(side.path, replaces_final=side.replaces_final),
-            _destination_key(side.path, replaces_final=True),
-        }
-        for label, held in placement.protect:
-            if keys & {_destination_key(held), _destination_key(held, replaces_final=True)}:
-                return label, flag
-        for label, root in placement.protect_roots:
-            if overlaps_root(side, root):
-                return label, flag
-    return None
+RESULT_SCHEMA_PREFIX = "decoy-run-result/"
+_RESULT_READ_CAP = 64 * 1024 * 1024
+
+
+def result_not_replaceable(path: Path) -> bool:
+    """Whether a sample's `--result` may not be written at `path`.
+
+    The allowlist: a path that does not exist yet, or a regular file that parses as a previous
+    run result (its own `schema` tag). A link, a folder, a database, the library index and any
+    other file are refused. The landing comes from `_landing`, as the destination key does, so a
+    link in the path is judged where it points and an unreadable path fails closed.
+    """
+    import json
+
+    landing = _landing(Path(path).absolute(), True)
+    try:
+        entry = os.lstat(landing)
+    except FileNotFoundError:
+        return False
+    except (OSError, ValueError):
+        return True
+    if not stat.S_ISREG(entry.st_mode) or entry.st_size > _RESULT_READ_CAP:
+        return True
+    try:
+        document = json.loads(landing.read_bytes())
+    except (OSError, ValueError):
+        return True
+    tag = document.get("schema") if isinstance(document, dict) else None
+    return not (isinstance(tag, str) and tag.startswith(RESULT_SCHEMA_PREFIX))
 
 
 def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, str | None]]:

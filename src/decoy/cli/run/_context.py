@@ -213,9 +213,6 @@ class RunContext:
     _scratch: Path | None = field(init=False, default=None)
     _sample_dir: Path | None = field(init=False, default=None)
     _sample_request: Any = field(init=False, default=None)
-    # What a typed side file may not land on or in: the declared outputs the sample replaced.
-    _sample_protect: tuple = field(init=False, default=())
-    _sample_roots: tuple = field(init=False, default=())
 
     # Temp dir holding Parquet snapshots acquired from --duckdb-source inputs;
     # created only when the flag is used, torn down in the run's finally.
@@ -376,13 +373,16 @@ def output_placement(ctx: RunContext) -> OutputPlacement:
             ctx.chunked,
             tuple(databases),
             library,
-            ctx._sample_protect,
-            ctx._sample_roots,
+            result_allowlist=True,
         )
     if ctx.out_dir is not None:
         return OutputPlacement.fixed(ctx.out_dir, typed, ctx.chunked, tuple(databases), library)
     return OutputPlacement(
-        typed=typed, chunked=ctx.chunked, inputs=tuple(databases), library=library
+        typed=typed,
+        chunked=ctx.chunked,
+        inputs=tuple(databases),
+        library=library,
+        result_allowlist=ctx.sample is not None,
     )
 
 

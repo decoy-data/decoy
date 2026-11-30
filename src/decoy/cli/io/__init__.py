@@ -76,7 +76,6 @@ from decoy.cli.io._layout import (
     pipeline_identity,
     pipeline_name_for,
     prepare_out,
-    project_out_folder,
     project_relative_posix,
     read_claim,
     relative_outputs,
@@ -141,6 +140,7 @@ from decoy.cli.io._placement import (
     owning_pipeline,
     report_dest,
     resolved_output_collisions,
+    result_not_replaceable,
 )
 from decoy.cli.io._placement import Split as Split
 from decoy.cli.io._placement import delivery_root as delivery_root
@@ -309,7 +309,6 @@ __all__ = [
     "prepare_out",
     "prepared_sources",
     "print_post_scan",
-    "project_out_folder",
     "project_relative_posix",
     "read_claim",
     "read_owned_yaml",
@@ -327,6 +326,7 @@ __all__ = [
     "resolve_target_format",
     "resolved_output_collisions",
     "resolved_source_config",
+    "result_not_replaceable",
     "run_history",
     "run_outputs",
     "run_report",

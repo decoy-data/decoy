@@ -29,14 +29,11 @@ from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     TARGET_SUFFIX,
     LayoutError,
-    OutputPlacement,
     RunLayout,
     explicit_project,
     find_project,
     is_portable_component,
-    project_out_folder,
     quarantine_enabled,
-    run_outputs,
     sample_target_format,
 )
 from decoy.cli.run import _deliver
@@ -152,36 +149,12 @@ def _generate_only(raw: dict) -> bool:
     return all("columns" not in t and t.get("generate_columns") for t in tables)
 
 
-def _protection(ctx: RunContext, raw: dict) -> tuple[tuple, tuple]:
-    """What a typed side file (`--result`) may not land on or in during a sample.
-
-    `(exact, roots)`: the declared absolute outputs and quarantine the sample replaced, then the
-    project `out/` folder (run folders, `LATEST`) and the project and configured record libraries.
-    Read before the config is rewritten, and kept past a discard.
-    """
-    from decoy.cli.library import LibraryError, resolve_project_root, resolve_root
-
-    exact: list[tuple[str, Path]] = []
-    with contextlib.suppress(Exception):
-        found = run_outputs(raw, OutputPlacement(), ctx.config, None, strict=False)
-        exact = [(out.label, out.path) for out in found]
-    project = ctx._sample_project.root
-    roots = [
-        ("the project's out/ folder", project_out_folder(project)),
-        ("the project library", resolve_project_root(project).path),
-    ]
-    # `--no-library` or `DECOY_LIBRARY=off` stops records, not the folder's protection.
-    with contextlib.suppress(LayoutError, LibraryError):
-        roots.append(("the record library", resolve_root(pipeline=ctx.config).path))
-    return tuple(exact), tuple(roots)
-
-
 def prepare_sample(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
     """The sample branch of `_flow`, before `_prepare.prepare`: swap in the sample config.
 
     A pending read error or saved finding is left to `prepare`, which raises it as an ordinary
     run does, before any scratch folder opens (B7). A plain generate-only mapping refuses here.
-    Then the declared protections are kept, the scratch folder is taken and `ctx.raw` becomes the
+    Then the scratch folder is taken and `ctx.raw` becomes the
     sample config, so `prepare` gates, places and reads that config everywhere.
     """
     raw = ctx.raw
@@ -191,7 +164,6 @@ def prepare_sample(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
         raise UsageRefusal(_GENERATE_ONLY)
     assert ctx.sample is not None
     config = sample_config(gen.scale_row_counts(raw, ctx.sample))
-    ctx._sample_protect, ctx._sample_roots = _protection(ctx, raw)
     open_scratch(ctx, scopes)
     ctx.raw = ctx.raw_cfg = config
 

@@ -166,3 +166,94 @@ def test_no_library_and_a_discarded_sample_keep_the_protection(tmp_path: Path) -
     assert res.exit_code == 1, res.output
     _unchanged(found)
     assert scratch_dirs(root) == []
+
+
+# --- the allowlist: a sample's --result may only create a file or replace a previous result ---
+
+
+def test_an_early_refusal_never_replaces_the_library_index(tmp_path: Path) -> None:
+    from tests.e2e.sample._support import rewrite
+
+    root, yml = project(tmp_path)
+    init_library(root)
+    index = root / ".decoy" / "library" / "index.sqlite"
+    assert index.is_file()
+    before = index.read_bytes()
+    # A generate-only pipeline is refused before any scratch folder opens.
+    rewrite(
+        yml,
+        sources={},
+        tables=[
+            {
+                "name": "gen",
+                "row_count": 5,
+                "generate_columns": [{"name": "k", "type": "sequence", "start": 1, "step": 1}],
+            }
+        ],
+        targets={"gen": {"type": "file", "format": "csv", "path": "gen.csv"}},
+        relationships=[],
+    )
+
+    res = run(yml, "--sample", "5", "--no-library", "--result", str(index), "--json")
+
+    assert res.exit_code == 1, res.output
+    assert index.read_bytes() == before
+
+
+def test_a_local_database_target_is_never_replaced_by_the_result(tmp_path: Path) -> None:
+    from tests.e2e.sample._support import rewrite
+
+    _root, yml = project(tmp_path)
+    database = tmp_path / "declared.duckdb"
+    database.write_bytes(b"duckdb sentinel")
+    import yaml
+
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    cfg["targets"]["parents"] = {"type": "database", "connection": str(database), "table": "p"}
+    rewrite(yml, targets=cfg["targets"])
+
+    res = run(yml, "--sample", "5", "--result", str(database), "--json")
+
+    assert database.read_bytes() == b"duckdb sentinel", res.output[-400:]
+    assert res.exit_code != 0 or '"file": "failed"' in res.output
+
+
+def test_a_previous_result_file_is_replaced(tmp_path: Path) -> None:
+    _root, yml = project(tmp_path)
+    target = tmp_path / "result.json"
+
+    assert run(yml, "--sample", "5", "--result", str(target), "--json").exit_code == 0
+    first = target.read_text(encoding="utf-8")
+    again = run(yml, "--sample", "5", "--result", str(target), "--json")
+
+    assert again.exit_code == 0, again.output
+    assert json.loads(target.read_text(encoding="utf-8"))["schema"].startswith("decoy-run-result/")
+    assert first  # the first run wrote a document the second could replace
+
+
+def test_an_unrelated_json_file_is_refused(tmp_path: Path) -> None:
+    root, yml = project(tmp_path)
+    other = tmp_path / "other.json"
+    other.write_text('{"a": 1}', encoding="utf-8")
+
+    res = run(yml, "--sample", "5", "--result", str(other), "--json")
+
+    assert res.exit_code == 1, res.output
+    assert other.read_text(encoding="utf-8") == '{"a": 1}'
+    assert scratch_dirs(root) == []
+
+
+@posix
+def test_a_link_or_a_folder_as_the_result_is_refused(tmp_path: Path) -> None:
+    _root, yml = project(tmp_path)
+    folder = tmp_path / "a_folder"
+    folder.mkdir()
+    previous = tmp_path / "prev.json"
+    assert run(yml, "--sample", "5", "--result", str(previous), "--json").exit_code == 0
+    link = tmp_path / "link.json"
+    link.symlink_to(previous)
+
+    for aimed in (folder, link):
+        res = run(yml, "--sample", "5", "--result", str(aimed), "--json")
+        assert res.exit_code == 1, res.output
+    assert link.is_symlink() and folder.is_dir()
