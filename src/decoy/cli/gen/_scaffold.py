@@ -24,7 +24,7 @@ from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
-from decoy.cli.io import side_file_name
+from decoy.cli.io import claim_dir, side_file_name
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
@@ -328,6 +328,7 @@ def _publish_pair(
             ),
         ],
         check=check,
+        claim_dir=claim_dir(),
     )
 
 

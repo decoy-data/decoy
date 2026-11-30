@@ -256,7 +256,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     blocked: dict[str, Any] = {}
     if isinstance(exc, PostScanBlockedError):  # writes the report; the text is the fixed summary
         sink = ctx._sink
-        side = sink.publish_blocked_report if sink is not None and sink.mode == "strict" else None
+        side = None  # only a run folder keeps the verdict beside itself; a fixed one has the file
+        if sink is not None and sink.mode == "strict" and sink.kind.value == "run_folder":
+            side = sink.publish_blocked_report
         error_text, blocked = blocked_run(
             ctx.state,
             exc,

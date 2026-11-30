@@ -74,11 +74,14 @@ __all__ = [
     "ATOMIC_WRITE_FAILED",
     "AtomicWriteError",
     "WriteMode",
+    "backup_name",
     "describe",
     "destination_entry",
     "fsync_directory",
     "is_device_name",
+    "is_written_through",
     "replace_symlink",
+    "staged_destination",
     "staged_local_target",
     "staged_private_target",
     "write_atomic",
@@ -95,7 +98,7 @@ ATOMIC_TARGET_BUSY = "atomic_target_busy"
 # CREATE_ONCE on a mount with no atomic no-clobber move (no hard links).
 ATOMIC_NOCLOBBER_UNSUPPORTED = "atomic_noclobber_unsupported"
 # `_atomic_batch.publish_local_targets`: another publisher holds the folder; a create-only target exists;
-# the batch is malformed (empty, two folders, a repeated name).
+# the batch is malformed (empty, two folders, a repeated name, a target that cannot be staged).
 ATOMIC_BATCH_BUSY = "atomic_batch_busy"
 ATOMIC_TARGET_EXISTS = "atomic_target_exists"
 ATOMIC_BATCH_INVALID = "atomic_batch_invalid"
@@ -393,8 +396,25 @@ def _refuse_foreign_symlink(path: Path) -> None:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, errno.EPERM)
 
 
-@contextlib.contextmanager
-def _staged_target(path: Path, private: bool) -> Iterator[Path]:
+@dataclass(frozen=True)
+class _Destination:
+    """What one output path is, by the one set of rules every writer shares.
+
+    `through` is set for a target written as is, never staged: an fd alias (`alias`, POSIX) or
+    a FIFO, device or socket. Otherwise `entry` is the real file a stage replaces and
+    `existing` its stat (None when missing).
+    """
+
+    through: bool
+    alias: str | None = None
+    entry: Path | None = None
+    existing: os.stat_result | None = None
+
+
+def _classify(path: Path) -> _Destination:
+    """The destination rules: one safe component, fd aliases, a foreign-owned final link,
+    special files, then the strict resolve with the final link followed. Raises
+    `AtomicWriteError`."""
     _require_component(path.name)
     failed = False
     failed_errno: int | None = None
@@ -409,13 +429,9 @@ def _staged_target(path: Path, private: bool) -> Iterator[Path]:
     resolved = re.sub(r"^/+", "/", os.fspath(entry))
     alias = written if _FD_ALIAS.fullmatch(written) else resolved
     if not _private_file._WINDOWS and _FD_ALIAS.fullmatch(alias):
-        if private:
-            _restrict_fd_target(alias)
-        yield path  # /dev/stdout, /dev/fd/N, /proc/self/fd/N: a redirect is written through
-        return
+        return _Destination(through=True, alias=alias)
     _refuse_foreign_symlink(path)
     existing: os.stat_result | None = None
-    failed = False
     try:
         existing = os.stat(path)
     except FileNotFoundError:
@@ -425,15 +441,47 @@ def _staged_target(path: Path, private: bool) -> Iterator[Path]:
     if failed:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
     if existing is not None and any(kind(existing.st_mode) for kind in _SPECIAL_KINDS):
-        yield path  # classified before realpath: /dev/stdout resolves to an unopenable name
-        return
+        return _Destination(through=True)  # before realpath: /dev/stdout resolves unopenable
     try:
         entry = destination_entry(path, follow_final=True)
     except OSError as exc:
         failed, failed_errno = True, exc.errno
     if failed:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
-    with _staged(entry, private=private, existing=existing) as tmp:
+    return _Destination(through=False, entry=entry, existing=existing)
+
+
+def staged_destination(path: Path) -> Path:
+    """The real file a stage for `path` replaces, by the rules of `staged_local_target`.
+
+    For a writer that stages first and publishes later (the fixed-folder batch). A target that
+    is written through (an fd alias, a FIFO, device or socket) cannot be held back, so it is
+    refused with `ATOMIC_BATCH_INVALID`, as is a foreign-owned final link (`EPERM`).
+    """
+    found = _classify(path)
+    if found.through or found.entry is None:
+        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+    return found.entry
+
+
+def is_written_through(path: Path) -> bool:
+    """Whether `path` is written as is and never staged (an fd alias, a FIFO, device or socket).
+    Raises `AtomicWriteError` as `staged_destination` does."""
+    return _classify(path).through
+
+
+@contextlib.contextmanager
+def _staged_target(path: Path, private: bool) -> Iterator[Path]:
+    found = _classify(path)
+    if found.alias is not None:
+        if private:
+            _restrict_fd_target(found.alias)
+        yield path  # /dev/stdout, /dev/fd/N, /proc/self/fd/N: a redirect is written through
+        return
+    if found.through or found.entry is None:
+        yield path  # a FIFO, device or socket is written through
+        return
+    with _staged(found.entry, private=private, existing=found.existing) as tmp:
         yield tmp
 
 
@@ -576,6 +624,11 @@ def replace_symlink(link: Path, target: str) -> None:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
 
 
+def restore_file(backup: str | Path, destination: Path) -> None:
+    """Move `backup` back over `destination`: the one inline replace a batch rollback needs."""
+    os.replace(backup, destination)
+
+
 def fsync_directory(directory: Path) -> None:
     """Make a rename or unlink in `directory` durable. Raises plain `OSError`.
 
@@ -678,7 +731,7 @@ def _rollback(entries: Sequence[_Entry]) -> tuple[list[str], list[str]]:
                 _fault_point("rollback_samefile_checked", real, backup)
                 if not same:  # else the replace never ran
                     _fault_point("rollback_before_restore", real, backup)
-                    os.replace(backup, real)
+                    restore_file(backup, real)
             entry.stage = _Stage.RESTORED
         except OSError:
             if backup is None:
@@ -688,9 +741,16 @@ def _rollback(entries: Sequence[_Entry]) -> tuple[list[str], list[str]]:
     return stuck, left
 
 
-def _backup_name(real: Path) -> str:
-    """A fresh hidden name beside `real` for its backup. The caller records it before `_backup`."""
-    return str(real.parent / f".{real.name}.decoy-{secrets.token_hex(6)}.bak")
+def backup_name(real: Path, token: str | None = None) -> str:
+    """The hidden backup name beside `real` (a fresh token unless given), cut to fit the folder.
+
+    The one backup naming rule: the batch writes it and the journal reader rebuilds it from the
+    token to check a name. The caller records it before `_backup`.
+    """
+    token = secrets.token_hex(6) if token is None else token
+    return str(
+        real.parent / _private_file.fit_name(real.parent, ".", real.name, f".decoy-{token}.bak")
+    )
 
 
 def _backup(real: Path, name: str) -> None:

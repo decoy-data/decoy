@@ -14,6 +14,7 @@ from decoy.cli.run._context import (
     EvidenceWriteRefusal,
     IntegrityWriteRefusal,
     RunContext,
+    RunRefusal,
     library_choice,
     library_label,
 )
@@ -102,12 +103,33 @@ def _say_written(ctx: RunContext) -> None:
         ctx.state.console.print(_success("Evidence:"), str(ctx.evidence_out))
 
 
+def _member(ctx: RunContext, final: Path) -> Path | None:
+    """The staged member of the delivery that will become `final`, or None when `final` must
+    be written under an attempt name (a project run folder, a path written through)."""
+    sink = ctx._sink
+    return None if sink is None else sink.side_file(final)
+
+
+def _where(ctx: RunContext, final: Path, role: str) -> Path:
+    """Where to write `final` before the visibility point: its staged member in a fixed folder,
+    otherwise an attempt beside it that is registered to replace it after delivery."""
+    member = _member(ctx, final)
+    if member is not None:
+        return member
+    attempt = _attempt_name(ctx, final, role)
+    ctx._attempts.append((attempt, final))
+    ctx._unpublished.add(final)
+    return attempt
+
+
 def write_attempts(ctx: RunContext, staged_file: Callable[[str], Path] | None) -> None:
     """Before the visibility point: write the evidence manifest and an explicit
-    `--integrity-out` report under attempt names. Nothing live changes.
+    `--integrity-out` report. Nothing live changes.
 
-    A failed write raises the typed refusal (exit 3) and nothing is delivered. Each attempt is
-    registered before its write, so a write that publishes and then fails is still cleaned up.
+    In a fixed folder each file is a member of the batch (`_member`), so it becomes live at the
+    batch's commit. Elsewhere it is written under an attempt name and published after a delivered
+    receipt. A failed write raises the typed refusal (exit 3) and nothing is delivered. An attempt
+    is registered before its write, so a write that publishes and then fails is still cleaned up.
     """
     ctx._manifest = _manifest(ctx, staged_file)
     # The publish after delivery cannot fail the run, so what it would refuse is refused now.
@@ -118,41 +140,78 @@ def write_attempts(ctx: RunContext, staged_file: Callable[[str], Path] | None) -
         failed = write_run_report(ctx._post_scan, ctx.integrity_out, ctx.config_sha256)
         if failed is not None:
             raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-    if ctx._manifest is not None and ctx.evidence_out is not None:
-        attempt = _attempt_name(ctx, ctx.evidence_out, "e")
-        ctx._attempts.append((attempt, ctx.evidence_out))
-        failed = None
-        try:
-            _put(attempt, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
-        except AtomicWriteError as exc:
-            failed = describe(exc)
-        if failed is not None:
-            # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
-            raise EvidenceWriteRefusal(failed)
-    if ctx.integrity_out is not None and ctx._post_scan is not None:
-        attempt = _attempt_name(ctx, ctx.integrity_out, "i")
-        ctx._attempts.append((attempt, ctx.integrity_out))
-        failed = write_run_report(ctx._post_scan, attempt, ctx.config_sha256)
-        if failed is not None:
-            raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+    _write_evidence_attempt(ctx)
+    _write_integrity_attempt(ctx)
+
+
+def _write_evidence_attempt(ctx: RunContext) -> None:
+    if ctx._manifest is None or ctx.evidence_out is None:
+        return
+    failed = None
+    try:
+        where = _where(ctx, ctx.evidence_out, "e")
+        _put(where, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
+    except AtomicWriteError as exc:
+        failed = describe(exc)
+    if failed is not None:
+        # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
+        raise EvidenceWriteRefusal(failed)
+
+
+def _write_integrity_attempt(ctx: RunContext) -> None:
+    if ctx.integrity_out is None or ctx._post_scan is None:
+        return
+    failed = None
+    try:
+        where = _where(ctx, ctx.integrity_out, "i")
+    except AtomicWriteError as exc:
+        failed = describe(exc)
+    if failed is not None:
+        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+    failed = write_run_report(ctx._post_scan, where, ctx.config_sha256)
+    if failed is not None:
+        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
 
 
 def publish_attempts(ctx: RunContext) -> None:
     """After a delivered receipt: replace the live files with the attempts, then store the
-    library record. The library store never changes the exit code (plan 4.17)."""
-    published: list[Path] = []
+    library record. The library store never changes the exit code (plan 4.17).
+
+    A fixed folder has no attempts: its evidence went live with the outputs. An attempt is
+    removed only after its own publish returned or failed with a refusal, an `OSError` or a `MemoryError`. A
+    `KeyboardInterrupt` runs that publish once more, the loop finishes, and the interrupt is
+    raised last, so the evidence follows the new outputs however the run is stopped.
+    """
+    interrupt: KeyboardInterrupt | None = None
+    failure: Exception | None = None
     while ctx._attempts:
         attempt, final = ctx._attempts[0]
-        _replace(ctx, attempt, final)
-        published.append(final)
+        try:
+            try:
+                _replace(ctx, attempt, final)
+                ctx._unpublished.discard(final)
+            except KeyboardInterrupt as stop:
+                interrupt = interrupt or stop
+                _replace(ctx, attempt, final)
+                ctx._unpublished.discard(final)
+        except (RunRefusal, OSError, MemoryError) as exc:
+            failure = failure or exc
         del ctx._attempts[0]
-        attempt.unlink()
+        try:
+            attempt.unlink(missing_ok=True)
+        except OSError:
+            # A leftover attempt file is harmless, so later files still publish; it is reported.
+            ctx._cleanup_incomplete = True
+    if failure is not None:
+        raise interrupt or failure
     if ctx._manifest is None:
         _record_skipped(ctx)
-        return
-    if ctx.evidence_out in published:
-        _say_written(ctx)
-    _store_record(ctx)
+    else:
+        if ctx.evidence_out is not None:
+            _say_written(ctx)
+        _store_record(ctx)
+    if interrupt is not None:
+        raise interrupt
 
 
 def _store_record(ctx: RunContext) -> None:
@@ -223,7 +282,7 @@ def discard_attempts(ctx: RunContext) -> None:
     """Remove the attempt files that remain. Live files are never touched."""
     leftover, ctx._attempts[:] = list(ctx._attempts), []
     for attempt, _final in leftover:
-        with contextlib.suppress(FileNotFoundError):
+        with contextlib.suppress(OSError):
             attempt.unlink()
 
 
