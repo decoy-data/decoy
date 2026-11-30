@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -238,7 +239,9 @@ def render_pipeline(scenario_id: str, *, src: Path, out: Path, rows: int) -> str
         if '"' in value or "\\" in value or "\n" in value:
             raise ValueError("a benchmark path may not hold a quote, a backslash or a newline")
     text = SCENARIOS[scenario_id].body
-    return text.replace("@SRC@", str(src)).replace("@OUT@", str(out)).replace("@ROWS@", str(rows))
+    slots = {"@SRC@": str(src), "@OUT@": str(out), "@ROWS@": str(rows)}
+    # One pass, so a token inside a substituted path is never rewritten again.
+    return re.sub("@SRC@|@OUT@|@ROWS@", lambda m: slots[m.group(0)], text)
 
 
 def pipeline_sha256(scenario_id: str) -> str:

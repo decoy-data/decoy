@@ -127,10 +127,20 @@ def test_delivered_schema_names_follow_the_fixture():
 
 def test_render_pipeline_fills_slots_and_refuses_odd_paths(tmp_path):
     text = sc.render_pipeline("GENERATE", src=tmp_path, out=tmp_path / "o", rows=42)
-    assert "rows 42 " in text and str(tmp_path / "o") in text and "@" not in text
+    assert "rows 42 " in text and "@" not in text
+    assert f'to parquet("{tmp_path / "o"}/customers.parquet")' in text
     for bad in ('a"b', "a\\b", "a\nb"):
         with pytest.raises(ValueError):
             sc.render_pipeline("MASK", src=Path(bad), out=tmp_path, rows=1)
+
+
+def test_render_pipeline_keeps_tokens_inside_paths(tmp_path):
+    src = tmp_path / "@OUT@" / "a@b"
+    out = tmp_path / "o"
+    text = sc.render_pipeline("MASK", src=src, out=out, rows=7)
+    assert f'to parquet("{out}/customers.parquet")' in text
+    assert str(src) in text
+    assert text.count("@OUT@") == text.count(str(tmp_path / "@OUT@"))
 
 
 def test_bucket_label_is_the_integer_lower_bound():
@@ -324,8 +334,9 @@ def test_generate_delivers_the_frozen_schema(tmp_path, fixture_dir):
 
 
 def test_missing_key_stops_the_run(tmp_path, fixture_dir):
-    done, _doc, out = _run("MASK", tmp_path, fixture_dir, _keep_buckets, key=None)
+    done, doc, out = _run("MASK", tmp_path, fixture_dir, _keep_buckets, key=None)
     assert done.returncode != 0
+    assert doc is not None and doc["failure"]["reason"]["code"] == "missing_mask_secret"
     assert not (out / "customers.parquet").exists()
 
 
