@@ -12,6 +12,8 @@ The source and DuckDB helpers `decoy run` uses are re-exported here as one bridg
 `cli/_sources.py` and `cli/_duckdb_source.py`, so `cli/run/` imports no private module.
 """
 
+from typing import TYPE_CHECKING
+
 from decoy.cli._duckdb_source import (
     DuckDBFlag,
     DuckDBSourceError,
@@ -198,6 +200,9 @@ from decoy.cli.io._targets import (
     write_table,
     write_targets,
 )
+
+if TYPE_CHECKING:
+    from decoy_engine import PreparedDeclaredSources as PreparedDeclaredSources
 
 # `quarantine_enabled` is re-exported by alias and kept out of `__all__`: the engine has a
 # reason code spelled the same, and the reason-code copy sentry reads any such string constant

@@ -93,6 +93,11 @@ GATES = frozenset(
         "gate_report_source",
         "check_declared_before_acquire",
     )
+) | frozenset(
+    # `check_before_read` runs the endpoint, format and declared-source checks, and reaches
+    # `prepared_sources` for a plain run: a wrapper like the three above. `cli/run/` and `api.py`
+    # import it from the package; `_prepare.py` and `_execute.py` may name the owner module.
+    {"decoy.cli.run.check_before_read", "decoy.cli.run._execute.check_before_read"}
 )
 # The only gates whose capability `scan_descriptors` accepts (a `for_scan` request). They are not
 # in `GATES`: a scan checks no declared columns (it finds them), so a run or config path that
@@ -104,7 +109,9 @@ SCAN_CALL = frozenset(
     {"decoy.cli.scanning.scan_descriptors", "decoy.cli.scanning._engine_call.scan_descriptors"}
 )
 SCAN_OWNER = "cli/scanning/_engine_call.py"
-LOCAL_GATES = frozenset({("api.py", "_gate_in_memory_data")})
+LOCAL_GATES = frozenset(
+    {("api.py", "_gate_in_memory_data"), ("cli/run/_execute.py", "check_before_read")}
+)
 ENGINE_ENTRIES = frozenset(
     {"run_pipeline", "run_mask_chunked", "run_mask_pipeline_chunked", "profile_source"}
 )
@@ -362,8 +369,15 @@ def test_seeded_bypasses_are_detected() -> None:
     local = "def prepared_sources(c, base_dir):\n    return c\ndef cmd(cfg, base):\n    prepared_sources(cfg, base_dir=base)\n    return read_source('t', cfg, base)\n"
     planned = "def cmd(s):\n    return plan_subset(s)\n"
     duck = "def cmd(db, rel, d):\n    return acquire_relation(db, rel, d)\n"
+    wrapped = (
+        "from decoy.cli.run import check_before_read\n"
+        "def cmd(cfg, base):\n    p = check_before_read(cfg, base, chunked=False)\n"
+        "    return read_source('t', cfg, base)\n"
+    )
     assert ordering_violations(reader) == ["cmd"]
     assert ordering_violations(gated) == []
+    assert ordering_violations(wrapped) == []
+    assert ordering_violations(wrapped.replace("check_before_read(cfg", "other(cfg")) == ["cmd"]
     assert ordering_violations(late) == ["cmd"]
     assert ordering_violations(local) == ["cmd"]
     assert ordering_violations(planned) == ["cmd"]
