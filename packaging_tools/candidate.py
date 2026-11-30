@@ -103,6 +103,19 @@ def read_candidate(path: Path) -> dict[str, str]:
     return check_candidate(strict_json(path.read_bytes()))
 
 
+def identity_matches(
+    record: dict[str, str], *, cli_version: str, engine_version: str, sha256sums_sha256: str
+) -> bool:
+    """True when a result names this candidate: exact CLI version and sums digest, and an
+    engine whose tag is ``v<engine_version>``. The one rule the smoke recorder and the
+    benchmark release run share."""
+    return (
+        cli_version == record["cli_version"]
+        and sha256sums_sha256 == record["sha256sums_sha256"]
+        and f"v{engine_version}" == record["engine_tag"]
+    )
+
+
 def write(
     dist: Path, *, cli_version: str, cli_sha: str, engine_tag: str, engine_commit: str
 ) -> dict[str, str]:
