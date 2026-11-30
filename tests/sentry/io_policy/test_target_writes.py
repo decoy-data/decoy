@@ -716,3 +716,53 @@ def test_staged_chunked_only_stages() -> None:
     called = {getattr(c.func, "id", getattr(c.func, "attr", "")) for c, _scope in calls}
     assert "staged_local_target" in called
     assert "open" not in called
+
+
+# AT-SENTRY (G-ONE-DELIVERY-SINK, chunked half): a chunked output reaches its destination through
+# `DeliverySink.write_chunked`. Outside `cli/io/_targets.py` no other function calls the writer,
+# however the name is spelled. C4 extends this rule to the other writers; it adds no second one.
+CHUNKED_WRITER = "write_chunked_output"
+CHUNKED_CALLER = ("cli/io/_delivery.py", "DeliverySink.write_chunked")
+
+
+def chunked_writer_sites(source: str) -> list[tuple[int, str]]:
+    return call_sites(
+        source,
+        qualified_match=lambda module, name: (
+            _under(module, "decoy.cli.io") and name == CHUNKED_WRITER
+        ),
+    )
+
+
+def test_only_the_sink_calls_the_chunked_writer() -> None:
+    found = tally(SRC, skip=CHOKE_POINT, finder=chunked_writer_sites)
+    assert set(found) == {CHUNKED_CALLER}, sorted(found)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from decoy.cli.io import write_chunked_output\ndef f(s):\n    write_chunked_output(s)\n",
+        "from decoy.cli.io._targets import write_chunked_output\ndef f(s):\n    write_chunked_output(s)\n",
+        "import decoy.cli.io as io\ndef f(s):\n    io.write_chunked_output(s)\n",
+        "from decoy.cli import io\ndef f(s):\n    io.write_chunked_output(s)\n",
+        "from decoy.cli.io import write_chunked_output as w\ndef f(s):\n    w(s)\n",
+    ],
+)
+def test_chunked_writer_seeds_are_red(source: str) -> None:
+    assert [scope for _l, scope in chunked_writer_sites(source)] == ["f"]
+
+
+def test_a_chunked_writer_call_in_the_run_package_is_red(tmp_path: Path) -> None:
+    pkg = tmp_path / "cli" / "run"
+    pkg.mkdir(parents=True)
+    live = (SRC / "cli/run/_execute.py").read_text(encoding="utf-8")
+    seeded = live.replace(
+        "            published[name] = sink.write_chunked(",
+        "            published[name] = write_chunked_output(",
+        1,
+    ).replace("    write_targets,\n", "    write_chunked_output,\n    write_targets,\n", 1)
+    (pkg / "_execute.py").write_text(seeded, encoding="utf-8")
+    assert tally(tmp_path, skip=CHOKE_POINT, finder=chunked_writer_sites) == {
+        ("cli/run/_execute.py", "_run_chunked_mask"): 1
+    }

@@ -298,9 +298,7 @@ class BatchStage:
     def _recover_at_open(self, journal: FolderJournal) -> None:
         refused = False
         try:
-            with _atomic_batch.folder_locks(claim_dir()) as hold:
-                hold(self.folder)
-                journal.recover(hold)
+            self._recover_locked(journal)
         except AtomicWriteError as exc:
             refused = exc.code == ATOMIC_BATCH_INVALID  # busy or unreadable: deliver decides
             self.recovery_failed = not refused
@@ -309,6 +307,11 @@ class BatchStage:
             self.journal_mismatch = journal.mismatch
         elif journal.rolled_back:
             self.recovery = "rolled_back"
+
+    def _recover_locked(self, journal: FolderJournal) -> None:
+        with _atomic_batch.folder_locks(claim_dir()) as hold:
+            hold(self.folder)
+            journal.recover(hold)
 
     def make_folder(self, folder: Path) -> None:
         """`mkdir -p` for a target's folder. The parent of each folder it makes is remembered:
@@ -396,6 +399,14 @@ class BatchStage:
                     self.cleanup_failed = True
                     reconcile(DeliveryReceipt("delivered"))
                 raise
+        elif self.recovery_failed and self._journal is not None:
+            # No slot was filled (every CSV source was empty), so `publish_staged` will not
+            # recover under the folder locks; try the journal once more, so the run fails as it
+            # does when it has files to replace.
+            try:
+                self._recover_locked(self._journal)
+            except AtomicWriteError as exc:
+                failure = exc
         self.cleanup_failed = outcome.cleanup_failed
         receipt = DeliveryReceipt("delivered") if failure is None else receipt_for(failure)
         if reconcile is not None:

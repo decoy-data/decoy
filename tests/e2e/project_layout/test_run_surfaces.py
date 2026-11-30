@@ -322,7 +322,7 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     assert result.exit_code != EXIT_OK, result.output
     doc = _json(result)
     assert doc["status"] == "error"
-    if cell in {"fixed", "absolute"} or (strict and cell in {"placed", "second_table"}):
+    if cell in {"fixed", "absolute"} or (strict and cell in {"placed", "chunked", "second_table"}):
         # Kind R: the sync failure fails the table in its stage slot; nothing is delivered. A
         # fixed or absolute folder syncs before the journal commit, so the batch rolls back (on
         # either host: the lock, not the pointer support, picks the batch).

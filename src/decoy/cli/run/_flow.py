@@ -268,7 +268,7 @@ def _phases(ctx: RunContext) -> None:
     if sample_discarded(ctx):
         pass  # blocked: the folder is gone, so no report, evidence or pointer follows
     elif ctx._sink is None or ctx._sink.mode == "in_place":
-        # No strict stage (the chunked route until C2a-2, a fixed folder, a host without the
+        # No strict stage (a fixed folder or a run folder on a host without the
         # engine's lock): the report and evidence follow the outputs and `LATEST` moves last, as
         # before the sink.
         failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
