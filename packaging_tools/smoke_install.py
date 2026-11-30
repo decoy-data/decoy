@@ -59,7 +59,6 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from packaging_tools._verified_install import (
-    INSTALL_STEPS,
     StepFailed,
     VerifiedInstall,
     run_step,
@@ -504,7 +503,7 @@ class _Candidate(VerifiedInstall):
 
 def candidate_main(argv: list[str]) -> int:
     from decoy.distribution.targets import detect_target
-    from packaging_tools.candidate import SMOKE_STEPS, SUMMARY_SCHEMA
+    from packaging_tools.candidate import INSTALL_STEPS, SMOKE_STEPS, SUMMARY_SCHEMA
 
     ap = argparse.ArgumentParser(prog="smoke_install (candidate mode)")
     ap.add_argument("--from-dist", help="the signed candidate set (read only)")
@@ -531,10 +530,6 @@ def candidate_main(argv: list[str]) -> int:
         rest = SMOKE_STEPS[len(INSTALL_STEPS) : -1]
         if installed:
             all(run_step(run, step, steps) for step in rest)
-    removed = not root.exists()
-    steps["cleanup"] = "pass" if removed else "fail"
-    if not removed:
-        _err("cleanup: FAIL smoke_temp_root_left (the temp root and its secret are still there)")
     summary = {
         "schema": SUMMARY_SCHEMA,
         "platform": args.target,

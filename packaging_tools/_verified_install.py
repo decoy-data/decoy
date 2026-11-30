@@ -16,11 +16,10 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
-# The first four names of `candidate.SMOKE_STEPS`, in run order.
-INSTALL_STEPS = ("candidate", "version_document", "installer_key", "install")
+from packaging_tools.candidate import INSTALL_STEPS
 
 
 def bundle_env(**extra: str) -> dict:
@@ -211,14 +210,36 @@ def run_step(target: object, step: str, steps: dict[str, str]) -> bool:
     return False
 
 
+def _remove_root(root: Path) -> None:
+    """Remove ``root``, making a read-only directory inside it writable so its files can go."""
+
+    def force(func: Callable[[str], object], path: str, _exc: object) -> None:
+        if not Path(path).is_relative_to(root):
+            return
+        for target in (os.path.dirname(path), path):
+            if os.path.islink(target) or not Path(target).is_relative_to(root):
+                continue
+            with contextlib.suppress(OSError):
+                os.chmod(target, 0o700)
+        with contextlib.suppress(OSError):
+            func(path)
+
+    shutil.rmtree(root, onerror=force)  # type: ignore[arg-type]
+
+
 @contextlib.contextmanager
 def verified_install(install: VerifiedInstall, steps: dict[str, str]) -> Iterator[bool]:
     """Run `INSTALL_STEPS` on ``install``, yield whether all passed, then remove its root.
 
     A false value means a step failed and the installed bundle must not be used. The root, which
-    holds the install and any mask secret, is removed on every exit path.
+    holds the install and any mask secret, is removed on every exit path. When it is still there
+    afterwards, ``steps["cleanup"]`` is ``fail``, so no caller can report success over a left secret.
     """
     try:
         yield all(run_step(install, step, steps) for step in INSTALL_STEPS)
     finally:
-        shutil.rmtree(install.root, ignore_errors=True)
+        _remove_root(install.root)
+        left = install.root.exists()
+        steps["cleanup"] = "fail" if left else "pass"
+        if left:
+            err("cleanup: FAIL smoke_temp_root_left (the temp root and its secret are still there)")

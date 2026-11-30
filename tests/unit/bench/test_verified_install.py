@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import shutil
 from collections.abc import Callable
 from pathlib import Path
 
@@ -95,7 +97,7 @@ class _Fake:
         self.ran: list[str] = []
         self._fail = fail
         self._boom = boom
-        for step in vi.INSTALL_STEPS:
+        for step in cand.INSTALL_STEPS:
             setattr(self, step, self._step(step))
 
     def _step(self, name: str) -> Callable[[], None]:
@@ -113,7 +115,8 @@ class _Fake:
 def test_verified_install_is_the_module_the_smoke_uses() -> None:
     assert smoke.verified_install is vi.verified_install
     assert smoke._Candidate.__mro__[1] is vi.VerifiedInstall
-    assert vi.INSTALL_STEPS == cand.SMOKE_STEPS[: len(vi.INSTALL_STEPS)]
+    assert cand.SMOKE_STEPS[: len(cand.INSTALL_STEPS)] == cand.INSTALL_STEPS
+    assert vi.INSTALL_STEPS is cand.INSTALL_STEPS
 
 
 def test_all_steps_pass_in_order_and_the_root_is_removed(tmp_path: Path) -> None:
@@ -124,8 +127,8 @@ def test_all_steps_pass_in_order_and_the_root_is_removed(tmp_path: Path) -> None
     with vi.verified_install(fake, steps) as ok:
         assert ok is True
         assert root.exists()
-    assert fake.ran == list(vi.INSTALL_STEPS)
-    assert steps == dict.fromkeys(vi.INSTALL_STEPS, "pass")
+    assert fake.ran == list(cand.INSTALL_STEPS)
+    assert steps == dict.fromkeys(cand.INSTALL_STEPS, "pass")
     assert not root.exists()
 
 
@@ -170,3 +173,30 @@ def test_a_body_that_raises_still_removes_the_root(tmp_path: Path) -> None:
         with vi.verified_install(_Fake(root), {}):
             raise RuntimeError("later step")
     assert not root.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
+def test_a_read_only_directory_inside_the_root_is_removed(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    locked = root / "secrets"
+    locked.mkdir(parents=True)
+    (locked / "mask-secret").write_text("s")
+    locked.chmod(0o500)
+    steps: dict[str, str] = {}
+    with vi.verified_install(_Fake(root), steps):
+        pass
+    assert not root.exists()
+    assert steps["cleanup"] == "pass"
+
+
+def test_a_root_that_cannot_be_removed_is_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    monkeypatch.setattr(shutil, "rmtree", lambda *args, **kwargs: None)
+    steps: dict[str, str] = {}
+    with vi.verified_install(_Fake(root), steps):
+        pass
+    assert steps["cleanup"] == "fail"
+    assert "cleanup: FAIL smoke_temp_root_left" in capsys.readouterr().err
