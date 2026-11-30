@@ -308,8 +308,9 @@ def test_post_validate_clean_run_prints_no_collision_line(clean_config: Path) ->
 def test_post_validate_enforce_exits_findings_on_failure(leaky_config: Path, tmp_path: Path):
     result = runner.invoke(app, ["run", str(leaky_config), "--post-validate-enforce"])
     assert result.exit_code == EXIT_FINDINGS, result.output
-    # Outputs stay written -- the mask succeeded; enforce only changes the code.
-    assert (tmp_path / "lout.csv").exists()
+    # A strict run withholds delivery on an enforced failure (W2, `_deliver._gate_withholds`,
+    # merged in #435), so no output goes live.
+    assert not (tmp_path / "lout.csv").exists()
 
 
 def test_post_validate_enforce_exits_zero_when_all_pass(clean_config: Path, tmp_path: Path):
