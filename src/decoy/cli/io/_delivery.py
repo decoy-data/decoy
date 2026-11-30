@@ -467,8 +467,8 @@ class DeliverySink:
         ledger: Ledger,
         defer: contextlib.ExitStack,
     ) -> Path | None:
-        """Write one chunked table. The slot is reserved by the writer after its first chunk, so
-        an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
+        """Write one chunked table. The destination is checked first; the slot is reserved by the
+        writer after its first chunk, so an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
         (a host with no engine pointer), which publishes at stack exit as before."""
         if isinstance(self._placer, _Direct):
             return write_chunked_output(
@@ -481,6 +481,9 @@ class DeliverySink:
                 name=name,
                 defer=defer,
             )
+
+        if isinstance(self._placer, StagedPlacer):
+            self._placer.check(raw)  # before any read, so an empty stream is refused too
 
         def into(final: Path) -> Path:
             path = self._placer.place(name, raw)

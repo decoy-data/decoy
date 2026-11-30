@@ -675,6 +675,43 @@ def test_ck16_a_chunked_run_refuses_an_existing_fifo_as_the_plain_run_does(
 
 
 @posix
+@pytest.mark.parametrize("library", [[], ["--no-library"]], ids=["library", "no_library"])
+def test_ck16c_an_empty_source_still_refuses_an_existing_fifo(
+    tmp_path: Path, library: list[str]
+) -> None:
+    import threading
+
+    import pyarrow as pa
+
+    from tests.csv_sources import file_source
+
+    root, yml = _proj(tmp_path, tables=1)
+    src = root / "empty.parquet"
+    pq.write_table(pa.table({"code": pa.array([], pa.string())}), src)
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    cfg["sources"]["t1"] = file_source(src, "parquet")
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    out = tmp_path / "o"
+    out.mkdir()
+    os.mkfifo(out / "t1.csv")
+    done: list[object] = []
+    worker = threading.Thread(
+        target=lambda: done.append(_chunked(yml, "--out-dir", str(out), *library)), daemon=True
+    )
+    worker.start()
+    worker.join(timeout=30)
+    if worker.is_alive():  # a run that opens the FIFO blocks for a reader: free it, then fail
+        with contextlib.suppress(OSError):
+            os.close(os.open(out / "t1.csv", os.O_RDONLY | os.O_NONBLOCK))
+        worker.join(timeout=5)
+        pytest.fail("the run blocked on the FIFO")
+    result = done[0]
+    assert result.exit_code == 3, result.output[-400:]  # type: ignore[attr-defined]
+    assert stat.S_ISFIFO(os.lstat(out / "t1.csv").st_mode)
+    assert _names(out) == ["t1.csv"]
+
+
+@posix
 def test_ck18_a_chunked_target_in_a_new_subfolder_is_delivered(tmp_path: Path) -> None:
     _root, yml = _proj(tmp_path, tables=1)
     cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))

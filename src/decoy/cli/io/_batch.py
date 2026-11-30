@@ -328,6 +328,18 @@ class BatchStage:
         if failed is not None:
             raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
 
+    @staticmethod
+    def _destination(final: Path) -> Path:
+        """The one destination rule: a FIFO, device or fd alias is refused here, whatever is
+        written to it and whether or not a slot is ever reserved."""
+        return _atomic.staged_destination(final)
+
+    def check(self, final: Path) -> None:
+        """Refuse an unstageable destination before any read, an empty stream included. A folder
+        that does not exist yet holds nothing to refuse, and this makes no folder."""
+        if final.parent.exists():
+            self._destination(final)
+
     def reserve(self, final: Path, *, private: bool = False) -> Path:
         """The owner-only stage a writer fills for `final`, beside the file it will replace.
 
@@ -338,7 +350,7 @@ class BatchStage:
         if slot is None:
             failed: int | None = None
             self.make_folder(final.parent)
-            destination = _atomic.staged_destination(final)
+            destination = self._destination(final)
             if any(s.destination == destination for s in self._slots.values()):
                 raise _refuse()
             try:
@@ -431,6 +443,9 @@ class StagedPlacer:
 
     def place(self, table: str, raw: str) -> Path:
         return self._stage.reserve(self._layout.place_target(raw))
+
+    def check(self, raw: str) -> None:
+        self._stage.check(self._layout.place_target(raw))
 
     def done(self, table: str, *, ok: bool) -> None:
         return None
