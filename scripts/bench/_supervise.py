@@ -160,7 +160,6 @@ def supervise(
         except OSError as exc:
             return Supervised(argv_t, None, False, 0, 0, 0, "", "", type(exc).__name__)
         sampler = _Sampler(proc.pid, interval_s)
-        sampler.start()
         # A timed `Popen.wait` polls and stamps up to ~40 ms late, so a blocking wait in its own
         # thread takes the end stamp the moment the child is reaped.
         end_ns: list[int] = []
@@ -170,9 +169,12 @@ def supervise(
             end_ns.append(time.monotonic_ns())
 
         waiter = threading.Thread(target=_wait, daemon=True)
-        waiter.start()
         timed_out = False
         try:
+            # Both starts sit inside the try: a thread that cannot start (address-space limit)
+            # must still reach the group kill below, and its error propagates.
+            sampler.start()
+            waiter.start()
             waiter.join(timeout=timeout_s)
             if waiter.is_alive():
                 timed_out = True
@@ -180,10 +182,13 @@ def supervise(
                 waiter.join(timeout=_REAP_SECONDS)
             wall_ns = (end_ns[0] if end_ns else time.monotonic_ns()) - start
         finally:
-            # A normal exit can leave workers behind; the group is the unit of cleanup.
+            # A normal exit can leave workers behind; the group is the unit of cleanup. Reap the
+            # leader so a failed start leaves no zombie either.
             _kill_group(proc.pid)
+            proc.wait(timeout=_REAP_SECONDS)
             sampler.stop()
-            sampler.join(timeout=5)
+            if sampler.ident is not None:
+                sampler.join(timeout=5)
         return Supervised(
             argv_t,
             proc.returncode,

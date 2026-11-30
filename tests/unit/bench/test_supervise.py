@@ -12,6 +12,7 @@ import os
 import signal
 import sys
 import textwrap
+import threading
 import time
 from pathlib import Path
 
@@ -125,6 +126,35 @@ def test_a_normal_exit_still_cleans_up_a_left_over_grandchild(tmp_path):
     while not _gone(grandchild) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert _gone(grandchild)
+
+
+def test_a_thread_that_cannot_start_still_kills_the_group(monkeypatch):
+    # Under an address-space limit `Thread.start` raises after Popen succeeded. The child must not
+    # outlive supervise(), and the error must propagate instead of becoming a result.
+    spawned: list[int] = []
+    real_popen = sup.subprocess.Popen
+
+    class Recording(real_popen):
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            spawned.append(self.pid)
+
+    real_start = threading.Thread.start
+
+    def failing_start(self):
+        if getattr(self._target, "__name__", "") == "_wait":
+            raise RuntimeError("can't start new thread")
+        return real_start(self)
+
+    monkeypatch.setattr(sup.subprocess, "Popen", Recording)
+    monkeypatch.setattr(threading.Thread, "start", failing_start)
+    with pytest.raises(RuntimeError, match="can't start new thread"):
+        sup.supervise(["/bin/sleep", "60"], timeout_s=60, interval_s=0.02)
+    (pid,) = spawned
+    deadline = time.monotonic() + 5
+    while not _gone(pid) and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert _gone(pid), "the child outlived a failed thread start"
 
 
 def test_the_child_runs_in_its_own_process_group():
