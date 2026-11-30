@@ -136,6 +136,18 @@ kind = "json"
 consumer = "tests/sentry/io_policy/test_library_writer.py"
 
 [[sentry]]
+id = "member-file-names-allow"
+baseline = "tests/sentry/baselines/member-file-names-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
+
+[[sentry]]
+id = "member-name-sites-allow"
+baseline = "tests/sentry/baselines/member-name-sites-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
+
+[[sentry]]
 id = "kind-canary-pending"
 baseline = "tests/sentry/baselines/kind-canary-pending.json"
 kind = "json"

@@ -130,6 +130,7 @@ def findings(text: str, versioning: str | None = None) -> list[str]:
     needles = ("src/decoy/distribution/", "cli-local-1", "src/decoy/_version.py", snapshot)
     needles += ("S7B-KL-1", "docs/release/public-renames.md")
     needles += ("tests/sentry/release/test_hidden_names.py",)
+    needles += ("src/decoy/cli/io/_member_file.py",)
     for needle in needles:
         if needle not in text:
             found.append(f"no row for {needle}")

@@ -26,8 +26,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
-from decoy.cli.io import find_project, list_pipelines
-from decoy.cli.io._pipelines import _member
+from decoy.cli.io import find_project, list_pipelines, member_file
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -483,7 +482,7 @@ def test_a_failed_member_probe_is_unlisted_without_hiding_other_members(
         return original_is_file(path)
 
     monkeypatch.setattr(Path, "is_file", fail_for_blocked)
-    assert _member(root, "blocked") is None
+    assert member_file(root, "blocked") is None
     assert [e.name for e in list_pipelines(find_project(root, None))] == ["orders", "slice"]
 
 

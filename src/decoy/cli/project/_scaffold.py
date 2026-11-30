@@ -29,11 +29,12 @@ from decoy.cli.io import (
     PIPELINES_DIR,
     PROJECT_NOT_FOUND,
     LayoutError,
+    check_member_output,
     find_project,
     is_valid_name,
     looks_like_path,
+    member_destination,
     member_has_link,
-    member_yaml,
     name_slug,
 )
 from decoy.ui.output import OutputMode, OutputState, emit_error
@@ -106,10 +107,24 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
 
 
 def member_placement(root: Path, name: str) -> Placement:
-    """`pipelines/<name>/pipeline.yaml` of the project at `root`. Raises `LayoutError`."""
+    """`pipelines/<name>/pipeline.yaml` of the project at `root`. Raises `LayoutError`, also when
+    the folder already holds a `.decoy` member."""
     if not is_valid_name(name):
         raise PIPELINE_NAME_INVALID.error(name=name)
-    return Placement("member", member_yaml(root, name), name, root)
+    return Placement("member", member_destination(root, name, "yaml"), name, root)
+
+
+def _check_member_output(out: Path, explicit: Path | None) -> None:
+    """An `-o` that lands on a project member path obeys the member rules. Raises `LayoutError`."""
+    anchor = out.resolve().parent
+    while not anchor.exists() and anchor != anchor.parent:
+        anchor = anchor.parent
+    try:
+        project = find_project(anchor, explicit)
+    except LayoutError:
+        return
+    if not project.implicit:
+        check_member_output(project.root, out)
 
 
 def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placement:
@@ -121,6 +136,7 @@ def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placem
     if out is not None:
         if str(out) == "-":
             return Placement("stdout")
+        _check_member_output(out, explicit)
         return Placement("file", out, argument.name)
     project = find_project(None, explicit)
     if project.implicit:

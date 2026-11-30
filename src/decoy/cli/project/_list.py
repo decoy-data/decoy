@@ -44,6 +44,14 @@ def _probe(folder: Path) -> tuple[Project | None, LayoutError | None]:
         return None, exc
 
 
+def _count(project: Project) -> tuple[int, LayoutError | None]:
+    """The member count, or the refusal (a folder with both file kinds) that makes it invalid."""
+    try:
+        return len(list_pipelines(project)), None
+    except LayoutError as exc:
+        return 0, exc
+
+
 def _candidates(base: Path) -> list[tuple[str, Path]]:
     """`base` itself, then each direct subfolder in name order. Links are not followed."""
     found = [(".", base)]
@@ -84,8 +92,11 @@ def list_command(
         if refusal is not None:
             skipped.append((folder, refusal))
         elif project is not None:
-            count = len(list_pipelines(project))
-            projects.append({"folder": folder, "root": str(project.root), "pipelines": count})
+            count, failure = _count(project)
+            if failure is not None:
+                skipped.append((folder, failure))
+            else:
+                projects.append({"folder": folder, "root": str(project.root), "pipelines": count})
     if state.mode is OutputMode.json:
         emit_json(
             state,
