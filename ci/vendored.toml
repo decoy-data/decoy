@@ -50,13 +50,19 @@ commit = "096ecfeae3476fc451024481d173011145287a32"
 engine_path = "tests/sentry/layout/_layout.py"
 local_path = "tests/sentry/layout/_layout.py"
 blob_sha256 = "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c"
-commit = "096ecfeae3476fc451024481d173011145287a32"
+commit = "8d25c02629dc0bab12c535fa960a10247dee7a19"
+
+[[vendored]]
+engine_path = "tests/sentry/layout/_moves.py"
+local_path = "tests/sentry/layout/_moves.py"
+blob_sha256 = "357e1510a1f5b03e09dd78db713b8e9dd41f231a156cd6de3601c9da4de19b17"
+commit = "8d25c02629dc0bab12c535fa960a10247dee7a19"
 
 [[vendored]]
 engine_path = "tests/sentry/layout/_ratchet_cases.py"
 local_path = "tests/sentry/layout/_ratchet_cases.py"
-blob_sha256 = "038d0dff5e370a8238712c365db283b9befefc40135956dc61f05930946bab00"
-commit = "096ecfeae3476fc451024481d173011145287a32"
+blob_sha256 = "f787fd188a7767a066ae44539128ebda4457d01d00278e42ddbed8aac26c3d08"
+commit = "8d25c02629dc0bab12c535fa960a10247dee7a19"
 
 # The engine's recurring-defect AST index and class scanners (VALUE-FREE-ERRORS B1). The CLI's
 # class 1 and class 3 sentries in tests/sentry/defects/ run it over src/decoy.

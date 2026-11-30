@@ -502,6 +502,7 @@ def test_vendor_ledger_matches_the_copies(tmp_path: Path) -> None:
         ".github/actions/setup-uv/action.yml",
         "tests/sentry/defects/_defect_scan.py",
         "tests/sentry/layout/_layout.py",
+        "tests/sentry/layout/_moves.py",
         "tests/sentry/layout/_ratchet_cases.py",
     }, "only setup-uv, the defect scanner and the layout helpers besides"
     assert len(ledger["mirror"]) == 8
