@@ -132,10 +132,15 @@ def report_file(
 
 def run_report(config: Mapping[str, Any], metrics: Mapping[str, Any]) -> dict | None:
     """The report a finished run writes: only when the config asked for the integrity suite."""
-    from decoy_engine.verification.postmask import SCHEMA_VERSION
-
     if _post_scan(config) is None:
         return None
+    return engine_report(metrics)
+
+
+def engine_report(metrics: Mapping[str, Any]) -> dict | None:
+    """The post-scan report the engine put in a run's quality metrics, whatever the config asked."""
+    from decoy_engine.verification.postmask import SCHEMA_VERSION
+
     # The engine exports no name for the metrics key, so the report is found by its own tag.
     reports = (m for m in metrics.values() if isinstance(m, Mapping))
     return next((dict(m) for m in reports if m.get("schema_version") == SCHEMA_VERSION), None)
@@ -318,6 +323,7 @@ __all__ = [
     "bare_report_config",
     "blocked_run",
     "config_sha256",
+    "engine_report",
     "load_detector_set",
     "post_scan_line",
     "post_scan_members",
