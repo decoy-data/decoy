@@ -114,3 +114,59 @@ def test_verified_install_is_the_module_the_smoke_uses() -> None:
     assert smoke.verified_install is vi.verified_install
     assert smoke._Candidate.__mro__[1] is vi.VerifiedInstall
     assert vi.INSTALL_STEPS == cand.SMOKE_STEPS[: len(vi.INSTALL_STEPS)]
+
+
+def test_all_steps_pass_in_order_and_the_root_is_removed(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    fake = _Fake(root)
+    steps: dict[str, str] = {}
+    with vi.verified_install(fake, steps) as ok:
+        assert ok is True
+        assert root.exists()
+    assert fake.ran == list(vi.INSTALL_STEPS)
+    assert steps == dict.fromkeys(vi.INSTALL_STEPS, "pass")
+    assert not root.exists()
+
+
+def test_a_failed_step_stops_the_run_and_still_removes_the_root(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    fake = _Fake(root, fail="installer_key")
+    steps: dict[str, str] = {}
+    with vi.verified_install(fake, steps) as ok:
+        assert ok is False
+    assert fake.ran == ["candidate", "version_document", "installer_key"]
+    assert steps == {
+        "candidate": "pass",
+        "version_document": "pass",
+        "installer_key": "fail",
+    }
+    assert "installer_key: FAIL smoke_install_failed" in capsys.readouterr().err
+    assert not root.exists()
+
+
+def test_an_unexpected_error_is_a_red_step_that_names_only_its_type(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    steps: dict[str, str] = {}
+    with vi.verified_install(_Fake(root, boom="candidate"), steps) as ok:
+        assert ok is False
+    err = capsys.readouterr().err
+    assert steps == {"candidate": "fail"}
+    assert "candidate: FAIL smoke_step_error (KeyError)" in err
+    assert "secret-looking text" not in err
+    assert not root.exists()
+
+
+def test_a_body_that_raises_still_removes_the_root(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    with pytest.raises(RuntimeError):
+        with vi.verified_install(_Fake(root), {}):
+            raise RuntimeError("later step")
+    assert not root.exists()
