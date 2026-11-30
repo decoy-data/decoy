@@ -13,10 +13,12 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from tests.sentry._ratchet import load_allowlist
+
 CLI = Path(__file__).resolve().parents[4] / "src" / "decoy" / "cli"
 NAMES = frozenset({"pipeline.yaml", "pipeline.decoy"})
 LEAF = "io/_member_file.py"
-ALLOWED = frozenset({("demo.py", "_run_single_demo"), ("gen/_scaffold.py", "_validate_pair")})
+ALLOWED = frozenset(tuple(k.split("::")) for k in load_allowlist("member-file-names-allow"))
 
 
 def name_sites(source: str) -> list[tuple[str, int]]:
@@ -69,13 +71,7 @@ def test_a_seeded_spelling_is_seen() -> None:
 # --- the second half of the class: naming the member folder or table outside the leaf ----------
 
 LEAF_NAMES = frozenset({"PIPELINES_DIR", "PIPELINE_FILES"})
-NAME_ALLOWED = frozenset(
-    {
-        ("project/_new.py", "create_project"),
-        ("project/_scaffold.py", "check_folder"),
-        ("io/_pipelines.py", "list_pipelines"),
-    }
-)
+NAME_ALLOWED = frozenset(tuple(k.split("::")) for k in load_allowlist("member-name-sites-allow"))
 
 
 def leaf_name_sites(source: str) -> list[tuple[str, int]]:
