@@ -18,6 +18,7 @@ The pass-through calls today's writers, has no strict guarantee and says so: its
 from __future__ import annotations
 
 import contextlib
+import copy
 import enum
 import os
 from collections.abc import Callable, Iterable
@@ -27,7 +28,13 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from decoy.cli.io import _pointer
 from decoy.cli.io._batch import BatchStage, StagedPlacer
-from decoy.cli.io._layout import RunLayout, has_placed_output, quarantine_enabled
+from decoy.cli.io._layout import (
+    RunLayout,
+    has_placed_output,
+    is_placed_relative,
+    quarantine_enabled,
+    relative_outputs,
+)
 from decoy.cli.io._layout_errors import (
     DELIVERY_ROOT_SPLIT,
     FOLDER_COMMIT_UNCERTAIN,
@@ -81,6 +88,26 @@ def deliverable(config: dict) -> dict[str, None]:
     return {
         n: None for n, t in targets.items() if n in names and t.get("type") in DELIVERABLE_TYPES
     }
+
+
+def _landed(config_dict: dict, layout: RunLayout) -> dict:
+    """The config's outputs with each relative path replaced by where the layout places it.
+
+    A copy of the two blocks `delivery_root` reads; the caller's dict is never edited."""
+    found = copy.deepcopy(
+        {k: config_dict[k] for k in ("targets", "quarantine") if k in config_dict}
+    )
+    for _location, raw in relative_outputs(config_dict):
+        if not is_placed_relative(raw):
+            continue
+        placed = str(layout.place_target(raw))
+        for block in (found.get("targets") or {}).values():
+            if isinstance(block, dict) and block.get("path") == raw:
+                block["path"] = placed
+        quarantine = found.get("quarantine")
+        if isinstance(quarantine, dict) and quarantine.get("output_path") == raw:
+            quarantine["output_path"] = placed
+    return found
 
 
 class NotDelivered(RuntimeError):
@@ -404,10 +431,12 @@ class DeliverySink:
         cls, layout: RunLayout, config_dict: dict, hooks: DeliveryHooks, operation_id: str
     ) -> DeliverySink:
         """Choose the stage from the delivery root, never from the route, and open it."""
-        fixed = layout.contained_base
-        if fixed is None and layout.run is None and has_placed_output(config_dict):
-            fixed = layout.base  # a library layout resolves relative paths against its folder
-        root = delivery_root(config_dict, fixed)
+        if layout.run is None and layout.contained_base is None and has_placed_output(config_dict):
+            # A library layout has no run folder: every output is judged by the folder it lands
+            # in, so two relative outputs in two folders split like two absolute ones.
+            root = delivery_root(_landed(config_dict, layout))
+        else:
+            root = delivery_root(config_dict, layout.contained_base)
         if isinstance(root, Split):
             raise DELIVERY_ROOT_SPLIT.error(first=root.first, second=root.second)
         if isinstance(root, Fixed):

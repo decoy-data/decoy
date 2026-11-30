@@ -144,3 +144,61 @@ def test_at41_a_failed_publish_leaves_the_prior_mappings(tmp_path: Path) -> None
         assert after.count() >= prior
     assert (folder / "tokenized.csv").read_bytes() == kept
     assert run_folders(root) == [folder]
+
+
+def _relative_split_config(tmp_path: Path) -> Path:
+    """A config whose two targets are relative and sit in two folders of the config's folder."""
+    _root, yml = project(tmp_path, targets="absolute")
+    doc = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    for name, rel in (("t1", "one/a.csv"), ("t2", "two/b.csv")):
+        doc["targets"][name]["path"] = rel
+    yml.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    return yml
+
+
+def _tree(folder: Path) -> list[str]:
+    return sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*"))
+
+
+def test_at39_api_mask_refuses_relative_targets_in_two_folders(tmp_path: Path) -> None:
+    yml = _relative_split_config(tmp_path)
+    before = _tree(yml.parent)
+    caught: Exception | None = None
+    try:
+        decoy.mask(config=str(yml))
+    except Exception as exc:
+        caught = exc
+    assert caught is not None, (
+        f"no refusal; new files: {sorted(set(_tree(yml.parent)) - set(before))}"
+    )
+    assert getattr(caught, "code", None) == "layout.delivery_root_split"
+    assert _tree(yml.parent) == before, "a file or a stage was left behind"
+
+
+def test_at39_api_mask_keeps_one_subfolder_and_a_parent_reference(tmp_path: Path) -> None:
+    _root, yml = project(tmp_path, targets="absolute")
+    doc = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    doc["targets"]["t1"]["path"] = "sub/a.csv"
+    doc["targets"]["t2"]["path"] = "sub/b.csv"
+    yml.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    decoy.mask(config=str(yml))
+    assert sorted(p.name for p in (yml.parent / "sub").glob("*.csv")) == ["a.csv", "b.csv"]
+    doc["targets"]["t1"]["path"] = "../up/a.csv"
+    doc["targets"]["t2"]["path"] = "../up/b.csv"
+    yml.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    decoy.mask(config=str(yml))
+    assert sorted(p.name for p in (yml.parent.parent / "up").glob("*.csv")) == ["a.csv", "b.csv"]
+
+
+def test_at39_tokenize_out_dir_keeps_nested_targets_in_the_one_folder(tmp_path: Path) -> None:
+    """`--out-dir` is the delivery root, so nested relative targets are not a split."""
+    _root, cfg, vault = tokenize_project(tmp_path)
+    doc = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    doc["targets"]["people"]["path"] = "one/a.csv"
+    cfg.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    out = tmp_path / "chosen"
+    result = runner.invoke(
+        app, ["tokenize", str(cfg), "--vault", str(vault), "--out-dir", str(out)]
+    )
+    assert result.exit_code == 0, result.output
+    assert (out / "one" / "a.csv").is_file()
