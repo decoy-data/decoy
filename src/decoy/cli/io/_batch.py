@@ -376,8 +376,17 @@ class BatchStage:
         if not decision.deliver:
             self.abort()
             return DeliveryReceipt("nothing")
-        before_visible()
         failure: AtomicWriteError | None = None
+        if not self._slots and self.recovery_failed and self._journal is not None:
+            # No slot was filled (every CSV source was empty), so `publish_staged` will not
+            # recover under the folder locks. Retry before `before_visible`, so the evidence
+            # fingerprints the files as the retry leaves them; a failure ends the run as it
+            # does when it has files to replace.
+            try:
+                self._recover_locked(self._journal)
+            except AtomicWriteError as exc:
+                failure = exc
+        before_visible()
         outcome = BatchOutcome()
         if self._slots:
             targets = [
@@ -399,14 +408,6 @@ class BatchStage:
                     self.cleanup_failed = True
                     reconcile(DeliveryReceipt("delivered"))
                 raise
-        elif self.recovery_failed and self._journal is not None:
-            # No slot was filled (every CSV source was empty), so `publish_staged` will not
-            # recover under the folder locks; try the journal once more, so the run fails as it
-            # does when it has files to replace.
-            try:
-                self._recover_locked(self._journal)
-            except AtomicWriteError as exc:
-                failure = exc
         self.cleanup_failed = outcome.cleanup_failed
         receipt = DeliveryReceipt("delivered") if failure is None else receipt_for(failure)
         if reconcile is not None:

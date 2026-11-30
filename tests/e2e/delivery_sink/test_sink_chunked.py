@@ -7,10 +7,12 @@ fail in its third chunk.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import gzip
 import io
 import json
+import os
 import stat
 import sys
 from pathlib import Path
@@ -614,3 +616,60 @@ def test_ck14_an_unappliable_journal_stops_a_run_whose_sources_are_all_empty(
     assert "publication_failed" in result.output
     assert (out / "t1.csv").read_bytes() == new_t1
     assert _journal(out)
+
+
+@posix
+def test_ck15_evidence_fingerprints_the_files_a_recovery_retry_restored(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _root, yml = _proj(tmp_path)
+    out = tmp_path / "o"
+    _old(out, ["t1.csv"])
+    _crash_at_commit(out, "t1.csv", "t2.csv")  # t1 holds new bytes, t2 is a stray new file
+    real = FolderJournal.recover
+    calls: list[int] = []
+
+    def fail_once(self: FolderJournal, hold: object) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise AtomicWriteError(_atomic.ATOMIC_ROLLBACK_INCOMPLETE)
+        real(self, hold)
+
+    monkeypatch.setattr(FolderJournal, "recover", fail_once)
+    _stream(monkeypatch, empty=("t1", "t2"))
+    evidence = tmp_path / "e.json"
+    result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
+    assert result.exit_code == 0, result.output[-400:]
+    assert len(calls) >= 2
+    assert (out / "t1.csv").read_bytes() == b"old-t1.csv"  # the retry restored it
+    prints = json.loads(evidence.read_text(encoding="utf-8"))["output_fingerprints"]
+    assert prints["t1"]["fingerprint"] == hash_file(out / "t1.csv")
+
+
+@posix
+def test_ck16_a_chunked_run_still_writes_through_to_an_existing_fifo(tmp_path: Path) -> None:
+    import threading
+
+    _root, yml = _proj(tmp_path, tables=1)
+    out = tmp_path / "o"
+    out.mkdir()
+    os.mkfifo(out / "t1.csv")
+    got: list[bytes] = []
+
+    def read() -> None:
+        with (out / "t1.csv").open("rb") as fifo:
+            got.append(fifo.read())
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
+    result = _chunked(yml, "--out-dir", str(out), "--no-library")
+    reader.join(timeout=10)
+    if reader.is_alive():  # the run never opened the FIFO: free the reader, then fail below
+        with contextlib.suppress(OSError):
+            os.close(os.open(out / "t1.csv", os.O_WRONLY | os.O_NONBLOCK))
+        reader.join(timeout=5)
+        pytest.fail("the run did not write through to the FIFO: " + result.output[-300:])
+    assert result.exit_code == 0, result.output[-400:]
+    assert got and got[0].startswith(b'"code"\n') and got[0].count(b"\n") == 5
+    assert stat.S_ISFIFO(os.lstat(out / "t1.csv").st_mode)
+    assert _names(out) == ["t1.csv"]  # no stage file left beside it
