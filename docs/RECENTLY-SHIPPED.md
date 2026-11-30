@@ -11,6 +11,32 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-11-30: POSTMASK-FAIL-CLOSED closed, SAMPLE SC2, SC3 and SE4, C2b-chunked, GEN-PROVIDERS E2
+
+Row closed: POSTMASK-FAIL-CLOSED (engine #784, 2026-11-29). Some merges below landed on the evening of 2026-11-29 CST, after the previous update was cut; each line gives its own date. Rows moved:
+
+- POSTMASK-FAIL-CLOSED (G8): engine #784 (2026-11-29, `1adadf34d`) makes the run ask one writer query, `written_columns_by_table`, and pass the answer to every post-scan gate call. A passthrough skips the source comparison only when no other writer owns its column. The query fails closed on an input it cannot read.
+- CLI delivery (row 61, C2b-chunked): CLI #452 (2026-11-30, `71988453`) sends `decoy run --chunked` through the same sink and folder journal as the plain run. A leftover journal is recovered before evidence is written. A FIFO, device or fd-alias target is refused with exit 3, and a target in a new subfolder now works.
+- SAMPLE CLI half (row 63): CLI #449 (2026-11-30, `d50dee0e`) adds `--result`, which writes the result document to a new path or replaces a file that starts with the writer's fixed bytes. CLI #450 (2026-11-30, `6236a885`) deletes a blocked sample and shows only the codes of its failed checks. Engine #862 (2026-11-29, `5054b098f`) sets the sample marker in `build_run_result`. All eight plan slices are merged.
+- COLUMN-SHAPE-RULE (C1a): CLI #454 (2026-11-30, `e84ab205`) compiles `run`, `validate`, `validate compile` and `demo` with the footer schema of each local Parquet source. `bucketize` on a float column and `date_shift` on a date column need no declaration.
+- GEN-STREAM-ALL (S1b-B0): engine #869 (2026-11-30, `bc1c895de`) moves generation preflight and key-column discovery out of `_streamed.py`. No behavior change.
+- GEN-VECTOR-STREAMS (S1): engine #848 (2026-11-29, `62f46d3d2`) hands Arrow arrays to the assembler for the sequence, constant and distribution streams. Output bytes do not change.
+- GEN-PROVIDERS (row 24p, E2): engine #778 (2026-11-29, `8c47c7465`) adds the composite person, name and email, city-state-ZIP, address and provider groups on `type: provider` columns.
+- BUCKET-TOPCODE-NATIVE (A1): engine #854 (2026-11-29, `1fc7787e3`) adds the numeric source domain and the route code `source_type_not_numeric`. No operator is registered yet, so no run changes.
+- EXPECT-OFF-ROUTE (S3): engine #855 (2026-11-29, `49cc40e94`) makes a job with `validators:` take the same route as without them. Its output bytes now match that route.
+- DATE-RANGE-SENTINEL (S5a-1a): engine #863 (2026-11-30, `4b1345658`) adds checked Arrow ingestion for source dates. Nothing is wired into a route yet.
+- FIT-CODES-TEXT (E): engine #851 (2026-11-30, `8fc9d137b`) makes fit and scan share one digit check and one leading-zero check.
+- F25 (row 58, S2a-1c-ii-a0): engine #818 (2026-11-30, `51b09da96`) adds `ScratchArena.remove_tree`. Mount discovery fails closed.
+- LARGE-STRING-CAST (UF-S2): engine #864 (2026-11-30, `18016e804`) writes an untouched column that pandas cannot hold unchanged on the unified slice. It replaces engine #856, which engine #860 reverted.
+- DECOY-LANG (S4): CLI #446 (2026-11-29, `becb77d7`) lets a project member hold `pipeline.decoy`.
+- CLI-REL (row 94, S0a1): CLI #437 (2026-11-30, `cd358639`) installs release builds from locked dependency files and adds a release-locks gate.
+- PERF-GUIDE: CLI #451 (2026-11-30, `10e1ad9e`) freezes the benchmark scenarios. CLI #453 (2026-11-30, `90aed60e`) makes the release smoke check remove its private temp root on every platform.
+
+Other merges:
+
+- **Engine #860 (2026-11-29, `10920e460`):** reverts #856 (UF-S2). Its native companion lane had gone red on main with 16 failures. #864 brings the change back.
+- **Engine #868 (2026-11-30, `626e25ff2`):** fixes main's red sentry step: #818 added a regex, and a sentry from #824 allows regexes only in `_locator.py`. So `unescape` now decodes octal escapes with a plain character scan.
+
 ## 2026-11-29 (later): C2b fixed-folder delivery, FPE S2b-core, FREEZE-OUTPUT and FIXED-LIST-NULL closed
 
 Rows closed: FREEZE-OUTPUT (every slice merged; O2 was CLI #403, 2026-11-23) and FIXED-LIST-NULL (engine #781, 2026-11-24). Both were already merged and are now marked in the roadmap. Rows moved:
@@ -834,44 +860,7 @@ The CodSpeed `benchmarks` job is also broken repo-wide (action v4 + installer-ha
 
 ---
 
-## 2026-10-25 (docs + web currency): D-1/D-2 refresh, marketing-site honesty fixes
-
-**D-1 capabilities.md (platform).** Refreshed to the V1 shape and then a follow-up pass corrected
-the stateless-CLI command surface, stated pandas as the default masking engine (Polars scoped to
-subset only), and fixed an over-stated platform vault-recovery claim (the full-frame route does wire
-a VaultWriter; end-to-end recovery is not yet developer-verified). dennis docs-honesty gate caught
-the false vault claim; fixed and re-gated GO.
-
-**D-2 architecture docs (platform).** Rewrote the living `docs/architecture/*.md` to the stateless
-CLI shape and dropped the retired project/catalog/jobs and FORECAST surfaces. Accepted ADRs were
-left immutable (the refresh touched only the living docs).
-
-**Marketing-site honesty (B-3 partial, decoy-web).** Softened two overstated claims: the audit-log
-heading now reads "tamper-evident" rather than "proves it was not edited", and single sign-on reads
-"supported, documented for" rather than "tested with" (real-IdP testing is customer-deferred; CI is
-mock-based). The homepage performance figures, DP wording, and license split were flagged for a
-human decision and left unchanged.
-
-**A-3 reconciled.** Confirmed the route/backend capability page already shipped as
-`decoy-engine/docs/execution-backends.md` (#305), including the composite and multi-parent FK
-decline-with-reason detail; no second page was created.
-
-## 2026-10-25: Phase D multi-parent FK (A-9, Dmp) + DuckDB-in CLI source (B-1)
-
-**Dmp (multi-parent FK, engine #310, `c5e70982`).** Multi-parent foreign keys now admit on the
-out-of-core (streaming) route with byte-parity to the reference path (folds N parent relations into one
-first-hit-wins relation, then the child joins once; deterministic; fail-closed on cross-parent dtype
-mismatch). Rebased onto the post-dcomp main (supersedes the closed #308). Double-gated; the real-kernel
-suite is non-vacuous (require_companion gate, 150 passed), zero new substrate failures. With dcomp
-(#307) this completes A-9: both hard FK shapes are native on the out-of-core route.
-
-**DuckDB-in CLI source (decoy #c1f5e60).** `decoy run --duckdb-source TABLE=DB_PATH` (repeatable) reads
-a table from a DuckDB file as a masking source: opens read-only, snapshots the relation to a temp
-parquet (reserved-word / case-variant safe via catalog-resolved double-quoting, default-schema-only),
-and masks via the ordinary parquet path (no engine change). Double-gated; 18 e2e tests. Completes the
-B-1 DuckDB-in item.
-
 ## Older entries
 
-Entries dated 2026-10-24 and earlier, and the program-level history, are in
+Entries dated 2026-10-25 and earlier, and the program-level history, are in
 [archive/](archive/README.md).
