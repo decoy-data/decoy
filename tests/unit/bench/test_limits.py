@@ -28,8 +28,8 @@ def _meminfo(tmp: Path, kib: int) -> Path:
     return path
 
 
-def _mount(mountpoint: Path, fstype: str, options: str = "rw") -> str:
-    return f"31 25 0:27 / {mountpoint} rw,nosuid - {fstype} {fstype} {options}"
+def _mount(mountpoint: Path | str, fstype: str, options: str = "rw", root: str = "/") -> str:
+    return f"31 25 0:27 {root} {mountpoint} rw,nosuid - {fstype} {fstype} {options}"
 
 
 def _layout(tmp: Path, mounts: list[str], proc_lines: list[str], root: Path) -> dict:
@@ -83,8 +83,17 @@ def _cgroup_v1(
     return _layout(tmp, mounts, [f"4:memory:{own}", f"3:cpu,cpuacct:{own}"], root)
 
 
-def _read(tmp: Path, layout: dict, *, kib: int = SMALL_KIB, cpus: int = 4):
-    return lim.read_host("linux", meminfo=_meminfo(tmp, kib), cpu_count=lambda: cpus, **layout)
+def _read(tmp: Path, layout: dict, *, kib: int = SMALL_KIB, cpus: int = 4, markers=None):
+    # The marker paths point at files that do not exist, so a Docker or systemd-nspawn test node
+    # does not turn every case into a container.
+    markers = (tmp / "no-systemd-container", tmp / "no-dockerenv") if markers is None else markers
+    return lim.read_host(
+        "linux",
+        meminfo=_meminfo(tmp, kib),
+        cpu_count=lambda: cpus,
+        container_markers=markers,
+        **layout,
+    )
 
 
 def _linux_host(tmp: Path, *, kib: int = SMALL_KIB, cpus: int = 4, chain=None) -> lim.HostFacts:
@@ -227,6 +236,45 @@ def test_v1_cpu_quota_at_an_ancestor_fails(tmp_path):
         quota={"/a": "50000"},
     )
     assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cpu_quota"]
+
+
+# Dennis R2: a cgroup-namespaced container fakes the memory and CPU facts, so it fails closed.
+
+
+def _append_mount(tmp: Path, line: str) -> None:
+    with (tmp / "mountinfo").open("a") as out:
+        out.write(line + "\n")
+
+
+def test_lxcfs_mount_over_proc_meminfo_fails_small(tmp_path):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    _append_mount(tmp_path, "40 25 0:50 /proc/meminfo /proc/meminfo rw - fuse.lxcfs lxcfs rw")
+    facts = _read(tmp_path, layout)
+    assert facts.cgroup_unlimited is False
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["container"]
+
+
+@pytest.mark.parametrize("target", ["/proc/meminfo", "/proc/cpuinfo", "/sys/devices/system/cpu"])
+def test_a_mount_over_a_faked_host_file_fails(tmp_path, target):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    _append_mount(tmp_path, f"40 25 0:50 / {target} rw - tmpfs tmpfs rw")
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["container"]
+
+
+@pytest.mark.parametrize("name", ["systemd-container", "dockerenv"])
+def test_a_container_marker_file_fails(tmp_path, name):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    marker = tmp_path / name
+    marker.write_text("lxc\n")
+    facts = _read(tmp_path, layout, markers=(marker,))
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["container"]
+
+
+def test_a_cgroup2_mount_with_a_non_root_mount_root_fails_layout(tmp_path):
+    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
+    root = layout["cgroup_root"]
+    (tmp_path / "mountinfo").write_text(_mount(root, "cgroup2", root="/lxc/101") + "\n")
+    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cgroup_layout"]
 
 
 def test_a_linux_host_cannot_stand_in_for_the_laptop(tmp_path):

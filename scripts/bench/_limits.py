@@ -35,6 +35,12 @@ LAPTOP_HW_MEMSIZE = 17_179_869_184
 # below its nominal size. A host below this share of the class is a smaller machine type.
 MEMTOTAL_MIN_SHARE = 0.9
 
+# A container (LXC, Docker) sees its own cgroup as the root and often a faked `/proc/meminfo`
+# and CPU count, so neither the chain walk nor `MemTotal` can prove the box. It is never a class.
+CONTAINER_MARKERS = (Path("/run/systemd/container"), Path("/.dockerenv"))
+_FAKED_HOST_FILES = ("/proc/meminfo", "/proc/cpuinfo", "/sys/devices/system/cpu")
+
+_NON_ROOT = "<non-root mount>"
 _ENV_ALLOWLIST = ("PATH", "LANG")
 
 # Run in the bundle's Python: print one JSON line with the two engine values.
@@ -78,6 +84,7 @@ def read_host(
     proc_cgroup: Path = Path("/proc/self/cgroup"),
     mountinfo: Path = Path("/proc/self/mountinfo"),
     cgroup_root: Path = Path("/sys/fs/cgroup"),
+    container_markers: tuple[Path, ...] = CONTAINER_MARKERS,
     sysctl: Callable[[str], str] | None = None,
     cpu_count: Callable[[], int | None] = os.cpu_count,
 ) -> HostFacts:
@@ -86,8 +93,10 @@ def read_host(
         run = sysctl or _sysctl
         return HostFacts("darwin", int(run("hw.memsize").strip()), cpus, None)
     mem = _mem_total(meminfo)
-    problems = tuple(_cgroup_problems(proc_cgroup, mountinfo, cgroup_root, mem))
-    return HostFacts("linux", mem, cpus, problems)
+    problems = _container_problems(mountinfo, container_markers) + _cgroup_problems(
+        proc_cgroup, mountinfo, cgroup_root, mem
+    )
+    return HostFacts("linux", mem, cpus, tuple(problems))
 
 
 def _sysctl(name: str) -> str:
@@ -103,14 +112,35 @@ def _mem_total(meminfo: Path) -> int:
     raise ValueError("no MemTotal line")
 
 
+def _container_problems(mountinfo: Path, markers: tuple[Path, ...]) -> list[tuple[str, str]]:
+    try:
+        for line in mountinfo.read_text().splitlines():
+            left, _, right = line.partition(" - ")
+            fields, rest = left.split(), right.split()
+            if rest and rest[0] == "fuse.lxcfs":
+                return [("container", "an lxcfs mount fakes the host facts")]
+            if len(fields) >= 5 and fields[4] in _FAKED_HOST_FILES:
+                return [("container", f"{fields[4]} is a mount, not the host file")]
+    except OSError:
+        return [("container", "cannot read mountinfo")]
+    found = [m for m in markers if m.exists()]
+    return [("container", f"container marker {found[0]} exists")] if found else []
+
+
 def _mounts(mountinfo: Path) -> list[tuple[Path, str, set[str]]]:
-    """(mount point, fstype, options) for each cgroup or cgroup2 mount in `mountinfo`."""
+    """(mount point, fstype, options) for each cgroup or cgroup2 mount in `mountinfo`.
+
+    A mount whose root (field 4) is not `/` is a slice of a bigger hierarchy, which this check
+    cannot walk to the top; it is reported as an unexpected layout by `_cgroup_problems`.
+    """
     found = []
     for line in mountinfo.read_text().splitlines():
         left, sep, right = line.partition(" - ")
         fields, rest = left.split(), right.split()
         if sep and len(fields) >= 5 and rest and rest[0] in ("cgroup", "cgroup2"):
             options = set(rest[2].split(",")) if len(rest) > 2 else set()
+            if fields[3] != "/":
+                options.add(_NON_ROOT)
             found.append((Path(fields[4]), rest[0], options))
     return found
 
@@ -126,6 +156,8 @@ def _cgroup_problems(
     try:
         lines = [line.split(":", 2) for line in proc_cgroup.read_text().splitlines() if line]
         mounts = _mounts(mountinfo)
+        if any(_NON_ROOT in m[2] for m in mounts):
+            return [("cgroup_layout", "a cgroup mount whose root is not /")]
         v2 = [m for m in mounts if m[1] == "cgroup2"]
         if v2:
             if len(v2) != 1 or v2[0][0] != v2_root or any(h != "0" for h, _, _ in lines):
@@ -200,7 +232,7 @@ def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
         failures.append("memory_total")
     if facts.cpus != cls.cpus:
         failures.append("cpus")
-    for code in ("cgroup_layout", "cgroup_limit", "cpu_quota"):
+    for code in ("container", "cgroup_layout", "cgroup_limit", "cpu_quota"):
         if any(c == code for c, _ in facts.cgroup_problems or ()):
             failures.append(code)
     return failures
