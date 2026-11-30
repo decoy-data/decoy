@@ -307,3 +307,16 @@ def test_a_previous_result_over_64_mib_is_replaced(tmp_path: Path) -> None:
 
     assert res.exit_code == 0, res.output
     assert target.stat().st_size < 10 * 1024 * 1024
+
+
+def test_a_result_under_a_regular_file_is_refused(tmp_path: Path) -> None:
+    # `file.json/child.json` cannot be written; the run must refuse it, not exit 0 without it.
+    root, yml = project(tmp_path)
+    parent = tmp_path / "file.json"
+    parent.write_text('{"a": 1}', encoding="utf-8")
+
+    res = run(yml, "--sample", "5", "--result", str(parent / "child.json"), "--json")
+
+    assert res.exit_code == 1, res.output
+    assert parent.read_text(encoding="utf-8") == '{"a": 1}'
+    assert scratch_dirs(root) == []
