@@ -31,6 +31,7 @@ from packaging_tools.candidate import (  # noqa: E402
     GATED_TARGETS,
     SMOKE_STEPS,
     SUMMARY_SCHEMA,
+    identity_matches,
     read_candidate,
     strict_json,
 )
@@ -95,10 +96,11 @@ def check_green(summary: dict[str, Any]) -> None:
 
 
 def check_match(summary: dict[str, Any], record: dict[str, str]) -> None:
-    if (
-        summary["cli_version"] != record["cli_version"]
-        or summary["sha256sums_sha256"] != record["sha256sums_sha256"]
-        or f"v{summary['engine_version']}" != record["engine_tag"]
+    if not identity_matches(
+        record,
+        cli_version=summary["cli_version"],
+        engine_version=summary["engine_version"],
+        sha256sums_sha256=summary["sha256sums_sha256"],
     ):
         raise Refused("smoke_candidate_mismatch")
 

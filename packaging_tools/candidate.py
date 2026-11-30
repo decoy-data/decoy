@@ -33,8 +33,9 @@ VERSION_DOCUMENT = "version.json"
 SUMMARY_SCHEMA = "decoy-release-smoke/v1"
 # `cleanup` is last and set after the run: it passes only when the temp root (and the mask
 # secret in it) is gone, so a run that left it can never be recorded as green.
-SMOKE_STEPS = ("candidate", "version_document", "installer_key", "install", "bundle_key",
-               "version", "doctor", "native", "template", "cleanup")  # fmt: skip
+# The steps `verified_install` runs, in order; the smoke then runs the rest of `SMOKE_STEPS`.
+INSTALL_STEPS = ("candidate", "version_document", "installer_key", "install")
+SMOKE_STEPS = (*INSTALL_STEPS, "bundle_key", "version", "doctor", "native", "template", "cleanup")
 # Targets the smoke refuses and the log never takes this cycle, with the reason (5.4, Q5).
 GATED_TARGETS = {
     "windows-x86_64": "Windows is gated off this cycle (decoy.distribution.targets) and "
@@ -101,6 +102,19 @@ def check_candidate(record: Any) -> dict[str, str]:
 
 def read_candidate(path: Path) -> dict[str, str]:
     return check_candidate(strict_json(path.read_bytes()))
+
+
+def identity_matches(
+    record: dict[str, str], *, cli_version: str, engine_version: str, sha256sums_sha256: str
+) -> bool:
+    """True when a result names this candidate: exact CLI version and sums digest, and an
+    engine whose tag is ``v<engine_version>``. The one rule the smoke recorder and the
+    benchmark release run share."""
+    return (
+        cli_version == record["cli_version"]
+        and sha256sums_sha256 == record["sha256sums_sha256"]
+        and f"v{engine_version}" == record["engine_tag"]
+    )
 
 
 def write(
