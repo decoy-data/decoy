@@ -257,3 +257,53 @@ def test_a_link_or_a_folder_as_the_result_is_refused(tmp_path: Path) -> None:
         res = run(yml, "--sample", "5", "--result", str(aimed), "--json")
         assert res.exit_code == 1, res.output
     assert link.is_symlink() and folder.is_dir()
+
+
+# --- ownership is the file's first bytes: nothing is parsed ---------------------------------
+
+OURS = b'{\n  "schema": "decoy-run-result/'
+
+
+def _replaced(tmp_path: Path, content_writer) -> tuple[Path, object]:
+    _root, yml = project(tmp_path)
+    target = tmp_path / "previous.json"
+    content_writer(target)
+    return target, run(yml, "--sample", "5", "--result", str(target), "--json")
+
+
+def test_a_file_with_our_prefix_is_ours_even_if_it_is_not_valid_json(tmp_path: Path) -> None:
+    # Safe to replace: only the result writer emits this prefix, so the file is a past result.
+    target, res = _replaced(tmp_path, lambda p: p.write_bytes(OURS + b'v1",\n  "x": NaN\n}'))
+
+    assert res.exit_code == 0, res.output
+    assert json.loads(target.read_text(encoding="utf-8"))["schema"].startswith("decoy-run-result/")
+
+
+def test_a_nan_file_without_our_prefix_is_refused(tmp_path: Path) -> None:
+    raw = b'{"schema":"decoy-run-result/v1","x":NaN}'
+    target, res = _replaced(tmp_path, lambda p: p.write_bytes(raw))
+
+    assert res.exit_code == 1, res.output
+    assert target.read_bytes() == raw
+
+
+def test_a_deeply_nested_previous_result_is_replaced(tmp_path: Path) -> None:
+    nested = OURS + b'v1",\n  "x": ' + b"[" * 100_000 + b"]" * 100_000 + b"\n}"
+    target, res = _replaced(tmp_path, lambda p: p.write_bytes(nested))
+
+    assert res.exit_code == 0, res.output
+    assert json.loads(target.read_text(encoding="utf-8"))["schema"].startswith("decoy-run-result/")
+
+
+def _sparse_big(path: Path) -> None:
+    with path.open("wb") as handle:
+        handle.write(OURS + b'v1"')
+        handle.seek(70 * 1024 * 1024)  # a hole: no real disk is used
+        handle.write(b"}")
+
+
+def test_a_previous_result_over_64_mib_is_replaced(tmp_path: Path) -> None:
+    target, res = _replaced(tmp_path, _sparse_big)
+
+    assert res.exit_code == 0, res.output
+    assert target.stat().st_size < 10 * 1024 * 1024

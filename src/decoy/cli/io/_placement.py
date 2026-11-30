@@ -53,6 +53,7 @@ from decoy.cli.io._layout_errors import (
 )
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
+from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.safe_url import display_path
 
 if TYPE_CHECKING:
@@ -550,35 +551,26 @@ def layout_issues(
     return issues
 
 
-RESULT_SCHEMA_PREFIX = "decoy-run-result/"
-_RESULT_READ_CAP = 64 * 1024 * 1024
+# The first bytes of every `--result` file: the writer emits the `schema` key first, indented by
+# two spaces, so ownership is a prefix compare. Nothing is parsed, so file size, nesting and
+# non-standard numbers cannot change the answer.
+RESULT_PREFIX = b'{\n  "schema": "decoy-run-result/'
 
 
 def result_not_replaceable(path: Path) -> bool:
     """Whether a sample's `--result` may not be written at `path`.
 
-    The allowlist: a path that does not exist yet, or a regular file that parses as a previous
-    run result (its own `schema` tag). A link, a folder, a database, the library index and any
-    other file are refused. The landing comes from `_landing`, as the destination key does, so a
-    link in the path is judged where it points and an unreadable path fails closed.
+    The allowlist: a path that does not exist yet, or a regular file that starts with
+    `RESULT_PREFIX`, which only the result writer emits. A link, a folder, a database, the library
+    index and any other file are refused, as is anything that cannot be read. The landing comes
+    from `_landing`, as the destination key does, so a link in the path is judged where it points.
     """
-    import json
-
     landing = _landing(Path(path).absolute(), True)
     try:
-        entry = os.lstat(landing)
-    except FileNotFoundError:
-        return False
-    except (OSError, ValueError):
+        found = read_small_file(landing, len(RESULT_PREFIX))
+    except (UnsafeFileError, ValueError):
         return True
-    if not stat.S_ISREG(entry.st_mode) or entry.st_size > _RESULT_READ_CAP:
-        return True
-    try:
-        document = json.loads(landing.read_bytes())
-    except (OSError, ValueError):
-        return True
-    tag = document.get("schema") if isinstance(document, dict) else None
-    return not (isinstance(tag, str) and tag.startswith(RESULT_SCHEMA_PREFIX))
+    return found is not None and found.data != RESULT_PREFIX
 
 
 def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, str | None]]:

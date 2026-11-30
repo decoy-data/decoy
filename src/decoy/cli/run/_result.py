@@ -29,7 +29,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
-from decoy.cli.io import declared_format, result_not_replaceable
+from decoy.cli.io import RESULT_PREFIX, declared_format, result_not_replaceable
 from decoy.cli.run._context import (
     RunContext,
     delivery_withheld,
@@ -337,6 +337,18 @@ def _store_record(ctx: RunContext, document: Document) -> None:
         )
 
 
+def _file_bytes(payload: dict) -> bytes:
+    """The `--result` file bytes: `schema` first, so a later sample can tell by the prefix alone
+    that the file is a result. Raises OSError if the prefix is not the one the check expects."""
+    ordered = {"schema": payload.get("schema")} | {
+        k: v for k, v in payload.items() if k != "schema"
+    }
+    body = json.dumps(ordered, indent=2).encode("utf-8")
+    if not body.startswith(RESULT_PREFIX):
+        raise OSError("result prefix")
+    return body
+
+
 def _write_file(ctx: RunContext, document: Document) -> Document:
     """Write the document to `--result` and return it with `result_status.file` filled.
 
@@ -359,7 +371,7 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
         code = refused
     else:
         try:
-            body = json.dumps(document.payload, indent=2).encode("utf-8")
+            body = _file_bytes(document.payload)
             write_local_target(ctx.result, body, WriteMode.REPLACE)
         except (AtomicWriteError, OSError) as exc:
             code = describe(exc) if isinstance(exc, AtomicWriteError) else type(exc).__name__
