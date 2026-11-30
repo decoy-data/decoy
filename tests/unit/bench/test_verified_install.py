@@ -128,7 +128,7 @@ def test_all_steps_pass_in_order_and_the_root_is_removed(tmp_path: Path) -> None
         assert ok is True
         assert root.exists()
     assert fake.ran == list(cand.INSTALL_STEPS)
-    assert steps == dict.fromkeys(cand.INSTALL_STEPS, "pass")
+    assert steps == {**dict.fromkeys(cand.INSTALL_STEPS, "pass"), "cleanup": "pass"}
     assert not root.exists()
 
 
@@ -146,6 +146,7 @@ def test_a_failed_step_stops_the_run_and_still_removes_the_root(
         "candidate": "pass",
         "version_document": "pass",
         "installer_key": "fail",
+        "cleanup": "pass",
     }
     assert "installer_key: FAIL smoke_install_failed" in capsys.readouterr().err
     assert not root.exists()
@@ -160,7 +161,7 @@ def test_an_unexpected_error_is_a_red_step_that_names_only_its_type(
     with vi.verified_install(_Fake(root, boom="candidate"), steps) as ok:
         assert ok is False
     err = capsys.readouterr().err
-    assert steps == {"candidate": "fail"}
+    assert steps == {"candidate": "fail", "cleanup": "pass"}
     assert "candidate: FAIL smoke_step_error (KeyError)" in err
     assert "secret-looking text" not in err
     assert not root.exists()
