@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Fixed
+
+- **A typed Parquet column needs no declaration in `decoy run`, `validate`, `validate compile` and `decoy demo` (COLUMN-SHAPE-RULE C1a).** These commands compiled with no source schema, so `bucketize` on a float64 Parquet column was refused with `column_shape_required`, and `date_shift` on a date column asked for `date_format`. They now read the footer of each local Parquet source (no row) and compile with its schema. CSV, fixed-width, cloud and DuckDB-staged sources are unchanged. A decimal wider than 15 digits under `bucketize` is now refused as `column_shape_mismatch`. Multi-table and zero-row `--chunked` runs still refuse until the engine accepts the facts (C1d).
+
 ### Changed
 
 - **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.

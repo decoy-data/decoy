@@ -228,3 +228,9 @@ baseline = "tests/sentry/baselines/lint-debt.json"
 kind = "json"
 consumer = "tests/sentry/test_lint_debt.py"
 split = true
+
+[[sentry]]
+id = "source-facts-allow"
+baseline = "tests/sentry/baselines/source-facts-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/test_source_facts_single_builder.py"

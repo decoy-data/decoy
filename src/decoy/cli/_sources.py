@@ -564,10 +564,13 @@ def _all_string_schema(table: pa.Table) -> pa.Schema:
 
 
 def parquet_schema(path: Path) -> pa.Schema:
-    """The Arrow schema of a Parquet file, without reading its rows."""
+    """The Arrow schema of a Parquet file, without reading its rows.
+
+    The file is opened in a `with` block, so the handle closes on every path."""
     import pyarrow.parquet as pq
 
-    return pq.ParquetFile(str(path)).schema_arrow
+    with pq.ParquetFile(str(path)) as parquet_file:
+        return parquet_file.schema_arrow
 
 
 def _parquet_chunks(path: Path, chunk_size: int) -> Iterator[pa.Table]:

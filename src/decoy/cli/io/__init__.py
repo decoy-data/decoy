@@ -177,6 +177,7 @@ from decoy.cli.io._scan_set import (
 )
 from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.cli.io._source_facts import pipeline_source_facts
 from decoy.cli.io._targets import (
     TARGET_SUFFIX,
     TargetFormatError,
@@ -318,6 +319,7 @@ __all__ = [
     "pipeline_label",
     "pipeline_name_for",
     "pipeline_option",
+    "pipeline_source_facts",
     "post_scan_members",
     "preflight_detectors",
     "prepare_out",
