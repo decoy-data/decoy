@@ -142,6 +142,17 @@ def shown_tables(ctx: RunContext) -> list[dict]:
     ]
 
 
+def shown_quality(ctx: RunContext) -> dict:
+    """The quality metrics a renderer may show. A discarded sample shows an allowlist: the code
+    of each failed check and nothing else. A check message, the quality summary, the plan and the
+    fidelity reports can quote a source value, and the rows they describe are gone."""
+    metrics = ctx._report_quality_metrics or {}
+    if not sample_discarded(ctx):
+        return metrics
+    codes = [c.get("code") for c in metrics.get("failed_checks") or [] if isinstance(c, dict)]
+    return {"failed_checks": [{"code": c} for c in codes if isinstance(c, str)]}
+
+
 def shown_report(ctx: RunContext) -> Path | None:
     """The post-scan report path both renderers show: where it really is, or none."""
     if ctx._post_scan_file in ctx._unpublished:

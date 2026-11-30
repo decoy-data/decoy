@@ -9,7 +9,7 @@ from rich.text import Text
 from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
-from decoy.cli.run._context import Mode, RunContext, outputs_shown
+from decoy.cli.run._context import Mode, RunContext, outputs_shown, sample_discarded
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
@@ -101,7 +101,8 @@ def finish(ctx: RunContext) -> None:
     # The exit integer is the document's (`_blocking_failed` decides findings, 4); it applies
     # AFTER the requested sections render and the outputs and evidence are already written.
     document = _result.build(ctx, blocking_failed=_blocking_failed(ctx))
-    _qm = ctx._report_quality_metrics or {}
+    _qm = _deliver.shown_quality(ctx)
+    withheld_sample = sample_discarded(ctx)
     _warnings = warning_records(
         ctx._ev_engine_warnings,
         [*_seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
@@ -140,7 +141,8 @@ def finish(ctx: RunContext) -> None:
                 report["fidelity_reports"] = _qm.get("fidelity_reports")
             if ctx.post_validation:
                 report["failed_checks"] = _qm.get("failed_checks")
-                report["quality_summary"] = _qm.get("quality_summary")
+                if not withheld_sample:
+                    report["quality_summary"] = _qm.get("quality_summary")
                 report["post_validation_enforce"] = ctx.post_validate_enforce
             payload["report"] = report
         _result.finish(ctx, document, payload)
@@ -198,13 +200,16 @@ def finish(ctx: RunContext) -> None:
     )
     render_warnings(ctx.state, _warnings)
     print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))
-    if ctx.explain_plan:
+    if ctx.explain_plan and not withheld_sample:
         render_execution_route(ctx.state, _qm.get("execution_plan"))
-    if ctx.fidelity:
+    if ctx.fidelity and not withheld_sample:
         render_fidelity(ctx.state, _qm.get("fidelity_reports"))
         if _has_kind(ctx.raw_cfg, "generate_columns"):
             render_generated_fidelity_pointer(ctx.state)
-    if ctx.post_validation:
+    if ctx.post_validation and withheld_sample:
+        codes = ", ".join(c["code"] for c in _qm["failed_checks"])
+        ctx.state.console.print(f"Post-validation: failed checks: {codes or 'none'}", markup=False)
+    elif ctx.post_validation:
         render_post_validation(ctx.state, _qm, enforce=ctx.post_validate_enforce)
 
     _result.finish(ctx, document)

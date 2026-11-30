@@ -174,3 +174,56 @@ def test_a_blocked_run_never_calls_the_report_writer(tmp_path: Path, route: str)
     assert res.exit_code == 4, res.output[-600:]
     assert late.call_count == 0 and staged.call_count == 0
     assert scratch_dirs(root) == []
+
+
+CANARY = "CANARY42"
+
+
+def _planted(*, drop_report: bool):
+    """The engine runs for real, then its quality metrics carry a source-value prefix in every
+    place a renderer might copy (the shape of a `truncate` column whose short value fails a check
+    while another input supplies the prefix)."""
+    import decoy_engine
+
+    real = decoy_engine.run_pipeline
+
+    def run_planted(*args, **kwargs):
+        result = real(*args, **kwargs)
+        metrics = result.quality_metrics
+        metrics["failed_checks"] = [{"code": "unmasked_value", "message": f"{CANARY}-long"}]
+        metrics["quality_summary"] = {"sampled_values": [CANARY], "note": CANARY}
+        metrics["execution_plan"] = {"note": CANARY}
+        metrics["fidelity_reports"] = [{"note": CANARY}]
+        if drop_report:
+            metrics.pop("post_scan_integrity", None)
+        return result
+
+    return mock.patch("decoy_engine.run_pipeline", run_planted)
+
+
+@pytest.mark.parametrize("route", ["engine", "enforced", "missing"])
+def test_a_blocked_sample_prints_no_source_value(
+    tmp_path: Path, output: list[str], route: str
+) -> None:
+    """The blocked run's whole output (stdout and stderr, JSON or human) carries a fixed set of
+    value-free fields: no quality summary, check message or other report payload."""
+    root, yml, _before = _prepared(tmp_path, integrity=route == "engine")
+    flags = ["--post-validate-enforce"] if route != "engine" else []
+
+    if route == "engine":
+        patch = mock.patch(
+            "decoy_engine.run_pipeline", side_effect=blocked_error(leak=f"{CANARY}-long")
+        )
+    else:
+        patch = _planted(drop_report=route == "missing")
+    with patch:
+        res = run(yml, "--sample", "5", *flags, *output)
+
+    assert res.exit_code == 4, res.output[-600:]
+    assert CANARY not in res.output
+    assert scratch_dirs(root) == []
+    if output and route != "engine":
+        assert _body(res)["report"] == {
+            "failed_checks": [{"code": "unmasked_value"}],
+            "post_validation_enforce": True,
+        }
