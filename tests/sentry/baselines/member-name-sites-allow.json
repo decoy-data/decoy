@@ -1,0 +1,15 @@
+{
+ "sentry_id": "member-name-sites-allow",
+ "created_in": "DECOY-LANG-S4",
+ "entries": {
+  "project/_new.py::create_project": {
+   "reason": "Makes the empty pipelines/ folder of a new project; it names no member file."
+  },
+  "project/_scaffold.py::check_folder": {
+   "reason": "Checks that the pipelines/ folder and the target folder are not links before init writes; the member file itself comes from member_destination."
+  },
+  "io/_pipelines.py::list_pipelines": {
+   "reason": "Lists the folder names under pipelines/; each member is then resolved by member_file."
+  }
+ }
+}

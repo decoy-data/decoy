@@ -49,6 +49,14 @@ again and it fills in only what is missing. It refuses your home folder, a paren
 - With no argument inside a project, the wizard asks for the name, then the preset and paths.
   `--json` and `--quiet` cannot ask, so they exit 1.
 
+A member file is `pipelines/NAME/pipeline.yaml` or `pipelines/NAME/pipeline.decoy`, and a name
+reaches the same pipeline for either kind. A folder that holds both is refused with
+`layout.pipeline_file_ambiguous` (exit 1) by `run NAME`, `run`, `run --all`, `validate NAME` and
+`project show`; `project list` reports the project with that code. Remove one file. `decoy init
+NAME` exits 1 with the same code when the other kind already exists, and writes nothing.
+`decoy convert -o` into such a folder succeeds and warns on stderr that the folder is now ambiguous.
+A linked member file is not a member.
+
 `decoy --project DIR init ...` and `DECOY_PROJECT` pick a project without `cd`.
 
 ### Outside a project

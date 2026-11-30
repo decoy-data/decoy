@@ -87,6 +87,11 @@ PIPELINE_NAME_COLLISION = Descriptor(
     "The pipeline name {name} is already used by {other} (claim {claim}). "
     "Set a different `name:` or rename one YAML, or delete the claim file.",
 )
+PIPELINE_FILE_AMBIGUOUS = Descriptor(
+    "layout.pipeline_file_ambiguous",
+    "The pipeline folder {folder} holds both a YAML and a .decoy pipeline file. "
+    "Remove one so the pipeline has a single source.",
+)
 OUTPUT_PATH_ESCAPES = Descriptor(
     "layout.output_path_escapes",
     "The output location {path} is not inside {base}. A relative output path must name a "
@@ -188,6 +193,7 @@ GATE_DESCRIPTORS: tuple[Descriptor, ...] = (
     PIPELINE_NAME_INVALID,
     PIPELINE_NAME_MISMATCH,
     PIPELINE_NAME_COLLISION,
+    PIPELINE_FILE_AMBIGUOUS,
     OUTPUT_PATH_ESCAPES,
     PATH_TOO_LONG,
     OUTPUT_PATH_COLLISION,
