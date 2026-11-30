@@ -93,6 +93,7 @@ def test_a_large_run_does_not_raise_the_next_figure():
     assert small.peak_rss_bytes < 100 * MB
 
 
+@pytest.mark.serial  # a timeout bound on the wall clock: CPU load from other workers would skew it
 def test_timeout_kills_the_whole_group(tmp_path):
     pidfile = tmp_path / "grandchild.pid"
     code = f"""
@@ -112,6 +113,7 @@ def test_timeout_kills_the_whole_group(tmp_path):
     assert _gone(grandchild), "the grandchild outlived the group kill"
 
 
+@pytest.mark.serial  # waits on a process group by the wall clock: CPU load from other workers would skew it
 def test_a_normal_exit_still_cleans_up_a_left_over_grandchild(tmp_path):
     pidfile = tmp_path / "grandchild.pid"
     code = f"""
@@ -128,6 +130,7 @@ def test_a_normal_exit_still_cleans_up_a_left_over_grandchild(tmp_path):
     assert _gone(grandchild)
 
 
+@pytest.mark.serial  # waits on a process group by the wall clock: CPU load from other workers would skew it
 def test_a_thread_that_cannot_start_still_kills_the_group(monkeypatch):
     # Under an address-space limit `Thread.start` raises after Popen succeeded. The child must not
     # outlive supervise(), and the error must propagate instead of becoming a result.
