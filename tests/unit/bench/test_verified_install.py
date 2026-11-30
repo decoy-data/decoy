@@ -224,20 +224,19 @@ def test_a_handler_given_os_open_does_not_break_the_summary(
     root.mkdir()
     (root / "f").write_text("x")
 
-    raised: list[Exception] = []
+    handlers: list[Callable[..., None]] = []
 
     def fake_rmtree(path: Path, onerror=None, **kwargs: object) -> None:
-        try:
-            onerror(os.open, str(path), (OSError, OSError("denied"), None))
-        except Exception as exc:  # the handler must not raise, whatever it is handed
-            raised.append(exc)
+        handlers.append(onerror)
 
     monkeypatch.setattr(shutil, "rmtree", fake_rmtree)
     steps: dict[str, str] = {}
     with vi.verified_install(_Fake(root), steps):
         pass
-    assert raised == []
     assert steps["cleanup"] == "fail"
+    # The handler is handed os.open when a directory cannot be read; it must not call it.
+    assert handlers
+    handlers[0](os.open, str(root), (OSError, OSError("denied"), None))
 
 
 def test_an_unexpected_error_while_removing_still_sets_the_cleanup_step(
