@@ -17,6 +17,7 @@ from decoy.cli.io import (
     LayoutWarning,
     SideFile,
     SideFileBusy,
+    engine_report,
     replaces_final,
     write_run_report,
 )
@@ -141,6 +142,17 @@ def shown_tables(ctx: RunContext) -> list[dict]:
     ]
 
 
+def shown_quality(ctx: RunContext) -> dict:
+    """The quality metrics a renderer may show. A discarded sample shows an allowlist: the code
+    of each failed check and nothing else. A check message, the quality summary, the plan and the
+    fidelity reports can quote a source value, and the rows they describe are gone."""
+    metrics = ctx._report_quality_metrics or {}
+    if not sample_discarded(ctx):
+        return metrics
+    codes = [c.get("code") for c in metrics.get("failed_checks") or [] if isinstance(c, dict)]
+    return {"failed_checks": [{"code": c} for c in codes if isinstance(c, str)]}
+
+
 def shown_report(ctx: RunContext) -> Path | None:
     """The post-scan report path both renderers show: where it really is, or none."""
     if ctx._post_scan_file in ctx._unpublished:
@@ -166,15 +178,31 @@ def note_cleanup(ctx: RunContext) -> None:
         ctx.add_cli_warning(_CLEANUP_CODE, _CLEANUP_TEXT)
 
 
+def _report_missing(ctx: RunContext) -> bool:
+    """Whether the post-scan gate applies and the run has no report to show for it.
+
+    A run asks for the report with `post_scan.integrity`. A sample is stricter: the engine's own
+    gate predicate also applies for a relationship, so a relationship-only config whose run came
+    back with no report is blocked too, and the report is looked for in the engine's metrics
+    because it is not written unless `post_scan.integrity` asks (until DELIV C5 gives every plain
+    run this predicate)."""
+    from decoy_engine.config import post_scan_gate_applies, post_scan_integrity_requested
+
+    if ctx.sample is None:
+        return post_scan_integrity_requested(ctx.config_dict) and ctx._post_scan is None
+    if not post_scan_gate_applies(ctx.config_dict) or ctx._post_scan is not None:
+        return False
+    metrics = ctx._execution.quality_metrics if ctx._execution is not None else {}
+    return engine_report(metrics) is None
+
+
 def _gate_withholds(ctx: RunContext) -> bool:
     """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing.
 
     An enforced failure withholds only in a project run folder. A fixed folder keeps its output
     and exits with the findings code, as documented for `--post-validate-enforce`. A sample is the
     exception: its blocked rows must not stay in scratch, so it withholds too."""
-    from decoy_engine.config import post_scan_integrity_requested
-
-    missing = post_scan_integrity_requested(ctx.config_dict) and ctx._post_scan is None
+    missing = _report_missing(ctx)
     sink = ctx._sink
     run_folder = sink is not None and sink.kind.value == "run_folder"
     return missing or (_enforced(ctx) and (run_folder or ctx.sample is not None))
