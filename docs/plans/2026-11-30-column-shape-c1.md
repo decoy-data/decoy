@@ -1,6 +1,6 @@
 # COLUMN-SHAPE-RULE C1a: the CLI compiles with real source facts
 
-Status: plan
+Status: plan (revision 2, 2026-11-30: Codex round 1 NO-GO and Dennis round 1 GO-with-notes remediated; see section 12)
 
 Row: COLUMN-SHAPE-RULE (`docs/roadmap/groups/mask.md:19`), CLI half. Engine rule: `E:docs/plans/2026-11-21-column-shape-rule.md`, sections 3.1 to 3.5, as released in engine v0.28.5 (the pinned version, `pyproject.toml:157`).
 Base: `origin/main` at `cd358639`. CLI line numbers are from that commit. Engine line numbers are from tag v0.28.5 (`c786122f`) unless marked "engine main" (`18016e804`).
@@ -16,8 +16,8 @@ The engine plan defines the row's C1 as "repin to the release with E0 to E5; CLI
 | C1a (this plan) | One CLI builder of source facts. Every CLI compile uses it. A sentry. |
 | C1b | The rest of the row's C1: docs, templates, error table, `tests/unit/lang/test_docs_engine.py`. Unchanged from the engine plan. |
 | C1c | DuckDB `--duckdb-source` tables get typed facts at the pre-acquire probe (section 9). |
-| E6 (engine) | `run_mask_chunked` accepts the caller's `sources=` for the other tables of the config (section 8). |
-| C1d | Repin to the engine release with E6. The chunked factory passes the same facts. |
+| E6 (engine) | `run_mask_chunked` accepts the caller's `sources=`: the other tables of the config, and the masked table's own schema when the input has no chunk (section 8). |
+| C1d | Repin to the engine release with E6. The chunked factory passes the same facts. Turns AT-9 and the chunked half of AT-12 green. |
 
 C2 and C3 keep their meaning from the engine plan.
 
@@ -56,10 +56,10 @@ After C1a:
 
 1. The CLI has one function that builds `SourceFacts` for a pipeline: `pipeline_source_facts(config, base_dir, *, staged=())` in a new `src/decoy/cli/io/_source_facts.py`. It calls the engine's one builder, `build_source_facts(caller=...)` (`E:src/decoy_engine/contracts/column_shape.py:81-92`), with the Parquet footer schema of each local Parquet source.
 2. `decoy run`, `decoy validate`, `decoy validate compile` and `decoy demo` all compile with that value. The four commands give the same verdict on the same config.
-3. A local file source with `format: parquet` gets its schema from `parquet_schema` (`src/decoy/cli/_sources.py:566-570`), which reads the footer only (`pq.ParquetFile(path).schema_arrow`). No row group is read.
+3. A local file source with `format: parquet` gets its schema from `parquet_schema` (`src/decoy/cli/_sources.py:566-570`), which reads the footer only (`schema_arrow`). No row group is read. C1a changes `parquet_schema` to open the file through a context manager (`with pq.ParquetFile(path) as pf: return pf.schema_arrow`), so the handle is closed on every path. Its other caller, `source_schema_and_chunks` (`src/decoy/cli/_sources.py:534-553`), gets the same fix at no extra cost.
 4. CSV and fixed-width sources never get facts. They stay `text` through the config's format (`E:.../_column_shapes.py:100`, rule (c)). This is required, not a choice: `build_source_facts` marks every caller table resident, and a resident table's format becomes `table` (`E:.../column_shape.py:55-65`). A CSV table in the facts would lose its text rule and be classified by an inferred Arrow type.
 5. Cloud sources (`s3`, `gcs`) get no facts. The offline gate never opens a remote source (`remote_source_names`, `src/decoy/cli/_sources.py:78`). They stay `unknown` and need a declaration, as today.
-6. A Parquet source that is missing, is not a regular file, or has a footer that does not parse gets no facts. It stays `unknown`. The compile layer gives the same `column_shape_required` finding as today, and the preflight layer reports the same source-file failure as today. The builder never raises and never puts exception text in a finding. It catches `OSError` and `pyarrow.ArrowException` only.
+6. A Parquet source that is missing, is not a regular file, or has a footer that does not parse gets no facts. It stays `unknown`. The compile layer gives the same `column_shape_required` finding as today, and the preflight layer reports the same source-file failure as today. The builder never raises and never puts exception text in a finding. It catches `OSError`, `ValueError`, `RuntimeError` and `pyarrow.ArrowException`. pyarrow raises `ArrowInvalid` (a `ValueError`) for a bad magic number, `OSError` for I/O and some footer errors, and `RuntimeError` from a few metadata paths. Any other exception is a defect and propagates.
 7. Tables named in `staged` get no facts. The DuckDB pre-acquire probe passes its flagged tables. `duckdb_probe_raw` (`src/decoy/cli/_sources.py:295-323`) writes the placeholder path `staged.parquet` for them. This keeps the r13 rule: no database or placeholder is opened before the static gate passes. After staging, `check_before_run` runs again on the staged Parquet files and gets their facts.
 8. The static gate's contract changes from "opens no source file" to "reads no source row; it reads the footer of each local Parquet source". The docstrings of `run_static_gate` (`src/decoy/cli/gate/_layers.py:530-534`) and `check_static_before_acquire` (`src/decoy/cli/gate/_run.py:171-178`) change to match.
 
@@ -104,7 +104,7 @@ def pipeline_source_facts(
 
 The rule "every CLI compile passes the pipeline's source facts" has three sites today and one choke point after C1a: `pipeline_source_facts`. `compile_plan` requires `sources=`, so a compile site cannot forget the keyword. It can only pass the wrong value. The guard bans every other way to make that value.
 
-Sentry `tests/sentry/test_source_facts_single_builder.py`: an AST scan of `src/decoy` (all of it, not only `src/decoy/cli`, so `api.py` is covered too). Outside `src/decoy/cli/io/_source_facts.py` it fails on:
+Sentry `tests/sentry/io_policy/test_source_facts_single_builder.py`: an AST scan of `src/decoy` (all of it, not only `src/decoy/cli`, so `api.py` is covered too). Outside `src/decoy/cli/io/_source_facts.py` it fails on:
 
 - the name `NO_SOURCES` (import alias, `Name` or `Attribute`);
 - a call to `SourceFacts(...)`, `build_source_facts`, `source_facts_of` or `table_source_facts`.
@@ -126,12 +126,12 @@ Search run: the engine codebase (`build_source_facts`, `source_facts_of`, `table
 | Class | Risk here | Closing structure | Sentry or test | Mutation that must turn it red |
 |---|---|---|---|---|
 | 1 | Value-bearing output: a footer read error text reaching a finding | the builder drops the exception; findings come only from the engine's coded refusal | AT-7: no exception text in stdout or stderr for a corrupt footer | re-raise the `ArrowException` with its message |
-| 2 | Cleanup on an exit path | the `ParquetFile` exists inside `parquet_schema` only; a refusal happens before any output is opened | AT-6 checks the gate leaves no open handle on the fixture files | keep the `ParquetFile` on a module global |
+| 2 | Cleanup on an exit path | `parquet_schema` opens the file in a `with` block, so the handle closes on success and on every exception; a refusal happens before any output is opened | AT-6 checks the gate leaves no open handle on the fixture files, including the corrupt-footer case of AT-7 | drop the `with` and keep the `ParquetFile` open |
 | 3 | State and concurrency | N/A: one pure function per compile, no cache, no shared state; each gate call reads the footer again | N/A: nothing shared to test | N/A: no state to mutate |
 | 4 | Route parity and silent fallback | one builder for all four commands; plain and chunked share the gate | AT-4 verdict table over validate, validate compile, run, run --chunked | M7: `compile_explain` keeps `NO_SOURCES` |
 | 5 | Referential integrity | N/A: no key or FK value is read; facts are column types only | N/A: FK checks do not read `sources` | N/A: nothing to mutate |
 | 6 | Untrusted producer: a corrupt or hostile Parquet footer | a footer that does not parse gives `unknown`, which fails closed (declaration required) | AT-7 corrupt footer keeps today's codes | M5: let the exception escape |
-| 7 | Check then use (TOCTOU): the file changes between gate and run | the engine run profiles the file again and compiles with its own facts, so a changed type gets the engine's own coded refusal | AT-8 swaps the file after the gate | make the run trust the gate's verdict without the engine compile (not reachable from the CLI; recorded) |
+| 7 | Check then use (TOCTOU): the file changes between gate and run | the engine run profiles the file again and compiles with its own facts, so a changed type gets the engine's own coded refusal | AT-8 swaps the file after the gate and asserts the swap happened | make the run trust the gate's verdict without the engine compile (not reachable from the CLI; recorded) |
 | 8 | Weak tests | ATs run the real CLI on real Parquet files with exact codes; no mock of `compile_plan`; AT-6 spies the pyarrow read API | AT-6 spies `ParquetFile.read`, `read_row_group`, `read_row_groups`, `iter_batches`, `pq.read_table` | M3: take the schema from a full table read |
 | 9 | Refactor drift | three sites move to one call; the sentry stops a new `NO_SOURCES` | sentry self-tests | M4: restore `NO_SOURCES` in `_layers.py` |
 | 10 | Frozen contract drift | `--json` envelope and exit codes unchanged; the removed refusal gets a CHANGELOG entry (pre-GA, no migration) | `tests/e2e/test_validate_gate.py` stays green; AT-4 checks exit codes | change the exit code of a compile refusal |
@@ -148,6 +148,7 @@ Search run: the engine codebase (`build_source_facts`, `source_facts_of`, `table
 | Parquet decimal with more than 15 digits under `bucketize` | `decimal_wide`, refused `column_shape_mismatch`. Today: `column_shape_required`. The code changes; the user must still act, and the new code says why |
 | Parquet integer column under `date_shift` | `column_shape_mismatch`. Today: `date_shift` asks for `date_format`. Same note |
 | Multi-table `--chunked`, a shape-reading strategy on Parquet | still refused by the engine's chunked compile (section 8), exit 1, `column_shape_required`. AT-9 pins it until C1d |
+| Zero-row Parquet under `--chunked` | still refused, exit 1, `column_shape_required` (section 8). AT-12 pins it until C1d. A plain run passes |
 | DuckDB-flagged table | still refused at the probe, as today, until C1c |
 
 ## 5. Acceptance tests (red first)
@@ -157,17 +158,19 @@ New e2e tests go in `tests/e2e/config_explicit/test_column_shape_source_facts.py
 | ID | Test | Red on main? |
 |---|---|---|
 | AT-1 | `test_bucketize_on_float_parquet_runs`: `bucketize(width: 100, format: lower)` on a float64 Parquet column, no declaration. `decoy run --json` exits 0 and the output column holds the expected lower bounds | red (exit 1, `column_shape_required`) |
-| AT-2 | `test_bucketize_on_float_parquet_runs_chunked`: AT-1 with `--chunked` and a chunk size smaller than the row count | red |
+| AT-2 | `test_bucketize_on_float_parquet_runs_chunked`: AT-1 with `--chunked` and a chunk size smaller than the row count. This covers inputs with at least one row only; AT-12 covers zero rows | red |
 | AT-3 | `test_date_shift_on_date32_parquet_needs_no_declaration`: `date_shift` with a namespace, no `logical_type`, no `date_format`; exit 0; output field type `date32[day]`; every shift inside the range. Plain and `--chunked` | red |
-| AT-4 | `test_validate_and_run_agree`: one table of configs (float64 `bucketize`; date32 `date_shift`; int64 `bucketize`; string Parquet `bucketize`; decimal(20,2) `bucketize`; CSV `bucketize`; missing Parquet). For each, the exit code and first error code of `validate --json`, `validate compile --json`, `run --json` and `run --chunked --json` equal one expected row: pass, pass, pass, `column_shape_required`, `column_shape_mismatch`, `column_shape_required`, today's missing-source code | red (first three rows and the decimal row) |
+| AT-4 | `test_validate_and_run_agree`: one table of configs (float64 `bucketize`; date32 `date_shift`; int64 `bucketize`; string Parquet `bucketize`; decimal(20,2) `bucketize`; CSV `bucketize`; missing Parquet; float64 `bucketize` on a child table under a `subset:` block). For each, the exit code and first error code of `validate --json`, `validate compile --json`, `run --json` and `run --chunked --json` equal one expected row: pass, pass, pass, `column_shape_required`, `column_shape_mismatch`, `column_shape_required`, today's missing-source code, pass. The subset row runs `run --chunked` only if the CLI admits `subset:` with `--chunked`; today it refuses that pair (`_refuse_chunked_subset`, `src/decoy/cli/run/_prepare.py:347`), and the row expects that refusal code. The subset row proves the facts are built from the split `run_config` that the compile reads | red (first three rows, the decimal row and the subset row) |
 | AT-5 | `test_csv_bucketize_without_declaration_is_refused`: CSV `bucketize`, no declaration, on all four commands: exit 1, `column_shape_required`. Unit `test_csv_and_fixed_width_get_no_facts`: no CSV or fixed-width table in `schemas` or `resident` | e2e green on main (guard); unit test new |
 | AT-6 | `test_validate_reads_no_rows`: spies on `pyarrow.parquet.ParquetFile.read`, `.read_row_group`, `.read_row_groups`, `.iter_batches` and `pyarrow.parquet.read_table`; runs `decoy validate compile` and `run_static_gate` on a two-Parquet config. Zero row reads; `ParquetFile` opened once per Parquet source per gate call | red (no footer is opened on main) |
 | AT-7 | `test_missing_or_corrupt_parquet_keeps_todays_codes`: missing path, a directory, a file of random bytes. `validate --json` gives the same `messages` codes and exit code as a golden recorded on main; no exception text in stdout or stderr | green on main (guard) |
-| AT-8 | `test_file_changed_after_gate_is_refused_by_engine`: the gate passes on float; the test swaps the file to a string column after `check_before_run` returns (monkeypatch wrapper); the run exits 1 with the engine's coded refusal | green on main (guard) |
+| AT-8 | `test_file_changed_after_gate_is_refused_by_engine`: a monkeypatch wrapper around `check_before_run` calls the real function, sets `gate_returned = True` when it returns, rewrites the Parquet file with the same column as a string, and sets `swapped = True`. The test asserts `gate_returned` and `swapped` are both true, and then that the run exits 1 with the engine's coded refusal. On main the real gate raises `PreRunCheckError` on the float file, so `gate_returned` stays false and the test is red | red (gate refuses before the swap) |
 | AT-9 | `test_multi_table_chunked_still_refused_until_c1d`: two Parquet tables with `bucketize`. Without `--chunked`: exit 0. With `--chunked`: exit 1, `column_shape_required` (pin; C1d flips it) | plain half red |
 | AT-10 | `test_duckdb_probe_skips_the_placeholder`: a typed `staged.parquet` sits in the config folder; a `--duckdb-source` run of a `bucketize` table refuses at the probe with `column_shape_required` and opens no database (spy pattern from `tests/e2e/test_duckdb_source.py`) | green on main (guard) |
 | AT-11 | the sentry and its self-tests | red (three sites on main) |
-| Unit | `test_source_facts.py`: relative path resolved against `base_dir`; `s3` and `gcs` skipped; `staged` skipped; non-mapping `sources` gives a value equal to `NO_SOURCES`; a Parquet table maps to its footer schema | new |
+| AT-12 | `test_bucketize_on_zero_row_float_parquet`: a valid Parquet file with a float64 column and zero rows, `bucketize` with no declaration. Plain `run`: exit 0, an empty output with the delivered schema. `run --chunked`: in C1a it is pinned at exit 1, `column_shape_required` (the engine has no first batch, so its chunked compile has no type for the column; Codex reproduced this on v0.28.5). C1d flips the chunked half to exit 0 | plain half red on main, green in C1a; chunked half green in C1d |
+| Unit | `test_source_facts.py`: relative path resolved against `base_dir`; `s3` and `gcs` skipped; `staged` skipped; non-mapping `sources` gives a value equal to `NO_SOURCES`; a Parquet table maps to its footer schema; a footer that raises each of `OSError`, `ValueError`, `RuntimeError`, `ArrowInvalid` (monkeypatched `parquet_schema`) gives no facts and no exception | new |
+| Unit (demo) | `tests/unit/test_demo_source_facts.py::test_demo_compiles_with_source_facts`: spy on `compile_plan` inside `_run_v2_mask` on a Parquet demo pipeline; the `sources` argument equals `pipeline_source_facts(config_dict, pipeline_yaml.parent)` and holds the Parquet schema. `decoy demo` has no e2e case with a typed Parquet column, so AT-4 does not cover it | red (`NO_SOURCES` on main) |
 
 ### 5.1 Named mutations
 
@@ -177,7 +180,9 @@ New e2e tests go in `tests/e2e/config_explicit/test_column_shape_source_facts.py
 | M2 | add CSV tables with `pyarrow.csv.read_csv(path).schema` | AT-5, AT-4 (CSV row) |
 | M3 | take the schema with `pq.read_table(path).schema` | AT-6 |
 | M4 | restore `sources=NO_SOURCES` in `_run_compile_layer` | AT-1, AT-11 |
-| M5 | let `OSError` or `ArrowException` escape the builder | AT-7 |
+| M5 | narrow the catch to `OSError` only | AT-7 (random-bytes file raises `ArrowInvalid`), the unit test |
+| M8 | `demo._run_v2_mask` keeps `NO_SOURCES` | the demo unit check, AT-11 |
+| M9 | `run_mask_chunked` call in C1d omits `sources=` | AT-9, AT-12 chunked half (C1d only) |
 | M6 | drop the `staged` skip | AT-10 |
 | M7 | `compile_explain` keeps `NO_SOURCES` | AT-4 (validate compile column), AT-11 |
 
@@ -196,11 +201,12 @@ T0 per edit on the files above through `vm-run cli <worktree>` (TEST-RUNBOOK sec
 | `src/decoy/cli/run/_prepare.py` (594 lines) | DuckDB probe passes `staged` | +2, -1 |
 | `src/decoy/cli/compile_explain.py` | one call | +2, -2 |
 | `src/decoy/cli/demo.py` | one call | +2, -2 |
-| `tests/sentry/test_source_facts_single_builder.py` | new sentry and self-tests | about 110 |
+| `tests/sentry/io_policy/test_source_facts_single_builder.py` | new sentry and self-tests | about 110 |
 | `tests/sentry/baselines/source-facts-allow.json` | new baseline | about 6 |
 | `scripts/dev/sentry_registry.toml` | one row | +4 |
 | `tests/e2e/config_explicit/test_column_shape_source_facts.py` | AT-1 to AT-10 | about 260 |
 | `tests/unit/cli_fmt/test_source_facts.py` | unit tests | about 100 |
+| `tests/unit/test_demo_source_facts.py` | demo unit check | about 40 |
 | `CHANGELOG.md` | typed Parquet columns need no declaration in `run`, `validate`, `validate compile`, `demo` | +3 |
 | `docs/roadmap/groups/mask.md` | row status; stale `validate.py:529` reference removed | +1, -1 |
 | `CODEMAP.md` | the new module in the `cli/io/` row | +1 |
@@ -208,7 +214,7 @@ T0 per edit on the files above through `vm-run cli <worktree>` (TEST-RUNBOOK sec
 
 Source total about 80 lines, tests about 470. One public name is added inside the CLI (`pipeline_source_facts`). No file passes the 800-line cap.
 
-Placement: the new module goes in `src/decoy/cli/io/`. CODEMAP's "Where things go" row for "Source readers and target writers" sends new reader code there, and `src/decoy/cli` is at its fan-out cap (`tests/sentry/baselines/package-fanout.json`, `max: 27`, shrink only). `cli/io/` has 22 modules, under the cap of 25. It sits beside `cli/io/_lazy.py`. The sentry goes in `tests/sentry/` (CODEMAP sentry row).
+Placement: the new module goes in `src/decoy/cli/io/`. CODEMAP's "Where things go" row for "Source readers and target writers" sends new reader code there, and `src/decoy/cli` is at its fan-out cap (`tests/sentry/baselines/package-fanout.json`, `max: 27`, shrink only). `cli/io/` has 22 modules, under the cap of 25. It sits beside `cli/io/_lazy.py`. The sentry goes in `tests/sentry/io_policy/`, which CODEMAP's source-reader row names for read choke points (beside `test_declared_read_choke_point.py`).
 
 ### 6.1 Enumerations
 
@@ -227,6 +233,8 @@ Placement: the new module goes in `src/decoy/cli/io/`. CODEMAP's "Where things g
 - `--duckdb-source`: probe on placeholders, staging, then the plain or chunked route on staged Parquet.
 - `--rows` preview (`src/decoy/cli/run/_prepare.py:320`): generate only, same gate; no Parquet sources, so the facts are empty.
 - `decoy validate compile` and `decoy demo`: direct compiles, now with facts.
+- `decoy gen` scaffold check: `run_gate_on_config(raw, candidate, GateRoute.PLAIN)` (`src/decoy/cli/gen/_scaffold.py:143-149`). It goes through `_run_compile_layer`, so it gets facts with no change. Its candidate config's relative paths resolve against the candidate's folder, as the gate does today.
+- CI adapters: `run_gate(path)` and `run_config_gate(path)` (`src/decoy/ci/adapters.py:92-99`). The full mode gets facts through the gate with no change; the config mode runs no compile and is unchanged.
 
 #### FK shapes
 
@@ -275,7 +283,7 @@ N/A: the facts carry column types only. `build_column_shapes` reads no relations
 - "CSV numbers became typed." Cause: a CSV table put into the facts became resident with format `table`. Guard: section 2 item 4, the AT-5 unit test, M2.
 - "Validate started reading data." Cause: a schema helper that reads a row group. Guard: AT-6, M3.
 - "The DuckDB run broke with FileNotFoundError." Cause: the probe placeholder read as a real file. Seen in the 2026-11-30 probe. Guard: `staged`, rule 6 (missing gives `unknown`), AT-10, M6.
-- "Chunked still fails for users." Cause: the engine's chunked compile shapes the other tables with no facts. Guard: AT-9 pins it; E6 and C1d fix it; the row stays open until C1d.
+- "Chunked still fails for users." Cause: the engine's chunked compile gets no caller facts, so other tables, and a table with zero rows, are `unknown`. Guard: AT-9 and AT-12 pin it; E6 and C1d fix it; the row stays open until C1d.
 - "A bench test went red on main." Cause: the PERF-GUIDE S1b pin. Guard: the merge order in section 10.
 
 ## 7. Difference from the engine plan's C1
@@ -284,13 +292,15 @@ The engine plan assumed each CLI compile would get its facts from the engine run
 
 ## 8. The chunked path and engine follow-up E6
 
-Finding (probe on 2026-11-30, v0.28.5): after C1a, a single-table `--chunked` run passes without an engine change. `_oracle_preflight_admitted` builds facts with `table_source_facts(table, first.schema, sources)` (`E:src/decoy_engine/execution/_chunked_oracle.py:237`), so the masked table is shaped by its first chunk. The other tables come from `sources`, which `run_mask_chunked` sets to `NO_SOURCES` (`E:src/decoy_engine/execution/native/_chunked_entry.py:684` at v0.28.5; `:617` on engine main). `check_required_strategy_settings` walks every table of the config (`E:src/decoy_engine/plan/checks/_required_settings.py:226-260`), so a second Parquet table with `bucketize` is `unknown` and refused. The probe showed exit 1, `column_shape_required`, raised from `decoy_engine.execution._chunked_oracle`.
+Finding (probe on 2026-11-30, v0.28.5): after C1a, a single-table `--chunked` run passes without an engine change when the source has at least one row. `_oracle_preflight_admitted` builds facts with `table_source_facts(table, first.schema, sources)` (`E:src/decoy_engine/execution/_chunked_oracle.py:237`), so the masked table is shaped by its first chunk. The other tables come from `sources`, which `run_mask_chunked` sets to `NO_SOURCES` (`E:src/decoy_engine/execution/native/_chunked_entry.py:684` at v0.28.5; `:617` on engine main). `check_required_strategy_settings` walks every table of the config (`E:src/decoy_engine/plan/checks/_required_settings.py:226-260`), so a second Parquet table with `bucketize` is `unknown` and refused. The probe showed exit 1, `column_shape_required`, raised from `decoy_engine.execution._chunked_oracle`.
 
-E6 (engine): `run_mask_chunked` gains the keyword `sources: SourceFacts | None = None`. `None` means `NO_SOURCES`, as today. It passes the value to `_core.mask_chunked(..., sources=...)`, which already takes it. Tests: a two-table config with a schema for the other table compiles and runs; with `None` it is refused as today. Mutation: ignore the keyword. `run_mask_chunked` is a root export, so this is an additive change to a frozen entry point and needs a compatibility note.
+Zero-row input (Codex round 1, reproduced on v0.28.5): the CLI reads the footer schema in `source_schema_and_chunks` (`src/decoy/cli/run/_execute.py:217`) but passes only the chunk iterator to `run_mask_chunked`. The CLI's iterator is not the engine's `_FixedSchemaChunks`, so `captured_schema` is `None` (`E:.../native/_chunked_entry.py:373` on engine main). With no first batch, `table_source_facts(table, None, sources)` gives the table no schema, and the column is `unknown`. So a valid zero-row float64 Parquet file is refused under `--chunked` even when it has one table. This is the same gap as the multi-table case: the engine has no way to receive the caller's facts. The CLI cannot close it alone. Wrapping the chunks in `_FixedSchemaChunks` would use an engine private name, which `tests/sentry/test_engine_internal_boundary.py` bans.
+
+E6 (engine): `run_mask_chunked` gains the keyword `sources: SourceFacts | None = None`. `None` means `NO_SOURCES`, as today. It passes the value to `_core.mask_chunked(..., sources=...)`, which already takes it. `table_source_facts` merges `{**siblings.schemas, **own.schemas}` (`E:.../column_shape.py:95-102`), and with no first chunk `own.schemas` is empty, so the caller's schema for the masked table is kept. That closes the zero-row case with the same keyword. E6 tests: (a) a two-table config with a schema for the other table compiles and runs; (b) a zero-chunk iterable with the caller's schema for the masked table compiles and yields no chunk; (c) a first chunk whose schema differs from the caller's schema is shaped by the chunk, as today; (d) with `None` every case is refused as today. Mutations: ignore the keyword (a and b red); let the caller's schema outrank the first chunk (c red). `run_mask_chunked` is a root export, so this is an additive change to a frozen entry point and needs a compatibility note.
 
 Alternative considered: the chunked compile checks only its own table. Rejected for this row: it changes what the plan records for other tables and moves more engine code.
 
-Order: C1a merges first. It fixes plain runs, single-table chunked runs and every `validate` verdict, and it needs no engine change. E6 merges in the engine. C1d repins to the release with E6 and passes `pipeline_source_facts(...)` to `run_mask_chunked`, and flips AT-9.
+Order: C1a merges first. It fixes plain runs, single-table chunked runs and every `validate` verdict, and it needs no engine change. E6 merges in the engine. C1d repins to the release with E6, passes `pipeline_source_facts(config_dict, base_dir)` to `run_mask_chunked` in the chunked factory (`src/decoy/cli/run/_execute.py:226-234`), and flips AT-9 and the chunked half of AT-12. Until C1d, a zero-row or multi-table `--chunked` run keeps today's refusal, which fails closed and names the column.
 
 ## 9. DuckDB follow-up C1c
 
@@ -312,3 +322,18 @@ In both orders, no merge leaves the pin red on main.
 - Q1: Scan all of `src/decoy` in the sentry, or only `src/decoy/cli`? Recommended: all of `src/decoy` (covers `api.py`, no cost).
 - Q2 (Cam): C1c and r13: allow a read-only catalog read after the config layer passes? Recommended: yes, as in section 9.
 - Q3: Keep the row open until C1d? Recommended: yes. Multi-table chunked is still a V1 function break until then.
+
+## 12. Revision 2 changes
+
+Codex round 1 (NO-GO), remediated:
+
+- Zero-row Parquet under `--chunked` is still refused after C1a. Section 8 now explains why (no first batch and no caller facts) and places the fix in E6 and C1d. New AT-12 pins it in C1a and flips in C1d. E6 gained tests (b) and (c).
+- AT-8 could pass on main without reaching the swap. It now asserts that `check_before_run` returned and that the swap ran, so it is red on main.
+
+Dennis round 1 (GO, five LOW notes), folded in:
+
+- The builder also catches `ValueError` and `RuntimeError` (section 2, item 6; M5; unit test).
+- The sentry moves to `tests/sentry/io_policy/`.
+- A demo unit check (M8) and a subset row in AT-4.
+- `parquet_schema` reads through a context manager (section 2, item 3; class 2).
+- The routes list names the `decoy gen` scaffold check and the CI adapters.
