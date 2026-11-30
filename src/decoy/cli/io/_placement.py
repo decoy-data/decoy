@@ -53,6 +53,7 @@ from decoy.cli.io._layout_errors import (
 )
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
+from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.safe_url import display_path
 
 if TYPE_CHECKING:
@@ -70,6 +71,8 @@ class OutputPlacement:
     the `(flag, path)` side files (`--evidence-out`, `--vault`, `--result`) that join the collision rule.
     `library` is the resolved record-library root when this run stores records: no output or
     side file may land at or inside it. `chunked` is the route, which the cloud kind cannot use.
+    `result_allowlist` limits `--result` to a new file or a previous run result (a sample): the
+    one rule that holds however a protected path is spelled.
     """
 
     kind: str = "project"
@@ -78,6 +81,7 @@ class OutputPlacement:
     chunked: bool = False
     inputs: tuple[Path, ...] = ()
     library: Path | None = None
+    result_allowlist: bool = False
 
     @classmethod
     def fixed(
@@ -87,8 +91,17 @@ class OutputPlacement:
         chunked: bool = False,
         inputs: tuple[Path, ...] = (),
         library: Path | None = None,
+        result_allowlist: bool = False,
     ) -> OutputPlacement:
-        return cls("fixed", Path(os.path.abspath(directory)), typed, chunked, inputs, library)
+        return cls(
+            "fixed",
+            Path(os.path.abspath(directory)),
+            typed,
+            chunked,
+            inputs,
+            library,
+            result_allowlist,
+        )
 
     @classmethod
     def preview(cls) -> OutputPlacement:
@@ -524,7 +537,44 @@ def layout_issues(
             issues.append(
                 (first_location, OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]))
             )
+        elif placement.result_allowlist and any(
+            flag == "--result" and result_not_replaceable(path) for flag, path in placement.typed
+        ):
+            issues.append(
+                (
+                    None,
+                    OUTPUT_PATH_COLLISION.error(
+                        first="a file that is not a previous run result", second="--result"
+                    ),
+                )
+            )
     return issues
+
+
+# The first bytes of every `--result` file: the writer emits the `schema` key first, indented by
+# two spaces, so ownership is a prefix compare. Nothing is parsed, so file size, nesting and
+# non-standard numbers cannot change the answer.
+RESULT_PREFIX = b'{\n  "schema": "decoy-run-result/'
+
+
+def result_not_replaceable(path: Path) -> bool:
+    """Whether a sample's `--result` may not be written at `path`.
+
+    The allowlist: a path that does not exist yet, or a regular file that starts with
+    `RESULT_PREFIX`, which only the result writer emits. A link, a folder, a database, the library
+    index and any other file are refused, as is anything that cannot be read. The landing comes
+    from `_landing`, as the destination key does, so a link in the path is judged where it points.
+    """
+    landing = _landing(Path(path).absolute(), True)
+    try:
+        found = read_small_file(landing, len(RESULT_PREFIX))
+    except (UnsafeFileError, ValueError):
+        return True
+    if found is None:
+        # Nothing at the path is writable only under a real folder: `file.json/child.json` lands
+        # under a regular file, and the reader reports that as missing.
+        return not landing.parent.is_dir()
+    return found.data != RESULT_PREFIX
 
 
 def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, str | None]]:

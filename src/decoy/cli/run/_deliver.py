@@ -26,6 +26,8 @@ from decoy.cli.run._context import (
     DeliveryRefusal,
     IntegrityWriteRefusal,
     RunContext,
+    delivery_withheld,
+    sample_discarded,
     shown_published,
 )
 from decoy.ui.output import OutputMode
@@ -121,8 +123,7 @@ def blocking_failed(ctx: RunContext) -> bool:
 
 
 def _withheld(ctx: RunContext) -> bool:
-    sink = ctx._sink
-    return sink is not None and sink.mode == "strict" and sink.withheld
+    return delivery_withheld(ctx)
 
 
 def shown_tables(ctx: RunContext) -> list[dict]:
@@ -130,6 +131,8 @@ def shown_tables(ctx: RunContext) -> list[dict]:
     table of a run whose recorded receipt is `delivered`: nothing, an uncertain receipt and a
     missing receipt show no path, however the run got out (the one projection)."""
     shown = shown_published(ctx)
+    if sample_discarded(ctx):
+        return [{**r, "path": None} for r in ctx._table_records]
     if ctx._sink is None or ctx._sink.mode != "strict":
         return ctx._table_records
     return [
@@ -143,6 +146,8 @@ def shown_report(ctx: RunContext) -> Path | None:
     if ctx._post_scan_file in ctx._unpublished:
         return None
     sink = ctx._sink
+    if sample_discarded(ctx):
+        return None
     return ctx._post_scan_file if sink is None else sink.report_location(ctx._post_scan_file)
 
 
@@ -165,13 +170,14 @@ def _gate_withholds(ctx: RunContext) -> bool:
     """W2: an applicable post-scan with no report, or an enforced failure, delivers nothing.
 
     An enforced failure withholds only in a project run folder. A fixed folder keeps its output
-    and exits with the findings code, as documented for `--post-validate-enforce`."""
+    and exits with the findings code, as documented for `--post-validate-enforce`. A sample is the
+    exception: its blocked rows must not stay in scratch, so it withholds too."""
     from decoy_engine.config import post_scan_integrity_requested
 
     missing = post_scan_integrity_requested(ctx.config_dict) and ctx._post_scan is None
     sink = ctx._sink
     run_folder = sink is not None and sink.kind.value == "run_folder"
-    return missing or (_enforced(ctx) and run_folder)
+    return missing or (_enforced(ctx) and (run_folder or ctx.sample is not None))
 
 
 # The target types `plan_delivery` gives a state to. The engine keeps the set private, so a
@@ -212,12 +218,14 @@ def deliver(ctx: RunContext) -> None:
 
     sink = ctx._sink
     assert sink is not None
-    if sink.mode == "strict":
+    # Settled first: staging the report can fail, and a sample must still read as blocked.
+    withhold = _gate_withholds(ctx)
+    sink.withheld = withhold
+    # A blocked sample publishes no report: its scratch folder is about to be removed.
+    if sink.mode == "strict" and not (withhold and ctx.sample is not None):
         _stage_report(ctx, sink)
     plan = plan_delivery(ctx.config_dict, _deliverable(ctx.config_dict))
     sink.decision = plan
-    withhold = _gate_withholds(ctx)
-    sink.withheld = withhold
     delivered = frozenset(n for n, t in plan.tables.items() if t.state == "delivered")
     written = frozenset(sink.final_paths())
     decision = StageDecision(

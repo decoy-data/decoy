@@ -132,8 +132,8 @@ from decoy.cli.io._pipelines import (
     resolve_pipeline,
     run_history,
 )
-from decoy.cli.io._placement import DeliveryRoot as DeliveryRoot
 from decoy.cli.io._placement import (
+    RESULT_PREFIX,
     Fixed,
     NoLocalOutput,
     OutputPlacement,
@@ -146,7 +146,9 @@ from decoy.cli.io._placement import (
     owning_pipeline,
     report_dest,
     resolved_output_collisions,
+    result_not_replaceable,
 )
+from decoy.cli.io._placement import DeliveryRoot as DeliveryRoot
 from decoy.cli.io._placement import Split as Split
 from decoy.cli.io._placement import delivery_root as delivery_root
 from decoy.cli.io._pointer import read_latest as read_latest
@@ -217,6 +219,7 @@ __all__ = [
     "REPORT_DESCRIPTORS",
     "REPORT_NOT_WRITTEN",
     "REPORT_SOURCE_AMBIGUOUS",
+    "RESULT_PREFIX",
     "TARGET_SUFFIX",
     "WARNING_CODES",
     "WARNING_DESCRIPTORS",
@@ -335,6 +338,7 @@ __all__ = [
     "resolve_target_format",
     "resolved_output_collisions",
     "resolved_source_config",
+    "result_not_replaceable",
     "run_history",
     "run_outputs",
     "run_report",

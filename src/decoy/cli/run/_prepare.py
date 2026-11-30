@@ -217,6 +217,7 @@ _SAMPLE_REFUSED = (
     ("--chunk-size", lambda c: c.chunk_size is not None),
     ("--vault", lambda c: c.vault is not None),
     ("--evidence-out", lambda c: c.evidence_out is not None),
+    ("--integrity-out", lambda c: c.integrity_out is not None),
     ("--notify", lambda c: bool(c.notify)),
     ("--duckdb-source", lambda c: bool(c.duckdb_source)),
     ("--out-dir", lambda c: c.out_dir is not None),

@@ -260,7 +260,12 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         if sink is not None and sink.mode == "strict" and sink.kind.value == "run_folder":
             side = sink.publish_blocked_report
         error_text, blocked = blocked_run(
-            ctx.state, exc, ctx._post_scan_file, ctx.config_sha256, side=side
+            ctx.state,
+            exc,
+            ctx._post_scan_file,
+            ctx.config_sha256,
+            side=side,
+            publish=ctx.sample is None,
         )
     keyed_refusal = _mask_secret_guidance.is_keyed_secret_refusal(exc)
     if isinstance(exc, _mask_secret_error_types):

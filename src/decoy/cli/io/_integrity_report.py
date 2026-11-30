@@ -226,17 +226,21 @@ def blocked_run(
     sha: str | None,
     *,
     side: Callable[[Callable[..., str | None]], Path | None] | None = None,
+    publish: bool = True,
 ) -> tuple[str, dict[str, Any]]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
     carries, print the post-scan line, and return the fixed safe summary and the `--json`
-    members. `str(exc)` is never used: the text is the reason registry's summary."""
+    members. `str(exc)` is never used: the text is the reason registry's summary. `publish=False`
+    writes nothing and names no report location (a sample, whose folder is removed)."""
     from decoy_engine import reasons
 
     namespace, _, code = str(getattr(exc, "reason", "")).partition(".")
     known = bool(code) and reasons.find(namespace, code) is not None
     summary = reasons.get(namespace, code).summary if known else _BLOCKED_FALLBACK
     report = dict(getattr(exc, "report", None) or {})
-    if side is not None:
+    if not publish:
+        failed, written = None, None
+    elif side is not None:
         # The strict route: the sink keeps the verdict beside the run folder, create-only, under
         # its own lock, and says where (or that it could not).
         written = side(
