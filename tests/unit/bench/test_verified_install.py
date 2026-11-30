@@ -201,3 +201,50 @@ def test_a_root_that_cannot_be_removed_is_reported(
         pass
     assert steps["cleanup"] == "fail"
     assert "cleanup: FAIL smoke_temp_root_left" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
+def test_an_unreadable_directory_inside_the_root_is_removed(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    locked = root / "secrets"
+    locked.mkdir(parents=True)
+    (locked / "mask-secret").write_text("s")
+    locked.chmod(0o000)
+    steps: dict[str, str] = {}
+    with vi.verified_install(_Fake(root), steps):
+        pass
+    assert not root.exists()
+    assert steps["cleanup"] == "pass"
+
+
+def test_a_handler_given_os_open_does_not_break_the_summary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "f").write_text("x")
+
+    def fake_rmtree(path: Path, onerror=None, **kwargs: object) -> None:
+        onerror(os.open, str(path), (OSError, OSError("denied"), None))
+
+    monkeypatch.setattr(shutil, "rmtree", fake_rmtree)
+    steps: dict[str, str] = {}
+    with vi.verified_install(_Fake(root), steps):
+        pass
+    assert steps["cleanup"] == "fail"
+
+
+def test_an_unexpected_error_while_removing_still_sets_the_cleanup_step(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+
+    def boom(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("unexpected")
+
+    monkeypatch.setattr(shutil, "rmtree", boom)
+    steps: dict[str, str] = {}
+    with vi.verified_install(_Fake(root), steps):
+        pass
+    assert steps["cleanup"] == "fail"

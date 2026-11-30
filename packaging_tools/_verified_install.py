@@ -16,7 +16,7 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 from packaging_tools.candidate import INSTALL_STEPS
@@ -211,20 +211,25 @@ def run_step(target: object, step: str, steps: dict[str, str]) -> bool:
 
 
 def _remove_root(root: Path) -> None:
-    """Remove ``root``, making a read-only directory inside it writable so its files can go."""
+    """Remove ``root``, making locked directories inside it usable between up to three passes.
 
-    def force(func: Callable[[str], object], path: str, _exc: object) -> None:
-        if not Path(path).is_relative_to(root):
-            return
-        for target in (os.path.dirname(path), path):
-            if os.path.islink(target) or not Path(target).is_relative_to(root):
+    The handler never retries the failed call: on some Pythons it is handed ``os.open``, which
+    cannot be called with a path alone. It only opens the permissions, and the next pass removes.
+    """
+
+    def unlock(_func: object, path: str, _exc: object) -> None:
+        directory = Path(path)
+        for target in (directory.parent, directory):
+            if directory.is_symlink() or not target.is_dir() or not target.is_relative_to(root):
                 continue
             with contextlib.suppress(OSError):
                 os.chmod(target, 0o700)
-        with contextlib.suppress(OSError):
-            func(path)
 
-    shutil.rmtree(root, onerror=force)  # type: ignore[arg-type]
+    for _ in range(3):
+        with contextlib.suppress(Exception):
+            shutil.rmtree(root, onerror=unlock)  # type: ignore[arg-type]
+        if not root.exists():
+            return
 
 
 @contextlib.contextmanager
