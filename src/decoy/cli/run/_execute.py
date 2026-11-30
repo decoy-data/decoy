@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from functools import cache, partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
 from decoy.cli import gen
@@ -44,6 +44,9 @@ from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failur
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy.cli.io import PreparedDeclaredSources
 
 
 class _ChunkedGenerateError(Exception):
@@ -351,7 +354,9 @@ def _require_local_io_endpoints(config_dict: dict) -> None:
     check_cloud_endpoints(config_dict)
 
 
-def check_before_read(config_dict: dict, base_dir: Path, *, chunked: bool) -> Any:
+def check_before_read(
+    config_dict: dict, base_dir: Path, *, chunked: bool
+) -> "PreparedDeclaredSources | None":
     """Every refusal that reads no row, in one place, before the first source read.
 
     Holds, in order: the s3/gcs endpoint check; on a chunked run the config-only chunked
@@ -368,7 +373,11 @@ def check_before_read(config_dict: dict, base_dir: Path, *, chunked: bool) -> An
 
 
 def _load_sources_from_config(
-    config_dict: dict, base_dir: Path, *, lazy: bool = False, prepared: Any = None
+    config_dict: dict,
+    base_dir: Path,
+    *,
+    lazy: bool = False,
+    prepared: "PreparedDeclaredSources | None" = None,
 ) -> dict:
     """Read each `sources[table]` into a `dict[str, pa.Table]`.
 
