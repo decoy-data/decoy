@@ -15,6 +15,7 @@ import resource
 import stat
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -255,18 +256,48 @@ def test_os_cpus_ignores_python_cpu_count():
         assert lim._os_cpus() == expected
 
 
-def test_gcp_machine_type_is_none_on_any_error():
-    with mock.patch("urllib.request.urlopen", side_effect=OSError("no route")):
-        assert lim._gcp_machine_type() is None
+class _FailingOpener:
+    def open(self, request, timeout):
+        raise OSError("no route")
+
+
+def test_gcp_machine_type_is_none_on_any_error(monkeypatch):
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *handlers: _FailingOpener())
+    assert lim._gcp_machine_type() is None
+
+
+def test_gcp_machine_type_never_uses_the_callers_proxy(monkeypatch):
+    # A caller's HTTP_PROXY must not carry the metadata call (169.254.169.254) off the box.
+    monkeypatch.setenv("HTTP_PROXY", "http://127.0.0.1:9")
+    monkeypatch.setenv("http_proxy", "http://127.0.0.1:9")
+    built = []
+
+    def spy(*handlers):
+        built.append(handlers)
+        return _FailingOpener()
+
+    monkeypatch.setattr(urllib.request, "build_opener", spy)
+    assert lim._gcp_machine_type() is None
+    (handlers,) = built
+    proxies = [h for h in handlers if isinstance(h, urllib.request.ProxyHandler)]
+    assert len(proxies) == 1
+    assert proxies[0].proxies == {}
 
 
 # --- macOS ------------------------------------------------------------------------------------
 
 
-def _mac_host(memsize: int, cpus: int = 10, rlimit: int = INF) -> lim.HostFacts:
+MAC_MODEL = "Mac16,10"  # the Mac mini M4, read by a real run on that Mac (S2b)
+M2_PRO_MINI = "Mac14,12"  # same 16 GB and 10 logical CPUs, a different chip
+
+
+def _mac_host(
+    memsize: int, cpus: int = 10, rlimit: int = INF, model: str = MAC_MODEL
+) -> lim.HostFacts:
+    values = {"hw.memsize": str(memsize), "hw.model": model}
     return lim.read_host(
         "darwin",
-        sysctl=lambda name: str(memsize),
+        sysctl=lambda name: values[name],
         cpu_count=lambda: cpus,
         getrlimit=lambda name: rlimit,
         rlimit_names=lambda: ["RLIMIT_AS"],
@@ -277,6 +308,11 @@ def test_mac_matches_the_pinned_memsize():
     facts = _mac_host(lim.LAPTOP_HW_MEMSIZE)
     assert facts.cgroup_unlimited is None
     assert lim.check_host(sc.CLASSES["Laptop"], facts) == []
+
+
+def test_an_m2_pro_mini_with_the_same_memory_and_cpus_fails():
+    facts = _mac_host(lim.LAPTOP_HW_MEMSIZE, model=M2_PRO_MINI)
+    assert lim.check_host(sc.CLASSES["Laptop"], facts) == ["machine_type"]
 
 
 def test_mac_with_another_memsize_fails():
@@ -298,6 +334,7 @@ def test_mac_cannot_stand_in_for_a_linux_class():
 def test_real_mac_reports_the_pinned_memsize():
     facts = lim.read_host("darwin")
     assert facts.mem_bytes == lim.LAPTOP_HW_MEMSIZE
+    assert facts.model == MAC_MODEL
     assert lim.check_host(sc.CLASSES["Laptop"], facts) == []
 
 

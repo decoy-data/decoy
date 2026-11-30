@@ -6,7 +6,7 @@ so an unknown container runtime fails without being named.
 1. Identity. Linux: the GCP metadata machine type equals the class's type (`_GCP_MACHINE_TYPE`),
    `MemTotal` is in the class's band and the CPUs in this process's affinity equal the class CPUs
    (never `os.cpu_count()`, which `PYTHON_CPU_COUNT` can change). macOS: `hw.memsize` equals the
-   pinned bytes and `hw.logicalcpu` equals the class CPUs.
+   pinned bytes, `hw.model` is the pinned Mac mini model and `hw.logicalcpu` equals the class CPUs.
 2. A real cgroup root (Linux). One cgroup2 mount at `/sys/fs/cgroup` with mount root `/`, and no
    `cgroup.events` there: a private cgroup namespace (Podman, Docker, LXC, whatever comes next)
    shows that file at its fake root, where the walk cannot see the limits above it. cgroup v1 and
@@ -39,6 +39,10 @@ from scripts.bench import scenarios
 
 # `hw.memsize` of the Mac mini M4 (16 GB), read by a real run on that Mac (S2b).
 LAPTOP_HW_MEMSIZE = 17_179_869_184
+
+# `hw.model` of the Mac mini M4 (4P+6E), read by a real run on that Mac (S2b). An M2 Pro mini
+# (Mac14,12) has the same memory and logical CPUs, so those two facts alone do not name the box.
+_LAPTOP_MODELS = frozenset({"Mac16,10"})
 
 # The GCP machine type of each Linux class that V1 measures (owner question Q1 A, plan section 3).
 _GCP_MACHINE_TYPE = {"Small": "n2-standard-4", "Medium": "n2-standard-8"}
@@ -84,6 +88,7 @@ class HostFacts:
     cgroup_problems: tuple[tuple[str, str], ...] | None = None
     machine_type: str | None = None  # GCP metadata machine type; None off GCP or on macOS
     rlimit_problems: tuple[str, ...] = ()
+    model: str | None = None  # `hw.model` on macOS
 
     @property
     def cgroup_unlimited(self) -> bool | None:
@@ -116,11 +121,18 @@ def _os_cpus() -> int:
     return len(os.sched_getaffinity(0))
 
 
-def _gcp_machine_type() -> str | None:
+def _metadata_opener() -> urllib.request.OpenerDirector:
+    """An opener with an empty proxy table: a caller's HTTP_PROXY never carries the call."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def _gcp_machine_type(
+    opener_factory: Callable[[], urllib.request.OpenerDirector] = _metadata_opener,
+) -> str | None:
     """The machine type from the GCP metadata server, or None on any error."""
     request = urllib.request.Request(_METADATA_URL, headers={"Metadata-Flavor": "Google"})
     try:
-        with urllib.request.urlopen(request, timeout=2) as reply:
+        with opener_factory().open(request, timeout=2) as reply:
             return reply.read().decode().strip().rsplit("/", 1)[-1] or None
     except Exception:
         return None
@@ -159,7 +171,15 @@ def read_host(
     rlimits = _rlimit_problems(getrlimit, rlimit_names())
     if platform == "darwin":
         run = sysctl or _sysctl
-        return HostFacts("darwin", int(run("hw.memsize").strip()), cpus, None, None, rlimits)
+        return HostFacts(
+            "darwin",
+            int(run("hw.memsize").strip()),
+            cpus,
+            None,
+            None,
+            rlimits,
+            run("hw.model").strip(),
+        )
     mem = _mem_total(meminfo)
     problems = tuple(_cgroup_problems(proc_cgroup, mountinfo, cgroup_root))
     return HostFacts("linux", mem, cpus, problems, machine_type(), rlimits)
@@ -245,6 +265,8 @@ def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
         return ["platform"]
     failures = []
     if laptop:
+        if facts.model not in _LAPTOP_MODELS:
+            failures.append("machine_type")
         if facts.mem_bytes != LAPTOP_HW_MEMSIZE:
             failures.append("memory_total")
     else:
