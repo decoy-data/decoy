@@ -299,12 +299,6 @@ DELIVERED_SCHEMA: dict[str, dict[str, tuple[tuple[str, str], ...]]] = {
     "GENERATE": {"customers": _GENERATED_CUSTOMERS_SCHEMA},
 }
 
-# Open finding from the 1k run: `decoy run` compiles with no source schema, so a float64 Parquet
-# column under `bucketize` is refused with `column_shape_required`, and a declared cast refuses
-# non-text input (`declared_cast_input_type_incompatible`). Plan binding B7 does not hold for the
-# installed CLI. The bucketize columns above are the plan's frozen values, not observed ones.
-BUCKETIZE_REFUSAL_CODE = "column_shape_required"
-
 # GENERATE provider per generated column, from `list_generate_faker_providers()`.
 GENERATE_PROVIDERS: dict[str, str] = {
     "first_name": "first_name",

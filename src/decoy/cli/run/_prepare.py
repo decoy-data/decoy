@@ -399,7 +399,10 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         # The source-independent gate layers (config, compile) run on the placeholder config
         # first (r13): an invalid config keeps the gate's own error, and no database is opened.
         _probe = check_static_before_acquire(
-            duckdb_probe_raw(ctx.raw, _flags), ctx.config, output_placement(ctx)
+            duckdb_probe_raw(ctx.raw, _flags),
+            ctx.config,
+            output_placement(ctx),
+            staged=frozenset(f.table for f in _flags),
         )
         check_declared_before_acquire(_probe, _flags, ctx.config.parent)
         preflight_detectors(_probe)  # a model that cannot load refuses before any relation is read

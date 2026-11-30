@@ -214,7 +214,7 @@ def _invoke(sid, tmp, pipeline, out, home, key):
 
 
 def _keep_buckets(text: str) -> str:
-    """The pipeline with each `bucketize` column kept as it is (see BUCKETIZE_REFUSAL_CODE)."""
+    """The pipeline with each `bucketize` column kept as it is."""
     return BUCKET_LINE.sub(lambda m: f"    keep {m.group(1)}\n", text)
 
 
@@ -248,15 +248,6 @@ def test_strategies_and_providers_exist_in_the_installed_engine():
     assert "postcode" in generate
     with pytest.raises(ProviderError):
         registry.get_capabilities("postcode")
-
-
-def test_bucketize_on_float_parquet_is_refused_today(tmp_path, fixture_dir):
-    """Binding B7 is open: pins the refusal so a product fix turns this red and reopens S1b."""
-    done, doc, _ = _run("MASK", tmp_path, fixture_dir)
-    assert done.returncode == 1
-    messages = json.loads(done.stdout)["messages"]
-    assert [m["code"] for m in messages] == [sc.BUCKETIZE_REFUSAL_CODE]
-    assert doc is not None and doc["status"] == "failed"
 
 
 @pytest.mark.parametrize("sid", ["MASK", "MASK-SCAN", "MASK-REPEAT"])

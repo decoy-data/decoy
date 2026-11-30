@@ -45,6 +45,11 @@ _COLUMNS = [
 ]
 
 
+# One explicit Arrow schema for the source file, so an empty frame keeps the types a populated
+# one has (pandas writes an empty object column as float64 or null).
+_SOURCE_SCHEMA = pa.schema([("ssn", pa.string()), ("email", pa.string()), ("visits", pa.int64())])
+
+
 def _frame(rows: int = 200) -> pd.DataFrame:
     return pd.DataFrame(
         {
@@ -59,7 +64,7 @@ def _pipeline(tmp_path: Path, *, src_fmt: str, tgt_fmt: str, rows: int = 200) ->
     src = tmp_path / f"in.{src_fmt}"
     df = _frame(rows)
     if src_fmt == "parquet":
-        df.to_parquet(src, index=False)
+        pq.write_table(pa.Table.from_pandas(df, schema=_SOURCE_SCHEMA, preserve_index=False), src)
     else:
         df.to_csv(src, index=False)
     cfg = {

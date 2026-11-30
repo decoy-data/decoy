@@ -77,6 +77,7 @@ CREATED_IN = {
     "old-org-refs": "CLI-REL-S0id",
     "lint-debt": "LINTDEBT-A1",
     "config-field-readers": "PRE-SCAN-RUN-C0",
+    "source-facts-allow": "COLUMN-SHAPE-RULE-C1a",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")

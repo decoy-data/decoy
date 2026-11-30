@@ -8,6 +8,7 @@ data values); this module only caps their length for the run envelope.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -169,14 +170,20 @@ def check_before_run(
 
 
 def check_static_before_acquire(
-    raw: Any, config_path: Path, placement: OutputPlacement | None = None
+    raw: Any,
+    config_path: Path,
+    placement: OutputPlacement | None = None,
+    staged: Collection[str] = (),
 ) -> dict[str, Any]:
     """Refuse a config the config and compile layers reject, before any source is acquired.
+
+    The compile layer reads the footer of each local Parquet source and no row. A table in
+    `staged` is a placeholder whose file does not exist yet, so it gets no schema.
 
     Raises `PreRunCheckError` exactly as `check_before_run` does for those layers and returns the
     validated config otherwise. Preflight (source readiness, capacity) is source-dependent and
     stays with `check_before_run`."""
-    static = run_static_gate(raw, config_path, placement)
+    static = run_static_gate(raw, config_path, placement, staged)
     result = GateResult(
         static.config_findings + static.compile_findings,
         static.layers,

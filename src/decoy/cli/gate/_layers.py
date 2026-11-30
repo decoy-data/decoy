@@ -10,6 +10,7 @@ advisory living in the config layer.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -324,7 +325,10 @@ def _run_config_base(
 
 
 def _run_compile_layer(
-    raw: dict[str, Any], config_dir: Path, validated: dict[str, Any]
+    raw: dict[str, Any],
+    config_dir: Path,
+    validated: dict[str, Any],
+    staged: Collection[str] = (),
 ) -> list[GateFinding]:
     """The compile layer: a no-profile compile and its plan-compile checks,
     composed from the same helpers `validate compile --no-profile` uses (the
@@ -334,12 +338,15 @@ def _run_compile_layer(
     Returns compile-layer findings (an error on a compile failure; warnings for
     any plan-compile warnings). Never raises on a compile error -- the gate runs
     all layers and aggregates rather than short-circuiting here.
+
+    The compile gets the footer schema of each local Parquet source (`pipeline_source_facts`),
+    so a typed column needs no declaration. A table in `staged` is a placeholder and gets none.
     """
     from decoy_engine import __version__ as engine_version
-    from decoy_engine.contracts.column_shape import NO_SOURCES
     from decoy_engine.plan import PlanCompileError, compile_plan
     from decoy_engine.subset import SubsetError, split_subset_config
 
+    from decoy.cli.io import pipeline_source_facts
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
         find_first_unique_column_path,
@@ -370,14 +377,15 @@ def _run_compile_layer(
         # Inside the try: an unequal composite relationship raises `ValueError` here.
         profile = empty_profile_for_no_profile(raw, engine_version)
         # `compile_plan` refuses a `subset:` block; the run applies it, so compile what it runs.
+        # The split reads a validated dump (the config layer's), never the raw YAML.
+        run_config = split_subset_config(validated).run_config
         plan = compile_plan(
-            # The split reads a validated dump (the config layer's), never the raw YAML.
-            split_subset_config(validated).run_config,
+            run_config,
             profile,
             decoy_engine_version=engine_version,
             no_profile=True,
             base_dir=config_dir,
-            sources=NO_SOURCES,
+            sources=pipeline_source_facts(run_config, config_dir, staged=staged),
         )
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc)
@@ -525,18 +533,25 @@ class StaticGate(NamedTuple):
 
 
 def run_static_gate(
-    raw: dict[str, Any], config_path: Path, placement: OutputPlacement | None = None
+    raw: dict[str, Any],
+    config_path: Path,
+    placement: OutputPlacement | None = None,
+    staged: Collection[str] = (),
 ) -> StaticGate:
     """The config layer, short-circuiting on failure, then the compile layer.
 
-    Neither layer reads a source row or opens a source file (preflight does), so a caller can
-    run this before any source is staged or acquired. `run_gate_on_config` calls it, so there
-    is one ordering."""
+    Neither layer reads a source row. The compile layer reads the footer of each local Parquet
+    source for its schema (a table in `staged` is a placeholder and is skipped), and preflight
+    does the rest of the source checks, so a caller can run this before any source is staged or
+    acquired. `run_gate_on_config` calls it, so there is one ordering."""
     config, checks_run, config_findings = _run_config_base(raw, config_path, placement)
     if config is None:
         return StaticGate(None, (), config_findings, [])
     return StaticGate(
-        config, checks_run, config_findings, _run_compile_layer(raw, config_path.parent, config)
+        config,
+        checks_run,
+        config_findings,
+        _run_compile_layer(raw, config_path.parent, config, staged),
     )
 
 

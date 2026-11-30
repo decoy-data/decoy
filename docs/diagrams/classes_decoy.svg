@@ -1399,7 +1399,7 @@
 <text xml:space="preserve" text-anchor="start" x="14750.75" y="-1881.33" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.cli.library._policy._Strict -->
-<g id="node283" class="node">
+<g id="node282" class="node">
 <title>decoy.cli.library._policy._Strict</title>
 <polygon fill="none" stroke="black" points="15362.25,-2150 15362.25,-2225.75 15559.75,-2225.75 15559.75,-2150 15362.25,-2150"/>
 <text xml:space="preserve" text-anchor="start" x="15437.38" y="-2208.45" font-family="Times,serif" font-size="14.00">_Strict</text>
@@ -4252,7 +4252,7 @@
 <text xml:space="preserve" text-anchor="start" x="53503.88" y="-564.45" font-family="Times,serif" font-size="14.00">refresh(): None</text>
 </g>
 <!-- decoy.cli.io._delivery._Strict -->
-<g id="node282" class="node">
+<g id="node283" class="node">
 <title>decoy.cli.io._delivery._Strict</title>
 <polygon fill="none" stroke="black" points="53652.25,-535.25 53652.25,-645.5 54635.75,-645.5 54635.75,-535.25 53652.25,-535.25"/>
 <text xml:space="preserve" text-anchor="start" x="54120.38" y="-628.2" font-family="Times,serif" font-size="14.00">_Strict</text>
