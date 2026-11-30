@@ -647,29 +647,91 @@ def test_ck15_evidence_fingerprints_the_files_a_recovery_retry_restored(
 
 
 @posix
-def test_ck16_a_chunked_run_still_writes_through_to_an_existing_fifo(tmp_path: Path) -> None:
+@pytest.mark.parametrize("library", [[], ["--no-library"]], ids=["library", "no_library"])
+def test_ck16_a_chunked_run_refuses_an_existing_fifo_as_the_plain_run_does(
+    tmp_path: Path, library: list[str]
+) -> None:
     import threading
 
     _root, yml = _proj(tmp_path, tables=1)
     out = tmp_path / "o"
     out.mkdir()
     os.mkfifo(out / "t1.csv")
-    got: list[bytes] = []
-
-    def read() -> None:
-        with (out / "t1.csv").open("rb") as fifo:
-            got.append(fifo.read())
-
-    reader = threading.Thread(target=read, daemon=True)
-    reader.start()
-    result = _chunked(yml, "--out-dir", str(out), "--no-library")
-    reader.join(timeout=10)
-    if reader.is_alive():  # the run never opened the FIFO: free the reader, then fail below
+    done: list[object] = []
+    worker = threading.Thread(
+        target=lambda: done.append(_chunked(yml, "--out-dir", str(out), *library)), daemon=True
+    )
+    worker.start()
+    worker.join(timeout=30)
+    if worker.is_alive():  # a run that opens the FIFO blocks for a reader: free it, then fail
         with contextlib.suppress(OSError):
-            os.close(os.open(out / "t1.csv", os.O_WRONLY | os.O_NONBLOCK))
-        reader.join(timeout=5)
-        pytest.fail("the run did not write through to the FIFO: " + result.output[-300:])
-    assert result.exit_code == 0, result.output[-400:]
-    assert got and got[0].startswith(b'"code"\n') and got[0].count(b"\n") == 5
+            os.close(os.open(out / "t1.csv", os.O_RDONLY | os.O_NONBLOCK))
+        worker.join(timeout=5)
+        pytest.fail("the run blocked on the FIFO")
+    result = done[0]
+    assert result.exit_code == 3, result.output[-400:]  # type: ignore[attr-defined]
     assert stat.S_ISFIFO(os.lstat(out / "t1.csv").st_mode)
-    assert _names(out) == ["t1.csv"]  # no stage file left beside it
+    assert _names(out) == ["t1.csv"]
+
+
+@posix
+def test_ck18_a_chunked_target_in_a_new_subfolder_is_delivered(tmp_path: Path) -> None:
+    _root, yml = _proj(tmp_path, tables=1)
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    cfg["targets"]["t1"]["path"] = "nested/t1.csv"
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    out = tmp_path / "o"
+    result = _chunked(yml, "--out-dir", str(out))
+    assert result.exit_code == 0, result.output[-400:]
+    assert (out / "nested" / "t1.csv").is_file()
+
+
+@posix
+def test_ck15b_a_retry_with_a_slot_still_fingerprints_the_restored_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _root, yml = _proj(tmp_path)
+    out = tmp_path / "o"
+    _old(out, ["t1.csv"])
+    _crash_at_commit(out, "t1.csv", "t2.csv")
+    real = FolderJournal.recover
+    calls: list[int] = []
+
+    def fail_once(self: FolderJournal, hold: object) -> None:
+        calls.append(1)
+        if len(calls) == 1:
+            raise AtomicWriteError(_atomic.ATOMIC_ROLLBACK_INCOMPLETE)
+        real(self, hold)
+
+    monkeypatch.setattr(FolderJournal, "recover", fail_once)
+    _stream(monkeypatch, empty=("t1",))  # t2 has a slot
+    evidence = tmp_path / "e.json"
+    result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
+    assert result.exit_code == 0, result.output[-400:]
+    assert (out / "t1.csv").read_bytes() == b"old-t1.csv"
+    prints = json.loads(evidence.read_text(encoding="utf-8"))["output_fingerprints"]
+    assert prints["t1"]["fingerprint"] == hash_file(out / "t1.csv")
+
+
+@posix
+def test_ck14b_an_unappliable_journal_stops_a_run_that_has_a_slot_and_leaves_no_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _root, yml = _proj(tmp_path)
+    out = tmp_path / "o"
+    _old(out, ["t1.csv"])
+    _crash_at_commit(out, "t1.csv", "t2.csv")
+    crashed = (out / "t1.csv").read_bytes()
+
+    def stuck(self: FolderJournal, hold: object) -> None:
+        raise AtomicWriteError(_atomic.ATOMIC_ROLLBACK_INCOMPLETE)
+
+    monkeypatch.setattr(FolderJournal, "recover", stuck)
+    _stream(monkeypatch, empty=("t1",))  # t2 has a slot
+    evidence = tmp_path / "e.json"
+    result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
+    assert result.exit_code == 3, result.output[-400:]
+    assert "publication_failed" in result.output
+    assert (out / "t1.csv").read_bytes() == crashed
+    assert _journal(out)
+    assert not [p for p in [*out.iterdir(), *tmp_path.iterdir()] if STAGE in p.name]

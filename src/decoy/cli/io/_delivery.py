@@ -25,7 +25,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
-from decoy import _atomic
 from decoy.cli.io import _pointer
 from decoy.cli.io._batch import BatchStage, StagedPlacer
 from decoy.cli.io._layout import RunLayout, quarantine_enabled
@@ -484,8 +483,6 @@ class DeliverySink:
             )
 
         def into(final: Path) -> Path:
-            if _atomic.is_written_through(final):
-                return final  # a FIFO or fd alias is written as is, never staged
             path = self._placer.place(name, raw)
             self._finals[name] = final
             return path
@@ -507,8 +504,6 @@ class DeliverySink:
             raise
         if name in self._finals:
             self._placer.done(name, ok=True)
-        elif written is not None:
-            ledger[name] = LocalOutput(written)  # written through: nothing to deliver
         return written
 
     def stage_report(self, final: Path, write: Callable[..., str | None]) -> str | None:

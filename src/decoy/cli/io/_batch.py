@@ -365,6 +365,19 @@ class BatchStage:
             with contextlib.suppress(OSError):
                 slot.stage.unlink()
 
+    def _retry_recovery(self) -> AtomicWriteError | None:
+        """Opening the folder could not apply a leftover journal: try once more under the folder
+        locks. It runs before `before_visible`, so the evidence fingerprints the files as the
+        retry leaves them, and a run with no slot (every CSV source empty) still fails here. A
+        resolved journal makes the later `publish_staged` recovery a no-op."""
+        if not self.recovery_failed or self._journal is None:
+            return None
+        try:
+            self._recover_locked(self._journal)
+        except AtomicWriteError as exc:
+            return exc
+        return None
+
     def deliver(
         self,
         decision: StageDecision,
@@ -376,19 +389,12 @@ class BatchStage:
         if not decision.deliver:
             self.abort()
             return DeliveryReceipt("nothing")
-        failure: AtomicWriteError | None = None
-        if not self._slots and self.recovery_failed and self._journal is not None:
-            # No slot was filled (every CSV source was empty), so `publish_staged` will not
-            # recover under the folder locks. Retry before `before_visible`, so the evidence
-            # fingerprints the files as the retry leaves them; a failure ends the run as it
-            # does when it has files to replace.
-            try:
-                self._recover_locked(self._journal)
-            except AtomicWriteError as exc:
-                failure = exc
+        failure = self._retry_recovery()
         before_visible()
+        if failure is not None:
+            self.abort()  # every slot, including a side file reserved while `before_visible` ran
         outcome = BatchOutcome()
-        if self._slots:
+        if self._slots and failure is None:
             targets = [
                 StagedTarget(s.destination, s.stage, s.created, private=s.private)
                 for s in self._slots.values()
