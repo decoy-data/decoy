@@ -1,16 +1,22 @@
-"""AT-6 of PERF-GUIDE: the class check (host memory, cgroup chain, bundle-Python values, env).
+"""AT-6 of PERF-GUIDE: the class check (host identity, cgroup chain, rlimits, bundle values, env).
 
-Every host fact is faked: `/proc/meminfo`, the cgroup files and `sysctl` are files or callables
-under `tmp_path`, so the tests run on any node. The one real-host case runs only on macOS and
-pins `hw.memsize` of the Mac mini.
+Every host fact is faked: `/proc/meminfo`, the cgroup files, the GCP metadata call, the rlimits
+and `sysctl` are files or callables under `tmp_path`, so the tests run on any node. The one
+real-host case runs only on macOS and pins `hw.memsize` of the Mac mini.
+
+The Linux cases all start from one baseline host that passes Small, and change one fact each, so
+a check that is removed turns exactly its case red.
 """
 
 from __future__ import annotations
 
+import os
+import resource
 import stat
 import subprocess
 import sys
 from pathlib import Path
+from unittest import mock
 
 import pytest
 from scripts.bench import _limits as lim
@@ -19,7 +25,7 @@ from scripts.bench import scenarios as sc
 GIB = 2**30
 SMALL_KIB = 16_374_000  # MemTotal of a GCP n2-standard-4, about 15.6 GiB
 MEDIUM_KIB = 32_900_000
-UNLIMITED_V1 = "9223372036854771712"
+INF = resource.RLIM_INFINITY
 
 
 def _meminfo(tmp: Path, kib: int) -> Path:
@@ -32,16 +38,6 @@ def _mount(mountpoint: Path | str, fstype: str, options: str = "rw", root: str =
     return f"31 25 0:27 {root} {mountpoint} rw,nosuid - {fstype} {fstype} {options}"
 
 
-def _layout(tmp: Path, mounts: list[str], proc_lines: list[str], root: Path) -> dict:
-    (tmp / "mountinfo").write_text("\n".join(mounts) + "\n")
-    (tmp / "proc_cgroup").write_text("\n".join(proc_lines) + "\n")
-    return {
-        "proc_cgroup": tmp / "proc_cgroup",
-        "mountinfo": tmp / "mountinfo",
-        "cgroup_root": root,
-    }
-
-
 def _put(base: Path, rel: str, name: str, text: str | None) -> None:
     directory = base / rel.strip("/")
     directory.mkdir(parents=True, exist_ok=True)
@@ -51,241 +47,230 @@ def _put(base: Path, rel: str, name: str, text: str | None) -> None:
 
 def _cgroup_v2(
     tmp: Path,
-    chain: dict[str, str | None],
+    chain: dict[str, str | None] | None = None,
     own: str = "/a/b",
     cpu: dict[str, str | None] | None = None,
+    high: dict[str, str | None] | None = None,
 ) -> dict:
-    """A pure v2 host. `chain` maps a cgroup path to its `memory.max`, `cpu` to its `cpu.max`."""
+    """A pure v2 host at a real root. `chain` maps a cgroup path to its `memory.max`."""
     root = tmp / "cg"
-    for rel, text in chain.items():
+    for rel, text in (chain or {"/": None, "/a": "max", "/a/b": "max"}).items():
         _put(root, rel, "memory.max", text)
     for rel, text in (cpu or {}).items():
         _put(root, rel, "cpu.max", text)
-    return _layout(tmp, [_mount(root, "cgroup2")], [f"0::{own}"], root)
+    for rel, text in (high or {}).items():
+        _put(root, rel, "memory.high", text)
+    (tmp / "mountinfo").write_text(_mount(root, "cgroup2") + "\n")
+    (tmp / "proc_cgroup").write_text(f"0::{own}\n")
+    return {
+        "proc_cgroup": tmp / "proc_cgroup",
+        "mountinfo": tmp / "mountinfo",
+        "cgroup_root": root,
+    }
 
 
-def _cgroup_v1(
+def _gcp_host(
     tmp: Path,
-    limits: dict[str, str],
-    own: str = "/a/b",
-    quota: dict[str, str] | None = None,
-) -> dict:
-    """A pure v1 host: a memory mount and a cpu mount, no cgroup2 mount."""
-    root = tmp / "cg"
-    for rel, text in limits.items():
-        _put(root / "memory", rel, "memory.limit_in_bytes", text)
-    for rel in limits:
-        _put(root / "cpu", rel, "cpu.cfs_quota_us", (quota or {}).get(rel, "-1"))
-    mounts = [
-        _mount(root / "memory", "cgroup", "rw,memory"),
-        _mount(root / "cpu", "cgroup", "rw,cpu,cpuacct"),
-    ]
-    return _layout(tmp, mounts, [f"4:memory:{own}", f"3:cpu,cpuacct:{own}"], root)
-
-
-def _read(tmp: Path, layout: dict, *, kib: int = SMALL_KIB, cpus: int = 4, markers=None):
-    # The marker paths point at files that do not exist, so a Docker or systemd-nspawn test node
-    # does not turn every case into a container.
-    markers = (tmp / "no-systemd-container", tmp / "no-dockerenv") if markers is None else markers
+    *,
+    kib: int = SMALL_KIB,
+    cpus: int = 4,
+    machine: str | None = "n2-standard-4",
+    rlimits: dict[str, int] | None = None,
+    **cgroup,
+) -> lim.HostFacts:
+    """The baseline: a GCP n2-standard-4 with no limit anywhere. It passes Small."""
+    layout = _cgroup_v2(tmp, **cgroup)
+    values = {"RLIMIT_AS": INF, "RLIMIT_NOFILE": 1_048_576} | (rlimits or {})
     return lim.read_host(
         "linux",
         meminfo=_meminfo(tmp, kib),
         cpu_count=lambda: cpus,
-        container_markers=markers,
+        machine_type=lambda: machine,
+        getrlimit=lambda name: values.get(name, INF),
+        rlimit_names=lambda: sorted(values),
         **layout,
     )
 
 
-def _linux_host(tmp: Path, *, kib: int = SMALL_KIB, cpus: int = 4, chain=None) -> lim.HostFacts:
-    layout = _cgroup_v2(tmp, chain or {"/": None, "/a": "max", "/a/b": "max"})
-    return _read(tmp, layout, kib=kib, cpus=cpus)
+# --- Linux: baseline and one wrong fact at a time ----------------------------------------------
 
 
-# --- uncapped Linux ---------------------------------------------------------------------------
-
-
-def test_gcp_shape_host_passes_small(tmp_path):
-    facts = _linux_host(tmp_path)
+def test_baseline_gcp_host_passes(tmp_path):
+    facts = _gcp_host(tmp_path)
     assert facts.mem_bytes == SMALL_KIB * 1024
     assert facts.cgroup_unlimited is True
     assert lim.check_host(sc.CLASSES["Small"], facts) == []
 
 
-def test_same_host_fails_medium(tmp_path):
-    facts = _linux_host(tmp_path)
-    assert lim.check_host(sc.CLASSES["Medium"], facts) == ["memory_total", "cpus"]
+@pytest.mark.parametrize(
+    ("code", "change"),
+    [
+        ("machine_type", {"machine": None}),
+        ("machine_type", {"machine": "e2-standard-4"}),
+        ("cgroup_root", {"events": True}),
+        ("cgroup_limit", {"high": {"/a": str(8 * GIB)}}),
+        ("cgroup_limit", {"chain": {"/": None, "/a": str(8 * GIB), "/a/b": "max"}}),
+        ("cgroup_limit", {"chain": {"/": None, "/a": "max", "/a/b": str(GIB)}}),
+        ("cpu_quota", {"cpu": {"/a": "200000 100000", "/a/b": "max 100000"}}),
+        ("rlimit", {"rlimits": {"RLIMIT_AS": 8 * GIB}}),
+        ("cpus", {"cpus": 3}),
+        ("memory_total", {"kib": MEDIUM_KIB}),
+    ],
+)
+def test_one_wrong_fact_gives_exactly_that_code(tmp_path, code, change):
+    events = change.pop("events", False)
+    if events:
+        (tmp_path / "cg").mkdir()
+        (tmp_path / "cg" / "cgroup.events").write_text("populated 1\n")
+    facts = _gcp_host(tmp_path, **change)
+    assert lim.check_host(sc.CLASSES["Small"], facts) == [code]
 
 
-def test_cpu_count_must_match_the_class(tmp_path):
-    facts = _linux_host(tmp_path, cpus=8)
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cpus"]
+def test_unnamed_container_fails(tmp_path):
+    # Everything is right except `cgroup.events` at the namespace root: no runtime is named.
+    (tmp_path / "cg").mkdir()
+    (tmp_path / "cg" / "cgroup.events").write_text("populated 1\nfrozen 0\n")
+    facts = _gcp_host(tmp_path)
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_root"]
+    assert "cgroup.events" in facts.cgroup_reason
 
 
 def test_medium_shape_passes_medium_and_fails_small(tmp_path):
-    medium = _linux_host(tmp_path, kib=MEDIUM_KIB, cpus=8)
+    medium = _gcp_host(tmp_path, kib=MEDIUM_KIB, cpus=8, machine="n2-standard-8")
     assert lim.check_host(sc.CLASSES["Medium"], medium) == []
-    assert lim.check_host(sc.CLASSES["Small"], medium) == ["memory_total", "cpus"]
+    assert lim.check_host(sc.CLASSES["Small"], medium) == ["machine_type", "memory_total", "cpus"]
 
 
-def test_finite_memory_max_at_one_ancestor_fails_small(tmp_path):
-    facts = _linux_host(tmp_path, chain={"/": None, "/a": str(8 * GIB), "/a/b": "max"})
-    assert facts.mem_bytes == SMALL_KIB * 1024  # MemTotal alone would pass
-    assert facts.cgroup_unlimited is False
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_limit"]
+def test_large_and_unknown_class_refused(tmp_path):
+    facts = _gcp_host(tmp_path, kib=64_000_000, cpus=16, machine="n2-standard-16")
+    assert lim.check_host(sc.CLASSES["Large"], facts) == ["platform"]
+    unknown = sc.MachineClass("Huge", 64, 256 * GIB, "256 GiB", "gcp")
+    assert lim.check_host(unknown, facts) == ["platform"]
 
 
-def test_finite_memory_max_at_the_leaf_fails(tmp_path):
-    facts = _linux_host(tmp_path, chain={"/": None, "/a": "max", "/a/b": str(GIB)})
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_limit"]
+def test_a_linux_host_cannot_stand_in_for_the_laptop(tmp_path):
+    assert lim.check_host(sc.CLASSES["Laptop"], _gcp_host(tmp_path)) == ["platform"]
 
 
-def test_missing_memory_max_files_count_as_no_limit(tmp_path):
-    facts = _linux_host(tmp_path, chain={"/": None, "/a": None, "/a/b": None})
+def test_missing_limit_files_count_as_no_limit(tmp_path):
+    facts = _gcp_host(tmp_path, chain={"/": None, "/a": None, "/a/b": None})
     assert facts.cgroup_unlimited is True
 
 
 def test_unreadable_memory_max_fails_closed(tmp_path):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    (layout["cgroup_root"] / "a" / "b" / "memory.max").write_text("not a number\n")
-    assert _read(tmp_path, layout).cgroup_unlimited is False
-
-
-def test_v1_limit_below_memtotal_fails(tmp_path):
-    layout = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": str(2 * GIB), "/a/b": UNLIMITED_V1})
-    facts = _read(tmp_path, layout)
+    facts = _gcp_host(tmp_path, chain={"/": None, "/a": "max", "/a/b": "not a number"})
     assert facts.cgroup_unlimited is False
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_limit"]
-
-
-def test_v1_unset_limits_pass(tmp_path):
-    layout = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1})
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == []
-
-
-# Finding 1: only the two pure layouts are accepted, and the mounts come from mountinfo.
-
-
-def test_hybrid_layout_with_cgroup2_off_the_root_fails_closed(tmp_path):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    root = layout["cgroup_root"]
-    layout = _layout(
-        tmp_path,
-        [_mount(root / "unified", "cgroup2"), _mount(root / "memory", "cgroup", "rw,memory")],
-        ["4:memory:/a/b", "0::/a/b"],
-        root,
-    )
-    facts = _read(tmp_path, layout)
-    assert facts.cgroup_unlimited is False
-    assert "hybrid" in facts.cgroup_reason or "layout" in facts.cgroup_reason
     assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
-
-
-def test_v2_with_extra_v1_lines_in_proc_cgroup_fails_closed(tmp_path):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    (tmp_path / "proc_cgroup").write_text("4:memory:/a/b\n0::/a/b\n")
-    facts = _read(tmp_path, layout)
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
-
-
-def test_v1_with_a_cgroup2_mount_anywhere_fails_closed(tmp_path):
-    layout = _cgroup_v1(tmp_path, {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1})
-    with (tmp_path / "mountinfo").open("a") as out:
-        out.write(_mount(tmp_path / "elsewhere", "cgroup2") + "\n")
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cgroup_layout"]
-
-
-def test_no_cgroup_mount_at_all_fails_closed(tmp_path):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    (tmp_path / "mountinfo").write_text("")
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cgroup_layout"]
 
 
 def test_unreadable_ancestor_directory_fails_closed(tmp_path):
     # The cgroup `/a/b` has no directory, so the walk cannot read that level of the chain.
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max"})
-    facts = _read(tmp_path, layout)
-    assert facts.cgroup_unlimited is False
+    facts = _gcp_host(tmp_path, chain={"/": None, "/a": "max"})
     assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
 
 
-# Finding 2: a CPU quota anywhere in the chain fails the class.
-
-
-def test_finite_v2_cpu_max_at_an_ancestor_fails(tmp_path):
-    layout = _cgroup_v2(
-        tmp_path,
-        {"/": None, "/a": "max", "/a/b": "max"},
-        cpu={"/": None, "/a": "200000 100000", "/a/b": "max 100000"},
+def _with_mountinfo(tmp: Path, *lines: str) -> lim.HostFacts:
+    layout = _cgroup_v2(tmp)
+    (tmp / "mountinfo").write_text("\n".join(lines) + "\n")
+    return lim.read_host(
+        "linux",
+        meminfo=_meminfo(tmp, SMALL_KIB),
+        cpu_count=lambda: 4,
+        machine_type=lambda: "n2-standard-4",
+        getrlimit=lambda name: INF,
+        rlimit_names=lambda: ["RLIMIT_AS"],
+        **layout,
     )
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cpu_quota"]
 
 
-def test_unlimited_v2_cpu_max_passes(tmp_path):
-    layout = _cgroup_v2(
+def test_cgroup_layouts_other_than_pure_v2_at_the_root_are_refused(tmp_path):
+    root = tmp_path / "cg"
+    cases = {
+        "v1": [_mount(root / "memory", "cgroup", "rw,memory")],
+        "hybrid": [
+            _mount(root / "unified", "cgroup2"),
+            _mount(root / "memory", "cgroup", "rw,memory"),
+        ],
+        "v2 off the root": [_mount(tmp_path / "elsewhere", "cgroup2")],
+        "v2 and v1": [_mount(root, "cgroup2"), _mount(root / "memory", "cgroup", "rw,memory")],
+        "none": [],
+        "non-root mount root": [_mount(root, "cgroup2", root="/lxc/101")],
+    }
+    for name, lines in cases.items():
+        facts = _with_mountinfo(tmp_path, *lines)
+        assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"], name
+
+
+def test_extra_hierarchy_lines_in_proc_cgroup_fail_closed(tmp_path):
+    layout = _cgroup_v2(tmp_path)
+    (tmp_path / "proc_cgroup").write_text("4:memory:/a/b\n0::/a/b\n")
+    facts = lim.read_host(
+        "linux",
+        meminfo=_meminfo(tmp_path, SMALL_KIB),
+        cpu_count=lambda: 4,
+        machine_type=lambda: "n2-standard-4",
+        getrlimit=lambda name: INF,
+        rlimit_names=lambda: [],
+        **layout,
+    )
+    assert lim.check_host(sc.CLASSES["Small"], facts) == ["cgroup_layout"]
+
+
+def test_unlimited_cpu_max_and_memory_high_pass(tmp_path):
+    facts = _gcp_host(
         tmp_path,
-        {"/": None, "/a": "max", "/a/b": "max"},
         cpu={"/a": "max 100000", "/a/b": "max 100000"},
+        high={"/a": "max", "/a/b": "max"},
     )
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == []
+    assert lim.check_host(sc.CLASSES["Small"], facts) == []
 
 
-def test_v1_cpu_quota_at_an_ancestor_fails(tmp_path):
-    layout = _cgroup_v1(
-        tmp_path,
-        {"/": UNLIMITED_V1, "/a": UNLIMITED_V1, "/a/b": UNLIMITED_V1},
-        quota={"/a": "50000"},
-    )
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cpu_quota"]
+# --- rlimits and CPU count ---------------------------------------------------------------------
 
 
-# Dennis R2: a cgroup-namespaced container fakes the memory and CPU facts, so it fails closed.
+def test_unknown_rlimit_fails_closed():
+    problems = lim._rlimit_problems(lambda name: 1_000, ["RLIMIT_FUTURE"])
+    assert problems == ("RLIMIT_FUTURE is 1000",)
 
 
-def _append_mount(tmp: Path, line: str) -> None:
-    with (tmp / "mountinfo").open("a") as out:
-        out.write(line + "\n")
+def test_default_finite_rlimits_pass():
+    # The real limits of the test process: whatever a default node sets must be on the allowlist.
+    names = [n for n in dir(resource) if n.startswith("RLIMIT_")]
+    problems = lim._rlimit_problems(lim._getrlimit, names)
+    assert problems == ()
 
 
-def test_lxcfs_mount_over_proc_meminfo_fails_small(tmp_path):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    _append_mount(tmp_path, "40 25 0:50 /proc/meminfo /proc/meminfo rw - fuse.lxcfs lxcfs rw")
-    facts = _read(tmp_path, layout)
-    assert facts.cgroup_unlimited is False
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["container"]
+def test_as_data_and_rss_must_be_infinite():
+    for name in ("RLIMIT_AS", "RLIMIT_DATA", "RLIMIT_RSS"):
+        assert lim._rlimit_problems(lambda n: 8 * GIB, [name])
+        assert lim._rlimit_problems(lambda n: INF, [name]) == ()
 
 
-@pytest.mark.parametrize("target", ["/proc/meminfo", "/proc/cpuinfo", "/sys/devices/system/cpu"])
-def test_a_mount_over_a_faked_host_file_fails(tmp_path, target):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    _append_mount(tmp_path, f"40 25 0:50 / {target} rw - tmpfs tmpfs rw")
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["container"]
+def test_os_cpus_ignores_python_cpu_count():
+    with mock.patch.object(os, "cpu_count", return_value=1):
+        if hasattr(os, "sched_getaffinity"):
+            expected = len(os.sched_getaffinity(0))
+        else:
+            expected = int(lim._sysctl("hw.logicalcpu"))
+        assert lim._os_cpus() == expected
 
 
-@pytest.mark.parametrize("name", ["systemd-container", "dockerenv"])
-def test_a_container_marker_file_fails(tmp_path, name):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    marker = tmp_path / name
-    marker.write_text("lxc\n")
-    facts = _read(tmp_path, layout, markers=(marker,))
-    assert lim.check_host(sc.CLASSES["Small"], facts) == ["container"]
-
-
-def test_a_cgroup2_mount_with_a_non_root_mount_root_fails_layout(tmp_path):
-    layout = _cgroup_v2(tmp_path, {"/": None, "/a": "max", "/a/b": "max"})
-    root = layout["cgroup_root"]
-    (tmp_path / "mountinfo").write_text(_mount(root, "cgroup2", root="/lxc/101") + "\n")
-    assert lim.check_host(sc.CLASSES["Small"], _read(tmp_path, layout)) == ["cgroup_layout"]
-
-
-def test_a_linux_host_cannot_stand_in_for_the_laptop(tmp_path):
-    assert "platform" in lim.check_host(sc.CLASSES["Laptop"], _linux_host(tmp_path))
+def test_gcp_machine_type_is_none_on_any_error():
+    with mock.patch("urllib.request.urlopen", side_effect=OSError("no route")):
+        assert lim._gcp_machine_type() is None
 
 
 # --- macOS ------------------------------------------------------------------------------------
 
 
-def _mac_host(memsize: int, cpus: int = 10) -> lim.HostFacts:
-    return lim.read_host("darwin", sysctl=lambda name: str(memsize), cpu_count=lambda: cpus)
+def _mac_host(memsize: int, cpus: int = 10, rlimit: int = INF) -> lim.HostFacts:
+    return lim.read_host(
+        "darwin",
+        sysctl=lambda name: str(memsize),
+        cpu_count=lambda: cpus,
+        getrlimit=lambda name: rlimit,
+        rlimit_names=lambda: ["RLIMIT_AS"],
+    )
 
 
 def test_mac_matches_the_pinned_memsize():
@@ -297,6 +282,12 @@ def test_mac_matches_the_pinned_memsize():
 def test_mac_with_another_memsize_fails():
     facts = _mac_host(lim.LAPTOP_HW_MEMSIZE * 2)
     assert lim.check_host(sc.CLASSES["Laptop"], facts) == ["memory_total"]
+
+
+def test_mac_with_a_finite_address_space_limit_fails():
+    assert lim.check_host(sc.CLASSES["Laptop"], _mac_host(lim.LAPTOP_HW_MEMSIZE, rlimit=GIB)) == [
+        "rlimit"
+    ]
 
 
 def test_mac_cannot_stand_in_for_a_linux_class():

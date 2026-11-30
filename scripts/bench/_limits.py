@@ -1,18 +1,24 @@
 """Class check for the PERF-GUIDE benchmark: is this host the box the class names? (S2b)
 
-Three jobs, all read-only and each testable with fake files:
+A positive allowlist. A host passes only when every fact below holds; anything else is refused,
+so an unknown container runtime fails without being named.
 
-1. Host facts. On Linux, `MemTotal` plus a walk of the harness's own cgroup chain up to the
-   root, on a pure v2 or pure v1 layout only (read from mountinfo, never guessed): every
-   `memory.max` must be `max` and every `cpu.max` quota `max` (v2), or every
-   `memory.limit_in_bytes` at least `MemTotal` and every `cpu.cfs_quota_us` -1 (v1). The child runs in the same cgroup, so a finite limit anywhere would shrink the
-   box the page claims. On macOS, `hw.memsize` must equal the pinned bytes.
-2. Bundle values. The engine's public `resolve_conservative_ooc_budget_bytes()` and
-   `detect_usable_cpus()` run in the installed bundle's Python under the child's environment, so
-   the harness never copies the engine's memory share (RUN-STREAM may change it). The child's
-   `resources` block must equal them.
-3. The child environment: an allowlist and a fresh home, so no setting of the caller's reaches
-   the run.
+1. Identity. Linux: the GCP metadata machine type equals the class's type (`_GCP_MACHINE_TYPE`),
+   `MemTotal` is in the class's band and the CPUs in this process's affinity equal the class CPUs
+   (never `os.cpu_count()`, which `PYTHON_CPU_COUNT` can change). macOS: `hw.memsize` equals the
+   pinned bytes and `hw.logicalcpu` equals the class CPUs.
+2. A real cgroup root (Linux). One cgroup2 mount at `/sys/fs/cgroup` with mount root `/`, and no
+   `cgroup.events` there: a private cgroup namespace (Podman, Docker, LXC, whatever comes next)
+   shows that file at its fake root, where the walk cannot see the limits above it. cgroup v1 and
+   hybrid layouts are refused.
+3. No limits. Every level of the harness's cgroup chain has `memory.max`, `memory.high` and
+   `cpu.max` at `max` (a missing file is no limit), and no `RLIMIT_*` has a finite soft limit
+   except the named ones that are finite on a default host. The child inherits both.
+
+Then the bundle values: the engine's public `resolve_conservative_ooc_budget_bytes()` and
+`detect_usable_cpus()` run in the installed bundle's Python under the child's environment, so the
+harness never copies the engine's memory share (RUN-STREAM may change it). The child's
+`resources` block must equal them. Last, the child environment: an allowlist and a fresh home.
 
 Standard library only, plus `scenarios` for the class table.
 """
@@ -21,8 +27,11 @@ from __future__ import annotations
 
 import json
 import os
+import resource
 import subprocess
-from collections.abc import Callable, Mapping
+import sys
+import urllib.request
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,16 +40,31 @@ from scripts.bench import scenarios
 # `hw.memsize` of the Mac mini M4 (16 GB), read by a real run on that Mac (S2b).
 LAPTOP_HW_MEMSIZE = 17_179_869_184
 
+# The GCP machine type of each Linux class that V1 measures (owner question Q1 A, plan section 3).
+_GCP_MACHINE_TYPE = {"Small": "n2-standard-4", "Medium": "n2-standard-8"}
+_METADATA_URL = "http://169.254.169.254/computeMetadata/v1/instance/machine-type"
+
 # MemTotal is the installed memory minus what the kernel reserves, so a Linux host sits just
 # below its nominal size. A host below this share of the class is a smaller machine type.
 MEMTOTAL_MIN_SHARE = 0.9
 
-# A container (LXC, Docker) sees its own cgroup as the root and often a faked `/proc/meminfo`
-# and CPU count, so neither the chain walk nor `MemTotal` can prove the box. It is never a class.
-CONTAINER_MARKERS = (Path("/run/systemd/container"), Path("/.dockerenv"))
-_FAKED_HOST_FILES = ("/proc/meminfo", "/proc/cpuinfo", "/sys/devices/system/cpu")
+# Limits that are finite on a default Linux or macOS host. Any other finite soft limit, and any
+# `RLIMIT_*` this list does not know, is a problem: AS, DATA and RSS in particular must be infinite.
+_RLIMIT_FINITE_OK = frozenset(
+    {
+        "RLIMIT_NOFILE",
+        "RLIMIT_OFILE",  # an alias of NOFILE on some platforms
+        "RLIMIT_NPROC",
+        "RLIMIT_STACK",
+        "RLIMIT_CORE",
+        "RLIMIT_MEMLOCK",
+        "RLIMIT_MSGQUEUE",
+        "RLIMIT_NICE",
+        "RLIMIT_RTPRIO",
+        "RLIMIT_SIGPENDING",
+    }
+)
 
-_NON_ROOT = "<non-root mount>"
 _ENV_ALLOWLIST = ("PATH", "LANG")
 
 # Run in the bundle's Python: print one JSON line with the two engine values.
@@ -58,6 +82,8 @@ class HostFacts:
     cpus: int
     # (code, reason) per cgroup problem; None on macOS, where there is no cgroup.
     cgroup_problems: tuple[tuple[str, str], ...] | None = None
+    machine_type: str | None = None  # GCP metadata machine type; None off GCP or on macOS
+    rlimit_problems: tuple[str, ...] = ()
 
     @property
     def cgroup_unlimited(self) -> bool | None:
@@ -77,6 +103,45 @@ class BundleValues:
 # --- host facts -------------------------------------------------------------------------------
 
 
+def _sysctl(name: str) -> str:
+    return subprocess.run(
+        ["/usr/sbin/sysctl", "-n", name], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def _os_cpus() -> int:
+    """CPUs this process may use. Not `os.cpu_count()`: `PYTHON_CPU_COUNT` overrides that."""
+    if sys.platform == "darwin":
+        return int(_sysctl("hw.logicalcpu").strip())
+    return len(os.sched_getaffinity(0))
+
+
+def _gcp_machine_type() -> str | None:
+    """The machine type from the GCP metadata server, or None on any error."""
+    request = urllib.request.Request(_METADATA_URL, headers={"Metadata-Flavor": "Google"})
+    try:
+        with urllib.request.urlopen(request, timeout=2) as reply:
+            return reply.read().decode().strip().rsplit("/", 1)[-1] or None
+    except Exception:
+        return None
+
+
+def _getrlimit(name: str) -> int:
+    return resource.getrlimit(getattr(resource, name))[0]
+
+
+def _rlimit_problems(getrlimit: Callable[[str], int], names: Iterable[str]) -> tuple[str, ...]:
+    return tuple(
+        f"{name} is {getrlimit(name)}"
+        for name in names
+        if getrlimit(name) != resource.RLIM_INFINITY and name not in _RLIMIT_FINITE_OK
+    )
+
+
+def _all_rlimit_names() -> list[str]:
+    return sorted(n for n in dir(resource) if n.startswith("RLIMIT_"))
+
+
 def read_host(
     platform: str,
     *,
@@ -84,25 +149,20 @@ def read_host(
     proc_cgroup: Path = Path("/proc/self/cgroup"),
     mountinfo: Path = Path("/proc/self/mountinfo"),
     cgroup_root: Path = Path("/sys/fs/cgroup"),
-    container_markers: tuple[Path, ...] = CONTAINER_MARKERS,
+    machine_type: Callable[[], str | None] = _gcp_machine_type,
+    getrlimit: Callable[[str], int] = _getrlimit,
+    rlimit_names: Callable[[], Iterable[str]] = _all_rlimit_names,
     sysctl: Callable[[str], str] | None = None,
-    cpu_count: Callable[[], int | None] = os.cpu_count,
+    cpu_count: Callable[[], int] = _os_cpus,
 ) -> HostFacts:
-    cpus = cpu_count() or 0
+    cpus = cpu_count()
+    rlimits = _rlimit_problems(getrlimit, rlimit_names())
     if platform == "darwin":
         run = sysctl or _sysctl
-        return HostFacts("darwin", int(run("hw.memsize").strip()), cpus, None)
+        return HostFacts("darwin", int(run("hw.memsize").strip()), cpus, None, None, rlimits)
     mem = _mem_total(meminfo)
-    problems = _container_problems(mountinfo, container_markers) + _cgroup_problems(
-        proc_cgroup, mountinfo, cgroup_root, mem
-    )
-    return HostFacts("linux", mem, cpus, tuple(problems))
-
-
-def _sysctl(name: str) -> str:
-    return subprocess.run(
-        ["/usr/sbin/sysctl", "-n", name], capture_output=True, text=True, check=True
-    ).stdout
+    problems = tuple(_cgroup_problems(proc_cgroup, mountinfo, cgroup_root))
+    return HostFacts("linux", mem, cpus, problems, machine_type(), rlimits)
 
 
 def _mem_total(meminfo: Path) -> int:
@@ -112,63 +172,37 @@ def _mem_total(meminfo: Path) -> int:
     raise ValueError("no MemTotal line")
 
 
-def _container_problems(mountinfo: Path, markers: tuple[Path, ...]) -> list[tuple[str, str]]:
-    try:
-        for line in mountinfo.read_text().splitlines():
-            left, _, right = line.partition(" - ")
-            fields, rest = left.split(), right.split()
-            if rest and rest[0] == "fuse.lxcfs":
-                return [("container", "an lxcfs mount fakes the host facts")]
-            if len(fields) >= 5 and fields[4] in _FAKED_HOST_FILES:
-                return [("container", f"{fields[4]} is a mount, not the host file")]
-    except OSError:
-        return [("container", "cannot read mountinfo")]
-    found = [m for m in markers if m.exists()]
-    return [("container", f"container marker {found[0]} exists")] if found else []
-
-
-def _mounts(mountinfo: Path) -> list[tuple[Path, str, set[str]]]:
-    """(mount point, fstype, options) for each cgroup or cgroup2 mount in `mountinfo`.
-
-    A mount whose root (field 4) is not `/` is a slice of a bigger hierarchy, which this check
-    cannot walk to the top; it is reported as an unexpected layout by `_cgroup_problems`.
-    """
+def _mounts(mountinfo: Path) -> list[tuple[Path, str, str]]:
+    """(mount point, fstype, mount root) for each cgroup or cgroup2 mount in `mountinfo`."""
     found = []
     for line in mountinfo.read_text().splitlines():
         left, sep, right = line.partition(" - ")
         fields, rest = left.split(), right.split()
         if sep and len(fields) >= 5 and rest and rest[0] in ("cgroup", "cgroup2"):
-            options = set(rest[2].split(",")) if len(rest) > 2 else set()
-            if fields[3] != "/":
-                options.add(_NON_ROOT)
-            found.append((Path(fields[4]), rest[0], options))
+            found.append((Path(fields[4]), rest[0], fields[3]))
     return found
 
 
-def _cgroup_problems(
-    proc_cgroup: Path, mountinfo: Path, v2_root: Path, mem_total: int
-) -> list[tuple[str, str]]:
-    """Problems of the harness's cgroup chain. Only pure v2 and pure v1 layouts are accepted.
-
-    Any other layout (hybrid, no mount, an unreadable ancestor) fails closed with a reason: a
-    guessed mount point could miss the limit that shrinks the box.
-    """
+def _cgroup_problems(proc_cgroup: Path, mountinfo: Path, v2_root: Path) -> list[tuple[str, str]]:
+    """Problems of the harness's cgroup chain. Only a pure v2 layout at a real root is accepted."""
     try:
         lines = [line.split(":", 2) for line in proc_cgroup.read_text().splitlines() if line]
         mounts = _mounts(mountinfo)
-        if any(_NON_ROOT in m[2] for m in mounts):
-            return [("cgroup_layout", "a cgroup mount whose root is not /")]
-        v2 = [m for m in mounts if m[1] == "cgroup2"]
-        if v2:
-            if len(v2) != 1 or v2[0][0] != v2_root or any(h != "0" for h, _, _ in lines):
-                return [("cgroup_layout", "hybrid or unexpected cgroup layout")]
-            return _v2_problems(v2_root, lines[0][2])
-        memory = [m for m in mounts if "memory" in m[2]]
-        cpu = [m for m in mounts if "cpu" in m[2]]
-        paths = {c: path for _, controllers, path in lines for c in controllers.split(",")}
-        if len(memory) != 1 or len(cpu) != 1 or "memory" not in paths or "cpu" not in paths:
-            return [("cgroup_layout", "no pure v1 memory and cpu mounts")]
-        return _v1_problems(memory[0][0], paths["memory"], cpu[0][0], paths["cpu"], mem_total)
+        layout = (
+            len(mounts) == 1
+            and mounts[0][1:] == ("cgroup2", "/")
+            and mounts[0][0] == v2_root
+            and len(lines) == 1
+            and lines[0][0] == "0"
+        )
+        if not layout:
+            return [("cgroup_layout", "not one cgroup2 mount at the root with root /")]
+        problems = _v2_problems(v2_root, lines[0][2])
+        if (v2_root / "cgroup.events").exists():
+            problems.append(
+                ("cgroup_root", "cgroup.events at the root: a private cgroup namespace")
+            )
+        return problems
     except (OSError, ValueError, IndexError) as exc:
         return [("cgroup_layout", f"cannot read the cgroup chain ({type(exc).__name__})")]
 
@@ -192,49 +226,41 @@ def _text(directory: Path, name: str) -> str | None:
 def _v2_problems(root: Path, cgroup_path: str) -> list[tuple[str, str]]:
     problems = []
     for directory in _chain(root, cgroup_path):
-        memory = _text(directory, "memory.max")
-        if memory is not None and memory != "max":
-            int(memory)  # junk raises ValueError: the chain is unreadable, so fail closed
-            problems.append(("cgroup_limit", f"memory.max is {memory} at {directory}"))
+        for name in ("memory.max", "memory.high"):
+            text = _text(directory, name)
+            if text is not None and text != "max":
+                int(text)  # junk raises ValueError: the chain is unreadable, so fail closed
+                problems.append(("cgroup_limit", f"{name} is {text} at {directory}"))
         cpu = _text(directory, "cpu.max")
         if cpu is not None and cpu.split()[0] != "max":
             problems.append(("cpu_quota", f"cpu.max is {cpu} at {directory}"))
     return problems
 
 
-def _v1_problems(
-    memory_root: Path, memory_path: str, cpu_root: Path, cpu_path: str, mem_total: int
-) -> list[tuple[str, str]]:
-    problems = []
-    for directory in _chain(memory_root, memory_path):
-        limit = _text(directory, "memory.limit_in_bytes")
-        if limit is not None and int(limit) < mem_total:
-            problems.append(("cgroup_limit", f"memory.limit_in_bytes is {limit} at {directory}"))
-    for directory in _chain(cpu_root, cpu_path):
-        quota = _text(directory, "cpu.cfs_quota_us")
-        if quota is not None and int(quota) != -1:
-            problems.append(("cpu_quota", f"cpu.cfs_quota_us is {quota} at {directory}"))
-    return problems
-
-
 def check_host(cls: scenarios.MachineClass, facts: HostFacts) -> list[str]:
     """Failure codes for running class `cls` on this host; empty means the host is the class."""
-    wanted = "darwin" if cls.name == "Laptop" else "linux"
-    if facts.platform != wanted:
+    laptop = cls.name == "Laptop" and facts.platform == "darwin"
+    linux = cls.name in _GCP_MACHINE_TYPE and facts.platform == "linux"
+    if not (laptop or linux):
         return ["platform"]
     failures = []
-    if facts.platform == "darwin":
+    if laptop:
         if facts.mem_bytes != LAPTOP_HW_MEMSIZE:
             failures.append("memory_total")
-    elif not cls.nominal_bytes or not (
-        MEMTOTAL_MIN_SHARE * cls.nominal_bytes <= facts.mem_bytes <= cls.nominal_bytes
-    ):
-        failures.append("memory_total")
+    else:
+        if facts.machine_type != _GCP_MACHINE_TYPE[cls.name]:
+            failures.append("machine_type")
+        if not cls.nominal_bytes or not (
+            MEMTOTAL_MIN_SHARE * cls.nominal_bytes <= facts.mem_bytes <= cls.nominal_bytes
+        ):
+            failures.append("memory_total")
     if facts.cpus != cls.cpus:
         failures.append("cpus")
-    for code in ("container", "cgroup_layout", "cgroup_limit", "cpu_quota"):
+    for code in ("cgroup_layout", "cgroup_root", "cgroup_limit", "cpu_quota"):
         if any(c == code for c, _ in facts.cgroup_problems or ()):
             failures.append(code)
+    if facts.rlimit_problems:
+        failures.append("rlimit")
     return failures
 
 
