@@ -4,7 +4,7 @@
 boto3/google-cloud-storage moved from decoy-engine hard dependencies to an
 opt-in `[cloud]` extra. The original acceptance criterion assumed installing
 `[cloud]` would make an s3/gcs job actually run; that's false -- `decoy run`'s own I/O helpers (`_load_sources_from_config` /
-`_write_mask_outputs` / `_run_chunked_mask`) only ever handle a `path`-typed
+the delivery sink / `_run_chunked_mask`) only ever handle a `path`-typed
 local source/target, so a cloud endpoint was silently skipped and the run
 reported `{"status": "ok"}`, exit 0, with the masked output dropped. There
 is no dependency on whether the SDK is installed: `decoy run` cannot execute

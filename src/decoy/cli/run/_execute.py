@@ -13,7 +13,6 @@ from decoy.cli.io import (
     DeliverySink,
     DuckDBSourceError,
     Ledger,
-    RunLayout,
     check_target_formats,
     duckdb_probe_config,
     iter_source_chunks,
@@ -31,7 +30,6 @@ from decoy.cli.io import (
     run_report,
     source_schema_and_chunks,
     table_records,
-    write_targets,
 )
 from decoy.cli.io import (
     resolve_path as _resolve_path,
@@ -332,7 +330,7 @@ def _require_local_io_endpoints(config_dict: dict) -> None:
     """Refuse a config whose `sources`/`targets` declare an s3 or gcs
     endpoint before any data is read or the engine is invoked.
 
-    The helpers below (`_load_sources_from_config`, `_write_mask_outputs`,
+    The helpers below (`_load_sources_from_config`,
     `_run_chunked_mask`) only read and write local files; they would skip a
     cloud entry and report success with that table's output dropped. They
     are shared by `decoy run` and the `decoy.mask()` library API, so the
@@ -366,7 +364,7 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool =
     Checks targets as well as sources (via `_require_local_io_endpoints`):
     this is the first I/O step on every non-chunked path, so an s3/gcs
     target is refused here, before the engine runs, not after the masking
-    work is done and `_write_mask_outputs` finds nowhere to put it. A target whose declared
+    work is done and the sink finds nowhere to put it. A target whose declared
     format contradicts its suffix is refused here too, before the first read.
     """
     _require_local_io_endpoints(config_dict)
@@ -387,28 +385,6 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool =
             else read_source(table_name, src, base_dir)
         )
     return out
-
-
-def _write_mask_outputs(
-    config_dict: dict, result, layout: RunLayout, published: Ledger | None = None
-) -> dict[str, Path]:
-    """Write each declared target from the V2 ExecutionResult.
-
-    The engine result exposes masked tables on `outputs` (dict[table_name -> pa.Table]);
-    the `targets:` block is a dict keyed by table name. Each file is written by its
-    declared `format` through `cli/io/_targets.py`, and a format that contradicts the path
-    suffix is refused before the first table is written.
-
-    Refuses s3/gcs targets rather than skipping them, for a caller that
-    writes without having gone through `_load_sources_from_config`.
-    """
-    _require_local_io_endpoints(config_dict)
-    check_target_formats(config_dict, chunked=False)
-
-    outputs = getattr(result, "outputs", None)
-    if not isinstance(outputs, dict):
-        return {}
-    return write_targets(config_dict, outputs, layout, published)
 
 
 def execute(ctx: RunContext) -> None:

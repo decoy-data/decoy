@@ -45,18 +45,18 @@ from decoy.cli._sources import (
 from decoy.cli.extras import UnsupportedCloudEndpointError
 from decoy.cli.io import (
     OUTPUT_PATH_COLLISION,
+    DeliverySink,
     OutputPlacement,
     RunLayout,
+    mint_invocation_id,
     prepared_sources,
+    quiet_hooks,
     resolved_output_collisions,
     run_outputs,
     scan_prepared_sources,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
-from decoy.cli.run import (
-    _load_sources_from_config,
-    _write_mask_outputs,
-)
+from decoy.cli.run import _load_sources_from_config
 from decoy.cli.scanning import (
     API_SPELLING,
     DEFAULT_SCAN_ROWS,
@@ -347,8 +347,8 @@ def _stage_data_sources(raw: dict, data: Any, tmp_paths: list[Path]) -> None:
 
 
 def _apply_out_override(config_dict: dict, out: Any) -> None:
-    """Merge `out` into `config_dict['targets']` so `_write_mask_outputs`
-    (the CLI's own target writer) picks it up. `out=None` leaves whatever
+    """Merge `out` into `config_dict['targets']` so the delivery sink
+    picks it up. `out=None` leaves whatever
     `targets:` the config already declared untouched -- a config carrying
     real target paths (e.g. a pipeline.yaml loaded as-is) still writes its
     files, exactly like `decoy run`."""
@@ -391,7 +391,7 @@ def _file_target_entry(existing: Any, path: Any) -> dict:
 
 
 def _refuse_output_collisions(config_dict: dict, layout: RunLayout) -> None:
-    """Refuse two outputs that `_write_mask_outputs` would write to one file.
+    """Refuse two outputs that the delivery sink would write to one file.
 
     Checks the paths the writer will open, not the declared text, so `../x.csv`, a symlinked
     folder or a case-only difference is caught as well as two equal spellings. Every file
@@ -528,6 +528,7 @@ def mask(
     _validate_mask_secret_ref_shape(raw)
 
     tmp_paths: list[Path] = []
+    sink: DeliverySink | None = None
     try:
         # `data` must be staged into `sources` BEFORE PipelineConfig
         # validation: run_pipeline unconditionally profiles from the
@@ -598,6 +599,12 @@ def mask(
         # Library callers get fixed, predictable paths: no run folder, claim, `LATEST` or `current`.
         layout = RunLayout.fixed(base_dir)
         _refuse_output_collisions(config_dict, layout)
+        sink = DeliverySink.open(
+            layout,
+            config_dict,
+            quiet_hooks(lambda item: warnings.warn(item.message, stacklevel=2)),
+            mint_invocation_id(),
+        )
         # Every `sources:` entry now points at a real file (the caller's
         # own declared path, or one of the temp files just staged), so the
         # CLI's own loader (`decoy.cli.run._load_sources_from_config`)
@@ -630,7 +637,7 @@ def mask(
                     derive_key=resolver,
                     instance_default_locale=instance_locale,
                     base_dir=base_dir,
-                    quarantine_path=layout.place_quarantine(config_dict),
+                    quarantine_path=sink.place_quarantine(config_dict),
                     **key_kwargs,
                     **extra_run_pipeline_kwargs,
                 )
@@ -654,8 +661,11 @@ def mask(
         # library's own write/return point).
         _native_gate.post_run_verify(intent=native_intent, route=route)
 
-        _write_mask_outputs(config_dict, result, layout)
+        sink.settle_quarantine(result.quality_metrics)
+        sink.deliver_outputs(config_dict, result.outputs)
     finally:
+        if sink is not None:
+            sink.abort()  # a no-op once delivered
         for tmp_path in tmp_paths:
             tmp_path.unlink(missing_ok=True)
 

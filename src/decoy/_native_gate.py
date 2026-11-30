@@ -14,7 +14,7 @@ refuse. Both call sites route through the two functions here instead:
   under `--native`, or `--native` on a shape that can never route through
   the unified slice).
 - `post_run_verify`: after `run_pipeline` returns and BEFORE either write
-  point (the CLI's `_write_mask_outputs` / `mask()`'s own return), asserts
+  point (the delivery sink / `mask()`'s own return), asserts
   that `--native` actually got a compiled kernel to run. Raises
   `NativeGateError` otherwise, so nothing is written.
 

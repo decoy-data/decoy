@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from decoy.cli.io import _pointer
 from decoy.cli.io._batch import BatchStage, StagedPlacer
-from decoy.cli.io._layout import RunLayout, quarantine_enabled
+from decoy.cli.io._layout import RunLayout, has_placed_output, quarantine_enabled
 from decoy.cli.io._layout_errors import (
     DELIVERY_ROOT_SPLIT,
     FOLDER_COMMIT_UNCERTAIN,
@@ -69,6 +69,30 @@ def _nothing() -> None:
     return None
 
 
+# The target types `plan_delivery` gives a state to. The engine keeps the set private, so a
+# guard test compares this copy with the engine's.
+DELIVERABLE_TYPES = frozenset({"file", "s3", "gcs"})
+
+
+def deliverable(config: dict) -> dict[str, None]:
+    """The tables `plan_delivery` expects an outcome for, each one a success."""
+    names = {t["name"] for t in config.get("tables") or []}
+    targets = config.get("targets") or {}
+    return {
+        n: None for n, t in targets.items() if n in names and t.get("type") in DELIVERABLE_TYPES
+    }
+
+
+class NotDelivered(RuntimeError):
+    """The stage delivered nothing for a caller with no run tail (`tokenize`, `mask()`, `demo`).
+
+    `cause` is the engine's fixed reason code, never a path or a value."""
+
+    def __init__(self, cause: str | None) -> None:
+        super().__init__(f"nothing was delivered ({cause or 'no cause reported'})")
+        self.cause = cause
+
+
 class SideFileBusy(Exception):
     """Another run holds the lock on a vault or evidence file this run would publish.
 
@@ -95,6 +119,15 @@ class SinkStage(Protocol):
         before_visible: Callable[[], None],
         reconcile: Callable[[DeliveryReceipt], None] | None = None,
     ) -> DeliveryReceipt: ...
+
+
+def quiet_hooks(show_warning: Callable[[LayoutWarning], None]) -> DeliveryHooks:
+    """Hooks for a caller with no evidence or report of its own: only the warning goes out."""
+    return DeliveryHooks(_nothing_for, _nothing, _nothing, show_warning)
+
+
+def _nothing_for(_staged: Callable[[str], Path]) -> None:
+    return None
 
 
 @dataclass(frozen=True)
@@ -371,7 +404,10 @@ class DeliverySink:
         cls, layout: RunLayout, config_dict: dict, hooks: DeliveryHooks, operation_id: str
     ) -> DeliverySink:
         """Choose the stage from the delivery root, never from the route, and open it."""
-        root = delivery_root(config_dict, layout.contained_base)
+        fixed = layout.contained_base
+        if fixed is None and layout.run is None and has_placed_output(config_dict):
+            fixed = layout.base  # a library layout resolves relative paths against its folder
+        root = delivery_root(config_dict, fixed)
         if isinstance(root, Split):
             raise DELIVERY_ROOT_SPLIT.error(first=root.first, second=root.second)
         if isinstance(root, Fixed):
@@ -508,6 +544,35 @@ class DeliverySink:
         if name in self._finals:
             self._placer.done(name, ok=True)
         return written
+
+    def deliver_outputs(
+        self, config_dict: dict, outputs: dict, ledger: Ledger | None = None
+    ) -> DeliveryReceipt:
+        """Stage the caller's tables and deliver them as `plan_delivery` decides.
+
+        For a caller with no run tail (`tokenize`, `mask()`, `demo`). A cloud target is refused
+        before any write; any failure aborts the stage before it propagates."""
+        from decoy_engine.delivery import plan_delivery
+        from decoy_engine.publication import StageDecision
+
+        from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
+
+        check_cloud_endpoints_supported(config_dict)
+        check_cloud_endpoints(config_dict)
+        ledger = Ledger() if ledger is None else ledger
+        try:
+            self.write_outputs(config_dict, outputs, ledger)
+            plan = plan_delivery(config_dict, deliverable(config_dict))
+            self.decision = plan
+            delivered = frozenset(n for n, t in plan.tables.items() if t.state == "delivered")
+            decision = StageDecision(plan.deliver, delivered | frozenset(self.final_paths()))
+            receipt = self.deliver(decision, ledger)
+        except BaseException:
+            self.abort()
+            raise
+        if receipt.state == "nothing" and decision.deliver:
+            raise NotDelivered(None if receipt.cause is None else str(receipt.cause))
+        return receipt
 
     def stage_report(self, final: Path, write: Callable[..., str | None]) -> str | None:
         """Write the implicit post-scan report: a member of the run folder on kind R, the
@@ -700,8 +765,11 @@ class DeliverySink:
 __all__ = [
     "DeliveryHooks",
     "DeliverySink",
+    "NotDelivered",
     "PassThroughStage",
     "PreVisible",
     "RootKind",
     "SinkStage",
+    "deliverable",
+    "quiet_hooks",
 ]

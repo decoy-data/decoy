@@ -761,7 +761,7 @@ def test_a_chunked_writer_call_in_the_run_package_is_red(tmp_path: Path) -> None
         "            published[name] = sink.write_chunked(",
         "            published[name] = write_chunked_output(",
         1,
-    ).replace("    write_targets,\n", "    write_chunked_output,\n    write_targets,\n", 1)
+    ).replace("    table_records,\n", "    table_records,\n    write_chunked_output,\n", 1)
     (pkg / "_execute.py").write_text(seeded, encoding="utf-8")
     assert tally(tmp_path, skip=CHOKE_POINT, finder=chunked_writer_sites) == {
         ("cli/run/_execute.py", "_run_chunked_mask"): 1
