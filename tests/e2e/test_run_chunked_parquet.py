@@ -621,12 +621,25 @@ _REFUSED_SOURCES = {
 
 def _direct(tmp_path: Path, cfg: Path, **kwargs: object) -> dict:
     """Run the chunked coordinator without the CLI preflight, which profiles a source with
-    pandas and refuses these files before the engine is reached (see the S2 report)."""
-    from decoy.cli.io import RunLayout
+    pandas and refuses these files before the engine is reached (see the S2 report).
+
+    The coordinator now writes into a sink's stage slots, so the helper opens a sink and
+    delivers, as the run does."""
+    from decoy_engine.publication import StageDecision
+
+    from decoy.cli.io import DeliveryHooks, DeliverySink, Ledger, RunLayout
     from decoy.cli.run._execute import _run_chunked_mask
 
     config_dict = yaml.safe_load(cfg.read_text())
-    return _run_chunked_mask(config_dict, cfg.parent, 2, RunLayout.fixed(tmp_path), **kwargs)
+    hooks = DeliveryHooks(lambda staged: None, lambda: None, lambda: None, lambda item: None)
+    sink = DeliverySink.open(RunLayout.fixed(tmp_path), config_dict, hooks, "test")
+    try:
+        written = _run_chunked_mask(config_dict, cfg.parent, 2, sink, **kwargs)
+    except BaseException:
+        sink.abort()
+        raise
+    sink.deliver(StageDecision(True, frozenset(written)), Ledger())
+    return written
 
 
 class TestValuesPandasRefuses:

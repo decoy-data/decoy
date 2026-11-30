@@ -185,7 +185,6 @@ def test_one_rule_says_which_roots_take_the_strict_stage() -> None:
     from decoy.cli.io._placement import Fixed, NoLocalOutput, Relative, Split, strict_route
 
     assert strict_route(Relative()) is _pointer.pointer_supported()
-    assert strict_route(Relative(), chunked=True) is False
     assert strict_route(Fixed(Path("/x"))) is False
     assert strict_route(NoLocalOutput()) is False
     assert strict_route(Split("a", "b")) is False

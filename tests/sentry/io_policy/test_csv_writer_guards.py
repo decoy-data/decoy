@@ -84,16 +84,11 @@ def chunked_findings(source: str) -> list[str]:
         found.append(f"_masked_chunks lacks {name}")
     run = _func(tree, "_run_chunked_mask")
     names = [n for n, _l in _calls(run)]
-    for needed in ("_masked_chunks", "write_chunked_output", "ExitStack"):
+    for needed in ("_masked_chunks", "write_chunked", "ExitStack"):
         if needed not in names:
             found.append(f"_run_chunked_mask lacks {needed}")
     if "next" in names:
         found.append("_run_chunked_mask reads a stream with next()")
-    # every target is staged on the one stack: write_chunked_output is called with `defer=`
-    for node in ast.walk(run):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "write_chunked_output":
-            if "defer" not in {k.arg for k in node.keywords}:
-                found.append("write_chunked_output called without defer")
     # a second mask pass (a validation drain) is a second factory use
     if names.count("_masked_chunks") != 1:
         found.append("_run_chunked_mask builds a stream more than once")
@@ -118,8 +113,6 @@ def test_chunked_seeds_are_red() -> None:
         1,
     )
     assert "_run_chunked_mask reads a stream with next()" in chunked_findings(nexted)
-    no_defer = live.replace("                defer=staged,\n", "", 1)
-    assert "write_chunked_output called without defer" in chunked_findings(no_defer)
     twice = live.replace(
         "            src_path = _resolve_path(",
         "            _masked_chunks(name, src_spec, config_dict, base_dir, chunk_size, key_provider)\n            src_path = _resolve_path(",

@@ -20,7 +20,7 @@ from __future__ import annotations
 import contextlib
 import enum
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
@@ -49,11 +49,13 @@ from decoy.cli.io._targets import (
     check_target_formats,
     file_targets,
     preflight_csv_targets,
+    write_chunked_output,
     write_target,
     write_targets,
 )
 
 if TYPE_CHECKING:
+    import pyarrow as pa
     from decoy_engine.delivery import DeliveryDecision
     from decoy_engine.publication import (
         DeliveryReceipt,
@@ -399,19 +401,6 @@ class DeliverySink:
         )
         return cls(RootKind.run_folder, _Strict(stage), _Reserved(layout, stage), layout, hooks)
 
-    @staticmethod
-    def recover_fixed_folder(layout: RunLayout, config_dict: dict) -> tuple[str, bool]:
-        """What a leftover journal in the fixed output folder does, for a route that does not
-        deliver through the batch (`--chunked`): it must be rolled back or refused before that
-        route writes over a file the journal names. Returns `(recovery, journal_mismatch)`."""
-        root = delivery_root(config_dict, layout.contained_base)
-        if not isinstance(root, Fixed):
-            return "none", False
-        batch = BatchStage(root.folder)
-        if batch.recovery_failed:
-            return "failed", False
-        return batch.recovery, batch.journal_mismatch
-
     # --- writers -------------------------------------------------------------------------
 
     def attach_vault(self, writer: object, vault: Path, commit: Callable[[], None]) -> None:
@@ -466,6 +455,59 @@ class DeliverySink:
                 self._placer.done(str(name), ok=False)
                 raise
             self._placer.done(str(name), ok=True)
+
+    def write_chunked(
+        self,
+        stream: Iterable[pa.Table],
+        fmt: str,
+        raw: str,
+        name: str,
+        *,
+        empty_schema: Callable[[], pa.Schema] | None,
+        ledger: Ledger,
+        defer: contextlib.ExitStack,
+    ) -> Path | None:
+        """Write one chunked table. The destination is checked first; the slot is reserved by the
+        writer after its first chunk, so an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
+        (a host with no engine pointer), which publishes at stack exit as before."""
+        if isinstance(self._placer, _Direct):
+            return write_chunked_output(
+                stream,
+                fmt,
+                raw,
+                self._layout,
+                empty_schema=empty_schema,
+                ledger=ledger,
+                name=name,
+                defer=defer,
+            )
+
+        if isinstance(self._placer, StagedPlacer):
+            self._placer.check(raw)  # before any read, so an empty stream is refused too
+
+        def into(final: Path) -> Path:
+            path = self._placer.place(name, raw)
+            self._finals[name] = final
+            return path
+
+        try:
+            written = write_chunked_output(
+                stream,
+                fmt,
+                raw,
+                self._layout,
+                empty_schema=empty_schema,
+                ledger=Ledger(),  # a slot path is never a published path
+                name=name,
+                into=into,
+            )
+        except BaseException:
+            if name in self._finals:
+                self._placer.done(name, ok=False)
+            raise
+        if name in self._finals:
+            self._placer.done(name, ok=True)
+        return written
 
     def stage_report(self, final: Path, write: Callable[..., str | None]) -> str | None:
         """Write the implicit post-scan report: a member of the run folder on kind R, the

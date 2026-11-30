@@ -612,5 +612,5 @@ def test_b7_a_chunked_run_stops_when_the_journal_cannot_be_applied(
     result = run(yml, "--out-dir", str(out), "--chunked")
 
     assert result.exit_code == 3, result.output[-400:]
-    assert (out / "t1.csv").read_bytes() == new_t1  # the chunked writer never ran
+    assert (out / "t1.csv").read_bytes() == new_t1  # no target was replaced
     assert (out / JOURNAL_NAME).exists()

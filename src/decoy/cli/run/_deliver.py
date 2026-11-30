@@ -44,10 +44,6 @@ _MISMATCH_TEXT = (
     "the output folder holds a batch journal for files that are no longer the ones it names; "
     "nothing was changed. Check the folder, then delete .decoy-batch.journal."
 )
-_FAILED_TEXT = (
-    "the output folder holds a batch journal that could not be applied (another run holds the "
-    "folder, or a restore failed); this run wrote nothing. Run again, or check the folder."
-)
 _ROLLED_BACK_TEXT = (
     "an earlier run stopped part way through delivering to this folder; its files were put back."
 )
@@ -81,18 +77,9 @@ def open_sink(ctx: RunContext) -> DeliverySink:
     return sink
 
 
-def recover_for_chunked(ctx: RunContext) -> None:
-    """The chunked route writes its own files, not through the batch: a journal left by a
-    crashed batch run is recovered or refused first, as `open_sink` does."""
-    assert ctx.layout is not None
-    _surface_recovery(ctx, *DeliverySink.recover_fixed_folder(ctx.layout, ctx.config_dict))
-
-
 def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
     from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK, PUBLICATION_FAILED
 
-    if recovery == "failed":
-        raise DeliveryRefusal(_FAILED_TEXT, code=PUBLICATION_FAILED)
     if recovery == "refused":
         text = _MISMATCH_TEXT if mismatch else _JOURNAL_TEXT
         raise DeliveryRefusal(text, code=PUBLICATION_FAILED)

@@ -298,9 +298,7 @@ class BatchStage:
     def _recover_at_open(self, journal: FolderJournal) -> None:
         refused = False
         try:
-            with _atomic_batch.folder_locks(claim_dir()) as hold:
-                hold(self.folder)
-                journal.recover(hold)
+            self._recover_locked(journal)
         except AtomicWriteError as exc:
             refused = exc.code == ATOMIC_BATCH_INVALID  # busy or unreadable: deliver decides
             self.recovery_failed = not refused
@@ -309,6 +307,11 @@ class BatchStage:
             self.journal_mismatch = journal.mismatch
         elif journal.rolled_back:
             self.recovery = "rolled_back"
+
+    def _recover_locked(self, journal: FolderJournal) -> None:
+        with _atomic_batch.folder_locks(claim_dir()) as hold:
+            hold(self.folder)
+            journal.recover(hold)
 
     def make_folder(self, folder: Path) -> None:
         """`mkdir -p` for a target's folder. The parent of each folder it makes is remembered:
@@ -325,6 +328,18 @@ class BatchStage:
         if failed is not None:
             raise AtomicWriteError(_atomic.ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
 
+    @staticmethod
+    def _destination(final: Path) -> Path:
+        """The one destination rule: a FIFO, device or fd alias is refused here, whatever is
+        written to it and whether or not a slot is ever reserved."""
+        return _atomic.staged_destination(final)
+
+    def check(self, final: Path) -> None:
+        """Refuse an unstageable destination before any read, an empty stream included. A folder
+        that does not exist yet holds nothing to refuse, and this makes no folder."""
+        if final.parent.exists():
+            self._destination(final)
+
     def reserve(self, final: Path, *, private: bool = False) -> Path:
         """The owner-only stage a writer fills for `final`, beside the file it will replace.
 
@@ -335,7 +350,7 @@ class BatchStage:
         if slot is None:
             failed: int | None = None
             self.make_folder(final.parent)
-            destination = _atomic.staged_destination(final)
+            destination = self._destination(final)
             if any(s.destination == destination for s in self._slots.values()):
                 raise _refuse()
             try:
@@ -362,6 +377,19 @@ class BatchStage:
             with contextlib.suppress(OSError):
                 slot.stage.unlink()
 
+    def _retry_recovery(self) -> AtomicWriteError | None:
+        """Opening the folder could not apply a leftover journal: try once more under the folder
+        locks. It runs before `before_visible`, so the evidence fingerprints the files as the
+        retry leaves them, and a run with no slot (every CSV source empty) still fails here. A
+        resolved journal makes the later `publish_staged` recovery a no-op."""
+        if not self.recovery_failed or self._journal is None:
+            return None
+        try:
+            self._recover_locked(self._journal)
+        except AtomicWriteError as exc:
+            return exc
+        return None
+
     def deliver(
         self,
         decision: StageDecision,
@@ -373,10 +401,12 @@ class BatchStage:
         if not decision.deliver:
             self.abort()
             return DeliveryReceipt("nothing")
+        failure = self._retry_recovery()
         before_visible()
-        failure: AtomicWriteError | None = None
+        if failure is not None:
+            self.abort()  # every slot, including a side file reserved while `before_visible` ran
         outcome = BatchOutcome()
-        if self._slots:
+        if self._slots and failure is None:
             targets = [
                 StagedTarget(s.destination, s.stage, s.created, private=s.private)
                 for s in self._slots.values()
@@ -413,6 +443,9 @@ class StagedPlacer:
 
     def place(self, table: str, raw: str) -> Path:
         return self._stage.reserve(self._layout.place_target(raw))
+
+    def check(self, raw: str) -> None:
+        self._stage.check(self._layout.place_target(raw))
 
     def done(self, table: str, *, ok: bool) -> None:
         return None

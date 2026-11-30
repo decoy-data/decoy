@@ -10,6 +10,7 @@ from decoy import _native_gate, _resources
 from decoy.cli import gen
 from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
 from decoy.cli.io import (
+    DeliverySink,
     DuckDBSourceError,
     Ledger,
     RunLayout,
@@ -30,7 +31,6 @@ from decoy.cli.io import (
     run_report,
     source_schema_and_chunks,
     table_records,
-    write_chunked_output,
     write_targets,
 )
 from decoy.cli.io import (
@@ -39,7 +39,7 @@ from decoy.cli.io import (
 from decoy.cli.run import _progress
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, subset_request
 from decoy.cli.run._deliver import deliver as _deliver
-from decoy.cli.run._deliver import open_sink, recover_for_chunked
+from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
@@ -86,7 +86,7 @@ def _run_chunked_mask(
     config_dict: dict,
     base_dir: Path,
     chunk_size: int,
-    layout: RunLayout,
+    sink: DeliverySink,
     key_provider=None,
     ledger: Ledger | None = None,
     *,
@@ -159,14 +159,13 @@ def _run_chunked_mask(
             )
             # A refusal unwinds this stack, so every stream it opened is closed with it.
             staged.callback(getattr(stream, "close", _no_close))
-            published[name] = write_chunked_output(
+            published[name] = sink.write_chunked(
                 stream,
                 resolve_target_format(name, tgt_spec),
                 tgt_spec["path"],
-                layout,
+                name,
                 empty_schema=empty,
-                ledger=ledger,
-                name=name,
+                ledger=ledger if ledger is not None else Ledger(),
                 defer=staged,
             )
     return published
@@ -420,20 +419,24 @@ def execute(ctx: RunContext) -> None:
         ctx.layout = open_run_layout(ctx.config, ctx.config_dict, ctx.invocation_id)
     layout = ctx.layout
     ctx.execution_started = True
+    # Before the first write, on both routes: a crashed batch's journal is recovered or refused,
+    # the stage is opened, and a quarantine file is a reserved slot.
+    sink = ctx._sink = open_sink(ctx)
     if ctx.chunked:
-        recover_for_chunked(ctx)  # before the first write: a crashed batch's journal comes first
         chunked_evidence: list = []
         _chunk_paths = _run_chunked_mask(
             ctx.config_dict,
             ctx.config.parent,
             ctx.chunk_size or DEFAULT_CHUNK_SIZE,
-            layout,
+            sink,
             ctx.key_provider,
             ctx._published,
             evidence=chunked_evidence,
             pandas_only=not ctx.gate_result.unified_slice_enabled,
         )
-        ctx._table_records = table_records(dict.fromkeys(_chunk_paths), _chunk_paths)
+        ctx._table_records = table_records(
+            dict.fromkeys(_chunk_paths), sink.final_paths() or ctx._published
+        )
         # Every stream is exhausted here, so the engine's executed flags are final.
         ctx._native_route = _native_gate.classify_route(
             chunked=True,
@@ -441,11 +444,10 @@ def execute(ctx: RunContext) -> None:
             quality_metrics=None,
             chunked_evidence=chunked_evidence,
         )
+        _deliver(ctx)
     else:
         from decoy_engine import run_pipeline
 
-        # Before the first write: the stage is opened, and a quarantine file is a reserved slot.
-        sink = ctx._sink = open_sink(ctx)
         _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}
         instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
         # S5 report kwargs are passed only when a report flag was requested, so

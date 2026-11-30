@@ -727,23 +727,20 @@ def write_chunked_output(
     ledger: Ledger | None = None,
     name: str = "",
     defer: contextlib.ExitStack | None = None,
+    into: Callable[[Path], Path] | None = None,
 ) -> Path | None:
     """Stream masked chunks to the placed `raw_path` in `fmt`. The only chunked writer in the CLI.
 
-    `layout` places the declared path (a run folder for a relative one).
-
-    The chunks go to a staged temp beside `out_path`, published only after the last one, so
+    `layout` places the declared path (a run folder for a relative one). The chunks go to a staged temp beside `out_path`, published only after the last one, so
     a failure after chunk one keeps the old output. The first chunk is read before staging:
     an empty source that writes nothing leaves the old output alone and makes no temp.
     Returns `out_path` once the file is published, or None when nothing was published.
-    `ledger` (the caller's publication ledger) gets `out_path` under `name` as the file is
-    published, including a publication that then failed at the directory sync.
+    `ledger` gets `out_path` under `name` as it is published, even if the directory sync failed.
 
-    With `defer` (an `ExitStack` the caller owns) the staged file is written but not published:
-    publication happens when the caller's stack exits cleanly, and an error anywhere before that
-    discards every staged file on the stack. The caller stages all its targets this way, so no
-    target is published when any chunk of any target fails. The returned path is then the one
-    that stack will publish.
+    With `defer` (an `ExitStack` the caller owns) the staged file is published when that stack
+    exits cleanly, so no target is published when any chunk of any target fails. With `into`
+    (the sink's slot reserver) the file is written to the slot it returns for `out_path`, called
+    once and only after the first chunk, never for an empty CSV source. Never both.
     """
     import pyarrow.parquet as pq
     from decoy_engine import output_schema, output_table
@@ -766,7 +763,9 @@ def write_chunked_output(
         check_csv_types(name or "output", cast("pa.Table", first).schema)
     if schema is not None:
         schema = output_schema(schema)
-    with _staged_chunked(out_path, ledger, name, defer) as tmp:
+    assert into is None or defer is None
+    slot = into(out_path) if into is not None else out_path
+    with _staged_chunked(slot, ledger, name, defer) as tmp:
         if fmt == "parquet":
             with pq.ParquetWriter(str(tmp), schema) as writer:
                 for masked in () if first is _EXHAUSTED else itertools.chain((first,), chunks):
@@ -783,7 +782,7 @@ def write_chunked_output(
                         sink, _csv_schema(masked.schema), write_options=options
                     ) as writer:
                         _write_csv(masked, writer)
-    # Reached only after the staging context published the file (or, with `defer`, is staged).
+    # Reached only once the file is published, staged on `defer`, or filled into the slot.
     return out_path
 
 
