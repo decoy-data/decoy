@@ -86,7 +86,8 @@ def test_run_evidence_out_writes_no_catalog(mask_config: Path, tmp_path: Path) -
 
     # No `.decoy/` workspace or catalog appeared anywhere under the work dir.
     after = _snapshot(work)
-    created = after - before
+    # The engine's flock file beside the evidence file is never unlinked, by design.
+    created = after - before - {".ev.json.decoy-lock"}
     assert not any(".decoy" in p for p in created), f"stateful dir created: {sorted(created)}"
     assert not any(p.endswith(".duckdb") for p in created), (
         f"a catalog db was written: {sorted(created)}"

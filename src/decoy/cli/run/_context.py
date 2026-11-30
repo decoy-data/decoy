@@ -35,7 +35,9 @@ from decoy.ui.theme import warn
 DEFAULT_CHUNK_SIZE = 100_000
 
 # The machine-readable `code` of each warning the CLI raises itself. Closed: a new code is
-# added here, so the `--json` `warnings` vocabulary has one list.
+# added here, so the `--json` `warnings` vocabulary has one list. The engine-owned
+# `delivery_rolled_back` is also accepted (`add_cli_warning`); it is read lazily so the engine
+# stays out of CLI startup.
 CLI_WARNING_CODES: frozenset[str] = frozenset(
     {
         "chunked_key_check_not_run",
@@ -235,6 +237,11 @@ class RunContext:
     # Attempt files `(attempt, final)` the sink publishes after the visibility point, and the
     # evidence manifest they were written from.
     _attempts: list[tuple[Path, Path]] = field(init=False, default_factory=list)
+    # Finals of attempts not yet published. A path leaves only when its publish returned, so a
+    # failure of any kind leaves it here and the run never shows it as this run's report.
+    _unpublished: set[Path] = field(init=False, default_factory=set)
+    # An attempt file left behind after its publish; reported once as an incomplete cleanup.
+    _cleanup_incomplete: bool = field(init=False, default=False)
     _manifest: dict | None = field(init=False, default=None)
     # Per-table {name, rows, path} for the summary; rows is None on a chunked run.
     _table_records: list[dict] = field(init=False, default_factory=list)
@@ -269,7 +276,9 @@ class RunContext:
 
     def add_cli_warning(self, code: str, message: str) -> None:
         """Record a CLI warning for the run summary, the only place it is printed."""
-        if code not in CLI_WARNING_CODES:
+        from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK
+
+        if code not in CLI_WARNING_CODES and code != DELIVERY_ROLLED_BACK:
             raise ValueError(f"unknown CLI warning code: {code!r}")
         self._cli_warnings.append({"code": code, "message": message})
 

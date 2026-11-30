@@ -251,19 +251,21 @@ def test_json_location_fields_follow_publication(
     doc = _json(result)
     failed = "fails" in cell or "refusal" in cell
     assert (result.exit_code != EXIT_OK) is failed, result.output
-    # A project run is delivered whole or not at all (DELIV C2a): a failure after the first
-    # table leaves no run folder and no outputs, so it reads like a failure before any publish.
+    # A run is delivered whole or not at all (DELIV C2a, and C2b for a fixed or absolute folder):
+    # a failure after the first table leaves no run folder and no outputs, so it reads like a
+    # failure before any publish.
     if cell in {
         "out_dir_gate_refusal",
         "placed_fails_before_publish",
         "fixed_fails_before_publish",
+        "fixed_fails_after_first_publish",
+        "absolute_fails_after_first_publish",
     } or (strict and cell == "placed_fails_after_first_publish"):
         expected: dict | None = None
     elif cell == "empty_chunked_success":
         expected = None
     elif cell.startswith("absolute"):
-        names = ["one.csv", "two.csv"] if "fails" in cell else ["delivery.csv"]
-        files = [str((tmp_path / n).resolve()) for n in names][:1]
+        files = [str((tmp_path / "delivery.csv").resolve())]
         expected = {"outputs": files, "output_dir": None}
     else:
         folder = build.resolve() if cell.startswith("fixed") else _only_run(root).resolve()
@@ -320,10 +322,13 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     assert result.exit_code != EXIT_OK, result.output
     doc = _json(result)
     assert doc["status"] == "error"
-    if strict and cell in {"placed", "second_table"}:
-        # Kind R: the sync failure fails the table in its stage slot; nothing is delivered.
+    if cell in {"fixed", "absolute"} or (strict and cell in {"placed", "second_table"}):
+        # Kind R: the sync failure fails the table in its stage slot; nothing is delivered. A
+        # fixed or absolute folder syncs before the journal commit, so the batch rolls back (on
+        # either host: the lock, not the pointer support, picks the batch).
         assert "outputs" not in doc or _paths(doc) == []
         assert not (root / "out" / "orders" / "LATEST").exists()
+        assert not (build / name).exists() and not (tmp_path / name).exists()
         return
     if cell == "fixed":
         folder = build.resolve()

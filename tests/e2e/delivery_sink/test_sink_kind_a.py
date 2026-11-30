@@ -1,6 +1,6 @@
-"""C2a-1: a fixed folder and a host without the engine's lock use the pass-through.
+"""C2a-1: the delivery root decides the stage, not the route.
 
-AT-49 (`--out-dir`), AT-74b (no pointer), AT-82 (the root decides the stage, not the route).
+AT-49 (`--out-dir`, strict since C2b), AT-74b (no pointer: pass-through), AT-82.
 """
 
 from __future__ import annotations
@@ -22,14 +22,14 @@ from decoy.cli.io import (
 from tests.e2e.delivery_sink._support import document, latest, project, run, runs
 
 
-def test_at49_out_dir_delivers_in_place_and_says_so(tmp_path: Path) -> None:
+def test_at49_out_dir_delivers_strictly_and_says_so(tmp_path: Path) -> None:
     root, yml = project(tmp_path)
     out = tmp_path / "out_here"
     result = run(yml, "--out-dir", str(out))
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in out.glob("*.csv")) == ["t1.csv", "t2.csv"]
     doc = document(result)
-    assert doc["delivery"]["mode"] == "in_place"
+    assert doc["delivery"]["mode"] == "strict"
     assert doc["delivery"]["outcome"] == "delivered"
     assert latest(root) is None
 
@@ -51,7 +51,7 @@ def test_at82_an_absolute_only_project_run_is_kind_a_with_no_run_folder(tmp_path
     assert result.exit_code == 0, result.output
     assert sorted(p.name for p in (tmp_path / "abs").glob("*.csv")) == ["t1.csv", "t2.csv"]
     assert not (root / "out").exists()
-    assert document(result)["delivery"]["mode"] == "in_place"
+    assert document(result)["delivery"]["mode"] == "strict"
 
 
 def _cfg(*paths: str) -> dict:

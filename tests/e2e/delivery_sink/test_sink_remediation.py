@@ -17,7 +17,7 @@ from unittest import mock
 import pytest
 
 from decoy.__main__ import app
-from decoy.cli.io import _delivery, _placement, _pointer
+from decoy.cli.io import _delivery, _placement, _pointer, _targets
 from decoy.cli.io._placement import OutputPlacement
 from decoy.cli.io._run_outputs import run_outputs
 from decoy.cli.run import _deliver, _evidence
@@ -64,7 +64,7 @@ def _hold(path: Path):
 # --- 19.1: locks on the strict route only ---------------------------------------------------
 
 
-def test_the_pass_through_takes_no_lock_and_makes_no_lock_file(tmp_path: Path) -> None:
+def test_a_fixed_folder_locks_its_evidence_leaf_and_nothing_else(tmp_path: Path) -> None:
     _root, yml = project(tmp_path)
     out = tmp_path / "out_here"
     result = run(
@@ -75,7 +75,7 @@ def test_the_pass_through_takes_no_lock_and_makes_no_lock_file(tmp_path: Path) -
         str(tmp_path / "e.json"),
     )
     assert result.exit_code == 0, result.output
-    assert _locks(tmp_path) == []
+    assert _locks(tmp_path) == [".e.json.decoy-lock"]  # the batch takes the side-file lock
 
 
 def test_a_host_without_the_pointer_takes_no_lock_either(tmp_path: Path, monkeypatch) -> None:
@@ -162,9 +162,9 @@ def test_a_lock_that_cannot_be_taken_refuses_and_never_proceeds_unlocked(
 
 
 @posix
-def test_an_absolute_only_project_run_reserves_no_lock_name(tmp_path: Path, monkeypatch) -> None:
-    """Absolute targets pass through the engine's stage, which makes no lock file, so a name
-    that looks like a lock is free for another output (the gate and the sink share one rule)."""
+def test_an_absolute_only_project_run_reserves_the_lock_name(tmp_path: Path, monkeypatch) -> None:
+    """The batch of an absolute folder locks its vault leaf, so an evidence file named like
+    that lock is refused by the gate before anything is written."""
     _root, yml = project(tmp_path, tables=1, targets="absolute")
     vaulted(yml, monkeypatch)
     folder = tmp_path / "side"
@@ -176,9 +176,9 @@ def test_an_absolute_only_project_run_reserves_no_lock_name(tmp_path: Path, monk
         "--evidence-out",
         str(folder / ".v.db.decoy-lock"),
     )
-    assert result.exit_code == 0, result.output[-400:]
-    # The only such name is the evidence file the run was asked to write.
-    assert _locks(tmp_path) == ["side/.v.db.decoy-lock"]
+    assert result.exit_code == 1, result.output[-400:]
+    assert _locks(tmp_path) == []
+    assert not (folder / "v.db").exists()
 
 
 def test_one_rule_says_which_roots_take_the_strict_stage() -> None:
@@ -441,7 +441,9 @@ def test_the_pass_through_writes_the_integrity_report_once(tmp_path: Path) -> No
     ):
         result = run(yml, "--out-dir", str(tmp_path / "o"), "--integrity-out", str(explicit))
     assert result.exit_code == 0, result.output[-500:]
-    assert [p for p in calls if p.name == "r.json"] == [explicit]
+    # One attempt file beside the final name; the batch then publishes it as `r.json`.
+    assert len([p for p in calls if p.parent == explicit.parent]) == 1
+    assert explicit.is_file()
 
 
 # --- 19.6: the collision inventory ----------------------------------------------------------
@@ -651,9 +653,16 @@ def test_at82b_an_absolute_project_run_whose_second_table_fails_changes_no_lates
     tmp_path: Path,
 ) -> None:
     root, yml = project(tmp_path, targets="absolute")
-    with mock.patch(
-        "decoy.cli.io._delivery.write_targets", side_effect=OSError("second table failed")
-    ):
+    real = _targets.write_table
+    calls: list[int] = []
+
+    def second_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise OSError("second table failed")
+        return real(*args, **kwargs)
+
+    with mock.patch.object(_targets, "write_table", second_fails):
         result = run(yml)
     assert result.exit_code == 3, result.output[-500:]
     assert latest(root) is None
@@ -691,7 +700,7 @@ def test_at82e_out_dir_with_a_relative_and_an_absolute_target_in_that_folder(
     result = run(yml, "--out-dir", str(out))
     assert result.exit_code == 0, result.output[-500:]
     assert sorted(p.name for p in out.glob("*.csv")) == ["t1.csv", "t2.csv"]
-    assert document(result)["delivery"]["mode"] == "in_place"
+    assert document(result)["delivery"]["mode"] == "strict"
     assert latest(root) is None
 
 

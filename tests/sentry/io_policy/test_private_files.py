@@ -134,6 +134,8 @@ PRIVATE_CASES: dict[str, str] = {
     "api.py::_stage_source_entry::write_table::1": _SPOOL,
     "ci/debug.py::DebugSink.flush::write_local_target::1": _CI,
     "cli/ci.py::check::write_local_target::1": _CI,
+    "cli/io/_batch.py::write_journal_file::write_local_target::1": _UNIT
+    + "test_the_batch_journal_is_owner_only_under_umask_zero",
     "cli/compile_explain.py::compile::write_local_target::1": _E2E
     + "test_compile_output_is_private_and_its_bytes_are_the_rendered_plan",
     "cli/fit/_command.py::fit::write_local_target::1": _FIT_SCAN,
@@ -633,10 +635,10 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_75_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_76_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 75
-    assert len([s for s in sinks if is_entry(s)]) == 29
+    assert len(sinks) == 76
+    assert len([s for s in sinks if is_entry(s)]) == 30
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:

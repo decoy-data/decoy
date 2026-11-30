@@ -39,7 +39,7 @@ from decoy.cli.io import (
 from decoy.cli.run import _progress
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext
 from decoy.cli.run._deliver import deliver as _deliver
-from decoy.cli.run._deliver import open_sink
+from decoy.cli.run._deliver import open_sink, recover_for_chunked
 from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
@@ -421,6 +421,7 @@ def execute(ctx: RunContext) -> None:
     layout = ctx.layout
     ctx.execution_started = True
     if ctx.chunked:
+        recover_for_chunked(ctx)  # before the first write: a crashed batch's journal comes first
         chunked_evidence: list = []
         _chunk_paths = _run_chunked_mask(
             ctx.config_dict,

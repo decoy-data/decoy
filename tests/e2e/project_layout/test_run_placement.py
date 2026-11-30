@@ -394,11 +394,11 @@ def test_a_runtime_failure_after_a_write_removes_the_stage_and_leaves_latest(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     real, calls = _targets.write_table, []
 
-    def second_fails(table, fmt, path, layout=None):
+    def second_fails(table, fmt, path, layout=None, name_as=None):
         calls.append(path.name)
         if len(calls) == 2:
             raise OSError(5, "boom")
-        real(table, fmt, path, layout)
+        real(table, fmt, path, layout, name_as)
 
     monkeypatch.setattr(_targets, "write_table", second_fails)
     result = _run(cfg)
@@ -415,8 +415,8 @@ def test_an_interrupt_after_a_write_removes_the_stage_and_leaves_latest(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     real = _targets.write_table
 
-    def write_then_interrupt(table, fmt, path, layout=None):
-        real(table, fmt, path, layout)
+    def write_then_interrupt(table, fmt, path, layout=None, name_as=None):
+        real(table, fmt, path, layout, name_as)
         raise KeyboardInterrupt
 
     monkeypatch.setattr(_targets, "write_table", write_then_interrupt)
@@ -707,7 +707,11 @@ def test_an_absolute_quarantine_path_is_honored(tmp_path: Path, monkeypatch) -> 
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     seen = _spy_run_pipeline(monkeypatch)
     assert _run(cfg).exit_code == 0
-    assert seen[0]["quarantine_path"] == str(tmp_path / "abs-q.jsonl")
+    # An absolute folder delivers through the batch: the engine writes a staged name beside the
+    # declared path, and the batch publishes it under the declared name.
+    staged = Path(seen[0]["quarantine_path"])
+    assert staged.parent == tmp_path
+    assert re.fullmatch(r"\.decoy-stage-[0-9a-f]{12}\.abs-q\.jsonl", staged.name)
 
 
 def test_a_config_without_quarantine_passes_a_none_quarantine_path(

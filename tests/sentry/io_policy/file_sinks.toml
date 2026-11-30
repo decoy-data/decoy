@@ -10,9 +10,9 @@ file = "_atomic_batch.py"
 function = "_folder_lock"
 sink = "os.open"
 ordinal = 1
-output_kind = "not-run"
+output_kind = "layout"
 disposition = "read"
-reason = "Opens the folder read-only to take an advisory lock on it; writes nothing."
+reason = "Opens the output folder read-only to take the batch's advisory lock on it (a fixed folder run); writes nothing. The Windows claim is the `_external_claim` row."
 
 [[row]]
 file = "_mask_secret.py"
@@ -641,6 +641,33 @@ ordinal = 1
 disposition = "entry"
 reason = "the installer's `current` link; not a `decoy run` output"
 output_kind = "not-run"
+
+[[row]]
+file = "_atomic_batch.py"
+function = "_external_claim"
+sink = "mkdir"
+ordinal = 1
+output_kind = "not-run"
+disposition = "entry"
+reason = "Makes the lock folder in Decoy's own state, never in the output folder; the batch claim of a host with no folder lock."
+
+[[row]]
+file = "cli/io/_batch.py"
+function = "BatchStage.make_folder"
+sink = "mkdir"
+ordinal = 1
+output_kind = "target"
+disposition = "entry"
+reason = "Makes the output folder (and its missing parents) before a table writer stages its file there, as write_target does for a direct write."
+
+[[row]]
+file = "cli/io/_batch.py"
+function = "write_journal_file"
+sink = "write_local_target"
+ordinal = 1
+output_kind = "layout"
+disposition = "entry"
+reason = "The batch rollback journal, `.decoy-batch.journal`, written 0600 create-only in the output folder and removed at commit."
 
 [[row]]
 file = "cli/lang/_shared.py"
