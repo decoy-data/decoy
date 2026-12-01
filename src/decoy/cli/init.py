@@ -36,6 +36,7 @@ from decoy.cli.project import (
     ScanOptions,
     build_scaffold,
     check_destination,
+    classify_tokens,
     confirm_overwrites,
     emit_column_yaml,
     guard_init_outputs,
@@ -44,7 +45,6 @@ from decoy.cli.project import (
     protected_inputs,
     publish_init_files,
     refuse,
-    refuse_scan_flags_with_preset,
     refuse_unusable_names,
     report_scaffold,
     resolve_destination,
@@ -450,7 +450,7 @@ def _init(
         help="The data to scaffold from, when NAME is given.",
         show_default=False,
     ),
-    out: Path = typer.Option(
+    out_arg: str = typer.Option(
         None,
         "--output",
         "-o",
@@ -510,22 +510,18 @@ def _init(
     state = setup_output(json_, quiet, verbose)
     given = list(tokens or [])
     # URLs and control characters are refused on the raw strings, before any Path is built.
-    refuse_unusable_names(state, [*given, source, layout_arg])
+    refuse_unusable_names(state, [*given, source, layout_arg, out_arg])
+    out = Path(out_arg) if out_arg is not None else None
     layout = Path(layout_arg) if layout_arg is not None else None
     options = ScanOptions(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
-    refuse_scan_flags_with_preset(state, preset, options)  # before placement can prompt or fail
+    scanned = classify_tokens(state, given, source, preset, options)  # before placement
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise typer.BadParameter("Give one NAME, or only data files; not both.")
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
-    scanned = (
-        preset is None
-        and source is None
-        and (fmt or any(is_fixed_width_path(Path(t)) for t in given))
-    )
-    many = len(given) > 1 or bool(given and scanned)
+    many = len(given) > 1 or scanned
     argument, destination = resolve_destination(
         state,
         None if many else (given[0] if given else None),

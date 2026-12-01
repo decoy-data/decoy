@@ -28,6 +28,7 @@ from decoy.cli._sources import (
     scan_refusal_fields,
 )
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.io import OutputKind, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors
 from decoy.cli.scanning._engine_call import (
     ScanUsageError,
@@ -689,10 +690,19 @@ def run_scan(
     if gate_refusal is not None:
         _emit_error(state, where, gate_refusal[0], None, gate_refusal[1])
         raise typer.Exit(code=EXIT_USAGE)
+    out_path: Path | None = out if (out is not None and not streamed) else None
+    if out_path is not None:
+        # The scan JSON would replace an input; same check `run` and `init` use.
+        declared = (RunOutput("-o", OutputKind.SCAFFOLD, out_path, replaces_final=False),)
+        inputs = [*sources, *([layout] if layout is not None else [])]
+        protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
+        if resolved_output_collisions(declared, protected=protected) is not None:
+            msg = "The output file is one of the input files; scan will not overwrite an input."
+            _emit_error(state, where, msg, None, "scan.output_is_input")
+            raise typer.Exit(code=EXIT_USAGE)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
 
-    out_path: Path | None = out if (out is not None and not streamed) else None
     try:
         with (
             detector_log(state, state.verbose),

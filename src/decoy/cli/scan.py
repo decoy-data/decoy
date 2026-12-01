@@ -240,6 +240,12 @@ def _read_table(scan: str, table: str | None) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# One literal per code, so each can be found with grep.
+_REMOTE_SOURCE = ("source", "scan.remote_source")
+_REMOTE_LAYOUT = ("layout", "scan.remote_layout")
+_REMOTE_OUTPUT = ("output", "scan.remote_output")
+
+
 def _scan(
     sources: list[str] = typer.Argument(
         ...,
@@ -264,10 +270,11 @@ def _scan(
         "--strategy",
         help="Sampling strategy when --rows bounds the scan (ignored for --rows 0).",
     ),
-    out: Path | None = typer.Option(
+    out: str | None = typer.Option(
         None,
         "--output",
         "-o",
+        metavar="PATH",
         help=(
             "Save the value-free scan JSON to this path. Use - for stdout. "
             "Without --output nothing is written to disk."
@@ -335,14 +342,14 @@ def _scan(
     state = setup_output(json_, quiet, verbose)
     # Strs, not Paths: Typer would turn `s3://u:pw@h/x` into `s3:/u:pw@h/x` and print it in its
     # not-found error. Raw text is refused before any Path exists; `run_scan` checks existence.
-    for raw, flag in [(r, "source") for r in sources] + [(layout, "layout")]:
+    remote = [(r, _REMOTE_SOURCE) for r in sources] + [
+        (layout, _REMOTE_LAYOUT),
+        (out, _REMOTE_OUTPUT),
+    ]
+    for raw, (name, code_) in remote:
         if raw is not None and is_uri(raw):
-            emit_error(
-                state,
-                "scan",
-                f"The {flag} must be a local file; cloud locations are not supported here.",
-                code=f"scan.remote_{flag}",
-            )
+            msg = f"The {name} must be a local file; cloud locations are not supported here."
+            emit_error(state, "scan", msg, code=code_)
             raise typer.Exit(code=EXIT_USAGE)
     for raw in sources:  # Click's own wording and usage line, now that no URL is left
         if not Path(raw).exists():
@@ -356,7 +363,7 @@ def _scan(
         show_fields=show_fields,
         rows=rows,
         strategy=strategy.value,
-        out=out,
+        out=Path(out) if out is not None else None,
         fmt=fmt.value if fmt is not None else None,
         layout=Path(layout) if layout is not None else None,
         has_header=has_header,

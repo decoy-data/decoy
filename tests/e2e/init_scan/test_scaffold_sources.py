@@ -355,3 +355,59 @@ def test_scan_refuses_a_source_url_without_printing_it(workdir, extra) -> None:
 def test_scan_reports_a_missing_local_source(workdir) -> None:
     result = runner.invoke(app, ["scan", "nope.csv", "--has-header"])
     assert result.exit_code != 0 and "nope.csv" in _text(result)
+
+
+# --- Dennis R2 regressions ---------------------------------------------------------------------
+
+
+def test_any_scan_flag_makes_a_bare_token_an_input(workdir) -> None:
+    """M-R2a keeps the old rule, where only `--format` or a suffix says "scan"."""
+    (workdir / "ledger").write_text("id,city\n1,Oslo\n2,Lima\n")
+    before = (workdir / "ledger").read_bytes()
+    result = _init("ledger", "--has-header", "-o", "ledger", "--yes", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert (workdir / "ledger").read_bytes() == before
+
+
+def test_a_scan_flag_beside_a_missing_token_makes_no_pipeline(workdir) -> None:
+    root = _project(workdir)
+    (workdir / "l.yaml").write_text("columns: []\n")
+    result = _in_project(root, "EXTRACT", "--layout", "l.yaml", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert list((root / "pipelines").iterdir()) == []
+
+
+def test_a_scan_flag_with_nothing_to_scan_is_refused_without_a_prompt(workdir) -> None:
+    result = _init("--format", "delimited", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert "init.scan_flag_without_source" in _text(result)
+    assert "Preset" not in _text(result)
+
+
+def test_scan_will_not_overwrite_its_input_or_layout(workdir) -> None:
+    """M-R2b drops the collision check, so `-o` replaces the file with the scan JSON."""
+    _fixed_width(workdir)
+    (workdir / "p.csv").write_text("a,b\n1,2\n3,4\n")
+    for args, victim in (
+        (["p.csv", "--has-header", "-o", "p.csv"], "p.csv"),
+        (["w.txt", "--format", "fixed-width", "--layout", "w.layout.yaml", "-o", "w.layout.yaml"],
+         "w.layout.yaml"),
+    ):  # fmt: skip
+        before = (workdir / victim).read_bytes()
+        result = runner.invoke(app, ["scan", *args])
+        assert result.exit_code == 1, _text(result)
+        assert "scan.output_is_input" in _text(result)
+        assert (workdir / victim).read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "command", [["scan", "p.csv", "--has-header"], ["init", "p.csv", "--has-header"]]
+)
+@pytest.mark.parametrize("extra", [[], ["--json"]])
+def test_an_output_url_is_refused_and_never_printed(workdir, command, extra) -> None:
+    """M-R2c leaves `-o` a Path, so `s3://u:pw@h/p` becomes a local `s3:` folder."""
+    (workdir / "p.csv").write_text("a,b\n1,2\n3,4\n")
+    result = runner.invoke(app, [*command, "-o", f"s3://u:{MARKER}@h/out.json", *extra])
+    assert result.exit_code == 1, _text(result)
+    assert MARKER not in _text(result)
+    assert not (workdir / "s3:").exists() and not (workdir / "s3").exists()

@@ -26,7 +26,7 @@ from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_r
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
-from decoy.cli.project._init_errors import SCAN_FLAG_WITH_PRESET
+from decoy.cli.project._init_errors import SCAN_FLAG_WITH_PRESET, SCAN_FLAG_WITHOUT_SOURCE
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
 from decoy.cli.project._scaffold import Placement, placed_members, source_text, target_text
 from decoy.cli.scanning import (
@@ -36,6 +36,7 @@ from decoy.cli.scanning import (
     check_scan_options,
     detector_members,
     detectors_line,
+    is_fixed_width_path,
     preflight,
     resolve_pre_scan,
     resolve_sources,
@@ -73,6 +74,19 @@ class ScanOptions:
     rows: int | None
     detectors: str | None
     ner_model: str | None
+
+    def given_flags(self) -> str:
+        """The scan flags the user typed, comma-joined; empty when none."""
+        flags = {
+            "--has-header/--no-header": self.has_header,
+            "--column-names": self.column_names,
+            "--format": self.fmt,
+            "--layout": self.layout,
+            "--rows": self.rows,
+            "--detectors": self.detectors,
+            "--ner-model": self.ner_model,
+        }
+        return ", ".join(flag for flag, value in flags.items() if value is not None)
 
 
 @dataclass(frozen=True)
@@ -209,28 +223,25 @@ def report_scaffold(
     return True
 
 
-def refuse_scan_flags_with_preset(
-    state: OutputState, preset: str | None, options: ScanOptions
-) -> None:
-    """A preset is not scanned, so a scan flag beside it would be silently ignored: refuse it."""
-    if preset is None:
-        return
-    flags = {
-        "--has-header/--no-header": options.has_header,
-        "--column-names": options.column_names,
-        "--format": options.fmt,
-        "--layout": options.layout,
-        "--rows": options.rows,
-        "--detectors": options.detectors,
-        "--ner-model": options.ner_model,
-    }
-    names = [flag for flag, value in flags.items() if value is not None]
-    if names:
+def classify_tokens(
+    state: OutputState, given: Sequence[str], source: str | None, preset: str | None, o: ScanOptions
+) -> bool:
+    """True when the positional tokens are data files to scan, never a pipeline name.
+
+    One rule: a scan flag or a fixed-width suffix says "scan". With a preset a scan flag is
+    refused; with nothing to scan it is refused too, before placement can prompt or write.
+    """
+    flags = o.given_flags()
+    if flags and preset is not None:
         refuse(
             state,
-            f"{', '.join(names)} only apply when init scans data files; drop them or --preset.",
+            f"{flags} only apply when init scans data files; drop them or --preset.",
             code=SCAN_FLAG_WITH_PRESET,
         )
+    if flags and preset is None and source is None and not given:
+        refuse(state, f"{flags} need a data file to scan; name one.", code=SCAN_FLAG_WITHOUT_SOURCE)
+    suffix = any(is_fixed_width_path(Path(t)) for t in given)
+    return preset is None and source is None and bool(given) and bool(flags or suffix)
 
 
 def _target(descriptor: dict[str, Any], shown: str) -> dict[str, Any]:
@@ -372,8 +383,8 @@ __all__ = [
     "ScanOptions",
     "build_scaffold",
     "check_destination",
+    "classify_tokens",
     "refuse",
-    "refuse_scan_flags_with_preset",
     "refuse_unusable_names",
     "report_scaffold",
 ]
