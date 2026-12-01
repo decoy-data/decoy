@@ -236,18 +236,24 @@ def shared_destination_findings(raw: Any) -> list[GateFinding]:
     return []
 
 
-_SUBSET_DIRECTION_CODES = frozenset({"subset_unknown_edge", "subset_dangling_not_acknowledged"})
-
-
-def _subset_finding(layer: str, exc: SubsetError) -> GateFinding:
+def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
     """The finding for a `SubsetError` from the engine split, the one conversion for both layers.
 
     The two edge-direction codes point at `subset.edge_directions`. The engine message
     already names the fix in every config spelling, so no hint is added here.
     """
-    where = "subset.edge_directions" if exc.code in _SUBSET_DIRECTION_CODES else None
-    where = where or getattr(exc, "path", None)
-    return GateFinding(layer, "error", exc.code, exc.message, location=where, logical_path=where)
+    from decoy_engine import reasons
+
+    direction_codes = {
+        str(reasons.config.SUBSET_UNKNOWN_EDGE),
+        str(reasons.config.SUBSET_DANGLING_NOT_ACKNOWLEDGED),
+    }
+    code = subset_error.code
+    where = "subset.edge_directions" if code in direction_codes else None
+    where = where or getattr(subset_error, "path", None)
+    return GateFinding(
+        layer, "error", code, subset_error.message, location=where, logical_path=where
+    )
 
 
 def _run_config_base(
