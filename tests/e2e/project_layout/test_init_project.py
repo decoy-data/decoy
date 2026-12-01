@@ -434,7 +434,6 @@ def _forbid(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("typer.prompt", boom)
     monkeypatch.setattr("typer.confirm", boom)
-    monkeypatch.setattr("decoy.cli.init._load_dataframe", boom)
     monkeypatch.setattr("decoy.cli.gen._scaffold.fit_exact_snapshot", boom)
 
 

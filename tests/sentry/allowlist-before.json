@@ -20,10 +20,8 @@
   "_source_positions.py::YamlPositionIndex.from_text::1": {"reason": "source index: yaml.compose of text the gate already loaded, for SARIF line marks"},
   "ci/manifest.py::_parse::1": {"reason": "CI manifest: strict loader with its own ci.manifest_invalid code and event check"},
   "cli/demo.py::_run_v2_mask::1": {"reason": "CLI-written text: re-parses text the CLI wrote itself, not a user's config"},
-  "cli/init.py::_build_scaffold_yaml::1": {"reason": "CLI-written text: re-parses text the CLI wrote itself, not a user's config"},
   "cli/init.py::_print_keyed_hint::1": {"reason": "CLI-written text: re-parses text the CLI wrote itself, not a user's config"},
   "cli/init.py::_template_path::1": {"reason": "CLI-written text: re-parses text the CLI wrote itself, not a user's config"},
-  "cli/init.py::_validate_scaffold::1": {"reason": "CLI-written text: re-parses text the CLI wrote itself, not a user's config"},
   "cli/io/_project.py::_parse_marker::1": {"reason": "user-editable project marker: its own trust class: bounded reader and a PROJECT_MARKER_INVALID refusal"},
   "cli/plan.py::render_plan_artifact::1": {"reason": "CLI-written text: re-parses text the CLI wrote itself, not a user's config"},
   "cli/report/_fidelity.py::_fidelity::1": {"reason": "policy file: a different file kind where an empty file means no policy"},
@@ -147,7 +145,7 @@
   "cli/run/_context.py::output_placement": {"reason": "Resolves the --duckdb-source database path; an input.", "sites": 1}
  },
  "package-fanout": {
-  "src/decoy/cli": {"max": 27, "reason": "flat package over the 25-module cap when LAYOUT C2 froze it; may only shrink, the next module goes in a named sub-package from the CODEMAP map"}
+  "src/decoy/cli": {"max": 26, "reason": "flat package over the 25-module cap when LAYOUT C2 froze it; may only shrink, the next module goes in a named sub-package from the CODEMAP map"}
  },
  "readme-table-omitted": {
   "doctor": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},

@@ -5,9 +5,6 @@
   "gen/_scaffold.py::_new_folders": {
    "reason": "Lists the folders it created so a failed scaffold can roll them back; not an overwrite decision."
   },
-  "init.py::_scaffold_from_file": {
-   "reason": "Checks the source file to scan exists; it is an input, not an output."
-  },
   "project/_scaffold.py::_check_member_output": {
    "reason": "Finds the nearest folder that exists to place a member; not an overwrite decision."
   }

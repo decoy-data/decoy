@@ -154,6 +154,12 @@ kind = "json"
 consumer = "tests/sentry/test_init_write_choke_point.py"
 
 [[sentry]]
+id = "strategy-literal-allow"
+baseline = "tests/sentry/baselines/strategy-literal-allow.json"
+kind = "json"
+consumer = "tests/sentry/config/test_strategy_literals.py"
+
+[[sentry]]
 id = "member-name-sites-allow"
 baseline = "tests/sentry/baselines/member-name-sites-allow.json"
 kind = "json"
