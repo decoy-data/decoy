@@ -44,6 +44,7 @@ from decoy.cli.run._execute import (
     _require_local_io_endpoints,
     check_before_read,
 )
+from decoy.cli.run._pre_scan import run_pre_scan
 from decoy.cli.run._vault import (
     _CHUNKED_VAULT_MESSAGE,
     _ChunkedVaultError,
@@ -419,10 +420,17 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
                 "path": str(_parquet),
             }
 
-    if not ctx.chunked and not ctx.duckdb_source and isinstance(ctx.raw, dict):
-        # The gate's preflight profiles source data, so a post-scan model that cannot load
-        # refuses first, on the config the static layers accept (the DuckDB route did it above).
-        preflight_detectors(check_static_before_acquire(ctx.raw, ctx.config, output_placement(ctx)))
+    if (
+        not ctx.duckdb_source
+        and isinstance(ctx.raw, dict)
+        and (not ctx.chunked or ctx.raw.get("pre_scan"))
+    ):
+        # A post-scan or pre-scan model that cannot load refuses before the gate profiles
+        # source data (the DuckDB route did it above). A chunked run has no post-scan.
+        preflight_detectors(
+            check_static_before_acquire(ctx.raw, ctx.config, output_placement(ctx)),
+            post_scan=not ctx.chunked,
+        )
 
     # The whole `decoy validate` gate (config, compile, preflight) before any source
     # row is read. A refusal raises into the one handler below; a pass hands back the
@@ -436,12 +444,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         output_placement(ctx),
         skip_subset=ctx.no_subset,
     )
-
-    # Cloud (s3/gcs) sources/targets are refused inside the shared
-    # I/O helpers below (_load_sources_from_config /
-    # _run_chunked_mask / the delivery sink, via
-    # _require_local_io_endpoints), not here, so `decoy.mask()` --
-    # which calls the same helpers -- gets the identical refusal.
 
     # --mask-secret fills the same `global_settings.mask_secret_ref` slot the
     # YAML can set; one source per run, presence-keyed, never echoed (the
@@ -464,12 +466,7 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     ctx._ev_config_dict = ctx.config_dict
     ctx._ev_engine_version = ctx.engine_version
 
-    # FC-1 (2026-06-26): run_pipeline is now wired as the single
-    # non-chunked entry for all config shapes (mask-only, generate-
-    # only, and mixed). The engine handles profiling, planning, the
-    # FK graph, and sequencing (generate first, then mask with
-    # generate outputs merged into sources). The old split between
-    # `generate_tables` and `PandasExecutionAdapter.run` is removed.
+    # `run_pipeline` is the single non-chunked entry for mask, generate and mixed configs.
     ctx.any_generate = _has_kind(ctx.config_dict, "generate_columns")
 
     # Chunked mask streaming is mask-only. Reject loudly when the
@@ -482,10 +479,7 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
             "Run without --chunked to execute a mixed or generate pipeline."
         )
 
-    # S5 (P2-3): the report flags read fields of the non-chunked
-    # run_pipeline's ExecutionResult.quality_metrics; the chunked path
-    # returns no ExecutionResult, so the flags have nothing to render.
-    # Reject the combination up front rather than silently no-op.
+    # The report flags read the non-chunked run's ExecutionResult; a chunked run has none.
     if ctx.chunked and ctx._report_flags:
         _requested = [
             name
@@ -580,6 +574,7 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
     ctx._resources_record = ctx._res.record()
     prepared = check_before_read(ctx.config_dict, ctx.config.parent, chunked=ctx.chunked)
+    run_pre_scan(ctx)  # after every refusal that reads no row, before the source load and the key
     if ctx.chunked:
         _note_chunked_key_check_skipped(ctx)
     else:
