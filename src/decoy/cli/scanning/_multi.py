@@ -394,12 +394,10 @@ def _failure_message(exc: Exception) -> str:
 def _failure_code(exc: Exception) -> str | None:
     """The engine's reason code for the failure (`scan_source_failed` for a table that would not
     read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
-    try:
-        from decoy_engine import reason_from_exception
+    # The engine's classifier is total: an unclassified error maps to `unexpected_error`.
+    from decoy_engine import reason_from_exception
 
-        return str(reason_from_exception(exc).code)
-    except Exception:
-        return None
+    return str(reason_from_exception(exc).code)
 
 
 def _warning_lines(table: Mapping[str, Any]) -> list[str]:
