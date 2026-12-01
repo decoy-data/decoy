@@ -185,8 +185,9 @@ pipeline {
 
   subset {
     start customers sample 2% by customer_id
-    start orders where total > 1000, status == open, closed_at is null
+    start orders where status == open, closed_at is null
     follow customers.customer_id -> orders.customer_id downward
+    allow dangling
     budget(max_total_rows: 2_000_000)
   }
 
@@ -204,7 +205,7 @@ pipeline {
   }
 
   mask orders from csv("orders.csv", header: true) to csv("out/orders.csv") {
-    customer_id : hash in customer_identity
+    customer_id <- customers.customer_id orphans preserve
     keep total, status, closed_at
   }
 

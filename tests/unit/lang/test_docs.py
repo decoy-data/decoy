@@ -61,3 +61,88 @@ def test_a_snippet_in_a_guide_is_valid_once_wrapped(page: str, index: int, progr
         compile_text(program)
     except LangError as error:
         assert {problem.code for problem in error.diagnostics} == {"lang.unreviewed"}
+
+
+# A subset example that is allowed to skip the gate's config layer, with the reason. Empty: every
+# guide program and snippet that has a `subset {` block must pass it.
+_SUBSET_GATE_EXEMPT: dict[str, str] = {}
+
+_SUBSET_EXAMPLES = [
+    (f"{page}#{index}", text)
+    for page, index, text in [*_PROGRAMS, *_SNIPPETS]
+    if "subset {" in text
+]
+
+
+def test_the_guides_hold_subset_examples() -> None:
+    assert len(_SUBSET_EXAMPLES) >= 3
+
+
+@pytest.mark.parametrize(("name", "text"), _SUBSET_EXAMPLES, ids=[n for n, _ in _SUBSET_EXAMPLES])
+def test_a_subset_example_in_a_guide_passes_the_gate_config_layer(name: str, text: str) -> None:
+    """Every published subset block passes `split_subset_config`, the check the gate's config
+    layer runs, so an unknown edge or an unacknowledged downward edge is caught in the docs."""
+    from decoy_engine import parse_pipeline_config
+    from decoy_engine.subset import split_subset_config
+
+    if name in _SUBSET_GATE_EXEMPT:
+        pytest.skip(_SUBSET_GATE_EXEMPT[name])
+    try:
+        config = compile_text(text).config
+    except LangError as error:  # the one snippet that shows a review mark on purpose
+        assert {problem.code for problem in error.diagnostics} == {"lang.unreviewed"}
+        pytest.skip("review mark shown on purpose")
+    split_subset_config(parse_pipeline_config(config).model_dump())
+
+
+def _csv(path: Path, header: list[str], rows: list[list[object]]) -> None:
+    lines = [",".join(header)] + [",".join(str(v) for v in row) for row in rows]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("page", "orders_header"),
+    [
+        ("05-checks-and-subsets.md", ["customer_id", "total"]),
+        ("agent-card.md", ["customer_id", "total", "status", "closed_at"]),
+    ],
+)
+def test_the_subset_programs_in_the_guides_run_end_to_end(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mask_secret: str,
+    page: str,
+    orders_header: list[str],
+) -> None:
+    """AT-C6 (G5). The corrected program runs through the gate, subset selection and output.
+    Red on the old docs: the engine refuses `downward` without `allow dangling`."""
+    from typer.testing import CliRunner
+
+    from decoy.__main__ import app
+
+    program = next(p for name, _i, p in _PROGRAMS if name == page and "subset {" in p)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "out").mkdir()
+    # The program runs as published: CSV sources, no rewrite.
+    _csv(
+        tmp_path / "customers.csv",
+        ["customer_id", "email"],
+        [[f"C{i:04d}", f"user{i}@example.com"] for i in range(1, 101)],
+    )
+    columns = {
+        "customer_id": lambda i: f"C{(i % 100) + 1:04d}",
+        "total": lambda i: 2000,
+        "status": lambda i: "open",
+        "closed_at": lambda i: "",
+    }
+    _csv(
+        tmp_path / "orders.csv",
+        orders_header,
+        [[columns[k](i) for k in orders_header] for i in range(200)],
+    )
+    (tmp_path / "program.decoy").write_text(program, encoding="utf-8")
+    result = CliRunner().invoke(app, ["run", "program.decoy", "--mask-secret", mask_secret])
+    assert result.exit_code == 0, result.output
+    # A relative target lands in a run folder under `out/`.
+    assert list((tmp_path / "out").glob("**/customers.csv"))
+    assert list((tmp_path / "out").glob("**/orders.csv"))
