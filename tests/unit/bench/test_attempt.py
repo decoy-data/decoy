@@ -45,7 +45,7 @@ def canned(tmp_path_factory, fixture_dir):
     """One real `decoy run --out-dir out` in its own folder: result.json and out/customers.parquet."""
     folder = tmp_path_factory.mktemp("real")
     (folder / "out").mkdir()
-    text = sc.render_pipeline("MASK", src=fixture_dir, out=Path("."), rows=ROWS)
+    text = sc.render_pipeline("MASK", src=fixture_dir, out=Path(), rows=ROWS)
     # The installed engine cannot bucketize yet (see scenarios.py), so keep those columns.
     pipeline = folder / "pipeline.decoy"
     pipeline.write_text(BUCKET_LINE.sub(lambda m: f"    keep {m.group(1)}\n", text))
