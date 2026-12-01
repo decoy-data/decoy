@@ -44,6 +44,21 @@ class ResultUnusable(ValueError):
     """The result document or a delivered file is unusable."""
 
 
+class CleanupFailed(AttemptRefused):
+    """Output or scratch could not be removed, so no completion record is written."""
+
+
+def _remove(path: Path) -> bool:
+    """Remove a tree; False when something is left behind."""
+    try:
+        shutil.rmtree(path)
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+    return not path.exists()
+
+
 def _write_json(path: Path, doc: Mapping[str, object]) -> None:
     qa_io.publish_private_once(path, (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode())
 
@@ -87,7 +102,7 @@ def read_result(path: Path, out_dir: Path, expected: Sequence[str]) -> dict:
     import pyarrow.parquet as pq
 
     doc = _read_document(path)
-    if doc.get("exit_code") != 0:
+    if doc.get("exit_code") != 0 or doc.get("status") != "succeeded":
         raise ResultUnusable(UNUSABLE)
     by_name = {t.get("name"): t for t in doc.get("tables", ())}
     base = out_dir.resolve()
@@ -249,8 +264,10 @@ def run_attempt(
     folder = start_attempt(root, key, commit=commit)
     invocations: list[dict] = []
     state, reason = OK, None
+    created = False  # only scratch this attempt made is ever removed
     try:
         home = _limits.fresh_home(scratch)
+        created = True
         key_hex = mask_key or secrets.token_hex(scenarios.KEY_BYTES)
         env = _limits.child_env(home, base=base_env, mask_key=key_hex)
         pipeline = scratch / "pipeline.decoy"
@@ -278,10 +295,13 @@ def run_attempt(
                 timeout_s=timeout_s, resource_check=resource_check, check=check,
             )  # fmt: skip
             invocations.append(record)
-            shutil.rmtree(inv / "out", ignore_errors=True)  # the output is not evidence
+            if not _remove(inv / "out"):  # the output is not evidence and must not stay
+                raise CleanupFailed("cleanup failed")
             state, reason = record["state"], record["reason"]
     finally:
-        shutil.rmtree(scratch, ignore_errors=True)
+        cleaned = _remove(scratch) if created else True
+    if not cleaned:
+        raise CleanupFailed("cleanup failed")
     doc = {
         "schema": RECORD_SCHEMA,
         "provisional": provisional,

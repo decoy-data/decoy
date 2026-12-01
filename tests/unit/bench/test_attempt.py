@@ -128,6 +128,14 @@ def _major_two(doc):
     doc["schema"] = doc["schema"].replace("v1", "v2")
 
 
+def _failed_status(doc):
+    doc["status"] = "failed"
+
+
+def _cancelled_status(doc):
+    doc["status"] = "cancelled"
+
+
 def _failed_exit(doc):
     doc["exit_code"] = 3
 
@@ -144,6 +152,8 @@ def _failed_exit(doc):
         _no_tables,
         _major_two,
         _failed_exit,
+        _failed_status,
+        _cancelled_status,
     ],
 )
 def test_an_unusable_result_is_refused(canned, tmp_path, edit):
@@ -372,6 +382,56 @@ def test_a_failed_resource_check_or_guard_stops_the_attempt(tmp_path, canned, fi
     shutil.rmtree(tmp_path / "records")
     doc = _attempt(tmp_path, canned, fixture_dir, launcher, check=lambda f: {"rows": False})
     assert doc["reason"] == "guard failed: rows"
+
+
+def test_an_existing_scratch_folder_is_refused_and_left_alone(tmp_path, canned, fixture_dir):
+    scratch = tmp_path / "scratch" / "attempt"
+    scratch.mkdir(parents=True)
+    (scratch / "theirs.txt").write_text("another attempt")
+    with pytest.raises(FileExistsError):
+        _attempt(tmp_path, canned, fixture_dir, _launcher(tmp_path, canned))
+    assert (scratch / "theirs.txt").read_text() == "another attempt"
+
+
+@pytest.mark.parametrize("held", ["out", "attempt"])  # one invocation's output, or the scratch
+def test_no_completion_record_when_cleanup_fails(tmp_path, canned, fixture_dir, monkeypatch, held):
+    (tmp_path / "scratch").mkdir()
+    real = shutil.rmtree
+
+    def refuse(path, *args, **kwargs):
+        if Path(path).name != held:
+            return real(path, *args, **kwargs)
+        raise PermissionError("held")
+
+    monkeypatch.setattr(at.shutil, "rmtree", refuse)
+    with pytest.raises(at.CleanupFailed, match="cleanup failed"):
+        _attempt(tmp_path, canned, fixture_dir, _launcher(tmp_path, canned), timed_runs=1)
+    assert sorted(p.name for p in _cell(tmp_path).iterdir()) == ["commands.txt", "started.json"]
+    monkeypatch.setattr(at.shutil, "rmtree", real)
+
+
+def test_an_interrupted_probe_leaves_no_scratch(tmp_path, fixture_dir, monkeypatch):
+    made = []
+    real = bench_run.tempfile.mkdtemp
+
+    def record(*args, **kwargs):
+        made.append(real(*args, **kwargs))
+        return made[-1]
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(bench_run.tempfile, "mkdtemp", record)
+    monkeypatch.setattr(bench_run._limits, "bundle_values", interrupt)
+    monkeypatch.setitem(
+        sc.SCENARIOS, "MASK", dataclasses.replace(sc.SCENARIOS["MASK"], sizes=("1k",))
+    )
+    with pytest.raises(KeyboardInterrupt):
+        bench_run.main(
+            ["--provisional", "--decoy", "x", "--cell", "MASK/1k", "--class", "Small",
+             "--records", str(tmp_path / "records"), "--fixtures", str(fixture_dir.parent)]
+        )  # fmt: skip
+    assert made and not Path(made[0]).exists()
 
 
 # --- the provisional entry ---------------------------------------------------------------------

@@ -68,8 +68,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     fixture = args.fixtures
     if scenario.tables:
         fixture = fixtures.write_fixture(args.fixtures, scenario.tables, rows)
-    scratch = Path(tempfile.mkdtemp(prefix="decoy-bench-")) / "attempt"
-    probe = _limits.child_env(_limits.fresh_home(scratch.parent / "probe"))
+    workdir = Path(tempfile.mkdtemp(prefix="decoy-bench-"))
+    try:
+        return _run(args, key, scenario_id, size, rows, machine, facts, failures, fixture, workdir)
+    finally:
+        _remove(workdir)
+
+
+def _run(args, key, scenario_id, size, rows, machine, facts, failures, fixture, workdir) -> int:
+    scratch = workdir / "attempt"
+    probe = _limits.child_env(_limits.fresh_home(workdir / "probe"))
     bundle = _limits.bundle_values(Path(args.python), probe)
 
     def resource_check(resources):
@@ -98,8 +106,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except _attempt.AttemptRefused as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
         return 2
-    finally:
-        _remove(scratch.parent)
     print(
         f"{scenario_id}/{size}/{args.cls}: {doc['state']}"
         + (f" ({doc['reason']})" if doc["reason"] else "")
