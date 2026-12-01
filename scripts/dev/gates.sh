@@ -40,6 +40,7 @@
 #                 after the run write one `<outcome>\t<id>` line per collected test of the tests
 #                 step (passed, failed, error or skipped; ids only, never a message), sorted, from
 #                 both passes. Two runs of one head are equal when their files are byte-equal.
+# GATES_LOG_DIR=DIR (default $TMPDIR, else /tmp) is where the gates.XXXXXX log dir is made.
 # GATES_WORKERS=N|auto (default auto) sets the pytest-xdist worker count of the tests step.
 #   N > 1 runs two passes that partition the selection: a parallel pass (-n N --dist loadfile,
 #   tests marked `serial` deselected), then a plain serial pass of the `serial` tests, which
@@ -164,7 +165,8 @@ if [ $WORKERS_RC != 0 ]; then
 fi
 WORKERS=${WORKERS_LINE%% *}
 WORKERS_WHY=${WORKERS_LINE#* }
-OUT=$(mktemp -d "${TMPDIR:-/tmp}/gates.XXXXXX")
+# GATES_LOG_DIR puts the gate logs outside the tests' TMPDIR, so a test sweep cannot delete them.
+OUT=$(mktemp -d "${GATES_LOG_DIR:-${TMPDIR:-/tmp}}/gates.XXXXXX")
 [ -n "$OUT" ] && [ -d "$OUT" ] || { echo "gates: FAIL: cannot create a temp dir" >&2; exit 3; }
 # Each tests pass gets its own basetemp here, removed on exit: pytest's default
 # /tmp/pytest-of-<user> keeps the last three runs. Kept directly under /tmp, not under $OUT:
