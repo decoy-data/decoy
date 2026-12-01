@@ -27,6 +27,9 @@ from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
 from decoy.cli.project._init_errors import (
+    HEADER_SUSPECT_CODE,
+    OUTPUT_EXISTS,
+    REMOTE_SOURCE,
     SCAN_FLAG_WITH_PRESET,
     SCAN_FLAG_WITHOUT_SOURCE,
     SOURCE_EMPTY,
@@ -151,7 +154,7 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
     """
     given = [r for r in raw if r is not None]
     if any(is_uri(r) for r in given):
-        refuse(state, _REMOTE, code="init.remote_source")
+        refuse(state, _REMOTE, code=REMOTE_SOURCE)
     try:
         check_text(*given)
     except UnsafeNameError as exc:
@@ -174,7 +177,7 @@ def check_destination(
     guard_init_outputs(state, [out], inputs)
 
     def refuse_existing(_path: Path) -> NoReturn:
-        refuse(state, _OUTPUT_EXISTS, code="init.output_exists", hint=_OUTPUT_EXISTS_HINT)
+        refuse(state, _OUTPUT_EXISTS, code=OUTPUT_EXISTS, hint=_OUTPUT_EXISTS_HINT)
 
     return confirm_overwrites(state, [out], yes=yes, refuse_existing=refuse_existing, prompt=False)
 
@@ -354,7 +357,7 @@ def _starter(
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:
-                problem = (HEADER_SUSPECT, "init.header_suspect", EXIT_USAGE)
+                problem = (HEADER_SUSPECT, HEADER_SUSPECT_CODE, EXIT_USAGE)
             else:
                 message, code = scan_refusal_fields(exc)
                 problem = (message, code, EXIT_USAGE)

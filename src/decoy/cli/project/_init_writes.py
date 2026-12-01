@@ -24,6 +24,7 @@ from decoy._atomic import WriteMode
 from decoy._atomic_batch import LocalTarget
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import OutputKind, RunOutput, claim_dir, resolved_output_collisions
+from decoy.cli.project._init_errors import OUTPUT_IS_INPUT, OUTPUT_SYMLINK
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import hint
 
@@ -50,9 +51,9 @@ def guard_init_outputs(state: OutputState, outputs: Sequence[Path], inputs: Sequ
     )
     protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
     if resolved_output_collisions(declared, protected=protected) is not None:
-        _refuse(state, _OUTPUT_IS_INPUT, "init.output_is_input")
+        _refuse(state, _OUTPUT_IS_INPUT, OUTPUT_IS_INPUT)
     if any(p.is_symlink() for p in outputs):
-        _refuse(state, _OUTPUT_SYMLINK, "init.output_symlink")
+        _refuse(state, _OUTPUT_SYMLINK, OUTPUT_SYMLINK)
 
 
 def protected_inputs(

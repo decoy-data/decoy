@@ -123,7 +123,6 @@ ORACLE = "run_mask_pipeline_chunked"
 # Callers that read a file the caller named, not a declared source. Exact (module, function)
 # pairs, each with its reason; any other call of a reader must follow a gate.
 CALLER_NAMED: dict[tuple[str, str], str] = {
-    ("cli/init.py", "_load_dataframe"): "`decoy init` reads the one input file the caller named",
     (
         "api.py",
         "scan",

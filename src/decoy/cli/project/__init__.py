@@ -10,11 +10,9 @@ from __future__ import annotations
 import typer
 
 from decoy.cli.project._columns import (
-    emit_column_yaml,
-    wrap_review_comment,
     yaml_quote,
-    yaml_scalar,
 )
+from decoy.cli.project._init_errors import OUTPUT_EXISTS
 from decoy.cli.project._init_writes import (
     confirm_overwrites,
     guard_init_outputs,
@@ -56,6 +54,7 @@ project_app.command(name="show", epilog=SHOW_EPILOG)(show_command)
 project_app.command(name="list", epilog=LIST_EPILOG)(list_command)
 
 __all__ = [
+    "OUTPUT_EXISTS",
     "SOURCE_SUFFIXES",
     "Placement",
     "Scaffold",
@@ -65,7 +64,6 @@ __all__ = [
     "classify_tokens",
     "confirm_overwrites",
     "create_project",
-    "emit_column_yaml",
     "guard_init_outputs",
     "only_pipeline",
     "placed_members",
@@ -80,7 +78,5 @@ __all__ = [
     "run_all",
     "source_text",
     "target_text",
-    "wrap_review_comment",
     "yaml_quote",
-    "yaml_scalar",
 ]
