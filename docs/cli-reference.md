@@ -504,13 +504,13 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 **Options**:
 
 * `--source TEXT`: The data to scaffold from, when NAME is given.
-* `-o, --output PATH`: Write the pipeline YAML here instead of pipelines/NAME/pipeline.yaml, in or outside a project. Use `-` to write to stdout.
+* `-o, --output TEXT`: Write the pipeline YAML here instead of pipelines/NAME/pipeline.yaml, in or outside a project. Use `-` to write to stdout.
 * `--preset TEXT`: Skip the preset prompt and use this template directly.
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
 * `--column-names TEXT`: Comma-separated names for one headerless CSV.
-* `--format TEXT`: Input format: delimited, parquet or fixed-width (one file).
+* `--format [delimited|parquet|fixed-width]`: Input format: delimited, parquet or fixed-width (one file).
 * `--layout TEXT`: Layout spec (YAML or JSON) for fixed-width input.
-* `--rows INTEGER`: Rows to scan per file; 0 reads every row.  [default: 10000]
+* `--rows INTEGER`: Rows to scan per file (default 10000); 0 reads all.
 * `--detectors TEXT`: Detectors to run: a comma-separated list of classifier and ner, each once. regex always runs and may be left out (default: regex). A model that cannot run here refuses before any row is read; see `decoy models list`.
 * `--ner-model TEXT`: NER model package to use with --detectors ner (default: en_core_web_sm).
 * `-y, --yes`: Skip overwrite confirmation and replace an existing output.

@@ -33,11 +33,11 @@ def workdir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_a_preset_layout_file_is_not_overwritten(workdir: Path) -> None:
+def test_a_layout_file_is_not_overwritten(workdir: Path) -> None:
     (workdir / "schema.yaml").write_text("columns: []\n")
     result = _init(
-        "people.csv", "--format", "fixed-width", "--layout", "schema.yaml", "--preset", "minimal",
-        "--yes", "-o", "schema.yaml",
+        "people.csv", "--format", "fixed-width", "--layout", "schema.yaml", "--yes", "-o",
+        "schema.yaml",
     )  # fmt: skip
     assert result.exit_code == 1 and "init.output_is_input" in result.stderr
     assert (workdir / "schema.yaml").read_text() == "columns: []\n"

@@ -85,8 +85,8 @@ def test_init_json_mode_reports_column_count(csv_with_pii: Path, tmp_path: Path)
     payload = _json.loads(result.stdout)
     assert payload["command"] == "init"
     assert payload["status"] == "ok"
-    assert payload["mode"] == "scaffold-from-file"
-    assert payload["source"] == str(csv_with_pii)
+    assert payload["mode"] == "scaffold-from-sources"
+    assert payload["sources"] == [str(csv_with_pii)]
     assert payload["column_count"] == 3
 
 

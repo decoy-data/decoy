@@ -26,21 +26,30 @@ from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_r
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
+from decoy.cli.project._init_errors import (
+    SCAN_FLAG_WITH_PRESET,
+    SCAN_FLAG_WITHOUT_SOURCE,
+    SOURCE_EMPTY,
+)
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
-from decoy.cli.project._scaffold import Placement, source_text, target_text
+from decoy.cli.project._scaffold import Placement, placed_members, source_text, target_text
 from decoy.cli.scanning import (
+    DEFAULT_SCAN_ROWS,
     DetectorsUsageError,
     ScanUsageError,
     check_scan_options,
     detector_members,
     detectors_line,
+    is_fixed_width_path,
     preflight,
     resolve_pre_scan,
     resolve_sources,
     scan_descriptors,
     scan_failure,
 )
-from decoy.ui.output import OutputState, emit_error
+from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
+from decoy.ui.theme import code as code_style
+from decoy.ui.theme import hint, success
 
 if TYPE_CHECKING:
     from decoy_engine.profiling import ScanSet, StarterConfig
@@ -54,6 +63,10 @@ HEADER_SUSPECT = (
 )
 
 
+# The `decided_by` values of the engine's ColumnSuggestion, in the order `--json` reports them.
+_DECIDED_BY = ("regex", "classifier", "declared_key", "integer_key", "fallback")
+
+
 @dataclass(frozen=True)
 class ScanOptions:
     """The scan flags `decoy init` shares with `decoy scan`."""
@@ -62,9 +75,22 @@ class ScanOptions:
     column_names: str | None
     fmt: str | None
     layout: Path | None
-    rows: int
+    rows: int | None
     detectors: str | None
     ner_model: str | None
+
+    def given_flags(self) -> str:
+        """The scan flags the user typed, comma-joined; empty when none."""
+        flags = {
+            "--has-header/--no-header": self.has_header,
+            "--column-names": self.column_names,
+            "--format": self.fmt,
+            "--layout": self.layout,
+            "--rows": self.rows,
+            "--detectors": self.detectors,
+            "--ner-model": self.ner_model,
+        }
+        return ", ".join(flag for flag, value in flags.items() if value is not None)
 
 
 @dataclass(frozen=True)
@@ -74,6 +100,9 @@ class Scaffold:
     body: str
     table_count: int
     column_count: int
+    suggestion_counts: dict[str, int]
+    review_count: int
+    detectors: list[dict[str, Any]]
 
 
 class _Contained:
@@ -137,6 +166,8 @@ def check_destination(
     An early, cheap refusal before the scan; the writer runs the same guard again. Returns the
     outputs whose overwrite is confirmed, for the writer.
     """
+    if destination.is_stdout and state.mode is OutputMode.json:
+        refuse(state, "-o - prints the YAML on stdout, which --json also uses.")
     out = destination.yaml
     if out is None:
         return frozenset()
@@ -146,6 +177,77 @@ def check_destination(
         refuse(state, _OUTPUT_EXISTS, code="init.output_exists", hint=_OUTPUT_EXISTS_HINT)
 
     return confirm_overwrites(state, [out], yes=yes, refuse_existing=refuse_existing, prompt=False)
+
+
+def report_scaffold(
+    state: OutputState,
+    scaffold: Scaffold,
+    destination: Placement,
+    sources: Sequence[Path],
+    *,
+    out: Path,
+    next_ref: str,
+    shown: str,
+) -> bool:
+    """Print the `--json` envelope or the human summary. True when it printed the human one."""
+    if state.mode is OutputMode.json:
+        emit_json(
+            state,
+            {
+                "command": "init",
+                "status": "ok",
+                "out": str(out),
+                "mode": "scaffold-from-sources",
+                "sources": [str(s) for s in sources],
+                "table_count": scaffold.table_count,
+                "column_count": scaffold.column_count,
+                "suggestion_counts": scaffold.suggestion_counts,
+                "review_count": scaffold.review_count,
+                "link_candidate_count": 0,  # C6 fills this in
+                "detectors": scaffold.detectors,
+                **placed_members(destination),
+            },
+        )
+        return False
+    if state.mode is OutputMode.quiet:
+        return False
+    state.console.print()
+    state.console.print(
+        success("OK"),
+        "scaffolded",
+        code_style(shown),
+        "from",
+        code_style(", ".join(map(str, sources))),
+    )
+    state.console.print(
+        hint("Next:"),
+        "read the # REVIEW: comments, edit as needed, then",
+        code_style(f"decoy validate config {next_ref}"),
+    )
+    return True
+
+
+def classify_tokens(
+    state: OutputState, given: Sequence[str], source: str | None, preset: str | None, o: ScanOptions
+) -> bool:
+    """True when the positional tokens are data files to scan, never a pipeline name.
+
+    One rule: a scan flag or a fixed-width suffix says "scan". With a preset a scan flag is
+    refused; with nothing to scan it is refused too, before placement can prompt or write.
+    """
+    if source is not None and not source.strip():  # an unset shell variable is not "absent"
+        refuse(state, "--source is empty; name a data file.", code=SOURCE_EMPTY)
+    flags = o.given_flags()
+    if flags and preset is not None:
+        refuse(
+            state,
+            f"{flags} only apply when init scans data files; drop them or --preset.",
+            code=SCAN_FLAG_WITH_PRESET,
+        )
+    if flags and preset is None and source is None and not given:
+        refuse(state, f"{flags} need a data file to scan; name one.", code=SCAN_FLAG_WITHOUT_SOURCE)
+    suffix = any(is_fixed_width_path(Path(t)) for t in given)
+    return preset is None and source is None and bool(given) and bool(flags or suffix)
 
 
 def _target(descriptor: dict[str, Any], shown: str) -> dict[str, Any]:
@@ -184,6 +286,7 @@ def build_scaffold(
 ) -> Scaffold:
     """Scan `sources` once and return the scaffold text. Exits through `typer.Exit` on a refusal."""
     gate_refusal: tuple[str, str | None] | None = None
+    rows = DEFAULT_SCAN_ROWS if options.rows is None else options.rows
     try:
         descriptors, shown = resolve_sources(
             sources,
@@ -193,7 +296,7 @@ def build_scaffold(
             column_names=options.column_names,
         )
         pre_scan = resolve_pre_scan(options.detectors, options.ner_model)
-        check_scan_options(options.rows, "head")
+        check_scan_options(rows, "head")
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, DetectorsUsageError) as exc:
         refuse(state, str(exc), hint=getattr(exc, "hint_text", None))
@@ -204,7 +307,7 @@ def build_scaffold(
     preflight(state, {}, pre_scan, command="init")
 
     with _Contained() as scanning:
-        run = scan_descriptors(prepared, rows=options.rows, strategy="head", pre_scan=pre_scan)
+        run = scan_descriptors(prepared, rows=rows, strategy="head", pre_scan=pre_scan)
     if scanning.error is not None:
         message, code = scan_failure(scanning.error)
         refuse(state, message, code=code, exit_code=EXIT_RUNTIME)
@@ -216,7 +319,8 @@ def build_scaffold(
     config = starter.config
     for name, entry in config["sources"].items():
         entry["path"] = source_text(Path(shown[name]), destination)
-    detectors = detectors_line(detector_members(run.core))
+    members = detector_members(run.core)
+    detectors = detectors_line(members)
     unsafe: UnsafeNameError | None = None
     try:
         header = _header(list(shown.values()), detectors, config)
@@ -227,7 +331,10 @@ def build_scaffold(
         refuse(state, str(unsafe), code=unsafe.code)
     _check_config(state, config)
     columns = sum(len(t["columns"]) for t in config["tables"])
-    return Scaffold(body, len(config["tables"]), columns)
+    counts = dict.fromkeys(_DECIDED_BY, 0)
+    for suggestion in starter.suggestions:
+        counts[suggestion.decided_by] += 1
+    return Scaffold(body, len(config["tables"]), columns, counts, len(starter.notes), members)
 
 
 def _starter(
@@ -282,6 +389,8 @@ __all__ = [
     "ScanOptions",
     "build_scaffold",
     "check_destination",
+    "classify_tokens",
     "refuse",
     "refuse_unusable_names",
+    "report_scaffold",
 ]

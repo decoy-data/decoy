@@ -38,8 +38,10 @@ from decoy.cli.project._scan_scaffold import (
     ScanOptions,
     build_scaffold,
     check_destination,
+    classify_tokens,
     refuse,
     refuse_unusable_names,
+    report_scaffold,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
 
@@ -60,6 +62,7 @@ __all__ = [
     "ScanOptions",
     "build_scaffold",
     "check_destination",
+    "classify_tokens",
     "confirm_overwrites",
     "create_project",
     "emit_column_yaml",
@@ -72,6 +75,7 @@ __all__ = [
     "publish_init_files",
     "refuse",
     "refuse_unusable_names",
+    "report_scaffold",
     "resolve_destination",
     "run_all",
     "source_text",
