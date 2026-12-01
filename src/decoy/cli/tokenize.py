@@ -35,7 +35,9 @@ from decoy.cli._token_vault import LocalTokenVault, TokenVaultError, iter_tokeni
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.gate import PreRunCheckError, layout_findings
 from decoy.cli.io import (
+    DeliverySink,
     LayoutError,
+    NotDelivered,
     OutputPlacement,
     RunLayout,
     TargetFormatError,
@@ -48,6 +50,7 @@ from decoy.cli.io import (
     out_dir_option,
     owning_pipeline,
     pipeline_argument,
+    quiet_hooks,
     resolve_pipeline,
     side_file_default,
     write_private_table,
@@ -328,12 +331,18 @@ def tokenize(
         )
         raise typer.Exit(code=refusal.exit_code)
 
-    from decoy.cli.run import _load_sources_from_config, _write_mask_outputs
+    from decoy.cli.run import _load_sources_from_config
 
     token_vault: LocalTokenVault | None = None
     committed = False
     layout: RunLayout | None = None
+    sink: DeliverySink | None = None
     ok = False
+
+    def show_warning(item) -> None:
+        if state.mode is not OutputMode.quiet:
+            state.err_console.print(warn("warning:"), f"{item.code}: {item.message}", markup=False)
+
     try:
         with spinner(state, "Tokenizing..."):
             # The claim is checked before any source is read.
@@ -341,6 +350,9 @@ def tokenize(
                 layout = open_out_dir(out_dir)
             else:
                 layout = open_run_layout(config_path, config_dict, mint_invocation_id())
+            sink = DeliverySink.open(
+                layout, config_dict, quiet_hooks(show_warning), mint_invocation_id()
+            )
             sources = _load_sources_from_config(config_dict, config_path.parent)
             instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")
             # The CLI admits the secret (an owner-only `file:` is checked on its open
@@ -362,7 +374,7 @@ def tokenize(
                     token_vault_writer=token_vault,
                     key_provider=key_provider,
                     base_dir=config_path.parent,
-                    quarantine_path=layout.place_quarantine(config_dict),
+                    quarantine_path=sink.place_quarantine(config_dict),
                 )
             vault_count = token_vault.count()
             row_count = sum(len(tbl) for tbl in result.outputs.values())
@@ -372,7 +384,8 @@ def tokenize(
             # for the finally's cleanup.
             token_vault.commit()
             committed = True
-            _write_mask_outputs(config_dict, result, layout)
+            sink.settle_quarantine(result.quality_metrics)
+            sink.deliver_outputs(config_dict, result.outputs)
             ok = True
     except TokenVaultError as exc:
         _emit_error(f"{exc.code}: {exc.message}")
@@ -390,6 +403,9 @@ def tokenize(
         raise typer.Exit(code=EXIT_USAGE)
     except AtomicWriteError as exc:
         _emit_error(f"could not write the output: {describe(exc)}")
+        raise typer.Exit(code=EXIT_RUNTIME)
+    except NotDelivered as exc:
+        _emit_error(f"{exc}; the vault holds this run's mappings.")
         raise typer.Exit(code=EXIT_RUNTIME)
     except typer.Exit:
         raise
@@ -423,12 +439,9 @@ def tokenize(
         # `discard_unwritten` (above, under the writer lock) removes it only when THIS run
         # created it, holds the lock and never committed; a re-run's vault is kept.
 
-    if layout is not None:
-        for item in layout.commit_latest():
-            if state.mode is not OutputMode.quiet:
-                state.err_console.print(
-                    warn("warning:"), f"{item.code}: {item.message}", markup=False
-                )
+    if layout is not None and sink is not None and sink.mode == "in_place":
+        for item in layout.commit_latest():  # a strict delivery moved `LATEST` itself
+            show_warning(item)
     columns = [{"table": t, "column": c, "namespace": ns} for (t, c, ns) in tok_cols]
     if state.mode is OutputMode.json:
         emit_json(

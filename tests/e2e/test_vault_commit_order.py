@@ -249,10 +249,10 @@ def test_tokenize_commits_the_token_map_before_any_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from decoy.cli import _token_vault
-    from decoy.cli import run as run_mod
+    from decoy.cli.io import DeliverySink
 
     events: list[str] = []
-    real_outputs, real_commit = run_mod._write_mask_outputs, _token_vault.LocalTokenVault.commit
+    real_outputs, real_commit = DeliverySink.deliver_outputs, _token_vault.LocalTokenVault.commit
 
     def _outputs(*a, **k):
         events.append("outputs")
@@ -262,7 +262,7 @@ def test_tokenize_commits_the_token_map_before_any_output(
         events.append("commit")
         return real_commit(self)
 
-    monkeypatch.setattr(run_mod, "_write_mask_outputs", _outputs)
+    monkeypatch.setattr(DeliverySink, "deliver_outputs", _outputs)
     monkeypatch.setattr(_token_vault.LocalTokenVault, "commit", _commit)
     cfg = _pipeline(tmp_path, strategy="tokenize")
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "tokens.db")])

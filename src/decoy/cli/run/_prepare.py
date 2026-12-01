@@ -439,7 +439,7 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
 
     # Cloud (s3/gcs) sources/targets are refused inside the shared
     # I/O helpers below (_load_sources_from_config /
-    # _run_chunked_mask / _write_mask_outputs, via
+    # _run_chunked_mask / the delivery sink, via
     # _require_local_io_endpoints), not here, so `decoy.mask()` --
     # which calls the same helpers -- gets the identical refusal.
 

@@ -1,6 +1,6 @@
-"""`_write_mask_outputs` refuses an s3/gcs target on its own.
+"""The delivery sink refuses an s3/gcs target on its own.
 
-`decoy run` reaches the writer only after `_load_sources_from_config`, which
+`decoy run` reaches the sink's writer only after `_load_sources_from_config`, which
 already refuses cloud endpoints, so an end-to-end run cannot show whether
 the writer's own check is present. A caller that hands the writer a result
 directly must still get the typed refusal, and no local target may be
@@ -17,8 +17,14 @@ import pyarrow as pa
 import pytest
 
 from decoy.cli.extras import UnsupportedCloudEndpointError
-from decoy.cli.io import RunLayout
-from decoy.cli.run import _write_mask_outputs
+from decoy.cli.io import DeliverySink, RunLayout, mint_invocation_id, quiet_hooks
+
+
+def _deliver(config: dict, result: SimpleNamespace, layout: RunLayout) -> None:
+    hooks = quiet_hooks(lambda item: None)
+    DeliverySink.open(layout, config, hooks, mint_invocation_id()).deliver_outputs(
+        config, result.outputs
+    )
 
 
 def _config(tmp_path: Path) -> dict:
@@ -42,14 +48,14 @@ def _result() -> SimpleNamespace:
 
 def test_cloud_target_refused_before_any_write(tmp_path: Path) -> None:
     with pytest.raises(UnsupportedCloudEndpointError, match="gcs target 'remote'"):
-        _write_mask_outputs(_config(tmp_path), _result(), RunLayout.fixed(tmp_path))
+        _deliver(_config(tmp_path), _result(), RunLayout.fixed(tmp_path))
     assert not (tmp_path / "local.csv").exists()
 
 
 def test_local_only_targets_still_write(tmp_path: Path) -> None:
     cfg = _config(tmp_path)
     del cfg["targets"]["remote"]
-    _write_mask_outputs(cfg, _result(), RunLayout.fixed(tmp_path))
+    _deliver(cfg, _result(), RunLayout.fixed(tmp_path))
     assert (tmp_path / "local.csv").read_text(encoding="utf-8").splitlines() == [
         '"ssn"',  # the pyarrow CSV writer quotes the header and strings (CSV-WRITE-FAST)
         '"000000000"',
