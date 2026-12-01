@@ -6,7 +6,7 @@ only offers a keyword where the parser can accept one. Inside a table that leave
 that start or continue a statement there (`keep`, `where`, `sort`, `limit`, `dedupe`, `drop`, `in`,
 `deterministic`, `vaulted`, `when`, `orphans`, `on`, `asc`, `desc`, and inside an expression `and`,
 `or`, `not`, `if`, `else`); a column with one of those names, or with a space in it, is written in
-single quotes. Text in single quotes is taken as written; text in double quotes takes the JSON
+single quotes. Text in single quotes is taken as written, except that `''` is one quote; text in double quotes takes the JSON
 escapes.
 
 Layout is free: spaces and line breaks only separate words, as in JSON or C.

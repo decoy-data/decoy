@@ -17,7 +17,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **A single-quoted name or string may hold a quote as `''` (INIT-SCAN-SCAFFOLD C5a).** `decoy init` over a header such as `Owner's email` now writes `'Owner''s email'` and reads it back exactly. Before this a name with an apostrophe could not be written in `.decoy`. A program that compiled before still compiles to the same config: `'a''b'` was a syntax error. The grammar hash in `lang-surface.json` is re-recorded.
+- **A single-quoted name or string may hold a quote as `''` (INIT-SCAN-SCAFFOLD C5a).** `decoy init` over a header such as `Owner's email` now writes `'Owner''s email'` and reads it back exactly. Before this a name with an apostrophe could not be written in `.decoy`. No program that compiled before now compiles to a different config. One form that compiled before is now an error: two quoted names with no space between them, such as `keep 'a''b' : redact`, now read as the one name `a'b`. Put a space between the names. The grammar hash in `lang-surface.json` is re-recorded.
 
 - **`decoy scan` no longer prints a URL credential from a source argument (INIT-SCAN-SCAFFOLD C3b).** A cloud URL as a source now exits 1 with `scan.remote_source` and no value in the text. `decoy init` also treats a bare token as an input, not a pipeline name, when `--format` or a fixed-width suffix is given, so it can no longer overwrite that file. `init -o - --json` and `init --preset` with a scan flag exit 1 before any scan or prompt.
 
