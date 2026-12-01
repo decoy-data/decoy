@@ -210,7 +210,10 @@ def test_the_saved_core_of_a_fixed_scan_does_not_change(
 
     assert result.exit_code == 0, result.output
     core = json.loads(Path("scan.json").read_text(encoding="utf-8"))
+    # Each volatile member must exist and be text before it is replaced, so dropping one fails.
+    assert isinstance(core["scanned_at"], str) and isinstance(core["engine_version"], str)
     for table in core["tables"]:
+        assert isinstance(table["descriptor"]["path"], str)
         table["descriptor"]["path"] = "NORMALIZED"
     normalized = {**core, "scanned_at": "NORMALIZED", "engine_version": "NORMALIZED"}
     assert normalized == json.loads(FIXTURE.read_text(encoding="utf-8"))
@@ -220,9 +223,7 @@ def test_the_saved_core_of_a_fixed_scan_does_not_change(
 
 
 class ScanBoom(Exception):
-    """An engine failure whose message and frame hold a cell value, with a reason code."""
-
-    reason = "scan_boom"
+    """An unclassified failure whose message and frame hold a cell value."""
 
 
 def _explode(*_: Any, **__: Any) -> Any:
@@ -241,8 +242,20 @@ def test_a_failed_scan_prints_class_and_code_and_no_traceback(
 
     assert result.exit_code == 3, result.output
     out = result.stdout + result.stderr
-    assert "ScanBoom" in out and "scan_boom" in out
+    assert "ScanBoom" in out and "unexpected_error" in out
     assert MARKER not in out and "raceback" not in out
     if "--json" in args:
         doc = json.loads(result.stdout)
-        assert doc["error"] == "scan failed: ScanBoom" and doc["code"] == "scan_boom"
+        assert doc["error"] == "scan failed: ScanBoom" and doc["code"] == "unexpected_error"
+
+
+def test_a_real_engine_scan_failure_carries_scan_source_failed(
+    marker_csv: Path,
+) -> None:
+    """The real engine error (a CSV read as Parquet), not a stand-in: the adapter names it."""
+    result = _scan(marker_csv, "--format", "parquet", "--json")
+
+    assert result.exit_code == 3, result.output
+    doc = json.loads(result.stdout)
+    assert doc["code"] == "scan_source_failed"
+    assert MARKER not in result.stdout + result.stderr

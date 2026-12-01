@@ -392,11 +392,14 @@ def _failure_message(exc: Exception) -> str:
 
 
 def _failure_code(exc: Exception) -> str | None:
-    """The engine's reason code when the exception names one in the registry shape, else None."""
-    from decoy.ui.output import is_reason_code
+    """The engine's reason code for the failure (`scan_source_failed` for a table that would not
+    read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
+    try:
+        from decoy_engine import reason_from_exception
 
-    reason = getattr(exc, "reason", None)
-    return reason if isinstance(reason, str) and is_reason_code(reason) else None
+        return str(reason_from_exception(exc).code)
+    except Exception:
+        return None
 
 
 def _warning_lines(table: Mapping[str, Any]) -> list[str]:
