@@ -166,7 +166,7 @@ def test_validate_and_ci_gate_agree_with_run_from_another_folder(
         assert res.exit_code == 0, (argv, res.output)
 
 
-def test_unreadable_snapshot_names_the_config_folder_path(
+def test_unreadable_snapshot_explains_the_config_folder_rule(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     a, b = tmp_path / "a", tmp_path / "b"
@@ -180,8 +180,9 @@ def test_unreadable_snapshot_names_the_config_folder_path(
 
     assert res.exit_code == EXIT_USAGE, res.output
     text = _flat(res.output)
-    assert str(a / "snap.json") in text
-    assert "config" in text
+    # Engine 0.28.6 keeps file paths out of refusal text, so the message states the rule.
+    assert "snapshot_file could not be read" in text
+    assert "resolve against the config file's folder" in text
 
 
 def test_column_names_file_reads_from_the_config_folder(

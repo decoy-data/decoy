@@ -25,6 +25,7 @@ from decoy.cli.run._context import (
     RunRefusal,
 )
 from decoy.cli.run._notify import _dispatch_run_notifications
+from decoy.cli.run._pre_scan import pre_scan_member
 from decoy.cli.run._value_free import is_out_of_memory
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.ui.output import OutputMode, is_reason_code, print_traceback
@@ -240,13 +241,17 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     # One document and one exit integer for the run, from the one builder.
     failure = _failure_reason(exc, engine_exc)
     record = failure.record
+    verdict = _exit_codes.is_blocking_verdict(exc)
     document = _result.build(
         ctx,
         category=category,
         reason=record,
         error_class=type(exc).__name__,
-        blocking_failed=isinstance(exc, PostScanBlockedError),
+        blocking_failed=verdict,
         vault_failed=isinstance(exc, _VaultWriteError),
+        blocked=exc
+        if isinstance(exc, PostScanBlockedError) and ctx._pre_scan is not None
+        else None,
     )
     # CLI QA fix (2026-06-02, F8): engine exceptions can quote source-row content verbatim
     # (pandas / pyarrow). `_safe_error_text` keeps only text the producer fixes.
@@ -309,7 +314,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         hint = VAULT_COMMIT_FAILED_HINT
     elif capacity_code is not None or out_of_memory:
         hint = _CAPACITY_HINT
-    elif pre_run or keyed_refusal or isinstance(exc, PostScanBlockedError):
+    elif pre_run or keyed_refusal or verdict:
         hint = None  # the refusal or verdict says it all; a verdict is not a crash
     else:
         hint = _VERBOSE_HINT
@@ -321,6 +326,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         code = exc.code
     elif isinstance(exc, PostScanBlockedError):
         code = blocked.pop("code", None)
+    elif verdict:  # a pre-scan block: its own code, a fixed summary as the text
+        code = exc.code  # type: ignore[attr-defined]
     elif capacity_code is not None:
         code = capacity_code
     elif isinstance(exc, _native_gate.NativeGateError):
@@ -335,6 +342,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
             ctx.layout.abandon()
         context.update(ctx.published_members())
         context.update(blocked)
+        if ctx._pre_scan is not None:
+            context["pre_scan"] = pre_scan_member(ctx._pre_scan)
         if isinstance(exc, PreRunCheckError):
             context.update(exc.context_members())
         elif is_capacity:
@@ -354,7 +363,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     human_line: _result.HumanLine | None = None
     if is_capacity:
         human_line = _result.HumanLine(f"capacity: {error_text}")
-    elif pre_run or isinstance(exc, PostScanBlockedError):
+    elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
     _result.finish_error(
         ctx,

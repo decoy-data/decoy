@@ -340,9 +340,9 @@ REQUIRED_CHECKS: dict[str, tuple[str, ...]] = {
 }
 
 # `pre_scan` check: its id and the number of columns the regex pre-scan passes on the fixture.
-# Frozen from the 1k run once PRE-SCAN-RUN lands; None until then.
+# Frozen from the 1k run (PRE-SCAN-RUN C1).
 PRE_SCAN_CHECK_ID = "pre_scan"
-PRE_SCAN_PASSED_COUNT: int | None = None
+PRE_SCAN_PASSED_COUNT: int | None = 2
 
 # --- subset ---------------------------------------------------------------------------------
 

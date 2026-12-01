@@ -86,9 +86,6 @@
   "decoy/cli/scanning/_multi.py::run_scan::0": {
    "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
   },
-  "decoy/cli/scanning/_multi.py::run_scan::1": {
-   "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
-  },
   "decoy/cli/setup/__init__.py::setup_command::0": {
    "reason": "existing raise-from-None inside an except block at the B2 base; hoist is V2 corrective work"
   },

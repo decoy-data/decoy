@@ -42,6 +42,7 @@ ORDER = (
     "_evidence",
     "_deliver",
     "_execute",
+    "_pre_scan",
     "_sample",
     "_prepare",
     "_errors",

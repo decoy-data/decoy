@@ -296,7 +296,7 @@ def test_a_sensitive_categorical_column_fails_validation_and_writes_nothing(tmp_
 
     assert res.exit_code == EXIT_USAGE, res.output
     text = _flat(res.output)
-    assert "does not validate" in text and "email" in text
+    assert "does not validate" in text and "Statistical snapshot values redacted" in text
     assert "ann@example.com" not in res.output
     hint_text = text.split("hint:", 1)[1]  # the gate's own finding may name the flag
     assert "generator type" in hint_text and "--include-values" not in hint_text
@@ -418,7 +418,7 @@ def test_a_categorical_column_publishes_with_a_notice_and_run_then_refuses(
     run = runner.invoke(app, ["run", "p.yaml"])
 
     assert run.exit_code == EXIT_USAGE, run.output
-    assert "allow_real_categories" in run.output and "city" in run.output
+    assert "Statistical real categories not allowed" in run.output
 
 
 def test_a_categorical_column_notice_is_in_the_json_envelope(tmp_path: Path) -> None:
