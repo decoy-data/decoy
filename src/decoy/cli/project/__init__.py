@@ -33,6 +33,7 @@ from decoy.cli.project._scan_scaffold import (
     build_scaffold,
     check_destination,
     refuse,
+    refuse_unsafe_output,
     refuse_unusable_names,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
@@ -61,6 +62,7 @@ __all__ = [
     "prepare",
     "project_app",
     "refuse",
+    "refuse_unsafe_output",
     "refuse_unusable_names",
     "resolve_destination",
     "run_all",

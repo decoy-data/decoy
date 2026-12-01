@@ -46,6 +46,7 @@ if TYPE_CHECKING:
 
 _REMOTE = "decoy init reads local files only; cloud sources are not supported here."
 _OUTPUT_IS_INPUT = "The output file is one of the input files; init will not overwrite an input."
+_OUTPUT_SYMLINK = "The output file is a symbolic link; give the real path of the file to write."
 _OUTPUT_EXISTS = "The output file already exists."
 _OUTPUT_EXISTS_HINT = "rerun with --yes to replace it."
 HEADER_SUSPECT = (
@@ -129,13 +130,15 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
         refuse(state, str(exc), code=exc.code)
 
 
-def check_destination(
-    state: OutputState, destination: Placement, inputs: Sequence[Path], *, yes: bool
+def refuse_unsafe_output(
+    state: OutputState, destination: Placement, inputs: Sequence[Path]
 ) -> None:
-    """Refuse an output that resolves onto an input, or that exists without `--yes`.
+    """Refuse an output that resolves onto an input, or that is a symlink. Runs before any write.
 
     The collision check is the one `run` uses, with the scaffold registered as a side output, so
     links, hard links and case folding are covered, with or without `--yes`. Stdout has no file.
+    A symlinked output is refused because source paths are written relative to the link's folder
+    while the write lands in the target's folder.
     """
     out = destination.yaml
     if out is None:
@@ -144,7 +147,19 @@ def check_destination(
     protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
     if resolved_output_collisions(outputs, protected=protected) is not None:
         refuse(state, _OUTPUT_IS_INPUT, code="init.output_is_input")
-    if not yes and (out.exists() or out.is_symlink()):
+    if out.is_symlink():
+        refuse(state, _OUTPUT_SYMLINK, code="init.output_symlink")
+
+
+def check_destination(
+    state: OutputState, destination: Placement, inputs: Sequence[Path], *, yes: bool
+) -> None:
+    """Refuse an unsafe output (`refuse_unsafe_output`) or one that exists without `--yes`."""
+    out = destination.yaml
+    if out is None:
+        return
+    refuse_unsafe_output(state, destination, inputs)
+    if not yes and out.exists():
         refuse(state, _OUTPUT_EXISTS, code="init.output_exists", hint=_OUTPUT_EXISTS_HINT)
 
 

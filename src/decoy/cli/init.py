@@ -43,6 +43,7 @@ from decoy.cli.project import (
     placed_members,
     prepare,
     refuse,
+    refuse_unsafe_output,
     refuse_unusable_names,
     resolve_destination,
     source_text,
@@ -460,7 +461,7 @@ def _init(
     fmt: str | None = typer.Option(
         None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
     ),
-    layout: Path | None = typer.Option(
+    layout_arg: str | None = typer.Option(
         None, "--layout", help="Layout spec (YAML or JSON) for fixed-width input."
     ),
     rows: int = typer.Option(
@@ -493,7 +494,8 @@ def _init(
     state = setup_output(json_, quiet, verbose)
     given = list(tokens or [])
     # URLs and control characters are refused on the raw strings, before any Path is built.
-    refuse_unusable_names(state, [*given, source])
+    refuse_unusable_names(state, [*given, source, layout_arg])
+    layout = Path(layout_arg) if layout_arg is not None else None
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise typer.BadParameter("Give one NAME, or only data files; not both.")
     # Placement is settled before anything is read, asked or written. Several files take their
@@ -508,6 +510,12 @@ def _init(
         check_source=None if preset == "generate" else lambda p: _supported_format(state, p),
     )
     input_file = argument.source
+    if input_file is not None:
+        refuse_unsafe_output(
+            state,
+            destination,
+            [*(Path(t) for t in given), *([Path(source)] if source else []), input_file],
+        )
     out = destination.yaml if destination.yaml is not None else Path("-")
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)

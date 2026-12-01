@@ -406,3 +406,64 @@ def test_the_url_predicate_reads_offset_zero_only() -> None:
 
     assert is_uri("s3://b/k") and is_uri("https://h/x")
     assert not is_uri("dir/s3://part") and not is_uri("people.csv")
+
+
+# --- review round 1 ------------------------------------------------------------------------------
+
+
+def _all_text(result) -> str:
+    return result.output + result.stderr
+
+
+def test_a_preset_cannot_overwrite_a_source(people, workdir) -> None:
+    """Every init branch that writes runs the output-is-input refusal, with or without --yes."""
+    other = workdir / "b.csv"
+    other.write_text("id,v\n1,2\n")
+    before = other.read_bytes(), people.read_bytes()
+    for extra in ([], ["--yes"], ["--yes", "--json"]):
+        result = _init("people.csv", "b.csv", "--preset", "minimal", "-o", "b.csv", *extra)
+        assert result.exit_code == 1, result.output
+        assert "init.output_is_input" in _all_text(result)
+        assert (other.read_bytes(), people.read_bytes()) == before
+
+
+@pytest.mark.parametrize("extra", [[], ["--json"]])
+def test_a_layout_url_credential_never_prints(people, extra) -> None:
+    result = _init(
+        "people.csv",
+        "--format",
+        "fixed-width",
+        "--layout",
+        f"https://user:{MARKER}@host/layout.yaml",
+        "-o",
+        "-",
+        *extra,
+    )
+    assert result.exit_code == 1
+    assert "init.remote_source" in _all_text(result)
+    assert MARKER not in _all_text(result)
+
+
+@pytest.mark.parametrize("extra", [[], ["--json"]])
+@pytest.mark.parametrize("flag", [True, False])
+def test_a_scheme_relative_source_never_prints(people, extra, flag) -> None:
+    ref = f"//user:{MARKER}@host/x.csv"
+    args = ["--source", ref] if flag else [ref]
+    result = _init(*args, "--has-header", "-o", "p.yaml", *extra)
+    assert result.exit_code == 1
+    assert "init.remote_source" in _all_text(result)
+    assert MARKER not in _all_text(result)
+
+
+def test_a_symlinked_output_is_refused_and_the_target_is_untouched(people, workdir) -> None:
+    (workdir / "configs").mkdir()
+    real = workdir / "configs" / "pipeline.yaml"
+    real.write_text("old")
+    (workdir / "current.yaml").symlink_to("configs/pipeline.yaml")
+    before = people.read_bytes()
+    for extra in ([], ["--json"]):
+        result = _init("people.csv", "--has-header", "--yes", "-o", "current.yaml", *extra)
+        assert result.exit_code == 1, result.output
+        assert "init.output_symlink" in _all_text(result)
+        assert real.read_text() == "old" and people.read_bytes() == before
+        assert (workdir / "current.yaml").is_symlink()
