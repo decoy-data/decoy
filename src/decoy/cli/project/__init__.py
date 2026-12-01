@@ -39,7 +39,9 @@ from decoy.cli.project._scan_scaffold import (
     build_scaffold,
     check_destination,
     refuse,
+    refuse_scan_flags_with_preset,
     refuse_unusable_names,
+    report_scaffold,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
 
@@ -71,7 +73,9 @@ __all__ = [
     "protected_inputs",
     "publish_init_files",
     "refuse",
+    "refuse_scan_flags_with_preset",
     "refuse_unusable_names",
+    "report_scaffold",
     "resolve_destination",
     "run_all",
     "source_text",

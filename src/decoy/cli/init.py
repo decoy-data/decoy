@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Collection
+from collections.abc import Callable, Collection
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -49,7 +49,9 @@ from decoy.cli.project import (
     protected_inputs,
     publish_init_files,
     refuse,
+    refuse_scan_flags_with_preset,
     refuse_unusable_names,
+    report_scaffold,
     resolve_destination,
     source_text,
     target_text,
@@ -57,7 +59,13 @@ from decoy.cli.project import (
     yaml_quote,
     yaml_scalar,
 )
-from decoy.cli.scanning import DEFAULT_SCAN_ROWS, DETECTORS_OPTION, NER_MODEL_OPTION
+from decoy.cli.scan import InputFormat
+from decoy.cli.scanning import (
+    DEFAULT_SCAN_ROWS,
+    DETECTORS_OPTION,
+    NER_MODEL_OPTION,
+    is_fixed_width_path,
+)
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
@@ -471,14 +479,14 @@ def _init(
     column_names: str | None = typer.Option(
         None, "--column-names", help="Comma-separated names for one headerless CSV."
     ),
-    fmt: str | None = typer.Option(
+    fmt: InputFormat | None = typer.Option(
         None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
     ),
     layout_arg: str | None = typer.Option(
         None, "--layout", help="Layout spec (YAML or JSON) for fixed-width input."
     ),
-    rows: int = typer.Option(
-        DEFAULT_SCAN_ROWS, "--rows", help="Rows to scan per file; 0 reads every row."
+    rows: int | None = typer.Option(
+        None, "--rows", help=f"Rows to scan per file (default {DEFAULT_SCAN_ROWS}); 0 reads all."
     ),
     detectors: str | None = DETECTORS_OPTION,
     ner_model: str | None = NER_MODEL_OPTION,
@@ -509,6 +517,9 @@ def _init(
     # URLs and control characters are refused on the raw strings, before any Path is built.
     refuse_unusable_names(state, [*given, source, layout_arg])
     layout = Path(layout_arg) if layout_arg is not None else None
+    options = ScanOptions(
+        has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
+    )
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise typer.BadParameter("Give one NAME, or only data files; not both.")
     # Placement is settled before anything is read, asked or written. Several files take their
@@ -520,7 +531,8 @@ def _init(
         Path(given[0]) if many else (Path(source) if source else None),
         out,
         explicit_project(ctx),
-        check_source=None if preset == "generate" else lambda p: _supported_format(state, p),
+        check_source=_source_check(state, preset, fmt),
+        scan_name=preset is None,
     )
     input_file = argument.source
     # The paths init reads, never the pipeline name. A preset adds the source its YAML names.
@@ -529,6 +541,7 @@ def _init(
     inputs = protected_inputs(out, sources, layout)
     if destination.yaml is not None:
         guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
+    refuse_scan_flags_with_preset(state, preset, options)
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -544,10 +557,8 @@ def _init(
 
     # An input file without --preset scans, then scaffolds. --preset wins when both are given.
     if input_file is not None and preset is None:
-        sources = [input_file, *(Path(t) for t in given[1:])]
         for extra in sources[1:]:
-            _supported_format(state, extra)  # C3b replaces this precheck with resolve_sources
-        options = ScanOptions(has_header, column_names, fmt, layout, rows, detectors, ner_model)
+            _source_check(state, preset, fmt)(extra)
         replace = check_destination(state, destination, inputs, yes=yes)
         scaffold = build_scaffold(state, sources, destination, options)
         if destination.is_stdout:
@@ -555,32 +566,10 @@ def _init(
             return
         prepare(state, destination)
         _write_yaml(state, out, scaffold.body, inputs, replace=replace)
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "init",
-                    "status": "ok",
-                    "out": str(out),
-                    "source": str(input_file),
-                    "mode": "scaffold-from-file",
-                    "column_count": scaffold.column_count,
-                    **placed_members(destination),
-                },
-            )
-            return
-        if state.mode is OutputMode.quiet:
-            return
-        state.console.print()
-        state.console.print(
-            success("OK"), "scaffolded", code(shown), "from", code(", ".join(map(str, sources)))
-        )
-        state.console.print(
-            hint("Next:"),
-            "read the # REVIEW: comments, edit as needed, then",
-            code(f"decoy validate config {next_ref}"),
-        )
-        _print_keyed_hint(state, scaffold.body)
+        if report_scaffold(
+            state, scaffold, destination, sources, out=out, next_ref=next_ref, shown=shown
+        ):
+            _print_keyed_hint(state, scaffold.body)
         return
 
     # Validate --preset early so the error path is consistent across modes.
@@ -732,6 +721,22 @@ def _write_yaml(
         refuse(state, failed, exit_code=EXIT_RUNTIME)
 
 
+def _source_check(
+    state: OutputState, preset: str | None, fmt: InputFormat | None
+) -> Callable[[Path], object]:
+    """The suffix check a source gets before placement (fixed text for an unknown suffix).
+
+    A scan reads any suffix that `--format` or a fixed-width suffix names, so it skips those;
+    generate reads no suffix; any other preset keeps the strict rule.
+    """
+
+    def check(path: Path) -> object:
+        scan = preset is None and (fmt is not None or is_fixed_width_path(path))
+        return None if scan or preset == "generate" else _supported_format(state, path)
+
+    return check
+
+
 def _supported_format(state: OutputState, source: Path) -> str:
     """The source's file format, or exit 1 with the fixed unsupported-extension text."""
     unsupported: str | None = None
@@ -768,8 +773,6 @@ def _template_to_stdout(state: OutputState, preset: str | None) -> None:
     No wizard: its prompts would land on stdout beside the YAML. `--json` also wants stdout,
     so the two are refused.
     """
-    import sys
-
     if state.mode is OutputMode.json:
         emit_error(state, "init", "-o - prints the YAML on stdout, which --json also uses.")
         raise typer.Exit(code=EXIT_USAGE)
@@ -789,8 +792,6 @@ def _print_keyed_hint(state: OutputState, body: str, *, to_stderr: bool = False)
         console = state.err_console if to_stderr else state.console
         console.print(hint("Keyed:"), _mask_secret_guidance.INIT_HINT, markup=False)
 
-
-_init.__doc__ = _init.__doc__
 
 INIT_EPILOG = _INIT_EPILOG
 

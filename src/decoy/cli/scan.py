@@ -39,7 +39,7 @@ import typer
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
-from decoy.cli.io import ScanSetFormatError, load_scan_set, select_table
+from decoy.cli.io import ScanSetFormatError, is_uri, load_scan_set, select_table
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
@@ -284,10 +284,10 @@ def _scan(
             "fixed-width always requires --layout."
         ),
     ),
-    layout: Path | None = typer.Option(
+    layout: str | None = typer.Option(
         None,
         "--layout",
-        exists=False,  # checked manually to give a cleaner error message
+        metavar="PATH",
         help=(
             "Layout spec (YAML or JSON) for fixed-width input. "
             "Required when format is fixed-width. "
@@ -334,15 +334,27 @@ def _scan(
     """
     from decoy.cli.scanning import run_scan
 
+    state = setup_output(json_, quiet, verbose)
+    # A str, not a Path: Typer would turn `s3://u:pw@h/x` into `s3:/u:pw@h/x`, and a missing
+    # layout is printed in the error. The raw text is refused before any Path exists.
+    if layout is not None and is_uri(layout):
+        emit_error(
+            state,
+            "scan",
+            "The layout must be a local file; cloud locations are not supported here.",
+            code="scan.remote_layout",
+        )
+        raise typer.Exit(code=EXIT_USAGE)
+
     run_scan(
-        setup_output(json_, quiet, verbose),
+        state,
         sources=sources,
         show_fields=show_fields,
         rows=rows,
         strategy=strategy.value,
         out=out,
         fmt=fmt.value if fmt is not None else None,
-        layout=layout,
+        layout=Path(layout) if layout is not None else None,
         has_header=has_header,
         column_names=column_names,
         detectors=detectors,

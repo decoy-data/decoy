@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **`decoy init FILE...` reports a fuller `--json` record and takes any format (INIT-SCAN-SCAFFOLD C3b).** The record now has `mode: scaffold-from-sources`, `sources` (a list, replacing `source`), `table_count`, `suggestion_counts`, `review_count`, `link_candidate_count` and `detectors`. `--format` is a fixed list (`delimited`, `parquet`, `fixed-width`) and a fixed-width file works with `--layout`. With several files and no name, the project pipeline is named after the first file, or `pipeline` when that name is not valid. A scan flag beside `--preset` now exits 1 (`init.scan_flag_with_preset`) instead of being ignored. `--layout` is checked as raw text on `decoy init` (`init.remote_source`) and `decoy scan` (`scan.remote_layout`), so a URL credential never reaches an error.
+
 - **`decoy run` runs the `pre_scan` block before it reads a source for masking (PRE-SCAN-RUN C1).** The pre-scan reads a head sample of each source and judges it against the masking rules. A blocking verdict under `on_findings: fail` stops the run before any load, key or write, and exits 4. The finding names the table and column, never a cell value. A table whose scanned column names differ from the run's columns, for example a CSV whose header looks like data, fails closed. A model the scan cannot load, a memory or capacity limit, and a gate refusal keep their own exit codes. The `--result` file carries the pre-scan verdict.
 
 ### Fixed

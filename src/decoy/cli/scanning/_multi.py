@@ -237,6 +237,11 @@ def _kind(path: Path, fmt: str | None) -> str:
     return "csv"
 
 
+def is_fixed_width_path(path: Path) -> bool:
+    """True when the suffix alone marks the file fixed-width (`--format` is not needed)."""
+    return path.suffix.lower() in _FIXED_WIDTH_EXTENSIONS
+
+
 def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
     names = [n.strip() for n in (raw.split(",") if isinstance(raw, str) else raw)]
     if any(not n for n in names):

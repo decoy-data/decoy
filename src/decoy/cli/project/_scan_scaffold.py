@@ -27,8 +27,9 @@ from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
-from decoy.cli.project._scaffold import Placement, source_text, target_text
+from decoy.cli.project._scaffold import Placement, placed_members, source_text, target_text
 from decoy.cli.scanning import (
+    DEFAULT_SCAN_ROWS,
     DetectorsUsageError,
     ScanUsageError,
     check_scan_options,
@@ -40,7 +41,9 @@ from decoy.cli.scanning import (
     scan_descriptors,
     scan_failure,
 )
-from decoy.ui.output import OutputState, emit_error
+from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
+from decoy.ui.theme import code as code_style
+from decoy.ui.theme import hint, success
 
 if TYPE_CHECKING:
     from decoy_engine.profiling import ScanSet, StarterConfig
@@ -54,6 +57,10 @@ HEADER_SUSPECT = (
 )
 
 
+# The `decided_by` values of the engine's ColumnSuggestion, in the order `--json` reports them.
+_DECIDED_BY = ("regex", "classifier", "declared_key", "integer_key", "fallback")
+
+
 @dataclass(frozen=True)
 class ScanOptions:
     """The scan flags `decoy init` shares with `decoy scan`."""
@@ -62,7 +69,7 @@ class ScanOptions:
     column_names: str | None
     fmt: str | None
     layout: Path | None
-    rows: int
+    rows: int | None
     detectors: str | None
     ner_model: str | None
 
@@ -74,6 +81,9 @@ class Scaffold:
     body: str
     table_count: int
     column_count: int
+    suggestion_counts: dict[str, int]
+    review_count: int
+    detectors: list[dict[str, Any]]
 
 
 class _Contained:
@@ -148,6 +158,78 @@ def check_destination(
     return confirm_overwrites(state, [out], yes=yes, refuse_existing=refuse_existing, prompt=False)
 
 
+def report_scaffold(
+    state: OutputState,
+    scaffold: Scaffold,
+    destination: Placement,
+    sources: Sequence[Path],
+    *,
+    out: Path,
+    next_ref: str,
+    shown: str,
+) -> bool:
+    """Print the `--json` envelope or the human summary. True when it printed the human one."""
+    if state.mode is OutputMode.json:
+        emit_json(
+            state,
+            {
+                "command": "init",
+                "status": "ok",
+                "out": str(out),
+                "mode": "scaffold-from-sources",
+                "sources": [str(s) for s in sources],
+                "table_count": scaffold.table_count,
+                "column_count": scaffold.column_count,
+                "suggestion_counts": scaffold.suggestion_counts,
+                "review_count": scaffold.review_count,
+                "link_candidate_count": 0,  # C6 fills this in
+                "detectors": scaffold.detectors,
+                **placed_members(destination),
+            },
+        )
+        return False
+    if state.mode is OutputMode.quiet:
+        return False
+    state.console.print()
+    state.console.print(
+        success("OK"),
+        "scaffolded",
+        code_style(shown),
+        "from",
+        code_style(", ".join(map(str, sources))),
+    )
+    state.console.print(
+        hint("Next:"),
+        "read the # REVIEW: comments, edit as needed, then",
+        code_style(f"decoy validate config {next_ref}"),
+    )
+    return True
+
+
+def refuse_scan_flags_with_preset(
+    state: OutputState, preset: str | None, options: ScanOptions
+) -> None:
+    """A preset is not scanned, so a scan flag beside it would be silently ignored: refuse it."""
+    if preset is None:
+        return
+    flags = {
+        "--has-header/--no-header": options.has_header,
+        "--column-names": options.column_names,
+        "--format": options.fmt,
+        "--layout": options.layout,
+        "--rows": options.rows,
+        "--detectors": options.detectors,
+        "--ner-model": options.ner_model,
+    }
+    names = [flag for flag, value in flags.items() if value is not None]
+    if names:
+        refuse(
+            state,
+            f"{', '.join(names)} only apply when init scans data files; drop them or --preset.",
+            code="init.scan_flag_with_preset",
+        )
+
+
 def _target(descriptor: dict[str, Any], shown: str) -> dict[str, Any]:
     """A bare target named from the source; a Parquet source gets Parquet, anything else CSV."""
     file_format = "parquet" if descriptor["format"] == "parquet" else "csv"
@@ -184,6 +266,7 @@ def build_scaffold(
 ) -> Scaffold:
     """Scan `sources` once and return the scaffold text. Exits through `typer.Exit` on a refusal."""
     gate_refusal: tuple[str, str | None] | None = None
+    rows = DEFAULT_SCAN_ROWS if options.rows is None else options.rows
     try:
         descriptors, shown = resolve_sources(
             sources,
@@ -193,7 +276,7 @@ def build_scaffold(
             column_names=options.column_names,
         )
         pre_scan = resolve_pre_scan(options.detectors, options.ner_model)
-        check_scan_options(options.rows, "head")
+        check_scan_options(rows, "head")
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, DetectorsUsageError) as exc:
         refuse(state, str(exc), hint=getattr(exc, "hint_text", None))
@@ -204,7 +287,7 @@ def build_scaffold(
     preflight(state, {}, pre_scan, command="init")
 
     with _Contained() as scanning:
-        run = scan_descriptors(prepared, rows=options.rows, strategy="head", pre_scan=pre_scan)
+        run = scan_descriptors(prepared, rows=rows, strategy="head", pre_scan=pre_scan)
     if scanning.error is not None:
         message, code = scan_failure(scanning.error)
         refuse(state, message, code=code, exit_code=EXIT_RUNTIME)
@@ -216,7 +299,8 @@ def build_scaffold(
     config = starter.config
     for name, entry in config["sources"].items():
         entry["path"] = source_text(Path(shown[name]), destination)
-    detectors = detectors_line(detector_members(run.core))
+    members = detector_members(run.core)
+    detectors = detectors_line(members)
     unsafe: UnsafeNameError | None = None
     try:
         header = _header(list(shown.values()), detectors, config)
@@ -227,7 +311,10 @@ def build_scaffold(
         refuse(state, str(unsafe), code=unsafe.code)
     _check_config(state, config)
     columns = sum(len(t["columns"]) for t in config["tables"])
-    return Scaffold(body, len(config["tables"]), columns)
+    counts = dict.fromkeys(_DECIDED_BY, 0)
+    for suggestion in starter.suggestions:
+        counts[suggestion.decided_by] += 1
+    return Scaffold(body, len(config["tables"]), columns, counts, len(starter.notes), members)
 
 
 def _starter(
@@ -283,5 +370,7 @@ __all__ = [
     "build_scaffold",
     "check_destination",
     "refuse",
+    "refuse_scan_flags_with_preset",
     "refuse_unusable_names",
+    "report_scaffold",
 ]
