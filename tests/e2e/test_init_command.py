@@ -215,7 +215,8 @@ def test_init_scaffold_round_trips_date_shift_truncate_fpe(
 
     out = tmp_path / "pipeline.yaml"
     result = runner.invoke(
-        app, ["init", str(csv_with_date_zip_pan_id), "--output", str(out), "--quiet"]
+        app,
+        ["init", str(csv_with_date_zip_pan_id), "--has-header", "--output", str(out), "--quiet"],
     )
     assert result.exit_code == 0, result.stdout + result.stderr
 
@@ -254,7 +255,8 @@ def test_init_scaffold_actually_runs_and_pan_stays_luhn_valid(
     """
     out = tmp_path / "pipeline.yaml"
     init_result = runner.invoke(
-        app, ["init", str(csv_with_date_zip_pan_id), "--output", str(out), "--quiet"]
+        app,
+        ["init", str(csv_with_date_zip_pan_id), "--has-header", "--output", str(out), "--quiet"],
     )
     assert init_result.exit_code == 0, init_result.stdout + init_result.stderr
 

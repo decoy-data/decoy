@@ -679,13 +679,21 @@ def shown_path(path: Path) -> str:
         return str(path)
 
 
+def is_uri(raw: str) -> bool:
+    """True when `raw` is a URL: a scheme and `://` start at offset zero. The one URL test.
+
+    URL-like text later in a relative path (`dir/s3://part`) is local. `decoy init` checks its
+    raw source strings with this before any `Path` is built.
+    """
+    return _URL_PATH.match(raw) is not None
+
+
 def is_placed_relative(raw: object) -> bool:
     """True when `raw` is a local path that placement resolves below its output folder.
 
-    Empty strings count so the layout gate can refuse them. A URL is only a string whose
-    scheme and `://` start at offset zero; URL-like text later in a relative path is local.
+    Empty strings count so the layout gate can refuse them.
     """
-    return isinstance(raw, str) and not is_absolute_local(raw) and _URL_PATH.match(raw) is None
+    return isinstance(raw, str) and not is_absolute_local(raw) and not is_uri(raw)
 
 
 def is_absolute_local(raw: object) -> TypeGuard[str]:

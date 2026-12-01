@@ -391,6 +391,11 @@ def _failure_message(exc: Exception) -> str:
     return f"scan failed: {type(exc).__name__}"
 
 
+def scan_failure(exc: Exception) -> tuple[str, str | None]:
+    """The value-free message and reason code of a failed scan, for any command that scans."""
+    return _failure_message(exc), _failure_code(exc)
+
+
 def _failure_code(exc: Exception) -> str | None:
     """The engine's reason code for the failure (`scan_source_failed` for a table that would not
     read, `unexpected_error` for an unclassified one). The adapter never reads the message."""

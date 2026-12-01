@@ -19,6 +19,7 @@ binding choice.
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -26,6 +27,7 @@ import typer
 import yaml
 
 from decoy import _mask_secret_guidance
+from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy.cli._init_inference import Inference, _infer_strategy_for_column
 from decoy.cli._sources import CSV_DIALECT_KEYS, csv_file_source
 from decoy.cli.completers import init_presets
@@ -34,9 +36,14 @@ from decoy.cli.io import explicit_project, shown_path
 from decoy.cli.project import (
     SOURCE_SUFFIXES,
     Placement,
+    ScanOptions,
+    build_scaffold,
+    check_destination,
     emit_column_yaml,
     placed_members,
     prepare,
+    refuse,
+    refuse_unusable_names,
     resolve_destination,
     source_text,
     target_text,
@@ -44,6 +51,7 @@ from decoy.cli.project import (
     yaml_quote,
     yaml_scalar,
 )
+from decoy.cli.scanning import DEFAULT_SCAN_ROWS, DETECTORS_OPTION, NER_MODEL_OPTION
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
@@ -52,17 +60,17 @@ from decoy.ui.theme import accent, code, hint, success
 _INIT_EPILOG = """\
 Examples:
 
-  decoy init members-mask --source data/members.csv
+  decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
     pipelines/members-mask/pipeline.yaml with `# REVIEW:` comments above every inferred entry.
-    Read and edit before running. `decoy init members.csv` names it `members`.
+    Read and edit before running. `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa
     Scaffold pipelines/orders/pipeline.yaml from the HIPAA template.
 
-  decoy init customers.csv -o pipeline.yaml
-    Write the YAML to a file of your choice, in or outside a project. Its source path is written
-    relative to that file.
+  decoy init customers.csv orders.csv --has-header -o pipeline.yaml
+    One scan of both files, one table each. Write the YAML to a file of your choice, in or
+    outside a project. Source paths are written relative to that file.
 
   decoy init --preset generate -o -
     Print the generate template on stdout and nothing else there.
@@ -409,20 +417,20 @@ def _scaffold_from_file(
 
 def _init(
     ctx: typer.Context,
-    token: str = typer.Argument(
+    tokens: list[str] = typer.Argument(
         None,
-        metavar="[NAME|FILE]",
+        metavar="[NAME|FILE...]",
         help=(
-            "A short name, or a .csv, .tsv or .parquet data file to take the name from. "
-            "With a data file and no --preset, the scan reads it and scaffolds a column-aware "
-            "pipeline with `# REVIEW:` comments above every auto-inferred column."
+            "A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data "
+            "files and no --preset, one scan reads them and scaffolds a pipeline with a "
+            "`# REVIEW:` comment above every column."
         ),
         show_default=False,
     ),
-    source: Path = typer.Option(
+    source: str = typer.Option(
         None,
         "--source",
-        help="The data to scaffold from (.csv/.tsv/.parquet), when NAME is given.",
+        help="The data to scaffold from, when NAME is given.",
         show_default=False,
     ),
     out: Path = typer.Option(
@@ -441,11 +449,30 @@ def _init(
         help="Skip the preset prompt and use this template directly.",
         autocompletion=init_presets,
     ),
+    has_header: bool | None = typer.Option(
+        None,
+        "--has-header/--no-header",
+        help="Required for every CSV: does row 1 hold the column names? (as `decoy scan`)",
+    ),
+    column_names: str | None = typer.Option(
+        None, "--column-names", help="Comma-separated names for one headerless CSV."
+    ),
+    fmt: str | None = typer.Option(
+        None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
+    ),
+    layout: Path | None = typer.Option(
+        None, "--layout", help="Layout spec (YAML or JSON) for fixed-width input."
+    ),
+    rows: int = typer.Option(
+        DEFAULT_SCAN_ROWS, "--rows", help="Rows to scan per file; 0 reads every row."
+    ),
+    detectors: str | None = DETECTORS_OPTION,
+    ner_model: str | None = NER_MODEL_OPTION,
     yes: bool = typer.Option(
         False,
         "--yes",
         "-y",
-        help="Skip overwrite confirmation.",
+        help="Skip overwrite confirmation and replace an existing output.",
     ),
     json_: bool = typer.Option(
         False, "--json", help="Skip the wizard; emit a JSON record of what was written."
@@ -464,12 +491,18 @@ def _init(
     prompt in the CLI -- every other command is one-shot.
     """
     state = setup_output(json_, quiet, verbose)
-
-    # Placement is settled before anything is read, asked or written.
+    given = list(tokens or [])
+    # URLs and control characters are refused on the raw strings, before any Path is built.
+    refuse_unusable_names(state, [*given, source])
+    if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
+        raise typer.BadParameter("Give one NAME, or only data files; not both.")
+    # Placement is settled before anything is read, asked or written. Several files take their
+    # pipeline name from the first.
+    many = len(given) > 1
     argument, destination = resolve_destination(
         state,
-        token,
-        source,
+        None if many else (given[0] if given else None),
+        Path(given[0]) if many else (Path(source) if source else None),
         out,
         explicit_project(ctx),
         check_source=None if preset == "generate" else lambda p: _supported_format(state, p),
@@ -489,30 +522,19 @@ def _init(
         scaffold_generate(state, input_file, out, yes=yes)
         return
 
-    # Column-aware scaffolding (OSS.4c): an input file without --preset
-    # routes through scan-driven inference instead of the template path.
-    # If both are given, --preset wins (explicit user override).
+    # An input file without --preset scans, then scaffolds. --preset wins when both are given.
     if input_file is not None and preset is None:
-        out_is_stdout = destination.is_stdout
-
-        if not out_is_stdout and not yes:
-            _confirm_overwrite(state, out, shown)
-
-        body, column_count = _scaffold_from_file(
-            input_file=input_file,
-            destination=destination,
-            state=state,
-        )
-
-        if out_is_stdout:
-            import sys
-
-            sys.stdout.write(body)
+        sources = [input_file, *(Path(t) for t in given[1:])]
+        for extra in sources[1:]:
+            _supported_format(state, extra)  # C3b replaces this precheck with resolve_sources
+        options = ScanOptions(has_header, column_names, fmt, layout, rows, detectors, ner_model)
+        check_destination(state, destination, [*sources, *([layout] if layout else [])], yes=yes)
+        scaffold = build_scaffold(state, sources, destination, options)
+        if destination.is_stdout:
+            sys.stdout.write(scaffold.body)
             return
-
         prepare(state, destination)
-        out.write_text(body, encoding="utf-8")
-
+        _write_scaffold(state, out, scaffold.body, yes=yes)
         if state.mode is OutputMode.json:
             emit_json(
                 state,
@@ -522,7 +544,7 @@ def _init(
                     "out": str(out),
                     "source": str(input_file),
                     "mode": "scaffold-from-file",
-                    "column_count": column_count,
+                    "column_count": scaffold.column_count,
                     **placed_members(destination),
                 },
             )
@@ -531,18 +553,14 @@ def _init(
             return
         state.console.print()
         state.console.print(
-            success("OK"),
-            "scaffolded",
-            code(shown),
-            "from",
-            code(str(input_file)),
+            success("OK"), "scaffolded", code(shown), "from", code(", ".join(map(str, sources)))
         )
         state.console.print(
             hint("Next:"),
             "read the # REVIEW: comments, edit as needed, then",
             code(f"decoy validate config {next_ref}"),
         )
-        _print_keyed_hint(state, body)
+        _print_keyed_hint(state, scaffold.body)
         return
 
     # Validate --preset early so the error path is consistent across modes.
@@ -657,6 +675,20 @@ def _init(
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
     state.console.print(hint("Next:"), code(f"decoy validate config {next_ref}"))
     _print_keyed_hint(state, rendered)
+
+
+def _write_scaffold(state: OutputState, out: Path, body: str, *, yes: bool) -> None:
+    """The one atomic, owner-only write of a scan scaffold: replace under `--yes`, else create."""
+    mode = WriteMode.REPLACE if yes else WriteMode.CREATE_ONCE
+    failed: str | None = None
+    try:
+        written = write_local_target(out, body.encode("utf-8"), mode)
+    except AtomicWriteError as exc:
+        failed, written = f"could not write the scaffold: {describe(exc)}", False
+    if failed is not None:
+        refuse(state, failed, exit_code=EXIT_RUNTIME)
+    if not written:  # created by someone else while the scan ran
+        refuse(state, "The output file already exists.", code="init.output_exists")
 
 
 def _supported_format(state: OutputState, source: Path) -> str:

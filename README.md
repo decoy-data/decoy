@@ -80,12 +80,12 @@ Run the bundled demo. It needs no config and writes to `./decoy_demo/`:
 decoy demo
 ```
 
-Then mask your own CSV. `decoy init` scans the file, picks a strategy for each column and writes
-the YAML with a `# REVIEW:` comment above every guess. Read those comments and edit the file
-before you run it:
+Then mask your own CSV. `decoy init` scans the files, picks a strategy for each column and writes
+the YAML with a `# REVIEW:` comment above every guess. A CSV needs `--has-header` or `--no-header`,
+as for `decoy scan`. Read the comments and edit the file before you run it:
 
 ```sh
-decoy init customers.csv --output pipeline.yaml
+decoy init customers.csv --has-header --output pipeline.yaml
 decoy validate pipeline.yaml
 decoy run pipeline.yaml
 ```

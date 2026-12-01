@@ -494,19 +494,26 @@ prompt in the CLI -- every other command is one-shot.
 **Usage**:
 
 ```console
-$ decoy init [OPTIONS] [NAME|FILE]
+$ decoy init [OPTIONS] [NAME|FILE...]
 ```
 
 **Arguments**:
 
-* `[NAME|FILE]`: A short name, or a .csv, .tsv or .parquet data file to take the name from. With a data file and no --preset, the scan reads it and scaffolds a column-aware pipeline with `# REVIEW:` comments above every auto-inferred column.
+* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline with a `# REVIEW:` comment above every column.
 
 **Options**:
 
-* `--source PATH`: The data to scaffold from (.csv/.tsv/.parquet), when NAME is given.
+* `--source TEXT`: The data to scaffold from, when NAME is given.
 * `-o, --output PATH`: Write the pipeline YAML here instead of pipelines/NAME/pipeline.yaml, in or outside a project. Use `-` to write to stdout.
 * `--preset TEXT`: Skip the preset prompt and use this template directly.
-* `-y, --yes`: Skip overwrite confirmation.
+* `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
+* `--column-names TEXT`: Comma-separated names for one headerless CSV.
+* `--format TEXT`: Input format: delimited, parquet or fixed-width (one file).
+* `--layout PATH`: Layout spec (YAML or JSON) for fixed-width input.
+* `--rows INTEGER`: Rows to scan per file; 0 reads every row.  [default: 10000]
+* `--detectors TEXT`: Detectors to run: a comma-separated list of classifier and ner, each once. regex always runs and may be left out (default: regex). A model that cannot run here refuses before any row is read; see `decoy models list`.
+* `--ner-model TEXT`: NER model package to use with --detectors ner (default: en_core_web_sm).
+* `-y, --yes`: Skip overwrite confirmation and replace an existing output.
 * `--json`: Skip the wizard; emit a JSON record of what was written.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
@@ -514,17 +521,17 @@ $ decoy init [OPTIONS] [NAME|FILE]
 
 Examples:
 
-  decoy init members-mask --source data/members.csv
+  decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
     pipelines/members-mask/pipeline.yaml with `# REVIEW:` comments above every inferred entry.
-    Read and edit before running. `decoy init members.csv` names it `members`.
+    Read and edit before running. `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa
     Scaffold pipelines/orders/pipeline.yaml from the HIPAA template.
 
-  decoy init customers.csv -o pipeline.yaml
-    Write the YAML to a file of your choice, in or outside a project. Its source path is written
-    relative to that file.
+  decoy init customers.csv orders.csv --has-header -o pipeline.yaml
+    One scan of both files, one table each. Write the YAML to a file of your choice, in or
+    outside a project. Source paths are written relative to that file.
 
   decoy init --preset generate -o -
     Print the generate template on stdout and nothing else there.

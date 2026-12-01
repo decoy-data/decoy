@@ -68,6 +68,7 @@ from decoy.cli.io._layout import (
     has_placed_output,
     is_absolute_local,
     is_placed_relative,
+    is_uri,
     is_valid_name,
     mint_invocation_id,
     name_dir,
@@ -170,7 +171,7 @@ from decoy.cli.io._project import (
 from decoy.cli.io._published import Ledger as Ledger
 from decoy.cli.io._published import PublishedOutput as PublishedOutput
 from decoy.cli.io._run_id import is_run_id
-from decoy.cli.io._run_outputs import RunOutput, replaces_final, run_outputs
+from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
@@ -241,6 +242,7 @@ __all__ = [
     "LayoutWarning",
     "Ledger",
     "NoLocalOutput",
+    "OutputKind",
     "OutputPlacement",
     "OwnedYaml",
     "OwnedYamlError",
@@ -292,6 +294,7 @@ __all__ = [
     "is_portable_component",
     "is_run_id",
     "is_target_format",
+    "is_uri",
     "is_valid_name",
     "iter_source_chunks",
     "layout_failures",

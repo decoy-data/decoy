@@ -58,6 +58,7 @@ class OutputKind(str, Enum):
     EVIDENCE = "evidence"
     VAULT = "vault"
     LAYOUT = "layout"
+    SCAFFOLD = "scaffold"
 
 
 # The side file each typed flag names.

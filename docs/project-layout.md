@@ -26,7 +26,7 @@ acme/
 ```console
 $ decoy project new acme
 $ cd acme
-$ decoy init members-mask --source ~/data/members.csv
+$ decoy init members-mask --source ~/data/members.csv --has-header
 $ decoy run members-mask
 ```
 
@@ -38,7 +38,8 @@ again and it fills in only what is missing. It refuses your home folder, a paren
 - `NAME` follows the pipeline name rule: 1 to 64 letters, digits, `_`, `.` or `-`, starting with
   a letter or digit. An invalid name exits 1 with `layout.pipeline_name_invalid`.
 - An existing file as the first argument is the source, and the pipeline is named after its file
-  stem: `decoy init data.csv` writes `pipelines/data/pipeline.yaml`.
+  stem: `decoy init data.csv --has-header` writes `pipelines/data/pipeline.yaml`. A CSV needs
+  `--has-header` or `--no-header`.
 - The source path is written relative to the pipeline's folder when the file is inside the
   project (`../../data/members.csv`), and as an absolute path when it is not.
 - The target is the bare file name `<stem>.masked.<ext>`. `run` places it in the run folder, so
@@ -66,8 +67,8 @@ A linked member file is not a member.
 first, or write a file of your choice:
 
 ```console
-$ decoy init data.csv -o sub/p.yaml    # source written as ../data.csv, target data.masked.csv
-$ decoy init data.csv -o -             # YAML on stdout, nothing written
+$ decoy init data.csv --has-header -o sub/p.yaml    # source written as ../data.csv, target data.masked.csv
+$ decoy init data.csv --has-header -o -             # YAML on stdout, nothing written
 ```
 
 `-o FILE` works anywhere, in or outside a project. The source path is relative to `FILE`'s

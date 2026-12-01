@@ -135,14 +135,6 @@ disposition = "public"
 reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
 
 [[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 4
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
 file = "cli/io/_targets.py"
 function = "_write_fixed_width"
 sink = "write_fixed_width"

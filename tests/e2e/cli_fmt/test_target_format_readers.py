@@ -580,7 +580,9 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # Moves only for the REVIEW wording change ("The scan found ..."); undoing that wording gives the old
 # digest f392a49f, so nothing else in the scaffold changed. The scan digest moved again when the
 # scan JSON gained `basis`, `scanned_rows` and `row_count_exact` (PROFILE-SAMPLE-LABELS C1).
-_INIT_YAML_SHA256 = "e62ad0ab254fe83df4ba4d1f710e1f4b5c563000e9139af96c0789a75a758766"
+# Re-recorded for INIT-SCAN-SCAFFOLD C3a: init scans through the engine starter, so the table is
+# named after the file and the notes, header and quoting are the new renderer's.
+_INIT_YAML_SHA256 = "48021b2cc3f570f029a3817a43e8fd9f54d77b83026523e16532246fe52cd985"
 _SCAN_JSON_SHA256 = "04acddad84f56a97a0c9572e174db5dc3a9a12f2f602f0b7339fcd91e9e3caea"  # + detectors member (SCAN-ML C2b)
 
 

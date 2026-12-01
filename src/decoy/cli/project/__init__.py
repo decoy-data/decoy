@@ -27,6 +27,14 @@ from decoy.cli.project._scaffold import (
     source_text,
     target_text,
 )
+from decoy.cli.project._scan_scaffold import (
+    Scaffold,
+    ScanOptions,
+    build_scaffold,
+    check_destination,
+    refuse,
+    refuse_unusable_names,
+)
 from decoy.cli.project._show import SHOW_EPILOG, show_command
 
 project_app = typer.Typer(
@@ -42,12 +50,18 @@ project_app.command(name="list", epilog=LIST_EPILOG)(list_command)
 __all__ = [
     "SOURCE_SUFFIXES",
     "Placement",
+    "Scaffold",
+    "ScanOptions",
+    "build_scaffold",
+    "check_destination",
     "create_project",
     "emit_column_yaml",
     "only_pipeline",
     "placed_members",
     "prepare",
     "project_app",
+    "refuse",
+    "refuse_unusable_names",
     "resolve_destination",
     "run_all",
     "source_text",
