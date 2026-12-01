@@ -26,7 +26,11 @@ from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_r
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
-from decoy.cli.project._init_errors import SCAN_FLAG_WITH_PRESET, SCAN_FLAG_WITHOUT_SOURCE
+from decoy.cli.project._init_errors import (
+    SCAN_FLAG_WITH_PRESET,
+    SCAN_FLAG_WITHOUT_SOURCE,
+    SOURCE_EMPTY,
+)
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
 from decoy.cli.project._scaffold import Placement, placed_members, source_text, target_text
 from decoy.cli.scanning import (
@@ -231,6 +235,8 @@ def classify_tokens(
     One rule: a scan flag or a fixed-width suffix says "scan". With a preset a scan flag is
     refused; with nothing to scan it is refused too, before placement can prompt or write.
     """
+    if source is not None and not source.strip():  # an unset shell variable is not "absent"
+        refuse(state, "--source is empty; name a data file.", code=SOURCE_EMPTY)
     flags = o.given_flags()
     if flags and preset is not None:
         refuse(

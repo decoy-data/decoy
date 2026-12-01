@@ -411,3 +411,21 @@ def test_an_output_url_is_refused_and_never_printed(workdir, command, extra) -> 
     assert result.exit_code == 1, _text(result)
     assert MARKER not in _text(result)
     assert not (workdir / "s3:").exists() and not (workdir / "s3").exists()
+
+
+def test_an_empty_source_is_refused_not_dropped(workdir) -> None:
+    """M-R3a treats `--source ""` as absent, so `ledger` becomes a name and is replaced."""
+    (workdir / "ledger").write_text("id,city\n1,Oslo\n2,Lima\n")
+    before = (workdir / "ledger").read_bytes()
+    result = _init("ledger", "--source", "", "--has-header", "-o", "ledger", "--yes", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert "init.source_empty" in _text(result)
+    assert (workdir / "ledger").read_bytes() == before
+
+
+def test_an_empty_source_with_no_token_is_refused_without_a_prompt(workdir) -> None:
+    result = _init("--source=", "--rows", "0", "--yes", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert "init.source_empty" in _text(result)
+    assert "Preset" not in _text(result)
+    assert list(workdir.iterdir()) == []
