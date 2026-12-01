@@ -166,8 +166,8 @@ fi
 WORKERS=${WORKERS_LINE%% *}
 WORKERS_WHY=${WORKERS_LINE#* }
 # GATES_LOG_DIR puts the gate logs outside the tests' TMPDIR, so a test sweep cannot delete them.
-OUT=$(mktemp -d "${GATES_LOG_DIR:-${TMPDIR:-/tmp}}/gates.XXXXXX")
-OUT=$(cd "$OUT" && pwd -P)  # absolute, so a relative GATES_LOG_DIR still works after cd
+case "${GATES_LOG_DIR:-/}" in /*) ;; *) echo "gates: GATES_LOG_DIR must be an absolute path" >&2; exit 2 ;; esac
+OUT=$(mktemp -d "${GATES_LOG_DIR:-${TMPDIR:-/tmp}}/gates.XXXXXX") || { echo "gates: cannot make the log dir" >&2; exit 2; }
 [ -n "$OUT" ] && [ -d "$OUT" ] || { echo "gates: FAIL: cannot create a temp dir" >&2; exit 3; }
 # Each tests pass gets its own basetemp here, removed on exit: pytest's default
 # /tmp/pytest-of-<user> keeps the last three runs. Kept directly under /tmp, not under $OUT:
