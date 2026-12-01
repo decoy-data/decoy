@@ -173,9 +173,9 @@ def _header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> str
     text = "\n".join(lines) + "\n"
     keyed = keyed_columns_for_config(config)
     if keyed:
-        names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
+        keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
         text += "#\n" + _mask_secret_guidance.YAML_COMMENT
-        text += comment_text("Keyed columns: {names}.", names=names) + "\n"
+        text += comment_text("Keyed columns: {names}.", names=keyed_names) + "\n"
     return text
 
 
