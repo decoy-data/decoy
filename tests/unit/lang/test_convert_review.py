@@ -197,7 +197,7 @@ def test_a_review_key_that_names_nothing_is_refused(key: tuple[str, str]) -> Non
         convert_config(config, review={key: "x"})
 
 
-@pytest.mark.parametrize("note", ["two\nlines", "carriage\rreturn", "sep arator"])
+@pytest.mark.parametrize("note", ["two\nlines", "carriage\rreturn", "sep" + chr(0x2028) + "arator"])
 def test_a_note_that_could_end_its_comment_is_refused(note: str) -> None:
     config = _config([{"name": "a", "strategy": "redact"}])
 
