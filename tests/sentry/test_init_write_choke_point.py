@@ -133,7 +133,8 @@ def overwrite_findings(source: str, module: str) -> list[str]:
             out.append(f"line {node.lineno}: .exists() outside confirm_overwrites")
         names = {getattr(node, "id", None), getattr(node, "attr", None)}
         if "confirmed_replacements" in names:
-            out.append(f"line {node.lineno}: confirmed_replacements recomputes the overwrite set")
+            line = getattr(node, "lineno", 0)
+            out.append(f"line {line}: confirmed_replacements recomputes the overwrite set")
     return out
 
 
@@ -154,21 +155,27 @@ def input_findings(source: str, module: str) -> list[str]:
         if arg is not None and not isinstance(arg, (ast.Name, ast.Attribute)):
             out.append(f"line {node.lineno}: {name} takes a hand-built inputs list")
     if module == "init.py":
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and any(
-                isinstance(t, ast.Name) and t.id == "inputs" for t in node.targets
-            ):
-                call = node.value
-                called = getattr(getattr(call, "func", None), "id", None)
-                if called != "protected_inputs":
-                    out.append(f"line {node.lineno}: inputs is not built by protected_inputs")
-            if (
-                isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "inputs"
-            ):
-                out.append(f"line {node.lineno}: inputs is changed by hand")
+        out.extend(_init_inputs_findings(tree))
+    return out
+
+
+def _init_inputs_findings(tree: ast.AST) -> list[str]:
+    """In init.py every `inputs` comes from `protected_inputs` and is never changed after."""
+    out: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "inputs" for t in node.targets
+        ):
+            called = getattr(getattr(node.value, "func", None), "id", None)
+            if called != "protected_inputs":
+                out.append(f"line {node.lineno}: inputs is not built by protected_inputs")
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "inputs"
+        ):
+            out.append(f"line {node.lineno}: inputs is changed by hand")
     return out
 
 
