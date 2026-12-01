@@ -300,3 +300,58 @@ def test_scan_still_reads_a_local_layout(workdir) -> None:
         app, ["scan", "w.txt", "--format", "fixed-width", "--layout", "w.layout.yaml", "--json"]
     )
     assert result.exit_code == 0, _text(result)
+
+
+# --- Codex R1 regressions ----------------------------------------------------------------------
+
+
+def test_an_explicit_format_makes_a_bare_token_an_input_not_a_name(workdir) -> None:
+    """M-R1a classifies `ledger` as a pipeline name, so `-o ledger --yes` replaces the CSV."""
+    (workdir / "ledger").write_text("id,city\n1,Oslo\n2,Lima\n")
+    before = (workdir / "ledger").read_bytes()
+    result = _init(
+        "ledger", "--format", "delimited", "--has-header", "-o", "ledger", "--yes", "--json"
+    )
+    assert result.exit_code == 1, _text(result)
+    assert "init.output_is_input" in _text(result)
+    assert (workdir / "ledger").read_bytes() == before
+
+
+def test_a_missing_fixed_width_source_is_refused(workdir) -> None:
+    (workdir / "layout.yaml").write_text("columns:\n  - {name: a, start: 0, width: 1}\n")
+    result = _init("missing.fwf", "--layout", "layout.yaml", "-o", "p.yaml", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert "does not exist" in _text(result)
+    assert not (workdir / "p.yaml").exists()
+
+
+def test_preset_with_scan_flags_is_refused_before_placement_in_a_project(workdir) -> None:
+    """M-R1b runs the flag check after placement, which asks for a pipeline name first."""
+    root = _project(workdir)
+    result = _in_project(root, "--preset", "minimal", "--detectors", "ner", "--json")
+    assert result.exit_code == 1, _text(result)
+    assert "init.scan_flag_with_preset" in _text(result)
+    assert "Pipeline name" not in _text(result)
+    assert list((root / "pipelines").iterdir()) == []
+
+
+def test_scaffold_to_stdout_refuses_json_before_the_scan(three) -> None:
+    """M-R1c lets `-o - --json` print YAML and report nothing."""
+    result = _init("people.csv", "--has-header", "-o", "-", "--json")
+    assert result.exit_code == 1, _text(result)
+    doc = json.loads(result.stdout)
+    assert "--json" in doc["error"] and "version: 2" not in result.stdout
+
+
+@pytest.mark.parametrize("extra", [[], ["--json"]])
+def test_scan_refuses_a_source_url_without_printing_it(workdir, extra) -> None:
+    """M-R1d restores Typer's `exists=True`, which prints the mangled URL."""
+    result = runner.invoke(app, ["scan", f"s3://u:{MARKER}@host/x.csv", "--has-header", *extra])
+    assert result.exit_code == 1, _text(result)
+    assert "scan.remote_source" in _text(result)
+    assert MARKER not in _text(result)
+
+
+def test_scan_reports_a_missing_local_source(workdir) -> None:
+    result = runner.invoke(app, ["scan", "nope.csv", "--has-header"])
+    assert result.exit_code != 0 and "nope.csv" in _text(result)

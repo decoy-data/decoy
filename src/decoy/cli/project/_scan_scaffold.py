@@ -26,6 +26,7 @@ from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_r
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
+from decoy.cli.project._init_errors import SCAN_FLAG_WITH_PRESET
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
 from decoy.cli.project._scaffold import Placement, placed_members, source_text, target_text
 from decoy.cli.scanning import (
@@ -147,6 +148,8 @@ def check_destination(
     An early, cheap refusal before the scan; the writer runs the same guard again. Returns the
     outputs whose overwrite is confirmed, for the writer.
     """
+    if destination.is_stdout and state.mode is OutputMode.json:
+        refuse(state, "-o - prints the YAML on stdout, which --json also uses.")
     out = destination.yaml
     if out is None:
         return frozenset()
@@ -226,7 +229,7 @@ def refuse_scan_flags_with_preset(
         refuse(
             state,
             f"{', '.join(names)} only apply when init scans data files; drop them or --preset.",
-            code="init.scan_flag_with_preset",
+            code=SCAN_FLAG_WITH_PRESET,
         )
 
 

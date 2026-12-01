@@ -241,11 +241,9 @@ def _read_table(scan: str, table: str | None) -> dict:
 
 
 def _scan(
-    sources: list[Path] = typer.Argument(
+    sources: list[str] = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        metavar="SOURCES...",
         help="Files to scan (CSV, Parquet, or fixed-width), one table each.",
     ),
     show_fields: bool = typer.Option(
@@ -335,20 +333,26 @@ def _scan(
     from decoy.cli.scanning import run_scan
 
     state = setup_output(json_, quiet, verbose)
-    # A str, not a Path: Typer would turn `s3://u:pw@h/x` into `s3:/u:pw@h/x`, and a missing
-    # layout is printed in the error. The raw text is refused before any Path exists.
-    if layout is not None and is_uri(layout):
-        emit_error(
-            state,
-            "scan",
-            "The layout must be a local file; cloud locations are not supported here.",
-            code="scan.remote_layout",
-        )
-        raise typer.Exit(code=EXIT_USAGE)
+    # Strs, not Paths: Typer would turn `s3://u:pw@h/x` into `s3:/u:pw@h/x` and print it in its
+    # not-found error. Raw text is refused before any Path exists; `run_scan` checks existence.
+    for raw, flag in [(r, "source") for r in sources] + [(layout, "layout")]:
+        if raw is not None and is_uri(raw):
+            emit_error(
+                state,
+                "scan",
+                f"The {flag} must be a local file; cloud locations are not supported here.",
+                code=f"scan.remote_{flag}",
+            )
+            raise typer.Exit(code=EXIT_USAGE)
+    for raw in sources:  # Click's own wording and usage line, now that no URL is left
+        if not Path(raw).exists():
+            raise typer.BadParameter(f"File '{raw}' does not exist.", param_hint="SOURCES...")
+        if Path(raw).is_dir():
+            raise typer.BadParameter(f"File '{raw}' is a directory.", param_hint="SOURCES...")
 
     run_scan(
         state,
-        sources=sources,
+        sources=[Path(r) for r in sources],
         show_fields=show_fields,
         rows=rows,
         strategy=strategy.value,

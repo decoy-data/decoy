@@ -6,14 +6,9 @@ iterate on. The body of every preset comes from `decoy.templates`, so
 `decoy init --preset hipaa` and `decoy show template hipaa` produce the
 same YAML up to input/output path edits.
 
-OSS.4c (2026-06-02) added a column-aware path: `decoy init <file>` runs
-the scan against the input, picks a starter strategy per column from the
-inference table in `_init_inference.py`, and emits the YAML with
-`# REVIEW:` comments above every auto-inferred entry. Source patterns:
-dbt init (template scaffold + ask user to review) and cookiecutter
-(static-template-driven). The user MUST read the REVIEW comments and
-edit before running -- the scaffolder makes a best-guess call, not a
-binding choice.
+With data files and no `--preset`, `decoy init` scans them once and writes a starter pipeline
+with a `# REVIEW:` comment above every inferred column. The user must read and edit it before
+running: the scaffold is a best guess, not a binding choice.
 """
 
 from __future__ import annotations
@@ -520,11 +515,17 @@ def _init(
     options = ScanOptions(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
+    refuse_scan_flags_with_preset(state, preset, options)  # before placement can prompt or fail
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise typer.BadParameter("Give one NAME, or only data files; not both.")
-    # Placement is settled before anything is read, asked or written. Several files take their
-    # pipeline name from the first.
-    many = len(given) > 1
+    # Placement is settled before anything is read, asked or written. Several files, an explicit
+    # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
+    scanned = (
+        preset is None
+        and source is None
+        and (fmt or any(is_fixed_width_path(Path(t)) for t in given))
+    )
+    many = len(given) > 1 or bool(given and scanned)
     argument, destination = resolve_destination(
         state,
         None if many else (given[0] if given else None),
@@ -541,7 +542,6 @@ def _init(
     inputs = protected_inputs(out, sources, layout)
     if destination.yaml is not None:
         guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
-    refuse_scan_flags_with_preset(state, preset, options)
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
