@@ -4,7 +4,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from functools import cache, partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
 from decoy.cli import gen
@@ -42,6 +42,9 @@ from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failur
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy.cli.io import PreparedDeclaredSources
 
 
 class _ChunkedGenerateError(Exception):
@@ -349,7 +352,31 @@ def _require_local_io_endpoints(config_dict: dict) -> None:
     check_cloud_endpoints(config_dict)
 
 
-def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool = False) -> dict:
+def check_before_read(
+    config_dict: dict, base_dir: Path, *, chunked: bool
+) -> "PreparedDeclaredSources | None":
+    """Every refusal that reads no row, in one place, before the first source read.
+
+    Holds, in order: the s3/gcs endpoint check; on a chunked run the config-only chunked
+    checks; on a plain run the target format check and the declared-source check. A plain run
+    gets back the `PreparedDeclaredSources` capability, which `_load_sources_from_config`
+    takes so each source header is read once. A chunked run gets `None`.
+    """
+    _require_local_io_endpoints(config_dict)
+    if chunked:
+        _check_chunked_tables(config_dict)
+        return None
+    check_target_formats(config_dict, chunked=False)
+    return prepared_sources(config_dict, base_dir=base_dir)
+
+
+def _load_sources_from_config(
+    config_dict: dict,
+    base_dir: Path,
+    *,
+    lazy: bool = False,
+    prepared: "PreparedDeclaredSources | None" = None,
+) -> dict:
     """Read each `sources[table]` into a `dict[str, pa.Table]`.
 
     With `lazy=True` (a plain `decoy run`) each source the engine has a lazy backend for comes
@@ -366,10 +393,13 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool =
     target is refused here, before the engine runs, not after the masking
     work is done and the sink finds nowhere to put it. A target whose declared
     format contradicts its suffix is refused here too, before the first read.
+
+    With `prepared` (the capability `check_before_read` returned) the checks already ran and
+    are not repeated. Without it the loader runs them itself, so a caller that skips
+    `check_before_read` still refuses.
     """
-    _require_local_io_endpoints(config_dict)
-    check_target_formats(config_dict, chunked=False)
-    prepared_sources(config_dict, base_dir=base_dir)
+    if prepared is None:
+        check_before_read(config_dict, base_dir, chunked=False)
 
     out: dict[str, Any] = {}
     sources = config_dict.get("sources") or {}

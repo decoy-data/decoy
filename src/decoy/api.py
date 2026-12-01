@@ -56,7 +56,7 @@ from decoy.cli.io import (
     scan_prepared_sources,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
-from decoy.cli.run import _load_sources_from_config
+from decoy.cli.run import _load_sources_from_config, check_before_read
 from decoy.cli.scanning import (
     API_SPELLING,
     DEFAULT_SCAN_ROWS,
@@ -610,7 +610,8 @@ def mask(
         # CLI's own loader (`decoy.cli.run._load_sources_from_config`)
         # handles both cases uniformly -- identical to a plain
         # `decoy run pipeline.yaml`.
-        sources = _load_sources_from_config(config_dict, base_dir)
+        prepared = check_before_read(config_dict, base_dir, chunked=False)
+        sources = _load_sources_from_config(config_dict, base_dir, prepared=prepared)
 
         resolver = _build_generation_resolver(master_key, key_label)
         instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")

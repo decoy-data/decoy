@@ -34,7 +34,6 @@ from decoy.cli.io import (
 )
 from decoy.cli.run._context import RunContext, UsageRefusal, output_placement
 from decoy.cli.run._execute import (
-    _check_chunked_tables,
     _ChunkedFixedWidthError,
     _ChunkedGenerateError,
     _ChunkedReportFlagError,
@@ -43,6 +42,7 @@ from decoy.cli.run._execute import (
     _refuse_chunked_integrity,
     _refuse_chunked_subset,
     _require_local_io_endpoints,
+    check_before_read,
 )
 from decoy.cli.run._vault import (
     _CHUNKED_VAULT_MESSAGE,
@@ -579,11 +579,13 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     _require_local_io_endpoints(ctx.config_dict)
     ctx._res = _resources.resolve(max_memory=ctx.max_memory, threads=ctx.threads)
     ctx._resources_record = ctx._res.record()
+    prepared = check_before_read(ctx.config_dict, ctx.config.parent, chunked=ctx.chunked)
     if ctx.chunked:
-        _check_chunked_tables(ctx.config_dict)
         _note_chunked_key_check_skipped(ctx)
     else:
-        ctx.sources = _load_sources_from_config(ctx.config_dict, ctx.config.parent, lazy=True)
+        ctx.sources = _load_sources_from_config(
+            ctx.config_dict, ctx.config.parent, lazy=True, prepared=prepared
+        )
     # One admission per run: the vault writer and every engine entry get this
     # provider, so the secret is read once and output and vault share one key.
     ctx.key_provider = _scopes.enter_context(_mask_secret.admitted_key_provider(ctx.config_dict))
