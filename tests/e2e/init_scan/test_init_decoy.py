@@ -145,9 +145,11 @@ def test_every_column_statement_ends_with_a_mark_and_has_its_note_above(
             assert lines[i - 1].strip().startswith("# REVIEW: "), lines[i - 1 : i + 1]
     assert _marks(text) == review_count
 
-    shown = runner.invoke(app, ["validate", "config", "p.decoy"])
+    shown = runner.invoke(app, ["validate", "config", "p.decoy", "--json"])
     assert shown.exit_code != 0
-    assert _text(shown).count("lang.unreviewed") == review_count
+    doc = json.loads(shown.stdout)
+    assert doc["status"] == "error" and "has not been reviewed" in doc["error"]
+    assert len(doc["messages"]) == review_count  # one finding per mark, and nothing else
 
 
 def test_with_every_mark_removed_the_scaffold_validates_and_runs(two, workdir, mask_secret) -> None:
@@ -263,6 +265,23 @@ def test_a_kind_refusal_exits_1_with_json_too(people, workdir) -> None:
     result = _init("people.csv", "--has-header", "-o", "p.txt", "--json")
     assert result.exit_code == 1
     assert not (workdir / "p.txt").exists()
+
+
+def test_an_existing_decoy_output_is_refused_without_a_prompt_or_a_scan(people, workdir) -> None:
+    """The AT-C3f rule holds for the `.decoy` kind."""
+    out = workdir / "p.decoy"
+    out.write_text("keep me")
+    spy = mock.Mock(side_effect=AssertionError("scan_descriptors must not run"))
+
+    with mock.patch("decoy.cli.project._scan_scaffold.scan_descriptors", spy):
+        result = _init("people.csv", "--has-header", "-o", "p.decoy", input="")
+
+    assert result.exit_code == 1
+    assert "init.output_exists" in result.stderr and "--yes" in result.stderr
+    assert out.read_text() == "keep me"
+    spy.assert_not_called()
+    assert _init("people.csv", "--has-header", "-o", "p.decoy", "--yes").exit_code == 0
+    assert "decoy 1" in out.read_text()
 
 
 # --- AT-C5c ------------------------------------------------------------------------------------
@@ -426,11 +445,24 @@ def test_hostile_names_give_a_file_the_loader_reads_with_exactly_the_marks(workd
         c["name"] for c in load_pipeline(Path("p.decoy"), text=text).config["tables"][0]["columns"]
     ]
     assert columns == ["a: b # c", "-x", '"q"']
-    for line in text.splitlines():
+    program = text[text.index("decoy 1") :]
+    for line in program.splitlines():
         if "REVIEW:" in line:
             assert line.lstrip().startswith("# REVIEW: "), line
     header = text[: text.index("decoy 1")]
     assert all(line.startswith("#") for line in header.splitlines() if line)
+
+
+@pytest.mark.parametrize(("flags", "name"), [([], "p.decoy"), (["--yaml"], "p.yaml")])
+def test_a_column_name_with_a_line_break_is_refused_for_both_kinds(workdir, flags, name) -> None:
+    """M-C5i prints names without the control-character check."""
+    (workdir / "n.csv").write_text('"a\nb",c\n' + "x,y\n" * 30, encoding="utf-8")
+
+    result = _init("n.csv", "--has-header", *flags, "-o", name)
+
+    assert result.exit_code == 1, _text(result)
+    assert "init.unsafe_name" in result.stderr
+    assert not (workdir / name).exists()
 
 
 # --- AT-C5k ------------------------------------------------------------------------------------

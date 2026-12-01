@@ -174,7 +174,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     # acme: one masking pipeline, one generate pipeline.
     monkeypatch.chdir(acme)
     source = home / "data" / "acme" / "members.csv"
-    made = _decoy("init", "members-mask", "--source", str(source), "--has-header")
+    made = _decoy("init", "members-mask", "--source", str(source), "--has-header", "--yaml")
     assert made.exit_code == EXIT_OK, made.output
     assert "scaffolded pipelines/members-mask/pipeline.yaml from" in made.stdout
     assert str(source) in made.stdout
@@ -228,7 +228,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     stems = {"claims-mask": "claims", "providers-mask": "providers"}
     for name, stem in stems.items():
         given = home / "data" / "globex" / f"{stem}.csv"
-        made = _decoy("init", name, "--source", str(given), "--has-header")
+        made = _decoy("init", name, "--source", str(given), "--has-header", "--yaml")
         assert made.exit_code == EXIT_OK, made.output
         assert f"scaffolded pipelines/{name}/pipeline.yaml from" in made.stdout
         assert str(given) in made.stdout

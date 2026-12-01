@@ -76,7 +76,7 @@ def _dump(data: Mapping[str, Any] | list[Mapping[str, Any]], indent: int = 0) ->
     return textwrap.indent(text, " " * indent)
 
 
-def _check_names(config: Mapping[str, Any]) -> None:
+def check_names(config: Mapping[str, Any]) -> None:
     """Every name and path the scaffold prints. Dialect values (a tab delimiter) are not names."""
     for block in ("sources", "targets"):
         for name, entry in config[block].items():
@@ -93,7 +93,7 @@ def render_scaffold(
     A column entry is preceded by its `# REVIEW:` note, a table by its `(table, "")` note.
     Raises `UnsafeNameError` when any name, value or note holds a control character.
     """
-    _check_names(config)
+    check_names(config)
     for note in notes.values():
         check_text(note)
     out = [header, "\n", _dump({"version": config["version"]}), "\n"]

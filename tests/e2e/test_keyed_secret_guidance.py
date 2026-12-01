@@ -209,17 +209,25 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 
+@pytest.mark.parametrize("kind", ["decoy", "yaml"])
 def test_init_scaffold_of_a_keyed_file_names_the_secret(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
+    """The default `.decoy` scaffold and its `--yaml` twin both name the secret."""
     monkeypatch.chdir(tmp_path)
     pd.DataFrame(
         {"card_number": ["4111111111111111", "5500005555555559", "340000000000009"] * 10}
     ).to_csv(tmp_path / "cards.csv", index=False)
-    result = runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", "-o", "pipeline.yaml"])
+    name = f"pipeline.{kind}"
+    flags = ["--yaml"] if kind == "yaml" else []
+    result = runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", *flags, "-o", name])
     assert result.exit_code == 0, result.output
-    body = (tmp_path / "pipeline.yaml").read_text(encoding="utf-8")
-    assert _engine_says_keyed(body), body
+    body = (tmp_path / name).read_text(encoding="utf-8")
+    from decoy_engine.secret_providers import secret_requirements_for_config
+
+    from decoy._config_file import load_pipeline
+
+    assert secret_requirements_for_config(load_pipeline(Path(name), text=body).config), body
     assert "a mask secret is REQUIRED" in body
     assert "--mask-secret env:DECOY_MASK_SECRET" in result.output, result.output
 

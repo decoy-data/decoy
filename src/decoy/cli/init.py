@@ -1,4 +1,4 @@
-"""`decoy init` -- interactive scaffolder for a starter pipeline YAML.
+"""`decoy init` -- interactive scaffolder for a starter pipeline.
 
 The only place wizards belong (CLI_UX_GUIDE.md section 13). Walks the user
 through a couple of prompts and writes a starter `pipeline.yaml` they can
@@ -7,8 +7,9 @@ iterate on. The body of every preset comes from `decoy.templates`, so
 same YAML up to input/output path edits.
 
 With data files and no `--preset`, `decoy init` scans them once and writes a starter pipeline
-with a `# REVIEW:` comment above every inferred column. The user must read and edit it before
-running: the scaffold is a best guess, not a binding choice.
+as `.decoy` text (YAML with `--yaml` or a `.yaml` output name). Every rule the scan suggested
+ends with `?` and has a `# REVIEW:` comment above it. The user must check each line and remove
+its `?` before running: the scaffold is a best guess, not a binding choice.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import explicit_project, shown_path
+from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (
     OUTPUT_EXISTS,
     SOURCE_SUFFIXES,
@@ -47,6 +49,7 @@ from decoy.cli.project import (
     refuse_unusable_names,
     report_scaffold,
     resolve_destination,
+    scaffold_kind,
     source_text,
     target_text,
     yaml_quote,
@@ -68,15 +71,19 @@ Examples:
 
   decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
-    pipelines/members-mask/pipeline.yaml with `# REVIEW:` comments above every inferred entry.
-    Read and edit before running. `decoy init members.csv --has-header` names it `members`.
+    pipelines/members-mask/pipeline.decoy. Each suggested rule ends with `?` and has a
+    `# REVIEW:` comment above it. Check the line, then remove the `?`.
+    `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa
     Scaffold pipelines/orders/pipeline.yaml from the HIPAA template.
 
-  decoy init customers.csv orders.csv --has-header -o pipeline.yaml
-    One scan of both files, one table each. Write the YAML to a file of your choice, in or
+  decoy init customers.csv orders.csv --has-header -o pipeline.decoy
+    One scan of both files, one table each. Write the pipeline to a file of your choice, in or
     outside a project. Source paths are written relative to that file.
+
+  decoy init members.csv --has-header --yaml
+    Write pipeline.yaml instead of pipeline.decoy. A `-o` name that ends in .yaml does the same.
 
   decoy init --preset generate -o -
     Print the generate template on stdout and nothing else there.
@@ -215,8 +222,8 @@ def _init(
         metavar="[NAME|FILE...]",
         help=(
             "A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data "
-            "files and no --preset, one scan reads them and scaffolds a pipeline with a "
-            "`# REVIEW:` comment above every column."
+            "files and no --preset, one scan reads them and scaffolds a pipeline in which every "
+            "suggested rule ends with `?` and has a `# REVIEW:` comment above it."
         ),
         show_default=False,
     ),
@@ -231,10 +238,16 @@ def _init(
         "--output",
         "-o",
         help=(
-            "Write the pipeline YAML here instead of pipelines/NAME/pipeline.yaml, in or outside "
-            "a project. Use `-` to write to stdout."
+            "Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside "
+            "a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to "
+            "stdout."
         ),
         show_default=False,
+    ),
+    yaml_: bool = typer.Option(
+        False,
+        "--yaml",
+        help="Write the scan scaffold as YAML instead of .decoy. Not with a .decoy -o name.",
     ),
     preset: str = typer.Option(
         None,
@@ -293,6 +306,7 @@ def _init(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
+    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise typer.BadParameter("Give one NAME, or only data files; not both.")
     # Placement is settled before anything is read, asked or written. Several files, an explicit
@@ -306,6 +320,7 @@ def _init(
         explicit_project(ctx),
         check_source=_source_check(state, preset, fmt),
         scan_name=preset is None,
+        kind_of=lambda argument: kind if preset is None and argument.source is not None else "yaml",
     )
     input_file = argument.source
     # The paths init reads, never the pipeline name. A preset adds the source its YAML names.
@@ -314,6 +329,9 @@ def _init(
     inputs = protected_inputs(out, sources, layout)
     if destination.yaml is not None:
         guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
+    scanning = input_file is not None and preset is None
+    if scanning and kind_refusal is not None:  # after the collision check, before any read
+        refuse(state, kind_refusal.message, code=kind_refusal.code)
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -332,7 +350,7 @@ def _init(
         for extra in sources[1:]:
             _source_check(state, preset, fmt)(extra)
         replace = check_destination(state, destination, inputs, yes=yes)
-        scaffold = build_scaffold(state, sources, destination, options)
+        scaffold = build_scaffold(state, sources, destination, options, kind, decoy_scaffold)
         if destination.is_stdout:
             sys.stdout.write(scaffold.body)
             return
@@ -341,7 +359,10 @@ def _init(
         if report_scaffold(
             state, scaffold, destination, sources, out=out, next_ref=next_ref, shown=shown
         ):
-            _print_keyed_hint(state, scaffold.body)
+            if scaffold.kind == "decoy":
+                _say_keyed(state, scaffold.keyed)
+            else:
+                _print_keyed_hint(state, scaffold.body)
         return
 
     # Validate --preset early so the error path is consistent across modes.
@@ -560,7 +581,12 @@ def _template_to_stdout(state: OutputState, preset: str | None) -> None:
 def _print_keyed_hint(state: OutputState, body: str, *, to_stderr: bool = False) -> None:
     import yaml as _yaml
 
-    if _mask_secret_guidance.config_is_keyed(_yaml.safe_load(body)):
+    _say_keyed(state, _mask_secret_guidance.config_is_keyed(_yaml.safe_load(body)), to_stderr)
+
+
+def _say_keyed(state: OutputState, keyed: bool, to_stderr: bool = False) -> None:
+    """The one terminal line for a keyed pipeline: it needs a mask secret to run."""
+    if keyed:
         console = state.err_console if to_stderr else state.console
         console.print(hint("Keyed:"), _mask_secret_guidance.INIT_HINT, markup=False)
 

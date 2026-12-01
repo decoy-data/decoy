@@ -244,7 +244,7 @@ def test_init_scaffold_is_private(tmp_path: Path) -> None:
     pd.DataFrame({"id": range(30), "email": ["a@x.com"] * 30}).to_csv(src, index=False)
     out = tmp_path / "scaffold.yaml"
     _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.yaml")
-    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-").stdout
+    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-", "--yaml").stdout
     assert _mode(out) == 0o600
     assert out.read_text(encoding="utf-8") == stdout
 

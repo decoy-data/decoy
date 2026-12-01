@@ -212,6 +212,9 @@ CONVERT_INVALID = Code("lang.convert", "the config does not validate")
 CONVERT_LANGUAGE = Code("lang.convert", "the language cannot write this config: {reason}")
 CONVERT_NESTING = Code("lang.convert", "the config is nested too deeply to write")
 CONVERT_SHAPE = Code("lang.convert", "the config has a shape this writer cannot read")
+CONVERT_REVIEW_MARK = Code(
+    "lang.convert", "a review note names a column that cannot carry a mark, or is not one line"
+)
 CONVERT_DIFFERS = Code("lang.convert", "the program for this would not compile back to it")
 NOT_CONVERTIBLE = Code("lang.not_convertible", "{reason}")
 UNPRINTABLE_NAME_EMPTY = Code("lang.unprintable_name", "a name cannot be empty")
@@ -304,6 +307,7 @@ DESCRIPTORS: tuple[Code, ...] = (
     CONVERT_NESTING,
     CONVERT_SHAPE,
     CONVERT_DIFFERS,
+    CONVERT_REVIEW_MARK,
     NOT_CONVERTIBLE,
     UNPRINTABLE_NAME_EMPTY,
     UNPRINTABLE_NAME_CHARS,
