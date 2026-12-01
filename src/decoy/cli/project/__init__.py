@@ -16,8 +16,9 @@ from decoy.cli.project._columns import (
     yaml_scalar,
 )
 from decoy.cli.project._init_writes import (
-    confirmed_replacements,
+    confirm_overwrites,
     guard_init_outputs,
+    protected_inputs,
     publish_init_files,
 )
 from decoy.cli.project._list import LIST_EPILOG, list_command
@@ -59,7 +60,7 @@ __all__ = [
     "ScanOptions",
     "build_scaffold",
     "check_destination",
-    "confirmed_replacements",
+    "confirm_overwrites",
     "create_project",
     "emit_column_yaml",
     "guard_init_outputs",
@@ -67,6 +68,7 @@ __all__ = [
     "placed_members",
     "prepare",
     "project_app",
+    "protected_inputs",
     "publish_init_files",
     "refuse",
     "refuse_unusable_names",

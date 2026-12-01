@@ -13,8 +13,9 @@ one. Remote names never get here: they are refused on the raw strings first.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
+from typing import NoReturn
 
 import typer
 
@@ -23,7 +24,8 @@ from decoy._atomic import WriteMode
 from decoy._atomic_batch import LocalTarget
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import OutputKind, RunOutput, claim_dir, resolved_output_collisions
-from decoy.ui.output import OutputState, emit_error
+from decoy.ui.output import OutputMode, OutputState, emit_error
+from decoy.ui.theme import hint
 
 _OUTPUT_IS_INPUT = "The output file is one of the input files; init will not overwrite an input."
 _OUTPUT_SYMLINK = "The output file is a symbolic link; give the real path of the file to write."
@@ -53,13 +55,53 @@ def guard_init_outputs(state: OutputState, outputs: Sequence[Path], inputs: Sequ
         _refuse(state, _OUTPUT_SYMLINK, "init.output_symlink")
 
 
-def confirmed_replacements(paths: Sequence[Path]) -> frozenset[Path]:
-    """The outputs that exist now: call it where the overwrite is confirmed (or `--yes` given).
+def protected_inputs(
+    out: Path,
+    sources: Iterable[Path],
+    layout: Path | None = None,
+    yaml_sources: Iterable[str] = (),
+) -> list[Path]:
+    """The one list of files init must not overwrite, for every branch.
 
-    Only these may be replaced at write time. An output absent at confirmation is created only
-    if still absent, so a file someone else made meanwhile is never taken for confirmed.
+    `sources` are the real files init reads, `layout` is the layout spec, and `yaml_sources` are
+    the source paths the written YAML names. The YAML reads a relative one from its own folder,
+    so it is joined to `out.parent` (an absolute one stays as it is).
     """
-    return frozenset(p for p in paths if p.exists())
+    return [
+        *sources,
+        *([layout] if layout is not None else []),
+        *(out.parent / s for s in yaml_sources),
+    ]
+
+
+def confirm_overwrites(
+    state: OutputState,
+    outputs: Sequence[Path],
+    *,
+    yes: bool,
+    refuse_existing: Callable[[Path], NoReturn],
+    prompt: bool = True,
+    shown: Callable[[Path], str] = str,
+) -> frozenset[Path]:
+    """The one place existence is read for the overwrite decision.
+
+    It reads which outputs exist once, then asks about exactly those: `--yes` accepts them,
+    the wizard (`prompt`, default mode) asks per file, and any other mode calls
+    `refuse_existing`. The returned set goes unchanged to every publish attempt. An output
+    that appears later is not in it, so it is created only if absent and is refused otherwise.
+    """
+    existing = [p for p in outputs if p.exists()]
+    if not yes:
+        for path in existing:
+            if not prompt or state.mode is not OutputMode.default:
+                refuse_existing(path)
+            state.console.print(
+                f"This will overwrite {shown(path)} ({path.stat().st_size} bytes). Continue?"
+            )
+            if not typer.confirm("Overwrite?", default=False):
+                state.console.print(hint("aborted."))
+                raise typer.Exit(code=EXIT_USAGE)
+    return frozenset(existing)
 
 
 def publish_init_files(
@@ -72,7 +114,7 @@ def publish_init_files(
 ) -> None:
     """Guard every file, then publish them as one unit.
 
-    `replace` holds the outputs whose overwrite was confirmed (`confirmed_replacements`); any
+    `replace` holds the outputs whose overwrite was confirmed (`confirm_overwrites`); any
     other file is created only if it is still absent, so a file made by someone else meanwhile
     is never clobbered (the batch raises
     `AtomicWriteError` with `ATOMIC_TARGET_EXISTS`). Other `AtomicWriteError`s propagate with

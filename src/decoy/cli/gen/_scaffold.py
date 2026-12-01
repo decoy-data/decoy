@@ -25,7 +25,7 @@ from decoy._resources import ResourceError, read_fit_max_rows
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
-from decoy.cli.project import confirmed_replacements, guard_init_outputs, publish_init_files
+from decoy.cli.project import confirm_overwrites, guard_init_outputs, publish_init_files
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
@@ -173,19 +173,6 @@ def _fail(state: OutputState, text: str, hint_text: str | None = None) -> NoRetu
     raise typer.Exit(code=EXIT_USAGE)
 
 
-def _confirm_overwrite(state: OutputState, existing: list[Path], yes: bool) -> None:
-    """Existing files need `--yes`; the interactive mode asks once per file, like `init`."""
-    for path in existing:
-        if yes:
-            return
-        if state.mode is not OutputMode.default:
-            _fail(state, f"{path} already exists.", "rerun with --yes to overwrite.")
-        state.console.print(f"This will overwrite {path} ({path.stat().st_size} bytes). Continue?")
-        if not typer.confirm("Overwrite?", default=False):
-            state.console.print(hint("aborted."))
-            raise typer.Exit(code=EXIT_USAGE)
-
-
 def _new_folders(folder: Path) -> list[Path]:
     """The folders of `folder`'s path that do not exist yet, outermost first."""
     missing = []
@@ -219,8 +206,14 @@ def scaffold_generate(
     layout = layout_for(csv, out)
     # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
     guard_init_outputs(state, [layout.snapshot, layout.config], inputs)
-    _confirm_overwrite(state, [p for p in (layout.snapshot, layout.config) if p.exists()], yes)
-    replace = confirmed_replacements([layout.snapshot, layout.config])
+    replace = confirm_overwrites(
+        state,
+        [layout.snapshot, layout.config],
+        yes=yes,
+        refuse_existing=lambda p: _fail(
+            state, f"{p} already exists.", "rerun with --yes to overwrite."
+        ),
+    )
 
     failure: Exception | None = None
     try:

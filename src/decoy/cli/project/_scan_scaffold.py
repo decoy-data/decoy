@@ -26,7 +26,7 @@ from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_r
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
-from decoy.cli.project._init_writes import guard_init_outputs
+from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
 from decoy.cli.project._scaffold import Placement, source_text, target_text
 from decoy.cli.scanning import (
     DetectorsUsageError,
@@ -131,17 +131,21 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
 
 def check_destination(
     state: OutputState, destination: Placement, inputs: Sequence[Path], *, yes: bool
-) -> None:
+) -> frozenset[Path]:
     """Refuse an unsafe output (the init guard) or one that exists without `--yes`.
 
-    An early, cheap refusal before the scan; the writer runs the same guard again.
+    An early, cheap refusal before the scan; the writer runs the same guard again. Returns the
+    outputs whose overwrite is confirmed, for the writer.
     """
     out = destination.yaml
     if out is None:
-        return
+        return frozenset()
     guard_init_outputs(state, [out], inputs)
-    if not yes and out.exists():
+
+    def refuse_existing(_path: Path) -> NoReturn:
         refuse(state, _OUTPUT_EXISTS, code="init.output_exists", hint=_OUTPUT_EXISTS_HINT)
+
+    return confirm_overwrites(state, [out], yes=yes, refuse_existing=refuse_existing, prompt=False)
 
 
 def _target(descriptor: dict[str, Any], shown: str) -> dict[str, Any]:

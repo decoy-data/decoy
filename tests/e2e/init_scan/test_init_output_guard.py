@@ -147,3 +147,52 @@ def test_a_credential_url_typed_at_the_wizard_prompt_is_refused(workdir: Path) -
     assert "SECRET" not in result.stderr
     assert result.stdout.count("SECRET") <= 1
     assert not (workdir / "pipeline.yaml").exists()
+
+
+def test_generate_refuses_a_file_that_appears_while_a_prompt_is_open(workdir: Path) -> None:
+    """The prompt names only the snapshot; a config made meanwhile is never replaced."""
+    snapshot = workdir / "people.snapshot.json"
+    snapshot.write_text("{}")
+
+    def confirm_then_race(*args, **kwargs):  # type: ignore[no-untyped-def]
+        (workdir / "pipeline.yaml").write_text("theirs\n")
+        return True
+
+    with mock.patch("typer.confirm", confirm_then_race):
+        result = _init("people.csv", "--preset", "generate", "-o", "pipeline.yaml")
+    assert result.exit_code == 1, result.output
+    assert (workdir / "pipeline.yaml").read_text() == "theirs\n"
+    assert snapshot.read_text() == "{}"  # the pair publishes as one unit, so it is kept too
+
+
+def test_the_wizard_does_not_replace_a_file_made_right_after_the_confirmation(
+    workdir: Path,
+) -> None:
+    from decoy.cli import init as init_module
+
+    name = (
+        "confirm_overwrites" if hasattr(init_module, "confirm_overwrites") else "_confirm_overwrite"
+    )
+    real = getattr(init_module, name)
+
+    def confirm_then_race(*args, **kwargs):  # type: ignore[no-untyped-def]
+        result = real(*args, **kwargs)
+        (workdir / "pipeline.yaml").write_text("theirs\n")
+        return result
+
+    with mock.patch.object(init_module, name, confirm_then_race):
+        result = _init("--preset", "minimal", "-o", "pipeline.yaml", input="\n\n")
+    assert result.exit_code == 1 and "init.output_exists" in result.stderr
+    assert (workdir / "pipeline.yaml").read_text() == "theirs\n"
+
+
+@pytest.mark.parametrize("mode", ["--quiet", "--json"])
+def test_a_noninteractive_preset_refuses_its_default_input_as_the_output(
+    workdir: Path, mode: str
+) -> None:
+    (workdir / "data").mkdir()
+    csv = workdir / "data" / "input.csv"
+    csv.write_text("a,b\n1,2\n")
+    result = _init("--preset", "minimal", "--yes", mode, "-o", "data/input.csv")
+    assert result.exit_code == 1 and "init.output_is_input" in result.output
+    assert csv.read_text() == "a,b\n1,2\n"

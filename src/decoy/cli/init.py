@@ -41,11 +41,12 @@ from decoy.cli.project import (
     ScanOptions,
     build_scaffold,
     check_destination,
-    confirmed_replacements,
+    confirm_overwrites,
     emit_column_yaml,
     guard_init_outputs,
     placed_members,
     prepare,
+    protected_inputs,
     publish_init_files,
     refuse,
     refuse_unusable_names,
@@ -151,6 +152,14 @@ def _template_path(body: str, key: str) -> str:
     lines = body.splitlines(keepends=True)
     line = lines[_entry_path_line(lines, key)]
     return str(yaml.safe_load(line.split("path:", 1)[1]))
+
+
+def _yaml_sources(body: str) -> list[str]:
+    """The source path a rendered pipeline names, or none when it has no `sources:` entry."""
+    try:
+        return [_template_path(body, "sources")]
+    except ValueError:
+        return []
 
 
 def _replace_yaml_path(body: str, key: str, new_path: str) -> str:
@@ -514,15 +523,12 @@ def _init(
         check_source=None if preset == "generate" else lambda p: _supported_format(state, p),
     )
     input_file = argument.source
-    # The paths init reads, never the pipeline name. The wizard adds the one it asks for.
-    inputs = [
-        *([input_file] if input_file is not None else []),
-        *(Path(t) for t in given[1:] if many),
-        *([layout] if layout is not None else []),
-    ]
+    # The paths init reads, never the pipeline name. A preset adds the source its YAML names.
+    sources = [*([input_file] if input_file else []), *(Path(t) for t in given[1:] if many)]
+    out = destination.yaml if destination.yaml is not None else Path("-")
+    inputs = protected_inputs(out, sources, layout)
     if destination.yaml is not None:
         guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
-    out = destination.yaml if destination.yaml is not None else Path("-")
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -542,8 +548,7 @@ def _init(
         for extra in sources[1:]:
             _supported_format(state, extra)  # C3b replaces this precheck with resolve_sources
         options = ScanOptions(has_header, column_names, fmt, layout, rows, detectors, ner_model)
-        check_destination(state, destination, inputs, yes=yes)
-        replace = confirmed_replacements([out]) if yes else frozenset()
+        replace = check_destination(state, destination, inputs, yes=yes)
         scaffold = build_scaffold(state, sources, destination, options)
         if destination.is_stdout:
             sys.stdout.write(scaffold.body)
@@ -600,10 +605,13 @@ def _init(
         _template_to_stdout(state, preset)
         return
 
-    if not yes:
-        _confirm_overwrite(state, out, shown)
-
-    replace = confirmed_replacements([out])  # confirmed above (or --yes): only these are replaced
+    replace = confirm_overwrites(
+        state,
+        [out],
+        yes=yes,
+        refuse_existing=lambda p: _refuse_overwrite(state, p),
+        shown=lambda _p: shown,
+    )
 
     # A source named with a template: its paths go into the pathed presets.
     given_in, given_out = _preset_paths(state, input_file, destination)
@@ -612,6 +620,7 @@ def _init(
         # Non-interactive: produce a scaffold with the chosen (or default) preset.
         chosen = preset or "minimal"
         rendered = _render(chosen, given_in, given_out)
+        inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered))
         prepare(state, destination)
         _write_yaml(state, out, rendered, inputs, replace=replace)
         emit_json(
@@ -630,6 +639,7 @@ def _init(
     if state.mode is OutputMode.quiet:
         chosen = preset or "minimal"
         rendered = _render(chosen, given_in, given_out)
+        inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered))
         prepare(state, destination)
         _write_yaml(state, out, rendered, inputs, replace=replace)
         return
@@ -677,11 +687,13 @@ def _init(
             # template's own placeholder, accepted unchanged, is written as it is, and the YAML
             # then reads it from its own folder, so that is the file to protect.
             kept = input_file is None and typed_in == template_in
-            inputs.append(out.parent / typed_in if kept else Path(typed_in))
             input_path = typed_in if kept else source_text(Path(typed_in), destination)
             rendered = _render(chosen, input_path, output_path)
+            typed = [] if kept else [Path(typed_in)]
+            inputs = protected_inputs(out, [*sources, *typed], layout, _yaml_sources(rendered))
         else:
             rendered = _render(chosen, None, None)
+            inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered))
     except ValueError as exc:
         emit_error(state, "init", str(exc))
         raise typer.Exit(code=EXIT_RUNTIME) from None
@@ -742,19 +754,6 @@ def _preset_paths(
         return None, None
     file_format = _supported_format(state, source)
     return source_text(source, destination), target_text(source, file_format)
-
-
-def _confirm_overwrite(state: OutputState, out: Path, shown: str) -> None:
-    """An existing file needs a yes: `--json` and `--quiet` refuse, the wizard asks."""
-    if not out.exists():
-        return
-    if state.mode is not OutputMode.default:
-        _refuse_overwrite(state, out)
-    size = out.stat().st_size
-    state.console.print(f"This will overwrite {shown} ({size} bytes). Continue?")
-    if not typer.confirm("Overwrite?", default=False):
-        state.console.print(hint("aborted."))
-        raise typer.Exit(code=EXIT_USAGE)
 
 
 def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
