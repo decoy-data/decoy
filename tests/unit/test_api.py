@@ -668,14 +668,20 @@ def test_mask_refuses_quarantine_through_a_link_to_a_hard_linked_target(
 
 
 def test_mask_refuses_equal_targets_no_table_writes(tmp_path: Path, nothing_runs: None):
-    # Every file target takes part, as in `decoy run` and `decoy validate`.
+    # Since engine 0.28.6 (b943fce90, PROP-FALLBACK A8a) a target key that names no table is
+    # refused at config validation (`target_table_unknown`), so the spare targets never reach
+    # the collision check; the engine's config error names each one and nothing is written.
     config = _two_tables(tmp_path, str(tmp_path / "a.csv"), str(tmp_path / "b.csv"))
     unused = {"type": "file", "format": "csv", "path": str(tmp_path / "unused.csv")}
     config["targets"]["ghost_a"] = unused
     config["targets"]["ghost_b"] = dict(unused)
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(ConfigValidationError) as exc:
         decoy.mask(config=config)
-    _assert_collision(exc, "targets.ghost_a.path", "targets.ghost_b.path")
+    message = str(exc.value)
+    assert "target_table_unknown" in message
+    assert "targets.ghost_a" in message and "targets.ghost_b" in message
+    assert str(tmp_path) not in message
+    assert exc.value.__cause__ is None and exc.value.__context__ is None
     assert not (tmp_path / "unused.csv").exists()
 
 

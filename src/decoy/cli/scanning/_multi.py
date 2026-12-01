@@ -44,7 +44,6 @@ from decoy.ui.output import (
     emit_error,
     emit_json,
     emit_json_document,
-    print_traceback,
 )
 from decoy.ui.scan_progress import scan_multistage
 from decoy.ui.table import make_table
@@ -95,7 +94,41 @@ def safe_field_record(field: Mapping[str, Any]) -> dict[str, Any]:
         "pii_score": field["pii_score"],
         "pii_candidate": field["pii_candidate"],
         "detector_hits": list(field["detector_hits"]),
+        "model_hits": [_model_hit_record(h) for h in field.get("model_hits") or ()],
     }
+
+
+def _model_hit_record(hit: Mapping[str, Any]) -> dict[str, Any]:
+    """One `ModelHitCore` dict as the saved core writes it: ids, a band or a rate bucket."""
+    model = hit["model"]
+    return {
+        "source": hit["source"],
+        "detector_id": hit["detector_id"],
+        "model": {"id": model["id"], "version": model["version"]},
+        "band": hit["band"],
+        "rate_bucket": hit["rate_bucket"],
+    }
+
+
+def model_hit_counts(fields: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    """Fields with at least one model hit (`fields`), and per source (`classifier`, `ner`)."""
+    counts = {"fields": 0, "classifier": 0, "ner": 0}
+    for f in fields:
+        sources = {h["source"] for h in f["model_hits"]}
+        counts["fields"] += bool(sources)
+        for source in sources:
+            counts[source] += 1
+    return counts
+
+
+def evidence_lines(field: Mapping[str, Any]) -> list[str]:
+    """One line per hit, regex first: the detector ids, then each model's id, version and label."""
+    lines = [f"regex: {d}" for d in field["detector_hits"]]
+    for h in field["model_hits"]:
+        model = f"{h['source']} {h['model']['id']} {h['model']['version']}"
+        label = f"band {h['band']}" if h["band"] is not None else f"rate {h['rate_bucket']}"
+        lines.append(f"{model}: {h['detector_id']} ({label})")
+    return lines
 
 
 def is_sample(table: Mapping[str, Any]) -> bool:
@@ -358,6 +391,17 @@ def _failure_message(exc: Exception) -> str:
     return f"scan failed: {type(exc).__name__}"
 
 
+def _failure_code(exc: Exception) -> str | None:
+    """The engine's reason code for the failure (`scan_source_failed` for a table that would not
+    read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
+    # The one place that asks the engine for a reason is `_failure_reason`; the classifier is
+    # total there, so an unclassified error maps to `unexpected_error`.
+    from decoy.cli.run._errors import _failure_reason
+
+    record = _failure_reason(exc, exc).record
+    return None if record is None else str(record.code)
+
+
 def _warning_lines(table: Mapping[str, Any]) -> list[str]:
     return [
         f"table {table['name']!r}: {_WARNING_TEXT.get(w['code'], 'warning ' + w['code'])}."
@@ -378,6 +422,7 @@ def _table_summary(core_table: Mapping[str, Any], scan: Any, shown_path: str, sh
         "field_count": len(fields),
         "sample_strategy": scan.profile.sample_strategy,
         "pii_candidate_count": sum(1 for f in fields if f["pii_candidate"]),
+        "model_hit_count": model_hit_counts(fields)["fields"],
         "reid_risk_score": scan.profile.reid_risk_score,
         "k_anonymity": scan.profile.k_anonymity,
         "quasi_identifier_groups": core_table["quasi_identifier_groups"],
@@ -404,6 +449,7 @@ def _flat_payload(
         "field_count": t["field_count"],
         "sample_strategy": t["sample_strategy"],
         "pii_candidate_count": t["pii_candidate_count"],
+        "model_hit_count": t["model_hit_count"],
         "pii_note": PII_NOTE,
         "reid_risk_score": t["reid_risk_score"],
         "quasi_identifier_groups": t["quasi_identifier_groups"],
@@ -425,6 +471,7 @@ def _multi_payload(
         "status": "ok",
         "scan_schema": "scan-set/v1",
         "pii_note": PII_NOTE,
+        "model_hit_count": sum(t["model_hit_count"] for t in tables),
         "tables": tables,
         "relationships": [],
         "detectors": detectors,
@@ -463,8 +510,23 @@ def render_fields(
         )
     state.console.print(tbl)
     state.console.print()
+    if models:
+        _render_evidence(state, field_records)
     if pii_candidate_count > 0:
         render_pii_honesty(state, pii_candidate_count, models)
+
+
+def _render_evidence(state: OutputState, field_records: list[dict]) -> None:
+    """One evidence line per hit under the field's name, for each field a model flagged."""
+    flagged = [f for f in field_records if f["model_hits"]]
+    if not flagged:
+        return
+    state.console.print(accent("Evidence:"))
+    for f in flagged:
+        state.console.print(f"  {f['name']}", markup=False, highlight=False)
+        for line in evidence_lines(f):
+            state.console.print(f"    {line}", markup=False, highlight=False)
+    state.console.print()
 
 
 def render_pii_honesty(state: OutputState, pii_candidate_count: int, models: bool = False) -> None:
@@ -497,8 +559,21 @@ def _pii_fact(count: int) -> str:
     return "none detected"
 
 
+def _model_hits_fact(counts: Mapping[str, int] | None) -> list[tuple[str, str]]:
+    """The `Model hits` card row, only when a model ran (`counts` is None for a regex-only scan)."""
+    if counts is None:
+        return []
+    detail = f"classifier {counts['classifier']}, ner {counts['ner']}"
+    return [("Model hits", f"{counts['fields']} fields ({detail})")]
+
+
 def _render_single(
-    state: OutputState, t: Mapping[str, Any], saved: str | None, header_flag: str, line: str
+    state: OutputState,
+    t: Mapping[str, Any],
+    saved: str | None,
+    header_flag: str,
+    line: str,
+    hit_counts: Mapping[str, int] | None,
 ) -> None:
     k = t["k_anonymity"]
     facts: list[tuple[str, str]] = [
@@ -513,6 +588,7 @@ def _render_single(
         facts.append(("Quasi-identifiers", qi))
     facts.append(("Key candidates", key_candidates_text(t)))
     facts.append(("Detectors", line))
+    facts.extend(_model_hits_fact(hit_counts))
     if saved is not None:
         facts.append(("Saved", saved))
         next_hint = f"decoy scan fields {saved}"
@@ -525,12 +601,19 @@ def _render_single(
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
 
 
-def _render_multi(state: OutputState, tables: list[dict], saved: str | None, line: str) -> None:
+def _render_multi(
+    state: OutputState,
+    tables: list[dict],
+    saved: str | None,
+    line: str,
+    hit_counts: Mapping[str, int] | None,
+) -> None:
     facts = [
         ("Tables", str(len(tables))),
         ("Rows scanned", f"{sum(t['scanned_rows'] for t in tables):,}"),
         ("PII candidates", _pii_fact(sum(t["pii_candidate_count"] for t in tables))),
         ("Detectors", line),
+        *_model_hits_fact(hit_counts),
     ]
     if saved is not None:
         facts.append(("Saved", saved))
@@ -615,14 +698,14 @@ def run_scan(
                 write_local_target(out_path, core_bytes(core), WriteMode.REPLACE)
             ms.complete()
     except Exception as exc:
-        # Never str(exc): engine parse errors can embed raw cell data.
-        _emit_error(state, where, _failure_message(exc), "rerun with --verbose for the traceback.")
-        if state.verbose:
-            state.err_console.print(
-                hint("(--verbose: traceback below; diagnostic output may contain row data)")
-            )
-            print_traceback(state)
-        raise typer.Exit(code=EXIT_RUNTIME) from None
+        # Never str(exc) and no traceback, with or without -v: engine parse errors can embed raw
+        # cell data in the message and in frame locals. The class and the reason code say enough.
+        failure = (_failure_message(exc), _failure_code(exc))
+    else:
+        failure = None
+    if failure is not None:
+        _emit_error(state, where, failure[0], None, failure[1])
+        raise typer.Exit(code=EXIT_RUNTIME)
 
     if streamed:
         emit_json_document(state, core, indent=None)
@@ -632,6 +715,11 @@ def run_scan(
     members = _detectors.detector_members(core)
     line = _detectors.detectors_line(members)
     models = _detectors.has_models(members)
+    hit_counts = (
+        model_hit_counts([safe_field_record(f) for t in core["tables"] for f in t["fields"]])
+        if models
+        else None
+    )
     tables = [
         _table_summary(ct, st, paths[ct["name"]], show_fields)
         for ct, st in zip(core["tables"], run.result.tables, strict=True)
@@ -655,9 +743,9 @@ def run_scan(
         header_flag = (
             "" if has_header is None else (" --has-header" if has_header else " --no-header")
         )
-        _render_single(state, tables[0], saved, header_flag, line)
+        _render_single(state, tables[0], saved, header_flag, line, hit_counts)
     else:
-        _render_multi(state, tables, saved, line)
+        _render_multi(state, tables, saved, line, hit_counts)
     total_pii = sum(t["pii_candidate_count"] for t in tables)
     if show_fields:
         for t in tables:

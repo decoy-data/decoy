@@ -1,13 +1,14 @@
 """AT-C2b and AT-C2b2: `decoy scan --detectors` and `--ner-model` (SCAN-ML C2b, plan 4.7).
 
 - `--detectors regex,classifier` prints the detector line on the card and `detectors` in
-  `--json` and in the saved scan; `--detectors classifier` alone (no regex) exits 1 (AT-C2b).
+  `--json` and in the saved scan; `--detectors classifier` or `ner` alone runs with regex added
+  (AT-C1a, since engine 0.28.6).
 - A model that cannot run refuses with exit 1, its reason code and the install hint before any
   table is read; `-v` sends the engine's `pre_scan.detectors` record to stderr and without `-v`
   it stays off it (AT-C2b2). `decoy scan --config` is SCAN-MULTI S1c.2; it shares this preflight.
 - Nothing printed holds a cell value.
 
-Mutations: M-C2b (accept a list without regex), M-C2b2 (map the refusal to exit 3), M-C2b2b
+Mutations: M-C1a (keep the old refusal text), M-C2b (refuse a list without regex), M-C2b2 (map the refusal to exit 3), M-C2b2b
 (drop the `-v` stderr handler), M-C2b3 (do not pass `pre_scan` to the engine scan).
 """
 
@@ -21,6 +22,8 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.scanning._detectors import DETECTORS_OPTION, detectors_line
+from tests.e2e.conftest import FakeModels
 
 runner = CliRunner()
 CANARY = "CANARY-C2B-4471"
@@ -106,8 +109,6 @@ def test_the_saved_scan_records_the_detectors(people: Path, tmp_path: Path) -> N
 @pytest.mark.parametrize(
     "args",
     [
-        ("--detectors", "classifier"),
-        ("--detectors", "ner"),
         ("--detectors", "regex,regex"),
         ("--detectors", "regex,bogus"),
         ("--detectors", "regex,"),
@@ -116,8 +117,6 @@ def test_the_saved_scan_records_the_detectors(people: Path, tmp_path: Path) -> N
         ("--detectors", "regex,ner", "--ner-model", "not a package"),
     ],
     ids=[
-        "classifier_alone",
-        "ner_alone",
         "repeat",
         "unknown",
         "empty_name",
@@ -135,6 +134,38 @@ def test_a_bad_detector_choice_exits_1_before_any_scan(people: Path, args: tuple
     doc = json.loads(result.stdout)
     assert doc["status"] == "error"
     assert "not a package" not in result.output and "bogus" not in result.output
+
+
+# --- AT-C1a to AT-C1c: regex always runs, so a list may leave it out -----------------------------
+
+
+def test_classifier_alone_runs_with_regex_added(people: Path) -> None:
+    result = _scan(people, "--detectors", "classifier")
+
+    assert result.exit_code == 0, result.output
+    assert f"Detectors {LINE}" in _flat(result.stdout)
+
+
+def test_ner_alone_runs_with_regex_added(people: Path, fake_models: FakeModels) -> None:
+    result = _scan(people, "--detectors", "ner", "--json")
+
+    assert result.exit_code == 0, result.output
+    members = json.loads(result.stdout)["detectors"]
+    assert [m["source"] for m in members] == ["regex", "ner"]
+    assert fake_models.loads == [(("regex", "ner"), "en_core_web_sm")]
+    card = _scan(people, "--detectors", "ner")
+    assert f"Detectors {detectors_line(members)}" in _flat(card.stdout)
+
+
+def test_the_refusal_names_the_new_rule_and_the_help_drops_the_old_one(people: Path) -> None:
+    result = _scan(people, "--detectors", "regex,regex", "--json")
+    help_text = _flat(DETECTORS_OPTION.help)
+
+    assert json.loads(result.stdout)["error"] == (
+        "--detectors takes classifier and ner, each once; regex always runs."
+    )
+    assert "must include regex" not in help_text and "must be in the list" not in help_text
+    assert "regex always runs" in help_text
 
 
 # --- AT-C2b2 -----------------------------------------------------------------------------------

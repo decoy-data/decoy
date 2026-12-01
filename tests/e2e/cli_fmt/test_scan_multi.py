@@ -183,7 +183,8 @@ def test_a_failing_table_exits_3_and_writes_no_output(tmp_path: Path) -> None:
 
 # -- T2-parquet-compat ------------------------------------------------------------------
 
-# The flat keys a single-file `--json` has always carried, and their JSON types.
+# The flat keys a single-file `--json` carries, and their JSON types. `model_hit_count` is the
+# one additive key (C2b: always present, 0 for a regex-only scan); every older key is unchanged.
 _FLAT_GOLDEN: dict[str, type | tuple[type, ...]] = {
     "command": str,
     "status": str,
@@ -195,6 +196,7 @@ _FLAT_GOLDEN: dict[str, type | tuple[type, ...]] = {
     "field_count": int,
     "sample_strategy": str,
     "pii_candidate_count": int,
+    "model_hit_count": int,
     "pii_note": str,
     "reid_risk_score": (int, float),
     "quasi_identifier_groups": list,

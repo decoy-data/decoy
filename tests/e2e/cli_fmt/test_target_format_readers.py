@@ -581,7 +581,9 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # digest f392a49f, so nothing else in the scaffold changed. The scan digest moved again when the
 # scan JSON gained `basis`, `scanned_rows` and `row_count_exact` (PROFILE-SAMPLE-LABELS C1).
 _INIT_YAML_SHA256 = "e62ad0ab254fe83df4ba4d1f710e1f4b5c563000e9139af96c0789a75a758766"
-_SCAN_JSON_SHA256 = "04acddad84f56a97a0c9572e174db5dc3a9a12f2f602f0b7339fcd91e9e3caea"  # + detectors member (SCAN-ML C2b)
+# The scan digest moved once more when the scan JSON gained `model_hit_count` (SCAN-ML C2b); dropping
+# that one `"model_hit_count": 0, ` member gives the old 04acddad digest back.
+_SCAN_JSON_SHA256 = "2128a039cb3af9f91827db54f809de7058e50b5eb287bea3c32aa6cdd64f343e"
 
 
 def test_init_and_scan_parquet_unchanged(tmp_path: Path) -> None:

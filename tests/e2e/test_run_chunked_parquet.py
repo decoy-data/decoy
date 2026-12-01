@@ -603,6 +603,14 @@ class TestChunkedKeepsSourceTypes:
         )
 
 
+# Engine 0.28.6 (7822182c5) names the oracle route's refusal by where it found the value:
+# `source_column_unrepresentable` for the time64 value, `full_frame_value_unrepresentable` for the
+# far date32 (the pandas date conversion fails after the first read).
+_ORACLE_CODE = {
+    "time64_ns": "source_column_unrepresentable",
+    "date32_far": "full_frame_value_unrepresentable",
+}
+
 _REFUSED_SOURCES = {
     "time64_ns": pa.table(
         {
@@ -644,16 +652,24 @@ def _direct(tmp_path: Path, cfg: Path, **kwargs: object) -> dict:
 
 class TestValuesPandasRefuses:
     @pytest.mark.parametrize("case", sorted(_REFUSED_SOURCES))
-    def test_at_c12_the_cli_preflight_refuses_these_sources_first(
+    def test_at_c12_the_cli_preflight_no_longer_refuses_these_sources(
         self, tmp_path: Path, case: str
     ) -> None:
-        """Characterization: `decoy run` profiles the source with pandas before it streams, so
-        a value pandas refuses ends the run at preflight on every leg, `--no-native` included."""
-        cfg = _typed_config(tmp_path, _REFUSED_SOURCES[case])
-        for extra in ((), ("--no-native",)):
-            result = _run_chunked(cfg, 2, *extra)
-            assert result.exit_code == 1, result.output
-            assert "source not parsed" in result.output
+        """Characterization: engine 0.28.6 profiles these Parquet columns column by column
+        (9ab6058b3), so the preflight passes them. The default run publishes the value exactly;
+        `--no-native` fails at the run with the coded, value-free refusal, not at preflight."""
+        src = _REFUSED_SOURCES[case]
+        cfg = _typed_config(tmp_path, src)
+        default = _run_chunked(cfg, 2)
+        assert default.exit_code == 0, default.output
+        assert pq.read_table(_out(tmp_path, "parquet")).column("t").equals(src.column("t"))
+        _out(tmp_path, "parquet").unlink()
+        oracle = _run_chunked(cfg, 2, "--no-native")
+        assert oracle.exit_code == 3, oracle.output
+        assert "source not parsed" not in oracle.output
+        assert _ORACLE_CODE[case] in oracle.output
+        for marker in ("987654321", "out of range", "nanoseconds", "-1000000"):
+            assert marker not in oracle.output, marker
         assert not _out(tmp_path, "parquet").exists()
 
     @pytest.mark.parametrize("case", sorted(_REFUSED_SOURCES))
@@ -670,7 +686,7 @@ class TestValuesPandasRefuses:
 
         with pytest.raises(ExecutionError) as caught:
             _direct(tmp_path, cfg, pandas_only=True)
-        assert caught.value.code == "chunked_passthrough_value_unrepresentable"
+        assert caught.value.code == _ORACLE_CODE[case]
         assert caught.value.__cause__ is None and caught.value.__context__ is None
         assert not any(ch.isdigit() for ch in caught.value.message)
 
@@ -747,7 +763,9 @@ class TestLateRefusedValue:
     ) -> None:
         result = _late_run(tmp_path, case, "--no-native", *flags)
         assert result.exit_code == 3, result.output
-        assert "chunked_passthrough_value_unrepresentable" in result.output
+        # The bad value is in a later chunk, so the oracle route refuses it as the full-frame
+        # code (engine 0.28.6, 7822182c5).
+        assert "full_frame_value_unrepresentable" in result.output
         for marker in _LATE[case][2]:
             assert marker not in result.output, marker
         assert not _out(tmp_path, "parquet").exists()

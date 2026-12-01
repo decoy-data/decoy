@@ -1,0 +1,124 @@
+{
+  "scan_schema": "scan-set/v1",
+  "engine_version": "NORMALIZED",
+  "scanned_at": "NORMALIZED",
+  "tables": [
+    {
+      "name": "people",
+      "descriptor": {
+        "type": "file",
+        "format": "csv",
+        "path": "NORMALIZED",
+        "layout": null,
+        "has_header": true
+      },
+      "row_count": 20,
+      "row_count_exact": true,
+      "sample_strategy": "head",
+      "sample_row_cap": 10000,
+      "fields": [
+        {
+          "name": "id",
+          "dtype": "integer",
+          "null_count": 0,
+          "null_rate": 0.0,
+          "distinct_count": 20,
+          "pii_score": 0.0,
+          "pii_candidate": false,
+          "detector_hits": [],
+          "leading_zero_count": 0,
+          "model_hits": []
+        },
+        {
+          "name": "email",
+          "dtype": "string",
+          "null_count": 0,
+          "null_rate": 0.0,
+          "distinct_count": 20,
+          "pii_score": 1.0,
+          "pii_candidate": true,
+          "detector_hits": [
+            "email"
+          ],
+          "leading_zero_count": 0,
+          "model_hits": [
+            {
+              "source": "classifier",
+              "detector_id": "email",
+              "model": {
+                "id": "lgbm-v1",
+                "version": "0.1.0"
+              },
+              "band": "high",
+              "rate_bucket": null
+            },
+            {
+              "source": "ner",
+              "detector_id": "person_name",
+              "model": {
+                "id": "en_core_web_sm",
+                "version": "3.8.0"
+              },
+              "band": null,
+              "rate_bucket": ">=50%"
+            }
+          ]
+        },
+        {
+          "name": "notes",
+          "dtype": "string",
+          "null_count": 0,
+          "null_rate": 0.0,
+          "distinct_count": 20,
+          "pii_score": 0.0,
+          "pii_candidate": false,
+          "detector_hits": [],
+          "leading_zero_count": 0,
+          "model_hits": [
+            {
+              "source": "ner",
+              "detector_id": "person_name",
+              "model": {
+                "id": "en_core_web_sm",
+                "version": "3.8.0"
+              },
+              "band": null,
+              "rate_bucket": ">=50%"
+            }
+          ]
+        }
+      ],
+      "key_candidates": [
+        "id",
+        "email",
+        "notes"
+      ],
+      "warnings": [],
+      "reid_risk_score": 0.0,
+      "quasi_identifier_groups": [],
+      "basis": "whole",
+      "scanned_rows": 20
+    }
+  ],
+  "relationships": [],
+  "detectors": [
+    {
+      "source": "regex",
+      "model": null
+    },
+    {
+      "source": "classifier",
+      "model": {
+        "id": "lgbm-v1",
+        "version": "0.1.0"
+      }
+    },
+    {
+      "source": "ner",
+      "model": {
+        "id": "en_core_web_sm",
+        "version": "3.8.0"
+      }
+    }
+  ]
+}
