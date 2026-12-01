@@ -14,8 +14,6 @@ from decoy.cli.gate._layers import GateFinding
 if TYPE_CHECKING:
     from decoy_engine import ModelStatus
 
-_LOCATION = "post_scan.detectors"
-
 
 def post_scan_model_findings(config: dict[str, Any]) -> list[GateFinding]:
     """One preflight error per `post_scan` model that is not available, with its fix."""
@@ -32,15 +30,16 @@ def post_scan_model_findings(config: dict[str, Any]) -> list[GateFinding]:
     return [model_finding(status) for status in statuses if not status.available]
 
 
-def model_finding(status: ModelStatus) -> GateFinding:
-    """The preflight error for one `post_scan` model that cannot run, with its fix. `decoy run`
-    builds the same finding when `load_detectors` refuses a model the probe passed."""
+def model_finding(status: ModelStatus, block: str = "post_scan") -> GateFinding:
+    """The preflight error for one `post_scan` (or, from `decoy run`, `pre_scan`) model that
+    cannot run, with its fix. `decoy run` builds the same finding when `load_detectors`
+    refuses a model the probe passed."""
     from decoy.cli.models import hint
 
     reason = status.reason or ""
     cause = f", cause: {status.cause}" if status.cause else ""
     message = (
-        f"post_scan asks for the {status.source} model {status.model_id or '(invalid name)'}, "
+        f"{block} asks for the {status.source} model {status.model_id or '(invalid name)'}, "
         f"which cannot run here ({reason}{cause}); {hint(status)}"
     )
     return GateFinding(
@@ -48,7 +47,7 @@ def model_finding(status: ModelStatus) -> GateFinding:
         "error",
         reason.rpartition(".")[2],
         message,
-        _LOCATION,
-        logical_path=_LOCATION,
+        f"{block}.detectors",
+        logical_path=f"{block}.detectors",
         extra="ner" if status.source == "ner" else None,
     )
