@@ -383,12 +383,12 @@ pipeline {
 """
 
 
-def _validate_json(path: Path) -> tuple[int, list[dict[str, Any]]]:
+def _validate_json(path: Path) -> tuple[int, list[dict[str, str]]]:
     result = runner.invoke(app, ["validate", str(path), "--json"], env={"COLUMNS": "10000"})
     return result.exit_code, _json.loads(result.stdout)["messages"]
 
 
-def _set_edges(path: Path, directions: dict[str, str], **block: Any) -> None:
+def _set_edges(path: Path, directions: dict[str, str], **block: object) -> None:
     config = yaml.safe_load(path.read_text(encoding="utf-8"))
     config["subset"]["edge_directions"] = directions
     config["subset"].update(block)

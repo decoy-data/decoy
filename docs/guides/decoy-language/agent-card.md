@@ -185,7 +185,7 @@ pipeline {
 
   subset {
     start customers sample 2% by customer_id
-    start orders where total > 1000, status == open, closed_at is null
+    start orders where status == open, closed_at is null
     follow customers.customer_id -> orders.customer_id downward
     allow dangling
     budget(max_total_rows: 2_000_000)

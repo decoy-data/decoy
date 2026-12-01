@@ -22,6 +22,7 @@ from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNIN
 
 if TYPE_CHECKING:
     from decoy_engine.config import PipelineConfigError
+    from decoy_engine.subset import SubsetError
 
     from decoy.cli.io import OutputPlacement
 
@@ -238,7 +239,7 @@ def shared_destination_findings(raw: Any) -> list[GateFinding]:
 _SUBSET_DIRECTION_CODES = frozenset({"subset_unknown_edge", "subset_dangling_not_acknowledged"})
 
 
-def _subset_finding(layer: str, exc: Any) -> GateFinding:
+def _subset_finding(layer: str, exc: SubsetError) -> GateFinding:
     """The finding for a `SubsetError` from the engine split, the one conversion for both layers.
 
     The two edge-direction codes point at `subset.edge_directions`. The engine message

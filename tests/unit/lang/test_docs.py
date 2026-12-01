@@ -5,7 +5,6 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import polars as pl
 import pytest
 
 from decoy.lang import CODES, LangError, compile_text
@@ -64,6 +63,11 @@ def test_a_snippet_in_a_guide_is_valid_once_wrapped(page: str, index: int, progr
         assert {problem.code for problem in error.diagnostics} == {"lang.unreviewed"}
 
 
+def _csv(path: Path, header: list[str], rows: list[list[object]]) -> None:
+    lines = [",".join(header)] + [",".join(str(v) for v in row) for row in rows]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 @pytest.mark.parametrize(
     ("page", "orders_header"),
     [
@@ -87,28 +91,23 @@ def test_the_subset_programs_in_the_guides_run_end_to_end(
     program = next(p for name, _i, p in _PROGRAMS if name == page and "subset {" in p)
     monkeypatch.chdir(tmp_path)
     (tmp_path / "out").mkdir()
-    pl.DataFrame(
-        {
-            "customer_id": [f"C{i:04d}" for i in range(1, 101)],
-            "email": [f"user{i}@example.com" for i in range(1, 101)],
-        }
-    ).write_parquet(tmp_path / "customers.parquet")
-    columns: dict[str, list[object]] = {
-        "customer_id": [f"C{(i % 100) + 1:04d}" for i in range(200)],
-        "total": [2000] * 200,
-        "status": ["open"] * 200,
-        "closed_at": [None if i % 2 else "2026-01-01" for i in range(200)],
-    }
-    # Ids are text because `hash` writes text. Sources are Parquet: a `where total > 1000` seed
-    # and the key link compare typed columns, and a CSV column reads as text, which the engine
-    # refuses for those.
-    orders = pl.DataFrame({k: columns[k] for k in orders_header})
-    orders = orders.with_columns(
-        pl.col(c).cast(pl.String) for c in orders.columns if c == "closed_at"
+    # The program runs as published: CSV sources, no rewrite.
+    _csv(
+        tmp_path / "customers.csv",
+        ["customer_id", "email"],
+        [[f"C{i:04d}", f"user{i}@example.com"] for i in range(1, 101)],
     )
-    orders.write_parquet(tmp_path / "orders.parquet")
-    for name in ("customers", "orders"):
-        program = program.replace(f'csv("{name}.csv", header: true)', f'parquet("{name}.parquet")')
+    columns = {
+        "customer_id": lambda i: f"C{(i % 100) + 1:04d}",
+        "total": lambda i: 2000,
+        "status": lambda i: "open",
+        "closed_at": lambda i: "",
+    }
+    _csv(
+        tmp_path / "orders.csv",
+        orders_header,
+        [[columns[k](i) for k in orders_header] for i in range(200)],
+    )
     (tmp_path / "program.decoy").write_text(program, encoding="utf-8")
     result = CliRunner().invoke(app, ["run", "program.decoy", "--mask-secret", mask_secret])
     assert result.exit_code == 0, result.output
