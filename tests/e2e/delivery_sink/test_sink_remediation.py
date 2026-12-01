@@ -504,7 +504,9 @@ def test_the_depth_limit_equals_the_engines() -> None:
 def test_the_deliverable_target_set_equals_the_engines() -> None:
     from decoy_engine.delivery._plan import DELIVERABLE_TARGET_TYPES
 
-    assert _deliver.DELIVERABLE_TYPES == DELIVERABLE_TARGET_TYPES
+    from decoy.cli.io import DELIVERABLE_TYPES
+
+    assert DELIVERABLE_TYPES == DELIVERABLE_TARGET_TYPES
 
 
 # --- the `current` link ---------------------------------------------------------------------

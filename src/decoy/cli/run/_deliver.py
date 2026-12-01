@@ -17,6 +17,7 @@ from decoy.cli.io import (
     LayoutWarning,
     SideFile,
     SideFileBusy,
+    deliverable,
     engine_report,
     replaces_final,
     write_run_report,
@@ -195,20 +196,6 @@ def _gate_withholds(ctx: RunContext) -> bool:
     return missing or (_enforced(ctx) and (run_folder or ctx.sample is not None))
 
 
-# The target types `plan_delivery` gives a state to. The engine keeps the set private, so a
-# guard test compares this copy with the engine's.
-DELIVERABLE_TYPES = frozenset({"file", "s3", "gcs"})
-
-
-def _deliverable(config: dict) -> dict[str, None]:
-    """The tables `plan_delivery` expects an outcome for, each one a success."""
-    names = {t["name"] for t in config.get("tables") or []}
-    targets = config.get("targets") or {}
-    return {
-        n: None for n, t in targets.items() if n in names and t.get("type") in DELIVERABLE_TYPES
-    }
-
-
 def _stage_report(ctx: RunContext, sink: DeliverySink) -> None:
     """The implicit post-scan report: a member of the run folder, or the placed file."""
     if ctx._post_scan is None or ctx._post_scan_file is None:
@@ -239,7 +226,7 @@ def deliver(ctx: RunContext) -> None:
     # A blocked sample publishes no report: its scratch folder is about to be removed.
     if sink.mode == "strict" and not (withhold and ctx.sample is not None):
         _stage_report(ctx, sink)
-    plan = plan_delivery(ctx.config_dict, _deliverable(ctx.config_dict))
+    plan = plan_delivery(ctx.config_dict, deliverable(ctx.config_dict))
     sink.decision = plan
     delivered = frozenset(n for n, t in plan.tables.items() if t.state == "delivered")
     written = frozenset(sink.final_paths())

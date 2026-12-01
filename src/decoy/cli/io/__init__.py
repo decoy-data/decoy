@@ -37,9 +37,13 @@ from decoy.cli._sources import (
 )
 from decoy.cli.io._batch import claim_dir as claim_dir
 from decoy.cli.io._component import is_portable_component
+from decoy.cli.io._delivery import DELIVERABLE_TYPES as DELIVERABLE_TYPES
 from decoy.cli.io._delivery import DeliveryHooks as DeliveryHooks
 from decoy.cli.io._delivery import DeliverySink as DeliverySink
+from decoy.cli.io._delivery import NotDelivered as NotDelivered
 from decoy.cli.io._delivery import SideFileBusy as SideFileBusy
+from decoy.cli.io._delivery import deliverable as deliverable
+from decoy.cli.io._delivery import quiet_hooks as quiet_hooks
 from decoy.cli.io._integrity_report import (
     INTEGRITY_OUT_OPTION,
     INTEGRITY_WRITE_FAILED,
@@ -210,6 +214,7 @@ if TYPE_CHECKING:
 __all__ = [
     "DECOY_DIR",
     "DECOY_DIR_GITIGNORE",
+    "DELIVERABLE_TYPES",
     "GATE_CODES",
     "GATE_DESCRIPTORS",
     "INTEGRITY_OUT_OPTION",
@@ -241,6 +246,7 @@ __all__ = [
     "LayoutWarning",
     "Ledger",
     "NoLocalOutput",
+    "NotDelivered",
     "OutputPlacement",
     "OwnedYaml",
     "OwnedYamlError",
@@ -275,6 +281,7 @@ __all__ = [
     "contained_path",
     "create_run_folder",
     "declared_format",
+    "deliverable",
     "delivery_root",
     "duckdb_probe_config",
     "duckdb_probe_raw",
@@ -331,6 +338,7 @@ __all__ = [
     "prepared_sources",
     "print_post_scan",
     "project_relative_posix",
+    "quiet_hooks",
     "read_claim",
     "read_owned_yaml",
     "read_report_config",
