@@ -25,6 +25,7 @@ runner = CliRunner()
 SCAN = "decoy.cli.io.scan_prepared_sources"
 DESCRIBE = "decoy.cli.scanning.scan_descriptors"
 ENGINE_SCAN = "decoy_engine.scan_sources"
+PROFILER = "decoy_engine.profiling.scan_set._read_and_profile"
 WARN_LINE = "pre-scan: customers.email looks like PII (regex) and is not masked"
 SSN_LINE = "pre-scan: customers.ssn looks like PII (regex) and is not masked"
 FAIL = {"detectors": ["regex"], "on_findings": "fail"}
@@ -622,3 +623,73 @@ def test_ts_sample_fail_leaves_no_scratch(tmp_path: Path, monkeypatch: pytest.Mo
     result = run(yml, "--sample", "5")
     assert result.exit_code == 4, result.output
     assert scratch_dirs(root) == []
+
+
+# Codex R1 blocker 1: a header that looks like data is named by position in the scan core, so
+# rules must never be matched to columns by those names.
+def _data_like_header(tmp_path: Path, first: str, second: str, first_strategy: str) -> Path:
+    raw = config(tmp_path, pre_scan={"on_findings": "fail"})
+    raw["sources"].pop("orders")
+    raw["targets"].pop("orders")
+    raw["tables"] = raw["tables"][:1]
+    raw["tables"][0]["columns"] = [
+        {"name": first, "strategy": first_strategy},
+        {"name": second, "strategy": "redact"},
+    ]
+    (tmp_path / "customers.csv").write_text(
+        first + "," + second + "\n" + "".join(f"u{i}@example.org,OK\n" for i in range(30)),
+        encoding="utf-8",
+    )
+    cfg = tmp_path / "pipeline.yaml"
+    cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    return cfg
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "strategy"),
+    [("mailbox@example.org", "c0", "passthrough"), ("2024", "2025", "redact")],
+)
+def test_data_like_header_fails_closed_and_writes_nothing(
+    tmp_path: Path, first: str, second: str, strategy: str
+) -> None:
+    cfg = _data_like_header(tmp_path, first, second, strategy)
+    result = _run(cfg, "--no-library")
+    assert result.exit_code == 4, result.output
+    assert not (tmp_path / "masked").exists()
+    assert first not in result.output
+    assert "u0@example.org" not in result.output
+
+
+def test_matching_header_is_still_judged(tmp_path: Path) -> None:
+    cfg = write_pipeline(tmp_path, pre_scan={"on_findings": "fail"})
+    assert _run(cfg).exit_code == 0
+
+
+# Codex R1 blocker 2: a capacity failure inside the engine's table profiler keeps exit 5.
+def test_profiler_memory_error_exits_5(tmp_path: Path) -> None:
+    cfg = write_pipeline(tmp_path, pre_scan={})
+    with mock.patch(PROFILER, side_effect=MemoryError()):
+        assert _run(cfg).exit_code == 5
+
+
+def test_profiler_wrapped_capacity_error_exits_5(tmp_path: Path) -> None:
+    """The engine wraps a profiler failure as `ScanSourceError` with the class name it keeps."""
+    from decoy_engine.profiling.scan_set import ScanSourceError
+
+    cfg = write_pipeline(tmp_path, pre_scan={})
+    with mock.patch(PROFILER, side_effect=ScanSourceError("customers", "ArrowCapacityError")):
+        result = _run(cfg)
+    assert result.exit_code == 5, result.output
+    assert "profile_failed" not in result.output
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="engine 0.28.5 stores any non-builtin class (pyarrow's ArrowCapacityError) as 'Exception'",
+)
+def test_profiler_arrow_capacity_error_exits_5(tmp_path: Path) -> None:
+    import pyarrow as pa
+
+    cfg = write_pipeline(tmp_path, pre_scan={})
+    with mock.patch(PROFILER, side_effect=pa.ArrowCapacityError("x")):
+        assert _run(cfg).exit_code == 5
