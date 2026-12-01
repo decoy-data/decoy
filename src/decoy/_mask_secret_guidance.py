@@ -92,6 +92,16 @@ YAML_COMMENT = (
     "# See `decoy explain keys`.\n"
 )
 
+# The same block for a `.decoy` scaffold: the secret is a `secret` line of the pipeline.
+DECOY_COMMENT = (
+    "# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with\n"
+    f"# {CODE} (there is no seed fallback). Supply a >=32-byte secret:\n"
+    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+    "#   decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET\n"
+    '# or add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.\n'
+    "# See `decoy explain keys`.\n"
+)
+
 
 # Every other secret refusal: fixed text by registered code. The engine's own message is never
 # printed, so nothing a provider, a ref or a path put in it can reach the terminal or --json.

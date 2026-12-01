@@ -67,7 +67,7 @@ CODES: dict[str, str] = {
     "lang.unknown_connector": "The source or target is not one the language has",
     "lang.unknown_generator": "The call is not a generator",
     "lang.unknown_strategy": "The name after `:` is not a strategy or a `let`",
-    "lang.unprintable_name": "A name has a quote or a line break and cannot be written",
+    "lang.unprintable_name": "A name has a line break and cannot be written",
     "lang.unprintable_number": "A number is not finite and cannot be written",
     "lang.unreviewed": "A rule still ends with `?`",
     "lang.version": "The first line is not `decoy 1`",
@@ -212,12 +212,13 @@ CONVERT_INVALID = Code("lang.convert", "the config does not validate")
 CONVERT_LANGUAGE = Code("lang.convert", "the language cannot write this config: {reason}")
 CONVERT_NESTING = Code("lang.convert", "the config is nested too deeply to write")
 CONVERT_SHAPE = Code("lang.convert", "the config has a shape this writer cannot read")
+CONVERT_REVIEW_MARK = Code(
+    "lang.convert", "a review note names a column that cannot carry a mark, or is not one line"
+)
 CONVERT_DIFFERS = Code("lang.convert", "the program for this would not compile back to it")
 NOT_CONVERTIBLE = Code("lang.not_convertible", "{reason}")
 UNPRINTABLE_NAME_EMPTY = Code("lang.unprintable_name", "a name cannot be empty")
-UNPRINTABLE_NAME_CHARS = Code(
-    "lang.unprintable_name", "a name with a quote or a line break cannot be written"
-)
+UNPRINTABLE_NAME_CHARS = Code("lang.unprintable_name", "a name with a line break cannot be written")
 UNPRINTABLE_NUMBER = Code(
     "lang.unprintable_number", "a number that is not finite cannot be written"
 )
@@ -304,6 +305,7 @@ DESCRIPTORS: tuple[Code, ...] = (
     CONVERT_NESTING,
     CONVERT_SHAPE,
     CONVERT_DIFFERS,
+    CONVERT_REVIEW_MARK,
     NOT_CONVERTIBLE,
     UNPRINTABLE_NAME_EMPTY,
     UNPRINTABLE_NAME_CHARS,

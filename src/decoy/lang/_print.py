@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import math
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
@@ -48,9 +49,9 @@ def name(text: str) -> str:
 def _single_quoted(text: str) -> str:
     if not text:
         raise fail(UNPRINTABLE_NAME_EMPTY)
-    if "'" in text or "\n" in text:
+    if "\n" in text:
         raise fail(UNPRINTABLE_NAME_CHARS)
-    return f"'{text}'"
+    return "'" + text.replace("'", "''") + "'"
 
 
 def number(value: int | float) -> str:
@@ -185,6 +186,9 @@ class Notes:
     spaced: frozenset[tuple[int, int]] = frozenset()  # statements with a blank line above them
     head: tuple[str, ...] = ()
     tail: tuple[str, ...] = ()
+    # `# REVIEW:` notes a tool attached to converter nodes, which have no position: by
+    # `(table, column)`, or `(table, "")` for the table. `decoy fmt` never sets this.
+    reviewed: Mapping[tuple[str, str], str] = field(default_factory=dict)
 
     def around(self, span: Span, row: Row) -> list[Row]:
         """The row with the comments written above it, and the one written beside it."""
@@ -226,14 +230,24 @@ def _table_row(statement: nodes.Mask | nodes.Keep | nodes.Link | nodes.Shaping) 
     return (_names(statement.columns), ":", _treatment(statement.treatment) + mark)
 
 
-def _table(table: nodes.Table, notes: Notes) -> list[str]:
-    rows = [
-        row
-        for statement in table.statements
-        for row in notes.around(statement.span, _table_row(statement))
+def _review_lines(table: str, columns: tuple[nodes.Name, ...], notes: Notes) -> list[str]:
+    """The `# REVIEW:` lines for a statement's columns, in column order."""
+    return [
+        f"# REVIEW: {notes.reviewed[(table, column.text)]}"
+        for column in columns
+        if (table, column.text) in notes.reviewed
     ]
+
+
+def _table(table: nodes.Table, notes: Notes) -> list[str]:
+    rows: list[Row] = []
+    for statement in table.statements:
+        if isinstance(statement, (nodes.Mask, nodes.Keep)):
+            rows += _review_lines(table.name.text, statement.columns, notes)
+        rows += notes.around(statement.span, _table_row(statement))
     head = f"mask {name(table.name.text)} from {_call(table.source)} to {_call(table.target)} {{"
-    return notes.block(table.span, head, rows)
+    above = _review_lines(table.name.text, (nodes.Name("", table.span),), notes)
+    return [*above, *notes.block(table.span, head, rows)]
 
 
 def _generate_row(statement: nodes.GenColumn | nodes.GenLink | nodes.Unique) -> Row:

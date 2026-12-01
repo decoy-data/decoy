@@ -34,7 +34,7 @@ Rules that hold everywhere:
 - Layout is free: spaces and line breaks only separate words. Blocks use braces. Comments start with `#`.
 - Every column of a masked table needs a rule or a `keep`. Columns left out are an error at run time.
 - A call is `name(plain values, key: value, ...)`. Options use the engine's own names.
-- Values: numbers (`1_000`, `2.5`, `1e-6`), `true`/`false`, bare words (`digits`), `"double quoted"` (JSON escapes), `'single quoted'` (taken as written, good for `'C:\data\in.csv'`), lists `[a, b]`, maps `{key: value}`.
+- Values: numbers (`1_000`, `2.5`, `1e-6`), `true`/`false`, bare words (`digits`), `"double quoted"` (JSON escapes), `'single quoted'` (taken as written, except that `''` is one quote: `'Owner''s email'`; good for `'C:\data\in.csv'`), lists `[a, b]`, maps `{key: value}`.
 - A name that is a word of the language, or has a space, goes in single quotes: `'First Name' : redact`, `keep 'limit'`.
 
 ## Masking a table: `mask <table> from <source> to <target> { }`

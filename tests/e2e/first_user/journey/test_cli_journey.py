@@ -43,6 +43,7 @@ import pytest
 import yaml
 from scripts.qa import sweep as qa_sweep
 
+from decoy._config_file import load_pipeline
 from decoy.distribution.layout import CLI_HOME_PATHS
 from tests.cli_journey import allowed_exit_codes, journey_step, step_by_id
 
@@ -600,10 +601,19 @@ def test_cj03_init_from_file(journey: Journey) -> None:
     assert payload["status"] == "ok" and payload["name"] == "customers"
     assert payload["sources"] == ["data/customers.csv"]
     assert payload["column_count"] == len(_data_frames()[0].columns)
-    written = journey.shop / "pipelines" / "customers" / "pipeline.yaml"
-    columns = [c for t in yaml.safe_load(written.read_text())["tables"] for c in t["columns"]]
+    written = journey.shop / "pipelines" / "customers" / "pipeline.decoy"
+    text = written.read_text(encoding="utf-8")
+    loaded = load_pipeline(written, text=text)
+    columns = [c for t in loaded.config["tables"] for c in t["columns"]]
     assert [c["name"] for c in columns] == _data_frames()[0].columns
     assert all(c["strategy"] for c in columns), "a column has no starter strategy"
+    # Every suggested rule is marked until the user checks it and deletes its `?`.
+    assert len(loaded.unreviewed) == payload["review_count"] == len(columns)
+    cleared = "\n".join(
+        line if line.lstrip().startswith("#") else line.removesuffix(" ?")
+        for line in text.splitlines()
+    )
+    assert load_pipeline(written, text=cleared).unreviewed == ()
 
 
 @journey_step("CJ-04")

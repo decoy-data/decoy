@@ -113,7 +113,9 @@ def test_init_validate_then_run_smoke(csv_with_pii: Path, tmp_path: Path):
 
 def test_init_stdout_with_dash(csv_with_pii: Path, tmp_path: Path):
     """`--output -` writes the YAML body to stdout instead of a file."""
-    result = runner.invoke(app, ["init", str(csv_with_pii), "--has-header", "--output", "-"])
+    result = runner.invoke(
+        app, ["init", str(csv_with_pii), "--has-header", "--output", "-", "--yaml"]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     assert "version: 2" in result.stdout
     assert "# REVIEW:" in result.stdout

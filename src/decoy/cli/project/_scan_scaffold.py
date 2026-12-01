@@ -3,8 +3,8 @@
 Flow: refuse a URL source, refuse an output that is an input, a link or already exists, resolve the
 sources (the header flag is required, as on `decoy scan`), scan once through `scan_descriptors`,
 build the config with the engine's `starter_config`, rewrite each source path to be relative to
-the scaffold, render, and check the text parses. Nothing is written here; `cli/init.py` owns
-the write.
+the scaffold, render as `.decoy` (the default) or YAML, and check the text parses. Nothing is
+written here; `cli/init.py` owns the write.
 
 Every refusal is fixed text, a file name the user typed, or an engine reason code. No cell value
 is read into a message: the starter names columns from the profile, so a scan that flags
@@ -13,7 +13,7 @@ is read into a message: the starter names columns from the profile, so a scan th
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from types import TracebackType
@@ -25,7 +25,13 @@ from decoy import _mask_secret_guidance
 from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_refusal_fields
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
-from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
+from decoy.cli.project._columns import (
+    UnsafeNameError,
+    check_names,
+    check_text,
+    comment_text,
+    render_scaffold,
+)
 from decoy.cli.project._init_errors import (
     HEADER_SUSPECT_CODE,
     OUTPUT_EXISTS,
@@ -33,9 +39,16 @@ from decoy.cli.project._init_errors import (
     SCAN_FLAG_WITH_PRESET,
     SCAN_FLAG_WITHOUT_SOURCE,
     SOURCE_EMPTY,
+    ScaffoldError,
 )
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
-from decoy.cli.project._scaffold import Placement, placed_members, source_text, target_text
+from decoy.cli.project._scaffold import (
+    Placement,
+    ScaffoldKind,
+    placed_members,
+    source_text,
+    target_text,
+)
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     DetectorsUsageError,
@@ -56,6 +69,10 @@ from decoy.ui.theme import hint, success
 
 if TYPE_CHECKING:
     from decoy_engine.profiling import ScanSet, StarterConfig
+
+# Builds the `.decoy` text: `decoy.cli.lang.decoy_scaffold`, handed in by `cli/init.py` so this
+# module (which `decoy run` reaches) does not import the language commands.
+DecoyText = Callable[..., str]
 
 _REMOTE = "decoy init reads local files only; cloud sources are not supported here."
 _OUTPUT_EXISTS = "The output file already exists."
@@ -106,6 +123,8 @@ class Scaffold:
     suggestion_counts: dict[str, int]
     review_count: int
     detectors: list[dict[str, Any]]
+    kind: ScaffoldKind = "yaml"
+    keyed: bool = False  # the config needs a mask secret; set for every kind
 
 
 class _Contained:
@@ -170,7 +189,7 @@ def check_destination(
     outputs whose overwrite is confirmed, for the writer.
     """
     if destination.is_stdout and state.mode is OutputMode.json:
-        refuse(state, "-o - prints the YAML on stdout, which --json also uses.")
+        refuse(state, "-o - prints the pipeline on stdout, which --json also uses.")
     out = destination.yaml
     if out is None:
         return frozenset()
@@ -222,6 +241,13 @@ def report_scaffold(
         "from",
         code_style(", ".join(map(str, sources))),
     )
+    if scaffold.kind == "decoy":
+        state.console.print(
+            hint("Next:"),
+            "check each line that ends with ?, remove the ? when it is right, then",
+            code_style(f"decoy validate config {next_ref}"),
+        )
+        return True
     state.console.print(
         hint("Next:"),
         "read the # REVIEW: comments, edit as needed, then",
@@ -284,10 +310,41 @@ def _header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> str
     return text
 
 
+def _decoy_header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> list[str]:
+    """The comment lines above a `.decoy` scaffold. Every name goes through `comment_text`."""
+    from decoy_engine import keyed_columns_for_config
+
+    names = [Path(p).name for p in shown]
+    check_text(detectors)  # engine ids and versions; a pack file could hold anything
+    lines = [
+        "# Decoy pipeline scaffold (scan-driven).",
+        comment_text("Written by `decoy init` from a scan of {files}.", files=", ".join(names)),
+        f"# Detectors that ran: {detectors}.",
+        "# Each line that ends with ? was suggested by the scan and must be checked.",
+        "# The # REVIEW: line above it says why. Remove the ? after you check the line.",
+        "# `decoy validate` lists the lines that are still marked.",
+        "#",
+        "# Run `decoy explain pipeline` for the V2 pipeline shape.",
+    ]
+    keyed = keyed_columns_for_config(config)
+    if keyed:
+        keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
+        lines.append("#")
+        lines += _mask_secret_guidance.DECOY_COMMENT.splitlines()
+        lines.append(comment_text("Keyed columns: {names}.", names=keyed_names))
+    return lines
+
+
 def build_scaffold(
-    state: OutputState, sources: Sequence[Path], destination: Placement, options: ScanOptions
+    state: OutputState,
+    sources: Sequence[Path],
+    destination: Placement,
+    options: ScanOptions,
+    kind: ScaffoldKind = "yaml",
+    decoy_text: DecoyText | None = None,
 ) -> Scaffold:
-    """Scan `sources` once and return the scaffold text. Exits through `typer.Exit` on a refusal."""
+    """Scan `sources` once and return the scaffold text, as `kind`. Exits through `typer.Exit`
+    on a refusal."""
     gate_refusal: tuple[str, str | None] | None = None
     rows = DEFAULT_SCAN_ROWS if options.rows is None else options.rows
     try:
@@ -324,20 +381,54 @@ def build_scaffold(
         entry["path"] = source_text(Path(shown[name]), destination)
     members = detector_members(run.core)
     detectors = detectors_line(members)
-    unsafe: UnsafeNameError | None = None
-    try:
-        header = _header(list(shown.values()), detectors, config)
-        body = render_scaffold(config, starter.notes, header=header)
-    except UnsafeNameError as exc:
-        unsafe = exc
-    if unsafe is not None:
-        refuse(state, str(unsafe), code=unsafe.code)
+    body = _render_or_refuse(
+        state, kind, config, starter.notes, list(shown.values()), detectors, decoy_text
+    )
     _check_config(state, config)
     columns = sum(len(t["columns"]) for t in config["tables"])
     counts = dict.fromkeys(_DECIDED_BY, 0)
     for suggestion in starter.suggestions:
         counts[suggestion.decided_by] += 1
-    return Scaffold(body, len(config["tables"]), columns, counts, len(starter.notes), members)
+    keyed = _mask_secret_guidance.config_is_keyed(config)
+    return Scaffold(
+        body, len(config["tables"]), columns, counts, len(starter.notes), members, kind, keyed
+    )
+
+
+def _render_or_refuse(
+    state: OutputState,
+    kind: ScaffoldKind,
+    config: dict[str, Any],
+    notes: Mapping[tuple[str, str], str],
+    shown: Sequence[str],
+    detectors: str,
+    decoy_text: DecoyText | None,
+) -> str:
+    """The scaffold text of `kind`, or a refusal that exits.
+
+    A control character in a name or note is exit 1 for both kinds. A `.decoy` scaffold that
+    cannot be written, or fails its own mark-count check, is exit 3 with fixed text.
+    """
+    unsafe: UnsafeNameError | None = None
+    failed: ScaffoldError | None = None
+    body = ""
+    try:
+        if kind == "decoy":
+            assert decoy_text is not None, "a .decoy scaffold needs decoy_text"
+            check_names(config)
+            check_text(*notes.values())
+            body = decoy_text(config, notes, header=_decoy_header(shown, detectors, config))
+        else:
+            body = render_scaffold(config, notes, header=_header(shown, detectors, config))
+    except UnsafeNameError as exc:
+        unsafe = exc
+    except ScaffoldError as exc:
+        failed = exc
+    if unsafe is not None:
+        refuse(state, str(unsafe), code=unsafe.code)
+    if failed is not None:
+        refuse(state, failed.message, exit_code=EXIT_RUNTIME)
+    return body
 
 
 def _starter(

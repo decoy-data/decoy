@@ -119,7 +119,7 @@ def test_json_envelope_names_the_member_in_a_project(three, workdir) -> None:
     assert result.exit_code == 0, _text(result)
     doc = json.loads(result.stdout)
     assert doc["name"] == "people" and doc["project"] == str(root)
-    assert (root / "pipelines" / "people" / "pipeline.yaml").is_file()
+    assert (root / "pipelines" / "people" / "pipeline.decoy").is_file()
 
 
 # --- AT-C3n ------------------------------------------------------------------------------------
@@ -193,7 +193,7 @@ def test_several_sources_name_the_member_after_the_first(workdir) -> None:
     root = _project(workdir)
     for name in ("a.csv", "b.csv"):
         _csv(workdir / name)
-    result = _in_project(root, "a.csv", "b.csv", "--has-header")
+    result = _in_project(root, "a.csv", "b.csv", "--has-header", "--yaml")
     assert result.exit_code == 0, _text(result)
     assert (root / "pipelines" / "a" / "pipeline.yaml").is_file()
     assert "Pipeline name" not in _text(result)
@@ -203,7 +203,7 @@ def test_a_leading_underscore_gives_the_cleaned_member_name(workdir) -> None:
     root = _project(workdir)
     _csv(workdir / "_people.csv")
     _csv(workdir / "b.csv")
-    result = _in_project(root, "_people.csv", "b.csv", "--has-header")
+    result = _in_project(root, "_people.csv", "b.csv", "--has-header", "--yaml")
     assert result.exit_code == 0, _text(result)
     assert (root / "pipelines" / "people" / "pipeline.yaml").is_file()
 
@@ -214,7 +214,7 @@ def test_a_long_stem_gives_a_valid_56_character_member(workdir) -> None:
     root = _project(workdir)
     stem = "x" * 65
     _csv(workdir / f"{stem}.csv")
-    result = _in_project(root, f"{stem}.csv", "--has-header")
+    result = _in_project(root, f"{stem}.csv", "--has-header", "--yaml")
     assert result.exit_code == 0, _text(result)
     (member,) = (p.name for p in (root / "pipelines").iterdir())
     assert len(member) == 56 and is_valid_name(member)
@@ -226,7 +226,7 @@ def test_a_reserved_stem_falls_back_to_pipeline(workdir) -> None:
     root = _project(workdir)
     _csv(workdir / "CON.csv")
     _csv(workdir / "b.csv")
-    result = _in_project(root, "CON.csv", "b.csv", "--has-header")
+    result = _in_project(root, "CON.csv", "b.csv", "--has-header", "--yaml")
     assert result.exit_code == 0, _text(result)
     assert (root / "pipelines" / "pipeline" / "pipeline.yaml").is_file()
 
@@ -235,7 +235,7 @@ def test_a_reserved_stem_falls_back_to_pipeline(workdir) -> None:
 def test_an_explicit_invalid_name_is_still_refused(workdir) -> None:
     root = _project(workdir)
     _csv(workdir / "a.csv")
-    result = _in_project(root, "CON", "--source", "a.csv", "--has-header")
+    result = _in_project(root, "CON", "--source", "a.csv", "--has-header", "--yaml")
     assert result.exit_code == 1
     assert "layout.pipeline_name_invalid" in _text(result)
     assert list((root / "pipelines").iterdir()) == []
@@ -244,7 +244,7 @@ def test_an_explicit_invalid_name_is_still_refused(workdir) -> None:
 def test_a_name_with_one_source_keeps_the_name(workdir) -> None:
     root = _project(workdir)
     _csv(workdir / "a.csv")
-    result = _in_project(root, "NAME", "--source", "a.csv", "--has-header")
+    result = _in_project(root, "NAME", "--source", "a.csv", "--has-header", "--yaml")
     assert result.exit_code == 0, _text(result)
     assert (root / "pipelines" / "NAME" / "pipeline.yaml").is_file()
 

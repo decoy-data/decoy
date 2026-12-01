@@ -90,7 +90,7 @@ def test_iso_dates_use_the_engine_rule_with_no_fixed_day_range(workdir) -> None:
     (workdir / "d.csv").write_text("dob\n" + "\n".join(f"1990-01-{i:02d}" for i in range(1, 29)))
     mixed = ["1990-01-02", "02/03/1991", "March 4 1992", "1993.05.06"] * 7
     (workdir / "m.csv").write_text("seen\n" + "\n".join(mixed))
-    result = _init("d.csv", "m.csv", "--has-header", "-o", "-")
+    result = _init("d.csv", "m.csv", "--has-header", "-o", "-", "--yaml")
 
     assert result.exit_code == 0, result.output
     doc = yaml.safe_load(result.stdout)
@@ -278,7 +278,7 @@ def test_paths_are_relative_to_the_scaffold_and_targets_stay_bare(people, workdi
     assert doc["sources"]["people"]["path"] == "../people.csv"
     assert doc["targets"]["people"]["path"] == "people.masked.csv"
 
-    stdout = _init("people.csv", "--has-header", "-o", "-")
+    stdout = _init("people.csv", "--has-header", "-o", "-", "--yaml")
     assert yaml.safe_load(stdout.stdout)["sources"]["people"]["path"] == "people.csv"
 
 
@@ -286,7 +286,7 @@ def test_target_format_follows_the_source(workdir) -> None:
     """M-C3p gives a TSV source a target in its own format."""
     (workdir / "t.tsv").write_text("a\tb\n1\t2\n3\t4\n")
     pd.DataFrame({"x": [1, 2, 3]}).to_parquet(workdir / "q.parquet")
-    result = _init("t.tsv", "q.parquet", "--has-header", "-o", "-")
+    result = _init("t.tsv", "q.parquet", "--has-header", "-o", "-", "--yaml")
     assert result.exit_code == 0, result.output
     targets = yaml.safe_load(result.stdout)["targets"]
     assert targets["t"]["path"] == "t.masked.csv"

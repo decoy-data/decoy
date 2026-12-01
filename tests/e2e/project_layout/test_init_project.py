@@ -91,7 +91,7 @@ def test_output_dash_writes_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.chdir(work)
     before = _files(work)
 
-    result = runner.invoke(app, ["init", "-o", "-", "data.csv", "--has-header"])
+    result = runner.invoke(app, ["init", "-o", "-", "data.csv", "--has-header", "--yaml"])
 
     assert result.exit_code == EXIT_OK, result.output
     assert "version: 2" in result.stdout
@@ -118,7 +118,16 @@ def test_in_project_source_is_relative_the_target_is_bare_and_it_runs(
     monkeypatch.chdir(root)
 
     result = runner.invoke(
-        app, ["init", "members-mask", "--source", "data/members.csv", "--has-header", "--quiet"]
+        app,
+        [
+            "init",
+            "members-mask",
+            "--source",
+            "data/members.csv",
+            "--has-header",
+            "--yaml",
+            "--quiet",
+        ],
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -141,7 +150,7 @@ def test_a_source_outside_the_project_is_written_absolute(
     monkeypatch.chdir(root)
 
     result = runner.invoke(
-        app, ["init", "claims", "--source", str(outside), "--has-header", "--quiet"]
+        app, ["init", "claims", "--source", str(outside), "--has-header", "--yaml", "--quiet"]
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -160,7 +169,7 @@ def test_a_file_argument_names_the_pipeline_after_its_stem(
     _csv(root / "data.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "data.csv", "--has-header", "--quiet"])
+    result = runner.invoke(app, ["init", "data.csv", "--has-header", "--yaml", "--quiet"])
 
     assert result.exit_code == EXIT_OK, result.output
     doc = _doc(root / "pipelines" / "data" / "pipeline.yaml")
@@ -293,7 +302,7 @@ def test_json_names_the_pipeline_and_the_project(
     monkeypatch.chdir(root)
 
     result = runner.invoke(
-        app, ["init", "orders", "--source", "data.csv", "--has-header", "--json"]
+        app, ["init", "orders", "--source", "data.csv", "--has-header", "--yaml", "--json"]
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -457,7 +466,7 @@ def _plant(root: Path, outside: Path, kind: str) -> Path:
     "extra",
     [
         pytest.param(["--preset", "minimal"], id="no-yes-no-prompt"),
-        pytest.param(["--yes", "--source", "data.csv"], id="yes-source-read"),
+        pytest.param(["--yes", "--source", "data.csv", "--yaml"], id="yes-source-read"),
         pytest.param(["--yes", "--source", "data.csv", "--preset", "generate"], id="generate-fit"),
     ],
 )

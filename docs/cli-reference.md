@@ -499,12 +499,13 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 
 **Arguments**:
 
-* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline with a `# REVIEW:` comment above every column.
+* `[NAME|FILE...]`: A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data files and no --preset, one scan reads them and scaffolds a pipeline in which every suggested rule ends with `?` and has a `# REVIEW:` comment above it.
 
 **Options**:
 
 * `--source TEXT`: The data to scaffold from, when NAME is given.
-* `-o, --output TEXT`: Write the pipeline YAML here instead of pipelines/NAME/pipeline.yaml, in or outside a project. Use `-` to write to stdout.
+* `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout.
+* `--yaml`: Write the scan scaffold as YAML instead of .decoy. Not with a .decoy -o name.
 * `--preset TEXT`: Skip the preset prompt and use this template directly.
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
 * `--column-names TEXT`: Comma-separated names for one headerless CSV.
@@ -523,15 +524,19 @@ Examples:
 
   decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
-    pipelines/members-mask/pipeline.yaml with `# REVIEW:` comments above every inferred entry.
-    Read and edit before running. `decoy init members.csv --has-header` names it `members`.
+    pipelines/members-mask/pipeline.decoy. Each suggested rule ends with `?` and has a
+    `# REVIEW:` comment above it. Check the line, then remove the `?`.
+    `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa
     Scaffold pipelines/orders/pipeline.yaml from the HIPAA template.
 
-  decoy init customers.csv orders.csv --has-header -o pipeline.yaml
-    One scan of both files, one table each. Write the YAML to a file of your choice, in or
+  decoy init customers.csv orders.csv --has-header -o pipeline.decoy
+    One scan of both files, one table each. Write the pipeline to a file of your choice, in or
     outside a project. Source paths are written relative to that file.
+
+  decoy init members.csv --has-header --yaml
+    Write pipeline.yaml instead of pipeline.decoy. A `-o` name that ends in .yaml does the same.
 
   decoy init --preset generate -o -
     Print the generate template on stdout and nothing else there.

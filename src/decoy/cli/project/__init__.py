@@ -12,7 +12,7 @@ import typer
 from decoy.cli.project._columns import (
     yaml_quote,
 )
-from decoy.cli.project._init_errors import OUTPUT_EXISTS
+from decoy.cli.project._init_errors import OUTPUT_EXISTS, ScaffoldError
 from decoy.cli.project._init_writes import (
     confirm_overwrites,
     guard_init_outputs,
@@ -25,9 +25,11 @@ from decoy.cli.project._run_all import only_pipeline, run_all
 from decoy.cli.project._scaffold import (
     SOURCE_SUFFIXES,
     Placement,
+    ScaffoldKind,
     placed_members,
     prepare,
     resolve_destination,
+    scaffold_kind,
     source_text,
     target_text,
 )
@@ -58,6 +60,8 @@ __all__ = [
     "SOURCE_SUFFIXES",
     "Placement",
     "Scaffold",
+    "ScaffoldError",
+    "ScaffoldKind",
     "ScanOptions",
     "build_scaffold",
     "check_destination",
@@ -76,6 +80,7 @@ __all__ = [
     "report_scaffold",
     "resolve_destination",
     "run_all",
+    "scaffold_kind",
     "source_text",
     "target_text",
     "yaml_quote",
