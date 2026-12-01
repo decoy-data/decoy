@@ -26,8 +26,8 @@ DETECTORS_OPTION: Any = typer.Option(
     None,
     "--detectors",
     help=(
-        "Detectors to run: a comma-separated list of regex, classifier and ner. regex always "
-        "runs, so it must be in the list (default: regex). A model that cannot run here "
+        "Detectors to run: a comma-separated list of classifier and ner, each once. regex always "
+        "runs and may be left out (default: regex). A model that cannot run here "
         "refuses before any row is read; see `decoy models list`."
     ),
 )
@@ -37,7 +37,7 @@ NER_MODEL_OPTION: Any = typer.Option(
     help="NER model package to use with --detectors ner (default: en_core_web_sm).",
 )
 
-_BAD_LIST = "--detectors must name regex, and may add classifier and ner, each once."
+_BAD_LIST = "--detectors takes classifier and ner, each once; regex always runs."
 _BAD_MODEL = "--ner-model must be a plain package name."
 _NEEDS_NER = "--ner-model needs ner in --detectors."
 

@@ -540,6 +540,7 @@
       "/detectors[]/model_version": "null",
       "/detectors[]/source": "string",
       "/field_count": "integer",
+      "/model_hit_count": "integer",
       "/pii_candidate_count": "integer",
       "/pii_note": "string",
       "/quasi_identifier_groups": "[]",

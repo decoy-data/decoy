@@ -169,6 +169,7 @@ def test_scan_show_fields_json_has_no_raw_aggregates(sample_csv: Path) -> None:
             "pii_score",
             "pii_candidate",
             "detector_hits",
+            "model_hits",  # ids, a band and a rate bucket (INIT-SCAN-SCAFFOLD C12)
         }
 
 

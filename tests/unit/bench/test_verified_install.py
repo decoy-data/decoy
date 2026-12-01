@@ -31,14 +31,14 @@ RECORD = {
     "schema": cand.SCHEMA,
     "cli_version": "1.0.0",
     "cli_sha": "a" * 40,
-    "engine_tag": "v0.28.5",
+    "engine_tag": "v0.28.6",
     "engine_commit": "b" * 40,
     "sha256sums_sha256": SUMS,
 }
 
 
 def _same(**changes: str) -> dict[str, str]:
-    fields = {"cli_version": "1.0.0", "engine_version": "0.28.5", "sha256sums_sha256": SUMS}
+    fields = {"cli_version": "1.0.0", "engine_version": "0.28.6", "sha256sums_sha256": SUMS}
     return {**fields, **changes}
 
 
@@ -57,7 +57,7 @@ def test_identity_matches_the_candidate_it_names() -> None:
         {"cli_version": " 1.0.0"},
         {"sha256sums_sha256": "d" * 64},
         {"engine_version": "0.28.4"},
-        {"engine_version": "v0.28.5"},
+        {"engine_version": "v0.28.6"},
         {"engine_version": ""},
     ],
     ids=["patch", "build-suffix", "space", "sums", "engine", "double-v", "empty-engine"],

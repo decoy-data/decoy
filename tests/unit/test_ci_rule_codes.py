@@ -67,8 +67,9 @@ def _registry_codes() -> set[str]:
 
 # Engine errors whose first positional argument is not a code, so the scan skips it.
 # `ScanSourceError(table, cause_class)` names the table (`"relationships"` for the declared
-# relationships scan, engine #422); its wire code is the class's own.
-_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError"})
+# relationships scan, engine #422); its wire code is the class's own. `UnicodeDecodeError` is the
+# standard library's: its first argument is the encoding name (`"utf-8"`, engine 0.28.6).
+_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError"})
 
 
 # Engine tables whose keys are strategy names and whose values are row-error prose, not code
