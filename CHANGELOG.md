@@ -25,6 +25,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Breaking
 
+- **`decoy init FILE...` scans through the engine and needs a header flag (INIT-SCAN-SCAFFOLD C3a, breaking, pre-1.0).** Init reads one or more files in one scan, writes one table per file named after it, and takes each column's rule and `# REVIEW:` note from the engine starter, so `date_shift` no longer carries `min_days` and `max_days`. A CSV needs `--has-header` or `--no-header`, as `decoy scan` does; a file that looks headerless exits 1 with `init.header_suspect`. Init asks no overwrite question: an existing output exits 1 with `init.output_exists` unless `--yes`, an output that is an input exits 1 with `init.output_is_input`, and a URL source exits 1 with `init.remote_source`. `--detectors`, `--ner-model`, `--rows`, `--format`, `--layout` and `--column-names` work as on `decoy scan`. The scaffold is written owner-only.
+
 - **A chunked project run takes the same depth limit (DELIV C2b-chunked, `layout.delivery_member_too_deep`).** `decoy run --chunked` now delivers through the same stage as the plain run, so a relative target nested more than 8 folders deep stops at preflight with that code on the chunked route too. It used to read all its data first.
 
 - **A target nested more than 8 folders deep is refused at preflight on a project run (DELIV C2a, `layout.delivery_member_too_deep`).** The engine's publication takes member paths of at most 8 components, so a deeper relative target in a project run now stops before any write with that code, naming the table and the limit. Shorten the path. A host with no strict stage and a `--out-dir` run keep the old behavior.

@@ -73,7 +73,7 @@ def test_output_file_writes_a_source_relative_to_it_and_runs(
     _csv(work / "data.csv")
     monkeypatch.chdir(work)
 
-    result = runner.invoke(app, ["init", "-o", "sub/p.yaml", "data.csv", "--quiet"])
+    result = runner.invoke(app, ["init", "-o", "sub/p.yaml", "data.csv", "--has-header", "--quiet"])
 
     assert result.exit_code == EXIT_OK, result.output
     doc = _doc(work / "sub" / "p.yaml")
@@ -91,7 +91,7 @@ def test_output_dash_writes_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.chdir(work)
     before = _files(work)
 
-    result = runner.invoke(app, ["init", "-o", "-", "data.csv"])
+    result = runner.invoke(app, ["init", "-o", "-", "data.csv", "--has-header"])
 
     assert result.exit_code == EXIT_OK, result.output
     assert "version: 2" in result.stdout
@@ -117,13 +117,15 @@ def test_in_project_source_is_relative_the_target_is_bare_and_it_runs(
     _csv(root / "data" / "members.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "members-mask", "--source", "data/members.csv", "--quiet"])
+    result = runner.invoke(
+        app, ["init", "members-mask", "--source", "data/members.csv", "--has-header", "--quiet"]
+    )
 
     assert result.exit_code == EXIT_OK, result.output
     yaml_path = root / "pipelines" / "members-mask" / "pipeline.yaml"
     doc = _doc(yaml_path)
-    assert doc["sources"]["data"]["path"] == "../../data/members.csv"
-    assert doc["targets"]["data"]["path"] == "members.masked.csv"
+    assert doc["sources"]["members"]["path"] == "../../data/members.csv"
+    assert doc["targets"]["members"]["path"] == "members.masked.csv"
     assert "name" not in doc  # the folder is the name
     assert not (root / "pipeline.yaml").exists()
     ran = runner.invoke(app, ["run", "members-mask", "--quiet"])
@@ -138,13 +140,15 @@ def test_a_source_outside_the_project_is_written_absolute(
     outside = _csv(tmp_path / "elsewhere" / "claims.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "claims", "--source", str(outside), "--quiet"])
+    result = runner.invoke(
+        app, ["init", "claims", "--source", str(outside), "--has-header", "--quiet"]
+    )
 
     assert result.exit_code == EXIT_OK, result.output
-    written = _doc(root / "pipelines" / "claims" / "pipeline.yaml")["sources"]["data"]["path"]
+    written = _doc(root / "pipelines" / "claims" / "pipeline.yaml")["sources"]["claims"]["path"]
     assert Path(written).is_absolute()
     assert Path(written).resolve() == outside.resolve()
-    assert _doc(root / "pipelines" / "claims" / "pipeline.yaml")["targets"]["data"]["path"] == (
+    assert _doc(root / "pipelines" / "claims" / "pipeline.yaml")["targets"]["claims"]["path"] == (
         "claims.masked.csv"
     )
 
@@ -156,7 +160,7 @@ def test_a_file_argument_names_the_pipeline_after_its_stem(
     _csv(root / "data.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "data.csv", "--quiet"])
+    result = runner.invoke(app, ["init", "data.csv", "--has-header", "--quiet"])
 
     assert result.exit_code == EXIT_OK, result.output
     doc = _doc(root / "pipelines" / "data" / "pipeline.yaml")
@@ -189,7 +193,7 @@ def test_outside_a_project_without_output_it_refuses_and_writes_nothing(
     monkeypatch.chdir(work)
     before = _files(work)
 
-    result = runner.invoke(app, ["init", "data.csv", "--json"])
+    result = runner.invoke(app, ["init", "data.csv", "--has-header", "--json"])
 
     assert result.exit_code == EXIT_USAGE, result.output
     payload = json.loads(result.stdout)
@@ -288,7 +292,9 @@ def test_json_names_the_pipeline_and_the_project(
     _csv(root / "data.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "orders", "--source", "data.csv", "--json"])
+    result = runner.invoke(
+        app, ["init", "orders", "--source", "data.csv", "--has-header", "--json"]
+    )
 
     assert result.exit_code == EXIT_OK, result.output
     payload = json.loads(result.stdout)

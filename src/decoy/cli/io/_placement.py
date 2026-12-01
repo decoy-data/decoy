@@ -333,6 +333,7 @@ _SIDE_KINDS = frozenset(
         OutputKind.RESULT,
         OutputKind.EVIDENCE,
         OutputKind.VAULT,
+        OutputKind.SCAFFOLD,
     }
 )
 

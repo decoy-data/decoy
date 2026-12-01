@@ -238,6 +238,17 @@ def test_fit_and_scan_outputs_are_private(tmp_path: Path) -> None:
     assert _mode(scan_out) == 0o600
 
 
+def test_init_scaffold_is_private(tmp_path: Path) -> None:
+    """AT-C3g: a successful scan scaffold is written owner-only, with the rendered bytes."""
+    src = tmp_path / "people.csv"
+    pd.DataFrame({"id": range(30), "email": ["a@x.com"] * 30}).to_csv(src, index=False)
+    out = tmp_path / "scaffold.yaml"
+    _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.yaml")
+    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-").stdout
+    assert _mode(out) == 0o600
+    assert out.read_text(encoding="utf-8") == stdout
+
+
 def test_report_writers_are_private(tmp_path: Path) -> None:
     cfg = _config(tmp_path, _HASH)
     evidence = tmp_path / "evidence.json"

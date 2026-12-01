@@ -186,7 +186,7 @@ def test_each_command_writes_only_where_the_guarantee_allows(world: World) -> No
     assert done.returncode == 0, done.stderr
     _assert_only("project new", new, w.cwd / "fresh")
 
-    done, new = w.run("init", "initd", "--source", str(w.source))
+    done, new = w.run("init", "initd", "--source", str(w.source), "--has-header")
     assert done.returncode == 0, done.stderr
     folder = w.project / "pipelines" / "initd"
     _assert_exact("init", new, {folder, folder / "pipeline.yaml"})

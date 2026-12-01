@@ -266,19 +266,19 @@ def test_mask_data_override_keeps_dialect(tmp_path: Path, case: str) -> None:
 
 
 def test_init_tsv_declares_delimiter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import decoy.cli._sources as sources
+    import decoy.cli.project._scan_scaffold as scaffold
 
     calls: list[dict] = []
-    real = sources.read_csv_frame
+    real = scaffold.scan_prepared_sources
 
-    def spy(table, src, base, **kw):
-        calls.append(dict(src))
-        return real(table, src, base, **kw)
+    def spy(config, **kw):
+        calls.append(dict(config["sources"]["data"]))
+        return real(config, **kw)
 
-    monkeypatch.setattr(sources, "read_csv_frame", spy)
+    monkeypatch.setattr(scaffold, "scan_prepared_sources", spy)
     tsv = _write(tmp_path / "data.tsv", delimiter="\t")
     out = tmp_path / "pipeline.yaml"
-    result = runner.invoke(app, ["init", str(tsv), "--output", str(out)])
+    result = runner.invoke(app, ["init", str(tsv), "--has-header", "--output", str(out)])
     assert result.exit_code == 0, result.output
     assert calls and calls[0].get("delimiter") == "\t"
     doc = yaml.safe_load(

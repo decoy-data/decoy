@@ -475,7 +475,7 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
     ) -> None:
         out_cfg = tmp_path / "pipeline.yaml"
         init_result = runner.invoke(
-            app, ["init", str(csv_with_pan), "--output", str(out_cfg), "--quiet"]
+            app, ["init", str(csv_with_pan), "--has-header", "--output", str(out_cfg), "--quiet"]
         )
         assert init_result.exit_code == 0, init_result.output
         # `decoy unmask` reads the secret from the YAML ref, so the run uses it too.
@@ -528,7 +528,8 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
         out_cfg = tmp_path / "pipeline.yaml"
         assert (
             runner.invoke(
-                app, ["init", str(csv_with_pan), "--output", str(out_cfg), "--quiet"]
+                app,
+                ["init", str(csv_with_pan), "--has-header", "--output", str(out_cfg), "--quiet"],
             ).exit_code
             == 0
         )

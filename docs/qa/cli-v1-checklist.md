@@ -194,7 +194,7 @@ What it covers: projects (`decoy project`), `decoy init` and its wizard, where a
 | PROJ-02 | `decoy project new ~` and `decoy project new /` | 1, 1 | Refused | 24t | |
 | PROJ-03 | In `qa-proj`: `decoy init mask-basic --source data/t1.csv --preset minimal --json` | 0 | Writes `pipelines/mask-basic/pipeline.yaml` with the source as `../../data/t1.csv`, the target as a bare `t1.masked.csv`, and no `name:` key; no prompt | 24t | |
 | PROJ-04 | `decoy init 'bad name!'` | 1 | `layout.pipeline_name_invalid` | 24t | |
-| PROJ-05 | In `/tmp/qa-out`: `decoy init data.csv`; then `decoy init data.csv -o -` | 1, 0 | The first is refused with `layout.project_not_found` before reading the file; the second prints YAML on stdout and writes nothing | 24o, 24t | |
+| PROJ-05 | In `/tmp/qa-out`: `decoy init data.csv --has-header`; then `decoy init data.csv --has-header -o -` | 1, 0 | The first is refused with `layout.project_not_found` before reading the file; the second prints YAML on stdout and writes nothing | 24o, 24t | |
 | PROJ-06 | `decoy init mask-basic --source data/t1.csv --preset minimal --json` again when the file exists; then `decoy init mask-basic --source data/t1.csv --preset minimal --json --yes` | 1, 0 | The first is refused; the second replaces the file | 24t | |
 | PROJ-07 | `decoy run mask-basic --mask-secret env:QA_SECRET`, then `ls -l out/mask-basic` | 0 | Output under `out/mask-basic/<run-id>/` with mode 0700; `LATEST` holds the run id; `current` links to it; the summary and `--json` name the folder | 24t | |
 | PROJ-08 | Make `decoy run mask-basic --mask-secret env:QA_SECRET` fail (for example remove `data/t1.csv`), then read `LATEST` | 1 | `LATEST` and `current` still name the previous clean run | 24t | |

@@ -78,7 +78,7 @@ Each step is a level-3 heading `### CJ-NN: <title>` and exactly these labelled l
 
 **Stage:** source
 
-**Command:** `decoy init customers --source data/customers.csv --json -y`
+**Command:** `decoy init customers --source data/customers.csv --has-header --json -y`
 
 **Exit:** 0
 

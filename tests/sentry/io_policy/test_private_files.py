@@ -635,15 +635,15 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_76_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 76
+    assert len(sinks) == 72
     assert len([s for s in sinks if is_entry(s)]) == 30
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:
             counts[r.disposition] = counts.get(r.disposition, 0) + 1
-    assert counts == {"public": 31, "private": 4, "staged": 3, "temp": 2, "read": 6}
+    assert counts == {"public": 27, "private": 4, "staged": 3, "temp": 2, "read": 6}
 
 
 def test_the_baseline_has_two_rows_with_exits() -> None:
