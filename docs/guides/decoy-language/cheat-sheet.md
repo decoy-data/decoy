@@ -144,7 +144,7 @@ settings {
 }
 subset {
   start customers sample 2% by customer_id
-  start orders where total > 1000, status == open, closed_at is null
+  start orders where status == open, closed_at is null
   start vips keys customer_id in [101, 102]
   follow customers.customer_id -> orders.customer_id downward
   budget(max_total_rows: 2_000_000)
@@ -162,7 +162,7 @@ options {
   protected_quarantine: {schema_version: 1, access_policy: "ops", retention_seconds: 3600, max_rows: 1000, max_bytes: 1000000, required_protection: encrypted}
 }
 mask customers from csv("c.csv", header: true) to csv("out/c.csv") { customer_id : hash in customer_ids keep email }
-mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id : hash in customer_ids keep total, status, closed_at }
+mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id <- customers.customer_id orphans preserve keep total, status, closed_at }
 mask vips from csv("v.csv", header: true) to csv("out/v.csv") { customer_id : hash in customer_ids }
 ```
 

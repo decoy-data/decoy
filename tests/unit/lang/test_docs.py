@@ -63,6 +63,38 @@ def test_a_snippet_in_a_guide_is_valid_once_wrapped(page: str, index: int, progr
         assert {problem.code for problem in error.diagnostics} == {"lang.unreviewed"}
 
 
+# A subset example that is allowed to skip the gate's config layer, with the reason. Empty: every
+# guide program and snippet that has a `subset {` block must pass it.
+_SUBSET_GATE_EXEMPT: dict[str, str] = {}
+
+_SUBSET_EXAMPLES = [
+    (f"{page}#{index}", text)
+    for page, index, text in [*_PROGRAMS, *_SNIPPETS]
+    if "subset {" in text
+]
+
+
+def test_the_guides_hold_subset_examples() -> None:
+    assert len(_SUBSET_EXAMPLES) >= 3
+
+
+@pytest.mark.parametrize(("name", "text"), _SUBSET_EXAMPLES, ids=[n for n, _ in _SUBSET_EXAMPLES])
+def test_a_subset_example_in_a_guide_passes_the_gate_config_layer(name: str, text: str) -> None:
+    """Every published subset block passes `split_subset_config`, the check the gate's config
+    layer runs, so an unknown edge or an unacknowledged downward edge is caught in the docs."""
+    from decoy_engine import parse_pipeline_config
+    from decoy_engine.subset import split_subset_config
+
+    if name in _SUBSET_GATE_EXEMPT:
+        pytest.skip(_SUBSET_GATE_EXEMPT[name])
+    try:
+        config = compile_text(text).config
+    except LangError as error:  # the one snippet that shows a review mark on purpose
+        assert {problem.code for problem in error.diagnostics} == {"lang.unreviewed"}
+        pytest.skip("review mark shown on purpose")
+    split_subset_config(parse_pipeline_config(config).model_dump())
+
+
 def _csv(path: Path, header: list[str], rows: list[list[object]]) -> None:
     lines = [",".join(header)] + [",".join(str(v) for v in row) for row in rows]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
