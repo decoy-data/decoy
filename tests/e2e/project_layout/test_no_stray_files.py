@@ -238,7 +238,11 @@ def test_each_command_writes_only_where_the_guarantee_allows(world: World) -> No
     tok_run = w.run_dir("tok")
     # The vault's lock file stays beside the typed vault path.
     lock = vault.with_name(f".{vault.name}.lock")
-    _assert_exact("tokenize", new, _run_paths(w.project, "tok", tok_run, "tok.csv") | {vault, lock})
+    _assert_exact(
+        "tokenize",
+        new,
+        _run_paths(w.project, "tok", tok_run, "tok.csv", bound=True) | {vault, lock},
+    )
 
     done, new = w.run("detokenize", "tok", str(tok_run / "tok.csv"), "--vault", str(vault))
     assert done.returncode == 0, done.stdout + done.stderr

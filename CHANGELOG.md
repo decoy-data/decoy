@@ -15,6 +15,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy tokenize`, `decoy.mask()` and `decoy demo` deliver through the same staged sink as `decoy run` (DELIV C4).** A run now publishes all its output files together or none, a relative target in a library call resolves in one folder, and two outputs in different folders are refused with `layout.delivery_root_split` before any source is read. A sentry fails any module that writes pipeline output around the sink.
+
 - **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.
 
 ### Breaking
