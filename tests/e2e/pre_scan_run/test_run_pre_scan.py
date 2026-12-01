@@ -7,6 +7,7 @@ unmasked. Every `detectors` list holds `regex`.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 from unittest import mock
@@ -194,12 +195,13 @@ def test_t7_canary_never_shown(tmp_path: Path, mode: str) -> None:
     patch = (
         mock.patch(ENGINE_SCAN, side_effect=ValueError(CANARY))
         if mode == "error"
-        else mock.patch("os.getpid")
+        else contextlib.nullcontext()
     )
     with patch:
         human = runner.invoke(app, ["run", str(cfg), "--result", str(out)])
         asjson = _run(cfg)
-    for text in (human.output, asjson.output, out.read_text(encoding="utf-8")):
+    written = out.read_text(encoding="utf-8") if out.exists() else ""
+    for text in (human.output, asjson.output, written):
         assert CANARY.lower() not in text.lower()
 
 
@@ -335,22 +337,48 @@ def test_t11_stored_record_holds_the_check(tmp_path: Path, monkeypatch: pytest.M
 
 
 # C1-T12: B12, a refusal that reads no row wins over the scan.
-@pytest.mark.parametrize("refusal", ["cloud", "chunked_quarantine"])
+def test_t12_check_before_read_refusal_wins_over_the_scan(tmp_path: Path) -> None:
+    from decoy.cli.io import scan_prepared_sources
+    from decoy.cli.run._context import UsageRefusal
+
+    cfg = write_pipeline(tmp_path, pre_scan={})
+    with (
+        mock.patch("decoy.cli.run._prepare.check_before_read", side_effect=UsageRefusal("refused")),
+        mock.patch(SCAN, wraps=scan_prepared_sources) as scan,
+    ):
+        result = _run(cfg)
+    assert result.exit_code == 1, result.output
+    assert scan.call_count == 0
+
+
+@pytest.mark.parametrize(
+    "refusal", ["cloud", "chunked_quarantine", "target_format", "missing_column"]
+)
 def test_t12_no_row_refusals_win(tmp_path: Path, refusal: str) -> None:
     raw = config(tmp_path, pre_scan={})
     args: list[str] = []
     if refusal == "cloud":
         raw["targets"]["orders"] = {"type": "file", "format": "csv", "path": "s3://bucket/o.csv"}
+    elif refusal == "missing_column":
+        raw["tables"][0]["columns"].append({"name": "nope", "strategy": "redact"})
+    elif refusal == "target_format":
+        raw["targets"]["orders"] = {
+            "type": "file",
+            "format": "csv",
+            "path": str(tmp_path / "o.parquet"),
+        }
     else:
         raw["quarantine"] = {"enabled": True, "output_path": str(tmp_path / "q.jsonl")}
         args = ["--chunked"]
     write_sources(tmp_path)
     cfg = tmp_path / "pipeline.yaml"
     cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
-    with mock.patch(DESCRIBE) as describe:
+    from decoy.cli.io import scan_prepared_sources
+
+    with mock.patch(SCAN, wraps=scan_prepared_sources) as scan:
         result = _run(cfg, *args)
     assert result.exit_code == 1, result.output
-    assert describe.call_count == 0
+    assert scan.call_count == 0
 
 
 # C1-T13: B6 and B17, a missing model.
