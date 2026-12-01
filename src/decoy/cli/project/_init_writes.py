@@ -13,7 +13,7 @@ one. Remote names never get here: they are refused on the raw strings first.
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from pathlib import Path
 
 import typer
@@ -53,25 +53,35 @@ def guard_init_outputs(state: OutputState, outputs: Sequence[Path], inputs: Sequ
         _refuse(state, _OUTPUT_SYMLINK, "init.output_symlink")
 
 
+def confirmed_replacements(paths: Sequence[Path]) -> frozenset[Path]:
+    """The outputs that exist now: call it where the overwrite is confirmed (or `--yes` given).
+
+    Only these may be replaced at write time. An output absent at confirmation is created only
+    if still absent, so a file someone else made meanwhile is never taken for confirmed.
+    """
+    return frozenset(p for p in paths if p.exists())
+
+
 def publish_init_files(
     state: OutputState,
     files: Sequence[LocalTarget],
     inputs: Sequence[Path],
     *,
-    replace: bool,
+    replace: Collection[Path],
     check: Callable[[list[Path]], None] | None = None,
 ) -> None:
     """Guard every file, then publish them as one unit.
 
-    `replace` lets a file that already exists be replaced; any other file is created only if it
-    is still absent, so a file made by someone else meanwhile is never clobbered (the batch raises
+    `replace` holds the outputs whose overwrite was confirmed (`confirmed_replacements`); any
+    other file is created only if it is still absent, so a file made by someone else meanwhile
+    is never clobbered (the batch raises
     `AtomicWriteError` with `ATOMIC_TARGET_EXISTS`). Other `AtomicWriteError`s propagate with
     their code for the caller to word.
     """
     guard_init_outputs(state, [f.path for f in files], inputs)
     targets = [
         dataclasses.replace(
-            f, mode=WriteMode.REPLACE if replace and f.path.exists() else WriteMode.CREATE_ONCE
+            f, mode=WriteMode.REPLACE if f.path in replace else WriteMode.CREATE_ONCE
         )
         for f in files
     ]

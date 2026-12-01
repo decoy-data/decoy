@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
@@ -25,7 +25,7 @@ from decoy._resources import ResourceError, read_fit_max_rows
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
-from decoy.cli.project import guard_init_outputs, publish_init_files
+from decoy.cli.project import confirmed_replacements, guard_init_outputs, publish_init_files
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
@@ -220,6 +220,7 @@ def scaffold_generate(
     # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
     guard_init_outputs(state, [layout.snapshot, layout.config], inputs)
     _confirm_overwrite(state, [p for p in (layout.snapshot, layout.config) if p.exists()], yes)
+    replace = confirmed_replacements([layout.snapshot, layout.config])
 
     failure: Exception | None = None
     try:
@@ -244,6 +245,7 @@ def scaffold_generate(
                 state,
                 layout,
                 inputs,
+                replace,
                 snapshot_bytes,
                 build_config(layout, fitted.snapshot, fitted.rows_total),
                 opt_in,
@@ -255,6 +257,7 @@ def scaffold_generate(
                 state,
                 layout,
                 inputs,
+                replace,
                 snapshot_bytes,
                 build_config(layout, fitted.snapshot, fitted.rows_total, opt_in),
                 opt_in,
@@ -312,6 +315,7 @@ def _publish_pair(
     state: OutputState,
     layout: Layout,
     inputs: Sequence[Path],
+    replace: Collection[Path],
     snapshot_bytes: bytes,
     config_text: str,
     declared: list[str],
@@ -334,7 +338,7 @@ def _publish_pair(
             LocalTarget(layout.config, config_text.encode("utf-8")),
         ],
         inputs,
-        replace=True,
+        replace=replace,
         check=check,
     )
 

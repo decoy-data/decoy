@@ -95,3 +95,55 @@ def test_a_pipeline_name_is_not_an_input(workdir: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     assert (workdir / "pipeline").is_file()
+
+
+def test_the_wizard_default_input_is_read_from_the_yaml_folder(workdir: Path) -> None:
+    """The template's relative input path is the file next to the YAML, so it is protected."""
+    (workdir / "data").mkdir()
+    csv = workdir / "data" / "input.csv"
+    csv.write_text("a,b\n1,2\n")
+    result = _init("--preset", "minimal", "--yes", "-o", "data/input.csv", input="\n\n")
+    assert result.exit_code == 1 and "init.output_is_input" in result.stderr
+    assert csv.read_text() == "a,b\n1,2\n"
+
+
+def test_the_wizard_does_not_replace_a_file_made_after_the_confirmation(workdir: Path) -> None:
+    from decoy.cli import init as init_module
+
+    real_prepare = init_module.prepare
+
+    def prepare_then_race(state, destination):  # type: ignore[no-untyped-def]
+        real_prepare(state, destination)
+        (workdir / "pipeline.yaml").write_text("theirs\n")
+
+    with mock.patch("decoy.cli.init.prepare", prepare_then_race):
+        result = _init("--preset", "minimal", "-o", "pipeline.yaml", input="\n\n")
+    assert result.exit_code == 1 and "init.output_exists" in result.stderr
+    assert (workdir / "pipeline.yaml").read_text() == "theirs\n"
+
+
+@pytest.mark.parametrize("late", ["pipeline.yaml", "people.snapshot.json"])
+def test_generate_does_not_replace_a_file_made_during_the_fit(workdir: Path, late: str) -> None:
+    from decoy.cli.gen import _scaffold
+
+    real_fit = _scaffold.fit_exact_snapshot
+
+    def fit_then_race(*args, **kwargs):  # type: ignore[no-untyped-def]
+        fitted = real_fit(*args, **kwargs)
+        (workdir / late).write_text("theirs\n")
+        return fitted
+
+    with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", fit_then_race):
+        result = _init("people.csv", "--preset", "generate", "-o", "pipeline.yaml")
+    assert result.exit_code == 1
+    assert (workdir / late).read_text() == "theirs\n"
+
+
+def test_a_credential_url_typed_at_the_wizard_prompt_is_refused(workdir: Path) -> None:
+    url = "https://user:SECRET@host.example/x.csv"
+    result = _init("--preset", "minimal", "-o", "pipeline.yaml", input=f"{url}\n\n")
+    assert result.exit_code == 1 and "init.remote_source" in result.stderr
+    # The runner echoes the typed input once into stdout; nothing else may carry it.
+    assert "SECRET" not in result.stderr
+    assert result.stdout.count("SECRET") <= 1
+    assert not (workdir / "pipeline.yaml").exists()

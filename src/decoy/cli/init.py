@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import re
 import sys
+from collections.abc import Collection
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -40,6 +41,7 @@ from decoy.cli.project import (
     ScanOptions,
     build_scaffold,
     check_destination,
+    confirmed_replacements,
     emit_column_yaml,
     guard_init_outputs,
     placed_members,
@@ -541,12 +543,13 @@ def _init(
             _supported_format(state, extra)  # C3b replaces this precheck with resolve_sources
         options = ScanOptions(has_header, column_names, fmt, layout, rows, detectors, ner_model)
         check_destination(state, destination, inputs, yes=yes)
+        replace = confirmed_replacements([out]) if yes else frozenset()
         scaffold = build_scaffold(state, sources, destination, options)
         if destination.is_stdout:
             sys.stdout.write(scaffold.body)
             return
         prepare(state, destination)
-        _write_yaml(state, out, scaffold.body, inputs, replace=yes)
+        _write_yaml(state, out, scaffold.body, inputs, replace=replace)
         if state.mode is OutputMode.json:
             emit_json(
                 state,
@@ -600,6 +603,8 @@ def _init(
     if not yes:
         _confirm_overwrite(state, out, shown)
 
+    replace = confirmed_replacements([out])  # confirmed above (or --yes): only these are replaced
+
     # A source named with a template: its paths go into the pathed presets.
     given_in, given_out = _preset_paths(state, input_file, destination)
 
@@ -608,7 +613,7 @@ def _init(
         chosen = preset or "minimal"
         rendered = _render(chosen, given_in, given_out)
         prepare(state, destination)
-        _write_yaml(state, out, rendered, inputs, replace=True)
+        _write_yaml(state, out, rendered, inputs, replace=replace)
         emit_json(
             state,
             {
@@ -626,7 +631,7 @@ def _init(
         chosen = preset or "minimal"
         rendered = _render(chosen, given_in, given_out)
         prepare(state, destination)
-        _write_yaml(state, out, rendered, inputs, replace=True)
+        _write_yaml(state, out, rendered, inputs, replace=replace)
         return
 
     # Interactive Q&A.
@@ -663,17 +668,17 @@ def _init(
             typed_in = typer.prompt(
                 "Input CSV path", default=str(input_file) if input_file else template_in
             )
-            # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
-            # template's own placeholder, accepted unchanged, is written as it is.
-            inputs.append(Path(typed_in))
-            input_path = (
-                typed_in
-                if input_file is None and typed_in == template_in
-                else source_text(Path(typed_in), destination)
-            )
             output_path = typer.prompt(
                 "Output CSV path", default=given_out or _template_path(body, "targets")
             )
+            # Raw strings first: a URL (and any credential in it) must not reach a Path or the YAML.
+            refuse_unusable_names(state, [typed_in, output_path])
+            # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
+            # template's own placeholder, accepted unchanged, is written as it is, and the YAML
+            # then reads it from its own folder, so that is the file to protect.
+            kept = input_file is None and typed_in == template_in
+            inputs.append(out.parent / typed_in if kept else Path(typed_in))
+            input_path = typed_in if kept else source_text(Path(typed_in), destination)
             rendered = _render(chosen, input_path, output_path)
         else:
             rendered = _render(chosen, None, None)
@@ -682,7 +687,7 @@ def _init(
         raise typer.Exit(code=EXIT_RUNTIME) from None
 
     prepare(state, destination)
-    _write_yaml(state, out, rendered, inputs, replace=True)
+    _write_yaml(state, out, rendered, inputs, replace=replace)
 
     state.console.print()
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
@@ -691,12 +696,12 @@ def _init(
 
 
 def _write_yaml(
-    state: OutputState, out: Path, body: str, inputs: list[Path], *, replace: bool
+    state: OutputState, out: Path, body: str, inputs: list[Path], *, replace: Collection[Path]
 ) -> None:
     """The one write of a pipeline YAML: guarded, atomic and owner-only, through the init choke point.
 
-    `replace` lets an existing file be replaced (`--yes`, or an overwrite already confirmed);
-    otherwise the file is created only if still absent.
+    `replace` holds the outputs whose overwrite was confirmed (`--yes` or the prompt); any other
+    file is created only if still absent.
     """
     failed: str | None = None
     lost = False
