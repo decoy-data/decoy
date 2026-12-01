@@ -130,7 +130,7 @@ INIT_FAILURE_TEXT = {
     "preset to stdout under json": "-o - prints the YAML on stdout",
     "missing input": "does not exist",
     "overwrite refused": "already exists",
-    "scaffold overwrite refused": "already exists",
+    "scaffold overwrite refused": "is one of the input files",
 }
 
 

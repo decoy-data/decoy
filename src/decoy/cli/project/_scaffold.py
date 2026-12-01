@@ -127,11 +127,15 @@ def _check_member_output(out: Path, explicit: Path | None) -> None:
         check_member_output(project.root, out)
 
 
-def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placement:
+def place(
+    argument: Argument, out: Path | None, explicit: Path | None, *, scan_name: bool = False
+) -> Placement:
     """The destination for `init`. Raises `LayoutError` (from `decoy.cli.io`) or `ScaffoldRefused`, before any prompt.
 
     `-o` wins and needs no project. Without it the selected project is required: a walk that
-    found no marker never makes the folder the user stands in into a project.
+    found no marker never makes the folder the user stands in into a project. `scan_name` says
+    the member name comes from the first source's stem: a stem that is no valid name (empty
+    slug, `CON`) then gives `pipeline`, since the user never typed it.
     """
     if out is not None:
         if str(out) == "-":
@@ -144,6 +148,8 @@ def place(argument: Argument, out: Path | None, explicit: Path | None) -> Placem
     name = argument.name
     if name is None and argument.source is not None:
         name = name_slug(argument.source.stem)
+        if scan_name and not is_valid_name(name):
+            name = "pipeline"
         if not name:
             raise PIPELINE_NAME_INVALID.error(name=argument.source.stem)
     if name is None:
@@ -238,6 +244,7 @@ def resolve_destination(
     explicit: Path | None,
     *,
     check_source: Callable[[Path], object] | None,
+    scan_name: bool = False,
 ) -> tuple[Argument, Placement]:
     """Settle what `init` writes and where, before anything is read, asked or written.
 
@@ -257,7 +264,7 @@ def resolve_destination(
             check_source(argument.source)
     if refusal is None and argument is not None:
         try:
-            destination = place(argument, out, explicit)
+            destination = place(argument, out, explicit, scan_name=scan_name)
         except (LayoutError, ScaffoldRefused) as exc:
             refusal = exc
     if refusal is not None:

@@ -237,10 +237,11 @@ class TestConfigOnlyPlanChecks:
         return p
 
     def test_faker_on_non_poolable_provider_exits_usage(self, tmp_path):
-        # Engine 0.28.5 draws `uuid` from the key (GEN-NONFAKER-DRAWS), so it no longer trips
-        # this check; `lorem_text` is poolable=False with no computed draw and still does.
+        # Engine 0.28.5 draws `uuid` from the key and 0.28.6 pools `lorem_text`
+        # (GEN-NONFAKER-DRAWS), so neither trips this check; `address_full` is poolable=False
+        # with no computed draw and still does.
         cfg = self._write(
-            tmp_path, [{"name": "notes", "strategy": "faker", "provider": "lorem_text"}]
+            tmp_path, [{"name": "notes", "strategy": "faker", "provider": "address_full"}]
         )
         result = runner.invoke(app, ["validate", "config", str(cfg)])
         assert result.exit_code == EXIT_USAGE

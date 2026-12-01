@@ -200,6 +200,9 @@ class RunContext:
     config_sha256: str | None = field(init=False, default=None)
     _post_scan: dict | None = field(init=False, default=None)
     _post_scan_file: Path | None = field(init=False, default=None)
+    # The run-start pre-scan verdict and the checks the result builder puts first (`_pre_scan`).
+    _pre_scan: Any = field(init=False, default=None)
+    _pre_checks: tuple = field(init=False, default=())
     # The run-result collector riding on that sink, and the engine's `ExecutionResult` of the plain
     # branch; the one result builder (`_result`) reads both.
     _collector: Any = field(init=False, default=None)
@@ -280,8 +283,9 @@ class RunContext:
     def add_cli_warning(self, code: str, message: str) -> None:
         """Record a CLI warning for the run summary, the only place it is printed."""
         from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK
+        from decoy_engine.reasons.warning import DRIFT_NOT_CHECKED
 
-        if code not in CLI_WARNING_CODES and code != DELIVERY_ROLLED_BACK:
+        if code not in CLI_WARNING_CODES and code not in (DELIVERY_ROLLED_BACK, DRIFT_NOT_CHECKED):
             raise ValueError(f"unknown CLI warning code: {code!r}")
         self._cli_warnings.append({"code": code, "message": message})
 

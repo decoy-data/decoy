@@ -216,7 +216,7 @@ def test_init_scaffold_of_a_keyed_file_names_the_secret(
     pd.DataFrame(
         {"card_number": ["4111111111111111", "5500005555555559", "340000000000009"] * 10}
     ).to_csv(tmp_path / "cards.csv", index=False)
-    result = runner.invoke(app, ["init", "cards.csv", "-y", "-o", "pipeline.yaml"])
+    result = runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", "-o", "pipeline.yaml"])
     assert result.exit_code == 0, result.output
     body = (tmp_path / "pipeline.yaml").read_text(encoding="utf-8")
     assert _engine_says_keyed(body), body

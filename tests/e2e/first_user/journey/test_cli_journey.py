@@ -468,7 +468,10 @@ def _build(root: Path, mode: Mode) -> Journey:
     (shop / "jout").mkdir()
     _pipelines(shop)
     journey.digests = _digests(shop)
-    journey.step("CJ-03", [["init", "customers", "--source", "data/customers.csv", "--json", "-y"]])
+    journey.step(
+        "CJ-03",
+        [["init", "customers", "--source", "data/customers.csv", "--has-header", "--json", "-y"]],
+    )
     journey.step(
         "CJ-04", [["scan", "data/customers.csv", "data/orders.csv", "--has-header", "--json"]]
     )
@@ -595,7 +598,7 @@ def test_cj02_project_new(journey: Journey) -> None:
 def test_cj03_init_from_file(journey: Journey) -> None:
     payload = json.loads(checked(journey, "CJ-03").runs[0].out)
     assert payload["status"] == "ok" and payload["name"] == "customers"
-    assert payload["source"] == "data/customers.csv"
+    assert payload["sources"] == ["data/customers.csv"]
     assert payload["column_count"] == len(_data_frames()[0].columns)
     written = journey.shop / "pipelines" / "customers" / "pipeline.yaml"
     columns = [c for t in yaml.safe_load(written.read_text())["tables"] for c in t["columns"]]

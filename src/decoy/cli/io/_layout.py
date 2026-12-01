@@ -44,6 +44,7 @@ from decoy.cli.io._member_file import (
 from decoy.cli.io._pointer import latest_shown, swap_latest
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._small_file import read_small_bytes
+from decoy.safe_url import remote_location
 
 if TYPE_CHECKING:
     from decoy.cli.io._project import Project
@@ -679,13 +680,24 @@ def shown_path(path: Path) -> str:
         return str(path)
 
 
+def is_uri(raw: str) -> bool:
+    """True when `raw` is a URL: a scheme and `://` start at offset zero. The one URL test.
+
+    URL-like text later in a relative path (`dir/s3://part`) is local. `decoy init` checks its
+    raw source strings with this before any `Path` is built.
+    """
+    if _URL_PATH.match(raw) is not None:
+        return True
+    # A scheme-relative `//user:pw@host/x` carries credentials like a URL; `//host/share` is local.
+    return raw.startswith("//") and remote_location(raw) is not None
+
+
 def is_placed_relative(raw: object) -> bool:
     """True when `raw` is a local path that placement resolves below its output folder.
 
-    Empty strings count so the layout gate can refuse them. A URL is only a string whose
-    scheme and `://` start at offset zero; URL-like text later in a relative path is local.
+    Empty strings count so the layout gate can refuse them.
     """
-    return isinstance(raw, str) and not is_absolute_local(raw) and _URL_PATH.match(raw) is None
+    return isinstance(raw, str) and not is_absolute_local(raw) and not is_uri(raw)
 
 
 def is_absolute_local(raw: object) -> TypeGuard[str]:

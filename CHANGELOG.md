@@ -9,17 +9,28 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`decoy init FILE...` reports a fuller `--json` record and takes any format (INIT-SCAN-SCAFFOLD C3b).** The record now has `mode: scaffold-from-sources`, `sources` (a list, replacing `source`), `table_count`, `suggestion_counts`, `review_count`, `link_candidate_count` and `detectors`. `--format` is a fixed list (`delimited`, `parquet`, `fixed-width`) and a fixed-width file works with `--layout`. With several files and no name, the project pipeline is named after the first file, or `pipeline` when that name is not valid. A scan flag beside `--preset` now exits 1 (`init.scan_flag_with_preset`) instead of being ignored. `--layout` is checked as raw text on `decoy init` (`init.remote_source`) and `decoy scan` (`scan.remote_layout`), so a URL credential never reaches an error.
+
+- **`decoy run` runs the `pre_scan` block before it reads a source for masking (PRE-SCAN-RUN C1).** The pre-scan reads a head sample of each source and judges it against the masking rules. A blocking verdict under `on_findings: fail` stops the run before any load, key or write, and exits 4. The finding names the table and column, never a cell value. A table whose scanned column names differ from the run's columns, for example a CSV whose header looks like data, fails closed. A model the scan cannot load, a memory or capacity limit, and a gate refusal keep their own exit codes. The `--result` file carries the pre-scan verdict.
+
 ### Fixed
 
 - **`decoy validate` refuses a bad subset edge before the run does (VALIDATE-SUBSET-EDGES C1).** A `subset` block that names an unknown edge, or sets a `downward` or `none` edge without `allow dangling` (YAML: `allow_dangling: true`), now fails the config layer of `decoy validate`, `decoy ci check` and `decoy run` with `subset_unknown_edge` or `subset_dangling_not_acknowledged`, before any source is read. The finding points at `subset.edge_directions` and the message names the fix in each config spelling. `decoy run` on such a config now exits 1 where it exited 3, and `--no-subset` refuses it too. The `agent-card` and `05-checks-and-subsets` guide examples had this fault; both now carry `allow dangling`, and the agent-card orders link is declared with `<-`.
+- **`decoy scan` no longer prints a URL credential from a source argument (INIT-SCAN-SCAFFOLD C3b).** A cloud URL as a source now exits 1 with `scan.remote_source` and no value in the text. `decoy init` also treats a bare token as an input, not a pipeline name, when `--format` or a fixed-width suffix is given, so it can no longer overwrite that file. `init -o - --json` and `init --preset` with a scan flag exit 1 before any scan or prompt.
 
 - **A typed Parquet column needs no declaration in `decoy run`, `validate`, `validate compile` and `decoy demo` (COLUMN-SHAPE-RULE C1a).** These commands compiled with no source schema, so `bucketize` on a float64 Parquet column was refused with `column_shape_required`, and `date_shift` on a date column asked for `date_format`. They now read the footer of each local Parquet source (no row) and compile with its schema. CSV, fixed-width, cloud and DuckDB-staged sources are unchanged. A decimal wider than 15 digits under `bucketize` is now refused as `column_shape_mismatch`. Multi-table and zero-row `--chunked` runs still refuse until the engine accepts the facts (C1d). A Parquet file whose masked column is stored as null or float, which is what pandas writes for an empty text column, is now refused with a column-shape code under `validate` and `--chunked`. Declare the column, or write it with a string type.
 
 ### Changed
 
+- **`decoy tokenize`, `decoy.mask()` and `decoy demo` deliver through the same staged sink as `decoy run` (DELIV C4).** A run now publishes all its output files together or none, a relative target in a library call resolves in one folder, and two outputs in different folders are refused with `layout.delivery_root_split` before any source is read. A sentry fails any module that writes pipeline output around the sink.
+
 - **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.
 
 ### Breaking
+
+- **`decoy init FILE...` scans through the engine and needs a header flag (INIT-SCAN-SCAFFOLD C3a, breaking, pre-1.0).** Init reads one or more files in one scan, writes one table per file named after it, and takes each column's rule and `# REVIEW:` note from the engine starter, so `date_shift` no longer carries `min_days` and `max_days`. A CSV needs `--has-header` or `--no-header`, as `decoy scan` does; a file that looks headerless exits 1 with `init.header_suspect`. Init asks no overwrite question: an existing output exits 1 with `init.output_exists` unless `--yes`, an output that is an input exits 1 with `init.output_is_input`, and a URL source exits 1 with `init.remote_source`. `--detectors`, `--ner-model`, `--rows`, `--format`, `--layout` and `--column-names` work as on `decoy scan`. The scaffold is written owner-only.
 
 - **A chunked project run takes the same depth limit (DELIV C2b-chunked, `layout.delivery_member_too_deep`).** `decoy run --chunked` now delivers through the same stage as the plain run, so a relative target nested more than 8 folders deep stops at preflight with that code on the chunked route too. It used to read all its data first.
 

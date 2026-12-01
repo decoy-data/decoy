@@ -739,7 +739,8 @@ def test_mask_passes_the_quarantine_path_placed_against_its_base(
     cfg = _write(root, "pipeline.yaml", _quarantine_config(root))
     seen = _spy_run_pipeline(monkeypatch)
     decoy.mask(config=str(cfg))
-    assert seen[0]["quarantine_path"] == str((root / "q.jsonl").resolve())
+    staged = Path(seen[0]["quarantine_path"])  # a staged name beside the placed file, as in `run`
+    assert staged.parent == root.resolve() and staged.name.endswith("q.jsonl")
 
 
 def test_the_engine_gets_the_loaded_config_unchanged_and_one_hash_across_runs(
@@ -775,5 +776,6 @@ def test_tokenize_places_its_quarantine_path_in_the_run_folder(tmp_path: Path, m
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "tokens.db")])
     assert result.exit_code == 0, result.output
     (run,) = _runs(root, "orders")
-    assert seen[0]["quarantine_path"] == str(run.resolve() / "q.jsonl")
+    staged = Path(seen[0]["quarantine_path"])  # a reserved slot of the run's stage
+    assert staged.name == "q.jsonl" and run.parent.resolve() in staged.parents
     assert seen[0]["config"]["quarantine"]["output_path"] == "q.jsonl"

@@ -174,7 +174,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     # acme: one masking pipeline, one generate pipeline.
     monkeypatch.chdir(acme)
     source = home / "data" / "acme" / "members.csv"
-    made = _decoy("init", "members-mask", "--source", str(source))
+    made = _decoy("init", "members-mask", "--source", str(source), "--has-header")
     assert made.exit_code == EXIT_OK, made.output
     assert "scaffolded pipelines/members-mask/pipeline.yaml from" in made.stdout
     assert str(source) in made.stdout
@@ -193,7 +193,9 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     payload = _json(ran)
     mask_run = acme / "out" / "members-mask" / first
     assert payload["output_dir"] == str(mask_run)
-    assert payload["outputs"] == [{"table": "data", "path": str(mask_run / "members.masked.csv")}]
+    assert payload["outputs"] == [
+        {"table": "members", "path": str(mask_run / "members.masked.csv")}
+    ]
     assert payload["pipeline"]["name"] == "members-mask"
     assert payload["project"]["root"] == str(acme)
 
@@ -226,7 +228,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     stems = {"claims-mask": "claims", "providers-mask": "providers"}
     for name, stem in stems.items():
         given = home / "data" / "globex" / f"{stem}.csv"
-        made = _decoy("init", name, "--source", str(given))
+        made = _decoy("init", name, "--source", str(given), "--has-header")
         assert made.exit_code == EXIT_OK, made.output
         assert f"scaffolded pipelines/{name}/pipeline.yaml from" in made.stdout
         assert str(given) in made.stdout

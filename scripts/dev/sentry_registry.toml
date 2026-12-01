@@ -148,6 +148,12 @@ kind = "json"
 consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
 
 [[sentry]]
+id = "init-exists-allow"
+baseline = "tests/sentry/baselines/init-exists-allow.json"
+kind = "json"
+consumer = "tests/sentry/test_init_write_choke_point.py"
+
+[[sentry]]
 id = "member-name-sites-allow"
 baseline = "tests/sentry/baselines/member-name-sites-allow.json"
 kind = "json"

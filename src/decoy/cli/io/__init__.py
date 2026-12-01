@@ -32,14 +32,19 @@ from decoy.cli._sources import (
     read_source,
     resolve_path,
     resolved_source_config,
+    scan_gate_refusals,
     scan_prepared_sources,
     source_schema_and_chunks,
 )
 from decoy.cli.io._batch import claim_dir as claim_dir
 from decoy.cli.io._component import is_portable_component
+from decoy.cli.io._delivery import DELIVERABLE_TYPES as DELIVERABLE_TYPES
 from decoy.cli.io._delivery import DeliveryHooks as DeliveryHooks
 from decoy.cli.io._delivery import DeliverySink as DeliverySink
+from decoy.cli.io._delivery import NotDelivered as NotDelivered
 from decoy.cli.io._delivery import SideFileBusy as SideFileBusy
+from decoy.cli.io._delivery import deliverable as deliverable
+from decoy.cli.io._delivery import quiet_hooks as quiet_hooks
 from decoy.cli.io._integrity_report import (
     INTEGRITY_OUT_OPTION,
     INTEGRITY_WRITE_FAILED,
@@ -49,6 +54,7 @@ from decoy.cli.io._integrity_report import (
     engine_report,
     load_detector_set,
     post_scan_members,
+    pre_scan_models,
     preflight_detectors,
     print_post_scan,
     read_report_config,
@@ -68,6 +74,7 @@ from decoy.cli.io._layout import (
     has_placed_output,
     is_absolute_local,
     is_placed_relative,
+    is_uri,
     is_valid_name,
     mint_invocation_id,
     name_dir,
@@ -170,7 +177,7 @@ from decoy.cli.io._project import (
 from decoy.cli.io._published import Ledger as Ledger
 from decoy.cli.io._published import PublishedOutput as PublishedOutput
 from decoy.cli.io._run_id import is_run_id
-from decoy.cli.io._run_outputs import RunOutput, replaces_final, run_outputs
+from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
@@ -210,6 +217,7 @@ if TYPE_CHECKING:
 __all__ = [
     "DECOY_DIR",
     "DECOY_DIR_GITIGNORE",
+    "DELIVERABLE_TYPES",
     "GATE_CODES",
     "GATE_DESCRIPTORS",
     "INTEGRITY_OUT_OPTION",
@@ -241,6 +249,8 @@ __all__ = [
     "LayoutWarning",
     "Ledger",
     "NoLocalOutput",
+    "NotDelivered",
+    "OutputKind",
     "OutputPlacement",
     "OwnedYaml",
     "OwnedYamlError",
@@ -275,6 +285,7 @@ __all__ = [
     "contained_path",
     "create_run_folder",
     "declared_format",
+    "deliverable",
     "delivery_root",
     "duckdb_probe_config",
     "duckdb_probe_raw",
@@ -292,6 +303,7 @@ __all__ = [
     "is_portable_component",
     "is_run_id",
     "is_target_format",
+    "is_uri",
     "is_valid_name",
     "iter_source_chunks",
     "layout_failures",
@@ -326,11 +338,13 @@ __all__ = [
     "pipeline_option",
     "pipeline_source_facts",
     "post_scan_members",
+    "pre_scan_models",
     "preflight_detectors",
     "prepare_out",
     "prepared_sources",
     "print_post_scan",
     "project_relative_posix",
+    "quiet_hooks",
     "read_claim",
     "read_owned_yaml",
     "read_report_config",
@@ -352,6 +366,7 @@ __all__ = [
     "run_outputs",
     "run_report",
     "sample_target_format",
+    "scan_gate_refusals",
     "scan_prepared_sources",
     "scan_set_from_data",
     "select_table",

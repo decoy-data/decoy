@@ -53,11 +53,17 @@ def test_relative_path_resolves_against_the_config_folder(tmp_path: Path) -> Non
     assert Path(found["p"].path) == tmp_path / "p.parquet"
 
 
-def test_compressed_csv_stays_resident(tmp_path: Path) -> None:
+def test_compressed_csv_is_a_lazy_candidate(tmp_path: Path) -> None:
+    # Engine 0.28.6 (eb6c6a986, RUN-STREAM E6) reads a compressed CSV lazily, as a stream; before
+    # it stayed resident. The codec comes from the declared name and the path stays this table's.
     gz = tmp_path / "c.csv.gz"
     gz.write_bytes(b"")
     cfg = _cfg({"c": csv_source(gz)}, ["c"])
-    assert lazy_sources(cfg, tmp_path) == {}
+    found = lazy_sources(cfg, tmp_path)
+    assert set(found) == {"c"}
+    assert isinstance(found["c"], LazySource)
+    assert Path(found["c"].path) == gz
+    assert found["c"].compression == "gzip"
 
 
 def test_source_without_path_and_generate_table_are_skipped(tmp_path: Path) -> None:

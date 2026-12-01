@@ -15,6 +15,12 @@ from decoy.cli.project._columns import (
     yaml_quote,
     yaml_scalar,
 )
+from decoy.cli.project._init_writes import (
+    confirm_overwrites,
+    guard_init_outputs,
+    protected_inputs,
+    publish_init_files,
+)
 from decoy.cli.project._list import LIST_EPILOG, list_command
 from decoy.cli.project._new import NEW_EPILOG, create_project, new_command
 from decoy.cli.project._run_all import only_pipeline, run_all
@@ -26,6 +32,16 @@ from decoy.cli.project._scaffold import (
     resolve_destination,
     source_text,
     target_text,
+)
+from decoy.cli.project._scan_scaffold import (
+    Scaffold,
+    ScanOptions,
+    build_scaffold,
+    check_destination,
+    classify_tokens,
+    refuse,
+    refuse_unusable_names,
+    report_scaffold,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
 
@@ -42,12 +58,24 @@ project_app.command(name="list", epilog=LIST_EPILOG)(list_command)
 __all__ = [
     "SOURCE_SUFFIXES",
     "Placement",
+    "Scaffold",
+    "ScanOptions",
+    "build_scaffold",
+    "check_destination",
+    "classify_tokens",
+    "confirm_overwrites",
     "create_project",
     "emit_column_yaml",
+    "guard_init_outputs",
     "only_pipeline",
     "placed_members",
     "prepare",
     "project_app",
+    "protected_inputs",
+    "publish_init_files",
+    "refuse",
+    "refuse_unusable_names",
+    "report_scaffold",
     "resolve_destination",
     "run_all",
     "source_text",

@@ -39,7 +39,7 @@ import typer
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
-from decoy.cli.io import ScanSetFormatError, load_scan_set, select_table
+from decoy.cli.io import ScanSetFormatError, is_uri, load_scan_set, select_table
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
@@ -240,12 +240,16 @@ def _read_table(scan: str, table: str | None) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# One literal per code, so each can be found with grep.
+_REMOTE_SOURCE = ("source", "scan.remote_source")
+_REMOTE_LAYOUT = ("layout", "scan.remote_layout")
+_REMOTE_OUTPUT = ("output", "scan.remote_output")
+
+
 def _scan(
-    sources: list[Path] = typer.Argument(
+    sources: list[str] = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        metavar="SOURCES...",
         help="Files to scan (CSV, Parquet, or fixed-width), one table each.",
     ),
     show_fields: bool = typer.Option(
@@ -266,10 +270,11 @@ def _scan(
         "--strategy",
         help="Sampling strategy when --rows bounds the scan (ignored for --rows 0).",
     ),
-    out: Path | None = typer.Option(
+    out: str | None = typer.Option(
         None,
         "--output",
         "-o",
+        metavar="PATH",
         help=(
             "Save the value-free scan JSON to this path. Use - for stdout. "
             "Without --output nothing is written to disk."
@@ -284,10 +289,10 @@ def _scan(
             "fixed-width always requires --layout."
         ),
     ),
-    layout: Path | None = typer.Option(
+    layout: str | None = typer.Option(
         None,
         "--layout",
-        exists=False,  # checked manually to give a cleaner error message
+        metavar="PATH",
         help=(
             "Layout spec (YAML or JSON) for fixed-width input. "
             "Required when format is fixed-width. "
@@ -334,15 +339,33 @@ def _scan(
     """
     from decoy.cli.scanning import run_scan
 
+    state = setup_output(json_, quiet, verbose)
+    # Strs, not Paths: Typer would turn `s3://u:pw@h/x` into `s3:/u:pw@h/x` and print it in its
+    # not-found error. Raw text is refused before any Path exists; `run_scan` checks existence.
+    remote = [(r, _REMOTE_SOURCE) for r in sources] + [
+        (layout, _REMOTE_LAYOUT),
+        (out, _REMOTE_OUTPUT),
+    ]
+    for raw, (name, code_) in remote:
+        if raw is not None and is_uri(raw):
+            msg = f"The {name} must be a local file; cloud locations are not supported here."
+            emit_error(state, "scan", msg, code=code_)
+            raise typer.Exit(code=EXIT_USAGE)
+    for raw in sources:  # Click's own wording and usage line, now that no URL is left
+        if not Path(raw).exists():
+            raise typer.BadParameter(f"File '{raw}' does not exist.", param_hint="SOURCES...")
+        if Path(raw).is_dir():
+            raise typer.BadParameter(f"File '{raw}' is a directory.", param_hint="SOURCES...")
+
     run_scan(
-        setup_output(json_, quiet, verbose),
-        sources=sources,
+        state,
+        sources=[Path(r) for r in sources],
         show_fields=show_fields,
         rows=rows,
         strategy=strategy.value,
-        out=out,
+        out=Path(out) if out is not None else None,
         fmt=fmt.value if fmt is not None else None,
-        layout=layout,
+        layout=Path(layout) if layout is not None else None,
         has_header=has_header,
         column_names=column_names,
         detectors=detectors,

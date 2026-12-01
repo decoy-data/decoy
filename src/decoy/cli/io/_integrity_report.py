@@ -93,18 +93,34 @@ def _load(post: Mapping[str, Any]) -> tuple[Any, Any]:
     )
 
 
-def preflight_detectors(config: Mapping[str, Any]) -> None:
-    """Load the post-scan models before any source is read (plan 4.1 matrix); the engine run
-    reuses the loaded set from its per-process cache. A model that cannot load refuses through
-    the gate's own finding: exit 1, the reason code and the fix."""
-    post = _post_scan(config)
-    if post is None:
-        return
-    _, refused = _load(post)
-    if refused is not None:
-        from decoy.cli.gate import PreRunCheckError, model_finding
+def pre_scan_models(config: Mapping[str, Any]) -> tuple[Any, str] | None:
+    """The `(detectors, ner_model)` of a declared `pre_scan` block, or None without one."""
+    from decoy_engine.config import pre_scan_requested
+    from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 
-        raise PreRunCheckError.from_findings([model_finding(refused)])
+    if not pre_scan_requested(config):
+        return None
+    block = config["pre_scan"]
+    return block.get("detectors") or ("regex",), block.get("ner_model") or DEFAULT_NER_MODEL
+
+
+def preflight_detectors(config: Mapping[str, Any], *, post_scan: bool = True) -> None:
+    """Load the post-scan and pre-scan models before any source is read (plan 4.1 matrix); the
+    engine run reuses the loaded set from its per-process cache. A model that cannot load
+    refuses through the gate's own finding: exit 1, the reason code and the fix. `post_scan=False`
+    skips the post-scan block (a `--chunked` run has none: its route refusal speaks first)."""
+    from decoy.cli.gate import PreRunCheckError, model_finding
+
+    post = _post_scan(config) if post_scan else None
+    if post is not None:
+        _, refused = _load(post)
+        if refused is not None:
+            raise PreRunCheckError.from_findings([model_finding(refused)])
+    pre = pre_scan_models(config)
+    if pre is not None:
+        _, refused = load_detector_set(*pre)
+        if refused is not None:
+            raise PreRunCheckError.from_findings([model_finding(refused, "pre_scan")])
 
 
 def refuse_unchecked_chunked(config: Mapping[str, Any]) -> None:
@@ -327,6 +343,7 @@ __all__ = [
     "load_detector_set",
     "post_scan_line",
     "post_scan_members",
+    "pre_scan_models",
     "preflight_detectors",
     "print_post_scan",
     "read_report_config",

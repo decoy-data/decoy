@@ -28,6 +28,7 @@ from decoy.cli._sources import (
     scan_refusal_fields,
 )
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.io import OutputKind, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors
 from decoy.cli.scanning._engine_call import (
     ScanUsageError,
@@ -237,6 +238,11 @@ def _kind(path: Path, fmt: str | None) -> str:
     return "csv"
 
 
+def is_fixed_width_path(path: Path) -> bool:
+    """True when the suffix alone marks the file fixed-width (`--format` is not needed)."""
+    return path.suffix.lower() in _FIXED_WIDTH_EXTENSIONS
+
+
 def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
     names = [n.strip() for n in (raw.split(",") if isinstance(raw, str) else raw)]
     if any(not n for n in names):
@@ -391,13 +397,20 @@ def _failure_message(exc: Exception) -> str:
     return f"scan failed: {type(exc).__name__}"
 
 
+def scan_failure(exc: Exception) -> tuple[str, str | None]:
+    """The value-free message and reason code of a failed scan, for any command that scans."""
+    return _failure_message(exc), _failure_code(exc)
+
+
 def _failure_code(exc: Exception) -> str | None:
     """The engine's reason code for the failure (`scan_source_failed` for a table that would not
     read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
-    # The engine's classifier is total: an unclassified error maps to `unexpected_error`.
-    from decoy_engine import reason_from_exception
+    # The one place that asks the engine for a reason is `_failure_reason`; the classifier is
+    # total there, so an unclassified error maps to `unexpected_error`.
+    from decoy.cli.run._errors import _failure_reason
 
-    return str(reason_from_exception(exc).code)
+    record = _failure_reason(exc, exc).record
+    return None if record is None else str(record.code)
 
 
 def _warning_lines(table: Mapping[str, Any]) -> list[str]:
@@ -677,10 +690,19 @@ def run_scan(
     if gate_refusal is not None:
         _emit_error(state, where, gate_refusal[0], None, gate_refusal[1])
         raise typer.Exit(code=EXIT_USAGE)
+    out_path: Path | None = out if (out is not None and not streamed) else None
+    if out_path is not None:
+        # The scan JSON would replace an input; same check `run` and `init` use.
+        declared = (RunOutput("-o", OutputKind.SCAFFOLD, out_path, replaces_final=False),)
+        inputs = [*sources, *([layout] if layout is not None else [])]
+        protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
+        if resolved_output_collisions(declared, protected=protected) is not None:
+            msg = "The output file is one of the input files; scan will not overwrite an input."
+            _emit_error(state, where, msg, None, "scan.output_is_input")
+            raise typer.Exit(code=EXIT_USAGE)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
 
-    out_path: Path | None = out if (out is not None and not streamed) else None
     try:
         with (
             detector_log(state, state.verbose),

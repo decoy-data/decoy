@@ -10,6 +10,7 @@ from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
 from decoy.cli.run._context import Mode, RunContext, outputs_shown, sample_discarded
+from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
@@ -96,6 +97,12 @@ def _library_facts(outcome: Any) -> list[tuple[str, str]]:
     return [("Library", f"evidence {outcome.evidence[7:19]} in {shown_path(outcome.root)}")]
 
 
+def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
+    """The card's `Pre-scan` value: the status and how many columns it left unmasked."""
+    found = len(verdict.findings)
+    return verdict.status if not found else f"{verdict.status} ({found} unmasked)"
+
+
 def finish(ctx: RunContext) -> None:
     """Render the success result and apply the `--post-validate-enforce` exit mapping."""
     # The exit integer is the document's (`_blocking_failed` decides findings, 4); it applies
@@ -120,6 +127,8 @@ def finish(ctx: RunContext) -> None:
             **_where_written(ctx),
         }
         payload["resources"] = ctx._resources_record
+        if ctx._pre_scan is not None:
+            payload["pre_scan"] = pre_scan_member(ctx._pre_scan)
         payload.update(post_scan_members(ctx._post_scan, _deliver.shown_report(ctx)))
         if ctx.library_outcome is not None:
             payload["library"] = ctx.library_outcome.to_json()
@@ -169,6 +178,8 @@ def finish(ctx: RunContext) -> None:
         facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
     if _warnings:
         facts.append(("Warnings", str(len(_warnings))))
+    if ctx._pre_scan is not None:
+        facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
     facts.extend(_library_facts(ctx.library_outcome))
     if ctx._native_route is not None:
         facts.append(("Route", ctx._native_route.label))

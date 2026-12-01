@@ -184,13 +184,8 @@ def _undeclared_table(tmp_path: Path) -> Path:
         _ALL,
         extra_sources={"secret": csv_source(tmp_path / "secret.csv")},
     )
-    raw = yaml.safe_load(cfg.read_text())
-    raw["targets"]["secret"] = {
-        "type": "file",
-        "format": "csv",
-        "path": str(tmp_path / "secret_out.csv"),
-    }
-    cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    # No `targets.secret` entry: since engine 0.28.6 (b943fce90) a target naming no table is
+    # refused at config validation (`target_table_unknown`) before the source is ever checked.
     return cfg
 
 
@@ -502,7 +497,7 @@ def test_a_malformed_source_is_a_coded_value_free_refusal(tmp_path: Path) -> Non
     assert result.exit_code == 1
     assert "internal error" not in result.output
     assert "zz_marker" not in result.output and "people.csv" not in result.output
-    assert json.loads(result.output)["code"] == "csv_malformed"
+    assert json.loads(result.output)["code"] == "chunked_passthrough_value_unrepresentable"
 
 
 # ---------------------------------------------------------------- AT-C4
@@ -536,7 +531,7 @@ def _tokenize_config(tmp_path: Path) -> Path:
 
 _BROKEN = {
     "missing": ("source_file.file_not_found", None),
-    "malformed": ("csv_malformed", b"\xff\xfe\x00zz_marker\n1\n"),
+    "malformed": ("chunked_passthrough_value_unrepresentable", b"\xff\xfe\x00zz_marker\n1\n"),
 }
 
 

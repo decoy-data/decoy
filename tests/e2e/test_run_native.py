@@ -654,7 +654,7 @@ def test_output_file_bytes_identical_native_vs_absent(
     `ExecutionResult` here is built from that same real computation (see
     `_install_fake_native_run_pipeline`), so this is not a vacuous
     same-input-same-output comparison of two mocks -- it proves
-    `_write_mask_outputs` is invariant to the route metadata, exactly the
+    the delivery sink is invariant to the route metadata, exactly the
     property the byte-parity requirement is about."""
     (tmp_path / "absent").mkdir()
     (tmp_path / "native").mkdir()
