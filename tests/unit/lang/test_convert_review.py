@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from decoy.lang import ConvertError, compile_text, convert_config, lower_text
+from decoy.lang._codes import CONVERT_REVIEW_MARK
 from decoy.templates import get_template, template_names
 
 _TWINS = Path(__file__).parent / "twins"
@@ -216,3 +217,21 @@ def test_the_marked_text_is_the_unmarked_text_plus_marks_and_notes() -> None:
         line.removesuffix(" ?") for line in marked.splitlines() if "# REVIEW:" not in line
     )
     assert stripped.strip() == convert_config(config).strip()
+
+
+def test_a_link_child_with_null_keys_still_refuses_its_review_key() -> None:
+    """M-C5l checks the raw column, so `provider: None` hides the link child."""
+    config = compile_text(_SHOP).config
+    child = next(
+        c
+        for t in config["tables"]
+        if t["name"] == "orders"
+        for c in t["columns"]
+        if c["name"] == "customer_id"
+    )
+    child["provider"] = None
+
+    with pytest.raises(ConvertError) as caught:
+        convert_config(config, review={("orders", "customer_id"): "x"})
+
+    assert caught.value.code is CONVERT_REVIEW_MARK

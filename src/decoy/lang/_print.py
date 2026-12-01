@@ -49,9 +49,9 @@ def name(text: str) -> str:
 def _single_quoted(text: str) -> str:
     if not text:
         raise fail(UNPRINTABLE_NAME_EMPTY)
-    if "'" in text or "\n" in text:
+    if "\n" in text:
         raise fail(UNPRINTABLE_NAME_CHARS)
-    return f"'{text}'"
+    return "'" + text.replace("'", "''") + "'"
 
 
 def number(value: int | float) -> str:

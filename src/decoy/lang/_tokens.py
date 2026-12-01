@@ -45,7 +45,7 @@ def unquote(token: Token) -> str:
     """The text a quoted token holds."""
     text = str(token)
     if text[0] == "'":
-        return text[1:-1]
+        return text[1:-1].replace("''", "'")
 
     def replace(match: re.Match[str]) -> str:
         escape = match.group(1)

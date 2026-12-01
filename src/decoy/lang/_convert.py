@@ -600,7 +600,7 @@ def convert_config(
     # written as text is a number here), and nothing that was left unset or null.
     source = _validated(config).model_dump(exclude_unset=True, exclude_none=True, by_alias=True)
     review = review or {}
-    _check_review(config, review)
+    _check_review(source, review)  # the dump `_program` reads, so null keys cannot hide a link
     try:
         text = print_program(_program(source, review), Notes(reviewed=review) if review else None)
         compiled, spans = lower(parse(text))

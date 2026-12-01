@@ -465,6 +465,19 @@ def test_a_column_name_with_a_line_break_is_refused_for_both_kinds(workdir, flag
     assert not (workdir / name).exists()
 
 
+def test_a_header_with_an_apostrophe_scaffolds_and_reloads_exactly(workdir) -> None:
+    """M-C5m / M-C5n: the default kind must not fail on an ordinary header like `Owner's email`."""
+    (workdir / "o.csv").write_text("Owner's email\n" + "a@example.invalid\n" * 30, encoding="utf-8")
+
+    result = _init("o.csv", "--has-header", "-o", "p.decoy", "--json")
+
+    assert result.exit_code == 0, _text(result)
+    text = (workdir / "p.decoy").read_text(encoding="utf-8")
+    loaded = load_pipeline(Path("p.decoy"), text=text)
+    assert [c["name"] for c in loaded.config["tables"][0]["columns"]] == ["Owner's email"]
+    assert len(loaded.unreviewed) == json.loads(result.stdout)["review_count"] == 1
+
+
 # --- AT-C5k ------------------------------------------------------------------------------------
 
 

@@ -42,6 +42,10 @@ def _errors(text: str) -> list:
         (r"'C:\temp\new.csv'", r"C:\temp\new.csv"),
         (r"'\d+ \N{x}'", r"\d+ \N{x}"),
         ('"it\'s"', "it's"),
+        ("'Owner''s email'", "Owner's email"),
+        ("''''", "'"),
+        ("''", ""),
+        ("'a'''", "a'"),
     ],
 )
 def test_double_quotes_take_json_escapes_and_single_quotes_are_literal(
@@ -112,3 +116,23 @@ def test_numbers_take_underscores_and_exponents() -> None:
 )
 def test_odd_inputs_are_errors(text: str) -> None:
     assert _errors(text)
+
+
+@pytest.mark.parametrize("column", ["Owner's email", "'", "''", "a''b", "'x'"])
+def test_a_name_with_quotes_prints_and_parses_back_exactly(column: str) -> None:
+    """M-C5m drops the `''` replace in `unquote`; M-C5n prints a quote without doubling it."""
+    from decoy.lang import convert_config, lower_text
+
+    config = {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "sources": {"t": {"type": "file", "format": "parquet", "path": "t.parquet"}},
+        "tables": [{"name": "t", "columns": [{"name": column, "strategy": "redact"}]}],
+        "targets": {"t": {"type": "file", "format": "csv", "path": "o.csv"}},
+    }
+
+    text = convert_config(config, review={("t", column): "check"})
+
+    lowered = lower_text(text)
+    assert [c["name"] for c in lowered.config["tables"][0]["columns"]] == [column]
+    assert len(lowered.unreviewed) == 1

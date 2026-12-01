@@ -143,7 +143,7 @@ name: NAME | SQ_STRING
 
 NAME: /NAME_PATTERN_HERE/
 DQ_STRING: /"([^"\\\n]|\\.)*"/
-SQ_STRING: /'[^'\n]*'/
+SQ_STRING: /'([^'\n]|'')*'/
 NUMBER: /-?[0-9][0-9_]*(\.[0-9]+)?([eE][+-]?[0-9]+)?/
 OPERATOR: "==" | "!=" | "<=" | ">=" | "<" | ">" | "+" | "*" | "//" | "/"
 MINUS: "-"

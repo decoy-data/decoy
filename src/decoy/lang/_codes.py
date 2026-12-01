@@ -67,7 +67,7 @@ CODES: dict[str, str] = {
     "lang.unknown_connector": "The source or target is not one the language has",
     "lang.unknown_generator": "The call is not a generator",
     "lang.unknown_strategy": "The name after `:` is not a strategy or a `let`",
-    "lang.unprintable_name": "A name has a quote or a line break and cannot be written",
+    "lang.unprintable_name": "A name has a line break and cannot be written",
     "lang.unprintable_number": "A number is not finite and cannot be written",
     "lang.unreviewed": "A rule still ends with `?`",
     "lang.version": "The first line is not `decoy 1`",
@@ -218,9 +218,7 @@ CONVERT_REVIEW_MARK = Code(
 CONVERT_DIFFERS = Code("lang.convert", "the program for this would not compile back to it")
 NOT_CONVERTIBLE = Code("lang.not_convertible", "{reason}")
 UNPRINTABLE_NAME_EMPTY = Code("lang.unprintable_name", "a name cannot be empty")
-UNPRINTABLE_NAME_CHARS = Code(
-    "lang.unprintable_name", "a name with a quote or a line break cannot be written"
-)
+UNPRINTABLE_NAME_CHARS = Code("lang.unprintable_name", "a name with a line break cannot be written")
 UNPRINTABLE_NUMBER = Code(
     "lang.unprintable_number", "a number that is not finite cannot be written"
 )
