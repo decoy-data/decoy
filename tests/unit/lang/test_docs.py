@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+import polars as pl
 import pytest
 
 from decoy.lang import CODES, LangError, compile_text
@@ -61,3 +62,56 @@ def test_a_snippet_in_a_guide_is_valid_once_wrapped(page: str, index: int, progr
         compile_text(program)
     except LangError as error:
         assert {problem.code for problem in error.diagnostics} == {"lang.unreviewed"}
+
+
+@pytest.mark.parametrize(
+    ("page", "orders_header"),
+    [
+        ("05-checks-and-subsets.md", ["customer_id", "total"]),
+        ("agent-card.md", ["customer_id", "total", "status", "closed_at"]),
+    ],
+)
+def test_the_subset_programs_in_the_guides_run_end_to_end(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    mask_secret: str,
+    page: str,
+    orders_header: list[str],
+) -> None:
+    """AT-C6 (G5). The corrected program runs through the gate, subset selection and output.
+    Red on the old docs: the engine refuses `downward` without `allow dangling`."""
+    from typer.testing import CliRunner
+
+    from decoy.__main__ import app
+
+    program = next(p for name, _i, p in _PROGRAMS if name == page and "subset {" in p)
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "out").mkdir()
+    pl.DataFrame(
+        {
+            "customer_id": [f"C{i:04d}" for i in range(1, 101)],
+            "email": [f"user{i}@example.com" for i in range(1, 101)],
+        }
+    ).write_parquet(tmp_path / "customers.parquet")
+    columns: dict[str, list[object]] = {
+        "customer_id": [f"C{(i % 100) + 1:04d}" for i in range(200)],
+        "total": [2000] * 200,
+        "status": ["open"] * 200,
+        "closed_at": [None if i % 2 else "2026-01-01" for i in range(200)],
+    }
+    # Ids are text because `hash` writes text. Sources are Parquet: a `where total > 1000` seed
+    # and the key link compare typed columns, and a CSV column reads as text, which the engine
+    # refuses for those.
+    orders = pl.DataFrame({k: columns[k] for k in orders_header})
+    orders = orders.with_columns(
+        pl.col(c).cast(pl.String) for c in orders.columns if c == "closed_at"
+    )
+    orders.write_parquet(tmp_path / "orders.parquet")
+    for name in ("customers", "orders"):
+        program = program.replace(f'csv("{name}.csv", header: true)', f'parquet("{name}.parquet")')
+    (tmp_path / "program.decoy").write_text(program, encoding="utf-8")
+    result = CliRunner().invoke(app, ["run", "program.decoy", "--mask-secret", mask_secret])
+    assert result.exit_code == 0, result.output
+    # A relative target lands in a run folder under `out/`.
+    assert list((tmp_path / "out").glob("**/customers.csv"))
+    assert list((tmp_path / "out").glob("**/orders.csv"))

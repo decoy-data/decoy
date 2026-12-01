@@ -235,6 +235,20 @@ def shared_destination_findings(raw: Any) -> list[GateFinding]:
     return []
 
 
+_SUBSET_DIRECTION_CODES = frozenset({"subset_unknown_edge", "subset_dangling_not_acknowledged"})
+
+
+def _subset_finding(layer: str, exc: Any) -> GateFinding:
+    """The finding for a `SubsetError` from the engine split, the one conversion for both layers.
+
+    The two edge-direction codes point at `subset.edge_directions`. The engine message
+    already names the fix in every config spelling, so no hint is added here.
+    """
+    where = "subset.edge_directions" if exc.code in _SUBSET_DIRECTION_CODES else None
+    where = where or getattr(exc, "path", None)
+    return GateFinding(layer, "error", exc.code, exc.message, location=where, logical_path=where)
+
+
 def _run_config_base(
     raw: dict[str, Any], config_path: Path, placement: OutputPlacement | None = None
 ) -> tuple[dict[str, Any] | None, tuple[str, ...], list[GateFinding]]:
@@ -251,6 +265,7 @@ def _run_config_base(
     from decoy_engine import ConfigError, PipelineValidationError, parse_pipeline_config
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
+    from decoy_engine.subset import SubsetError, split_subset_config
 
     try:
         validated = parse_pipeline_config(raw).model_dump()
@@ -287,6 +302,15 @@ def _run_config_base(
             hint=_plan_error_hint(err_code),
         )
         return None, (), [finding]
+
+    # The subset edge check lives in the engine split. Running it here, on the validated
+    # dump and before any source is read, refuses a bad `edge_directions` entry in every
+    # command that calls the gate (VALIDATE-SUBSET-EDGES). This layer, not the compile
+    # layer, because the compile layer skips on a `cardinality_mode: unique` column.
+    try:
+        split_subset_config(validated)
+    except SubsetError as exc:
+        return None, (), [_subset_finding("config", exc)]
 
     from decoy.cli.io import (
         OutputPlacement,
@@ -405,12 +429,7 @@ def _run_compile_layer(
     except SubsetError as exc:
         # The config layer validated the block, so this is reachable only for a defect the
         # validated shape cannot rule out; it stays a finding, never a crash.
-        where = getattr(exc, "path", None)
-        findings.append(
-            GateFinding(
-                "compile", "error", exc.code, exc.message, location=where, logical_path=where
-            )
-        )
+        findings.append(_subset_finding("compile", exc))
         return findings
     except Exception as unexpected:  # mirrors `compile`'s own broad compile-error catch
         findings.append(
