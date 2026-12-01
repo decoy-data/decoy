@@ -75,8 +75,9 @@ def test_c1_1_non_utf8_snapshot_is_unreadable_not_a_codec_error(tmp_path: Path, 
     plain = runner.invoke(app, [verb, str(cfg)])
     assert plain.exit_code == 1, plain.output
     # Plain output carries the closed message (the code name is in `--json`).
-    assert "snapshot_file 'snap.json' could not be read" in plain.output
-    assert "not valid UTF-8 JSON" in plain.output
+    # Engine 0.28.6 shows a fixed phrase: neither the file name nor the cause reaches the text.
+    assert "snapshot_file could not be read" in plain.output
+    assert "snap.json" not in plain.output
     _no_leak(plain.output)
 
     machine = runner.invoke(app, [verb, str(cfg), "--json"])

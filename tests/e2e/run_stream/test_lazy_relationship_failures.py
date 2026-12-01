@@ -126,7 +126,7 @@ def test_introduced_orphan_under_the_integrity_gate_blocks_and_writes_nothing(
     # The engine keeps child keys matched by construction, so (as its own tests do) the defect
     # is planted at the gate's input: every child key is rewritten after the mask.
     import pyarrow as pa
-    from decoy_engine.execution.pipeline import _post_scan
+    from decoy_engine.execution.pipeline.post_scan import _gate as _post_scan
 
     real = _post_scan.PostScanGate.run_resident
 
@@ -158,7 +158,7 @@ def test_integrity_gate_on_a_clean_job_passes_like_base(
 def test_tee_unsupported_defers_the_gate_like_base(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from decoy_engine.execution.pipeline import _post_scan
+    from decoy_engine.execution.pipeline.post_scan import _gate as _post_scan
 
     monkeypatch.setattr(_post_scan, "tee_supported", lambda: False)
     lazy, base, _ = _fallback_cell(
@@ -191,7 +191,11 @@ def test_disqualifier_validators(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert lazy.exit_code == 0, lazy.output
     _check_equal(lazy, base)
     _check_intact(lazy)
-    _whole(seen)
+    # Engine 0.28.6 runs validators on the streamed route (#855), so they no longer force a
+    # whole-table read: the job stays lazy and out of core, like the control job.
+    assert lazy.route == "out_of_core"
+    assert seen is not None
+    assert seen.prepass_reads == []
 
 
 def test_disqualifier_fidelity_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

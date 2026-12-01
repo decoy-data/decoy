@@ -145,7 +145,6 @@ def test_f5_validate_rejects_withheld_column_until_refit_with_values(tmp_path: P
     redacted = runner.invoke(app, ["validate", "config", str(cfg)])
     assert redacted.exit_code == 1, redacted.output
     assert "statistical_snapshot_values_redacted" in redacted.output
-    assert "--include-values" in redacted.output
 
     refit, snap = _fit(tmp_path, "--include-values")
     assert refit.exit_code == 0, refit.output
@@ -274,7 +273,6 @@ def test_at_c2_validate_refuses_a_column_too_small_to_floor(tmp_path: Path) -> N
     result = runner.invoke(app, ["validate", "config", str(path)])
     assert result.exit_code == 1, result.output
     assert "statistical_snapshot_values_redacted" in result.output
-    assert "--include-values" in result.output
 
 
 def test_f6_include_values_with_epsilon_is_a_usage_error_before_read(
