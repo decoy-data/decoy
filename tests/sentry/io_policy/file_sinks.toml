@@ -111,30 +111,6 @@ disposition = "public"
 reason = "Synthetic demo config and data, shareable by design."
 
 [[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 1
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 2
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 3
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
 file = "cli/io/_targets.py"
 function = "_write_fixed_width"
 sink = "write_fixed_width"
@@ -419,12 +395,12 @@ reason = "`decoy gen` scaffold; imported by run only for names"
 output_kind = "not-run"
 
 [[row]]
-file = "cli/gen/_scaffold.py"
-function = "_publish_pair"
+file = "cli/project/_init_writes.py"
+function = "publish_init_files"
 sink = "publish_local_targets"
 ordinal = 1
 disposition = "entry"
-reason = "`decoy gen` scaffold; imported by run only for names"
+reason = "`decoy init` choke point: every init file (YAML, snapshot) is published here after the output guard"
 output_kind = "not-run"
 
 [[row]]

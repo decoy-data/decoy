@@ -344,7 +344,7 @@ def test_an_output_that_is_an_input_is_refused(people, workdir, yes, monkeypatch
         seen.append((outputs, protected))
         return real(outputs, protected, library)
 
-    monkeypatch.setattr("decoy.cli.project._scan_scaffold.resolved_output_collisions", spy)
+    monkeypatch.setattr("decoy.cli.project._init_writes.resolved_output_collisions", spy)
     original = (workdir / "b.csv").read_bytes()
     for target in ("b.csv", "L", "d/b.csv", "H"):
         result = _init("b.csv", "--has-header", "-o", target, *yes)

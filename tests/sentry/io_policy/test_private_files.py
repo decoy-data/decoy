@@ -140,7 +140,6 @@ PRIVATE_CASES: dict[str, str] = {
     + "test_compile_output_is_private_and_its_bytes_are_the_rendered_plan",
     "cli/fit/_command.py::fit::write_local_target::1": _FIT_SCAN,
     "cli/scanning/_multi.py::run_scan::write_local_target::1": _FIT_SCAN,
-    "cli/init.py::_write_scaffold::write_local_target::1": _E2E + "test_init_scaffold_is_private",
     "cli/report/_shared.py::_write_out::write_local_target::1": _REPORT,
     "cli/report/_render.py::_render::write_local_target::1": _REPORT,
     "cli/run/_evidence.py::_put::write_local_target::1": _E2E
@@ -636,15 +635,15 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_76_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 76
-    assert len([s for s in sinks if is_entry(s)]) == 31
+    assert len(sinks) == 72
+    assert len([s for s in sinks if is_entry(s)]) == 30
     counts: dict[str, int] = {}
     for r in ROWS:
         if r.disposition != ENTRY:
             counts[r.disposition] = counts.get(r.disposition, 0) + 1
-    assert counts == {"public": 30, "private": 4, "staged": 3, "temp": 2, "read": 6}
+    assert counts == {"public": 27, "private": 4, "staged": 3, "temp": 2, "read": 6}
 
 
 def test_the_baseline_has_two_rows_with_exits() -> None:

@@ -1,6 +1,6 @@
 """The scan path of `decoy init SOURCES...`: one scan, one starter config, one scaffold text.
 
-Flow: refuse a URL source, refuse an output that is an input or already exists, resolve the
+Flow: refuse a URL source, refuse an output that is an input, a link or already exists, resolve the
 sources (the header flag is required, as on `decoy scan`), scan once through `scan_descriptors`,
 build the config with the engine's `starter_config`, rewrite each source path to be relative to
 the scaffold, render, and check the text parses. Nothing is written here; `cli/init.py` owns
@@ -24,8 +24,9 @@ import typer
 from decoy import _mask_secret_guidance
 from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_refusal_fields
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
-from decoy.cli.io import OutputKind, RunOutput, is_uri, resolved_output_collisions
+from decoy.cli.io import is_uri
 from decoy.cli.project._columns import UnsafeNameError, check_text, comment_text, render_scaffold
+from decoy.cli.project._init_writes import guard_init_outputs
 from decoy.cli.project._scaffold import Placement, source_text, target_text
 from decoy.cli.scanning import (
     DetectorsUsageError,
@@ -45,8 +46,6 @@ if TYPE_CHECKING:
     from decoy_engine.profiling import ScanSet, StarterConfig
 
 _REMOTE = "decoy init reads local files only; cloud sources are not supported here."
-_OUTPUT_IS_INPUT = "The output file is one of the input files; init will not overwrite an input."
-_OUTPUT_SYMLINK = "The output file is a symbolic link; give the real path of the file to write."
 _OUTPUT_EXISTS = "The output file already exists."
 _OUTPUT_EXISTS_HINT = "rerun with --yes to replace it."
 HEADER_SUSPECT = (
@@ -130,35 +129,17 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
         refuse(state, str(exc), code=exc.code)
 
 
-def refuse_unsafe_output(
-    state: OutputState, destination: Placement, inputs: Sequence[Path]
+def check_destination(
+    state: OutputState, destination: Placement, inputs: Sequence[Path], *, yes: bool
 ) -> None:
-    """Refuse an output that resolves onto an input, or that is a symlink. Runs before any write.
+    """Refuse an unsafe output (the init guard) or one that exists without `--yes`.
 
-    The collision check is the one `run` uses, with the scaffold registered as a side output, so
-    links, hard links and case folding are covered, with or without `--yes`. Stdout has no file.
-    A symlinked output is refused because source paths are written relative to the link's folder
-    while the write lands in the target's folder.
+    An early, cheap refusal before the scan; the writer runs the same guard again.
     """
     out = destination.yaml
     if out is None:
         return
-    outputs = (RunOutput("-o", OutputKind.SCAFFOLD, out, replaces_final=False),)
-    protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
-    if resolved_output_collisions(outputs, protected=protected) is not None:
-        refuse(state, _OUTPUT_IS_INPUT, code="init.output_is_input")
-    if out.is_symlink():
-        refuse(state, _OUTPUT_SYMLINK, code="init.output_symlink")
-
-
-def check_destination(
-    state: OutputState, destination: Placement, inputs: Sequence[Path], *, yes: bool
-) -> None:
-    """Refuse an unsafe output (`refuse_unsafe_output`) or one that exists without `--yes`."""
-    out = destination.yaml
-    if out is None:
-        return
-    refuse_unsafe_output(state, destination, inputs)
+    guard_init_outputs(state, [out], inputs)
     if not yes and out.exists():
         refuse(state, _OUTPUT_EXISTS, code="init.output_exists", hint=_OUTPUT_EXISTS_HINT)
 

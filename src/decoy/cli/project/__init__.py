@@ -15,6 +15,7 @@ from decoy.cli.project._columns import (
     yaml_quote,
     yaml_scalar,
 )
+from decoy.cli.project._init_writes import guard_init_outputs, publish_init_files
 from decoy.cli.project._list import LIST_EPILOG, list_command
 from decoy.cli.project._new import NEW_EPILOG, create_project, new_command
 from decoy.cli.project._run_all import only_pipeline, run_all
@@ -33,7 +34,6 @@ from decoy.cli.project._scan_scaffold import (
     build_scaffold,
     check_destination,
     refuse,
-    refuse_unsafe_output,
     refuse_unusable_names,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
@@ -57,12 +57,13 @@ __all__ = [
     "check_destination",
     "create_project",
     "emit_column_yaml",
+    "guard_init_outputs",
     "only_pipeline",
     "placed_members",
     "prepare",
     "project_app",
+    "publish_init_files",
     "refuse",
-    "refuse_unsafe_output",
     "refuse_unusable_names",
     "resolve_destination",
     "run_all",

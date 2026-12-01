@@ -27,7 +27,8 @@ import typer
 import yaml
 
 from decoy import _mask_secret_guidance
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError, describe
+from decoy._atomic_batch import LocalTarget
 from decoy.cli._init_inference import Inference, _infer_strategy_for_column
 from decoy.cli._sources import CSV_DIALECT_KEYS, csv_file_source
 from decoy.cli.completers import init_presets
@@ -40,10 +41,11 @@ from decoy.cli.project import (
     build_scaffold,
     check_destination,
     emit_column_yaml,
+    guard_init_outputs,
     placed_members,
     prepare,
+    publish_init_files,
     refuse,
-    refuse_unsafe_output,
     refuse_unusable_names,
     resolve_destination,
     source_text,
@@ -510,12 +512,14 @@ def _init(
         check_source=None if preset == "generate" else lambda p: _supported_format(state, p),
     )
     input_file = argument.source
-    if input_file is not None:
-        refuse_unsafe_output(
-            state,
-            destination,
-            [*(Path(t) for t in given), *([Path(source)] if source else []), input_file],
-        )
+    # The paths init reads, never the pipeline name. The wizard adds the one it asks for.
+    inputs = [
+        *([input_file] if input_file is not None else []),
+        *(Path(t) for t in given[1:] if many),
+        *([layout] if layout is not None else []),
+    ]
+    if destination.yaml is not None:
+        guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
     out = destination.yaml if destination.yaml is not None else Path("-")
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
@@ -527,7 +531,7 @@ def _init(
 
         # The scaffold makes its own folders inside its rollback; only check the link rule here.
         prepare(state, destination, make=False)
-        scaffold_generate(state, input_file, out, yes=yes)
+        scaffold_generate(state, input_file, out, yes=yes, inputs=inputs)
         return
 
     # An input file without --preset scans, then scaffolds. --preset wins when both are given.
@@ -536,13 +540,13 @@ def _init(
         for extra in sources[1:]:
             _supported_format(state, extra)  # C3b replaces this precheck with resolve_sources
         options = ScanOptions(has_header, column_names, fmt, layout, rows, detectors, ner_model)
-        check_destination(state, destination, [*sources, *([layout] if layout else [])], yes=yes)
+        check_destination(state, destination, inputs, yes=yes)
         scaffold = build_scaffold(state, sources, destination, options)
         if destination.is_stdout:
             sys.stdout.write(scaffold.body)
             return
         prepare(state, destination)
-        _write_scaffold(state, out, scaffold.body, yes=yes)
+        _write_yaml(state, out, scaffold.body, inputs, replace=yes)
         if state.mode is OutputMode.json:
             emit_json(
                 state,
@@ -604,7 +608,7 @@ def _init(
         chosen = preset or "minimal"
         rendered = _render(chosen, given_in, given_out)
         prepare(state, destination)
-        out.write_text(rendered, encoding="utf-8")
+        _write_yaml(state, out, rendered, inputs, replace=True)
         emit_json(
             state,
             {
@@ -622,7 +626,7 @@ def _init(
         chosen = preset or "minimal"
         rendered = _render(chosen, given_in, given_out)
         prepare(state, destination)
-        out.write_text(rendered, encoding="utf-8")
+        _write_yaml(state, out, rendered, inputs, replace=True)
         return
 
     # Interactive Q&A.
@@ -661,6 +665,7 @@ def _init(
             )
             # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
             # template's own placeholder, accepted unchanged, is written as it is.
+            inputs.append(Path(typed_in))
             input_path = (
                 typed_in
                 if input_file is None and typed_in == template_in
@@ -677,7 +682,7 @@ def _init(
         raise typer.Exit(code=EXIT_RUNTIME) from None
 
     prepare(state, destination)
-    out.write_text(rendered, encoding="utf-8")
+    _write_yaml(state, out, rendered, inputs, replace=True)
 
     state.console.print()
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
@@ -685,18 +690,29 @@ def _init(
     _print_keyed_hint(state, rendered)
 
 
-def _write_scaffold(state: OutputState, out: Path, body: str, *, yes: bool) -> None:
-    """The one atomic, owner-only write of a scan scaffold: replace under `--yes`, else create."""
-    mode = WriteMode.REPLACE if yes else WriteMode.CREATE_ONCE
+def _write_yaml(
+    state: OutputState, out: Path, body: str, inputs: list[Path], *, replace: bool
+) -> None:
+    """The one write of a pipeline YAML: guarded, atomic and owner-only, through the init choke point.
+
+    `replace` lets an existing file be replaced (`--yes`, or an overwrite already confirmed);
+    otherwise the file is created only if still absent.
+    """
     failed: str | None = None
+    lost = False
     try:
-        written = write_local_target(out, body.encode("utf-8"), mode)
+        publish_init_files(
+            state, [LocalTarget(out, body.encode("utf-8"), private=True)], inputs, replace=replace
+        )
     except AtomicWriteError as exc:
-        failed, written = f"could not write the scaffold: {describe(exc)}", False
+        failed, lost = (
+            f"could not write the scaffold: {describe(exc)}",
+            exc.code == ATOMIC_TARGET_EXISTS,
+        )
+    if lost:  # created by someone else while the scan ran
+        refuse(state, "The output file already exists.", code="init.output_exists")
     if failed is not None:
         refuse(state, failed, exit_code=EXIT_RUNTIME)
-    if not written:  # created by someone else while the scan ran
-        refuse(state, "The output file already exists.", code="init.output_exists")
 
 
 def _supported_format(state: OutputState, source: Path) -> str:
