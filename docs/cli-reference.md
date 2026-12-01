@@ -509,7 +509,7 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
 * `--column-names TEXT`: Comma-separated names for one headerless CSV.
 * `--format TEXT`: Input format: delimited, parquet or fixed-width (one file).
-* `--layout PATH`: Layout spec (YAML or JSON) for fixed-width input.
+* `--layout TEXT`: Layout spec (YAML or JSON) for fixed-width input.
 * `--rows INTEGER`: Rows to scan per file; 0 reads every row.  [default: 10000]
 * `--detectors TEXT`: Detectors to run: a comma-separated list of classifier and ner, each once. regex always runs and may be left out (default: regex). A model that cannot run here refuses before any row is read; see `decoy models list`.
 * `--ner-model TEXT`: NER model package to use with --detectors ner (default: en_core_web_sm).

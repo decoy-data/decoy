@@ -16,6 +16,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from tests.sentry._ratchet import load_allowlist
+
 ROOT = Path(__file__).resolve().parents[2] / "src" / "decoy" / "cli"
 MODULES = (
     "init.py",
@@ -92,13 +94,7 @@ def test_a_read_and_a_string_replace_are_green() -> None:
 
 
 # `.exists()` reads that are not an overwrite decision: (module, enclosing function).
-_EXISTS_ALLOWED = frozenset(
-    {
-        ("init.py", "_scaffold_from_file"),  # the source file to scan
-        ("project/_scaffold.py", "_check_member_output"),  # the nearest folder that exists
-        ("gen/_scaffold.py", "_new_folders"),  # folders to roll back
-    }
-)
+_EXISTS_ALLOWED = frozenset(tuple(k.split("::")) for k in load_allowlist("init-exists-allow"))
 # Callee name -> (positional index of `inputs`, keyword name).
 _INPUT_TAKERS = {
     "guard_init_outputs": 2,

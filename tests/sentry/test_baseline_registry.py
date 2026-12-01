@@ -78,6 +78,7 @@ CREATED_IN = {
     "lint-debt": "LINTDEBT-A1",
     "config-field-readers": "PRE-SCAN-RUN-C0",
     "source-facts-allow": "COLUMN-SHAPE-RULE-C1a",
+    "init-exists-allow": "INIT-SCAN-SCAFFOLD-C3a",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")
