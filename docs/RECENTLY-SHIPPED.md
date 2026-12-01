@@ -11,6 +11,22 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-01: C4 delivery, PERF-GUIDE S2a to S2c, PRE-SCAN-RUN C1a, CODE-SET-NATIVE S1
+
+No row closed. Rows moved:
+
+- CLI delivery (row 61, C4): CLI #459 (2026-12-01) sends `decoy tokenize`, `decoy.mask()` and `decoy demo` through the same delivery sink as `decoy run`, so a failed job leaves no partial output. `mask()` refuses a config whose relative outputs would land in two different folders, before it writes anything.
+- PRE-SCAN-RUN (C1a): CLI #457 (2026-11-30) runs every refusal that needs no rows before the first source read, on every path into the loader.
+- PERF-GUIDE (S2a): CLI #456 (2026-11-30) adds the benchmark supervisor. It runs one scenario and records wall time, peak memory and how the run ended. Dev-only, not shipped.
+- PERF-GUIDE (S2b): CLI #458 (2026-11-30) checks that a benchmark host matches its published size class before any timing counts. Dev-only, not shipped.
+- PERF-GUIDE (S2c): CLI #460 (2026-12-01) adds the benchmark attempt lifecycle and the provisional entry point. A result counts only when the run succeeded and the harness counted the output rows itself. Dev-only, not shipped.
+- CODE-SET-NATIVE (S1): engine #808 (2026-12-01) masks a code set once per distinct value and reuses the result for repeats, with a bounded memo. Output does not change. The timing test shows about 30 times faster on a repeat-heavy column. It waits on the next engine release.
+
+Other merges:
+
+- **CLI #461 (2026-12-01):** a test proves a chunked Parquet run that hits an all-empty chunk still writes. No product change.
+- **Engine #880 (2026-12-01):** fixes main's red test after release 0.28.6. The test no longer pins the source date reasons as unreleased. Test only.
+
 ## 2026-11-30: POSTMASK-FAIL-CLOSED closed, SAMPLE SC2, SC3 and SE4, C2b-chunked, GEN-PROVIDERS E2
 
 Row closed: POSTMASK-FAIL-CLOSED (engine #784, 2026-11-29). Some merges below landed on the evening of 2026-11-29 CST, after the previous update was cut; each line gives its own date. Rows moved:

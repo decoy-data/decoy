@@ -583,7 +583,9 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # Re-recorded for INIT-SCAN-SCAFFOLD C3a: init scans through the engine starter, so the table is
 # named after the file and the notes, header and quoting are the new renderer's.
 _INIT_YAML_SHA256 = "48021b2cc3f570f029a3817a43e8fd9f54d77b83026523e16532246fe52cd985"
-_SCAN_JSON_SHA256 = "04acddad84f56a97a0c9572e174db5dc3a9a12f2f602f0b7339fcd91e9e3caea"  # + detectors member (SCAN-ML C2b)
+# The scan digest moved once more when the scan JSON gained `model_hit_count` (SCAN-ML C2b); dropping
+# that one `"model_hit_count": 0, ` member gives the old 04acddad digest back.
+_SCAN_JSON_SHA256 = "2128a039cb3af9f91827db54f809de7058e50b5eb287bea3c32aa6cdd64f343e"
 
 
 def test_init_and_scan_parquet_unchanged(tmp_path: Path) -> None:
