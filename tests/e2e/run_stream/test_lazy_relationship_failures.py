@@ -196,6 +196,7 @@ def test_disqualifier_validators(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     assert lazy.route == "out_of_core"
     assert seen is not None
     assert seen.prepass_reads == []
+    assert not seen.lazy_materialized
 
 
 def test_disqualifier_fidelity_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
