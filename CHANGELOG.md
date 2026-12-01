@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Added
+
+- **`decoy run` runs the `pre_scan` block before it reads a source for masking (PRE-SCAN-RUN C1).** The pre-scan reads a head sample of each source and judges it against the masking rules. A blocking verdict under `on_findings: fail` stops the run before any load, key or write, and exits 4. The finding names the table and column, never a cell value. A table whose scanned column names differ from the run's columns, for example a CSV whose header looks like data, fails closed. A model the scan cannot load, a memory or capacity limit, and a gate refusal keep their own exit codes. The `--result` file carries the pre-scan verdict.
+
 ### Fixed
 
 - **A typed Parquet column needs no declaration in `decoy run`, `validate`, `validate compile` and `decoy demo` (COLUMN-SHAPE-RULE C1a).** These commands compiled with no source schema, so `bucketize` on a float64 Parquet column was refused with `column_shape_required`, and `date_shift` on a date column asked for `date_format`. They now read the footer of each local Parquet source (no row) and compile with its schema. CSV, fixed-width, cloud and DuckDB-staged sources are unchanged. A decimal wider than 15 digits under `bucketize` is now refused as `column_shape_mismatch`. Multi-table and zero-row `--chunked` runs still refuse until the engine accepts the facts (C1d). A Parquet file whose masked column is stored as null or float, which is what pandas writes for an empty text column, is now refused with a column-shape code under `validate` and `--chunked`. Declare the column, or write it with a string type.
