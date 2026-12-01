@@ -76,8 +76,7 @@ def _nothing() -> None:
     return None
 
 
-# The target types `plan_delivery` gives a state to. The engine keeps the set private, so a
-# guard test compares this copy with the engine's.
+# The target types `plan_delivery` gives a state to; a guard test pins this copy to the engine's.
 DELIVERABLE_TYPES = frozenset({"file", "s3", "gcs"})
 
 
@@ -91,9 +90,7 @@ def deliverable(config: dict) -> dict[str, None]:
 
 
 def _landed(config_dict: dict, layout: RunLayout) -> dict:
-    """The config's outputs with each relative path replaced by where the layout places it.
-
-    A copy of the two blocks `delivery_root` reads; the caller's dict is never edited."""
+    """A copy of the outputs `delivery_root` reads, each relative path set to where it lands."""
     found = copy.deepcopy(
         {k: config_dict[k] for k in ("targets", "quarantine") if k in config_dict}
     )
@@ -432,8 +429,7 @@ class DeliverySink:
     ) -> DeliverySink:
         """Choose the stage from the delivery root, never from the route, and open it."""
         if layout.run is None and layout.contained_base is None and has_placed_output(config_dict):
-            # A library layout has no run folder: every output is judged by the folder it lands
-            # in, so two relative outputs in two folders split like two absolute ones.
+            # No run folder: each output is judged by the folder it lands in.
             root = delivery_root(_landed(config_dict, layout))
         else:
             root = delivery_root(config_dict, layout.contained_base)
