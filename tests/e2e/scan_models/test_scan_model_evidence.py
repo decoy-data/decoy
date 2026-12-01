@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 from unittest import mock
 
 import pytest
@@ -174,7 +174,7 @@ def test_a_marker_in_the_profile_sample_reaches_no_output(
     seen: list[str] = []
     real = _multi.scan_descriptors
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
+    def spy(*args: object, **kwargs: object) -> object:
         run = real(*args, **kwargs)
         seen.append(repr([f.top_values for f in run.result.tables[0].profile.fields]))
         return run
@@ -226,7 +226,7 @@ class ScanBoom(Exception):
     """An unclassified failure whose message and frame hold a cell value."""
 
 
-def _explode(*_: Any, **__: Any) -> Any:
+def _explode(*_: object, **__: object) -> NoReturn:
     held = MARKER  # a frame local the traceback would show
     raise ScanBoom(f"cell {held} broke the scan")
 

@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from types import SimpleNamespace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 @pytest.fixture
@@ -48,7 +52,7 @@ class FakeModels:
     refusal: Any = None  # a `ModelStatus` the fake preflight returns instead of a loaded set
 
 
-def _fake_detector_set(sources: Any) -> Any:
+def _fake_detector_set(sources: Iterable[str]) -> object:
     from decoy_engine.detection import ModelRef
     from decoy_engine.profiling.model_pack._detectors import DetectorSet
 
@@ -66,22 +70,24 @@ def fake_models(monkeypatch: pytest.MonkeyPatch) -> FakeModels:
 
     fake = FakeModels()
 
-    def load_detector_set(detectors: Any, ner_model: str) -> tuple[Any, Any]:
+    def load_detector_set(detectors: Iterable[str], ner_model: str) -> tuple[object, object]:
         fake.loads.append((tuple(detectors), ner_model))
         if fake.refusal is not None:
             return None, fake.refusal
         return _fake_detector_set(tuple(detectors)), None
 
-    def load_detectors(sources: Any, **_: Any) -> Any:
+    def load_detectors(sources: Iterable[str], **_: object) -> object:
         return _fake_detector_set(tuple(sources))
 
-    def classify_frame(pack: Any, frame: Any, *, subsample: bool = False) -> dict[str, Any]:
+    def classify_frame(
+        pack: object, frame: pd.DataFrame, *, subsample: bool = False
+    ) -> dict[str, Any]:
         return {
             str(c): {"label": "email" if c == FAKE_CLASSIFIER_COLUMN else None, "band": "high"}
             for c in frame.columns
         }
 
-    def ner_rates(series: Any, *, model: str) -> dict[str, Any]:
+    def ner_rates(series: pd.Series, *, model: str) -> dict[str, Any]:
         if series.name not in FAKE_NER_COLUMNS:
             return {}
         rate = SimpleNamespace(hit=True, bucket=">=50%", scanned_cells=len(series))
