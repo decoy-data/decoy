@@ -65,7 +65,7 @@ def evidence(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
     sinks: list[Any] = []
     real = decoy_engine.run_mask_chunked
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
+    def spy(*args: object, **kwargs: object) -> object:
         sinks.append(kwargs.get("route_evidence_sink"))
         return real(*args, **kwargs)
 
