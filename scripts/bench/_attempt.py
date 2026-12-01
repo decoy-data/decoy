@@ -1,0 +1,295 @@
+"""One benchmark attempt: start marker, invocations, result read, records (PERF-GUIDE S2c).
+
+Not shipped in the wheel. An attempt is one cell key (campaign, scenario, size, class, host). It
+runs `decoy validate` once, one untimed warmup, then the timed invocations, each in its own new
+folder under the scratch root. The write order is the contract the publisher reads:
+
+1. `started.json`, created with the cell folder (an exclusive create: a second start is refused).
+2. `commands.txt`, before the first command runs.
+3. `attempt.json`, last. It is the completion marker; `started.json` without it means interrupted.
+
+Delivered paths and rows follow binding B16. The result document is read through the engine's
+public `RunResultRead`. Each expected table must be `delivered` with a non-null `output` that
+resolves inside `--out-dir` to a file; rows come from the harness's own count of that file, never
+from `rows_out`. Records hold counts, times, digests and check ids only. No child output, source
+value or key reaches them, because every reason below is fixed text.
+"""
+
+from __future__ import annotations
+
+import json
+import secrets
+import shutil
+from collections.abc import Callable, Mapping, Sequence
+from datetime import datetime, timezone
+from pathlib import Path
+
+from scripts.bench import _limits, _supervise, fixtures, scenarios
+from scripts.qa import io as qa_io
+
+RECORD_SCHEMA = 1
+STARTED, COMMANDS, ATTEMPT = "started.json", "commands.txt", "attempt.json"
+OK, REFUSED, TIMEOUT, NOT_MEASURED, FAILED = "ok", "refused", "timeout", "not_measured", "failed"
+UNUSABLE = "result unusable"
+
+ResourceCheck = Callable[[Mapping[str, object]], list[str]]
+GuardCheck = Callable[[Path], Mapping[str, bool]]
+
+
+class AttemptRefused(RuntimeError):
+    """The attempt must not start or continue. The text is fixed, never a value."""
+
+
+class ResultUnusable(ValueError):
+    """The result document or a delivered file is unusable."""
+
+
+def _write_json(path: Path, doc: Mapping[str, object]) -> None:
+    qa_io.publish_private_once(path, (json.dumps(doc, indent=2, sort_keys=True) + "\n").encode())
+
+
+def cell_folder(root: Path, key: Mapping[str, str]) -> Path:
+    """`<campaign>/<scenario>/<size>/<class>/<host>` under the records root."""
+    return root.joinpath(*(key[k] for k in ("campaign", "scenario", "size", "cls", "host")))
+
+
+def start_attempt(
+    root: Path, key: Mapping[str, str], *, commit: str, now: datetime | None = None
+) -> Path:
+    """Create the cell folder exclusively and write `started.json`; refuse a second attempt."""
+    folder = cell_folder(root, key)
+    folder.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        folder.mkdir(mode=0o700)
+    except FileExistsError:
+        raise AttemptRefused("one attempt per cell key; a retry needs a new campaign") from None
+    stamp = (now or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _write_json(folder / STARTED, {"schema": RECORD_SCHEMA, "started": stamp, "commit": commit})
+    return folder
+
+
+# --- result and delivered files (B16) ----------------------------------------------------------
+
+
+def _read_document(path: Path) -> dict:
+    from decoy_engine.run_result import RunResultRead
+
+    try:
+        read = RunResultRead.model_validate(json.loads(path.read_text()))
+        return read.model_dump(mode="json", by_alias=True)
+    except (OSError, ValueError):
+        raise ResultUnusable(UNUSABLE) from None
+
+
+def read_result(path: Path, out_dir: Path, expected: Sequence[str]) -> dict:
+    """The facts of one run result, or `ResultUnusable`. Delivered rows are counted here."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    doc = _read_document(path)
+    if doc.get("exit_code") != 0:
+        raise ResultUnusable(UNUSABLE)
+    by_name = {t.get("name"): t for t in doc.get("tables", ())}
+    base = out_dir.resolve()
+    delivered: dict[str, dict[str, int]] = {}
+    for name in expected:
+        delivery = (by_name.get(name) or {}).get("delivery") or {}
+        output = delivery.get("output")
+        if delivery.get("state") != "delivered" or not isinstance(output, str):
+            raise ResultUnusable(UNUSABLE)
+        target = (base / output).resolve()
+        if not target.is_relative_to(base) or not target.is_file():
+            raise ResultUnusable(UNUSABLE)
+        try:
+            rows = pq.ParquetFile(target).metadata.num_rows
+        except (OSError, pa.ArrowException):
+            raise ResultUnusable(UNUSABLE) from None
+        delivered[name] = {"rows": rows, "bytes": target.stat().st_size}
+    producer = doc.get("producer") or {}
+    return {
+        "invocation_id": doc.get("invocation_id"),
+        "cli_version": producer.get("cli_version"),
+        "engine_version": producer.get("engine_version"),
+        "route": doc.get("route"),
+        "delivered": delivered,
+    }
+
+
+# --- one invocation ----------------------------------------------------------------------------
+
+
+def _outcome(command: str, run: _supervise.Supervised) -> tuple[str, str | None]:
+    """(state, reason) of a finished process. Exit 0 gives (OK, None)."""
+    kind = _supervise.classify(run)
+    if kind == _supervise.OK:
+        return OK, None
+    if kind == _supervise.REFUSED:
+        codes = _supervise.default_capacity_codes()
+        return REFUSED, _supervise.capacity_code(command, run.stdout, codes)
+    if kind == _supervise.TIMEOUT:
+        return TIMEOUT, "did not finish in 2 h"
+    if kind == _supervise.SIGNAL:
+        return NOT_MEASURED, f"killed by signal {run.signal} (cause not confirmed)"
+    if kind == _supervise.RUNTIME:
+        return NOT_MEASURED, "runtime error"
+    return NOT_MEASURED, "unknown exit"
+
+
+def _resources(stdout: str) -> Mapping[str, object]:
+    try:
+        payload = json.loads(stdout)
+    except ValueError:
+        return {}
+    resources = payload.get("resources") if isinstance(payload, dict) else None
+    return resources if isinstance(resources, dict) else {}
+
+
+def run_arguments(scenario_id: str, pipeline: Path) -> list[str]:
+    """The `decoy run` arguments after the launcher. Output goes to `--out-dir out` (kind A)."""
+    args = ["--no-update-check", "run", str(pipeline), "--json", "--result", "result.json"]
+    args += ["--out-dir", "out"]
+    if scenarios.SCENARIOS[scenario_id].mode == "generate":
+        args += ["--mode", "generate"]
+    return args
+
+
+def run_invocation(
+    kind: str,
+    folder: Path,
+    command: Sequence[str],
+    env: Mapping[str, str],
+    expected: Sequence[str],
+    *,
+    timeout_s: float,
+    resource_check: ResourceCheck | None = None,
+    check: GuardCheck | None = None,
+) -> dict:
+    """Run `command` in `folder`, then read it outside the timer. The record holds no output."""
+    if (folder / "result.json").exists():
+        raise AttemptRefused("result path exists before spawn")
+    run = _supervise.supervise(command, env=env, cwd=folder, timeout_s=timeout_s)
+    state, reason = _outcome("run", run)
+    record: dict = {
+        "kind": kind,
+        "wall_ns": run.wall_ns,
+        "peak_rss_bytes": run.peak_rss_bytes,
+        "missed_samples": run.missed_samples,
+        "state": state,
+        "reason": reason,
+    }
+    if state != OK:
+        return record
+    try:
+        record.update(read_result(folder / "result.json", folder / "out", expected))
+    except ResultUnusable as problem:
+        return {**record, "state": NOT_MEASURED, "reason": str(problem)}
+    failed = resource_check(_resources(run.stdout)) if resource_check else []
+    if failed:
+        return {**record, "state": NOT_MEASURED, "reason": "class check: " + ", ".join(failed)}
+    record["checks"] = dict(check(folder) if check else {})
+    bad = next((name for name, passed in record["checks"].items() if not passed), None)
+    if bad is not None:
+        return {**record, "state": NOT_MEASURED, "reason": f"guard failed: {bad}"}
+    return record
+
+
+# --- one attempt -------------------------------------------------------------------------------
+
+
+def _preflight(
+    key: Mapping[str, str],
+    fixture_dir: Path,
+    scratch: Path,
+    rows: int,
+    class_failures: Sequence[str],
+) -> str | None:
+    """A refusal reason before any timing, or None. Fixed text: no path or value."""
+    if class_failures:
+        return "class check: " + ", ".join(class_failures)
+    scenario = scenarios.SCENARIOS[key["scenario"]]
+    try:
+        if scenario.tables:
+            pins = fixtures.fixture_pins()
+            fixtures.verify_fixture(fixture_dir, pins, tables=scenario.tables, rows=rows)
+        budget = scenarios.disk_budget(key["scenario"], rows)
+        fixtures.check_disk([fixtures.DiskNeed(scratch, budget["output"])])
+    except fixtures.DiskShort:
+        return "disk short"
+    except fixtures.FixtureError:
+        return "fixture differs from its pins"
+    return None
+
+
+def run_attempt(
+    root: Path,
+    key: Mapping[str, str],
+    *,
+    fixture_dir: Path,
+    scratch: Path,
+    launcher: Sequence[str],
+    commit: str,
+    provisional: bool,
+    rows: int,
+    host_facts: Mapping[str, object] | None = None,
+    class_failures: Sequence[str] = (),
+    resource_check: ResourceCheck | None = None,
+    check: GuardCheck | None = None,
+    timed_runs: int = scenarios.TIMED_RUNS,
+    timeout_s: float = scenarios.TIMEOUT_SECONDS,
+    base_env: Mapping[str, str] | None = None,
+    mask_key: str | None = None,
+) -> dict:
+    """Run one cell key start to finish and write its records; returns the `attempt.json` data.
+
+    `scratch` must not exist; it is removed on every exit path. `class_failures` come from the
+    class check (S2b): any of them refuses the attempt before timing. The mask key is made per
+    attempt, lives in memory and reaches the child through one env var only.
+    """
+    scenario = scenarios.SCENARIOS[key["scenario"]]
+    folder = start_attempt(root, key, commit=commit)
+    invocations: list[dict] = []
+    state, reason = OK, None
+    try:
+        home = _limits.fresh_home(scratch)
+        key_hex = mask_key or secrets.token_hex(scenarios.KEY_BYTES)
+        env = _limits.child_env(home, base=base_env, mask_key=key_hex)
+        pipeline = scratch / "pipeline.decoy"
+        text = scenarios.render_pipeline(key["scenario"], src=fixture_dir, out=Path("."), rows=rows)
+        pipeline.write_text(text)
+        validate = [*launcher, "--no-update-check", "validate", str(pipeline), "--json"]
+        run = [*launcher, *run_arguments(key["scenario"], pipeline)]
+        reason = _preflight(key, fixture_dir, scratch, rows, class_failures)
+        if reason is not None:
+            state = REFUSED
+        else:
+            lines = "\n".join(" ".join(c) for c in (validate, run)) + "\n"
+            qa_io.publish_private_once(folder / COMMANDS, lines.encode())
+            checked = _supervise.supervise(validate, env=env, cwd=scratch, timeout_s=timeout_s)
+            state, reason = _outcome("validate", checked)
+            if state == NOT_MEASURED:
+                state = FAILED
+        for number, kind in enumerate(["warmup", *["timed"] * timed_runs]):
+            if state != OK:
+                break
+            inv = scratch / f"inv-{number}"
+            (inv / "out").mkdir(parents=True)
+            record = run_invocation(
+                kind, inv, run, env, scenario.delivered,
+                timeout_s=timeout_s, resource_check=resource_check, check=check,
+            )  # fmt: skip
+            invocations.append(record)
+            shutil.rmtree(inv / "out", ignore_errors=True)  # the output is not evidence
+            state, reason = record["state"], record["reason"]
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    doc = {
+        "schema": RECORD_SCHEMA,
+        "provisional": provisional,
+        "cell": {**key, "rows": rows},
+        "host": dict(host_facts or {}),
+        "state": state,
+        "reason": reason,
+        "invocations": invocations,
+    }
+    _write_json(folder / ATTEMPT, doc)
+    return doc
