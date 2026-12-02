@@ -11,13 +11,16 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
-## 2026-12-02: ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6
+## 2026-12-02: CHUNKED-STRUCT closed, ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1 and GSA-TYPE-FIX, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6, FPE-CHECKSUM-NATIVE S3, UPGRADE-KEY UK1b
 
-No row closed. Rows moved:
+One row closed: CHUNKED-STRUCT (engine #754, CLI #387). Rows moved:
 
 - ROUTE-LABEL-TRUTH (1b-ii-b): engine #897 (2026-12-02) makes `route_summary` name the first decline per table and the backends that ran.
 - F26 (row 74, E3b-1): engine #898 (2026-12-02) adds `sweep_scratch(apply=False)`, a preview of a scratch arena sweep. The apply arm (E3b-2) is left.
-- GEN-STREAM-ALL (S3a-1): engine #900 (2026-12-02) streams simple `statistical` columns with the same output bytes.
+- GEN-STREAM-ALL (S3a-1): engine #900 (2026-12-02) streams simple `statistical` columns with the same output bytes. GSA-TYPE-FIX: engine #903 (2026-12-02) gives every route the declared Arrow type.
+- FPE-CHECKSUM-NATIVE (S3): engine #906 (2026-12-02) runs pan and NPI text_mask spans on the native FPE kernel.
+- UPGRADE-KEY (UK1b): CLI #474 (2026-12-02) adds the key rotation resolver.
+- CHUNKED-STRUCT: closed. CLI #387 (2026-11-29) holds the e2e test; engine #754 (2026-11-22) holds the fix.
 - PROP-SURFACE (row 24zj, W0d): engine #901 (2026-12-02) adds a static check that the public census sees every package and `__all__` name. Tests only.
 - CLI delivery (row 61, C5): CLI #472 (2026-12-02) withholds a plain run on the engine's post-scan gate rule, as samples already do.
 - COLUMN-SHAPE-RULE (C2): CLI #473 (2026-12-02) adds the `as <shape>` clause to `.decoy` column rules.
@@ -26,6 +29,7 @@ No row closed. Rows moved:
 Other merges:
 
 - **Engine #902 (2026-12-02):** makes main green after #893 and stops the Faker lock timeout. Test only.
+- **Engine #909 (2026-12-02):** drops impossible positional named-field cases from a safe_output test. Test only.
 
 ## 2026-12-01: C4 delivery, PERF-GUIDE S2a to S2c, PRE-SCAN-RUN C1a, CODE-SET-NATIVE S1
 
