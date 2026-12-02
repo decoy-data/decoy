@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import ast
 import importlib
+import subprocess
+import sys
 from pathlib import Path
 
 import pandas as pd
 import pytest
 import yaml
+from tests.csv_sources import csv_source
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from tests.csv_sources import csv_source
 
 # Every non-underscore name the single-file `decoy/cli/preflight.py` bound at a3c1fc31 (it had no
 # `__all__`, so a wildcard import yielded all of them). Taken with an AST walk of that file.
@@ -157,6 +160,99 @@ def test_a_patch_of_the_checks_on_the_package_is_seen_by_both_routes(
     expected = {"_check_source_files", "_check_capacity", "_check_native"}
     if route == ["validate", "preflight"]:
         expected |= {"_check_target_overwrite"}
-    assert expected <= set(seen), seen
+    assert expected.issubset(seen), seen
     for name in expected:
         assert seen.count(name) == 1, (name, seen)
+
+
+# ---------------------------------------------------------------------------
+# The package names are the objects the owning modules define.
+# ---------------------------------------------------------------------------
+
+_OWNER = {
+    "_PreflightAccumulator": "_result",
+    "_check_source_files": "_checks",
+    "_check_target_overwrite": "_checks",
+    "_check_native": "_checks",
+    "_check_capacity": "_capacity",
+    "CAPACITY_CHECK": "_result",
+    "PLAN_UNCOMPILABLE_CHECK": "_result",
+}
+
+
+@pytest.mark.parametrize("name", sorted(_OWNER))
+def test_package_names_are_the_objects_of_the_owning_module(name: str) -> None:
+    owner = importlib.import_module(f"decoy.cli.preflight.{_OWNER[name]}")
+    assert getattr(_package(), name) is getattr(owner, name)
+
+
+# ---------------------------------------------------------------------------
+# No cycle: a submodule never imports the package it sits in.
+# ---------------------------------------------------------------------------
+
+_PACKAGE = "decoy.cli.preflight"
+_SUBMODULES = frozenset({"_result", "_checks", "_capacity", "_render"})
+
+
+def package_imports(source: str) -> list[str]:
+    """Imports of `source` that bind the package itself, not one of its `_<module>` files."""
+    found: list[str] = []
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found += [a.name for a in node.names if a.name == _PACKAGE]
+        elif isinstance(node, ast.ImportFrom) and node.level == 0:
+            if node.module == _PACKAGE:
+                found += [
+                    f"from {_PACKAGE} import {a.name}"
+                    for a in node.names
+                    if a.name not in _SUBMODULES
+                ]
+            elif node.module == "decoy.cli":
+                found += [
+                    f"from decoy.cli import {a.name}" for a in node.names if a.name == "preflight"
+                ]
+    return found
+
+
+_SRC = Path(__file__).resolve().parents[3] / "src" / "decoy" / "cli" / "preflight"
+
+
+def test_the_package_has_the_planned_modules() -> None:
+    assert {p.name for p in _SRC.glob("*.py")} == {
+        "__init__.py",
+        *(f"{m}.py" for m in _SUBMODULES),
+    }
+
+
+@pytest.mark.parametrize("module", sorted(_SUBMODULES))
+def test_a_submodule_does_not_import_the_package(module: str) -> None:
+    source = (_SRC / f"{module}.py").read_text(encoding="utf-8")
+    assert package_imports(source) == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from decoy.cli.preflight import CAPACITY_CHECK\n",
+        "from decoy.cli import preflight as pf\n",
+        "from decoy.cli import preflight\n",
+        "import decoy.cli.preflight\n",
+        "import decoy.cli.preflight as pf\n",
+    ],
+)
+def test_the_cycle_check_sees_an_import_of_the_package(source: str) -> None:
+    assert package_imports(source) != []
+
+
+def test_the_cycle_check_allows_a_sibling_module() -> None:
+    assert package_imports("from decoy.cli.preflight._result import CAPACITY_CHECK\n") == []
+    assert package_imports("from decoy.cli.preflight import _result\n") == []
+
+
+def test_the_last_module_of_the_chain_imports_in_a_fresh_interpreter() -> None:
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", "import decoy.cli.preflight._render"],
+        capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr
