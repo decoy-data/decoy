@@ -20,6 +20,10 @@ The converter checks its own work. It compiles the program it wrote and compares
 your YAML as the engine sees it. If they differ it refuses, naming the block that would change,
 rather than write something close.
 
+A `date_format` on a date strategy comes out as `as date("...")`, and a plain integer or decimal
+declaration (`logical_type` with its `parse_format`) as `as integer` or `as decimal(...)`. Any
+other setting stays an option on the strategy.
+
 ## Side by side
 
 ```yaml

@@ -69,6 +69,7 @@ from decoy.lang._lower import (
 from decoy.lang._parse import parse
 from decoy.lang._print import Notes, print_program
 from decoy.lang._safety import SHAPES
+from decoy.lang._shapes import split_shape
 from decoy.lang._subset import PREDICATES, SEED_MODES
 from decoy.lang._validate import validate
 
@@ -176,6 +177,15 @@ def _connector(entry: dict[str, Any], *, is_source: bool, path: str) -> nodes.Ca
     raise ConvertError(CONVERT_NO_CONNECTOR, path)
 
 
+def _shape(column: dict[str, Any], path: str) -> tuple[nodes.Shape | None, dict[str, Any]]:
+    """The `as` clause for a column's config, and the column without the fields it stands for."""
+    said, rest = split_shape(column)
+    if said is None:
+        return None, column
+    word, positional, options = said
+    return nodes.Shape(_call(word, positional, options, path), NOWHERE), rest
+
+
 def _treatment(column: dict[str, Any], path: str) -> nodes.Treatment:
     rest = {k: v for k, v in column.items() if k not in ("name", "coherent_with") and v is not None}
     strategy = rest.pop("strategy")
@@ -272,7 +282,8 @@ def _mask_table(
             else:
                 statements.append(nodes.Keep((_name(column_name),), NOWHERE, unreviewed=marked))
         else:
-            treatment = _treatment(column, column_path)
+            shape, shaped = _shape(column, column_path)
+            treatment = _treatment(shaped, column_path)
             if (
                 same_rule
                 and isinstance(previous, nodes.Mask)
@@ -281,10 +292,12 @@ def _mask_table(
                 and not previous.unreviewed
             ):
                 merged = (*previous.columns, _name(column_name))
-                statements[-1] = nodes.Mask(merged, treatment, NOWHERE)
+                statements[-1] = nodes.Mask(merged, treatment, NOWHERE, shape=previous.shape)
             else:
                 statements.append(
-                    nodes.Mask((_name(column_name),), treatment, NOWHERE, unreviewed=marked)
+                    nodes.Mask(
+                        (_name(column_name),), treatment, NOWHERE, unreviewed=marked, shape=shape
+                    )
                 )
         statements.extend(link for first, link in links if first == column_name)
     return nodes.Table(

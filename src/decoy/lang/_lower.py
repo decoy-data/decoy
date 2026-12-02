@@ -4,8 +4,8 @@ The output is a plain dict in the `PipelineConfig` shape, the same value `yaml.s
 a hand-written pipeline, so everything after this point is the existing path. Lowering is a pure
 function of the program: the same text always gives the same dict in the same key order.
 
-Strategy names and column fields are read from the engine (`strategy_catalog()` and the config
-JSON schema), so the compiler holds no list of its own. The design follows PRQL and HCL: a
+Strategy names and column fields are read from the engine (`strategy_catalog()`, through
+`_shapes`, and the config JSON schema), so the compiler holds no list of its own. The design follows PRQL and HCL: a
 readable front-end over an existing data model, with the compiled form always available.
 
 A source map (config path to source span) is built alongside, so that a refusal from the engine's
@@ -19,7 +19,7 @@ import sys
 from functools import lru_cache
 from typing import Any
 
-from decoy_engine import PipelineConfig, strategy_catalog
+from decoy_engine import PipelineConfig
 
 from decoy.lang import _ast as nodes
 from decoy.lang._ast import plain
@@ -46,6 +46,7 @@ from decoy.lang._expressions import leading_call
 from decoy.lang._generate import generators, lower_generate
 from decoy.lang._links import CHILD_STRATEGY, relationships
 from decoy.lang._safety import SAFETY_SYNTAX, lower_blocks
+from decoy.lang._shapes import lower_shape, strategy_shapes
 from decoy.lang._subset import SUBSET_SYNTAX, lower_subsets
 
 CONFIG_VERSION = 2
@@ -83,9 +84,9 @@ SETTING_STATEMENTS = {
 SETTING_SYNTAX = {field: written for field, written in SETTING_STATEMENTS.values()}
 
 
-@lru_cache(maxsize=1)
 def _strategies() -> frozenset[str]:
-    return frozenset(info.name for info in strategy_catalog())
+    """The strategy names, from the one catalog lookup that shape admission reads too."""
+    return frozenset(strategy_shapes())
 
 
 @lru_cache(maxsize=1)
@@ -248,7 +249,7 @@ def _table(
                     entry = {"name": column.text, "strategy": CHILD_STRATEGY}
                     position[column.text] = place
                 else:
-                    entry = _column(column, statement.treatment, lets, path, spans)
+                    entry = _column(column, statement, lets, path, spans)
                     if statement.coherent:
                         others = [c.text for c in statement.columns if c.text != column.text]
                         entry["coherent_with"] = others
@@ -341,6 +342,22 @@ def _resolve(used: nodes.Treatment, lets: dict[str, nodes.Treatment]) -> nodes.T
 
 
 def _column(
+    column: nodes.Name,
+    rule: nodes.Mask,
+    lets: dict[str, nodes.Treatment],
+    path: tuple[Any, ...],
+    spans: SourceMap,
+) -> dict[str, Any]:
+    used = rule.treatment
+    entry = _treated(column, used, lets, path, spans)
+    if rule.shape is not None:
+        # The strategy after any `let` is followed, so the catalog is asked about the real one.
+        call = _resolve(used, lets).call
+        lower_shape(rule.shape, entry["strategy"], call, entry, path, spans)
+    return entry
+
+
+def _treated(
     column: nodes.Name,
     used: nodes.Treatment,
     lets: dict[str, nodes.Treatment],

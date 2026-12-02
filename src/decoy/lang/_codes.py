@@ -59,6 +59,9 @@ CODES: dict[str, str] = {
     "lang.sample_rows": "A row count is not a whole number",
     "lang.seed_missing": "The pipeline has no seed",
     "lang.setting_repeated": "A setting is given twice",
+    "lang.shape_not_read": "An `as` clause is on a strategy that does not read the value",
+    "lang.shape_unknown": "The word after `as` is not a shape, or a shape has the wrong arguments",
+    "lang.shape_wrong_family": "An `as` clause names a shape the strategy cannot read",
     "lang.strategy_arguments": "A strategy was given more than one plain value",
     "lang.string_escape": "A backslash sequence in double quotes is not one the language reads",
     "lang.subset_condition": "A test uses an operator a subset cannot filter on",
@@ -108,6 +111,16 @@ OPTION_SET_BY_STATEMENT = Code("lang.option_repeated", "`{key}` is already set b
 MAP_KEY_REPEATED = Code("lang.option_repeated", "a key is given twice in this map")
 POSITIONAL_AFTER_OPTION = Code(
     "lang.positional_after_option", "a plain value cannot follow a `key: value` option"
+)
+SHAPE_UNKNOWN = Code(
+    "lang.shape_unknown", '`as` takes `date("...")`, `integer` or `decimal(precision: p, scale: s)`'
+)
+SHAPE_ARGUMENTS = Code("lang.shape_unknown", "`as {shape}` takes {takes}")
+SHAPE_NOT_READ = Code(
+    "lang.shape_not_read", "`{strategy}` does not read the value, so it takes no `as`"
+)
+SHAPE_WRONG_FAMILY = Code(
+    "lang.shape_wrong_family", "`{strategy}` cannot read a column that is `as {shape}`"
 )
 UNKNOWN_STRATEGY = Code("lang.unknown_strategy", "`{name}` is not a strategy or a `let` name")
 STRATEGY_ARGUMENTS = Code(
@@ -251,6 +264,10 @@ DESCRIPTORS: tuple[Code, ...] = (
     OPTION_SET_BY_STATEMENT,
     MAP_KEY_REPEATED,
     POSITIONAL_AFTER_OPTION,
+    SHAPE_UNKNOWN,
+    SHAPE_ARGUMENTS,
+    SHAPE_NOT_READ,
+    SHAPE_WRONG_FAMILY,
     UNKNOWN_STRATEGY,
     STRATEGY_ARGUMENTS,
     COLUMN_REPEATED,

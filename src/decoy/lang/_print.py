@@ -227,7 +227,10 @@ def _table_row(statement: nodes.Mask | nodes.Keep | nodes.Link | nodes.Shaping) 
         return line
     if statement.coherent:
         return f"{{{_names(statement.columns)}}} : {_treatment(statement.treatment)}{mark}"
-    return (_names(statement.columns), ":", _treatment(statement.treatment) + mark)
+    left = _names(statement.columns)
+    if statement.shape is not None:
+        left += f" as {_call(statement.shape.call)}"
+    return (left, ":", _treatment(statement.treatment) + mark)
 
 
 def _review_lines(table: str, columns: tuple[nodes.Name, ...], notes: Notes) -> list[str]:

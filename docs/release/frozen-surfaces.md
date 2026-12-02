@@ -14,6 +14,8 @@ The "Hidden commands and options" row lists each hidden command and option as `n
 
 The engine's own map is `docs/frozen-surfaces.md` in the engine repo.
 
+The Decoy language (the grammar text, the `lang.*` codes and the supported versions) is frozen by `tests/unit/lang/test_language_freeze.py` against `tests/fixtures/release_freeze/lang-surface.json`; it is not a table row because no census can tell a dropped row from a kept one. COLUMN-SHAPE-RULE C2 added the `as <shape>` clause on a mask rule and the codes `lang.shape_unknown`, `lang.shape_not_read` and `lang.shape_wrong_family`. A new construct may only take a place where the grammar gave a syntax error before.
+
 ## Frozen surfaces table
 
 | Surface | Completeness source | Owning code | Pinning test or snapshot |
@@ -35,6 +37,7 @@ The engine's own map is `docs/frozen-surfaces.md` in the engine repo.
 | Project member file names `pipeline.yaml` and `pipeline.decoy`, and `layout.pipeline_file_ambiguous` for a folder holding both | `src/decoy/cli/io/_member_file.py` | `src/decoy/cli/io/_member_file.py` | `tests/sentry/io_policy/project_layout/test_member_file_names.py`, `tests/e2e/project_layout/test_member_decoy.py` |
 | `scan-set/v1` saved scan tag | tag census | `src/decoy/cli/io/_scan_set.py` | `tests/e2e/test_scan_command.py` |
 | Tag literals built with f-strings or concatenation | tag census | `tests/sentry/release/_tags.py` | accepted-known-limit: S7B-KL-1 |
+| F06 parse format ids `integer/ascii/v1` and `decimal/plain/v1`, written into a config by `as integer` and `as decimal(...)` (engine-owned) | tag census | `src/decoy/lang/_shapes.py` | `tests/unit/lang/test_shapes.py` |
 | Hidden commands and options | `scan _scan: frozen-hidden`; `validate _gate: frozen-hidden`; `upgrade --url: frozen-hidden`; `ci check --unsafe-debug-log: frozen-hidden`; `run --sample: frozen-hidden`; `run --sample-root: frozen-hidden` | `src/decoy/cli/scan.py`, `src/decoy/cli/validate.py`, `src/decoy/cli/upgrade.py`, `src/decoy/cli/ci.py`, `src/decoy/cli/run/__init__.py` | `tests/sentry/release/test_hidden_names.py` |
 | Public renames before 1.0 (pointer to the engine contract) | the engine taxonomy rename | `docs/release/public-renames.md` | `tests/sentry/release/test_retired_name_residual.py` |
 

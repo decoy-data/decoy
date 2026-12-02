@@ -25,6 +25,20 @@ _KEYWORDS = (
 
 NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*"
 
+# `as` is a word of the language only where a shape follows: `as`, a name, then `(` or `:`. No
+# program that compiled before has that sequence, so a column called `as` still reads as a name
+# wherever it stood, including as the first column of a rule that follows `keep a, b`. (A plain
+# keyword cannot do this: after any name the lexer accepts both a keyword and the next
+# statement's first name, and the keyword wins.) A comment may stand between the
+# words, as everywhere else.
+_COMMENT = r"#[^\r\n]*"
+# White space or a whole comment line: what the parser ignores. The comment must end at the line
+# end, or the regex could stop inside it and read `note:` in `# note:` as a shape.
+_BLANK = rf"(?:\s|{_COMMENT}(?![^\r\n]))"
+_AS = "AS.2: /as(?![A-Za-z0-9_])(?=BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BLANK*[(:])/".replace(
+    "BLANK", _BLANK
+).replace("NAME_PATTERN_HERE", NAME_PATTERN)
+
 GRAMMAR = (
     r"""
 start: DECOY NUMBER pipeline
@@ -81,8 +95,10 @@ gen_link: name ARROW name "." name
 unique: UNIQUE "(" names ")"
 
 ?statement: mask | group | link | keep | where | define | sort | limit | dedupe | drop
-// A trailing `?` marks a rule a tool inferred and nobody has checked yet.
-mask: names ":" treatment [REVIEW_MARK]
+// A trailing `?` marks a rule a tool inferred and nobody has checked yet. `shape` says what the
+// data in the columns looks like.
+mask: names [shape] ":" treatment [REVIEW_MARK]
+shape: AS call
 keep: KEEP names [REVIEW_MARK]
 
 // `{a, b} : rule` keeps the columns consistent with each other within a row.
@@ -151,13 +167,15 @@ ARROW: "<-"
 ARROW_RIGHT: "->"
 REVIEW_MARK: "?"
 PERCENT_SIGN: "%"
-COMMENT: /#[^\r\n]*/
+COMMENT: /COMMENT_PATTERN_HERE/
 
 %import common.WS
 %ignore WS
 %ignore COMMENT
-""".replace("NAME_PATTERN_HERE", NAME_PATTERN)
+""".replace("NAME_PATTERN_HERE", NAME_PATTERN).replace("COMMENT_PATTERN_HERE", _COMMENT)
     + "\n".join(f"{word.upper()}.2: /{word}(?![A-Za-z0-9_])/" for word in _KEYWORDS)
+    + "\n"
+    + _AS
 )
 
 KEYWORD_TERMINALS = frozenset(word.upper() for word in _KEYWORDS)
@@ -182,6 +200,7 @@ DISPLAY = {
     "MINUS": "`-`",
     "ARROW": "`<-`",
     "ARROW_RIGHT": "`->`",
+    "AS": "`as`",
     "REVIEW_MARK": "`?`",
     "PERCENT_SIGN": "`%`",
     "DOT": "`.`",

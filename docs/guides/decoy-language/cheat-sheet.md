@@ -62,7 +62,7 @@ email                 : faker(person_email)
 ssn                   : redact
 customer_id           : hash in customer_ids
 card                  : fpe(charset: digits, validate_luhn: true) in cards
-dob, admitted         : date_shift(min_days: -30, max_days: 30, date_format: "%Y-%m-%d") in dates
+dob, admitted as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in dates
 zip                   : truncate(length: 3)
 salary                : shuffle
 first_name, last_name : faker(person_name) in people deterministic
@@ -72,6 +72,11 @@ tax_id                : redact when country == 'US' and age >= 18
 guess                 : faker(person_phone) ?
 keep id, tier
 ```
+
+A text column that a date or number strategy reads says how, after the names:
+`dob as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates`,
+`age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`.
+`as` goes on a rule's names only, not on a `let` or a `{...}` group.
 
 After a strategy, in this order: `in <namespace>` `deterministic` `vaulted` `when <condition>`.
 A trailing `?` marks a rule nobody has checked; the file does not compile until it is removed.

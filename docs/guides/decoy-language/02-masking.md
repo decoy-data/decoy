@@ -35,6 +35,31 @@ They come in this order, each optional.
 | `vaulted` | Records the mapping in the token vault so it can be reversed later. |
 | `when <condition>` | Masks only the rows where the condition holds. |
 
+## Saying what a column holds
+
+A text column (every CSV column) has no type, so a strategy that reads dates or numbers needs to
+be told how to read it. Write that after the column names with `as`:
+
+```decoy-mask
+dob, admitted as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates
+age as integer                    : top_code(upper: 89)
+income as decimal(precision: 12, scale: 2) : bucketize(width: 10000)
+```
+
+| Written | Means | Compiles to |
+|---|---|---|
+| `as date("<format>")` | Dates written as text in this format, for `date_shift` and `bucket_perturb` | `date_format` |
+| `as integer` | Whole numbers written as text, for `top_code` and `bucketize` | `logical_type: integer` with its `parse_format` |
+| `as decimal(precision: p, scale: s)` | Decimal numbers written as text, for `bucketize` | `logical_type: decimal` with its `parse_format` |
+
+The engine decides which strategy reads which shape. `as` on `hash` is `lang.shape_not_read`,
+`as integer` on `date_shift` is `lang.shape_wrong_family`, and writing `date_format: ...` next to
+`as date(...)` is `lang.option_repeated`. A column from a typed source such as Parquet needs no
+`as`. A `let` takes no `as`, so one `let` serves a CSV table and a Parquet table: write the shape
+on the rule that uses it. A `{a, b}` group takes none either.
+
+`as` is a word only in this place. A column called `as` still works without quotes.
+
 ## Reusing a rule
 
 `let shift = ...` names a rule. Use the name bare, as `dob, admitted : shift`.
