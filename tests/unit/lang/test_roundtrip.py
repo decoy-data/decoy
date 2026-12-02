@@ -319,7 +319,12 @@ def test_the_printed_text_is_the_formatted_text() -> None:
         # Any F06 field beyond the declaration is a contract `as` does not describe.
         _number("age", "integer", _INTEGER, error_policy="null"),
         _number("age", "integer", _INTEGER, output_format={"id": "integer/ascii/v1"}),
-        _number("age", "integer", _INTEGER, sentinel_to_null={"values": ["-1"]}),
+        _number(
+            "age",
+            "integer",
+            _INTEGER,
+            sentinel_to_null={"id": "sentinel/exact/v1", "values": ["-1"]},
+        ),
         _number(
             "n", "decimal", {"id": "decimal/grouped/v1", "precision": 9, "scale": 2, "group": ","}
         ),
