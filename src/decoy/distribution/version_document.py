@@ -53,8 +53,17 @@ VERSION_DOCUMENT_SCHEMA_VERSION = "cli-version-document/v1"
 # The one default endpoint for the signed document. install.sh and install.ps1 carry the
 # checked copy (they run before Python exists); the release identity sentry keeps them equal.
 DEFAULT_URL = release_identity.SITE_ORIGIN + "/cli/version.json"
+# Where a user downloads the latest installer when this decoy cannot read the update channel.
+DOWNLOAD_PAGE_URL = release_identity.SITE_ORIGIN + "/download"
 TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 DEFAULT_VALIDITY_DAYS = 30
+
+
+class UnknownFormat(ValueError):
+    """STUB."""
+
+
+MAX_DOCUMENT_BYTES = 32 * 1024
 
 
 def resolve_version_url(override: str | None = None) -> str:
