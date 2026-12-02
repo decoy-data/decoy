@@ -57,7 +57,7 @@ def _envelope(
     }
 
 
-def _payload(pins: ReleasePins, **over: Any) -> dict[str, Any]:
+def _payload(pins: ReleasePins, **over: object) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "schema_version": _SCHEMA,
         "epoch": 2,
@@ -74,7 +74,7 @@ def _field(envelope: dict[str, Any]) -> str:
     return _b64(signing.canonical_bytes(envelope))
 
 
-def _document(signer: Ed25519PrivateKey, **fields: Any) -> tuple[bytes, str]:
+def _document(signer: Ed25519PrivateKey, **fields: object) -> tuple[bytes, str]:
     payload = {"schema_version": _DOC_SCHEMA, "serial": 5, "expires": _FUTURE, **fields}
     data = signing.canonical_bytes(payload)
     return data, _b64(signer.sign(data))
@@ -378,6 +378,7 @@ def test_a_bad_signature_without_any_rotation_state_is_a_bad_signature(release_p
 
 
 # ---------------------------------------------------------------- AT-UK1-15: the pre-verify parse
+@pytest.mark.serial  # builds a 64 KiB buffer; the scanner counts any large allocation as memory use
 def test_an_oversize_document_is_never_parsed_before_its_signature_is_checked(
     release_pins, tmp_path, monkeypatch
 ):
@@ -406,6 +407,7 @@ def test_a_document_of_exactly_the_cap_is_still_read(release_pins, tmp_path):
     assert kr.resolve_main_key(data, sig, tmp_path / "home").epoch == 2
 
 
+@pytest.mark.serial  # builds a 64 KiB buffer; the scanner counts any large allocation as memory use
 def test_a_verified_document_over_the_cap_is_refused_because_it_was_not_read(
     release_pins, tmp_path
 ):
@@ -641,7 +643,7 @@ def test_the_v1_schema_still_parses():
 
 
 # ---------------------------------------------------------------- check_release_pins
-def _statement_bytes(pins: ReleasePins, **over: Any) -> bytes:
+def _statement_bytes(pins: ReleasePins, **over: object) -> bytes:
     return signing.canonical_bytes(_envelope(pins.b, _payload(pins, **over)))
 
 

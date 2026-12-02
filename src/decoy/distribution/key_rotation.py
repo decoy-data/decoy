@@ -40,8 +40,8 @@ from decoy.distribution.errors import InstallError, TrustCode, UnknownFormat
 STATEMENT_SCHEMA = "cli-key-rotation/v1"
 # The version-document schema tag lives here so the classification below needs no import of
 # `version_document`, which imports this module.
-DOCUMENT_SCHEMA_PREFIX = "cli-version-document/"
-DOCUMENT_SCHEMA_V1 = DOCUMENT_SCHEMA_PREFIX + "v1"
+DOCUMENT_SCHEMA_V1 = "cli-version-document/v1"
+DOCUMENT_SCHEMA_PREFIX = DOCUMENT_SCHEMA_V1.removesuffix("v1")
 # Largest document parsed before its signature is checked. Writers stay at half of it.
 PRE_VERIFY_LIMIT = 64 * 1024
 
@@ -257,6 +257,11 @@ def _canonical_envelope(raw: bytes) -> dict[str, Any]:
     return envelope
 
 
+def _wire_form(raw: bytes) -> str:
+    """The base64 text of the statement bytes, as a document carries it."""
+    return base64.b64encode(raw).decode("ascii")
+
+
 def committed_statement() -> str | None:
     """The statement committed beside the pins, as the base64 string a document carries, or None
     when no rotation has happened. Checked against the pinned backup key on every call, so a
@@ -269,7 +274,7 @@ def committed_statement() -> str | None:
     if backup is None:
         raise TrustRefusal(TrustCode.ROTATION_UNAVAILABLE)
     validate_statement(_canonical_envelope(raw), backup_pem=backup)
-    return base64.b64encode(raw).decode("ascii")
+    return _wire_form(raw)
 
 
 def _pin_problems(main_fp: str, backup_text: str, revoked: frozenset[str]) -> list[str]:
