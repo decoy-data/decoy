@@ -10,9 +10,9 @@ file = "_atomic_batch.py"
 function = "_folder_lock"
 sink = "os.open"
 ordinal = 1
-output_kind = "not-run"
+output_kind = "layout"
 disposition = "read"
-reason = "Opens the folder read-only to take an advisory lock on it; writes nothing."
+reason = "Opens the output folder read-only to take the batch's advisory lock on it (a fixed folder run); writes nothing. The Windows claim is the `_external_claim` row."
 
 [[row]]
 file = "_mask_secret.py"
@@ -111,38 +111,6 @@ disposition = "public"
 reason = "Synthetic demo config and data, shareable by design."
 
 [[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 1
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 2
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 3
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
-file = "cli/init.py"
-function = "_init"
-sink = "write_text"
-ordinal = 4
-disposition = "public"
-reason = "Scaffolded pipeline.yaml: column names, types, paths and secret references, never a value (OQ2)."
-
-[[row]]
 file = "cli/io/_targets.py"
 function = "_write_fixed_width"
 sink = "write_fixed_width"
@@ -171,7 +139,7 @@ reason = "Writes into the stager the caller passes; G-ONE-TARGET-WRITE checks th
 
 [[row]]
 file = "cli/io/_targets.py"
-function = "write_targets"
+function = "write_target"
 sink = "write_table"
 ordinal = 1
 output_kind = "target"
@@ -427,12 +395,12 @@ reason = "`decoy gen` scaffold; imported by run only for names"
 output_kind = "not-run"
 
 [[row]]
-file = "cli/gen/_scaffold.py"
-function = "_publish_pair"
+file = "cli/project/_init_writes.py"
+function = "publish_init_files"
 sink = "publish_local_targets"
 ordinal = 1
 disposition = "entry"
-reason = "`decoy gen` scaffold; imported by run only for names"
+reason = "`decoy init` choke point: every init file (YAML, snapshot) is published here after the output guard"
 output_kind = "not-run"
 
 [[row]]
@@ -508,8 +476,8 @@ reason = "the folder `--out-dir` names, made before targets are written"
 output_kind = "target"
 
 [[row]]
-file = "cli/io/_layout.py"
-function = "RunLayout.commit_latest"
+file = "cli/io/_pointer.py"
+function = "_write_latest"
 sink = "write_atomic"
 ordinal = 1
 disposition = "entry"
@@ -517,8 +485,8 @@ reason = "`out/<name>/LATEST`"
 output_kind = "layout"
 
 [[row]]
-file = "cli/io/_layout.py"
-function = "RunLayout.commit_latest"
+file = "cli/io/_pointer.py"
+function = "_link_current"
 sink = "replace_symlink"
 ordinal = 1
 disposition = "entry"
@@ -545,7 +513,7 @@ output_kind = "not-run"
 
 [[row]]
 file = "cli/io/_targets.py"
-function = "write_targets"
+function = "write_target"
 sink = "mkdir"
 ordinal = 1
 disposition = "entry"
@@ -599,16 +567,16 @@ output_kind = "not-run"
 
 [[row]]
 file = "cli/run/_evidence.py"
-function = "write_evidence"
+function = "_put"
 sink = "write_local_target"
 ordinal = 1
 disposition = "entry"
-reason = "`--evidence-out`"
+reason = "`--evidence-out`: written under an attempt name beside it, then replaces the live file after delivery"
 output_kind = "evidence"
 
 [[row]]
 file = "cli/run/_execute.py"
-function = "execute"
+function = "execute.commit_vault"
 sink = "_commit_vault"
 ordinal = 1
 disposition = "entry"
@@ -641,3 +609,48 @@ ordinal = 1
 disposition = "entry"
 reason = "the installer's `current` link; not a `decoy run` output"
 output_kind = "not-run"
+
+[[row]]
+file = "_atomic_batch.py"
+function = "_external_claim"
+sink = "mkdir"
+ordinal = 1
+output_kind = "not-run"
+disposition = "entry"
+reason = "Makes the lock folder in Decoy's own state, never in the output folder; the batch claim of a host with no folder lock."
+
+[[row]]
+file = "cli/io/_batch.py"
+function = "BatchStage.make_folder"
+sink = "mkdir"
+ordinal = 1
+output_kind = "target"
+disposition = "entry"
+reason = "Makes the output folder (and its missing parents) before a table writer stages its file there, as write_target does for a direct write."
+
+[[row]]
+file = "cli/io/_batch.py"
+function = "write_journal_file"
+sink = "write_local_target"
+ordinal = 1
+output_kind = "layout"
+disposition = "entry"
+reason = "The batch rollback journal, `.decoy-batch.journal`, written 0600 create-only in the output folder and removed at commit."
+
+[[row]]
+file = "cli/lang/_shared.py"
+function = "publish_text"
+sink = "staged_local_target"
+ordinal = 1
+output_kind = "not-run"
+disposition = "public"
+reason = "`decoy fmt --write` and `decoy convert -o` replace a pipeline file the user owns, which holds no data. The staged replace keeps an existing file's mode bits, so a 0640 file stays 0640. A new file takes the owner-only `write_local_target` branch instead."
+
+[[row]]
+file = "cli/lang/_shared.py"
+function = "publish_text"
+sink = "write_bytes"
+ordinal = 1
+output_kind = "not-run"
+disposition = "public"
+reason = "Writes the formatted or converted program into the temp file `staged_local_target` yields; the program is the user's own pipeline text."

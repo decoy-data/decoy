@@ -23,7 +23,8 @@ from decoy.cli.io import INTEGRITY_OUT_OPTION, out_dir_option, pipeline_argument
 from decoy.cli.io import resolve_path as _resolve_path
 from decoy.cli.run import _flow
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContext
-from decoy.cli.run._execute import _load_sources_from_config, _write_mask_outputs
+from decoy.cli.run._execute import _load_sources_from_config, check_before_read
+from decoy.cli.run._pre_scan import check_pre_scan
 from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._vault import VAULT_WRITE_FAILED
 from decoy.ui.output import setup_output
@@ -36,7 +37,8 @@ __all__ = [
     "_has_kind",
     "_load_sources_from_config",
     "_resolve_path",
-    "_write_mask_outputs",
+    "check_before_read",
+    "check_pre_scan",
     "run",
 ]
 
@@ -100,7 +102,8 @@ Examples:
 
   decoy run pipeline.yaml --post-validate-enforce
     Like --post-validate, but exit 4 (findings) when any hard check fails.
-    The masked output is still written. (The report flags are not supported
+    In a project run folder the masked output is withheld after a hard
+    failure; with a fixed output folder it is still written. (The report flags are not supported
     with --chunked.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
@@ -190,9 +193,15 @@ def run(
             "Stream the source through the engine chunk-by-chunk, for inputs "
             "too large to load whole. Works for mask configs whose every "
             "strategy is value-keyed (hash, fpe, redact, truncate, "
-            "text_redact, date_shift, bucketize), plus faker/categorical "
-            "when deterministic with an explicit pool_size / categories "
-            "declared in config; output is identical to a plain run for CSV sources. "
+            "text_redact, date_shift, bucketize), plus deterministic faker "
+            "columns and categorical columns that declare a namespace and their "
+            "categories in config (deterministic, or non-deterministic with "
+            "string categories only, weights the engine can build chunk-safe "
+            "(very uneven weights such as [1, 1e-9, 1, 1] are refused), and a "
+            "`when` condition only in the engine's supported form on text or "
+            "null columns); the rows and values match a plain run, and a CSV target is "
+            "byte-identical. A Parquet target writes each chunk separately, so "
+            "its file bytes can differ with --chunk-size. "
             "Sources and targets use their declared format (csv or parquet; fixed_width "
             "and CSV in a zip or tar archive are not supported with --chunked). "
             "See: decoy explain chunked."
@@ -213,8 +222,7 @@ def run(
             "Write the token vault (encrypted source-to-masked map for "
             "vault: true columns) to this path. The vault plus the config "
             "re-identify every vaulted value: store them separately and "
-            "never alongside the masked output. Needs the engine's vault "
-            "extra (cryptography). Not supported with --chunked."
+            "never alongside the masked output. Not supported with --chunked."
         ),
     ),
     key_label: str = typer.Option(
@@ -347,9 +355,9 @@ def run(
         "--post-validate-enforce",
         help=(
             "Like --post-validate, but exit EXIT_FINDINGS (4) when the "
-            "validator reports any hard-failed check. The masked output is "
-            "still written (the mask succeeded; the findings are a data-quality "
-            "signal). Implies --post-validate. Default off. Not supported with "
+            "validator reports any hard-failed check. In a project run folder the "
+            "masked output is withheld after a hard failure; with a fixed output "
+            "folder it is still written. Implies --post-validate. Default off. Not supported with "
             "--chunked."
         ),
     ),

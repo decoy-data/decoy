@@ -19,8 +19,14 @@ from decoy.cli._sources import (
     resolved_source_config,
 )
 from decoy.cli.exit_codes import exit_code_for
-from decoy.cli.io import RunLayout, prepared_sources
-from decoy.cli.io._targets import check_target_formats, write_targets
+from decoy.cli.io import (
+    DeliverySink,
+    RunLayout,
+    mint_invocation_id,
+    pipeline_source_facts,
+    prepared_sources,
+    quiet_hooks,
+)
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -225,7 +231,6 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         parse_pipeline_config,
         select_execution_adapter,
     )
-    from decoy_engine.contracts.column_shape import NO_SOURCES
     from decoy_engine.profile import profile_source
     from decoy_engine.relationships import (
         RelationshipGraph,
@@ -250,7 +255,7 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         profile,
         decoy_engine_version=engine_version,
         base_dir=pipeline_yaml.parent,
-        sources=NO_SOURCES,
+        sources=pipeline_source_facts(config_dict, pipeline_yaml.parent),
     )
     ns_registry = build_namespace_registry(config_dict, profile)
     if profile.relationships:
@@ -272,7 +277,11 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         relationship_graph=graph,
         namespace_registry=ns_registry,
     )
-    _write_mask_outputs(config_dict, result, RunLayout.fixed(pipeline_yaml.parent))
+    layout = RunLayout.fixed(pipeline_yaml.parent)
+    sink = DeliverySink.open(
+        layout, config_dict, quiet_hooks(lambda item: None), mint_invocation_id()
+    )
+    sink.deliver_outputs(config_dict, result.outputs)
 
 
 def _load_sources_from_config(config_dict: dict, base_dir: Path) -> dict:
@@ -288,17 +297,6 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path) -> dict:
             continue
         out[table_name] = read_source(table_name, src, base_dir)
     return out
-
-
-def _write_mask_outputs(config_dict: dict, result, layout: RunLayout) -> None:
-    """Write each declared target by its declared format, through the shared writer.
-    The engine `ExecutionResult` carries masked tables on `outputs`
-    (dict[table_name -> pa.Table]); not `tables`."""
-    check_target_formats(config_dict, chunked=False)
-    outputs = getattr(result, "outputs", None)
-    if not isinstance(outputs, dict):
-        return
-    write_targets(config_dict, outputs, layout)
 
 
 # ---------------------------------------------------------------------------

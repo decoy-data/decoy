@@ -64,7 +64,6 @@ SCANNED = (
 )
 CONSUMERS = SCANNED[-3:]
 PENDING = {
-    "packaging_tools/release_inputs.toml": "S0a1",
     ".github/workflows/release.yml": "S0a2",
     "generated version.json": "S0a2",
     "generated candidate.json": "S0a2",

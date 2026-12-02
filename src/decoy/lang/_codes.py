@@ -48,6 +48,7 @@ CODES: dict[str, str] = {
     "lang.link_unknown_table": "The parent table is not in the pipeline",
     "lang.name_empty": "A quoted name is empty",
     "lang.nesting": "Lists, maps or brackets are nested too deeply",
+    "lang.not_convertible": "`decoy convert` cannot write a YAML pipeline as a `.decoy` program; the message gives the reason",
     "lang.not_utf8": "The pipeline file is not UTF-8 text",
     "lang.number": "A number is too large to hold",
     "lang.option_not_allowed": "The option has its own syntax, or is set by the statement itself",
@@ -58,6 +59,9 @@ CODES: dict[str, str] = {
     "lang.sample_rows": "A row count is not a whole number",
     "lang.seed_missing": "The pipeline has no seed",
     "lang.setting_repeated": "A setting is given twice",
+    "lang.shape_not_read": "An `as` clause is on a strategy that does not read the value",
+    "lang.shape_unknown": "The word after `as` is not a shape, or a shape has the wrong arguments",
+    "lang.shape_wrong_family": "An `as` clause names a shape the strategy cannot read",
     "lang.strategy_arguments": "A strategy was given more than one plain value",
     "lang.string_escape": "A backslash sequence in double quotes is not one the language reads",
     "lang.subset_condition": "A test uses an operator a subset cannot filter on",
@@ -66,7 +70,7 @@ CODES: dict[str, str] = {
     "lang.unknown_connector": "The source or target is not one the language has",
     "lang.unknown_generator": "The call is not a generator",
     "lang.unknown_strategy": "The name after `:` is not a strategy or a `let`",
-    "lang.unprintable_name": "A name has a quote or a line break and cannot be written",
+    "lang.unprintable_name": "A name has a line break and cannot be written",
     "lang.unprintable_number": "A number is not finite and cannot be written",
     "lang.unreviewed": "A rule still ends with `?`",
     "lang.version": "The first line is not `decoy 1`",
@@ -107,6 +111,16 @@ OPTION_SET_BY_STATEMENT = Code("lang.option_repeated", "`{key}` is already set b
 MAP_KEY_REPEATED = Code("lang.option_repeated", "a key is given twice in this map")
 POSITIONAL_AFTER_OPTION = Code(
     "lang.positional_after_option", "a plain value cannot follow a `key: value` option"
+)
+SHAPE_UNKNOWN = Code(
+    "lang.shape_unknown", '`as` takes `date("...")`, `integer` or `decimal(precision: p, scale: s)`'
+)
+SHAPE_ARGUMENTS = Code("lang.shape_unknown", "`as {shape}` takes {takes}")
+SHAPE_NOT_READ = Code(
+    "lang.shape_not_read", "`{strategy}` does not read the value, so it takes no `as`"
+)
+SHAPE_WRONG_FAMILY = Code(
+    "lang.shape_wrong_family", "`{strategy}` cannot read a column that is `as {shape}`"
 )
 UNKNOWN_STRATEGY = Code("lang.unknown_strategy", "`{name}` is not a strategy or a `let` name")
 STRATEGY_ARGUMENTS = Code(
@@ -211,11 +225,13 @@ CONVERT_INVALID = Code("lang.convert", "the config does not validate")
 CONVERT_LANGUAGE = Code("lang.convert", "the language cannot write this config: {reason}")
 CONVERT_NESTING = Code("lang.convert", "the config is nested too deeply to write")
 CONVERT_SHAPE = Code("lang.convert", "the config has a shape this writer cannot read")
-CONVERT_DIFFERS = Code("lang.convert", "the program for this would not compile back to it")
-UNPRINTABLE_NAME_EMPTY = Code("lang.unprintable_name", "a name cannot be empty")
-UNPRINTABLE_NAME_CHARS = Code(
-    "lang.unprintable_name", "a name with a quote or a line break cannot be written"
+CONVERT_REVIEW_MARK = Code(
+    "lang.convert", "a review note names a column that cannot carry a mark, or is not one line"
 )
+CONVERT_DIFFERS = Code("lang.convert", "the program for this would not compile back to it")
+NOT_CONVERTIBLE = Code("lang.not_convertible", "{reason}")
+UNPRINTABLE_NAME_EMPTY = Code("lang.unprintable_name", "a name cannot be empty")
+UNPRINTABLE_NAME_CHARS = Code("lang.unprintable_name", "a name with a line break cannot be written")
 UNPRINTABLE_NUMBER = Code(
     "lang.unprintable_number", "a number that is not finite cannot be written"
 )
@@ -248,6 +264,10 @@ DESCRIPTORS: tuple[Code, ...] = (
     OPTION_SET_BY_STATEMENT,
     MAP_KEY_REPEATED,
     POSITIONAL_AFTER_OPTION,
+    SHAPE_UNKNOWN,
+    SHAPE_ARGUMENTS,
+    SHAPE_NOT_READ,
+    SHAPE_WRONG_FAMILY,
     UNKNOWN_STRATEGY,
     STRATEGY_ARGUMENTS,
     COLUMN_REPEATED,
@@ -302,6 +322,8 @@ DESCRIPTORS: tuple[Code, ...] = (
     CONVERT_NESTING,
     CONVERT_SHAPE,
     CONVERT_DIFFERS,
+    CONVERT_REVIEW_MARK,
+    NOT_CONVERTIBLE,
     UNPRINTABLE_NAME_EMPTY,
     UNPRINTABLE_NAME_CHARS,
     UNPRINTABLE_NUMBER,

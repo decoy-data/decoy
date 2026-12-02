@@ -39,6 +39,9 @@ that is not on this page.
 |---|---|---|
 | `lang.unknown_strategy` | The name after `:` is not a strategy or a `let` | The hint suggests the nearest strategy |
 | `lang.strategy_arguments` | A strategy was given more than one plain value | Only the provider is plain; the rest are `key: value` |
+| `lang.shape_unknown` | The word after `as` is not a shape, or a shape has the wrong arguments | Write `as date("<format>")`, `as integer` or `as decimal(precision: p, scale: s)` |
+| `lang.shape_not_read` | An `as` clause is on a strategy that does not read the value | Remove `as` |
+| `lang.shape_wrong_family` | An `as` clause names a shape the strategy cannot read | The hint lists the shapes that fit |
 | `lang.column_repeated` | A column has two rules, or two links | Keep one |
 | `lang.group_too_small` | `{...}` has one column | A group needs at least two |
 | `lang.let_repeated` | A `let` name is defined twice | Rename one |
@@ -84,5 +87,6 @@ that is not on this page.
 | `lang.unreviewed` | A rule still ends with `?` | Check the rule, then remove the `?` |
 | `lang.format` | Formatting would have changed the program; the file is left alone | Report it; this is a formatter bug |
 | `lang.convert` | A YAML pipeline cannot be written as a `.decoy` program; the message names the block or gives the compiler's reason | See [page 6](06-from-yaml.md) for what the converter will not write |
-| `lang.unprintable_name` | A name has a quote or a line break and cannot be written | Rename the column or table |
+| `lang.not_convertible` | `decoy convert` cannot write a YAML pipeline as a `.decoy` program; the message gives the reason, which is a `lang.convert` reason | See [page 6](06-from-yaml.md) for what the converter will not write |
+| `lang.unprintable_name` | A name has a line break and cannot be written | Rename the column or table |
 | `lang.unprintable_number` | A number is not finite and cannot be written | Use a finite number |

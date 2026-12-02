@@ -45,6 +45,7 @@ CREATED_IN = {
     "root-help-omitted": "X0a",
     "readme-table-omitted": "X0a",
     "atomic-writer-allow": "L1b.1",
+    "serial-resources": "CLI-PAR-S1",
     "gate-single-entry-allow": "VALIDATE-ALWAYS-P1",
     "csv-read-allow": "CLI-DIALECT-C",
     "scan-call-allow": "FREEZE-ITEM3-C1",
@@ -61,6 +62,8 @@ CREATED_IN = {
     "import-layers": "LAYOUT-C3",
     "canonical-json-allow": "L1b.2",
     "library-writer-allow": "L1b.2",
+    "member-file-names-allow": "DECOY-LANG-S4",
+    "member-name-sites-allow": "DECOY-LANG-S4",
     "kind-canary-pending": "L1c.2",
     "one-error-emitter": "CL0",
     "run-exit-owners": "RESULT-C-DOC2",
@@ -73,6 +76,10 @@ CREATED_IN = {
     "outbound-network-owners": "FREEZE-S6",
     "old-org-refs": "CLI-REL-S0id",
     "lint-debt": "LINTDEBT-A1",
+    "config-field-readers": "PRE-SCAN-RUN-C0",
+    "source-facts-allow": "COLUMN-SHAPE-RULE-C1a",
+    "init-exists-allow": "INIT-SCAN-SCAFFOLD-C3a",
+    "strategy-literal-allow": "INIT-SCAN-SCAFFOLD-C3c",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")

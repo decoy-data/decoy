@@ -1,14 +1,16 @@
 """`decoy run --sample N`: the config, the placement and the scratch folder of a sample.
 
 A sample masks a head slice of the sources into a private scratch folder and writes nothing else
-(plan 4.4). This module owns the three decisions that keep it there:
+(plan 4.4). This module owns the decisions that keep it there:
 
 - `sample_config` renames every output to one relative file name, so nothing a pipeline declares
   (a path, a database, a bucket) is read back or reached;
-- `sample_placement` and `open_sample_layout` put those names in the scratch folder, through the
-  one `OutputPlacement.fixed` and `RunLayout.out_dir` that `--out-dir` uses;
+- `open_sample_layout` and `_context.output_placement` put those names in the scratch folder,
+  through the one `OutputPlacement.fixed` and `RunLayout.out_dir` that `--out-dir` uses;
 - `require_project` and `open_scratch` find the project and take the scratch folder from its
-  library, never from `open_run_layout`, so no claim, `out/<name>/`, `LATEST` or `current`.
+  library, never from `open_run_layout`, so no claim, `out/<name>/`, `LATEST` or `current`;
+- `prepare_sample` and `attach_request` set the sample config and the engine request, and
+  `settle` removes the folder when the post-scan rule blocked the run.
 
 Row choice stays in the engine: `subset.sample_request` is the only builder of a sample request.
 Messages name flags, tables and codes, never a value.
@@ -21,12 +23,12 @@ import copy
 from datetime import timedelta
 from pathlib import Path
 
+from decoy.cli import gen
 from decoy.cli.io import (
     OUTPUT_PATH_ESCAPES,
     PROJECT_NOT_FOUND,
     TARGET_SUFFIX,
     LayoutError,
-    OutputPlacement,
     RunLayout,
     explicit_project,
     find_project,
@@ -34,6 +36,7 @@ from decoy.cli.io import (
     quarantine_enabled,
     sample_target_format,
 )
+from decoy.cli.run import _deliver
 from decoy.cli.run._context import RunContext, UsageRefusal
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
@@ -42,7 +45,7 @@ SCRATCH_OWNER = "sample"  # the library scratch owner; the folder is `sample-<in
 SCRATCH_TTL = timedelta(hours=24)
 QUARANTINE_FILE = "quarantine.jsonl"
 _SAMPLE_BASE = "the sample folder"
-_NOT_READY = "--sample is not available yet. Run the pipeline without --sample."
+_GENERATE_ONLY = "--sample needs a mask table. Use --rows N to preview a generate-only pipeline."
 
 
 def sample_config(config_dict: dict) -> dict:
@@ -76,11 +79,6 @@ def _sample_target(table: str, spec: object) -> dict:
     if fmt == "fixed_width":
         target["layout"] = copy.deepcopy(declared.get("layout"))
     return target
-
-
-def sample_placement(scratch: Path, typed: tuple[tuple[str, Path], ...] = ()) -> OutputPlacement:
-    """The gate's placement for a sample: the scratch folder, as `--out-dir` is placed."""
-    return OutputPlacement.fixed(scratch, typed)
 
 
 def open_sample_layout(scratch: Path) -> RunLayout:
@@ -120,14 +118,14 @@ def open_scratch(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
     allocation = scopes.enter_context(
         library.scratch(SCRATCH_OWNER, ctx.invocation_id, ttl=SCRATCH_TTL)
     )
-    ctx._library, ctx._scratch = library, allocation.path
+    ctx._sample_library, ctx._scratch, ctx._sample_dir = library, allocation.path, allocation.path
     ctx.layout = open_sample_layout(allocation.path)
 
 
 def discard_scratch(ctx: RunContext) -> None:
     """Delete this run's scratch folder, best effort; a no-op when none was taken."""
-    if ctx._library is not None and ctx._scratch is not None:
-        report = ctx._library.delete_scratch(ctx._scratch)
+    if ctx._sample_library is not None and ctx._scratch is not None:
+        report = ctx._sample_library.delete_scratch(ctx._scratch)
         ctx._scratch = None
         if report.skipped:
             if ctx.state.mode is not OutputMode.quiet:
@@ -139,11 +137,54 @@ def discard_scratch(ctx: RunContext) -> None:
                 )
 
 
-def begin(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
-    """The sample branch of `_flow`: the scratch folder, then (until SC2) a refusal.
+def _generate_only(raw: dict) -> bool:
+    """Whether the mapping plainly has generate tables and no mask table (the `--rows` case).
 
-    The run itself lands in SAMPLE SC2. Until then a sample that got this far stops here, so no
-    run can write a declared target by mistake; `_flow` deletes the scratch folder.
+    The same kind rule as `_prepare._has_kind`: a mask table declares `columns`, a generate table
+    a non-empty `generate_columns`. Anything malformed or unclear is left to config validation.
     """
+    tables = raw.get("tables")
+    if not isinstance(tables, list) or not tables or not all(isinstance(t, dict) for t in tables):
+        return False
+    return all("columns" not in t and t.get("generate_columns") for t in tables)
+
+
+def prepare_sample(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
+    """The sample branch of `_flow`, before `_prepare.prepare`: swap in the sample config.
+
+    A pending read error or saved finding is left to `prepare`, which raises it as an ordinary
+    run does, before any scratch folder opens (B7). A plain generate-only mapping refuses here.
+    Then the scratch folder is taken and `ctx.raw` becomes the
+    sample config, so `prepare` gates, places and reads that config everywhere.
+    """
+    raw = ctx.raw
+    if ctx.config_read_error is not None or ctx.saved_findings or not isinstance(raw, dict):
+        return
+    if _generate_only(raw):
+        raise UsageRefusal(_GENERATE_ONLY)
+    assert ctx.sample is not None
+    config = sample_config(gen.scale_row_counts(raw, ctx.sample))
     open_scratch(ctx, scopes)
-    raise UsageRefusal(_NOT_READY)
+    ctx.raw = ctx.raw_cfg = config
+
+
+def attach_request(ctx: RunContext) -> None:
+    """After `prepare` has validated the config: build the engine's one sample request."""
+    from decoy_engine.subset import sample_request
+
+    if ctx.sample is None:
+        return
+    # Zero source rows are asked for: the summary that shows them is a later slice.
+    ctx._sample_request = sample_request(
+        ctx.config_dict,
+        rows=ctx.sample,
+        root=ctx.sample_root,
+        use_config_subset=not ctx.no_subset,
+        display_rows=0,
+    )
+
+
+def settle(ctx: RunContext) -> None:
+    """After the engine run: a blocked sample keeps nothing, so its folder is removed now."""
+    if ctx.sample is not None and _deliver.blocking_failed(ctx):
+        discard_scratch(ctx)

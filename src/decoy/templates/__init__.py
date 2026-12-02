@@ -1,8 +1,10 @@
 """Starter pipeline templates bundled with the decoy CLI.
 
-Each `.yaml` file in this directory is exposed via `decoy list templates`
-and dumped to stdout via `decoy show template <name>`. The same set is
-also offered as a preset by `decoy init`.
+Each template is a `.decoy` file and a `.yaml` file of the same name in
+this directory. They compile to the same config; a test proves each pair.
+The set is exposed via `decoy list templates`, dumped to stdout via
+`decoy show template <name>` (`.decoy`, or YAML with `--yaml`) and offered
+as a preset by `decoy init`.
 """
 
 from __future__ import annotations
@@ -15,7 +17,8 @@ from importlib import resources
 class Template:
     name: str
     summary: str
-    body: str
+    body: str  # the YAML text
+    decoy_body: str  # the `.decoy` text of the same config
 
 
 # Order is the listing order in `decoy list templates`. Summaries echo into
@@ -67,7 +70,7 @@ def list_templates() -> list[Template]:
     """Return every bundled template, in registry order."""
     out: list[Template] = []
     for name, summary in _REGISTRY:
-        out.append(Template(name=name, summary=summary, body=_load(name)))
+        out.append(_build(name, summary))
     return out
 
 
@@ -80,14 +83,20 @@ def get_template(name: str) -> Template | None:
     """Look up a single template by name. None if unknown."""
     for n, summary in _REGISTRY:
         if n == name:
-            return Template(name=n, summary=summary, body=_load(n))
+            return _build(n, summary)
     return None
 
 
-def _load(name: str) -> str:
-    """Read the bundled YAML file using importlib.resources.
+def _build(name: str, summary: str) -> Template:
+    return Template(
+        name=name, summary=summary, body=_load(name, "yaml"), decoy_body=_load(name, "decoy")
+    )
+
+
+def _load(name: str, suffix: str) -> str:
+    """Read one bundled template file (`yaml` or `decoy`) using importlib.resources.
 
     Going through `resources` keeps templates working when the package
     is installed as a wheel rather than from source.
     """
-    return resources.files(__package__).joinpath(f"{name}.yaml").read_text(encoding="utf-8")
+    return resources.files(__package__).joinpath(f"{name}.{suffix}").read_text(encoding="utf-8")

@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 from typing import Any
 
 from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
@@ -69,6 +70,19 @@ def fingerprint(public_pem: str) -> str:
     """The key id used for revocation: sha256 of the raw 32-byte Ed25519 key, lower-case hex.
     Raises ValueError if the PEM is not a loadable Ed25519 public key."""
     return hashlib.sha256(raw_public_bytes(public_pem)).hexdigest()
+
+
+FINGERPRINT = re.compile(r"[0-9a-f]{64}")
+
+
+def fingerprint_or_none(public_pem: object) -> str | None:
+    """The key's fingerprint, or None when ``public_pem`` is not a loadable Ed25519 public key."""
+    if not isinstance(public_pem, str):
+        return None
+    try:
+        return fingerprint(public_pem)
+    except ValueError:
+        return None
 
 
 def verify_detached(payload_bytes: bytes, signature_b64: str, *, expected_public_pem: str) -> bool:

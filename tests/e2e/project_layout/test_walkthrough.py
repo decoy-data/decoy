@@ -136,11 +136,23 @@ def _project_entries(name: str, pipelines: tuple[str, ...], records: int) -> lis
 def _pipeline_out(
     project: str, name: str, runs: dict[str, tuple[str, ...]], latest: str
 ) -> list[str]:
-    """`out/<name>/` with its run folders (each with its files), claim, pointer and link."""
+    """`out/<name>/` with its run folders (each with its files), claim, pointer, its lock and link."""
     base = f"work/{project}/out/{name}"
-    lines = [f"{base}/", f"{base}/LATEST", f"{base}/PIPELINE", f"{base}/current -> {latest}"]
+    lines = [
+        f"{base}/",
+        f"{base}/.LATEST.decoy-lock",
+        f"{base}/LATEST",
+        f"{base}/PIPELINE",
+        f"{base}/current -> {latest}",
+    ]
     for run_id, files in runs.items():
-        lines.append(f"{base}/{run_id}/")
+        # The engine's delivery leaves the run's own lock, a descriptor and a stage marker.
+        lines += [
+            f"{base}/.{run_id}.decoy-lock",
+            f"{base}/{run_id}/",
+            f"{base}/{run_id}/_decoy_publication.json",
+            f"{base}/{run_id}/.decoy-publication-stage",
+        ]
         lines += [f"{base}/{run_id}/{f}" for f in files]
     return lines
 
@@ -162,12 +174,12 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     # acme: one masking pipeline, one generate pipeline.
     monkeypatch.chdir(acme)
     source = home / "data" / "acme" / "members.csv"
-    made = _decoy("init", "members-mask", "--source", str(source))
+    made = _decoy("init", "members-mask", "--source", str(source), "--has-header", "--yaml")
     assert made.exit_code == EXIT_OK, made.output
     assert "scaffolded pipelines/members-mask/pipeline.yaml from" in made.stdout
     assert str(source) in made.stdout
     assert "decoy validate config members-mask" in made.stdout
-    made = _decoy("init", "members-generate", "--preset", "generate", input="\n" * 12)
+    made = _decoy("init", "members-generate", "--preset", "generate", "--yaml", input="\n" * 12)
     assert made.exit_code == EXIT_OK, made.output
     assert "wrote pipelines/members-generate/pipeline.yaml (preset: generate)" in made.stdout
     assert "decoy validate config members-generate" in made.stdout
@@ -181,7 +193,9 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     payload = _json(ran)
     mask_run = acme / "out" / "members-mask" / first
     assert payload["output_dir"] == str(mask_run)
-    assert payload["outputs"] == [{"table": "data", "path": str(mask_run / "members.masked.csv")}]
+    assert payload["outputs"] == [
+        {"table": "members", "path": str(mask_run / "members.masked.csv")}
+    ]
     assert payload["pipeline"]["name"] == "members-mask"
     assert payload["project"]["root"] == str(acme)
 
@@ -214,7 +228,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     stems = {"claims-mask": "claims", "providers-mask": "providers"}
     for name, stem in stems.items():
         given = home / "data" / "globex" / f"{stem}.csv"
-        made = _decoy("init", name, "--source", str(given))
+        made = _decoy("init", name, "--source", str(given), "--has-header", "--yaml")
         assert made.exit_code == EXIT_OK, made.output
         assert f"scaffolded pipelines/{name}/pipeline.yaml from" in made.stdout
         assert str(given) in made.stdout

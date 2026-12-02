@@ -78,11 +78,11 @@ Each step is a level-3 heading `### CJ-NN: <title>` and exactly these labelled l
 
 **Stage:** source
 
-**Command:** `decoy init customers --source data/customers.csv --json -y`
+**Command:** `decoy init customers --source data/customers.csv --has-header --json -y`
 
 **Exit:** 0
 
-**Expected:** `pipelines/customers/pipeline.yaml` is written; the record names the column count and the source.
+**Expected:** `pipelines/customers/pipeline.decoy` is written with every suggested rule ending in `?` and a `# REVIEW:` note above it; the record names the column count, the review count and the source. Open the file, check each line, and delete each `?` before you validate or run it.
 
 **Lands with:** main
 

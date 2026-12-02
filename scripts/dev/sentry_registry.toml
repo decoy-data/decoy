@@ -45,6 +45,12 @@ kind = "json"
 consumer = "tests/sentry/test_gate_single_entry.py"
 
 [[sentry]]
+id = "source-facts-allow"
+baseline = "tests/sentry/baselines/source-facts-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/test_source_facts_single_builder.py"
+
+[[sentry]]
 id = "scan-call-allow"
 baseline = "tests/sentry/baselines/scan-call-allow.json"
 kind = "json"
@@ -136,6 +142,30 @@ kind = "json"
 consumer = "tests/sentry/io_policy/test_library_writer.py"
 
 [[sentry]]
+id = "member-file-names-allow"
+baseline = "tests/sentry/baselines/member-file-names-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
+
+[[sentry]]
+id = "init-exists-allow"
+baseline = "tests/sentry/baselines/init-exists-allow.json"
+kind = "json"
+consumer = "tests/sentry/test_init_write_choke_point.py"
+
+[[sentry]]
+id = "strategy-literal-allow"
+baseline = "tests/sentry/baselines/strategy-literal-allow.json"
+kind = "json"
+consumer = "tests/sentry/config/test_strategy_literals.py"
+
+[[sentry]]
+id = "member-name-sites-allow"
+baseline = "tests/sentry/baselines/member-name-sites-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
+
+[[sentry]]
 id = "kind-canary-pending"
 baseline = "tests/sentry/baselines/kind-canary-pending.json"
 kind = "json"
@@ -197,6 +227,18 @@ id = "old-org-refs"
 baseline = "tests/sentry/baselines/old-org-refs.json"
 kind = "json"
 consumer = "tests/sentry/release/test_old_org_refs.py"
+
+[[sentry]]
+id = "serial-resources"
+baseline = "tests/sentry/baselines/serial-resources.json"
+kind = "json"
+consumer = "tests/sentry/tooling/test_serial_resources.py"
+
+[[sentry]]
+id = "config-field-readers"
+baseline = "tests/sentry/baselines/config-field-readers.json"
+kind = "json"
+consumer = "tests/sentry/config/test_config_field_readers.py"
 
 [[sentry]]
 id = "lint-debt"

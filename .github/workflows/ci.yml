@@ -117,12 +117,17 @@ jobs:
         with:
           python: ${{ matrix.python }}
 
-      # --ignore: the layers-gate job below owns the layer test.
-      - name: pytest unit + sentry
-        run: pytest tests/unit tests/sentry --tb=short --ignore=tests/sentry/layout/test_import_layers.py
+      # The same two passes scripts/dev/gates.sh runs (CLI-PAR S1): a parallel pass of everything
+      # not marked `serial`, then a plain pass of the `serial` tests, which need the host to
+      # themselves. tests/sentry/tooling/_ci_lanes.py rule M5 fails when this split and gates.sh
+      # drift apart. --ignore: the layers-gate job below owns the layer test.
+      - name: pytest (parallel pass)
+        run: pytest tests -m "not serial" -n 4 --dist loadfile --ignore=tests/sentry/layout/test_import_layers.py --tb=short
 
-      - name: pytest e2e
-        run: pytest tests/e2e --tb=short
+      # Runs even after a red parallel pass, so both reds show in one run.
+      - name: pytest (serial pass)
+        if: ${{ !cancelled() }}
+        run: pytest tests -m serial --ignore=tests/sentry/layout/test_import_layers.py --tb=short
 
   # ---------------------------------------------------------------------------
   # layers-gate: import-layer contract in its own venv (LAYOUT C3)
@@ -193,7 +198,7 @@ jobs:
       - name: decoy run against the bundled minimal template (smoke 3b)
         # The canonical run cell: take a tmp CSV in, write a masked CSV
         # out. Reads the template from `decoy show template minimal`
-        # (default mode already prints raw YAML; there is no `--raw`
+        # (`--yaml` prints raw YAML; there is no `--raw`
         # flag), NOT from the repo's `examples/` (those are repo-only,
         # not wheel-shipped -- the smoke must only touch what the wheel
         # actually ships). (S3b redesign: `templates show` folded into
@@ -202,7 +207,7 @@ jobs:
           set -euo pipefail
           mkdir -p smoke_run
           printf 'first_name,last_name,email,ssn,account_status\nAda,Lovelace,ada@example.com,000-00-0000,active\n' > smoke_run/input.csv
-          .smoke/bin/decoy show template minimal > smoke_run/pipeline.yaml
+          .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
           cd smoke_run
           ../.smoke/bin/decoy run pipeline.yaml
           test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"
@@ -319,7 +324,7 @@ jobs:
       - name: Install engine and CLI wheel without dependencies
         # Only the two named artifacts: --no-deps stops the resolver, and the
         # next step installs the complete fingerprinted closure.
-        run: uv pip install --python .venv-certified/bin/python --no-deps "git+https://github.com/decoy-data/decoy-engine@v0.28.3" dist/*.whl
+        run: uv pip install --python .venv-certified/bin/python --no-deps "git+https://github.com/decoy-data/decoy-engine@v0.28.6" dist/*.whl
 
       - name: Install the pinned closure
         run: uv pip install --python .venv-certified/bin/python -r requirements-certified.txt

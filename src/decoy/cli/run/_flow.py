@@ -16,6 +16,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.project import only_pipeline, run_all
 from decoy.cli.run import (
+    _deliver,
     _errors,
     _evidence,
     _execute,
@@ -25,7 +26,14 @@ from decoy.cli.run import (
     _result,
     _sample,
 )
-from decoy.cli.run._context import IntegrityWriteRefusal, RunContext, RunRefusal, UsageRefusal
+from decoy.cli.run._context import (
+    DeliveryRefusal,
+    IntegrityWriteRefusal,
+    RunContext,
+    RunRefusal,
+    UsageRefusal,
+    sample_discarded,
+)
 from decoy.cli.run._notify import (
     _begin_trace,
     _dispatch_run_notifications,
@@ -198,7 +206,7 @@ def _phases(ctx: RunContext) -> None:
                 ctx.progress.add(_trace.recorder.on_event)
                 _scopes.enter_context(use_progress(_trace.recorder))
             if ctx.sample is not None:
-                _sample.begin(ctx, _scopes)
+                _sample.prepare_sample(ctx, _scopes)
             if ctx.rows is None and ctx.out_dir is not None:
                 failed = False
                 try:
@@ -209,21 +217,28 @@ def _phases(ctx: RunContext) -> None:
                     raise _errors.OutDirUsageError()
             if ctx.rows is None:
                 _prepare.prepare(ctx, _scopes)
+                _sample.attach_request(ctx)
                 _execute.execute(ctx)
             else:
                 _prepare.prepare_preview(ctx)
                 _execute.execute_preview(ctx)
         finished = True
-    except typer.Exit:
-        # An inner typer.Exit already set its exit code; keep it out of the catch-all below.
-        raise
-    except UsageRefusal:
-        # A usage refusal ends in `execute`, with the envelope; `finally` still cleans up. The
-        # write refusals stay with `_errors.fail`, which already gives them their document.
-        raise
     except Exception as exc:
-        _failed_with = type(exc).__name__
-        _errors.fail(ctx, exc)
+        if ctx.sample is None and ctx._sink is not None and ctx._sink.settled():
+            # Delivered before this error, whatever it is (a teardown fault, a late writer, an
+            # exit raised on the way out): the run stays delivered, with one cleanup warning, and
+            # takes the success tail. `BaseException` is not caught, so Ctrl-C still propagates.
+            _deliver.note_cleanup(ctx)
+            finished = True
+        elif isinstance(exc, typer.Exit | UsageRefusal | DeliveryRefusal):
+            # An inner exit already set its code, and a usage or delivery refusal ends in
+            # `execute` with the envelope; `finally` still cleans up.
+            raise
+        else:
+            _failed_with = type(exc).__name__
+            # Before the failure document is built, so it names nothing the folder held.
+            _sample.discard_scratch(ctx)
+            _errors.fail(ctx, exc)
     finally:
         # A run that failed before writing anything leaves no empty run folder.
         if not finished and ctx.layout is not None:
@@ -249,11 +264,19 @@ def _phases(ctx: RunContext) -> None:
         _render.finish_preview(ctx)
         return
 
-    failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
-    if failed is not None:
-        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-    _evidence.write_evidence(ctx)
-    _render.commit_latest(ctx)
+    _sample.settle(ctx)
+    if sample_discarded(ctx):
+        pass  # blocked: the folder is gone, so no report, evidence or pointer follows
+    elif ctx._sink is None or ctx._sink.mode == "in_place":
+        # No strict stage (a fixed folder or a run folder on a host without the
+        # engine's lock): the report and evidence follow the outputs and `LATEST` moves last, as
+        # before the sink.
+        failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
+        if failed is not None:
+            _sample.discard_scratch(ctx)  # the last write that can fail ends a sample
+            raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+        _evidence.write_evidence(ctx)
+        _render.commit_latest(ctx)
 
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,

@@ -30,7 +30,7 @@ from decoy.cli.completers import _config_paths
 from decoy.cli.io._pipelines import looks_like_path
 
 MARKER = "SECRET_MARKER_5d1c"
-TWIN = Path(__file__).parent.parent / "lang" / "twins" / "minimal.decoy"
+TWIN = Path(__file__).resolve().parents[3] / "src" / "decoy" / "templates" / "minimal.decoy"
 PROGRAM = TWIN.read_text(encoding="utf-8")
 # The marker rides in a path value: a message may name a strategy or a table, never a value.
 WITH_VALUE = PROGRAM.replace("./input.csv", f"./{MARKER}.csv")
@@ -58,7 +58,7 @@ def test_a_decoy_file_loads_to_the_same_value_as_its_yaml_twin(tmp_path: Path) -
 
     assert pipeline.config["tables"][0]["name"] == "people"
     assert pipeline.unreviewed == ()
-    assert pipeline.locate("tables.0") is None  # no `.decoy` position index yet
+    assert pipeline.locate("tables.0").line == 6  # the `mask people` statement
 
 
 def test_yaml_loads_through_the_same_function(tmp_path: Path) -> None:

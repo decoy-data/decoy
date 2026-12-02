@@ -25,9 +25,10 @@ pipeline my_pipeline {
 ```
 decoy validate pipeline.decoy       check a file
 decoy run pipeline.decoy            run it
+decoy fmt pipeline.decoy --write    canonical layout, comments kept
+decoy convert pipeline.yaml         print the YAML pipeline as .decoy
+decoy convert pipeline.decoy        print the compiled YAML
 ```
-
-Converting from YAML and formatting are not available from the command line yet.
 
 ## Values and names
 
@@ -61,7 +62,7 @@ email                 : faker(person_email)
 ssn                   : redact
 customer_id           : hash in customer_ids
 card                  : fpe(charset: digits, validate_luhn: true) in cards
-dob, admitted         : date_shift(min_days: -30, max_days: 30, date_format: "%Y-%m-%d") in dates
+dob, admitted as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30) in dates
 zip                   : truncate(length: 3)
 salary                : shuffle
 first_name, last_name : faker(person_name) in people deterministic
@@ -71,6 +72,11 @@ tax_id                : redact when country == 'US' and age >= 18
 guess                 : faker(person_phone) ?
 keep id, tier
 ```
+
+A text column that a date or number strategy reads says how, after the names:
+`dob as date("%m/%d/%Y") : date_shift(min_days: -30, max_days: 30) in dates`,
+`age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`.
+`as` goes on a rule's names only, not on a `let` or a `{...}` group.
 
 After a strategy, in this order: `in <namespace>` `deterministic` `vaulted` `when <condition>`.
 A trailing `?` marks a rule nobody has checked; the file does not compile until it is removed.
@@ -143,7 +149,7 @@ settings {
 }
 subset {
   start customers sample 2% by customer_id
-  start orders where total > 1000, status == open, closed_at is null
+  start orders where status == open, closed_at is null
   start vips keys customer_id in [101, 102]
   follow customers.customer_id -> orders.customer_id downward
   budget(max_total_rows: 2_000_000)
@@ -161,7 +167,7 @@ options {
   protected_quarantine: {schema_version: 1, access_policy: "ops", retention_seconds: 3600, max_rows: 1000, max_bytes: 1000000, required_protection: encrypted}
 }
 mask customers from csv("c.csv", header: true) to csv("out/c.csv") { customer_id : hash in customer_ids keep email }
-mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id : hash in customer_ids keep total, status, closed_at }
+mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id <- customers.customer_id orphans preserve keep total, status, closed_at }
 mask vips from csv("v.csv", header: true) to csv("out/v.csv") { customer_id : hash in customer_ids }
 ```
 

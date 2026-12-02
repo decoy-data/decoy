@@ -18,6 +18,7 @@ pipeline {
   subset {
     start customers sample 2% by customer_id
     follow customers.customer_id -> orders.customer_id downward
+    allow dangling
     budget(max_total_rows: 2_000_000)
   }
 
@@ -58,12 +59,13 @@ pipeline {
 |---|---|
 | `start customers sample 2% by customer_id` | Begin with 2% of customers |
 | `start customers sample 500 rows by customer_id` | Or a fixed number |
-| `start orders where total > 1000, status == open` | Or the rows that pass every test |
+| `start orders where status == open, closed_at is null` | Or the rows that pass every test |
 | `start customers keys customer_id in [101, 102]` | Or these exact keys |
 | `follow parent.key -> child.key downward` | How far to follow one foreign key: `both`, `downward`, `upward`, `none` |
+| `allow dangling` | Accept child rows whose parent the subset dropped |
 | `budget(max_total_rows: 2_000_000)` | Stop, rather than grow past this |
 
-A subset follows every foreign key both ways unless a `follow` line says otherwise.
+A subset follows every foreign key both ways unless a `follow` line says otherwise. A `downward` or `none` edge needs `allow dangling`, because child rows can point at parents the subset dropped.
 
 ## Anything without a statement
 

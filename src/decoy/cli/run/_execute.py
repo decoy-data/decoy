@@ -4,14 +4,15 @@ from collections.abc import Iterator
 from contextlib import ExitStack
 from functools import cache, partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
 from decoy.cli import gen
 from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
 from decoy.cli.io import (
+    DeliverySink,
     DuckDBSourceError,
-    RunLayout,
+    Ledger,
     check_target_formats,
     duckdb_probe_config,
     iter_source_chunks,
@@ -29,18 +30,21 @@ from decoy.cli.io import (
     run_report,
     source_schema_and_chunks,
     table_records,
-    write_chunked_output,
-    write_targets,
 )
 from decoy.cli.io import (
     resolve_path as _resolve_path,
 )
 from decoy.cli.run import _progress
-from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext
+from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, subset_request
+from decoy.cli.run._deliver import deliver as _deliver
+from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy.cli.io import PreparedDeclaredSources
 
 
 class _ChunkedGenerateError(Exception):
@@ -83,9 +87,9 @@ def _run_chunked_mask(
     config_dict: dict,
     base_dir: Path,
     chunk_size: int,
-    layout: RunLayout,
+    sink: DeliverySink,
     key_provider=None,
-    ledger: dict[str, Path] | None = None,
+    ledger: Ledger | None = None,
     *,
     evidence: list | None = None,
     pandas_only: bool = False,
@@ -156,14 +160,13 @@ def _run_chunked_mask(
             )
             # A refusal unwinds this stack, so every stream it opened is closed with it.
             staged.callback(getattr(stream, "close", _no_close))
-            published[name] = write_chunked_output(
+            published[name] = sink.write_chunked(
                 stream,
                 resolve_target_format(name, tgt_spec),
                 tgt_spec["path"],
-                layout,
+                name,
                 empty_schema=empty,
-                ledger=ledger,
-                name=name,
+                ledger=ledger if ledger is not None else Ledger(),
                 defer=staged,
             )
     return published
@@ -246,10 +249,12 @@ _CHUNKED_INTEGRITY_MESSAGE = (
 
 def _refuse_chunked_integrity_requested(validated: dict) -> None:
     """Raise when a validated config asks for post-scan integrity on the chunked route."""
-    from decoy_engine.config import post_scan_integrity_requested
+    from decoy_engine.config import post_scan_gate_applies, post_scan_integrity_requested
 
     refuse_unchecked_chunked(validated)  # a model ask: the engine's route refusal, by code
-    if post_scan_integrity_requested(validated):
+    # The gate applies for a relationship too; only a requested report is refused (the warning
+    # below covers the relationship-only outcome).
+    if post_scan_gate_applies(validated) and post_scan_integrity_requested(validated):
         raise _ChunkedIntegrityError(_CHUNKED_INTEGRITY_MESSAGE)
 
 
@@ -317,8 +322,11 @@ def _note_chunked_key_check_skipped(ctx: RunContext) -> None:
     relationships would break chunked runs that work today. Remove this with the key check
     on the chunked route.
     """
-    if not ctx.config_dict.get("relationships"):
-        return
+    from decoy_engine.config import post_scan_gate_applies, post_scan_integrity_requested
+
+    gated = post_scan_gate_applies(ctx.config_dict)
+    if not gated or post_scan_integrity_requested(ctx.config_dict):
+        return  # an ungated config has no key check to skip; a requested report was refused
     message = (
         "--chunked does not run the relationship key check. "
         "Run without --chunked to check the declared relationships."
@@ -330,7 +338,7 @@ def _require_local_io_endpoints(config_dict: dict) -> None:
     """Refuse a config whose `sources`/`targets` declare an s3 or gcs
     endpoint before any data is read or the engine is invoked.
 
-    The helpers below (`_load_sources_from_config`, `_write_mask_outputs`,
+    The helpers below (`_load_sources_from_config`,
     `_run_chunked_mask`) only read and write local files; they would skip a
     cloud entry and report success with that table's output dropped. They
     are shared by `decoy run` and the `decoy.mask()` library API, so the
@@ -349,7 +357,31 @@ def _require_local_io_endpoints(config_dict: dict) -> None:
     check_cloud_endpoints(config_dict)
 
 
-def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool = False) -> dict:
+def check_before_read(
+    config_dict: dict, base_dir: Path, *, chunked: bool
+) -> "PreparedDeclaredSources | None":
+    """Every refusal that reads no row, in one place, before the first source read.
+
+    Holds, in order: the s3/gcs endpoint check; on a chunked run the config-only chunked
+    checks; on a plain run the target format check and the declared-source check. A plain run
+    gets back the `PreparedDeclaredSources` capability, which `_load_sources_from_config`
+    takes so each source header is read once. A chunked run gets `None`.
+    """
+    _require_local_io_endpoints(config_dict)
+    if chunked:
+        _check_chunked_tables(config_dict)
+        return None
+    check_target_formats(config_dict, chunked=False)
+    return prepared_sources(config_dict, base_dir=base_dir)
+
+
+def _load_sources_from_config(
+    config_dict: dict,
+    base_dir: Path,
+    *,
+    lazy: bool = False,
+    prepared: "PreparedDeclaredSources | None" = None,
+) -> dict:
     """Read each `sources[table]` into a `dict[str, pa.Table]`.
 
     With `lazy=True` (a plain `decoy run`) each source the engine has a lazy backend for comes
@@ -364,12 +396,15 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool =
     Checks targets as well as sources (via `_require_local_io_endpoints`):
     this is the first I/O step on every non-chunked path, so an s3/gcs
     target is refused here, before the engine runs, not after the masking
-    work is done and `_write_mask_outputs` finds nowhere to put it. A target whose declared
+    work is done and the sink finds nowhere to put it. A target whose declared
     format contradicts its suffix is refused here too, before the first read.
+
+    With `prepared` (the capability `check_before_read` returned) the checks already ran and
+    are not repeated. Without it the loader runs them itself, so a caller that skips
+    `check_before_read` still refuses.
     """
-    _require_local_io_endpoints(config_dict)
-    check_target_formats(config_dict, chunked=False)
-    prepared_sources(config_dict, base_dir=base_dir)
+    if prepared is None:
+        check_before_read(config_dict, base_dir, chunked=False)
 
     out: dict[str, Any] = {}
     sources = config_dict.get("sources") or {}
@@ -387,28 +422,6 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path, *, lazy: bool =
     return out
 
 
-def _write_mask_outputs(
-    config_dict: dict, result, layout: RunLayout, published: dict[str, Path] | None = None
-) -> dict[str, Path]:
-    """Write each declared target from the V2 ExecutionResult.
-
-    The engine result exposes masked tables on `outputs` (dict[table_name -> pa.Table]);
-    the `targets:` block is a dict keyed by table name. Each file is written by its
-    declared `format` through `cli/io/_targets.py`, and a format that contradicts the path
-    suffix is refused before the first table is written.
-
-    Refuses s3/gcs targets rather than skipping them, for a caller that
-    writes without having gone through `_load_sources_from_config`.
-    """
-    _require_local_io_endpoints(config_dict)
-    check_target_formats(config_dict, chunked=False)
-
-    outputs = getattr(result, "outputs", None)
-    if not isinstance(outputs, dict):
-        return {}
-    return write_targets(config_dict, outputs, layout, published)
-
-
 def execute(ctx: RunContext) -> None:
     """Run the pipeline on the chunked or plain branch and record what the tail reports."""
     # After the gate and before the first write, open the run folder, claim and `out/`.
@@ -417,19 +430,24 @@ def execute(ctx: RunContext) -> None:
         ctx.layout = open_run_layout(ctx.config, ctx.config_dict, ctx.invocation_id)
     layout = ctx.layout
     ctx.execution_started = True
+    # Before the first write, on both routes: a crashed batch's journal is recovered or refused,
+    # the stage is opened, and a quarantine file is a reserved slot.
+    sink = ctx._sink = open_sink(ctx)
     if ctx.chunked:
         chunked_evidence: list = []
         _chunk_paths = _run_chunked_mask(
             ctx.config_dict,
             ctx.config.parent,
             ctx.chunk_size or DEFAULT_CHUNK_SIZE,
-            layout,
+            sink,
             ctx.key_provider,
             ctx._published,
             evidence=chunked_evidence,
             pandas_only=not ctx.gate_result.unified_slice_enabled,
         )
-        ctx._table_records = table_records(dict.fromkeys(_chunk_paths), _chunk_paths)
+        ctx._table_records = table_records(
+            dict.fromkeys(_chunk_paths), sink.final_paths() or ctx._published
+        )
         # Every stream is exhausted here, so the engine's executed flags are final.
         ctx._native_route = _native_gate.classify_route(
             chunked=True,
@@ -437,6 +455,7 @@ def execute(ctx: RunContext) -> None:
             quality_metrics=None,
             chunked_evidence=chunked_evidence,
         )
+        _deliver(ctx)
     else:
         from decoy_engine import run_pipeline
 
@@ -468,10 +487,10 @@ def execute(ctx: RunContext) -> None:
             # casting, relationship jobs without a bounded route, gated transforms).
             resident_fallback=True,
             **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
-            quarantine_path=layout.place_quarantine(ctx.config_dict),
+            quarantine_path=sink.place_quarantine(ctx.config_dict),
             # The config's `subset:` block stays as written; `--no-subset` only tells the engine
             # to leave it unapplied.
-            subset_request="skip" if ctx.no_subset else "config",
+            subset_request=subset_request(ctx),
             **_key_kwargs,
             **_report_kwargs,
             **_native_gate.run_pipeline_kwargs(ctx.gate_result),
@@ -495,12 +514,19 @@ def execute(ctx: RunContext) -> None:
         # default/--no-native intent.
         _native_gate.post_run_verify(intent=ctx.native_intent, route=ctx._native_route)
         # The vault is durable BEFORE any output is published: masked output whose
-        # vault was lost can never be reversed.
+        # vault was lost can never be reversed. Kind R hands it to the stage (rule V).
         if ctx.vault_writer is not None:
-            _commit_vault(ctx.vault_writer, ctx.vault)
-        _written = _write_mask_outputs(ctx.config_dict, result, layout, ctx._published)
+
+            def commit_vault() -> None:
+                _commit_vault(ctx.vault_writer, ctx.vault)
+
+            sink.attach_vault(ctx.vault_writer, ctx.vault, commit_vault)
+        _require_local_io_endpoints(ctx.config_dict)
+        sink.settle_quarantine(result.quality_metrics)
+        sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
         ctx._table_records = table_records(
-            {name: len(tbl) for name, tbl in result.outputs.items()}, _written
+            {name: len(tbl) for name, tbl in result.outputs.items()},
+            sink.final_paths() or ctx._published,
         )
         # S5: capture the quality metrics so the tail can render the
         # requested report sections and apply the enforce -> EXIT_FINDINGS
@@ -513,6 +539,7 @@ def execute(ctx: RunContext) -> None:
         ctx._ev_timings = result.timings
         ctx._ev_engine_warnings = result.warnings
         ctx._notify_row_count = sum(len(tbl) for tbl in result.outputs.values())
+        _deliver(ctx)
 
 
 def execute_preview(ctx: RunContext) -> None:

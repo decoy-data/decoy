@@ -80,12 +80,12 @@ Run the bundled demo. It needs no config and writes to `./decoy_demo/`:
 decoy demo
 ```
 
-Then mask your own CSV. `decoy init` scans the file, picks a strategy for each column and writes
-the YAML with a `# REVIEW:` comment above every guess. Read those comments and edit the file
-before you run it:
+Then mask your own CSV. `decoy init` scans the files, picks a strategy for each column and writes
+the YAML with a `# REVIEW:` comment above every guess. A CSV needs `--has-header` or `--no-header`,
+as for `decoy scan`. Read the comments and edit the file before you run it:
 
 ```sh
-decoy init customers.csv --output pipeline.yaml
+decoy init customers.csv --has-header --output pipeline.yaml
 decoy validate pipeline.yaml
 decoy run pipeline.yaml
 ```
@@ -107,6 +107,8 @@ presets are `minimal`, `hipaa`, `pci`, `gdpr` and `generate`. The file
 | `decoy project new <dir>`        | Make a project folder (`decoy.yaml`, `pipelines/`, `out/`). `decoy project show` and `list` inspect projects. |
 | `decoy setup`                    | Set the maximum memory and threads for this machine. `--max-memory` and `--threads` override one run. |
 | `decoy models list`              | Show which detector models can run here; `decoy models install ner` installs spaCy and the pinned model. |
+| `decoy fmt <file.decoy>`         | Print a `.decoy` file in the canonical layout. `--write` rewrites it and `--check` exits 1 when it would change. |
+| `decoy convert <file>`           | Convert a pipeline between YAML and `.decoy`; the input's kind picks the direction. `-o FILE` writes the result. |
 | `decoy tokenize <path>`          | Replace each `strategy: tokenize` column with a deterministic surrogate. Record the mapping in a local vault. A mask secret is required. |
 | `decoy detokenize <path> <file>` | Reverse a tokenized file from its vault. Fails closed on a missing or wrong vault. |
 | `decoy fit <source.csv>`         | Fit a distribution snapshot of a CSV for `statistical` generate columns. Sensitive columns keep no cell values. |
@@ -215,7 +217,7 @@ vulnerability privately as described in [SECURITY.md](SECURITY.md). The trademar
 
 Functional Source License, Version 1.1, Apache 2.0 Future License
 (FSL-1.1-ALv2). `decoy-engine` moves to the same license from its first FSL
-release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.3 this CLI pins
+release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.6 this CLI pins
 today, are FSL-1.1-ALv2. You may use, modify and
 redistribute Decoy for any purpose except a Competing Use: offering it, or
 something substantially similar built from it, to others as a commercial

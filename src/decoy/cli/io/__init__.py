@@ -12,6 +12,8 @@ The source and DuckDB helpers `decoy run` uses are re-exported here as one bridg
 `cli/_sources.py` and `cli/_duckdb_source.py`, so `cli/run/` imports no private module.
 """
 
+from typing import TYPE_CHECKING
+
 from decoy.cli._duckdb_source import (
     DuckDBFlag,
     DuckDBSourceError,
@@ -30,18 +32,29 @@ from decoy.cli._sources import (
     read_source,
     resolve_path,
     resolved_source_config,
+    scan_gate_refusals,
     scan_prepared_sources,
     source_schema_and_chunks,
 )
+from decoy.cli.io._batch import claim_dir as claim_dir
 from decoy.cli.io._component import is_portable_component
+from decoy.cli.io._delivery import DELIVERABLE_TYPES as DELIVERABLE_TYPES
+from decoy.cli.io._delivery import DeliveryHooks as DeliveryHooks
+from decoy.cli.io._delivery import DeliverySink as DeliverySink
+from decoy.cli.io._delivery import NotDelivered as NotDelivered
+from decoy.cli.io._delivery import SideFileBusy as SideFileBusy
+from decoy.cli.io._delivery import deliverable as deliverable
+from decoy.cli.io._delivery import quiet_hooks as quiet_hooks
 from decoy.cli.io._integrity_report import (
     INTEGRITY_OUT_OPTION,
     INTEGRITY_WRITE_FAILED,
     bare_report_config,
     blocked_run,
     config_sha256,
+    engine_report,
     load_detector_set,
     post_scan_members,
+    pre_scan_models,
     preflight_detectors,
     print_post_scan,
     read_report_config,
@@ -52,7 +65,6 @@ from decoy.cli.io._integrity_report import (
     write_run_report,
 )
 from decoy.cli.io._layout import (
-    PIPELINES_DIR,
     PipelineName,
     RunFolder,
     RunLayout,
@@ -62,9 +74,8 @@ from decoy.cli.io._layout import (
     has_placed_output,
     is_absolute_local,
     is_placed_relative,
-    is_run_id,
+    is_uri,
     is_valid_name,
-    member_yaml,
     mint_invocation_id,
     name_dir,
     name_slug,
@@ -105,6 +116,15 @@ from decoy.cli.io._layout_errors import (
     LayoutWarning,
 )
 from decoy.cli.io._lazy import lazy_sources
+from decoy.cli.io._member_file import (
+    PIPELINE_FILES,
+    PIPELINES_DIR,
+    check_member_output,
+    member_destination,
+    member_file,
+    member_has_link,
+    other_member_file,
+)
 from decoy.cli.io._pipelines import (
     PipelineEntry,
     PipelineRef,
@@ -113,7 +133,6 @@ from decoy.cli.io._pipelines import (
     explicit_project,
     list_pipelines,
     looks_like_path,
-    member_has_link,
     member_ref,
     out_dir_option,
     parse_pipeline_token,
@@ -124,7 +143,11 @@ from decoy.cli.io._pipelines import (
     run_history,
 )
 from decoy.cli.io._placement import (
+    RESULT_PREFIX,
+    Fixed,
+    NoLocalOutput,
     OutputPlacement,
+    Relative,
     ReportTarget,
     fixed_target_overwrites,
     layout_failures,
@@ -133,7 +156,12 @@ from decoy.cli.io._placement import (
     owning_pipeline,
     report_dest,
     resolved_output_collisions,
+    result_not_replaceable,
 )
+from decoy.cli.io._placement import DeliveryRoot as DeliveryRoot
+from decoy.cli.io._placement import Split as Split
+from decoy.cli.io._placement import delivery_root as delivery_root
+from decoy.cli.io._pointer import read_latest as read_latest
 from decoy.cli.io._project import (
     DECOY_DIR,
     DECOY_DIR_GITIGNORE,
@@ -146,14 +174,19 @@ from decoy.cli.io._project import (
     write_decoy_gitignore,
     write_project_marker,
 )
-from decoy.cli.io._run_outputs import RunOutput, run_outputs
+from decoy.cli.io._published import Ledger as Ledger
+from decoy.cli.io._published import PublishedOutput as PublishedOutput
+from decoy.cli.io._run_id import is_run_id
+from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._scan_set import (
     ScanSetFormatError,
     load_scan_set,
     scan_set_from_data,
     select_table,
 )
+from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.cli.io._source_facts import pipeline_source_facts
 from decoy.cli.io._targets import (
     TARGET_SUFFIX,
     TargetFormatError,
@@ -175,12 +208,16 @@ from decoy.cli.io._targets import (
     write_targets,
 )
 
+if TYPE_CHECKING:
+    from decoy_engine import PreparedDeclaredSources as PreparedDeclaredSources
+
 # `quarantine_enabled` is re-exported by alias and kept out of `__all__`: the engine has a
 # reason code spelled the same, and the reason-code copy sentry reads any such string constant
 # as a copy.
 __all__ = [
     "DECOY_DIR",
     "DECOY_DIR_GITIGNORE",
+    "DELIVERABLE_TYPES",
     "GATE_CODES",
     "GATE_DESCRIPTORS",
     "INTEGRITY_OUT_OPTION",
@@ -189,6 +226,7 @@ __all__ = [
     "OUTPUT_PATH_COLLISION",
     "OUTPUT_PATH_ESCAPES",
     "PIPELINES_DIR",
+    "PIPELINE_FILES",
     "PIPELINE_NAME_INVALID",
     "PROJECT_NESTED",
     "PROJECT_NOT_FOUND",
@@ -196,14 +234,23 @@ __all__ = [
     "REPORT_DESCRIPTORS",
     "REPORT_NOT_WRITTEN",
     "REPORT_SOURCE_AMBIGUOUS",
+    "RESULT_PREFIX",
     "TARGET_SUFFIX",
     "WARNING_CODES",
     "WARNING_DESCRIPTORS",
+    "DeliveryHooks",
+    "DeliveryRoot",
+    "DeliverySink",
     "Descriptor",
     "DuckDBFlag",
     "DuckDBSourceError",
+    "Fixed",
     "LayoutError",
     "LayoutWarning",
+    "Ledger",
+    "NoLocalOutput",
+    "NotDelivered",
+    "OutputKind",
     "OutputPlacement",
     "OwnedYaml",
     "OwnedYamlError",
@@ -212,12 +259,17 @@ __all__ = [
     "PipelineRef",
     "PipelineToken",
     "Project",
+    "PublishedOutput",
+    "Relative",
     "ReportTarget",
     "RunFolder",
     "RunHistory",
     "RunLayout",
     "RunOutput",
     "ScanSetFormatError",
+    "SideFile",
+    "SideFileBusy",
+    "Split",
     "TargetFormatError",
     "UnsafeFileError",
     "acquire_relation",
@@ -225,6 +277,7 @@ __all__ = [
     "blocked_run",
     "check_csv_types",
     "check_declared_before_acquire",
+    "check_member_output",
     "check_output_path",
     "check_path_budget",
     "check_target_formats",
@@ -232,8 +285,11 @@ __all__ = [
     "contained_path",
     "create_run_folder",
     "declared_format",
+    "deliverable",
+    "delivery_root",
     "duckdb_probe_config",
     "duckdb_probe_raw",
+    "engine_report",
     "ensure_decoy_dir",
     "entry_format",
     "explicit_project",
@@ -247,6 +303,7 @@ __all__ = [
     "is_portable_component",
     "is_run_id",
     "is_target_format",
+    "is_uri",
     "is_valid_name",
     "iter_source_chunks",
     "layout_failures",
@@ -256,9 +313,10 @@ __all__ = [
     "load_detector_set",
     "load_scan_set",
     "looks_like_path",
+    "member_destination",
+    "member_file",
     "member_has_link",
     "member_ref",
-    "member_yaml",
     "mint_invocation_id",
     "name_dir",
     "name_slug",
@@ -266,6 +324,7 @@ __all__ = [
     "new_run_id",
     "open_out_dir",
     "open_run_layout",
+    "other_member_file",
     "out_dir_option",
     "owning_pipeline",
     "parquet_schema",
@@ -277,12 +336,15 @@ __all__ = [
     "pipeline_label",
     "pipeline_name_for",
     "pipeline_option",
+    "pipeline_source_facts",
     "post_scan_members",
+    "pre_scan_models",
     "preflight_detectors",
     "prepare_out",
     "prepared_sources",
     "print_post_scan",
     "project_relative_posix",
+    "quiet_hooks",
     "read_claim",
     "read_owned_yaml",
     "read_report_config",
@@ -290,6 +352,7 @@ __all__ = [
     "read_source",
     "refuse_unchecked_chunked",
     "relative_outputs",
+    "replaces_final",
     "report_dest",
     "report_detectors",
     "report_file",
@@ -298,10 +361,12 @@ __all__ = [
     "resolve_target_format",
     "resolved_output_collisions",
     "resolved_source_config",
+    "result_not_replaceable",
     "run_history",
     "run_outputs",
     "run_report",
     "sample_target_format",
+    "scan_gate_refusals",
     "scan_prepared_sources",
     "scan_set_from_data",
     "select_table",

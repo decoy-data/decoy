@@ -73,7 +73,7 @@ def test_output_file_writes_a_source_relative_to_it_and_runs(
     _csv(work / "data.csv")
     monkeypatch.chdir(work)
 
-    result = runner.invoke(app, ["init", "-o", "sub/p.yaml", "data.csv", "--quiet"])
+    result = runner.invoke(app, ["init", "-o", "sub/p.yaml", "data.csv", "--has-header", "--quiet"])
 
     assert result.exit_code == EXIT_OK, result.output
     doc = _doc(work / "sub" / "p.yaml")
@@ -91,7 +91,7 @@ def test_output_dash_writes_no_file(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.chdir(work)
     before = _files(work)
 
-    result = runner.invoke(app, ["init", "-o", "-", "data.csv"])
+    result = runner.invoke(app, ["init", "-o", "-", "data.csv", "--has-header", "--yaml"])
 
     assert result.exit_code == EXIT_OK, result.output
     assert "version: 2" in result.stdout
@@ -102,7 +102,9 @@ def test_output_file_needs_no_project(tmp_path: Path, monkeypatch: pytest.Monkey
     work = tmp_path / "plain"
     work.mkdir()
     monkeypatch.chdir(work)
-    result = runner.invoke(app, ["init", "--preset", "minimal", "-o", "p.yaml", "--quiet"])
+    result = runner.invoke(
+        app, ["init", "--preset", "minimal", "--yaml", "-o", "p.yaml", "--quiet"]
+    )
     assert result.exit_code == EXIT_OK, result.output
     assert (work / "p.yaml").is_file()
 
@@ -117,13 +119,24 @@ def test_in_project_source_is_relative_the_target_is_bare_and_it_runs(
     _csv(root / "data" / "members.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "members-mask", "--source", "data/members.csv", "--quiet"])
+    result = runner.invoke(
+        app,
+        [
+            "init",
+            "members-mask",
+            "--source",
+            "data/members.csv",
+            "--has-header",
+            "--yaml",
+            "--quiet",
+        ],
+    )
 
     assert result.exit_code == EXIT_OK, result.output
     yaml_path = root / "pipelines" / "members-mask" / "pipeline.yaml"
     doc = _doc(yaml_path)
-    assert doc["sources"]["data"]["path"] == "../../data/members.csv"
-    assert doc["targets"]["data"]["path"] == "members.masked.csv"
+    assert doc["sources"]["members"]["path"] == "../../data/members.csv"
+    assert doc["targets"]["members"]["path"] == "members.masked.csv"
     assert "name" not in doc  # the folder is the name
     assert not (root / "pipeline.yaml").exists()
     ran = runner.invoke(app, ["run", "members-mask", "--quiet"])
@@ -138,13 +151,15 @@ def test_a_source_outside_the_project_is_written_absolute(
     outside = _csv(tmp_path / "elsewhere" / "claims.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "claims", "--source", str(outside), "--quiet"])
+    result = runner.invoke(
+        app, ["init", "claims", "--source", str(outside), "--has-header", "--yaml", "--quiet"]
+    )
 
     assert result.exit_code == EXIT_OK, result.output
-    written = _doc(root / "pipelines" / "claims" / "pipeline.yaml")["sources"]["data"]["path"]
+    written = _doc(root / "pipelines" / "claims" / "pipeline.yaml")["sources"]["claims"]["path"]
     assert Path(written).is_absolute()
     assert Path(written).resolve() == outside.resolve()
-    assert _doc(root / "pipelines" / "claims" / "pipeline.yaml")["targets"]["data"]["path"] == (
+    assert _doc(root / "pipelines" / "claims" / "pipeline.yaml")["targets"]["claims"]["path"] == (
         "claims.masked.csv"
     )
 
@@ -156,7 +171,7 @@ def test_a_file_argument_names_the_pipeline_after_its_stem(
     _csv(root / "data.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "data.csv", "--quiet"])
+    result = runner.invoke(app, ["init", "data.csv", "--has-header", "--yaml", "--quiet"])
 
     assert result.exit_code == EXIT_OK, result.output
     doc = _doc(root / "pipelines" / "data" / "pipeline.yaml")
@@ -166,7 +181,7 @@ def test_a_file_argument_names_the_pipeline_after_its_stem(
 def test_a_pipeline_that_exists_needs_yes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     root = _project(tmp_path)
     monkeypatch.chdir(root)
-    args = ["init", "orders", "--preset", "minimal"]
+    args = ["init", "orders", "--preset", "minimal", "--yaml"]
     assert runner.invoke(app, [*args, "--quiet"]).exit_code == EXIT_OK
     target = root / "pipelines" / "orders" / "pipeline.yaml"
     target.write_text("# edited\n", encoding="utf-8")
@@ -189,7 +204,7 @@ def test_outside_a_project_without_output_it_refuses_and_writes_nothing(
     monkeypatch.chdir(work)
     before = _files(work)
 
-    result = runner.invoke(app, ["init", "data.csv", "--json"])
+    result = runner.invoke(app, ["init", "data.csv", "--has-header", "--json"])
 
     assert result.exit_code == EXIT_USAGE, result.output
     payload = json.loads(result.stdout)
@@ -205,7 +220,7 @@ def test_outside_a_project_with_no_argument_refuses_before_any_prompt(
     work.mkdir()
     monkeypatch.chdir(work)
 
-    result = runner.invoke(app, ["init"], input="minimal\nname\n\n\n")
+    result = runner.invoke(app, ["init", "--yaml"], input="minimal\nname\n\n\n")
 
     assert result.exit_code == EXIT_USAGE, result.output
     assert "layout.project_not_found" in result.output
@@ -219,7 +234,7 @@ def test_inside_a_project_with_no_argument_the_wizard_asks_for_the_name(
     root = _project(tmp_path)
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "--preset", "minimal"], input="wizard\n\n\n")
+    result = runner.invoke(app, ["init", "--preset", "minimal", "--yaml"], input="wizard\n\n\n")
 
     assert result.exit_code == EXIT_OK, result.output
     assert "Pipeline name" in result.output
@@ -232,7 +247,7 @@ def test_no_name_in_a_non_interactive_mode_is_refused(
     root = _project(tmp_path)
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "--preset", "minimal", "--json"])
+    result = runner.invoke(app, ["init", "--preset", "minimal", "--yaml", "--json"])
 
     assert result.exit_code == EXIT_USAGE, result.output
     assert json.loads(result.stdout)["status"] == "error"
@@ -246,7 +261,7 @@ def test_an_invalid_name_is_refused_with_its_code(
     root = _project(tmp_path)
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", bad, "--preset", "minimal", "--json"])
+    result = runner.invoke(app, ["init", bad, "--preset", "minimal", "--yaml", "--json"])
 
     assert result.exit_code == EXIT_USAGE, result.output
     assert json.loads(result.stdout)["code"] == "layout.pipeline_name_invalid"
@@ -273,7 +288,7 @@ def test_the_project_option_picks_the_project_without_cd(
     monkeypatch.chdir(elsewhere)
 
     result = runner.invoke(
-        app, ["--project", str(root), "init", "orders", "--preset", "minimal", "--quiet"]
+        app, ["--project", str(root), "init", "orders", "--preset", "minimal", "--yaml", "--quiet"]
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -288,7 +303,9 @@ def test_json_names_the_pipeline_and_the_project(
     _csv(root / "data.csv")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "orders", "--source", "data.csv", "--json"])
+    result = runner.invoke(
+        app, ["init", "orders", "--source", "data.csv", "--has-header", "--yaml", "--json"]
+    )
 
     assert result.exit_code == EXIT_OK, result.output
     payload = json.loads(result.stdout)
@@ -305,7 +322,17 @@ def test_a_source_named_with_a_preset_goes_into_the_template_paths(
     monkeypatch.chdir(root)
 
     result = runner.invoke(
-        app, ["init", "orders", "--preset", "minimal", "--source", "data/orders.csv", "--quiet"]
+        app,
+        [
+            "init",
+            "orders",
+            "--preset",
+            "minimal",
+            "--yaml",
+            "--source",
+            "data/orders.csv",
+            "--quiet",
+        ],
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -316,7 +343,9 @@ def test_a_source_named_with_a_preset_goes_into_the_template_paths(
     assert target_entry["path"] == "orders.masked.csv"
 
 
-@pytest.mark.parametrize("preset_args", [["--preset", "minimal"], ["--preset", "generate"]])
+@pytest.mark.parametrize(
+    "preset_args", [["--preset", "minimal", "--yaml"], ["--preset", "generate"]]
+)
 def test_a_planted_link_is_refused_and_the_outside_file_is_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, preset_args: list[str]
 ) -> None:
@@ -364,7 +393,7 @@ def test_the_wizard_writes_a_typed_cwd_relative_source_relative_to_the_yaml(
     monkeypatch.chdir(root)
 
     result = runner.invoke(
-        app, ["init", "--preset", "minimal"], input="orders\ndata/orders.csv\n\n"
+        app, ["init", "--preset", "minimal", "--yaml"], input="orders\ndata/orders.csv\n\n"
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -384,7 +413,7 @@ def test_the_wizard_with_output_file_writes_the_source_relative_to_that_file(
     monkeypatch.chdir(work)
 
     result = runner.invoke(
-        app, ["init", "--preset", "minimal", "-o", "sub/p.yaml"], input="orders.csv\n\n"
+        app, ["init", "--preset", "minimal", "--yaml", "-o", "sub/p.yaml"], input="orders.csv\n\n"
     )
 
     assert result.exit_code == EXIT_OK, result.output
@@ -401,7 +430,7 @@ def test_a_name_that_matches_an_extensionless_file_is_still_a_name(
     (root / "orders").write_text("not data\n", encoding="utf-8")
     monkeypatch.chdir(root)
 
-    result = runner.invoke(app, ["init", "orders", "--preset", "minimal", "--quiet"])
+    result = runner.invoke(app, ["init", "orders", "--preset", "minimal", "--yaml", "--quiet"])
 
     assert result.exit_code == EXIT_OK, result.output
     assert (root / "pipelines" / "orders" / "pipeline.yaml").is_file()
@@ -428,7 +457,6 @@ def _forbid(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr("typer.prompt", boom)
     monkeypatch.setattr("typer.confirm", boom)
-    monkeypatch.setattr("decoy.cli.init._load_dataframe", boom)
     monkeypatch.setattr("decoy.cli.gen._scaffold.fit_exact_snapshot", boom)
 
 
@@ -451,8 +479,8 @@ def _plant(root: Path, outside: Path, kind: str) -> Path:
 @pytest.mark.parametrize(
     "extra",
     [
-        pytest.param(["--preset", "minimal"], id="no-yes-no-prompt"),
-        pytest.param(["--yes", "--source", "data.csv"], id="yes-source-read"),
+        pytest.param(["--preset", "minimal", "--yaml"], id="no-yes-no-prompt"),
+        pytest.param(["--yes", "--source", "data.csv", "--yaml"], id="yes-source-read"),
         pytest.param(["--yes", "--source", "data.csv", "--preset", "generate"], id="generate-fit"),
     ],
 )
@@ -486,7 +514,7 @@ def test_the_link_refusal_beats_the_overwrite_prompt_in_default_mode(
     monkeypatch.chdir(root)
     _forbid(monkeypatch)
 
-    result = runner.invoke(app, ["init", "orders", "--preset", "minimal"])
+    result = runner.invoke(app, ["init", "orders", "--preset", "minimal", "--yaml"])
 
     assert result.exit_code == EXIT_USAGE, result.output
     assert isinstance(result.exception, SystemExit), result.exception

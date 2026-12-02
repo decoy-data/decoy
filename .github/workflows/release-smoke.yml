@@ -85,7 +85,7 @@ jobs:
         # The one install that resolves today's index on purpose, so the weekly
         # run sees transitive-dependency drift. Registered in ci/install-policy.toml.
         if: github.event_name == 'schedule'
-        run: uv pip install --python .smoke/bin/python "git+https://github.com/decoy-data/decoy-engine@v0.28.3" dist/*.whl
+        run: uv pip install --python .smoke/bin/python "git+https://github.com/decoy-data/decoy-engine@v0.28.6" dist/*.whl
 
       - name: decoy --version (smoke 1)
         run: .smoke/bin/decoy --version
@@ -104,15 +104,15 @@ jobs:
       - name: decoy run against the bundled minimal template (smoke 3b)
         # The canonical run cell: take a tmp CSV in, write a masked
         # CSV out. Reads the template from `decoy show template
-        # minimal` (default mode already prints raw YAML -- there is
-        # no `--raw` flag), NOT from the repo's `examples/` (those are
+        # minimal --yaml` (raw YAML, since the default
+        # body is .decoy; there is no `--raw` flag), NOT from the repo's `examples/` (those are
         # repo-only, not wheel-shipped). (S3b redesign: `templates show`
         # folded into the unified `show <kind> <name>` verb.)
         run: |
           set -euo pipefail
           mkdir -p smoke_run
           printf 'first_name,last_name,email,ssn,account_status\nAda,Lovelace,ada@example.com,000-00-0000,active\n' > smoke_run/input.csv
-          .smoke/bin/decoy show template minimal > smoke_run/pipeline.yaml
+          .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
           # Run outputs land in out/<pipeline>/<run id>/, and LATEST names the newest run.
           cd smoke_run
           ../.smoke/bin/decoy run pipeline.yaml

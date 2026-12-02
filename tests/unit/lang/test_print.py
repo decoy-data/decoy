@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.unit.lang._twins import TWINS, program_of
 
 from decoy.lang import LangError
 from decoy.lang._grammar import KEYWORD_TERMINALS
@@ -12,7 +13,7 @@ from decoy.lang._lower import COLUMN_SYNTAX, SETTING_STATEMENTS, lower
 from decoy.lang._parse import parse
 from decoy.lang._print import _SETTINGS, number, print_program, value
 
-_TWINS = sorted((Path(__file__).parent / "twins").glob("*.decoy"))
+_TWINS = sorted(TWINS.glob("*.decoy"))
 _WORDS = sorted(word.lower() for word in KEYWORD_TERMINALS)
 _PROGRAM = """decoy 1
 pipeline {{
@@ -37,7 +38,7 @@ def _reprinted(text: str) -> str:
 
 @pytest.mark.parametrize("twin", _TWINS, ids=lambda path: path.stem)
 def test_a_twin_is_already_in_the_canonical_layout(twin: Path) -> None:
-    text = twin.read_text(encoding="utf-8")
+    text = program_of(twin)
     assert print_program(parse(text)) == text
 
 

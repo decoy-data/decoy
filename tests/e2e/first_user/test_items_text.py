@@ -138,7 +138,9 @@ def test_column_aware_init_header_points_at_explain_not_a_private_module(
     source.write_text("id,city\n1,Austin\n2,Boston\n")
     out = tmp_path / "pipeline.yaml"
 
-    result = runner.invoke(app, ["init", str(source), "--output", str(out), "--quiet"])
+    result = runner.invoke(
+        app, ["init", str(source), "--has-header", "--output", str(out), "--quiet"]
+    )
 
     assert result.exit_code == 0, result.output
     header = [line for line in out.read_text().splitlines() if line.startswith("#")]

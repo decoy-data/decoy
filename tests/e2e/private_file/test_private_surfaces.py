@@ -238,6 +238,28 @@ def test_fit_and_scan_outputs_are_private(tmp_path: Path) -> None:
     assert _mode(scan_out) == 0o600
 
 
+def test_init_scaffold_is_private(tmp_path: Path) -> None:
+    """AT-C3g: a successful scan scaffold is written owner-only, with the rendered bytes."""
+    src = tmp_path / "people.csv"
+    pd.DataFrame({"id": range(30), "email": ["a@x.com"] * 30}).to_csv(src, index=False)
+    out = tmp_path / "scaffold.yaml"
+    _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.yaml")
+    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-", "--yaml").stdout
+    assert _mode(out) == 0o600
+    assert out.read_text(encoding="utf-8") == stdout
+
+
+def test_init_decoy_scaffold_is_private(tmp_path: Path) -> None:
+    """AT-C5k: the `.decoy` scaffold is owner-only, and `-o -` prints the same bytes."""
+    src = tmp_path / "people.csv"
+    pd.DataFrame({"id": range(30), "email": ["a@x.com"] * 30}).to_csv(src, index=False)
+    out = tmp_path / "scaffold.decoy"
+    _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.decoy")
+    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-").stdout
+    assert _mode(out) == 0o600
+    assert out.read_text(encoding="utf-8") == stdout
+
+
 def test_report_writers_are_private(tmp_path: Path) -> None:
     cfg = _config(tmp_path, _HASH)
     evidence = tmp_path / "evidence.json"
@@ -269,6 +291,18 @@ def test_ci_report_and_debug_log_are_private(tmp_path: Path) -> None:
     assert json.loads((repo / "report.json").read_text(encoding="utf-8"))
     assert _mode(repo / "report.json") == 0o600
     assert _mode(repo / "debug.log") == 0o600
+
+
+def test_convert_new_output_is_private(tmp_path: Path) -> None:
+    (tmp_path / "p.yaml").write_text(
+        "version: 2\nglobal_settings: {seed: 1}\n"
+        "sources:\n  t: {type: file, path: in.csv, format: csv, has_header: true}\n"
+        "targets:\n  t: {type: file, path: out.csv, format: csv}\n"
+        "tables:\n  - name: t\n    columns:\n      - {name: a, strategy: redact}\n",
+        encoding="utf-8",
+    )
+    _decoy(tmp_path, "convert", "p.yaml", "-o", "p.decoy")
+    assert _mode(tmp_path / "p.decoy") == 0o600
 
 
 def test_mask_spool_is_private_while_it_exists(tmp_path: Path) -> None:

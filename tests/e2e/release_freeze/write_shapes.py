@@ -76,6 +76,31 @@ OPTIONAL: dict[str, list[str]] = {
     "report show": ["/manifest/warnings/detail/resident_source"],
 }
 
+# A command whose failing document also has a pinned shape: the first `messages` entry of a run
+# that exits 1 on a `.decoy` loader finding, which carries `position`. The success shape pins `messages` as `[]`, so a position field on an error entry
+# could vanish unseen. Each value is the pipeline file the step reads (written by the workspace).
+ERROR_STEPS: dict[str, str] = {"validate config": "bad.decoy"}
+ERROR_SUFFIX = " (error entry)"
+_BAD_DECOY = """decoy 1
+
+pipeline {
+  mask patients from csv("patients.csv", header: true) to csv("out/patients.csv") {
+    ssn : redact
+  }
+}
+"""
+
+_FMT_DECOY = """decoy 1
+
+pipeline {
+  seed 7
+
+  mask patients from csv("patients.csv", header: true) to csv("out/patients.csv") {
+    ssn : redact
+  }
+}
+"""
+
 _TYPES = {bool: "boolean", int: "integer", float: "number", str: "string", type(None): "null"}
 
 
@@ -293,6 +318,8 @@ def build_workspace(root: Path) -> None:
         "patient_id,diagnosis\n" + "".join(f"{i},flu\n" for i in range(1, 6)), encoding="utf-8"
     )
     (root / "pipeline.yaml").write_text(_PIPELINE, encoding="utf-8")
+    (root / "bad.decoy").write_text(_BAD_DECOY, encoding="utf-8")
+    (root / "fmt.decoy").write_text(_FMT_DECOY, encoding="utf-8")
     (root / "integrity.yaml").write_text(_INTEGRITY, encoding="utf-8")
     (root / "tokenize.yaml").write_text(_TOKENIZE, encoding="utf-8")
     (root / "vaulted.yaml").write_text(_VAULTED, encoding="utf-8")
@@ -399,6 +426,8 @@ def _steps() -> list[tuple[str, list[Any]]]:
         ("explain", ["explain", "keys"]),
         ("list", ["list", "templates"]),
         ("show", ["show", "template", "minimal"]),
+        ("fmt", ["fmt", "fmt.decoy"]),
+        ("convert", ["convert", "pipeline.yaml", "-o", "converted.decoy"]),
         ("info", ["info"]),
         ("models list", ["models", "list"]),
         ("models install", ["models", "install", "ner", "--from", "wheels", "--yes"]),
@@ -491,7 +520,18 @@ def capture(root: Path) -> dict[str, Any]:
                     docs[name] = call(argv)
                 continue
             docs[name] = call(argv)
+        docs.update(_error_entries(runner, root))
     return docs
+
+
+def _error_entries(runner: CliRunner, root: Path) -> dict[str, Any]:
+    """The first `messages` entry of each failing step, keyed by command plus `ERROR_SUFFIX`."""
+    out: dict[str, Any] = {}
+    for name, source in ERROR_STEPS.items():
+        result = runner.invoke(app, [*name.split(), str(root / source), "--json"])
+        assert result.exit_code == 1, f"{name} exited {result.exit_code}: {result.stdout}"
+        out[name + ERROR_SUFFIX] = json.loads(result.stdout)["messages"][0]
+    return out
 
 
 def snapshot() -> dict[str, Any]:
@@ -499,7 +539,10 @@ def snapshot() -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         docs = capture(Path(tmp))
     out: dict[str, Any] = {name: {"exempt": why} for name, why in EXEMPT.items()}
+    errors = {n.removesuffix(ERROR_SUFFIX): d for n, d in docs.items() if n.endswith(ERROR_SUFFIX)}
     for name, doc in docs.items():
+        if name.endswith(ERROR_SUFFIX):
+            continue
         dynamic, optional = DYNAMIC.get(name, []), OPTIONAL.get(name, [])
         opaque = OPAQUE.get(name, {})
         entry: dict[str, Any] = {"paths": flatten(shape_of(doc, dynamic, optional, opaque))}
@@ -509,6 +552,8 @@ def snapshot() -> dict[str, Any]:
             entry["opaque_values"] = opaque
         if optional:
             entry["optional_keys"] = optional
+        if name in errors:
+            entry["error_entry"] = flatten(shape_of(errors[name], [], []))
         out[name] = entry
     return dict(sorted(out.items()))
 

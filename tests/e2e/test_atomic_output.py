@@ -98,7 +98,11 @@ def _chunked(cfg: Path, *args: str) -> Any:
 
 
 def _temps(directory: Path) -> list[str]:
-    return sorted(p.name for p in directory.iterdir() if ".decoy-" in p.name)
+    # The engine's leaf lock beside an evidence or vault file is kept on purpose (it is a listed
+    # run output since C2b); every staged, backup or temp name still counts as litter.
+    return sorted(
+        p.name for p in directory.iterdir() if ".decoy-" in p.name and not p.name.endswith("-lock")
+    )
 
 
 def _sha(path: Path) -> str:
@@ -441,9 +445,14 @@ def test_an_artifact_write_failure_keeps_the_prior_file_and_renders_the_code(
 
     monkeypatch.setattr(os, "replace", fail_for_the_artifact)
     result = runner.invoke(app, args)
-    assert result.exit_code == exit_code, result.output
     flat = " ".join(result.output.split())
-    assert f"atomic_write_failed ({os.strerror(errno.EIO)})" in flat, result.output
+    if name == "evidence":
+        # The evidence joins the batch of a fixed-folder run: a failed publish delivers nothing.
+        assert result.exit_code == exit_code, result.output
+        assert "nothing was delivered" in flat, result.output
+    else:
+        assert result.exit_code == exit_code, result.output
+        assert f"atomic_write_failed ({os.strerror(errno.EIO)})" in flat, result.output
     assert art.read_bytes() == b"previous artifact"
     assert _temps(tmp_path) == []
 

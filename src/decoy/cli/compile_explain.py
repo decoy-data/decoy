@@ -42,7 +42,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
-from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.io import pipeline_argument, pipeline_source_facts, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -193,7 +193,6 @@ def compile(
 
     from decoy_engine import __version__ as engine_version
     from decoy_engine import parse_pipeline_config
-    from decoy_engine.contracts.column_shape import NO_SOURCES
     from decoy_engine.plan import compile_plan
     from decoy_engine.profile import profile_from_json
     from decoy_engine.subset import split_subset_config
@@ -251,7 +250,7 @@ def compile(
             decoy_engine_version=engine_version,
             no_profile=not use_profile,
             base_dir=config_path.parent,
-            sources=NO_SOURCES,
+            sources=pipeline_source_facts(run_config, config_path.parent),
         )
     except Exception as exc:
         _compile_error(state, config_path, exc)

@@ -34,7 +34,7 @@ Rules that hold everywhere:
 - Layout is free: spaces and line breaks only separate words. Blocks use braces. Comments start with `#`.
 - Every column of a masked table needs a rule or a `keep`. Columns left out are an error at run time.
 - A call is `name(plain values, key: value, ...)`. Options use the engine's own names.
-- Values: numbers (`1_000`, `2.5`, `1e-6`), `true`/`false`, bare words (`digits`), `"double quoted"` (JSON escapes), `'single quoted'` (taken as written, good for `'C:\data\in.csv'`), lists `[a, b]`, maps `{key: value}`.
+- Values: numbers (`1_000`, `2.5`, `1e-6`), `true`/`false`, bare words (`digits`), `"double quoted"` (JSON escapes), `'single quoted'` (taken as written, except that `''` is one quote: `'Owner''s email'`; good for `'C:\data\in.csv'`), lists `[a, b]`, maps `{key: value}`.
 - A name that is a word of the language, or has a space, goes in single quotes: `'First Name' : redact`, `keep 'limit'`.
 
 ## Masking a table: `mask <table> from <source> to <target> { }`
@@ -53,6 +53,9 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 | `deterministic` | For `faker`, `categorical`, `shuffle`: equal inputs give equal outputs. |
 | `vaulted` | Record the mapping in the token vault so it can be reversed. |
 | `when <condition>` | Mask only the rows where it holds: `when country == 'US' and age >= 18`. |
+
+A text column that a date or number strategy reads says how, after the names: `dob as date("%m/%d/%Y") : date_shift(...)`,
+`age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`. Not on a `let` or a `{...}` group.
 
 Strategies: `redact`, `hash`, `fpe`, `tokenize`, `faker(<provider>)`, `date_shift`, `truncate`,
 `bucketize`, `bucket_perturb`, `top_code`, `shuffle`, `categorical`, `geo_generalize`, `code_set`,
@@ -185,8 +188,9 @@ pipeline {
 
   subset {
     start customers sample 2% by customer_id
-    start orders where total > 1000, status == open, closed_at is null
+    start orders where status == open, closed_at is null
     follow customers.customer_id -> orders.customer_id downward
+    allow dangling
     budget(max_total_rows: 2_000_000)
   }
 
@@ -204,7 +208,7 @@ pipeline {
   }
 
   mask orders from csv("orders.csv", header: true) to csv("out/orders.csv") {
-    customer_id : hash in customer_identity
+    customer_id <- customers.customer_id orphans preserve
     keep total, status, closed_at
   }
 
@@ -225,8 +229,8 @@ pipeline {
   `regex` needs `integrity: true`.
 - `expect <check>(table.column, key: value)`: `leak_check`, `fk_intact`, `no_orphan_children`,
   `luhn`, `npi`, `iban`, `vin`, `regex_match`, `column_in_set`.
-- `quarantine("path", triggers: [...])`, `baseline("path", on_drift: warn)`, `delivery(strict)` or
-  `delivery(best_effort)`, `namespace <name> for table.column, ...`.
+- `quarantine("path", triggers: [...])`, `baseline("path", on_drift: warn)`, `delivery(strict)` (the engine
+  refuses `best_effort` with `delivery_best_effort_unreleased`), `namespace <name> for table.column, ...`.
 - `options { }` takes any top-level config block that has no statement of its own.
 
 ## Mistakes the compiler catches, and the fix

@@ -8,15 +8,13 @@ A declared format that contradicts the path suffix is refused before any source 
 This module holds every CLI table write, whole (`write_table`) and chunked
 (`write_chunked_output`), so one sentry can keep it that way. It also decides which format a
 CLI-written file is read back in (`input_format`, `entry_format`); the read calls themselves
-stay in `cli/_sources.py`.
-
-Source patterns: `cli/_sources.py` for the shape, and the platform's
-`api/jobs/fixed_width_output.py` for the fixed-width frame conversion.
+stay in `cli/_sources.py`. Fixed-width frames follow `api/jobs/fixed_width_output.py`.
 """
 
 from __future__ import annotations
 
 import contextlib
+import contextvars
 import itertools
 import math
 import numbers
@@ -46,6 +44,7 @@ from decoy.cli.io._compression import (
     split_compression,
 )
 from decoy.cli.io._layout import RunLayout, owning_run, placed_path, same_path
+from decoy.cli.io._published import Ledger, LocalOutput
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -54,6 +53,7 @@ SUFFIX_MISMATCH = "target_format_suffix_mismatch"
 STREAMING_UNSUPPORTED = "target_format_streaming_unsupported"
 FORMAT_UNKNOWN = "target_format_unknown"
 UNREADABLE = "target_format_unreadable"
+UNRECORDED = "target_format_unrecorded"
 CSV_UNSUPPORTED_TYPE = "target.csv_unsupported_type"
 CSV_SCHEMA_DRIFT = "target.csv_schema_drift"
 
@@ -237,14 +237,6 @@ def resolve_target_format(table: str, entry: Mapping[str, Any]) -> str:
     return str(entry["format"])
 
 
-def _legacy_format_for_path(path: Path) -> str:
-    """The format the pre-CLI-FMT writer gave a path: `.parquet` was Parquet, all else CSV.
-
-    Not `format_for_path`: the old writer put CSV bytes into a `.pq` path.
-    """
-    return "parquet" if path.suffix.lower() == ".parquet" else "csv"
-
-
 def _unreadable(fmt: object, layout: object) -> TargetFormatError | None:
     if not is_target_format(fmt):
         return TargetFormatError(UNREADABLE, "the file's format cannot be determined")
@@ -299,16 +291,19 @@ def input_format(
     return format_for_path(path), None
 
 
-def entry_format(path: Path, recorded: Mapping[str, Any]) -> tuple[str, Mapping[str, Any] | None]:
+def entry_format(recorded: Mapping[str, Any]) -> tuple[str, Mapping[str, Any] | None]:
     """The format and layout to read one evidence-manifest output in.
 
-    `path` is the output already resolved from the manifest (`resolve_manifest_path`), never
-    the stored text. `recorded` holds the entry's `format` and `layout` keys, without its path.
-    No `format` means a manifest written before CLI-FMT: the legacy suffix rule. An unknown
-    format, or fixed_width without a layout, is refused.
+    `recorded` holds the entry's `format` and `layout` keys, without its path. An entry with no
+    `format` was written before format recording and is refused (`UNRECORDED`), as is an unknown
+    format or fixed_width without a layout.
     """
     if "format" not in recorded:
-        return _legacy_format_for_path(path), None
+        raise TargetFormatError(
+            UNRECORDED,
+            "the evidence manifest entry records no format (written before format recording); "
+            "re-run the pipeline to write a new manifest",
+        )
     layout = recorded.get("layout")
     error = _unreadable(recorded["format"], layout)
     if error is not None:
@@ -526,9 +521,9 @@ def _write_csv(table: pa.Table, writer: pacsv.CSVWriter) -> None:
         writer.write_batch(_csv_batch(batch))
 
 
-def _preflight_csv_targets(config_dict: dict, outputs: Mapping[str, pa.Table]) -> None:
+def preflight_csv_targets(config_dict: dict, outputs: Mapping[str, pa.Table]) -> None:
     """Refuse an unsupported CSV column type in any resident target before any is written."""
-    for table_name, entry, _raw_path, table in _file_targets(config_dict, outputs):
+    for table_name, entry, _raw_path, table in file_targets(config_dict, outputs):
         if isinstance(table, pa.Table) and resolve_target_format(str(table_name), entry) == "csv":
             check_csv_types(str(table_name), table.schema)
 
@@ -552,6 +547,10 @@ class _TargetPrivacy:
 
 PUBLIC_TARGET = _TargetPrivacy(staged_local_target, PUBLIC_MEMBER_MODE)
 PRIVATE_TARGET = _TargetPrivacy(staged_private_target, PRIVATE_MEMBER_MODE)
+
+
+# A staged table's member name, set by each public writer just before its one `_write_table` call.
+_MEMBER_NAME: contextvars.ContextVar[Path | None] = contextvars.ContextVar("member", default=None)
 
 
 def _write_table(
@@ -578,13 +577,14 @@ def _write_table(
         raise TargetFormatError(FORMAT_UNKNOWN, "unsupported target format")
     if fmt == "csv" and not isinstance(data, pd.DataFrame):
         check_csv_types("output", data.schema)
+    named = _MEMBER_NAME.get() or path
     with target.stage(path) as tmp:
         if isinstance(data, pd.DataFrame) and fmt == "csv":
-            with open_csv_sink(tmp, path, member_mode=target.member_mode) as sink:
+            with open_csv_sink(tmp, named, member_mode=target.member_mode) as sink:
                 data.to_csv(sink, index=False)
         elif fmt == "csv":
             with (
-                open_csv_sink(tmp, path, member_mode=target.member_mode) as sink,
+                open_csv_sink(tmp, named, member_mode=target.member_mode) as sink,
                 pacsv.CSVWriter(
                     sink, _csv_schema(data.schema), write_options=_CSV_WRITE_OPTIONS
                 ) as writer,
@@ -603,13 +603,16 @@ def write_table(
     fmt: str,
     path: Path,
     layout: Mapping[str, Any] | None = None,
+    name_as: Path | None = None,
 ) -> None:
     """Write one whole table. The only whole-table writer in the CLI.
 
-    CSV and Parquet are staged beside `path` and published only when the write finishes, so a
-    failure keeps the old file. An existing file keeps its mode bits. Fixed width goes straight
-    to the engine writer, which stages and publishes by itself.
+    `name_as` is the final path when `path` is a staged name (it names an archive member). CSV
+    and Parquet are staged beside `path` and published only when the write finishes, so a failure
+    keeps the old file. An existing file keeps its mode bits. Fixed width goes straight to the
+    engine writer, which stages and publishes by itself.
     """
+    _MEMBER_NAME.set(name_as)
     _write_table(data, fmt, path, layout, PUBLIC_TARGET)
 
 
@@ -625,11 +628,12 @@ def write_private_table(
     """
     if fmt == "fixed_width":
         raise TargetFormatError(FORMAT_UNKNOWN, "a private output cannot be fixed_width")
+    _MEMBER_NAME.set(None)
     _write_table(data, fmt, path, layout, PRIVATE_TARGET)
 
 
 @contextlib.contextmanager
-def _publication(ledger: dict[str, Path] | None, key: str, path: Path) -> Iterator[None]:
+def _publication(ledger: Ledger | None, key: str, path: Path) -> Iterator[None]:
     """Enter `path` in the publication ledger once its write has published the file.
 
     The atomic writer replaces the file and then syncs the directory, so a write that fails
@@ -641,13 +645,13 @@ def _publication(ledger: dict[str, Path] | None, key: str, path: Path) -> Iterat
         yield
     except AtomicWriteError as exc:
         if exc.code == ATOMIC_SYNC_FAILED and ledger is not None:
-            ledger[key] = path
+            ledger[key] = LocalOutput(path)
         raise
     if ledger is not None:
-        ledger[key] = path
+        ledger[key] = LocalOutput(path)
 
 
-def _file_targets(
+def file_targets(
     config_dict: dict, outputs: Mapping[str, pa.Table]
 ) -> Iterator[tuple[Any, dict, str, pa.Table]]:
     """Each declared file target that has an output: (name, entry, declared path, table)."""
@@ -671,30 +675,35 @@ def write_targets(
     config_dict: dict,
     outputs: Mapping[str, pa.Table],
     layout: RunLayout,
-    published: dict[str, Path] | None = None,
+    published: Ledger | None = None,
 ) -> dict[str, Path]:
     """Write each declared file target from `outputs`, by its declared format.
 
-    Callers run `check_target_formats` first so a contradiction is refused before the
-    first table is written; `layout` places each entry as it iterates. Returns table name to
-    path for the files actually published: `_publication` adds a path once its file is in place.
-    `published` is the caller's publication ledger; it is filled as each file is published, so
-    a later failure keeps the earlier entries, and it is the mapping that comes back.
+    Callers run `check_target_formats` first so a contradiction is refused before the first
+    table is written; `layout` places each entry as it iterates. Returns table name to path
+    for the files published. `published` is the caller's ledger, filled as each file lands, so
+    a later failure keeps the earlier entries.
     """
-    published = {} if published is None else published
-    _preflight_csv_targets(config_dict, outputs)
-    for table_name, entry, raw_path, table in _file_targets(config_dict, outputs):
-        fmt = resolve_target_format(str(table_name), entry)
-        path = layout.place_target(raw_path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with _publication(published, str(table_name), path):
-            write_table(table, fmt, path, entry.get("layout"))
-    return published
+    published = Ledger() if published is None else published
+    preflight_csv_targets(config_dict, outputs)
+    for table_name, entry, raw_path, table in file_targets(config_dict, outputs):
+        write_target(table_name, entry, table, layout.place_target(raw_path), published)
+    return {name: out.path for name, out in published.items()}
+
+
+def write_target(
+    name: str, entry: dict, table: pa.Table, path: Path, ledger: Ledger, name_as: Path | None = None
+) -> None:
+    """Write one declared table to `path`: the one per-table writer, also used for staged slots."""
+    fmt = resolve_target_format(str(name), entry)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _publication(ledger, str(name), path):
+        write_table(table, fmt, path, entry.get("layout"), name_as)
 
 
 @contextlib.contextmanager
 def _staged_chunked(
-    out_path: Path, ledger: dict[str, Path] | None, name: str, defer: contextlib.ExitStack | None
+    out_path: Path, ledger: Ledger | None, name: str, defer: contextlib.ExitStack | None
 ) -> Iterator[Path]:
     """The staged temp of one chunked target, published when `defer` (or this block) exits.
 
@@ -715,26 +724,23 @@ def write_chunked_output(
     layout: RunLayout,
     *,
     empty_schema: Callable[[], pa.Schema] | None,
-    ledger: dict[str, Path] | None = None,
+    ledger: Ledger | None = None,
     name: str = "",
     defer: contextlib.ExitStack | None = None,
+    into: Callable[[Path], Path] | None = None,
 ) -> Path | None:
     """Stream masked chunks to the placed `raw_path` in `fmt`. The only chunked writer in the CLI.
 
-    `layout` places the declared path (a run folder for a relative one).
-
-    The chunks go to a staged temp beside `out_path`, published only after the last one, so
+    `layout` places the declared path (a run folder for a relative one). The chunks go to a staged temp beside `out_path`, published only after the last one, so
     a failure after chunk one keeps the old output. The first chunk is read before staging:
     an empty source that writes nothing leaves the old output alone and makes no temp.
     Returns `out_path` once the file is published, or None when nothing was published.
-    `ledger` (the caller's publication ledger) gets `out_path` under `name` as the file is
-    published, including a publication that then failed at the directory sync.
+    `ledger` gets `out_path` under `name` as it is published, even if the directory sync failed.
 
-    With `defer` (an `ExitStack` the caller owns) the staged file is written but not published:
-    publication happens when the caller's stack exits cleanly, and an error anywhere before that
-    discards every staged file on the stack. The caller stages all its targets this way, so no
-    target is published when any chunk of any target fails. The returned path is then the one
-    that stack will publish.
+    With `defer` (an `ExitStack` the caller owns) the staged file is published when that stack
+    exits cleanly, so no target is published when any chunk of any target fails. With `into`
+    (the sink's slot reserver) the file is written to the slot it returns for `out_path`, called
+    once and only after the first chunk, never for an empty CSV source. Never both.
     """
     import pyarrow.parquet as pq
     from decoy_engine import output_schema, output_table
@@ -757,7 +763,9 @@ def write_chunked_output(
         check_csv_types(name or "output", cast("pa.Table", first).schema)
     if schema is not None:
         schema = output_schema(schema)
-    with _staged_chunked(out_path, ledger, name, defer) as tmp:
+    assert into is None or defer is None
+    slot = into(out_path) if into is not None else out_path
+    with _staged_chunked(slot, ledger, name, defer) as tmp:
         if fmt == "parquet":
             with pq.ParquetWriter(str(tmp), schema) as writer:
                 for masked in () if first is _EXHAUSTED else itertools.chain((first,), chunks):
@@ -774,13 +782,11 @@ def write_chunked_output(
                         sink, _csv_schema(masked.schema), write_options=options
                     ) as writer:
                         _write_csv(masked, writer)
-    # Reached only after the staging context published the file (or, with `defer`, is staged).
+    # Reached only once the file is published, staged on `defer`, or filled into the slot.
     return out_path
 
 
-def table_records(
-    rows: Mapping[str, int | None], paths: Mapping[str, Path | None]
-) -> list[dict[str, Any]]:
+def table_records(rows: Mapping[str, int | None], paths: Mapping[str, Any]) -> list[dict[str, Any]]:
     """One `{name, rows, path}` record per table for the run summary.
 
     `rows` is None when the writer streamed and never counted; `path` is None when no file

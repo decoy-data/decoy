@@ -87,6 +87,11 @@ PIPELINE_NAME_COLLISION = Descriptor(
     "The pipeline name {name} is already used by {other} (claim {claim}). "
     "Set a different `name:` or rename one YAML, or delete the claim file.",
 )
+PIPELINE_FILE_AMBIGUOUS = Descriptor(
+    "layout.pipeline_file_ambiguous",
+    "The pipeline folder {folder} holds both a YAML and a .decoy pipeline file. "
+    "Remove one so the pipeline has a single source.",
+)
 OUTPUT_PATH_ESCAPES = Descriptor(
     "layout.output_path_escapes",
     "The output location {path} is not inside {base}. A relative output path must name a "
@@ -115,6 +120,10 @@ DELIVERY_ROOT_SPLIT = Descriptor(
     "Outputs {first} and {second} are not in one delivery folder. Use relative paths for "
     "all outputs, or put every output directly in one folder.",
 )
+DELIVERY_MEMBER_TOO_DEEP = Descriptor(
+    "layout.delivery_member_too_deep",
+    "Output {subject} is nested more than {limit} folders deep. Use a shorter path.",
+)
 SIDE_FILE_IN_OUT = Descriptor(
     "layout.side_file_in_out",
     "{flag} is inside {base}, where Decoy keeps run outputs. Write it outside out/.",
@@ -139,6 +148,14 @@ LATEST_LINK_FAILED = Descriptor(
 LATEST_WRITE_FAILED = Descriptor(
     "layout.latest_write_failed",
     "Could not write LATEST in {path}; the run itself is unaffected.",
+)
+LATEST_COMMIT_UNCERTAIN = Descriptor(
+    "layout.publication_commit_uncertain",
+    "LATEST was replaced, but the folder could not be synced; it may not survive a crash.",
+)
+FOLDER_COMMIT_UNCERTAIN = Descriptor(
+    "layout.folder_commit_uncertain",
+    "The files were replaced, but the folder could not be synced; they may not survive a crash.",
 )
 GITIGNORE_WRITE_FAILED = Descriptor(
     "layout.gitignore_write_failed",
@@ -176,12 +193,14 @@ GATE_DESCRIPTORS: tuple[Descriptor, ...] = (
     PIPELINE_NAME_INVALID,
     PIPELINE_NAME_MISMATCH,
     PIPELINE_NAME_COLLISION,
+    PIPELINE_FILE_AMBIGUOUS,
     OUTPUT_PATH_ESCAPES,
     PATH_TOO_LONG,
     OUTPUT_PATH_COLLISION,
     OUTPUT_DIR_UNUSABLE,
     PROJECT_ROOT_REFUSED,
     DELIVERY_ROOT_SPLIT,
+    DELIVERY_MEMBER_TOO_DEEP,
     SIDE_FILE_IN_OUT,
     CLOUD_TARGET_INVALID,
     CLOUD_TARGET_UNSUPPORTED,
@@ -191,6 +210,8 @@ WARNING_DESCRIPTORS: tuple[Descriptor, ...] = (
     LATEST_INVALID,
     LATEST_LINK_FAILED,
     LATEST_WRITE_FAILED,
+    LATEST_COMMIT_UNCERTAIN,
+    FOLDER_COMMIT_UNCERTAIN,
     GITIGNORE_WRITE_FAILED,
     REPORT_NOT_WRITTEN,
     PROJECT_NESTED,

@@ -265,10 +265,14 @@ def _allowed(
         base: Path | None = out_dir
     else:
         placement = OutputPlacement(typed=typed, chunked=chunked)
-        (run,) = [
-            p for p in (root / "out" / "customers").iterdir() if p.is_dir() and not p.is_symlink()
-        ]
-        base = run
+        folder = root / "out" / "customers"
+        kept = (
+            [p for p in folder.iterdir() if p.is_dir() and not p.is_symlink()]
+            if folder.is_dir()
+            else []
+        )
+        # An aborted run leaves no run folder; the audit then expects no change under it.
+        base = kept[0] if kept else root / "out" / "customers" / "aborted-run"
     # The library root is outside the audit; its folder above it changes when it is made.
     allowed: set[str] = {str(p) for p in (root / ".decoy", *(root / ".decoy").parents)}
     for out in run_outputs(raw, placement, config, base):
@@ -287,6 +291,15 @@ CASES = {
     ),
     "chunked": dict(flags=["--chunked"], post_scan=False, vault=False),
     "out-dir": dict(flags=["--out-dir"], post_scan=True, vault=False),
+    # AT-86c: the chunked route delivers through the sink, so its stage siblings are listed too.
+    "chunked-out-dir": dict(flags=["--chunked", "--out-dir"], post_scan=False, vault=False),
+    "chunked-aborted": dict(flags=["--chunked"], post_scan=False, vault=False, fail=True),
+    "chunked-out-dir-aborted": dict(
+        flags=["--chunked", "--out-dir"], post_scan=False, vault=False, fail=True
+    ),
+    "chunked-leftover-journal": dict(
+        flags=["--chunked", "--out-dir"], post_scan=False, vault=False, journal=True
+    ),
 }
 
 
@@ -333,12 +346,75 @@ def test_a_run_writes_only_what_run_outputs_names(
             args += [flag, str(paths[flag])]
             typed.append((flag, paths[flag]))
     monkeypatch.chdir(root)
+    if spec.get("journal"):
+        from tests.e2e.delivery_sink.test_sink_batch_round2 import _crash_at_commit, _old
+
+        assert out_dir is not None
+        _old(out_dir, ["masked.csv"])
+        _crash_at_commit(out_dir, "masked.csv", "stray.csv")  # a crashed batch's journal
+    if spec.get("fail"):
+        import decoy_engine
+
+        real = decoy_engine.run_mask_chunked
+
+        def one_chunk_then_fault(*a, **k):
+            chunks = real(*a, **k)
+            yield next(chunks)
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(decoy_engine, "run_mask_chunked", one_chunk_then_fault)
     before = _lstat_tree(top, root / ".decoy")
     result = runner.invoke(app, ["run", str(config), *args])
-    assert result.exit_code == 0, result.output
+    assert (result.exit_code != 0) is bool(spec.get("fail")), result.output
     after = _lstat_tree(top, root / ".decoy")
     allowed = _allowed(config, tuple(typed), out_dir, root, "--chunked" in args)
     changed = sorted(p for p, info in after.items() if before.get(p) != info)
     assert [p for p in changed if p not in allowed] == []
     # The audit sees something: the outputs the case asked for are among the changes.
-    assert any(p.endswith("masked.csv") for p in changed), changed
+    if not spec.get("fail"):
+        assert any(p.endswith("masked.csv") for p in changed), changed
+
+
+# --- AT-84 the pointer lock file ------------------------------------------------------------
+
+_LOCK_NAME = ".LATEST.decoy-lock"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the pointer path runs on POSIX")
+def test_the_pointer_lock_file_is_a_listed_layout_output(tmp_path: Path) -> None:
+    from decoy.cli.io._run_outputs import _layout_outputs
+
+    run = tmp_path / "out" / "customers" / "20261109T101500123456Z-0a1b2c3d"
+    listed = {(o.kind, o.path) for o in _layout_outputs(run, strict=True)}
+    assert (OutputKind.LAYOUT, run.parent / _LOCK_NAME) in listed
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the audit walks POSIX links")
+def test_a_tokenize_commit_writes_only_what_run_outputs_names(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV
+
+    monkeypatch.setenv(TEST_MASK_SECRET_ENV, TEST_MASK_SECRET)
+    monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    monkeypatch.delenv("DECOY_PROJECT", raising=False)
+    top = tmp_path.resolve()
+    root = top / "proj"
+    root.mkdir()
+    (root / ".git").mkdir()
+    (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    config = _pipeline(root, post_scan=False, vault=False, quarantine=False)
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    raw["tables"][0]["columns"][1] = {"name": "email", "strategy": "tokenize", "namespace": "em"}
+    config.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    monkeypatch.chdir(root)
+
+    result = runner.invoke(app, ["tokenize", str(config), "--vault", str(top / "tokens.db")])
+
+    assert result.exit_code == 0, result.output
+    out = root / "out"
+    seen = _lstat_tree(root, root / ".decoy")
+    allowed = _allowed(config, (), None, root, False)
+    changed = sorted(p for p in seen if str(out) in p)
+    assert any(p.endswith(_LOCK_NAME) for p in changed), changed
+    assert [p for p in changed if p not in allowed] == []

@@ -1,8 +1,8 @@
 """Reading single tokens: positions, numbers and quoted text.
 
 Text in double quotes takes the JSON escapes (`\\"`, `\\\\`, `\\n`, `\\t`, `\\uXXXX` and the rest of
-that set) and nothing else. Text in single quotes is taken as written, with no escapes, so a
-Windows path or a regular expression needs no doubling; it cannot contain a single quote.
+that set) and nothing else. Text in single quotes is taken as written, so a Windows path or a
+regular expression needs no doubling; a single quote inside it is written as two (`''`).
 
 That is for values. Inside an expression (`when`, `where`, `name = ...`) quoted text is not
 read here at all: the expression goes to the engine exactly as written, and the engine's own
@@ -45,7 +45,7 @@ def unquote(token: Token) -> str:
     """The text a quoted token holds."""
     text = str(token)
     if text[0] == "'":
-        return text[1:-1]
+        return text[1:-1].replace("''", "'")
 
     def replace(match: re.Match[str]) -> str:
         escape = match.group(1)

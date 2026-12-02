@@ -27,6 +27,7 @@ from decoy.cli.fit import fit as fit_command
 from decoy.cli.info import INFO_EPILOG
 from decoy.cli.info import info as info_command
 from decoy.cli.init import INIT_EPILOG, init_command
+from decoy.cli.lang import CONVERT_EPILOG, FMT_EPILOG, convert_command, fmt_command
 from decoy.cli.library import library_app
 from decoy.cli.models import models_app
 from decoy.cli.project import project_app
@@ -71,6 +72,8 @@ Try one of:
   decoy init <name>                Scaffold a pipeline in the current project.
   decoy setup                      Set this box's max memory and threads for `decoy run`.
   decoy models list                Show which detector models can run here; `models install ner`.
+  decoy fmt pipeline.decoy         Put a .decoy file in the canonical layout (`--check`, `--write`).
+  decoy convert pipeline.yaml      Convert a pipeline between YAML and .decoy (`-o FILE` writes it).
   decoy project new acme           Make a project folder for one client's pipelines and outputs.
   decoy list templates             Browse bundled pipeline templates.
   decoy show template hipaa        Dump one bundled template to stdout.
@@ -224,10 +227,10 @@ _NO_NOTICE_COMMANDS = frozenset({"upgrade"})
 
 
 def _key_unresolved() -> bool:
-    from decoy.distribution import release_key
+    from decoy.distribution import key_rotation, release_key
 
     try:
-        release_key.pinned_public_pem()
+        key_rotation.require_pinned_key()
     except release_key.NoPinnedKeyError:
         return True
     except OSError:
@@ -317,6 +320,8 @@ app.command(name="setup", rich_help_panel="Start", epilog=SETUP_EPILOG)(setup_co
 app.add_typer(models_app, name="models", rich_help_panel="Start")
 app.command(name="subset", rich_help_panel="Run", epilog=SUBSET_EPILOG)(subset_command)
 app.command(name="upgrade", rich_help_panel="Start", epilog=UPGRADE_EPILOG)(upgrade_command)
+app.command(name="fmt", rich_help_panel="Start", epilog=FMT_EPILOG)(fmt_command)
+app.command(name="convert", rich_help_panel="Start", epilog=CONVERT_EPILOG)(convert_command)
 
 
 if __name__ == "__main__":

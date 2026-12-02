@@ -2,12 +2,27 @@
 
 Status: current
 
-A `.decoy` file compiles to exactly the YAML you would have written. An existing YAML pipeline
-can be converted the other way, but converting is not available from the command line yet.
+A `.decoy` file compiles to exactly the YAML you would have written. `decoy convert` turns an
+existing YAML pipeline into a `.decoy` program, and a `.decoy` file into the YAML it compiles to:
+
+```
+decoy convert pipeline.yaml                      print the program
+decoy convert pipeline.yaml -o pipeline.decoy    write it to a file
+decoy convert pipeline.decoy                     print the compiled YAML
+decoy convert pipeline.decoy -o pipeline.yaml --json
+```
+
+The input's file name picks the direction. `--json` needs `-o`, so no program text goes into the
+JSON result. A `.decoy` file with a problem, or with a rule still marked `?`, is refused with
+exit 1: YAML cannot keep the mark. Remove each `?` after you check the rule, then convert.
 
 The converter checks its own work. It compiles the program it wrote and compares the result with
 your YAML as the engine sees it. If they differ it refuses, naming the block that would change,
 rather than write something close.
+
+A `date_format` on a date strategy comes out as `as date("...")`, and a plain integer or decimal
+declaration (`logical_type` with its `parse_format`) as `as integer` or `as decimal(...)`. Any
+other setting stays an option on the strategy.
 
 ## Side by side
 
@@ -90,3 +105,6 @@ pipeline {
 | `quarantine` with `enabled: false` | Writing `quarantine(...)` turns it on; leave the block out instead |
 | A `null` where a value is expected | The language has no spelling for it |
 | An expression with `**`, `%`, `&` or attribute access | The language holds the engine's closed expression forms only |
+
+A refusal is exit 1 with the code `lang.not_convertible` and a reason that names the block, never
+a value from your file. Nothing is written, and `-o` leaves an existing file as it was.

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import copy
 import math
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import Any
 
@@ -38,6 +39,7 @@ from decoy.lang._codes import (
     CONVERT_NESTING,
     CONVERT_NO_CONNECTOR,
     CONVERT_PROVIDER_CLASH,
+    CONVERT_REVIEW_MARK,
     CONVERT_SEED_KIND,
     CONVERT_SETTING_ONE_VALUE,
     CONVERT_SHAPE,
@@ -65,8 +67,9 @@ from decoy.lang._lower import (
     lower,
 )
 from decoy.lang._parse import parse
-from decoy.lang._print import print_program
+from decoy.lang._print import Notes, print_program
 from decoy.lang._safety import SHAPES
+from decoy.lang._shapes import split_shape
 from decoy.lang._subset import PREDICATES, SEED_MODES
 from decoy.lang._validate import validate
 
@@ -174,6 +177,15 @@ def _connector(entry: dict[str, Any], *, is_source: bool, path: str) -> nodes.Ca
     raise ConvertError(CONVERT_NO_CONNECTOR, path)
 
 
+def _shape(column: dict[str, Any], path: str) -> tuple[nodes.Shape | None, dict[str, Any]]:
+    """The `as` clause for a column's config, and the column without the fields it stands for."""
+    said, rest = split_shape(column)
+    if said is None:
+        return None, column
+    word, positional, options = said
+    return nodes.Shape(_call(word, positional, options, path), NOWHERE), rest
+
+
 def _treatment(column: dict[str, Any], path: str) -> nodes.Treatment:
     rest = {k: v for k, v in column.items() if k not in ("name", "coherent_with") and v is not None}
     strategy = rest.pop("strategy")
@@ -220,7 +232,15 @@ def _shaping(op: dict[str, Any], path: str) -> nodes.Shaping:
     return nodes.Sort(tuple(nodes.SortKey(_name(c), bool(up)) for c, up in keys), NOWHERE)
 
 
-def _mask_table(table: dict[str, Any], index: int, config: dict[str, Any]) -> nodes.Table:
+def _mask_table(
+    table: dict[str, Any],
+    index: int,
+    config: dict[str, Any],
+    reviewed: frozenset[str] = frozenset(),
+) -> nodes.Table:
+    """The table's statements. A column in `reviewed` gets a statement of its own that ends with
+    `?`: it is never merged with a neighbour, so removing its mark clears that column only. A
+    coherent group is one statement, marked when any member is reviewed."""
     name, path = table["name"], f"tables[{index}]"
     if name not in config.get("sources", {}) or name not in config.get("targets", {}):
         raise ConvertError(CONVERT_NEEDS_SOURCE_TARGET, path)
@@ -240,25 +260,45 @@ def _mask_table(table: dict[str, Any], index: int, config: dict[str, Any]) -> no
         same_rule = position > 0 and typed(rule) == typed(
             {k: v for k, v in columns[position - 1].items() if k != "name"}
         )
+        marked = column_name in reviewed
         if column.get("coherent_with"):
             members = [column_name, *column["coherent_with"]]
             grouped.update(members)
             treatment = _treatment(column, column_path)
-            statements.append(nodes.Mask(_names(members), treatment, NOWHERE, coherent=True))
+            statements.append(
+                nodes.Mask(
+                    _names(members),
+                    treatment,
+                    NOWHERE,
+                    coherent=True,
+                    unreviewed=any(member in reviewed for member in members),
+                )
+            )
         elif rule == {"strategy": CHILD_STRATEGY}:
             pass  # the link below is its whole statement
         elif rule == {"strategy": KEEP_STRATEGY}:
-            if isinstance(previous, nodes.Keep):
+            if isinstance(previous, nodes.Keep) and not marked and not previous.unreviewed:
                 statements[-1] = nodes.Keep((*previous.columns, _name(column_name)), NOWHERE)
             else:
-                statements.append(nodes.Keep((_name(column_name),), NOWHERE))
+                statements.append(nodes.Keep((_name(column_name),), NOWHERE, unreviewed=marked))
         else:
-            treatment = _treatment(column, column_path)
-            if same_rule and isinstance(previous, nodes.Mask) and not previous.coherent:
+            shape, shaped = _shape(column, column_path)
+            treatment = _treatment(shaped, column_path)
+            if (
+                same_rule
+                and isinstance(previous, nodes.Mask)
+                and not previous.coherent
+                and not marked
+                and not previous.unreviewed
+            ):
                 merged = (*previous.columns, _name(column_name))
-                statements[-1] = nodes.Mask(merged, treatment, NOWHERE)
+                statements[-1] = nodes.Mask(merged, treatment, NOWHERE, shape=previous.shape)
             else:
-                statements.append(nodes.Mask((_name(column_name),), treatment, NOWHERE))
+                statements.append(
+                    nodes.Mask(
+                        (_name(column_name),), treatment, NOWHERE, unreviewed=marked, shape=shape
+                    )
+                )
         statements.extend(link for first, link in links if first == column_name)
     return nodes.Table(
         _name(name),
@@ -459,7 +499,9 @@ def _subset(subset: dict[str, Any]) -> nodes.Subset:
     )
 
 
-def _program(config: dict[str, Any]) -> nodes.Program:
+def _program(
+    config: dict[str, Any], review: Mapping[tuple[str, str], str] | None = None
+) -> nodes.Program:
     if config.get("version") != CONFIG_VERSION:
         raise ConvertError(CONVERT_VERSION, "version", version=CONFIG_VERSION)
     settings = dict(config["global_settings"])
@@ -471,7 +513,12 @@ def _program(config: dict[str, Any]) -> nodes.Program:
     tables = [
         _generate_table(table, index, config)
         if table.get("generate_columns")
-        else _mask_table(table, index, config)
+        else _mask_table(
+            table,
+            index,
+            config,
+            frozenset(column for (owner, column) in (review or {}) if owner == table["name"]),
+        )
         for index, table in enumerate(config["tables"])
     ]
     known = {table["name"] for table in config["tables"]}
@@ -531,13 +578,44 @@ def _first_difference(compiled: dict[str, Any], config: dict[str, Any]) -> str:
     return next((key for key in theirs if ours.get(key) != theirs[key]), "")
 
 
-def convert_config(config: dict[str, Any]) -> str:
-    """The `.decoy` program for a pipeline config, checked to compile back to the same pipeline."""
+def _check_review(config: dict[str, Any], review: Mapping[tuple[str, str], str]) -> None:
+    """Every review key must name something that can carry its note, and every note must be one
+    comment line. A key that would silently print nothing is a mark that never appears, so it is
+    refused instead. The message names no table, column or note."""
+    tables = {table["name"]: table for table in config.get("tables", [])}
+    for (owner, column), note in review.items():
+        table = tables.get(owner)
+        failure = None
+        if not isinstance(note, str) or not note.isprintable():
+            failure = ConvertError(CONVERT_REVIEW_MARK, "review")
+        elif table is None or table.get("generate_columns"):
+            failure = ConvertError(CONVERT_REVIEW_MARK, "review")
+        elif column:
+            rules = {c["name"]: c for c in table.get("columns", [])}
+            if column not in rules or {k: v for k, v in rules[column].items() if k != "name"} == {
+                "strategy": CHILD_STRATEGY
+            }:
+                failure = ConvertError(CONVERT_REVIEW_MARK, "review")
+        if failure is not None:
+            raise failure
+
+
+def convert_config(
+    config: dict[str, Any], *, review: Mapping[tuple[str, str], str] | None = None
+) -> str:
+    """The `.decoy` program for a pipeline config, checked to compile back to the same pipeline.
+
+    `review` maps `(table, column)` to a one-line note for a rule a tool suggested. Each such
+    column becomes its own statement ending with `?`, with `# REVIEW: <note>` above it; a key
+    `(table, "")` puts a note above the table and no mark. Without `review` the text is the same
+    as it has always been."""
     # The engine's own account of what the config sets: its types, not the file's (a seed
     # written as text is a number here), and nothing that was left unset or null.
     source = _validated(config).model_dump(exclude_unset=True, exclude_none=True, by_alias=True)
+    review = review or {}
+    _check_review(source, review)  # the dump `_program` reads, so null keys cannot hide a link
     try:
-        text = print_program(_program(source))
+        text = print_program(_program(source, review), Notes(reviewed=review) if review else None)
         compiled, spans = lower(parse(text))
         validate(compiled, spans)
         # Against the input as given, not the dump used to build the program: that dump drops

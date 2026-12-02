@@ -7,12 +7,13 @@ from pathlib import Path
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from tests.unit.lang._twins import TWINS
 
 from decoy.lang import LangError, format_text
 from decoy.lang._lower import lower
 from decoy.lang._parse import parse
 
-_TWINS = sorted((Path(__file__).parent / "twins").glob("*.decoy"))
+_TWINS = sorted(TWINS.glob("*.decoy"))
 _SOURCE = """# Nightly export
 # owner: data team
 decoy 1

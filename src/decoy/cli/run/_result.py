@@ -21,7 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 import typer
 
@@ -29,10 +29,43 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
-from decoy.cli.io import declared_format
-from decoy.cli.run._context import RunContext, library_choice, library_label, output_placement
+from decoy.cli.io import RESULT_PREFIX, declared_format, result_not_replaceable
+from decoy.cli.run._context import (
+    RunContext,
+    delivery_withheld,
+    library_choice,
+    library_label,
+    output_placement,
+    shown_published,
+)
 from decoy.ui.output import OutputMode, emit_error, emit_json
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy.cli.io import DeliverySink
+
+
+class _Blocking(Protocol):
+    @property
+    def blocking(self) -> bool: ...
+
+
+class PostScanBlock(Protocol):
+    """What this module reads of the engine's `PostScanBlockedError`."""
+
+    report: dict[str, Any]
+
+    @property
+    def verdict(self) -> _Blocking: ...
+
+
+class _Checked(Protocol):
+    checks: tuple[Any, ...]
+
+    def model_copy(self: "_D", *, update: dict[str, object]) -> "_D": ...
+
+
+_D = TypeVar("_D", bound=_Checked)
 
 _BUILT = {"document": "built", "file": "not_requested", "code": None}
 _FAILED = {"document": "failed", "file": "not_requested", "code": "run_result_build_failed"}
@@ -69,9 +102,21 @@ def _output(ctx: RunContext, path: Path) -> str | None:
     return resolved.name
 
 
-def _entry(ctx: RunContext, name: str, targets: dict) -> Any:
+def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None = None) -> Any:
     from decoy_engine.run_result import TableDelivery
 
+    if sink is not None and delivery_withheld(ctx):
+        from decoy_engine import reasons
+        from decoy_engine.reasons import ReasonRecord
+
+        record = ReasonRecord.for_reason(reasons.decoy.DELIVERY_WITHHELD)
+        return TableDelivery(
+            state="withheld",
+            format=declared_format(targets.get(name)),
+            output=None,
+            reason=record.to_payload(),
+            dropped_because=None,
+        )
     published = ctx._published.get(name)
     if published is None:
         return TableDelivery(
@@ -83,7 +128,7 @@ def _entry(ctx: RunContext, name: str, targets: dict) -> Any:
         return TableDelivery(
             state="delivered",
             format=fmt,
-            output=_output(ctx, published),
+            output=_output(ctx, published) if name in shown_published(ctx) else None,
             reason=None,
             dropped_because=None,
         )
@@ -107,16 +152,20 @@ def delivery_facts(ctx: RunContext, config: dict, *, vault_failed: bool) -> Any:
     if ctx.rows is not None or not names:
         return DeliveryFacts.not_applicable()
     writer = getattr(ctx, "vault_writer", None)
+    sink = getattr(ctx, "_sink", None)
     if writer is None:
         vault = "not_used"
     elif vault_failed:
         vault = "failed"
-    else:
+    elif sink is not None:
+        vault = sink.vault  # the sink's own record, not a look at the file system
+    else:  # no sink: a caller that never opened one (until C4)
         vault = "committed" if Path(ctx.vault).exists() else "not_used"
+    mode = "in_place" if sink is None else sink.mode
     return DeliveryFacts(
-        "in_place",
+        mode,
         vault,
-        {name: _entry(ctx, name, targets) for name in names},  # type: ignore[arg-type]
+        {name: _entry(ctx, name, targets, sink) for name in names},  # type: ignore[arg-type]
     )
 
 
@@ -165,6 +214,7 @@ def _build(
     blocking_failed: bool,
     vault_failed: bool,
     early: bool,
+    blocked: PostScanBlock | None = None,
 ) -> tuple[dict, int]:
     from decoy_engine import route_summary
     from decoy_engine.run_result import (
@@ -192,7 +242,7 @@ def _build(
     elapsed = time.perf_counter() - ctx.started if elapsed is None else elapsed
     document = build_run_result(
         tables=tables,
-        execution_result=execution,
+        execution_result=execution if blocked is None else _blocked_facts(blocked),
         failure=FailureInput(category, reason, error_class) if failed else None,  # type: ignore[arg-type]
         config_ref=None if early else _config_ref(ctx, config),
         producer=_cli_version,
@@ -202,13 +252,46 @@ def _build(
         native=_native(ctx),
         chunked=ctx.chunked,
         route=None if execution is None else route_summary(execution.quality_metrics),
+        pre_checks=ctx._pre_checks,
         links=Links(log=None, evidence=None, baseline=None),
         started_at=_stamp(ctx._run_started_at),
         finished_at=_stamp(now),
         elapsed_s=max(0.0, float(elapsed)),
         phases=() if facts is None else facts.phases,
     )
+    if blocked is not None:
+        document = _with_verdict_blocking(document, blocked, len(ctx._pre_checks))
     return document.to_payload(), document.exit_code
+
+
+def _blocked_facts(blocked: PostScanBlock) -> object:
+    """The facts the builder projects the post-scan check from, for a run the post-scan blocked:
+    the engine raised before it returned an `ExecutionResult`, so the report rides on the error."""
+    from decoy_engine import ExecutionResult
+    from decoy_engine.reasons.route import POST_SCAN_INTEGRITY
+
+    # The engine reads its check from this metrics key, and exports no other name for it.
+    return ExecutionResult(outputs={}, quality_metrics={str(POST_SCAN_INTEGRITY): blocked.report})
+
+
+def _with_verdict_blocking(document: _D, blocked: PostScanBlock, after: int) -> _D:
+    """Mark the post-scan check, the one after the `after` pre-checks, with the verdict's own
+    blocking flag.
+
+    The engine fixes that flag to false (its post-scan reported only); a blocked run's check
+    must say it blocked. Counts, codes and order stay as projected.
+    """
+    blocking = blocked.verdict.blocking
+    scan = tuple(
+        c.model_copy(
+            update={
+                "blocking": blocking,
+                "status": c.status if c.status == "error" or not blocking else "failed",
+            }
+        )
+        for c in document.checks[after:]
+    )
+    return document.model_copy(update={"checks": (*document.checks[:after], *scan)})
 
 
 def build(
@@ -220,8 +303,12 @@ def build(
     blocking_failed: bool = False,
     vault_failed: bool = False,
     early: bool = False,
+    blocked: PostScanBlock | None = None,
 ) -> Document:
     """The document of this run and its exit integer. `reason` is the engine's `ReasonRecord`.
+
+    `blocked` is a `PostScanBlockedError` of a run that also ran a pre-scan: its report becomes
+    the post-scan check after the pre-scan check. Without it the document is as before.
 
     `early` marks a refusal that came before the config was read: the document has no config,
     no table and no route.
@@ -231,7 +318,7 @@ def build(
     """
     try:
         payload, code = _build(
-            ctx, category, reason, error_class, blocking_failed, vault_failed, early
+            ctx, category, reason, error_class, blocking_failed, vault_failed, early, blocked
         )
     except Exception as exc:
         if ctx.state.mode is not OutputMode.quiet:
@@ -257,7 +344,9 @@ def _placement_refused(ctx: RunContext) -> str | None:
 
     try:
         raw = getattr(ctx, "raw", None)
-        raw = raw if raw is not None else parse_pipeline_yaml(ctx.config)[0]
+        if raw is None:
+            pipeline = parse_pipeline_yaml(ctx.config)[0]
+            raw = pipeline.config if pipeline is not None else None
         config = raw if isinstance(raw, dict) else {}
         found = layout_findings(ctx.config, config, output_placement(ctx))
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
@@ -309,6 +398,18 @@ def _store_record(ctx: RunContext, document: Document) -> None:
         )
 
 
+def _file_bytes(payload: dict) -> bytes:
+    """The `--result` file bytes: `schema` first, so a later sample can tell by the prefix alone
+    that the file is a result. Raises OSError if the prefix is not the one the check expects."""
+    ordered = {"schema": payload.get("schema")} | {
+        k: v for k, v in payload.items() if k != "schema"
+    }
+    body = json.dumps(ordered, indent=2).encode("utf-8")
+    if not body.startswith(RESULT_PREFIX):
+        raise OSError("result prefix")
+    return body
+
+
 def _write_file(ctx: RunContext, document: Document) -> Document:
     """Write the document to `--result` and return it with `result_status.file` filled.
 
@@ -324,11 +425,14 @@ def _write_file(ctx: RunContext, document: Document) -> Document:
     code = None
     if document.payload is None:
         code = status["code"]
+    elif ctx.sample is not None and result_not_replaceable(ctx.result):
+        # The one allowlist for a sample's result, on every exit path: nothing else is replaced.
+        code = "output_path_refused"
     elif (refused := _placement_refused(ctx)) is not None:
         code = refused
     else:
         try:
-            body = json.dumps(document.payload, indent=2).encode("utf-8")
+            body = _file_bytes(document.payload)
             write_local_target(ctx.result, body, WriteMode.REPLACE)
         except (AtomicWriteError, OSError) as exc:
             code = describe(exc) if isinstance(exc, AtomicWriteError) else type(exc).__name__

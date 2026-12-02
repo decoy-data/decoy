@@ -26,8 +26,8 @@ DETECTORS_OPTION: Any = typer.Option(
     None,
     "--detectors",
     help=(
-        "Detectors to run: a comma-separated list of regex, classifier and ner. regex always "
-        "runs, so it must be in the list (default: regex). A model that cannot run here "
+        "Detectors to run: a comma-separated list of classifier and ner, each once. regex always "
+        "runs and may be left out (default: regex). A model that cannot run here "
         "refuses before any row is read; see `decoy models list`."
     ),
 )
@@ -37,7 +37,7 @@ NER_MODEL_OPTION: Any = typer.Option(
     help="NER model package to use with --detectors ner (default: en_core_web_sm).",
 )
 
-_BAD_LIST = "--detectors must name regex, and may add classifier and ner, each once."
+_BAD_LIST = "--detectors takes classifier and ner, each once; regex always runs."
 _BAD_MODEL = "--ner-model must be a plain package name."
 _NEEDS_NER = "--ner-model needs ner in --detectors."
 
@@ -85,8 +85,13 @@ def resolve_pre_scan(detectors: str | None, ner_model: str | None) -> Any:
     return None if parsed.detectors == ("regex",) else parsed
 
 
-def preflight(state: OutputState, where: Mapping[str, Any], pre_scan: Any) -> None:
-    """Load the chosen models before the first table is read; exit 1 when one cannot run."""
+def preflight(
+    state: OutputState, where: Mapping[str, Any], pre_scan: Any, *, command: str = "scan"
+) -> None:
+    """Load the chosen models before the first table is read; exit 1 when one cannot run.
+
+    `command` names the caller in the error envelope (`scan` or `init`).
+    """
     if pre_scan is None:
         return
     _, refused = load_detector_set(pre_scan.detectors, pre_scan.ner_model)
@@ -96,7 +101,7 @@ def preflight(state: OutputState, where: Mapping[str, Any], pre_scan: Any) -> No
 
     emit_error(
         state,
-        "scan",
+        command,
         f"the {refused.source} model {refused.model_id} cannot run here.",
         code=refused.reason,
         hint=hint(refused),

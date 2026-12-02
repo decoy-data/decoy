@@ -1,24 +1,24 @@
-"""`decoy init` -- interactive scaffolder for a starter pipeline YAML.
+"""`decoy init` -- interactive scaffolder for a starter pipeline.
 
 The only place wizards belong (CLI_UX_GUIDE.md section 13). Walks the user
-through a couple of prompts and writes a starter `pipeline.yaml` they can
+through a couple of prompts and writes a starter pipeline they can
 iterate on. The body of every preset comes from `decoy.templates`, so
 `decoy init --preset hipaa` and `decoy show template hipaa` produce the
-same YAML up to input/output path edits.
+same `.decoy` text (YAML with `--yaml` or a `.yaml` output name), up to
+input/output path edits.
 
-OSS.4c (2026-06-02) added a column-aware path: `decoy init <file>` runs
-the scan against the input, picks a starter strategy per column from the
-inference table in `_init_inference.py`, and emits the YAML with
-`# REVIEW:` comments above every auto-inferred entry. Source patterns:
-dbt init (template scaffold + ask user to review) and cookiecutter
-(static-template-driven). The user MUST read the REVIEW comments and
-edit before running -- the scaffolder makes a best-guess call, not a
-binding choice.
+With data files and no `--preset`, `decoy init` scans them once and writes a starter pipeline
+as `.decoy` text (YAML with `--yaml` or a `.yaml` output name). Every rule the scan suggested
+ends with `?` and has a `# REVIEW:` comment above it. The user must check each line and remove
+its `?` before running: the scaffold is a best guess, not a binding choice.
 """
 
 from __future__ import annotations
 
 import re
+import sys
+from collections.abc import Callable, Collection
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -26,46 +26,76 @@ import typer
 import yaml
 
 from decoy import _mask_secret_guidance
-from decoy.cli._init_inference import Inference, _infer_strategy_for_column
-from decoy.cli._sources import CSV_DIALECT_KEYS, csv_file_source
+from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError, describe
+from decoy._atomic_batch import LocalTarget
+from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import explicit_project, shown_path
+from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (
+    OUTPUT_EXISTS,
     SOURCE_SUFFIXES,
     Placement,
-    emit_column_yaml,
+    ScaffoldError,
+    ScaffoldKind,
+    ScanOptions,
+    build_scaffold,
+    check_destination,
+    classify_tokens,
+    confirm_overwrites,
+    guard_init_outputs,
     placed_members,
     prepare,
+    protected_inputs,
+    publish_init_files,
+    refuse,
+    refuse_unusable_names,
+    report_scaffold,
     resolve_destination,
+    scaffold_kind,
     source_text,
     target_text,
-    wrap_review_comment,
     yaml_quote,
-    yaml_scalar,
+)
+from decoy.cli.scan import InputFormat
+from decoy.cli.scanning import (
+    DEFAULT_SCAN_ROWS,
+    DETECTORS_OPTION,
+    NER_MODEL_OPTION,
+    is_fixed_width_path,
 )
 from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, hint, success
 
+# `init FILE --preset generate` writes a snapshot beside a YAML config; it has no `.decoy` form.
+_SNAPSHOT_IS_YAML = "init FILE --preset generate writes YAML; name the -o file .yaml or .yml."
+
 _INIT_EPILOG = """\
 Examples:
 
-  decoy init members-mask --source data/members.csv
+  decoy init members-mask --source data/members.csv --has-header
     The scan reads the file, picks a starter strategy per column, and writes
-    pipelines/members-mask/pipeline.yaml with `# REVIEW:` comments above every inferred entry.
-    Read and edit before running. `decoy init members.csv` names it `members`.
+    pipelines/members-mask/pipeline.decoy. Each suggested rule ends with `?` and has a
+    `# REVIEW:` comment above it. Check the line, then remove the `?`.
+    `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa
-    Scaffold pipelines/orders/pipeline.yaml from the HIPAA template.
+    Scaffold pipelines/orders/pipeline.decoy from the HIPAA template. Add --yaml for
+    pipelines/orders/pipeline.yaml.
 
-  decoy init customers.csv -o pipeline.yaml
-    Write the YAML to a file of your choice, in or outside a project. Its source path is written
-    relative to that file.
+  decoy init customers.csv orders.csv --has-header -o pipeline.decoy
+    One scan of both files, one table each. Write the pipeline to a file of your choice, in or
+    outside a project. Source paths are written relative to that file.
+
+  decoy init members.csv --has-header --yaml
+    Write pipeline.yaml instead of pipeline.decoy. A `-o` name that ends in .yaml does the same.
+    The `-o` name picks the kind for a preset too: .decoy, .yaml or .yml.
 
   decoy init --preset generate -o -
-    Print the generate template on stdout and nothing else there.
+    Print the generate template as .decoy text on stdout and nothing else there (--yaml: YAML).
 
   decoy init people.csv --preset generate -o gen/pipeline.yaml
     Fit people.csv, then write gen/people.snapshot.json and a generate config
@@ -85,6 +115,80 @@ See also: decoy project new, decoy validate config, decoy run, decoy scan, decoy
 # source and one file target to path-edit; `generate` has no source, so it is
 # written unchanged.
 _PATHED_PRESETS: tuple[str, ...] = ("minimal", "hipaa", "pci", "gdpr")
+
+
+@dataclass(frozen=True)
+class _Rendered:
+    """A preset ready to write: its YAML (for rule counts and input checks), the text to write
+    in the chosen kind, and whether its config is keyed."""
+
+    yaml: str
+    text: str
+    keyed: bool
+
+
+def _render_preset(
+    state: OutputState,
+    preset: str,
+    input_path: str | None,
+    output_path: str | None,
+    kind: ScaffoldKind,
+) -> _Rendered:
+    """The preset as `kind`, with the wizard's paths when it was given them.
+
+    YAML is the bundled body, path-edited. `.decoy` is the bundled `.decoy` body when the paths
+    did not change anything. A path-adjusted preset renders the YAML first, reads that CLI-written
+    text back, and compiles the mapping through `decoy_scaffold`, so the bundled comments are not
+    kept (they describe the bundled paths).
+    """
+    body = _render(preset, input_path, output_path)
+    config = _print_keyed_hint(state, body, say=False)
+    keyed = _mask_secret_guidance.config_is_keyed(config)
+    if kind == "yaml":
+        return _Rendered(body, body, keyed)
+    template = get_template(preset)
+    assert template is not None  # `_render` raised for an unknown preset
+    if not _paths_changed(template.body, preset, input_path, output_path):
+        return _Rendered(body, template.decoy_body, keyed)
+    return _Rendered(body, _decoy_from_mapping(state, preset, config, keyed), keyed)
+
+
+def _paths_changed(
+    template_body: str, preset: str, input_path: str | None, output_path: str | None
+) -> bool:
+    """True when `_render` put a path into the preset that the bundled template does not have.
+
+    Only the two paths are ever edited, so equal paths mean the same config, however they are
+    quoted in the YAML.
+    """
+    if preset not in _PATHED_PRESETS or not (input_path and output_path):
+        return False
+    return (input_path, output_path) != (
+        _template_path(template_body, "sources"),
+        _template_path(template_body, "targets"),
+    )
+
+
+def _decoy_from_mapping(
+    state: OutputState, preset: str, config: dict[str, Any], keyed: bool
+) -> str:
+    """`.decoy` text for a path-adjusted preset, or a fixed-text exit 3 when it cannot be written."""
+    header = [
+        f"# Decoy pipeline from the {preset} preset, with the paths you gave.",
+        "# Written by `decoy init`. The preset's own comments are not kept here:",
+        f"# `decoy show template {preset}` prints the full text.",
+    ]
+    if keyed:
+        header += ["#", *_mask_secret_guidance.DECOY_COMMENT.splitlines()]
+    failed: ScaffoldError | None = None
+    text = ""
+    try:
+        text = decoy_scaffold(config, {}, header=header)
+    except ScaffoldError as exc:
+        failed = exc
+    if failed is not None:
+        refuse(state, failed.message, exit_code=EXIT_RUNTIME)
+    return text
 
 
 def _render(preset: str, input_path: str | None, output_path: str | None) -> str:
@@ -140,6 +244,14 @@ def _template_path(body: str, key: str) -> str:
     return str(yaml.safe_load(line.split("path:", 1)[1]))
 
 
+def _yaml_sources(body: str) -> list[str]:
+    """The source path a rendered pipeline names, or none when it has no `sources:` entry."""
+    try:
+        return [_template_path(body, "sources")]
+    except ValueError:
+        return []
+
+
 def _replace_yaml_path(body: str, key: str, new_path: str) -> str:
     """Rewrite the path of the first entry under the top-level `key:` block.
 
@@ -165,34 +277,13 @@ def _rule_count(body: str) -> int:
     return sum(1 for line in body.splitlines() if line.strip().startswith("- name:"))
 
 
-# --- Column-aware scaffolding (OSS.4c) -------------------------------------
-#
-# `decoy init <file>` scans the input and writes a starter
-# pipeline.yaml with one column entry per detected field. The YAML is
-# hand-emitted (no full YAML round-tripper) so REVIEW comments land in
-# the exact positions we need them; the body is smoke-validated through
-# `PipelineConfig.model_validate` before it touches disk. Source patterns:
-# dbt init (template-driven scaffolding) + cookiecutter (static-template
-# rendering). The scaffolder owns the COMMENTS; the engine owns the SCHEMA.
-
-
-# Kept under their old names: the init tests import them from this module.
-_emit_column_yaml = emit_column_yaml
-_wrap_review_comment = wrap_review_comment
-
-_TABLE_NAME = "data"
-"""Name used for the single source/target/table the scaffolder emits.
-
-The column-aware path only handles one input file at a time. Multi-table
-pipelines are out of scope; the user authors those by hand or chains
-multiple init runs.
-"""
+# --- Source suffix rule shared by the preset path ---
 
 
 def _scaffold_source(input_file: Path) -> dict[str, Any]:
     """The source descriptor the scaffold declares for `input_file`, from its suffix.
 
-    The one suffix rule for both the inference read and the YAML: `.parquet` and `.pq` are
+    The one suffix rule for the preset path: `.parquet` and `.pq` are
     parquet, `.tsv` is csv with a tab delimiter, anything else is csv with the default dialect.
     Raises ValueError for a suffix the scaffolder does not support.
     """
@@ -207,233 +298,39 @@ def _scaffold_source(input_file: Path) -> dict[str, Any]:
     return csv_file_source(path, **({"delimiter": delimiter} if delimiter else {}))
 
 
-def _load_dataframe(input_file: Path):
-    """Read the user's input file into a pandas DataFrame for the scan.
-
-    Supports the two formats the v1 launch covers: CSV (and TSV) and Parquet. The suffix
-    is the dispatch hint, through `_scaffold_source`; csv reads through the CLI's one CSV
-    read point so the inference sees the dialect the YAML will declare.
-    """
-    descriptor = _scaffold_source(input_file)
-    if descriptor["format"] == "csv":
-        from decoy.cli._sources import read_csv_frame
-
-        return read_csv_frame(_TABLE_NAME, descriptor, Path.cwd(), dtype=None, nrows=10_000)
-    from decoy.cli._sources import read_file
-
-    return read_file(input_file, "parquet", None, table=_TABLE_NAME)
-
-
-def _build_scaffold_yaml(
-    *,
-    input_path: Path,
-    output_path: Path,
-    column_names: list[str],
-    inferences: dict[str, Inference],
-    file_format: str,
-    delimiter: str | None = None,
-    input_text: str | None = None,
-    output_text: str | None = None,
-) -> str:
-    """Compose the full scaffold YAML body from the per-column inferences.
-
-    The header names the input file so the user has the provenance pinned
-    at the top of the file. Path values are quoted so
-    Windows paths with backslashes round-trip cleanly through YAML 1.1.
-    """
-    # `input_text` and `output_text` are the paths as written into the YAML (relative to its
-    # folder); the Path arguments name the file for the header and the dialect.
-    input_quoted = yaml_quote(input_text if input_text is not None else str(input_path))
-    output_quoted = yaml_quote(output_text if output_text is not None else str(output_path))
-
-    header = (
-        "# Decoy pipeline scaffold (column-aware).\n"
-        f"# Generated by `decoy init {input_path.name}`.\n"
-        "# Read the # REVIEW: comments above each column before running.\n"
-        "# When you are satisfied with the choices, delete the REVIEW comments\n"
-        "# and run `decoy validate config <this-file>` followed by `decoy run`.\n"
-        "#\n"
-        "# Run `decoy explain pipeline` for the V2 pipeline shape.\n"
-    )
-
-    # The csv dialect lines come from the one csv descriptor builder, not a second copy of its
-    # defaults; the descriptor's own type/format/path lines are written below.
-    dialect = (
-        {
-            k: v
-            for k, v in csv_file_source(
-                input_path, **({"delimiter": delimiter} if delimiter else {})
-            ).items()
-            if k in CSV_DIALECT_KEYS
-        }
-        if file_format == "csv"
-        else {}
-    )
-    dialect_lines = "".join(f"    {k}: {yaml_scalar(v)}\n" for k, v in dialect.items())
-    sources_block = (
-        "sources:\n"
-        f"  {_TABLE_NAME}:\n"
-        "    type: file\n"
-        f"    format: {file_format}\n"
-        f"    path: {input_quoted}\n"
-        f"{dialect_lines}"
-    )
-    targets_block = (
-        "targets:\n"
-        f"  {_TABLE_NAME}:\n"
-        "    type: file\n"
-        f"    format: {file_format}\n"
-        f"    path: {output_quoted}\n"
-    )
-
-    column_blocks = "\n".join(emit_column_yaml(name, inferences[name]) for name in column_names)
-
-    tables_block = f"tables:\n  - name: {_TABLE_NAME}\n    columns:\n{column_blocks}\n"
-
-    body = (
-        "version: 2\n\n"
-        "global_settings:\n"
-        "  seed: 42\n\n"
-        f"{sources_block}\n"
-        f"{tables_block}\n"
-        f"{targets_block}"
-    )
-    import yaml as _yaml
-
-    if _mask_secret_guidance.config_is_keyed(_yaml.safe_load(body)):
-        header += "#\n" + _mask_secret_guidance.YAML_COMMENT
-    return f"{header}\n{body}"
-
-
-def _validate_scaffold(body: str) -> None:
-    """Smoke-test the emitted YAML through PipelineConfig before we hand
-    the user a file that will fail validation later. Raises if the
-    parsed YAML does not satisfy the engine's V2 PipelineConfig schema.
-
-    The check is best-effort: PipelineConfig may live behind a feature
-    gate or import path the CLI cannot reach in some embedded contexts;
-    in that case the function returns silently and the user's
-    `decoy validate config` step picks up any schema issue. This matches the
-    pattern used in `decoy.cli.report._integrity`.
-    """
-    try:
-        import yaml
-        from decoy_engine.config import parse_pipeline_config
-    except Exception:
-        return
-    parsed = yaml.safe_load(body)
-    parse_pipeline_config(parsed)
-
-
-def _scaffold_from_file(
-    *,
-    input_file: Path,
-    destination: Placement,
-    state,
-) -> tuple[str, int]:
-    """Run the scan against `input_file` and produce the scaffold YAML body.
-
-    Returns a (yaml_body, column_count) tuple so JSON-mode callers can
-    report column_count without re-parsing the body. Callers handle
-    writing the body (to disk or stdout). Raises typer.Exit(EXIT_USAGE)
-    on a bad input file and typer.Exit(EXIT_RUNTIME) on an unexpected
-    scanner crash.
-    """
-    if not input_file.exists():
-        emit_error(state, "init", f"{input_file} does not exist.")
-        raise typer.Exit(code=EXIT_USAGE)
-
-    # The extension check has fixed, value-free text, so it is shown whole.
-    unsupported: str | None = None
-    try:
-        _scaffold_source(input_file)
-    except ValueError as exc:
-        unsupported = str(exc)
-    if unsupported is not None:
-        emit_error(state, "init", unsupported)
-        raise typer.Exit(code=EXIT_USAGE)
-
-    # Messages below name the exception type only: a reader's text can quote the file's bytes.
-    try:
-        df = _load_dataframe(input_file)
-    except ValueError as exc:
-        emit_error(state, "init", f"could not read {input_file}: {type(exc).__name__}.")
-        raise typer.Exit(code=EXIT_USAGE) from exc
-    except Exception as exc:
-        emit_error(state, "init", f"could not read {input_file}: {type(exc).__name__}.")
-        raise typer.Exit(code=EXIT_RUNTIME) from exc
-
-    try:
-        from decoy_engine import profile_columns
-
-        profile = profile_columns(df, source_label=str(input_file))
-    except Exception as exc:
-        emit_error(state, "init", f"Scan failed: {type(exc).__name__}.")
-        raise typer.Exit(code=EXIT_RUNTIME) from exc
-
-    column_names = [fs.name for fs in profile.fields]
-    inferences: dict[str, Inference] = {
-        fs.name: _infer_strategy_for_column(fs) for fs in profile.fields
-    }
-
-    source = _scaffold_source(input_file)
-    file_format = source["format"]
-    output_text = target_text(input_file, file_format)
-
-    body = _build_scaffold_yaml(
-        input_path=input_file,
-        output_path=Path(output_text),
-        input_text=source_text(input_file, destination),
-        output_text=output_text,
-        column_names=column_names,
-        inferences=inferences,
-        file_format=file_format,
-        delimiter=source.get("delimiter"),
-    )
-
-    try:
-        _validate_scaffold(body)
-    except Exception as exc:
-        # Validation failure here is a bug in the scaffolder (not the
-        # user's input) since we built the YAML ourselves. Surface
-        # loudly via EXIT_RUNTIME so it doesn't slip past CI.
-        emit_error(
-            state,
-            "init",
-            f"scaffolder emitted YAML that failed PipelineConfig validation: {type(exc).__name__}.",
-        )
-        raise typer.Exit(code=EXIT_RUNTIME) from exc
-
-    return body, len(column_names)
-
-
 def _init(
     ctx: typer.Context,
-    token: str = typer.Argument(
+    tokens: list[str] = typer.Argument(
         None,
-        metavar="[NAME|FILE]",
+        metavar="[NAME|FILE...]",
         help=(
-            "A short name, or a .csv, .tsv or .parquet data file to take the name from. "
-            "With a data file and no --preset, the scan reads it and scaffolds a column-aware "
-            "pipeline with `# REVIEW:` comments above every auto-inferred column."
+            "A short name, or one or more .csv, .tsv, .parquet or fixed-width files. With data "
+            "files and no --preset, one scan reads them and scaffolds a pipeline in which every "
+            "suggested rule ends with `?` and has a `# REVIEW:` comment above it."
         ),
         show_default=False,
     ),
-    source: Path = typer.Option(
+    source: str = typer.Option(
         None,
         "--source",
-        help="The data to scaffold from (.csv/.tsv/.parquet), when NAME is given.",
+        help="The data to scaffold from, when NAME is given.",
         show_default=False,
     ),
-    out: Path = typer.Option(
+    out_arg: str = typer.Option(
         None,
         "--output",
         "-o",
         help=(
-            "Write the pipeline YAML here instead of pipelines/NAME/pipeline.yaml, in or outside "
-            "a project. Use `-` to write to stdout."
+            "Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside "
+            "a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to "
+            "stdout."
         ),
         show_default=False,
+    ),
+    yaml_: bool = typer.Option(
+        False,
+        "--yaml",
+        help="Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.",
     ),
     preset: str = typer.Option(
         None,
@@ -441,11 +338,30 @@ def _init(
         help="Skip the preset prompt and use this template directly.",
         autocompletion=init_presets,
     ),
+    has_header: bool | None = typer.Option(
+        None,
+        "--has-header/--no-header",
+        help="Required for every CSV: does row 1 hold the column names? (as `decoy scan`)",
+    ),
+    column_names: str | None = typer.Option(
+        None, "--column-names", help="Comma-separated names for one headerless CSV."
+    ),
+    fmt: InputFormat | None = typer.Option(
+        None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
+    ),
+    layout_arg: str | None = typer.Option(
+        None, "--layout", help="Layout spec (YAML or JSON) for fixed-width input."
+    ),
+    rows: int | None = typer.Option(
+        None, "--rows", help=f"Rows to scan per file (default {DEFAULT_SCAN_ROWS}); 0 reads all."
+    ),
+    detectors: str | None = DETECTORS_OPTION,
+    ner_model: str | None = NER_MODEL_OPTION,
     yes: bool = typer.Option(
         False,
         "--yes",
         "-y",
-        help="Skip overwrite confirmation.",
+        help="Skip overwrite confirmation and replace an existing output.",
     ),
     json_: bool = typer.Option(
         False, "--json", help="Skip the wizard; emit a JSON record of what was written."
@@ -464,18 +380,47 @@ def _init(
     prompt in the CLI -- every other command is one-shot.
     """
     state = setup_output(json_, quiet, verbose)
-
-    # Placement is settled before anything is read, asked or written.
+    given = list(tokens or [])
+    # URLs and control characters are refused on the raw strings, before any Path is built.
+    refuse_unusable_names(state, [*given, source, layout_arg, out_arg])
+    out = Path(out_arg) if out_arg is not None else None
+    layout = Path(layout_arg) if layout_arg is not None else None
+    options = ScanOptions(
+        has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
+    )
+    scanned = classify_tokens(state, given, source, preset, options)  # before placement
+    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
+    if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
+        raise typer.BadParameter("Give one NAME, or only data files; not both.")
+    # Placement is settled before anything is read, asked or written. Several files, an explicit
+    # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
+    many = len(given) > 1 or scanned
     argument, destination = resolve_destination(
         state,
-        token,
-        source,
+        None if many else (given[0] if given else None),
+        Path(given[0]) if many else (Path(source) if source else None),
         out,
         explicit_project(ctx),
-        check_source=None if preset == "generate" else lambda p: _supported_format(state, p),
+        check_source=_source_check(state, preset, fmt),
+        scan_name=preset is None,
+        kind_of=lambda argument: "yaml" if _generate_snapshot(preset, argument.source) else kind,
     )
     input_file = argument.source
+    # The paths init reads, never the pipeline name. A preset adds the source its YAML names.
+    sources = [*([input_file] if input_file else []), *(Path(t) for t in given[1:] if many)]
     out = destination.yaml if destination.yaml is not None else Path("-")
+    inputs = protected_inputs(out, sources, layout)
+    if destination.yaml is not None:
+        guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
+    if kind_refusal is not None:  # after the collision check, before any read
+        refuse(state, kind_refusal.message, code=kind_refusal.code)
+    if (
+        preset == "generate"
+        and input_file is not None
+        and kind == "decoy"
+        and out_arg not in (None, "-")
+    ):
+        refuse(state, _SNAPSHOT_IS_YAML)
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -486,63 +431,27 @@ def _init(
 
         # The scaffold makes its own folders inside its rollback; only check the link rule here.
         prepare(state, destination, make=False)
-        scaffold_generate(state, input_file, out, yes=yes)
+        scaffold_generate(state, input_file, out, yes=yes, inputs=inputs)
         return
 
-    # Column-aware scaffolding (OSS.4c): an input file without --preset
-    # routes through scan-driven inference instead of the template path.
-    # If both are given, --preset wins (explicit user override).
+    # An input file without --preset scans, then scaffolds. --preset wins when both are given.
     if input_file is not None and preset is None:
-        out_is_stdout = destination.is_stdout
-
-        if not out_is_stdout and not yes:
-            _confirm_overwrite(state, out, shown)
-
-        body, column_count = _scaffold_from_file(
-            input_file=input_file,
-            destination=destination,
-            state=state,
-        )
-
-        if out_is_stdout:
-            import sys
-
-            sys.stdout.write(body)
+        for extra in sources[1:]:
+            _source_check(state, preset, fmt)(extra)
+        replace = check_destination(state, destination, inputs, yes=yes)
+        scaffold = build_scaffold(state, sources, destination, options, kind, decoy_scaffold)
+        if destination.is_stdout:
+            sys.stdout.write(scaffold.body)
             return
-
         prepare(state, destination)
-        out.write_text(body, encoding="utf-8")
-
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "init",
-                    "status": "ok",
-                    "out": str(out),
-                    "source": str(input_file),
-                    "mode": "scaffold-from-file",
-                    "column_count": column_count,
-                    **placed_members(destination),
-                },
-            )
-            return
-        if state.mode is OutputMode.quiet:
-            return
-        state.console.print()
-        state.console.print(
-            success("OK"),
-            "scaffolded",
-            code(shown),
-            "from",
-            code(str(input_file)),
-        )
-        state.console.print(
-            hint("Next:"),
-            "read the # REVIEW: comments, edit as needed, then",
-            code(f"decoy validate config {next_ref}"),
-        )
-        _print_keyed_hint(state, body)
+        _write_yaml(state, out, scaffold.body, inputs, replace=replace)
+        if report_scaffold(
+            state, scaffold, destination, sources, out=out, next_ref=next_ref, shown=shown
+        ):
+            if scaffold.kind == "decoy":
+                _say_keyed(state, scaffold.keyed)
+            else:
+                _print_keyed_hint(state, scaffold.body)
         return
 
     # Validate --preset early so the error path is consistent across modes.
@@ -564,11 +473,16 @@ def _init(
         raise typer.Exit(code=EXIT_USAGE)
 
     if destination.is_stdout:
-        _template_to_stdout(state, preset)
+        _template_to_stdout(state, preset, kind)
         return
 
-    if not yes:
-        _confirm_overwrite(state, out, shown)
+    replace = confirm_overwrites(
+        state,
+        [out],
+        yes=yes,
+        refuse_existing=lambda p: _refuse_overwrite(state, p),
+        shown=lambda _p: shown,
+    )
 
     # A source named with a template: its paths go into the pathed presets.
     given_in, given_out = _preset_paths(state, input_file, destination)
@@ -576,9 +490,10 @@ def _init(
     if state.mode is OutputMode.json:
         # Non-interactive: produce a scaffold with the chosen (or default) preset.
         chosen = preset or "minimal"
-        rendered = _render(chosen, given_in, given_out)
+        rendered = _render_preset(state, chosen, given_in, given_out, kind)
+        inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
-        out.write_text(rendered, encoding="utf-8")
+        _write_yaml(state, out, rendered.text, inputs, replace=replace)
         emit_json(
             state,
             {
@@ -586,7 +501,7 @@ def _init(
                 "status": "ok",
                 "out": str(out),
                 "preset": chosen,
-                "rule_count": _rule_count(rendered),
+                "rule_count": _rule_count(rendered.yaml),
                 **placed_members(destination),
             },
         )
@@ -594,9 +509,10 @@ def _init(
 
     if state.mode is OutputMode.quiet:
         chosen = preset or "minimal"
-        rendered = _render(chosen, given_in, given_out)
+        rendered = _render_preset(state, chosen, given_in, given_out, kind)
+        inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
-        out.write_text(rendered, encoding="utf-8")
+        _write_yaml(state, out, rendered.text, inputs, replace=replace)
         return
 
     # Interactive Q&A.
@@ -633,30 +549,74 @@ def _init(
             typed_in = typer.prompt(
                 "Input CSV path", default=str(input_file) if input_file else template_in
             )
-            # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
-            # template's own placeholder, accepted unchanged, is written as it is.
-            input_path = (
-                typed_in
-                if input_file is None and typed_in == template_in
-                else source_text(Path(typed_in), destination)
-            )
             output_path = typer.prompt(
                 "Output CSV path", default=given_out or _template_path(body, "targets")
             )
-            rendered = _render(chosen, input_path, output_path)
+            # Raw strings first: a URL (and any credential in it) must not reach a Path or the YAML.
+            refuse_unusable_names(state, [typed_in, output_path])
+            # A typed path is relative to the current folder; the YAML lives elsewhere. Only the
+            # template's own placeholder, accepted unchanged, is written as it is, and the YAML
+            # then reads it from its own folder, so that is the file to protect.
+            kept = input_file is None and typed_in == template_in
+            input_path = typed_in if kept else source_text(Path(typed_in), destination)
+            rendered = _render_preset(state, chosen, input_path, output_path, kind)
+            typed = [] if kept else [Path(typed_in)]
+            inputs = protected_inputs(out, [*sources, *typed], layout, _yaml_sources(rendered.yaml))
         else:
-            rendered = _render(chosen, None, None)
+            rendered = _render_preset(state, chosen, None, None, kind)
+            inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
     except ValueError as exc:
         emit_error(state, "init", str(exc))
         raise typer.Exit(code=EXIT_RUNTIME) from None
 
     prepare(state, destination)
-    out.write_text(rendered, encoding="utf-8")
+    _write_yaml(state, out, rendered.text, inputs, replace=replace)
 
     state.console.print()
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
     state.console.print(hint("Next:"), code(f"decoy validate config {next_ref}"))
-    _print_keyed_hint(state, rendered)
+    _say_keyed(state, rendered.keyed)
+
+
+def _write_yaml(
+    state: OutputState, out: Path, body: str, inputs: list[Path], *, replace: Collection[Path]
+) -> None:
+    """The one write of a pipeline YAML: guarded, atomic and owner-only, through the init choke point.
+
+    `replace` holds the outputs whose overwrite was confirmed (`--yes` or the prompt); any other
+    file is created only if still absent.
+    """
+    failed: str | None = None
+    lost = False
+    try:
+        publish_init_files(
+            state, [LocalTarget(out, body.encode("utf-8"), private=True)], inputs, replace=replace
+        )
+    except AtomicWriteError as exc:
+        failed, lost = (
+            f"could not write the scaffold: {describe(exc)}",
+            exc.code == ATOMIC_TARGET_EXISTS,
+        )
+    if lost:  # created by someone else while the scan ran
+        refuse(state, "The output file already exists.", code=OUTPUT_EXISTS)
+    if failed is not None:
+        refuse(state, failed, exit_code=EXIT_RUNTIME)
+
+
+def _source_check(
+    state: OutputState, preset: str | None, fmt: InputFormat | None
+) -> Callable[[Path], object]:
+    """The suffix check a source gets before placement (fixed text for an unknown suffix).
+
+    A scan reads any suffix that `--format` or a fixed-width suffix names, so it skips those;
+    generate reads no suffix; any other preset keeps the strict rule.
+    """
+
+    def check(path: Path) -> object:
+        scan = preset is None and (fmt is not None or is_fixed_width_path(path))
+        return None if scan or preset == "generate" else _supported_format(state, path)
+
+    return check
 
 
 def _supported_format(state: OutputState, source: Path) -> str:
@@ -683,54 +643,57 @@ def _preset_paths(
     return source_text(source, destination), target_text(source, file_format)
 
 
-def _confirm_overwrite(state: OutputState, out: Path, shown: str) -> None:
-    """An existing file needs a yes: `--json` and `--quiet` refuse, the wizard asks."""
-    if not out.exists():
-        return
-    if state.mode is not OutputMode.default:
-        _refuse_overwrite(state, out)
-    size = out.stat().st_size
-    state.console.print(f"This will overwrite {shown} ({size} bytes). Continue?")
-    if not typer.confirm("Overwrite?", default=False):
-        state.console.print(hint("aborted."))
-        raise typer.Exit(code=EXIT_USAGE)
-
-
 def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
     emit_error(state, "init", f"{out} already exists.", hint="rerun with --yes to overwrite.")
     raise typer.Exit(code=EXIT_USAGE)
 
 
-def _template_to_stdout(state: OutputState, preset: str | None) -> None:
-    """`-o -` with a template: the YAML alone on stdout, every other line on stderr.
+def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKind) -> None:
+    """`-o -` with a template: the text alone on stdout, every other line on stderr.
 
-    No wizard: its prompts would land on stdout beside the YAML. `--json` also wants stdout,
+    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout,
     so the two are refused.
     """
-    import sys
-
     if state.mode is OutputMode.json:
-        emit_error(state, "init", "-o - prints the YAML on stdout, which --json also uses.")
+        emit_error(state, "init", "-o - prints the pipeline on stdout, which --json also uses.")
         raise typer.Exit(code=EXIT_USAGE)
     chosen = preset or "minimal"
-    rendered = _render(chosen, None, None)
-    sys.stdout.write(rendered)
+    rendered = _render_preset(state, chosen, None, None, kind)
+    sys.stdout.write(rendered.text)
     sys.stdout.flush()
     if state.mode is not OutputMode.quiet:
         state.err_console.print(success("OK"), "printed preset", code(chosen))
-        _print_keyed_hint(state, rendered, to_stderr=True)
+        _say_keyed(state, rendered.keyed, to_stderr=True)
 
 
-def _print_keyed_hint(state: OutputState, body: str, *, to_stderr: bool = False) -> None:
+def _generate_snapshot(preset: str | None, source: Path | None) -> bool:
+    """True for `init FILE --preset generate`: it fits the file and writes YAML plus a snapshot."""
+    return preset == "generate" and source is not None
+
+
+def _print_keyed_hint(
+    state: OutputState, body: str, *, to_stderr: bool = False, say: bool = True
+) -> dict[str, Any]:
+    """Read back the YAML the CLI wrote, say the keyed hint when asked, and return the mapping.
+
+    The one reader of CLI-written pipeline YAML in this module, so the config-load allowlist
+    holds one entry for it.
+    """
     import yaml as _yaml
 
-    if _mask_secret_guidance.config_is_keyed(_yaml.safe_load(body)):
+    config = _yaml.safe_load(body)
+    if say:
+        _say_keyed(state, _mask_secret_guidance.config_is_keyed(config), to_stderr)
+    return config
+
+
+def _say_keyed(state: OutputState, keyed: bool, to_stderr: bool = False) -> None:
+    """The one terminal line for a keyed pipeline: it needs a mask secret to run."""
+    if keyed:
         console = state.err_console if to_stderr else state.console
         console.print(hint("Keyed:"), _mask_secret_guidance.INIT_HINT, markup=False)
 
-
-_init.__doc__ = _init.__doc__
 
 INIT_EPILOG = _INIT_EPILOG
 

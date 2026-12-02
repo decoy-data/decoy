@@ -94,8 +94,8 @@ def test_every_allowlist_entry_is_still_live() -> None:
     assert set(ALLOWED) - live == set()
 
 
-def test_allowlist_holds_only_the_init_entry() -> None:
-    assert set(ALLOWED) == {"cli/init.py::_scaffold_from_file"}
+def test_allowlist_is_empty() -> None:
+    assert set(ALLOWED) == set()
     assert all(len(e["reason"]) >= 15 for e in ALLOWED.values())
 
 
@@ -124,3 +124,9 @@ def test_each_spelling_is_found() -> None:
 def test_other_engine_names_and_other_packages_are_not_found() -> None:
     assert not hits("from decoy_engine import mask_frame\ndef f():\n    mask_frame()\n")
     assert not hits("import other as o\ndef f():\n    o.scan_sources({})\n")
+
+
+def test_a_seeded_profile_call_in_init_is_a_stray() -> None:
+    """AT-C3b: `init.py` has no allowlist entry, so each spelling there is reported."""
+    for source in _SPELLINGS.values():
+        assert {f"cli/init.py::{scope}" for scope in hits(source)} - set(ALLOWED)

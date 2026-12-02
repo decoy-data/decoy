@@ -265,8 +265,9 @@ def test_project_route_with_distinct_absolute_targets_still_runs(
 def test_equal_targets_no_table_writes_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out_dir: bool
 ) -> None:
-    # Every file target takes part, as in `decoy run` and `decoy validate`. The spare targets
-    # share the real target's folder, so the collision is the first layout finding.
+    # Engine 0.28.6 refuses a target that no table writes (`target_table_unknown`) in its schema
+    # check, which tokenize runs before its layout check. Two such targets on one path are
+    # therefore refused for the unknown table, not for the shared path.
     root = _project(tmp_path)
     cfg = root / "pipelines" / "orders" / "pipeline.yaml"
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
@@ -278,9 +279,10 @@ def test_equal_targets_no_table_writes_are_refused(
     _engine_must_not_run(monkeypatch)
     before = _files(root)
     args = ("--out-dir", "b") if out_dir else ()
-    _refused(
-        _tokenize(root, monkeypatch, *args, "--vault", str(tmp_path / "vault.db")), root, before
-    )
+    result = _tokenize(root, monkeypatch, *args, "--vault", str(tmp_path / "vault.db"))
+    assert result.exit_code == EXIT_USAGE
+    assert "target_table_unknown" in result.output
+    assert _files(root) == before
 
 
 @pytest.mark.parametrize("out_dir", [False, True], ids=["project", "out-dir"])

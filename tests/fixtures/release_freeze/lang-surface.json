@@ -1,5 +1,5 @@
 {
- "grammar_sha256": "920569adb97712978c9daf4d66741f79575c910835e9f69f609b94b13c9bca3a",
+ "grammar_sha256": "d1d52957df2d93a818a697741e181853b255cde8ee9660c147f742ca39051c26",
  "codes": [
   "lang.block_arguments",
   "lang.block_repeated",
@@ -26,6 +26,7 @@
   "lang.link_unknown_table",
   "lang.name_empty",
   "lang.nesting",
+  "lang.not_convertible",
   "lang.not_utf8",
   "lang.number",
   "lang.option_not_allowed",
@@ -36,6 +37,9 @@
   "lang.sample_rows",
   "lang.seed_missing",
   "lang.setting_repeated",
+  "lang.shape_not_read",
+  "lang.shape_unknown",
+  "lang.shape_wrong_family",
   "lang.strategy_arguments",
   "lang.string_escape",
   "lang.subset_condition",

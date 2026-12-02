@@ -1,8 +1,9 @@
-"""G-ONE-SCAFFOLD-PUBLISH: the generate scaffold writes its files through `publish_local_targets`.
+"""G-ONE-SCAFFOLD-PUBLISH: the generate scaffold writes its files through `publish_init_files`.
 
 The snapshot and the config are one unit. A second write path in `cli/gen/_scaffold.py` (a
 direct `write_text`, `write_local_target`, `open(..., "w")`) could leave a half scaffold, so the
-module may call only `_atomic.publish_local_targets` to put bytes on disk, and must call it.
+module may call only `publish_init_files` (the init choke point, which runs the output guard
+and then `publish_local_targets`) to put bytes on disk, and must call it.
 Scope (owner rule 2026-11-06): the spellings a person would write by habit.
 """
 
@@ -18,7 +19,7 @@ SCAFFOLD = ROOT / "src" / "decoy" / "cli" / "gen" / "_scaffold.py"
 _WRITERS = frozenset(
     {"write_text", "write_bytes", "write_local_target", "write_atomic", "to_csv", "dump"}
 )
-_REQUIRED = "publish_local_targets"
+_REQUIRED = "publish_init_files"
 
 
 def _opens_for_writing(call: ast.Call, is_method: bool) -> bool:
@@ -55,8 +56,8 @@ def test_the_scaffold_writes_only_through_the_batch_publisher() -> None:
 
 
 def test_a_direct_write_is_red() -> None:
-    src = "def f(p, d):\n    p.write_text(d)\n    _atomic.publish_local_targets([])\n"
-    assert findings(src) == ["line 2: write_text writes outside publish_local_targets"]
+    src = "def f(p, d):\n    p.write_text(d)\n    publish_init_files([])\n"
+    assert findings(src) == ["line 2: write_text writes outside publish_init_files"]
 
 
 def test_two_independent_atomic_writes_are_red() -> None:
@@ -65,9 +66,7 @@ def test_two_independent_atomic_writes_are_red() -> None:
 
 
 def test_a_scaffold_that_never_publishes_is_red() -> None:
-    assert findings("def f():\n    pass\n") == [
-        "0 calls of publish_local_targets, expected exactly 1"
-    ]
+    assert findings("def f():\n    pass\n") == ["0 calls of publish_init_files, expected exactly 1"]
 
 
 @pytest.mark.parametrize(
@@ -75,11 +74,11 @@ def test_a_scaffold_that_never_publishes_is_red() -> None:
     ['p.open("w")', 'p.open(mode="wb")', 'open(p, mode="w")', 'open(p, "a")', 'p.open("r+")'],
 )
 def test_every_write_spelling_of_open_is_red(call: str) -> None:
-    src = f"def f(p):\n    {call}\n    _atomic.publish_local_targets([])\n"
+    src = f"def f(p):\n    {call}\n    publish_init_files([])\n"
     assert len(findings(src)) == 1
 
 
 @pytest.mark.parametrize("call", ['p.open("r")', "open(p)", 'open(p, "rb")', "p.open()"])
 def test_a_read_open_is_not_a_finding(call: str) -> None:
-    src = f"def f(p):\n    {call}\n    _atomic.publish_local_targets([])\n"
+    src = f"def f(p):\n    {call}\n    publish_init_files([])\n"
     assert findings(src) == []

@@ -8,6 +8,7 @@ data values); this module only caps their length for the run envelope.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,7 @@ from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
     GateRoute,
+    finding_message,
     gate_exit_code,
     run_gate_on_config,
     run_static_gate,
@@ -131,15 +133,8 @@ class PreRunCheckError(Exception):
 
 
 def _message(f: GateFinding) -> dict[str, Any]:
-    """One `messages[]` entry: the shape `decoy validate --json` emits, message capped."""
-    return {
-        "layer": f.layer,
-        "severity": f.severity,
-        "code": f.code,
-        "message": cap_error_text(f.message),
-        "location": f.location,
-        **({"hint": f.hint} if f.hint else {}),
-    }
+    """One `messages[]` entry: the shared `finding_message` shape, message capped."""
+    return {**finding_message(f), "message": cap_error_text(f.message)}
 
 
 def check_before_run(
@@ -175,14 +170,20 @@ def check_before_run(
 
 
 def check_static_before_acquire(
-    raw: Any, config_path: Path, placement: OutputPlacement | None = None
+    raw: Any,
+    config_path: Path,
+    placement: OutputPlacement | None = None,
+    staged: Collection[str] = (),
 ) -> dict[str, Any]:
     """Refuse a config the config and compile layers reject, before any source is acquired.
+
+    The compile layer reads the footer of each local Parquet source and no row. A table in
+    `staged` is a placeholder whose file does not exist yet, so it gets no schema.
 
     Raises `PreRunCheckError` exactly as `check_before_run` does for those layers and returns the
     validated config otherwise. Preflight (source readiness, capacity) is source-dependent and
     stays with `check_before_run`."""
-    static = run_static_gate(raw, config_path, placement)
+    static = run_static_gate(raw, config_path, placement, staged)
     result = GateResult(
         static.config_findings + static.compile_findings,
         static.layers,

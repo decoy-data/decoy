@@ -196,6 +196,15 @@ def _vault_input_codes() -> frozenset[str]:
     )
 
 
+def is_blocking_verdict(exc: BaseException) -> bool:
+    """Whether `exc` is a data verdict that ends a run with findings (exit 4): the one test, so
+    the exit, the hint, the result and the error line cannot disagree about which errors count."""
+    from decoy_engine.profiling import PreScanBlockedError
+    from decoy_engine.verification.postmask import PostScanBlockedError
+
+    return isinstance(exc, (PostScanBlockedError, PreScanBlockedError))
+
+
 def exit_code_for(exc: BaseException) -> int:
     """The exit integer a command gives `exc`: the one exception-to-exit map.
 
@@ -237,7 +246,6 @@ def exit_code_for(exc: BaseException) -> int:
     from decoy_engine.reasons import runtime as reasons_runtime
     from decoy_engine.reasons.quality import DP_SCHEDULE_MISMATCH
     from decoy_engine.reasons.runtime import VAULT_EXISTS
-    from decoy_engine.verification.postmask import PostScanBlockedError
 
     from decoy.cli.run._value_free import is_out_of_memory
 
@@ -259,8 +267,8 @@ def exit_code_for(exc: BaseException) -> int:
 
     if isinstance(exc, GenerationError) and exc.code in config_caused_generation_codes():
         return EXIT_USAGE
-    # A blocking post-scan finding is a data result, as `--post-validate-enforce` is.
-    if isinstance(exc, PostScanBlockedError):
+    # A blocking post-scan or pre-scan finding is a data result, as `--post-validate-enforce` is.
+    if is_blocking_verdict(exc):
         return EXIT_FINDINGS
     # An existing vault is the caller's to resolve.
     if isinstance(exc, VaultError) and exc.code == VAULT_EXISTS:

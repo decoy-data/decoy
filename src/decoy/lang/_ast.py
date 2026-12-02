@@ -75,12 +75,22 @@ class Treatment:
 
 
 @dataclass(frozen=True)
+class Shape:
+    """`as date("%Y")`, `as integer`, `as decimal(precision: 12, scale: 2)`: what the data in the
+    rule's columns looks like. Lowering turns it into the fields the strategy reads."""
+
+    call: Call
+    span: Span
+
+
+@dataclass(frozen=True)
 class Mask:
     columns: tuple[Name, ...]
     treatment: Treatment
     span: Span
     coherent: bool = False  # written `{a, b} : rule`: one consistent group per row
     unreviewed: bool = False  # ends with `?`: inferred by a tool and not yet checked
+    shape: Shape | None = None  # written `a, b as <shape> : rule`
 
 
 @dataclass(frozen=True)

@@ -15,13 +15,15 @@ import unicodedata
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
-from typing import TYPE_CHECKING
+from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING, Final
 
+from decoy import _private_file
 from decoy._atomic import AtomicWriteError, describe, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._private_file import PrivateFileError
 from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
 from decoy.cli.io._layout import (
     RunFolder,
@@ -30,7 +32,6 @@ from decoy.cli.io._layout import (
     check_path_budget,
     contained_path,
     is_placed_relative,
-    is_run_id,
     names_a_file_inside,
     owning_run,
     pipeline_folder,
@@ -40,6 +41,7 @@ from decoy.cli.io._layout import (
     relative_outputs,
 )
 from decoy.cli.io._layout_errors import (
+    DELIVERY_MEMBER_TOO_DEEP,
     DELIVERY_ROOT_SPLIT,
     OUTPUT_DIR_UNUSABLE,
     OUTPUT_PATH_COLLISION,
@@ -49,7 +51,10 @@ from decoy.cli.io._layout_errors import (
     LayoutError,
     LayoutWarning,
 )
+from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
+from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.safe_url import display_path
 
 if TYPE_CHECKING:
     from decoy.cli.io._pipelines import PipelineRef
@@ -66,6 +71,8 @@ class OutputPlacement:
     the `(flag, path)` side files (`--evidence-out`, `--vault`, `--result`) that join the collision rule.
     `library` is the resolved record-library root when this run stores records: no output or
     side file may land at or inside it. `chunked` is the route, which the cloud kind cannot use.
+    `result_allowlist` limits `--result` to a new file or a previous run result (a sample): the
+    one rule that holds however a protected path is spelled.
     """
 
     kind: str = "project"
@@ -74,6 +81,7 @@ class OutputPlacement:
     chunked: bool = False
     inputs: tuple[Path, ...] = ()
     library: Path | None = None
+    result_allowlist: bool = False
 
     @classmethod
     def fixed(
@@ -83,8 +91,17 @@ class OutputPlacement:
         chunked: bool = False,
         inputs: tuple[Path, ...] = (),
         library: Path | None = None,
+        result_allowlist: bool = False,
     ) -> OutputPlacement:
-        return cls("fixed", Path(os.path.abspath(directory)), typed, chunked, inputs, library)
+        return cls(
+            "fixed",
+            Path(os.path.abspath(directory)),
+            typed,
+            chunked,
+            inputs,
+            library,
+            result_allowlist,
+        )
 
     @classmethod
     def preview(cls) -> OutputPlacement:
@@ -179,8 +196,59 @@ def _destination_is_within(child: Path, parent: Path, *, replaces: bool = False)
     return any(_destination_key(path) == target for path in (landed, *landed.parents))
 
 
-def _split_root(config_dict: dict, fixed: Path | None = None) -> tuple[str, str] | None:
-    """The first two local file outputs that do not share one delivery root, as labels.
+@dataclass(frozen=True)
+class Relative:
+    """Every local file output is relative: the project run folder is the delivery root."""
+
+
+@dataclass(frozen=True)
+class Fixed:
+    """One folder holds every local file output: `--out-dir`, or the one folder of absolute paths."""
+
+    folder: Path
+
+
+@dataclass(frozen=True)
+class NoLocalOutput:
+    """The run declares no local file output and no `--out-dir` folder stands in for one."""
+
+
+@dataclass(frozen=True)
+class Split:
+    """Two outputs in two roots; `first` and `second` are their config locations."""
+
+    first: str
+    second: str
+
+
+DeliveryRoot = Relative | Fixed | NoLocalOutput | Split
+
+# The deepest member path the engine's publication accepts (`UNIT_PATH_MAX_DEPTH`; a guard test
+# compares the two, since the engine exports no name for it).
+STRICT_MEMBER_DEPTH: Final = 8
+
+
+def strict_route(root: DeliveryRoot) -> bool:
+    """Whether the engine's strict stage runs: the one rule `DeliverySink.open` and the gate share.
+
+    Only a run folder (every output relative) goes through the stage, on a host that has the
+    engine's pointer. An absolute folder, `--out-dir` and a run with no local output pass through.
+    """
+    return isinstance(root, Relative) and _pointer.pointer_supported()
+
+
+def batch_folder(root: DeliveryRoot) -> Path | None:
+    """The folder whose journalled batch (`_batch.py`) delivers this run, or None.
+
+    A host with no folder lock has a batch but no journal, so it has nothing to reserve.
+    """
+    if isinstance(root, Fixed) and _private_file.advisory_lock_available():
+        return root.folder
+    return None
+
+
+def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
+    """The one place that says where a run's local file outputs are delivered.
 
     Relative outputs share the run folder, or the `--out-dir` folder when `fixed` is set;
     absolute ones must share one folder, the parent of where the file lands, judged by
@@ -189,13 +257,30 @@ def _split_root(config_dict: dict, fixed: Path | None = None) -> tuple[str, str]
     """
     relative_key = _destination_key(fixed) if fixed is not None else ("relative",)
     roots: list[tuple[str, tuple]] = []
+    folders: list[Path] = []
+    placed = False
     for location, raw in relative_outputs(config_dict):
         if is_placed_relative(raw):
+            placed = True
             roots.append((location, relative_key))
         elif Path(raw).is_absolute():
-            landed = _landing(Path(raw), replaces_final(location))
-            roots.append((location, _destination_key(landed.parent)))
-    return next(((roots[0][0], loc) for loc, key in roots[1:] if key != roots[0][1]), None)
+            landed = _landing(Path(raw), replaces_final(location)).parent
+            roots.append((location, _destination_key(landed)))
+            folders.append(landed)
+    for location, key in roots[1:]:
+        if key != roots[0][1]:
+            return Split(roots[0][0], location)
+    if fixed is not None and (placed or not folders):
+        return Fixed(fixed)  # an `--out-dir` that no output uses is not the delivery folder
+    if not roots:
+        return NoLocalOutput()
+    return Fixed(folders[0]) if folders else Relative()
+
+
+def _split_root(config_dict: dict, fixed: Path | None = None) -> tuple[str, str] | None:
+    """The first two local file outputs that do not share one delivery root, as labels."""
+    root = delivery_root(config_dict, fixed)
+    return (root.first, root.second) if isinstance(root, Split) else None
 
 
 def _side_file_in_out(out: Path, typed: tuple[tuple[str, Path], ...]) -> str | None:
@@ -248,6 +333,7 @@ _SIDE_KINDS = frozenset(
         OutputKind.RESULT,
         OutputKind.EVIDENCE,
         OutputKind.VAULT,
+        OutputKind.SCAFFOLD,
     }
 )
 
@@ -388,6 +474,9 @@ def layout_issues(
         issues.extend(cloud_root_issues(config_dict, chunked=placement.chunked))
     for location, _raw in urls:
         issues.append((location, OUTPUT_PATH_ESCAPES.error(path="a URL", base=base)))
+    # The strict stage is the one with a member depth limit and its own files in the run folder.
+    root = delivery_root(config_dict, fixed)
+    strict = strict_route(root)
     for location, raw in placed:
         if not names_a_file_inside(raw) or (
             fixed is not None and fixed.exists() and contained_path(folder or fixed, raw) is None
@@ -398,6 +487,19 @@ def layout_issues(
                 check_path_budget(folder, raw, run_folder=fixed is None)
             except LayoutError as exc:
                 issues.append((location, exc))
+            else:
+                if (
+                    strict
+                    and len(PurePosixPath(raw.replace("\\", "/")).parts) > STRICT_MEMBER_DEPTH
+                ):
+                    issues.append(
+                        (
+                            location,
+                            DELIVERY_MEMBER_TOO_DEEP.error(
+                                subject=location, limit=STRICT_MEMBER_DEPTH
+                            ),
+                        )
+                    )
     issues.extend(
         (location, OUTPUT_PATH_ESCAPES.error(path="a path with a NUL byte", base=base))
         for location, raw in outputs
@@ -419,7 +521,14 @@ def layout_issues(
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
         clash = resolved_output_collisions(
-            run_outputs(config_dict, placement, config, where),
+            run_outputs(
+                config_dict,
+                placement,
+                config,
+                where,
+                strict=strict,
+                batch=batch_folder(root),
+            ),
             protected_inputs(config, config_dict, placement.inputs),
             placement.library,
         )
@@ -428,7 +537,44 @@ def layout_issues(
             issues.append(
                 (first_location, OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]))
             )
+        elif placement.result_allowlist and any(
+            flag == "--result" and result_not_replaceable(path) for flag, path in placement.typed
+        ):
+            issues.append(
+                (
+                    None,
+                    OUTPUT_PATH_COLLISION.error(
+                        first="a file that is not a previous run result", second="--result"
+                    ),
+                )
+            )
     return issues
+
+
+# The first bytes of every `--result` file: the writer emits the `schema` key first, indented by
+# two spaces, so ownership is a prefix compare. Nothing is parsed, so file size, nesting and
+# non-standard numbers cannot change the answer.
+RESULT_PREFIX = b'{\n  "schema": "decoy-run-result/'
+
+
+def result_not_replaceable(path: Path) -> bool:
+    """Whether a sample's `--result` may not be written at `path`.
+
+    The allowlist: a path that does not exist yet, or a regular file that starts with
+    `RESULT_PREFIX`, which only the result writer emits. A link, a folder, a database, the library
+    index and any other file are refused, as is anything that cannot be read. The landing comes
+    from `_landing`, as the destination key does, so a link in the path is judged where it points.
+    """
+    landing = _landing(Path(path).absolute(), True)
+    try:
+        found = read_small_file(landing, len(RESULT_PREFIX))
+    except (UnsafeFileError, ValueError):
+        return True
+    if found is None:
+        # Nothing at the path is writable only under a real folder: `file.json/child.json` lands
+        # under a regular file, and the reader reports that as missing.
+        return not landing.parent.is_dir()
+    return found.data != RESULT_PREFIX
 
 
 def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, str | None]]:
@@ -565,7 +711,7 @@ class ReportTarget:
             if self.implicit:
                 self.warning = REPORT_NOT_WRITTEN.warning()
             else:
-                self.error = f"could not write {self.path}: {describe(exc)}"
+                self.error = f"could not write {display_path(str(self.path))}: {describe(exc)}"
 
 
 def report_dest(kind: str, file: Path, ref: PipelineRef | None, typed: Path | None) -> ReportTarget:
