@@ -502,18 +502,25 @@ if "$PYBIN" -I -B -m decoy.distribution.first_install --probe >/dev/null 2>&1; t
 else
   [ "$REPLACE" = 0 ] || die "this bundle's installer cannot replace an existing install; use a newer --version"
   # An old helper rewrites trust_state.json with only `latest` and `serial`, which would drop the
-  # key epoch and the revoked keys. With rotation data in the file, stop before the call; with
-  # none, the old helper drops nothing. An unreadable file is a refusal, as in a normal install.
+  # key epoch and the revoked keys. One real JSON parse (the bundle's own interpreter) decides, on
+  # the top-level fields only. Only the exact word "clean" lets the old call run: rotation data, an
+  # unreadable file and a failing interpreter all stop here, before anything is written.
   OLD_STATE="$DECOY_HOME/trust_state.json"
   if [ -e "$OLD_STATE" ]; then
-    OLD_SERIAL=$(json_top_number "$OLD_STATE" serial || true)
-    [ -n "$OLD_SERIAL" ] || die "$OLD_STATE exists but has no readable 'serial' -- refusing"
-    OLD_EPOCH=$(json_top_number "$OLD_STATE" key_epoch || true)
-    OLD_REVOKED=0
-    if grep -q '"revoked_keys"[[:space:]]*:[[:space:]]*\[[[:space:]]*"' "$OLD_STATE"; then OLD_REVOKED=1; fi
-    if [ "$OLD_REVOKED" = 1 ] || { [ -n "$OLD_EPOCH" ] && [ "$OLD_EPOCH" -gt 1 ]; }; then
-      die "this older release cannot keep the key-rotation state of this install; install a current version"
-    fi
+    OLD_VERDICT=$("$PYBIN" -I -B -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        state = json.load(f)
+    epoch, revoked = state.get("key_epoch", 1), state.get("revoked_keys", [])
+    if type(epoch) is not int or not isinstance(revoked, list):
+        print("unreadable")
+    else:
+        print("clean" if epoch == 1 and not revoked else "rotated")
+except Exception:
+    print("unreadable")
+' "$OLD_STATE" 2>/dev/null) || OLD_VERDICT=""
+    [ "$OLD_VERDICT" = clean ] || die "this older release cannot keep the key-rotation state of this install; install a current version"
   fi
   DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
     "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
