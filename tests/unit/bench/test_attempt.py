@@ -10,7 +10,6 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +19,7 @@ from pathlib import Path
 import pyarrow.parquet as pq
 import pytest
 from scripts.bench import _attempt as at
+from scripts.bench import _guard
 from scripts.bench import _supervise as sup
 from scripts.bench import fixtures as fx
 from scripts.bench import run as bench_run
@@ -27,9 +27,18 @@ from scripts.bench import scenarios as sc
 
 ROWS = sc.SUBSET_1K_ROWS
 KEY_HEX = "ab" * sc.KEY_BYTES
-BUCKET_LINE = re.compile(r"^    (balance|amount) +: bucketize\([^\n]*\n", re.M)
 KEY = {"campaign": "c1", "scenario": "MASK", "size": "1k", "cls": "Small", "host": "h1"}
 MARKER = "pgmark424242"
+GOOD_FACT = "ab" * 32
+
+
+def pass_all(folder, context):
+    """A stub guard that passes every required check of the scenario."""
+    return at.GuardOutcome(dict.fromkeys(sc.REQUIRED_CHECKS[context.scenario], True))
+
+
+def _context(scenario="MASK"):
+    return at.AttemptContext(scenario, ROWS, Path(), Path("p.decoy"))
 
 
 # --- a real result at 1k rows -----------------------------------------------------------------
@@ -46,9 +55,8 @@ def canned(tmp_path_factory, fixture_dir):
     folder = tmp_path_factory.mktemp("real")
     (folder / "out").mkdir()
     text = sc.render_pipeline("MASK", src=fixture_dir, out=Path(), rows=ROWS)
-    # The installed engine cannot bucketize yet (see scenarios.py), so keep those columns.
     pipeline = folder / "pipeline.decoy"
-    pipeline.write_text(BUCKET_LINE.sub(lambda m: f"    keep {m.group(1)}\n", text))
+    pipeline.write_text(text)
     env = {"PATH": os.environ["PATH"], "HOME": str(folder), sc.KEY_ENV: KEY_HEX}
     cmd = [sys.executable, "-m", "decoy", *at.run_arguments("MASK", pipeline)]
     done = subprocess.run(cmd, env=env, cwd=folder, capture_output=True, text=True, timeout=300)
@@ -249,6 +257,7 @@ def _attempt(tmp, canned, fixture_dir, launcher, **kwargs):
         commit="deadbeef",
         provisional=kwargs.pop("provisional", True),
         rows=ROWS,
+        check=kwargs.pop("check", pass_all),
         **kwargs,
     )
 
@@ -368,8 +377,9 @@ def test_a_result_path_that_exists_before_spawn_is_refused(tmp_path):
     (tmp_path / "result.json").write_text("{}")
     with pytest.raises(at.AttemptRefused):
         at.run_invocation(
-            "timed", tmp_path, [sys.executable, "-c", "0"], {}, ["customers"], timeout_s=5
-        )
+            "timed", tmp_path, [sys.executable, "-c", "0"], {}, ["customers"],
+            timeout_s=5, check=pass_all, context=_context(),
+        )  # fmt: skip
 
 
 def test_a_failed_resource_check_or_guard_stops_the_attempt(tmp_path, canned, fixture_dir):
@@ -380,7 +390,10 @@ def test_a_failed_resource_check_or_guard_stops_the_attempt(tmp_path, canned, fi
     )
     assert doc["reason"] == "class check: threads_class" and len(doc["invocations"]) == 1
     shutil.rmtree(tmp_path / "records")
-    doc = _attempt(tmp_path, canned, fixture_dir, launcher, check=lambda f: {"rows": False})
+    doc = _attempt(
+        tmp_path, canned, fixture_dir, launcher,
+        check=lambda f, c: at.GuardOutcome({**pass_all(f, c).checks, "rows": False}),
+    )  # fmt: skip
     assert doc["reason"] == "guard failed: rows"
 
 
@@ -483,3 +496,119 @@ def test_the_entry_has_no_release_mode():
 
 def test_the_rows_of_the_real_file_are_what_pyarrow_counts(canned):
     assert pq.ParquetFile(canned / "out" / "customers.parquet").metadata.num_rows == ROWS
+
+
+# --- the guard hook: fail closed, facts allowlist, no unguarded attempt (S3b) ------------------
+
+
+def test_run_attempt_without_a_guard_is_a_type_error(tmp_path, fixture_dir):
+    with pytest.raises(TypeError):
+        at.run_attempt(
+            tmp_path / "records", KEY, fixture_dir=fixture_dir, scratch=tmp_path / "s",
+            launcher=["x"], commit="c", provisional=True, rows=ROWS,
+        )  # fmt: skip
+    assert not (tmp_path / "records").exists()
+
+
+def _guarded(tmp_path, canned, fixture_dir, check):
+    (tmp_path / "scratch").mkdir()
+    return _attempt(
+        tmp_path, canned, fixture_dir, _launcher(tmp_path, canned), timed_runs=1, check=check
+    )
+
+
+def test_a_missing_required_check_is_not_measured(tmp_path, canned, fixture_dir):
+    def omit(folder, context):
+        checks = dict(pass_all(folder, context).checks)
+        del checks["column_predicates"]
+        return at.GuardOutcome(checks)
+
+    doc = _guarded(tmp_path, canned, fixture_dir, omit)
+    assert doc["state"] == "not_measured"
+    assert doc["reason"] == "required check column_predicates missing"
+
+
+def test_a_failed_required_check_names_its_id(tmp_path, canned, fixture_dir):
+    def fail(folder, context):
+        return at.GuardOutcome({**pass_all(folder, context).checks, "schema": False})
+
+    assert _guarded(tmp_path, canned, fixture_dir, fail)["reason"] == "guard failed: schema"
+
+
+@pytest.mark.parametrize(
+    "facts",
+    [
+        {"other": GOOD_FACT},
+        {"config_sha256": "AB" * 32},
+        {"config_sha256": "ab"},
+        {"subset_digest": 5},
+    ],
+)
+def test_a_fact_outside_the_allowlist_or_not_64_hex_fails(tmp_path, canned, fixture_dir, facts):
+    def guard(folder, context):
+        return at.GuardOutcome(pass_all(folder, context).checks, facts)
+
+    assert _guarded(tmp_path, canned, fixture_dir, guard)["reason"] == "guard failed: facts"
+
+
+def test_allowed_facts_reach_the_record_and_earlier_ids_reach_the_context(
+    tmp_path, canned, fixture_dir
+):
+    seen = []
+
+    def guard(folder, context):
+        seen.append(context.seen_ids)
+        return at.GuardOutcome(
+            pass_all(folder, context).checks,
+            {"config_sha256": GOOD_FACT, "subset_digest": GOOD_FACT},
+        )
+
+    (tmp_path / "scratch").mkdir()
+    doc = _attempt(
+        tmp_path, canned, fixture_dir, _launcher(tmp_path, canned), timed_runs=1, check=guard
+    )
+    assert doc["invocations"][0]["facts"] == {
+        "config_sha256": GOOD_FACT,
+        "subset_digest": GOOD_FACT,
+    }
+    assert seen[0] == () and len(seen[1]) == 1
+
+
+def test_a_guard_that_raises_records_fixed_text_only(tmp_path, canned, fixture_dir, capsys):
+    def boom(folder, context):
+        raise ValueError(MARKER)
+
+    doc = _guarded(tmp_path, canned, fixture_dir, boom)
+    assert doc["reason"] == "guard failed: guard"
+    seen = capsys.readouterr()
+    texts = [seen.out, seen.err] + [p.read_text() for p in _cell(tmp_path).iterdir()]
+    assert not any(MARKER in t for t in texts)
+
+
+def test_a_check_that_raises_leaves_no_value_in_records_or_terminal(
+    tmp_path, canned, fixture_dir, capsys, monkeypatch
+):
+    def boom(session):
+        raise ValueError(MARKER)
+
+    monkeypatch.setitem(_guard.CHECKS, "rows", boom)
+    doc = _guarded(tmp_path, canned, fixture_dir, _guard.make_check("MASK"))
+    assert doc["reason"] == "guard failed: rows"
+    seen = capsys.readouterr()
+    texts = [seen.out, seen.err] + [p.read_text() for p in _cell(tmp_path).iterdir()]
+    assert not any(MARKER in t for t in texts)
+
+
+def test_the_real_guard_passes_a_real_run_and_refuses_a_reused_invocation_id(
+    tmp_path, canned, fixture_dir
+):
+    # The fake launcher replays one result, so the timed run repeats the warmup's id.
+    (tmp_path / "scratch").mkdir()
+    doc = _attempt(
+        tmp_path, canned, fixture_dir, _launcher(tmp_path, canned),
+        timed_runs=1, check=_guard.make_check("MASK"),
+    )  # fmt: skip
+    warmup, timed = doc["invocations"]
+    assert warmup["state"] == "ok" and set(warmup["checks"]) == set(sc.REQUIRED_CHECKS["MASK"])
+    assert all(warmup["checks"].values()) and len(warmup["facts"]["config_sha256"]) == 64
+    assert (timed["state"], timed["reason"]) == ("not_measured", "guard failed: result_doc")
