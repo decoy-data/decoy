@@ -242,7 +242,7 @@ def _config(columns: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _date(name: str, **config: Any) -> dict[str, Any]:
+def _date(name: str, **config: object) -> dict[str, Any]:
     return {
         "name": name,
         "strategy": "date_shift",
@@ -251,7 +251,9 @@ def _date(name: str, **config: Any) -> dict[str, Any]:
     }
 
 
-def _number(name: str, logical: str, parse_format: dict[str, Any], **extra: Any) -> dict[str, Any]:
+def _number(
+    name: str, logical: str, parse_format: dict[str, Any], **extra: object
+) -> dict[str, Any]:
     strategy, options = (
         ("top_code", {"upper": 89}) if logical == "integer" else ("bucketize", {"width": 10})
     )

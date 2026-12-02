@@ -15,6 +15,7 @@ from decoy_engine import strategy_catalog
 
 from decoy.lang import LangError, compile_text, lower_text
 from decoy.lang import _shapes as shapes
+from decoy.lang._errors import Diagnostic
 
 _BASE = """decoy 1
 
@@ -57,7 +58,7 @@ def _problems(rule: str) -> list[Any]:
     return problems
 
 
-def _where(problem: Any) -> tuple[int, int]:
+def _where(problem: Diagnostic) -> tuple[int, int]:
     return problem.span.line, problem.span.column
 
 
@@ -266,7 +267,7 @@ def catalog(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., None]]:
     """Replace the shape of chosen strategies in the catalog the language reads."""
     real = {info.name: info for info in strategy_catalog()}
 
-    def patch(**shape_by_strategy: Any) -> None:
+    def patch(**shape_by_strategy: object) -> None:
         rows = tuple(
             dataclasses.replace(info, shape=shape_by_strategy.get(name, info.shape))
             for name, info in real.items()
