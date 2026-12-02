@@ -43,7 +43,7 @@ from decoy.cli.io._compression import (
     open_csv_sink,
     split_compression,
 )
-from decoy.cli.io._layout import RunLayout, owning_run, placed_path, same_path
+from decoy.cli.io._layout import RunLayout, declared_file_path, owning_run, placed_path, same_path
 from decoy.cli.io._published import Ledger, LocalOutput
 
 if TYPE_CHECKING:
@@ -659,15 +659,9 @@ def file_targets(
     if not isinstance(targets, dict):
         return
     for table_name, entry in targets.items():
-        if not isinstance(entry, dict):
-            continue
-        if entry.get("type", "file") not in ("file", None):
-            continue
-        raw_path = entry.get("path")
-        if not isinstance(raw_path, str):
-            continue
+        raw_path = declared_file_path(entry)
         table = outputs.get(table_name)
-        if table is not None:
+        if raw_path is not None and table is not None:
             yield table_name, entry, raw_path, table
 
 
@@ -764,6 +758,11 @@ def write_chunked_output(
     if schema is not None:
         schema = output_schema(schema)
     assert into is None or defer is None
+    if defer is not None:
+        # The atomic temp is made beside the target without making its folder, so a nested
+        # relative target needs its parent, as `write_target` makes it. After the empty-source
+        # and format checks, so a run that writes nothing leaves no folder.
+        out_path.parent.mkdir(parents=True, exist_ok=True)
     slot = into(out_path) if into is not None else out_path
     with _staged_chunked(slot, ledger, name, defer) as tmp:
         if fmt == "parquet":

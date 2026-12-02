@@ -240,6 +240,11 @@ class RunContext:
     _published: Ledger = field(init=False, default_factory=Ledger)
     # The delivery sink of this run (`cli.io._delivery.DeliverySink`), opened by `_execute`.
     _sink: Any = field(init=False, default=None)
+    # Why the run did or did not pass the engine the target sink: "used" or a reason code; None
+    # when no decision was made (a refusal before `execute`). `_sink_rows` is the sink's count
+    # per table on a sink run.
+    _sink_fact: str | None = field(init=False, default=None)
+    _sink_rows: dict[str, int] | None = field(init=False, default=None)
     # Attempt files `(attempt, final)` the sink publishes after the visibility point, and the
     # evidence manifest they were written from.
     _attempts: list[tuple[Path, Path]] = field(init=False, default_factory=list)

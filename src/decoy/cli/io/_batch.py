@@ -476,3 +476,14 @@ class StagedPlacer:
         if _atomic.is_written_through(final):
             return None
         return self._stage.reserve(final, private=True)
+
+    def spill_dir(self) -> Path:
+        """The batch folder, made first the way `reserve` makes it. A missing `--out-dir` is
+        made owner-only, as the first relative placement does, since the engine may spill
+        before any target is placed."""
+        folder = self._stage.folder
+        if folder == self._layout.contained_base:
+            RunLayout.out_dir(folder, create=True)
+        else:
+            self._stage.make_folder(folder)
+        return folder
