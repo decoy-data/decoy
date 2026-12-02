@@ -8,8 +8,9 @@ in the same words.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sized
 from contextlib import ExitStack
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from decoy.cli.io import STREAMING_UNSUPPORTED as _STREAMING_UNSUPPORTED
 from decoy.cli.io import (
@@ -20,8 +21,6 @@ from decoy.cli.io import (
 )
 
 if TYPE_CHECKING:
-    from decoy_engine import ExecutionResult
-
     from decoy.cli.run._context import RunContext
 
 SINK_UNUSED_CODES = (
@@ -31,6 +30,15 @@ SINK_UNUSED_CODES = (
     "run.sink_unused.large_text",
     "run.sink_unused.cloud",
 )
+
+
+class _Result(Protocol):
+    """The part of the engine's result `record_rows` reads."""
+
+    @property
+    def outputs(self) -> Mapping[str, Sized]: ...
+
+
 _CLOUD_TYPES = frozenset({"s3", "gcs"})
 
 
@@ -91,7 +99,7 @@ def open_target_sink(ctx: RunContext, stack: ExitStack) -> TargetSink | None:
     return TargetSink(ctx._sink, ctx.config_dict, ctx.layout, stack, ctx._published)
 
 
-def record_rows(ctx: RunContext, result: ExecutionResult, target: TargetSink | None) -> None:
+def record_rows(ctx: RunContext, result: _Result, target: TargetSink | None) -> None:
     """Fill the per-table records and row counts the tail reports.
 
     A sink run reads the sink's counts (a streamed table has no output); any other run reads the
