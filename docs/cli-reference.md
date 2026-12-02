@@ -2391,4 +2391,3 @@ Examples:
 
   decoy models install ner --from en_core_web_sm-3.8.0-py3-none-any.whl
                                                  Only the model; spaCy must already be installed.
-

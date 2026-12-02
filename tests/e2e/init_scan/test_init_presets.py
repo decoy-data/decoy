@@ -291,3 +291,20 @@ def test_generate_with_a_file_in_a_project_stays_a_yaml_member(project: Path) ->
     names = sorted(p.name for p in (project / "pipelines" / "people").iterdir())
     assert "pipeline.yaml" in names
     assert "pipeline.decoy" not in names
+
+
+# --- text that tells a user to pipe a template into a YAML file ---------------------------------
+
+
+def test_no_shipped_recipe_pipes_the_decoy_body_into_a_yaml_file() -> None:
+    """M-S6f: drop `--yaml` from the `explain yaml` recipe. The default body is `.decoy`."""
+    import re
+
+    root = Path(__file__).resolve().parents[3] / "src" / "decoy"
+    bad = re.compile(r"show template \S+ > \S*\.ya?ml")
+    found = [
+        str(path.relative_to(root))
+        for path in root.rglob("*.py")
+        if bad.search(path.read_text(encoding="utf-8"))
+    ]
+    assert found == []
