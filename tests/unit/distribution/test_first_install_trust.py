@@ -8,6 +8,7 @@ the bundle checks happen in `install.sh` before it hands over.
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 from tests.conftest import public_pem
@@ -278,3 +279,43 @@ def test_replace_installs_offline_when_the_pin_is_not_revoked(channel: Channel) 
 
     assert code == 0
     assert channel.current() == "99.0.0"
+
+
+# ------------------------------------------------------------------ write order and offline recovery
+_SHELL_REVOKED = re.compile(r'"revoked_keys"[ \t\r\n]*:[ \t\r\n]*\[[^\]]*\]')
+
+
+def test_the_writer_keeps_the_real_revocations_first_for_the_shell(channel: Channel) -> None:
+    """A kept extra field that sorts before `revoked_keys` holds a nested list naming the pinned
+    key. install.sh takes the first match of its pattern, so the file must put the real list
+    first; the pinned key is then not revoked, and the Python check agrees."""
+    _existing_home(channel)
+    decoy = {"a_decoy": {"revoked_keys": [fp(channel.pins.k1)]}}
+    (channel.home / trust_state.TRUST_STATE_FILE).write_text(
+        json.dumps({"serial": 5, "latest": "1.0.0", **decoy})
+    )
+    decision = trust_state.Decision(
+        public_pem(channel.pins.k2), 2, frozenset({fp(channel.pins.k3)})
+    )
+    trust_state.write_trust_state(channel.home, decision, latest="1.0.0", document_serial=6)
+
+    text = channel.state_bytes().decode()
+
+    assert text.startswith('{"serial":6,"revoked_keys":[')
+    assert json.loads(_SHELL_REVOKED.search(text).group().split(":", 1)[1]) == [fp(channel.pins.k3)]
+    assert first_install.main(["--replace", str(_bundle(channel)), "99.0.0"]) == 0
+
+
+def test_an_offline_replace_with_an_unreadable_state_places_nothing(
+    channel: Channel, capsys
+) -> None:
+    _existing_home(channel)
+    (channel.home / trust_state.TRUST_STATE_FILE).write_bytes(CORRUPT)
+    bundle = _bundle(channel)
+
+    code = first_install.main(["--replace", str(bundle), "99.0.0"])
+
+    assert code == first_install.EXIT_STALE
+    assert capsys.readouterr().err == "first_install: refused (trust state unreadable)\n"
+    assert channel.state_bytes() == CORRUPT and bundle.is_dir()
+    assert channel.current() == "0.1.0"
