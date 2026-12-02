@@ -62,7 +62,9 @@ def test_pins_are_in_fixture_json_and_verified(tmp_path):
 
 def test_expected_sha_mismatch_refuses_before_rename(tmp_path):
     with pytest.raises(fx.FixtureError, match="differs from its pin"):
-        _write(tmp_path, expected_sha256={"customers": "0" * 64, "orders": "0" * 64})
+        _write(
+            tmp_path, expected_sha256={"customers.parquet": "0" * 64, "orders.parquet": "0" * 64}
+        )
     assert not [
         p for p in tmp_path.iterdir() if not p.name.startswith(".staging-") and p.name != LOCK
     ]
@@ -236,7 +238,9 @@ def test_date_columns_use_many_distinct_days(shape):
 def test_reuse_checks_the_callers_digest_pin(tmp_path):
     _write(tmp_path)
     with pytest.raises(fx.FixtureError, match="differs from its pin"):
-        _write(tmp_path, expected_sha256={"customers": "0" * 64, "orders": "0" * 64})
+        _write(
+            tmp_path, expected_sha256={"customers.parquet": "0" * 64, "orders.parquet": "0" * 64}
+        )
 
 
 def test_reuse_does_not_trust_the_record_for_the_file_list(tmp_path):

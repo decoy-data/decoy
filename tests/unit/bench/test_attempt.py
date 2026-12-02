@@ -487,7 +487,7 @@ def test_the_provisional_entry_writes_a_provisional_record(
     ) == 2  # fmt: skip
 
 
-def test_the_entry_has_no_release_mode():
+def test_the_entry_needs_one_mode():
     with pytest.raises(SystemExit):
         bench_run.build_parser().parse_args(
             ["--decoy", "x", "--cell", "MASK/1M", "--class", "Small"]
