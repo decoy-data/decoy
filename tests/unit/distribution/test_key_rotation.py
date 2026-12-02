@@ -99,7 +99,9 @@ def _refusal(data: bytes, sig: str, home: Path) -> kr.TrustRefusal:
 
 
 def _snapshot(home: Path) -> list[tuple[str, bytes]]:
-    return sorted((str(p.relative_to(home)), p.read_bytes()) for p in home.rglob("*") if p.is_file())
+    return sorted(
+        (str(p.relative_to(home)), p.read_bytes()) for p in home.rglob("*") if p.is_file()
+    )
 
 
 # ---------------------------------------------------------------- the reason-code registry
@@ -303,12 +305,16 @@ def test_a_statement_with_a_placeholder_backup_pin_is_refused_unavailable(releas
 
 
 def test_an_unknown_statement_schema_is_refused_as_an_unknown_format(release_pins, tmp_path):
-    statement = _envelope(release_pins.b, _payload(release_pins, schema_version="cli-key-rotation/v2"))
+    statement = _envelope(
+        release_pins.b, _payload(release_pins, schema_version="cli-key-rotation/v2")
+    )
     data, sig = _document(release_pins.k2, key_rotation=_field(statement))
     assert _refusal(data, sig, tmp_path / "home").code is TrustCode.FORMAT_UNKNOWN
 
 
-def test_an_unknown_document_schema_with_a_bad_signature_is_an_unknown_format(release_pins, tmp_path):
+def test_an_unknown_document_schema_with_a_bad_signature_is_an_unknown_format(
+    release_pins, tmp_path
+):
     data, _ = _document(release_pins.k1, schema_version="cli-version-document/v2")
     bad_sig = _b64(release_pins.k3.sign(data))
     assert _refusal(data, bad_sig, tmp_path / "home").code is TrustCode.FORMAT_UNKNOWN
@@ -405,7 +411,9 @@ def test_a_document_that_is_not_an_object_has_no_statement(release_pins, tmp_pat
         pytest.param(_b64(b"{"), id="base64 of a truncated object"),
     ],
 )
-def test_a_signed_document_with_an_undecodable_statement_fails_closed(release_pins, tmp_path, value):
+def test_a_signed_document_with_an_undecodable_statement_fails_closed(
+    release_pins, tmp_path, value
+):
     home = tmp_path / "home"
     data, sig = _document(release_pins.k1, key_rotation=value)
     assert _refusal(data, sig, home).code is TrustCode.ROTATION_INVALID
@@ -454,7 +462,9 @@ def test_a_slot_signed_by_a_revoked_pin_is_named_revoked(release_pins, tmp_path)
     assert _local_refusal(home, lambda pem: pem == k1).code is TrustCode.KEY_REVOKED
 
 
-def test_a_slot_signed_by_neither_key_after_a_rotation_is_a_rotated_rollback(release_pins, tmp_path):
+def test_a_slot_signed_by_neither_key_after_a_rotation_is_a_rotated_rollback(
+    release_pins, tmp_path
+):
     home = tmp_path / "home"
     _record(home, epoch=2, main=release_pins.k2, revoked=[release_pins.k1], serial=3)
     assert _local_refusal(home, lambda pem: False).code is TrustCode.ROLLBACK_KEY_ROTATED
@@ -607,9 +617,7 @@ def _statement_bytes(pins: ReleasePins, **over: Any) -> bytes:
 def test_a_consistent_release_set_has_no_problems(release_pins):
     pins = release_pins
     assert kr.check_release_pins(pins.pem(pins.k1), pins.pem(pins.b), None) == []
-    assert (
-        kr.check_release_pins(pins.pem(pins.k2), pins.pem(pins.b), _statement_bytes(pins)) == []
-    )
+    assert kr.check_release_pins(pins.pem(pins.k2), pins.pem(pins.b), _statement_bytes(pins)) == []
 
 
 def test_a_placeholder_main_pin_skips_every_check():

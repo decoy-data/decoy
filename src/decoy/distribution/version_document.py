@@ -47,9 +47,9 @@ from typing import Any
 from packaging.version import InvalidVersion, Version
 
 from decoy._env_flags import env_str
-from decoy.distribution import release_identity, signing
+from decoy.distribution import key_rotation, release_identity, signing
 
-VERSION_DOCUMENT_SCHEMA_VERSION = "cli-version-document/v1"
+VERSION_DOCUMENT_SCHEMA_VERSION = key_rotation.DOCUMENT_SCHEMA_V1
 # The one default endpoint for the signed document. install.sh and install.ps1 carry the
 # checked copy (they run before Python exists); the release identity sentry keeps them equal.
 DEFAULT_URL = release_identity.SITE_ORIGIN + "/cli/version.json"
@@ -59,11 +59,13 @@ TIME_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
 DEFAULT_VALIDITY_DAYS = 30
 
 
+# Writers stay at half the size readers will parse before a signature is checked.
+MAX_DOCUMENT_BYTES = key_rotation.PRE_VERIFY_LIMIT // 2
+
+
 class UnknownFormat(ValueError):
-    """STUB."""
-
-
-MAX_DOCUMENT_BYTES = 32 * 1024
+    """The document or statement names a format this decoy does not know. The message is fixed
+    so nothing from the document reaches the output."""
 
 
 def resolve_version_url(override: str | None = None) -> str:
@@ -83,14 +85,19 @@ def build_document(
     expires: str | None = None,
 ) -> dict[str, Any]:
     """Assemble a v1 payload. ``artifacts`` maps a target id to {url, sha256, sig};
-    ``expires`` defaults to ``DEFAULT_VALIDITY_DAYS`` after ``generated``."""
+    ``expires`` defaults to ``DEFAULT_VALIDITY_DAYS`` after ``generated``.
+
+    The committed rotation statement, if any, is always embedded: there is no parameter to pass or
+    drop it, so a caller that copies a live document's fields still publishes the right one. A
+    committed statement that fails its check, or a canonical result over ``MAX_DOCUMENT_BYTES``,
+    raises and no document is built."""
     now = _dt.datetime.now(tz=_dt.timezone.utc)
     if generated is None:
         generated = now.strftime(TIME_FORMAT)
     if expires is None:
         base = _parse_time(generated) or now
         expires = (base + _dt.timedelta(days=DEFAULT_VALIDITY_DAYS)).strftime(TIME_FORMAT)
-    return {
+    document: dict[str, Any] = {
         "schema_version": VERSION_DOCUMENT_SCHEMA_VERSION,
         "latest": latest,
         "min_supported": min_supported,
@@ -101,6 +108,12 @@ def build_document(
         "expires": expires,
         "artifacts": artifacts,
     }
+    statement = key_rotation.committed_statement()
+    if statement is not None:
+        document["key_rotation"] = statement
+    if len(canonical_document_bytes(document)) > MAX_DOCUMENT_BYTES:
+        raise ValueError("version document is larger than the writer limit")
+    return document
 
 
 def _parse_time(value: object) -> _dt.datetime | None:
@@ -124,8 +137,11 @@ def parse_document(data: bytes) -> dict[str, Any]:
     payload = json.loads(data)
     if not isinstance(payload, dict):
         raise ValueError("version document is not an object")
-    if payload.get("schema_version") != VERSION_DOCUMENT_SCHEMA_VERSION:
-        raise ValueError(f"unexpected version-document schema: {payload.get('schema_version')!r}")
+    schema = payload.get("schema_version")
+    if isinstance(schema, str) and schema != VERSION_DOCUMENT_SCHEMA_VERSION:
+        raise UnknownFormat("version document format is not supported by this decoy")
+    if schema != VERSION_DOCUMENT_SCHEMA_VERSION:
+        raise ValueError("version document has an unexpected schema")
     serial = payload.get("serial")
     if not isinstance(serial, int) or isinstance(serial, bool) or serial < 1:
         raise ValueError("version document has no valid 'serial'")
