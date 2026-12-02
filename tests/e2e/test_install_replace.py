@@ -23,14 +23,14 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from tests.conftest import ReleasePins, public_pem
-from tests.unit.distribution._channel import fp, statement_field
-from tests.unit.test_distribution import _deterministic_targz
 
 import decoy
 from decoy.distribution import layout, signing, targets, trust_state
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import version_document as vd
+from tests.conftest import ReleasePins, public_pem
+from tests.unit.distribution._channel import fp, statement_field
+from tests.unit.test_distribution import _deterministic_targz
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INSTALL_SH = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
@@ -105,7 +105,9 @@ class Channel:
         launcher.chmod(0o755)
         info = {"schema_version": "cli-bundle-info/v1", "version": version, "target": HOST}
         (stage / "BUNDLE_INFO.json").write_bytes(signing.canonical_bytes(info))
-        man = signing.canonical_bytes(manifest_mod.compute_manifest(stage, version=version, target=HOST))
+        man = signing.canonical_bytes(
+            manifest_mod.compute_manifest(stage, version=version, target=HOST)
+        )
         (stage / manifest_mod.MANIFEST_NAME).write_bytes(man)
         (stage / manifest_mod.MANIFEST_SIG_NAME).write_text(_b64(signer.sign(man)))
         tarball = self.tmp / f"decoy-{version}-{HOST}.tar.gz"
@@ -153,9 +155,7 @@ class Channel:
         (self.home / "settings.json").write_bytes(SETTINGS)
 
     def seed_epoch_two(self, serial: int = 5) -> None:
-        decision = trust_state.Decision(
-            public_pem(self.pins.k2), 2, frozenset({fp(self.pins.k1)})
-        )
+        decision = trust_state.Decision(public_pem(self.pins.k2), 2, frozenset({fp(self.pins.k1)}))
         trust_state.write_trust_state(self.home, decision, latest="0.1.0", document_serial=serial)
 
     def state_bytes(self) -> bytes:

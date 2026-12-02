@@ -239,6 +239,16 @@ def resolve_for_state(
     return TrustDecision(pem, epoch, revoked, state.serial if epoch == state.epoch else 0)
 
 
+def proved_without_state(document: bytes, decision: TrustDecision) -> bool:
+    """For recovery from an unreadable state file, which leaves no stored revocations to lean on:
+    true when the build alone proves the key. That is the pinned main key on a document with no
+    statement, or a statement the pinned backup key signed (``resolve_for_state`` checked it).
+    Never a key that only an empty state would allow."""
+    if decode(document).statement is not None:
+        return decision.epoch > 1
+    return decision.epoch == 1 and decision.main_pem == release_key.pinned_public_pem()
+
+
 def _stored_or_pinned(state: trust_state.TrustState, pinned: str) -> str:
     """The key a document or slice without a statement is verified with."""
     return state.main_key if state.epoch > 1 and state.main_key else pinned

@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-import pytest
 from tests.conftest import public_pem
 from tests.unit.distribution._channel import Channel, fp, skip_without_lock, statement_field
 
@@ -36,6 +35,7 @@ def _run(ch: Channel, signed: tuple[bytes, str], *, replace: bool = False, versi
     doc.write_bytes(data)
     sig_file.write_text(sig)
     bundle = _bundle(ch, version)
+    layout.versions_dir(ch.home).mkdir(parents=True, exist_ok=True)  # install.sh makes it first
     argv = [str(bundle), version, str(doc), str(sig_file)]
     return first_install.main(["--replace", *argv] if replace else argv), bundle
 
@@ -162,7 +162,7 @@ def test_replace_keeps_the_revoked_set_the_settings_and_every_retained_version(
 def test_replace_of_the_same_version_uses_a_fresh_slot(channel: Channel) -> None:
     _existing_home(channel, "99.0.0")
 
-    code, _ = _run(channel, channel.publish(channel.pins.k1))
+    code, _ = _run(channel, channel.publish(channel.pins.k1), replace=True)
 
     assert code == 0
     slots = layout.slots_for_version("99.0.0", channel.home)
