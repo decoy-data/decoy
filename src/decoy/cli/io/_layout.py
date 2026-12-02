@@ -719,6 +719,19 @@ def quarantine_enabled(cfg: object) -> bool:
     return isinstance(block, dict) and bool(block.get("enabled"))
 
 
+def declared_file_path(entry: object) -> str | None:
+    """The path of a local file target entry, or None when the entry is not one.
+
+    A missing or null `type` counts as `file`; a non-string path yields nothing. The one reader
+    of that rule, shared by the resident writer, placement and the streaming sink, so a table
+    has one destination for writing, placement and the alias check.
+    """
+    if not isinstance(entry, dict) or entry.get("type", "file") not in ("file", None):
+        return None
+    path = entry.get("path")
+    return path if isinstance(path, str) else None
+
+
 def relative_outputs(config_dict: dict) -> list[tuple[str, str]]:
     """Enumerate every string path the local target writers can place.
 
@@ -730,9 +743,7 @@ def relative_outputs(config_dict: dict) -> list[tuple[str, str]]:
     targets = config_dict.get("targets")
     if isinstance(targets, dict):
         found.extend(
-            (f"targets.{table}.path", entry.get("path"))
-            for table, entry in targets.items()
-            if isinstance(entry, dict) and entry.get("type", "file") in ("file", None)
+            (f"targets.{table}.path", declared_file_path(entry)) for table, entry in targets.items()
         )
     if quarantine_enabled(config_dict):
         found.append(("quarantine.output_path", config_dict["quarantine"].get("output_path")))

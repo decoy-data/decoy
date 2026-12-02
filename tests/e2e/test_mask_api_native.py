@@ -189,15 +189,14 @@ def test_mask_native_false_forces_legacy_pandas(eligible_parquet_config: dict, t
     assert (tmp_path / "out.csv").exists()
 
 
-def test_mask_default_broken_companion_fails_closed_no_return(
+def test_mask_default_broken_companion_runs_on_python(
     eligible_parquet_config: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Mirrors `decoy run`'s default-intent fail-closed-on-broken-companion
-    behavior: `mask()` returns no DataFrame and writes no output."""
+    """A default `mask()` is never refused for a broken companion: it returns
+    the masked frame, like `decoy run`."""
     _patch(monkeypatch, _status("abi-mismatch", present=True, ok=False, abi_actual="v1"))
-    with pytest.raises(NativeGateError):
-        decoy.mask(config=eligible_parquet_config)
-    assert not (tmp_path / "out.csv").exists()
+    got = decoy.mask(config=eligible_parquet_config)
+    assert len(got) > 0
 
 
 def test_mask_native_true_fails_closed_on_runtime_ineligible_candidate(

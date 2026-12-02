@@ -26,6 +26,8 @@ TRUST_STATE_FILE = "trust_state.json"
 _UNREADABLE = "trust state unreadable"
 # install.sh reads the serial with this pattern (`json_top_number`) and takes the first match.
 _SHELL_SERIAL = re.compile(r'"serial"[ \t\r\n]*:[ \t\r\n]*[0-9]+')
+# install.sh --replace reads the revoked keys with this pattern and takes the first match.
+_SHELL_REVOKED = re.compile(r'"revoked_keys"[ \t\r\n]*:[ \t\r\n]*\[[^\]]*\]')
 
 
 @dataclass(frozen=True)
@@ -132,18 +134,30 @@ def _shell_reads_serial(text: str, serial: int) -> bool:
     return match is not None and match.group().rsplit(":", 1)[1].strip() == str(serial)
 
 
+def _shell_reads_revoked(text: str, revoked: list[str]) -> bool:
+    """True when the first match of install.sh's revoked_keys pattern in ``text`` is ``revoked``."""
+    match = _SHELL_REVOKED.search(text)
+    return match is not None and json.loads(match.group().split(":", 1)[1]) == revoked
+
+
 def _state_text(state: TrustState) -> str:
-    """Compact JSON with ``serial`` as the FIRST key, so the shell's first match is the real
-    one whatever unknown fields are kept; every other key is sorted."""
+    """Compact JSON with ``serial`` and then ``revoked_keys`` as the FIRST two keys, so the
+    shell's first match of each is the real one whatever unknown fields are kept; every other
+    key is sorted."""
     rest: dict[str, Any] = dict(state.extras)
     rest.update({"latest": state.latest, "key_epoch": state.epoch})
-    rest["revoked_keys"] = sorted(state.revoked)
     if state.epoch > 1:
         rest["main_key"] = state.main_key
+    revoked = sorted(state.revoked)
     body = json.dumps(rest, sort_keys=True, separators=(",", ":"))
-    text = f'{{"serial":{state.serial},{body[1:]}\n'
+    keys = json.dumps(revoked, separators=(",", ":"))
+    text = f'{{"serial":{state.serial},"revoked_keys":{keys},{body[1:]}\n'
     # Never write a file this reader would refuse, or one the shell would misread.
-    if not _shell_reads_serial(text, state.serial) or _parse(json.loads(text)) is None:
+    if (
+        not _shell_reads_serial(text, state.serial)
+        or not _shell_reads_revoked(text, revoked)
+        or _parse(json.loads(text)) is None
+    ):
         raise InstallError("could not record the trust state -- refusing to continue")
     return text
 
@@ -175,7 +189,19 @@ def write_trust_state(
     (union), an epoch rise sets ``serial`` to the new document's serial (0 with no document) so
     the old epoch's floor never carries over, and unknown top-level fields are kept as read.
     Raises InstallError and writes nothing if the result would not read back safely."""
-    new = _next_state(read_trust_state(home), decision, latest, document_serial)
+    _store(home, _next_state(read_trust_state(home), decision, latest, document_serial))
+
+
+def reset_trust_state(
+    home: Path, decision: Decision, *, latest: object, document_serial: int | None
+) -> None:
+    """Replace an unreadable state file with the state this verified decision gives from nothing.
+    Only for recovery after the caller has verified the document: the old file is not read, so
+    its epoch, revocations and extra fields are gone."""
+    _store(home, _next_state(TrustState(), decision, latest, document_serial))
+
+
+def _store(home: Path, new: TrustState) -> None:
     text = _state_text(new)
     home.mkdir(parents=True, exist_ok=True)
     try:

@@ -35,7 +35,6 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import candidate as cand
 from packaging_tools import smoke_install as smoke
 
-from decoy import _native_gate
 from decoy.distribution import version_document as vd
 from decoy.distribution.release_key import PLACEHOLDER_MARKER
 from decoy.distribution.targets import SUPPORTED_TARGETS, detect_target
@@ -245,11 +244,19 @@ def test_run_outputs_are_the_written_files_under_the_work_dir(tmp_path) -> None:
         assert smoke.run_outputs(stdout, work) is None, stdout
 
 
-def test_native_smoke_pipeline_is_native_eligible_with_every_strategy() -> None:
+def test_native_smoke_pipeline_uses_every_native_strategy() -> None:
+    # The CLI holds no copy of the engine's native rules; the smoke fixture pins its own list.
     config = yaml.safe_load(smoke.NATIVE_PIPELINE.read_text(encoding="utf-8"))
-    assert _native_gate.static_native_eligibility(config)
     strategies = {c["strategy"] for c in config["tables"][0]["columns"]}
-    assert strategies == set(_native_gate._NATIVE_STRATEGIES)
+    assert strategies == {
+        "passthrough",
+        "redact",
+        "truncate",
+        "hash",
+        "categorical",
+        "bucket_perturb",
+        "group_key",
+    }
 
 
 def test_windows_and_foreign_targets_are_usage_errors(candidate_set, capsys) -> None:
