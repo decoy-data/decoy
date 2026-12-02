@@ -11,7 +11,13 @@ import json
 from pathlib import Path
 
 from tests.conftest import public_pem
-from tests.unit.distribution._channel import Channel, fp, skip_without_lock, statement_field
+from tests.unit.distribution._channel import (
+    Channel,
+    fp,
+    pin_main,
+    skip_without_lock,
+    statement_field,
+)
 
 from decoy.distribution import first_install, layout, trust_state
 from decoy.distribution.errors import TrustCode
@@ -147,6 +153,7 @@ def test_replace_keeps_the_revoked_set_the_settings_and_every_retained_version(
 ) -> None:
     _existing_home(channel)
     _seed_epoch_two(channel)
+    pin_main(channel.pins, channel.pins.k2)  # an installer whose pin the home has not revoked
 
     code, _ = _run(channel, channel.publish(channel.pins.k2, serial=7), replace=True)
 
