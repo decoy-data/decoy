@@ -60,7 +60,7 @@
   "cli/fit/_command.py::row_count": {"count": 2, "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart."},
   "cli/gen/_preview.py::row_count": {"count": 2, "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart."},
   "cli/gen/_scaffold.py::row_count": {"count": 2, "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart."},
-  "cli/preflight.py::capacity_source_unprofilable": {"count": 1, "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry."},
+  "cli/preflight/_capacity.py::capacity_source_unprofilable": {"count": 1, "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry."},
   "cli/run/_errors.py::uniqueness_impossible": {"count": 1, "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry."},
   "cli/run/_execute.py::fidelity_report": {"count": 1, "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart."},
   "cli/run/_execute.py::post_validation": {"count": 1, "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart."},
@@ -134,7 +134,6 @@
   "io/_pipelines.py::list_pipelines": {"reason": "Lists the folder names under pipelines/; each member is then resolved by member_file."}
  },
  "module-size": {
-  "src/decoy/cli/preflight.py": {"max": 839, "reason": "legacy module over the 800-line cap when LAYOUT C2 recorded it; may only shrink"}
  },
  "output-name-allow": {
  },
@@ -145,7 +144,6 @@
   "cli/run/_context.py::output_placement": {"reason": "Resolves the --duckdb-source database path; an input.", "sites": 1}
  },
  "package-fanout": {
-  "src/decoy/cli": {"max": 26, "reason": "flat package over the 25-module cap when LAYOUT C2 froze it; may only shrink, the next module goes in a named sub-package from the CODEMAP map"}
  },
  "readme-table-omitted": {
   "doctor": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},

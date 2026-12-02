@@ -164,6 +164,17 @@ def _module_tree(module: object) -> ast.AST:
     return ast.parse(Path(module.__file__).read_text(encoding="utf-8"))  # type: ignore[attr-defined]
 
 
+def _preflight_function_defs() -> list[ast.FunctionDef]:
+    """Every function of every module file of the `decoy.cli.preflight` package."""
+    package_dir = Path(cli_preflight.__file__).parent  # type: ignore[arg-type]
+    return [
+        fn
+        for module in sorted(package_dir.glob("*.py"))
+        for fn in ast.walk(ast.parse(module.read_text(encoding="utf-8")))
+        if isinstance(fn, ast.FunctionDef)
+    ]
+
+
 def _cli_gate_codes() -> tuple[set[str], set[str]]:
     """Codes `run_gate` attaches itself, and the f-string preflight check names."""
     codes: set[str] = set()
@@ -183,9 +194,11 @@ def _cli_gate_codes() -> tuple[set[str], set[str]]:
         "_check_capacity",
         "_check_native",
     }
-    for fn in ast.walk(_module_tree(cli_preflight)):
-        if not (isinstance(fn, ast.FunctionDef) and fn.name in gate_checks):
+    found_checks: set[str] = set()
+    for fn in _preflight_function_defs():
+        if fn.name not in gate_checks:
             continue
+        found_checks.add(fn.name)
         for node in ast.walk(fn):
             if not isinstance(node, ast.Call):
                 continue
@@ -201,6 +214,8 @@ def _cli_gate_codes() -> tuple[set[str], set[str]]:
                     )
                 else:
                     codes.update(s for s in _literals(kw.value) if _CODE_TOKEN.match(s))
+    # A check moved to a module this scan does not read would empty the template set silently.
+    assert found_checks == gate_checks, gate_checks - found_checks
     from decoy.cli import extras
 
     for node in ast.walk(_module_tree(extras)):
