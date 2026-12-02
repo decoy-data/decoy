@@ -221,7 +221,13 @@ def upgrade(
 
     newer = vd.newer_available(__version__, doc)
     if check or (not force and not newer and version is None):
-        if not check and decision.epoch > trust_state.read_trust_state(home).epoch:
+        stored_epoch = _guarded(
+            state,
+            lambda: trust_state.read_trust_state(home).epoch,
+            "version document failed the freshness check",
+            "upgrade_document_stale",
+        )
+        if not check and decision.epoch > stored_epoch:
             # Nothing to install, but a rotation arrived: record it so a revoked key stays refused.
             _guarded(
                 state,

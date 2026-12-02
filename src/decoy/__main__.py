@@ -227,10 +227,10 @@ _NO_NOTICE_COMMANDS = frozenset({"upgrade"})
 
 
 def _key_unresolved() -> bool:
-    from decoy.distribution import release_key
+    from decoy.distribution import key_rotation, release_key
 
     try:
-        release_key.pinned_public_pem()
+        key_rotation.require_pinned_key()
     except release_key.NoPinnedKeyError:
         return True
     except OSError:
