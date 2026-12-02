@@ -119,7 +119,7 @@ INIT_FAILURES: dict[str, list[str]] = {
     "unknown preset": ["init", "--preset", "nosuch", "-o", "p.yaml"],
     "preset to stdout under json": ["init", "--preset", "minimal", "-o", "-"],
     "missing input": ["init", "missing.csv"],
-    "overwrite refused": ["init", "--preset", "minimal", "-o", GOOD_CSV],
+    "overwrite refused": ["init", "--preset", "minimal", "-o", BAD_YAML],
     "scaffold overwrite refused": ["init", GOOD_CSV, "-o", GOOD_CSV],
 }
 
@@ -127,7 +127,7 @@ INIT_FAILURES: dict[str, list[str]] = {
 # The text each row must hit. Without `-o` the project check would pre-empt the intended refusal.
 INIT_FAILURE_TEXT = {
     "unknown preset": "unknown preset",
-    "preset to stdout under json": "-o - prints the YAML on stdout",
+    "preset to stdout under json": "-o - prints the pipeline on stdout",
     "missing input": "does not exist",
     "overwrite refused": "already exists",
     "scaffold overwrite refused": "is one of the input files",

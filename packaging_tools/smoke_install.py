@@ -482,7 +482,7 @@ class _Candidate(VerifiedInstall):
 
     def template(self) -> None:
         work = self._workdir("template")
-        shown = self._decoy("show", "template", "minimal")
+        shown = self._decoy("show", "template", "minimal", "--yaml")
         if shown.returncode != 0:
             raise StepFailed("smoke_template_failed")
         (work / "pipeline.yaml").write_text(shown.stdout, encoding="utf-8")
