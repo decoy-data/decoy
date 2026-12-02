@@ -171,7 +171,9 @@ def test_init_refuses_when_the_other_kind_alone_exists_and_keeps_its_bytes(
     existing = _decoy_member(root, "orders")
     before = existing.read_bytes()
     monkeypatch.chdir(root)
-    result = runner.invoke(app, ["init", "orders", "--preset", "minimal", "--yes", "--quiet"])
+    result = runner.invoke(
+        app, ["init", "orders", "--preset", "minimal", "--yaml", "--yes", "--quiet"]
+    )
     _assert_ambiguous(result, root / "pipelines" / "orders")
     assert existing.read_bytes() == before
     assert not (root / "pipelines" / "orders" / "pipeline.yaml").exists()

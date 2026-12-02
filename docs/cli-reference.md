@@ -505,7 +505,7 @@ $ decoy init [OPTIONS] [NAME|FILE...]
 
 * `--source TEXT`: The data to scaffold from, when NAME is given.
 * `-o, --output TEXT`: Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to stdout.
-* `--yaml`: Write the scan scaffold as YAML instead of .decoy. Not with a .decoy -o name.
+* `--yaml`: Write YAML instead of .decoy (a scan scaffold or a preset). Not with a .decoy -o name.
 * `--preset TEXT`: Skip the preset prompt and use this template directly.
 * `--has-header / --no-header`: Required for every CSV: does row 1 hold the column names? (as `decoy scan`)
 * `--column-names TEXT`: Comma-separated names for one headerless CSV.
@@ -529,7 +529,8 @@ Examples:
     `decoy init members.csv --has-header` names it `members`.
 
   decoy init orders --preset hipaa
-    Scaffold pipelines/orders/pipeline.yaml from the HIPAA template.
+    Scaffold pipelines/orders/pipeline.decoy from the HIPAA template. Add --yaml for
+    pipelines/orders/pipeline.yaml.
 
   decoy init customers.csv orders.csv --has-header -o pipeline.decoy
     One scan of both files, one table each. Write the pipeline to a file of your choice, in or
@@ -537,9 +538,10 @@ Examples:
 
   decoy init members.csv --has-header --yaml
     Write pipeline.yaml instead of pipeline.decoy. A `-o` name that ends in .yaml does the same.
+    The `-o` name picks the kind for a preset too: .decoy, .yaml or .yml.
 
   decoy init --preset generate -o -
-    Print the generate template on stdout and nothing else there.
+    Print the generate template as .decoy text on stdout and nothing else there (--yaml: YAML).
 
   decoy init people.csv --preset generate -o gen/pipeline.yaml
     Fit people.csv, then write gen/people.snapshot.json and a generate config
@@ -758,6 +760,7 @@ $ decoy show [OPTIONS] KIND [NAME]
 
 * `-o, --output PATH`: (schema only) Write the schema to this file instead of stdout.
 * `--json`: Emit a JSON record instead of human output.
+* `--yaml`: (template only) Print the YAML body instead of the .decoy body.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
 * `--help`: Show this message and exit.
@@ -770,8 +773,11 @@ Examples:
   decoy show provider person_name --json
     One provider's capability matrix as JSON.
 
-  decoy show template hipaa > pipeline.yaml
-    Dump one bundled template to stdout.
+  decoy show template hipaa > pipeline.decoy
+    Dump one bundled template to stdout as .decoy text.
+
+  decoy show template hipaa --yaml > pipeline.yaml
+    The same template as YAML.
 
   decoy show schema -o decoy.schema.json
     Write the PipelineConfig JSON Schema to a file.
@@ -2385,3 +2391,4 @@ Examples:
 
   decoy models install ner --from en_core_web_sm-3.8.0-py3-none-any.whl
                                                  Only the model; spaCy must already be installed.
+

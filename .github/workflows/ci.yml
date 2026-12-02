@@ -198,7 +198,7 @@ jobs:
       - name: decoy run against the bundled minimal template (smoke 3b)
         # The canonical run cell: take a tmp CSV in, write a masked CSV
         # out. Reads the template from `decoy show template minimal`
-        # (default mode already prints raw YAML; there is no `--raw`
+        # (`--yaml` prints raw YAML; there is no `--raw`
         # flag), NOT from the repo's `examples/` (those are repo-only,
         # not wheel-shipped -- the smoke must only touch what the wheel
         # actually ships). (S3b redesign: `templates show` folded into
@@ -207,7 +207,7 @@ jobs:
           set -euo pipefail
           mkdir -p smoke_run
           printf 'first_name,last_name,email,ssn,account_status\nAda,Lovelace,ada@example.com,000-00-0000,active\n' > smoke_run/input.csv
-          .smoke/bin/decoy show template minimal > smoke_run/pipeline.yaml
+          .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
           cd smoke_run
           ../.smoke/bin/decoy run pipeline.yaml
           test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"

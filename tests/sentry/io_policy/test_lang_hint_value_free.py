@@ -18,7 +18,7 @@ from decoy.__main__ import app
 
 LANG = Path(__file__).resolve().parents[3] / "src" / "decoy" / "lang"
 PROGRAM = (
-    Path(__file__).resolve().parents[2] / "unit" / "lang" / "twins" / "minimal.decoy"
+    Path(__file__).resolve().parents[3] / "src" / "decoy" / "templates" / "minimal.decoy"
 ).read_text(encoding="utf-8")
 
 TABLE_MARK = "ZQtablemark"

@@ -195,7 +195,7 @@ list_.__doc__ = (
 _SHOW_DETAIL: dict[str, Callable[[str, bool, bool, bool], None]] = {
     "strategy": _strategies_inspect,
     "provider": _providers_inspect,
-    "template": _templates_show,
+    "template": _templates_show,  # called with its own `--yaml` choice in `show`
 }
 
 # List-only kinds: they appear in `list` but have no detail object (L3).
@@ -227,8 +227,11 @@ Examples:
   decoy show provider person_name --json
     One provider's capability matrix as JSON.
 
-  decoy show template hipaa > pipeline.yaml
-    Dump one bundled template to stdout.
+  decoy show template hipaa > pipeline.decoy
+    Dump one bundled template to stdout as .decoy text.
+
+  decoy show template hipaa --yaml > pipeline.yaml
+    The same template as YAML.
 
   decoy show schema -o decoy.schema.json
     Write the PipelineConfig JSON Schema to a file.
@@ -258,6 +261,11 @@ def show(
         show_default=False,
     ),
     json_: bool = typer.Option(False, "--json", help="Emit a JSON record instead of human output."),
+    yaml_: bool = typer.Option(
+        False,
+        "--yaml",
+        help="(template only) Print the YAML body instead of the .decoy body.",
+    ),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress stdout. Errors still go to stderr."
     ),
@@ -272,6 +280,11 @@ def show(
     Note: `decoy scan show SCAN FIELD` is a different `show` -- it reports a
     field from a saved scan, not a reference item.
     """
+    if yaml_ and kind in ("strategy", "provider", "schema"):
+        state = setup_output(json_, quiet, verbose)
+        emit_error(state, "show", f"--yaml applies to `show template` only, not `show {kind}`.")
+        raise typer.Exit(code=EXIT_USAGE)
+
     if kind == "schema":
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:
@@ -320,6 +333,9 @@ def show(
         raise typer.Exit(code=EXIT_USAGE)
 
     # Concrete bools: the inspectors' own defaults are typer.OptionInfo.
+    if kind == "template":
+        _templates_show(name, json_, yaml_, quiet, verbose)
+        return
     inspector(name, json_, quiet, verbose)
 
 
