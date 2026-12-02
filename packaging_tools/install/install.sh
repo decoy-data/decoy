@@ -501,9 +501,22 @@ if "$PYBIN" -I -B -m decoy.distribution.first_install --probe >/dev/null 2>&1; t
     || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
 else
   [ "$REPLACE" = 0 ] || die "this bundle's installer cannot replace an existing install; use a newer --version"
+  # An old helper rewrites trust_state.json with only `latest` and `serial`, which would drop the
+  # key epoch and the revoked keys. Keep the file as it was, whether the call succeeds or not.
+  SAVED_STATE=""
+  if [ -e "$DECOY_HOME/trust_state.json" ]; then
+    SAVED_STATE="$WORK/trust_state.saved"
+    cp -p "$DECOY_HOME/trust_state.json" "$SAVED_STATE" || die "could not keep $DECOY_HOME/trust_state.json aside -- nothing was installed"
+  fi
+  LEGACY_RC=0
   DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
     "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
-    || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+    || LEGACY_RC=$?
+  if [ -n "$SAVED_STATE" ]; then
+    cp -p "$SAVED_STATE" "$DECOY_HOME/.trust_state.restore" && mv -f "$DECOY_HOME/.trust_state.restore" "$DECOY_HOME/trust_state.json" \
+      || die "could not restore $DECOY_HOME/trust_state.json from $SAVED_STATE"
+  fi
+  [ "$LEGACY_RC" = 0 ] || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
 fi
 rm -rf "$INCOMING"
 
