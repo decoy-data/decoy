@@ -38,7 +38,7 @@ def pass_all(folder, context):
 
 
 def _context(scenario="MASK"):
-    return at.AttemptContext(scenario, ROWS, Path("."), Path("p.decoy"))
+    return at.AttemptContext(scenario, ROWS, Path(), Path("p.decoy"))
 
 
 # --- a real result at 1k rows -----------------------------------------------------------------
