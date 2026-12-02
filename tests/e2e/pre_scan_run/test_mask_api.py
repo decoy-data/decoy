@@ -59,6 +59,19 @@ def test_t1_warn_gives_one_warning_and_returns_the_frames(tmp_path: Path) -> Non
     assert seen[0].message.code == "uncovered_pii"
 
 
+def test_t1_the_rendered_warning_shows_no_caller_source_line(tmp_path: Path) -> None:
+    # The default formatter prints the source line the warning points at. It must point inside
+    # decoy, never at the caller's mask(...) line, which may hold a literal key or value.
+    _, seen = _caught(tmp_path, pre_scan=WARN, email="passthrough")
+    assert len(seen) == 1
+    assert Path(seen[0].filename).as_posix().endswith("src/decoy/api.py")
+    rendered = warnings.formatwarning(
+        seen[0].message, seen[0].category, seen[0].filename, seen[0].lineno
+    )
+    assert "_caught" not in rendered and "decoy.mask(" not in rendered
+    assert "customers.email" in rendered
+
+
 def test_t1_a_covered_pipeline_warns_nothing(tmp_path: Path) -> None:
     result, seen = _caught(tmp_path, pre_scan=WARN)
     assert set(result) == {"customers", "orders"} and seen == []

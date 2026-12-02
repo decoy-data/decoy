@@ -120,7 +120,7 @@ def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
         raise PreScanBlockedError(outcome)
     if outcome.findings:
         text = "; ".join(finding_line(f) for f in outcome.findings)
-        warnings.warn(PreScanWarning(text), stacklevel=3)
+        warnings.warn(PreScanWarning(text), stacklevel=1)  # caller's line may hold a key
 
 
 def _load_config_dict(config: Any) -> dict:
