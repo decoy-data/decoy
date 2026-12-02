@@ -143,7 +143,7 @@ _TOPICS: dict[str, _Topic] = {
         body=(
             "Start from a template, edit paths, validate, then run on a small fixture:\n\n"
             "  decoy list templates\n"
-            "  decoy show template minimal > pipeline.yaml\n"
+            "  decoy show template minimal --yaml > pipeline.yaml\n"
             "  decoy validate config pipeline.yaml\n"
             "  decoy run pipeline.yaml\n\n"
             "Two kinds of table:\n"

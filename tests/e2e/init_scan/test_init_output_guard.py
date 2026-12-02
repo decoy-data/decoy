@@ -44,10 +44,10 @@ def test_a_layout_file_is_not_overwritten(workdir: Path) -> None:
 
 
 def test_the_wizard_refuses_an_input_typed_at_its_prompt(workdir: Path) -> None:
-    (workdir / "x.csv").write_text("a,b\n1,2\n")
-    result = _init("--preset", "minimal", "-o", "x.csv", "--yes", input="x.csv\n\n")
+    (workdir / "x.yaml").write_text("a,b\n1,2\n")
+    result = _init("--preset", "minimal", "-o", "x.yaml", "--yes", input="x.yaml\n\n")
     assert result.exit_code == 1 and "init.output_is_input" in result.stderr
-    assert (workdir / "x.csv").read_text() == "a,b\n1,2\n"
+    assert (workdir / "x.yaml").read_text() == "a,b\n1,2\n"
 
 
 def test_generate_refuses_a_second_input_that_is_the_snapshot(workdir: Path) -> None:
@@ -91,19 +91,20 @@ def test_generate_refuses_a_symlinked_snapshot(workdir: Path) -> None:
 
 def test_a_pipeline_name_is_not_an_input(workdir: Path) -> None:
     result = _init(
-        "pipeline", "--source", "people.csv", "--preset", "minimal", "--json", "-o", "pipeline"
+        "pipeline", "--source", "people.csv", "--preset", "minimal", "--json", "-o", "pipeline.yaml"
     )
     assert result.exit_code == 0, result.output
-    assert (workdir / "pipeline").is_file()
+    assert (workdir / "pipeline.yaml").is_file()
 
 
-def test_the_wizard_default_input_is_read_from_the_yaml_folder(workdir: Path) -> None:
-    """The template's relative input path is the file next to the YAML, so it is protected."""
+def test_the_wizard_default_input_is_not_a_valid_output_name(workdir: Path) -> None:
+    """The template's default input is a `.csv`. Since C5b a `-o` name must end in a pipeline
+    suffix, so naming that file as the output is refused by kind before anything is asked."""
     (workdir / "data").mkdir()
     csv = workdir / "data" / "input.csv"
     csv.write_text("a,b\n1,2\n")
     result = _init("--preset", "minimal", "--yes", "-o", "data/input.csv", input="\n\n")
-    assert result.exit_code == 1 and "init.output_is_input" in result.stderr
+    assert result.exit_code == 1 and "init.output_kind" in result.stderr
     assert csv.read_text() == "a,b\n1,2\n"
 
 
@@ -187,12 +188,12 @@ def test_the_wizard_does_not_replace_a_file_made_right_after_the_confirmation(
 
 
 @pytest.mark.parametrize("mode", ["--quiet", "--json"])
-def test_a_noninteractive_preset_refuses_its_default_input_as_the_output(
+def test_a_noninteractive_preset_refuses_its_default_input_name_as_the_output(
     workdir: Path, mode: str
 ) -> None:
     (workdir / "data").mkdir()
     csv = workdir / "data" / "input.csv"
     csv.write_text("a,b\n1,2\n")
     result = _init("--preset", "minimal", "--yes", mode, "-o", "data/input.csv")
-    assert result.exit_code == 1 and "init.output_is_input" in result.output
+    assert result.exit_code == 1 and "init.output_kind" in result.output
     assert csv.read_text() == "a,b\n1,2\n"

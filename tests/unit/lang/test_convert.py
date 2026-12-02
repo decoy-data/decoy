@@ -8,12 +8,12 @@ from pathlib import Path
 import pytest
 import yaml
 from decoy_engine import parse_pipeline_config
+from tests.unit.lang._twins import TWINS, program_of
 
 from decoy.lang import ConvertError, compile_text, convert_config
 from decoy.lang._convert import typed
 from decoy.templates import get_template, template_names
 
-_TWINS = Path(__file__).parent / "twins"
 _FILE = {"type": "file", "format": "parquet", "path": "t.parquet"}
 
 
@@ -34,7 +34,7 @@ _ID = {"name": "id", "strategy": "hash", "namespace": "ids"}
 @pytest.mark.parametrize("name", sorted(template_names()))
 def test_each_twin_is_the_converter_output_for_its_template(name: str) -> None:
     converted = convert_config(yaml.safe_load(get_template(name).body))
-    assert (_TWINS / f"{name}.decoy").read_text(encoding="utf-8") == converted
+    assert program_of(TWINS / f"{name}.decoy") == converted
 
 
 def test_adjacent_columns_with_one_rule_share_a_line() -> None:

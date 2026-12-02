@@ -53,7 +53,7 @@ def test_preset_to_stdout_is_yaml_the_validator_accepts(
 ) -> None:
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-"])
+    res = runner.invoke(app, ["init", "--preset", "generate", "--yaml", "-o", "-"])
 
     assert res.exit_code == 0, res.output
     assert not (tmp_path / "-").exists()
@@ -64,12 +64,15 @@ def test_preset_to_stdout_is_yaml_the_validator_accepts(
     assert check.exit_code == 0, check.output
 
 
-def test_stdout_carries_only_the_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("flags", "first"), [([], ("decoy 1",)), (["--yaml"], ("#", "version"))])
+def test_stdout_carries_only_the_pipeline_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], first: tuple[str, ...]
+) -> None:
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-"])
+    res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-", *flags])
 
-    assert res.stdout.startswith(("#", "version")), res.stdout[:80]
+    assert res.stdout.startswith(first), res.stdout[:80]
     assert "wrote" not in res.stdout and "Next:" not in res.stdout
 
 

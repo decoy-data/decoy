@@ -7,16 +7,15 @@ named in each docstring and were run by hand.
 from __future__ import annotations
 
 import hashlib
-from pathlib import Path
 
 import pytest
 import yaml
+from tests.unit.lang._twins import TWINS
 
 from decoy.lang import ConvertError, compile_text, convert_config, lower_text
 from decoy.lang._codes import CONVERT_REVIEW_MARK
 from decoy.templates import get_template, template_names
 
-_TWINS = Path(__file__).parent / "twins"
 _FILE = {"type": "file", "format": "parquet", "path": "t.parquet"}
 
 
@@ -85,7 +84,7 @@ def _digest(text: str) -> str:
 def test_no_review_and_empty_review_are_the_bytes_of_the_base(name: str) -> None:
     """M-C5j stops merging equal treatments for every column."""
     from_template = yaml.safe_load(get_template(name).body)
-    from_twin = compile_text((_TWINS / f"{name}.decoy").read_text(encoding="utf-8")).config
+    from_twin = compile_text((TWINS / f"{name}.decoy").read_text(encoding="utf-8")).config
     pinned = _BASE_DIGESTS[name]
     for config, want in ((from_template, pinned[0]), (from_twin, pinned[1])):
         plain = convert_config(config)
