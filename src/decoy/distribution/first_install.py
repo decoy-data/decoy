@@ -88,6 +88,10 @@ def _existing_runtime(home: Path) -> bool:
     )
 
 
+def _say(text: str) -> None:
+    sys.stderr.write(f"{text}\n")
+
+
 def _refuse(reason: str) -> int:
     print(f"first_install: refused ({reason})", file=sys.stderr)
     return EXIT_STALE
@@ -132,7 +136,7 @@ def _record_document(home: Path, document: Path, signature: Path, *, replace: bo
             trust_state.reset_trust_state(
                 home, decision, latest=doc.get("latest"), document_serial=doc["serial"]
             )
-            print(_RESET_NOTICE, file=sys.stderr)
+            _say(_RESET_NOTICE)
         else:
             installer.check_document_freshness(doc, home, decision)
     except (InstallError, ValueError):
@@ -164,7 +168,7 @@ def _place(request: Request, home: Path) -> None:
 
 def _run(request: Request, home: Path) -> int:
     if request.replace and not _existing_runtime(home):
-        print("first_install: refused (replace_no_existing_install)", file=sys.stderr)
+        _say("first_install: refused (replace_no_existing_install)")
         return EXIT_REFUSED
     if not request.replace and _existing_runtime(home):
         print(
