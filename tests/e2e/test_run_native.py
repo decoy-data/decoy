@@ -253,48 +253,33 @@ def test_nonhash_job_reports_unified_slice_without_companion(tmp_path: Path):
     assert "pandas" not in payload["native_route"]["label"]
 
 
-def test_run_fails_closed_on_broken_companion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_default_run_with_broken_companion_runs_on_python(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE
-    assert "kat-corrupt" in result.output
+    assert result.exit_code == 0, result.output
     assert "SECRET_PATH_SENTINEL" not in result.output
-    assert not (tmp_path / "out.csv").exists()
+    assert (tmp_path / "out.csv").exists()
 
 
-def test_run_json_error_envelope_carries_native_error_kind_and_code(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("reason", ["abi-mismatch", "kat-corrupt", "load-error"])
+def test_native_run_refuses_every_broken_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
 ):
-    """M3 regression (dennis round 2): a NativeGateError's `code` must ride
-    in the `--json` error envelope as `error_kind`/`code`, matching the
-    existing `capacity_code` convention, so a script can branch on it
-    without parsing message text."""
-    _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
+    _patch_status(monkeypatch, _status(reason, present=True, ok=False, abi_actual=_ABI))
     config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config), "--json"])
+    result = runner.invoke(app, ["run", str(config), "--native", "--json"])
     assert result.exit_code == EXIT_USAGE
-    assert len(result.stdout.strip().splitlines()) == 1, result.stdout
     payload = _json.loads(result.stdout)
     jsonschema = pytest.importorskip("jsonschema")
     from tests.e2e.first_user.test_items_error_envelope import SCHEMA
 
     jsonschema.validate(payload, SCHEMA)
     assert payload["error_kind"] == "native"
-    assert payload["code"] == "native_companion_kat_corrupt"
-    assert list(payload)[:3] == ["command", "status", "error"]
-    assert payload["hint"] == "rerun with --verbose for the full traceback."
-
-
-@pytest.mark.parametrize("reason", ["abi-mismatch", "kat-corrupt", "load-error"])
-def test_run_fails_closed_on_every_broken_reason(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
-):
-    _patch_status(monkeypatch, _status(reason, present=True, ok=False, abi_actual=_ABI))
-    config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE
-    assert reason in result.output
+    assert payload["code"] == f"native_require_{reason.replace('-', '_')}"
+    assert "SECRET_PATH_SENTINEL" not in result.output
     assert not (tmp_path / "out.csv").exists()
 
 
@@ -302,8 +287,7 @@ def test_broken_companion_does_not_affect_non_eligible_job(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
     """A broken companion must not block a job that was never going to touch
-    native (no hash column) -- the default-intent fail-closed check is
-    scoped to static eligibility."""
+    native (no hash column)."""
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _non_hash_parquet_config(tmp_path)
     result = runner.invoke(app, ["run", str(config)])
@@ -317,11 +301,7 @@ def test_broken_companion_does_not_affect_a_live_vault_run(
     """`vault_active` wiring (M1/L5 remediation, dennis round 2): a broken
     companion must not block a `--vault` run -- admission always declines a
     live vault writer regardless of companion health, so this job was never
-    going to touch native either way. (A `vault: true` column also trips
-    `static_native_eligibility`'s own config-shape check, which alone would
-    already cover this observable outcome; `vault_active`'s unit-level
-    behavior in isolation -- a config with NO `vault: true` column but a
-    live writer anyway -- is covered by
+    going to touch native either way. (`vault_active`'s unit-level behavior in isolation is covered by
     `test_default_on_eligible_shape_with_live_vault_writer_never_probes` in
     `tests/unit/test_native_gate.py`.)"""
     pytest.importorskip("cryptography")

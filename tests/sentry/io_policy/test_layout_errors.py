@@ -226,7 +226,6 @@ CLI_GATE_SNAPSHOT = frozenset(
         "source.declared_columns",
         "source.declared_columns_not_checked",
         "native.companion",
-        "native.eligibility",
         "pipeline.validation_error",
         "target_format_suffix_mismatch",
         "target_format_unknown",
