@@ -59,7 +59,10 @@ def experimental_objects() -> list[object]:
     return [
         getattr(decoy.api, n)
         for (m, n), t in tiers.items()
-        if m == "decoy.api" and t == EXPERIMENTAL
+        if m == "decoy.api"
+        and t == EXPERIMENTAL
+        # An engine class (the pre-scan errors) carries no CLI marker: its docstring is the engine's.
+        and getattr(getattr(decoy.api, n), "__module__", "").startswith("decoy.")
     ]
 
 

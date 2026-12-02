@@ -55,6 +55,9 @@ These ship and work, and their names and shape may change in a 1.x minor release
 | Python API: `MaskSecretConfigError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/api.py` | `tests/unit/test_api.py`, `tests/sentry/release/test_experimental_marker.py` |
 | Python API: `ConfigValidationError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/api.py` | `tests/unit/test_api.py`, `tests/sentry/release/test_experimental_marker.py` |
 | Python API: `UnsupportedCloudEndpointError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/cli/extras.py` | `tests/unit/test_api.py`, `tests/sentry/release/test_experimental_marker.py` |
+| Python API: `PreScanWarning` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
+| Python API: `PreScanBlockedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
+| Python API: `PreScanFailedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
 | Engine experimental surfaces in the bundle: the connector SDK (`decoy_engine.sdk`) and the provider registration functions | engine contract 3.6, engine `decoy_engine.contracts.stability` | engine `decoy_engine.sdk` | `tests/sentry/release/test_public_census.py` (no frozen CLI name is an engine experimental object, decided by the engine seam) |
 
 ## Limits of the `--json` snapshot
