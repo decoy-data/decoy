@@ -162,6 +162,12 @@ def validate_statement(envelope: dict[str, Any], *, backup_pem: str) -> Statemen
     return statement
 
 
+def require_pinned_key() -> None:
+    """Raise ``NoPinnedKeyError`` when this build pins no main key. For a caller that must refuse
+    before it touches the network; the key itself is picked only by the resolver and ``local_key``."""
+    release_key.pinned_public_pem()
+
+
 def _backup_or_none() -> str | None:
     try:
         return release_key.pinned_backup_pem()

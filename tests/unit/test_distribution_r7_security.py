@@ -27,13 +27,14 @@ _PAST = "2001-01-01T00:00:00Z"
 
 
 @pytest.fixture
-def keypair():
+def keypair(release_pins):
     key = Ed25519PrivateKey.generate()
     pub = (
         key.public_key()
         .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
         .decode()
     )
+    release_pins.main_file.write_text(pub, encoding="utf-8")  # the runtime pins this key
     return key, pub
 
 
