@@ -102,6 +102,15 @@ def _state_for(home: Path, replace: bool) -> tuple[trust_state.TrustState, bool]
     return (trust_state.TrustState(), True) if replace else None
 
 
+def _proved_without_state(data: bytes, decision: key_rotation.TrustDecision) -> bool:
+    """Recovery has no stored state to lean on, so the key must be proven by the build alone: the
+    pinned main key on a document with no rotation statement, or a statement the pinned backup key
+    signed (``resolve_for_state`` verified it). Never a key that only an empty state would allow."""
+    if key_rotation.decode(data).statement is not None:
+        return decision.epoch > 1
+    return decision.epoch == 1 and decision.main_pem == release_key.pinned_public_pem()
+
+
 def _record_document(home: Path, document: Path, signature: Path, *, replace: bool) -> int:
     """Resolve, check and record the verified document. 0, or the exit code of a refusal."""
     try:
@@ -126,6 +135,8 @@ def _record_document(home: Path, document: Path, signature: Path, *, replace: bo
         return _refuse("document rejected")
     try:
         if recovering:
+            if not _proved_without_state(data, decision):
+                return _refuse("trust state unreadable")
             vd.check_fresh(doc)
             trust_state.reset_trust_state(
                 home, decision, latest=doc.get("latest"), document_serial=doc["serial"]

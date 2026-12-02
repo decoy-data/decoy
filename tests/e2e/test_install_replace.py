@@ -383,3 +383,29 @@ def test_replace_with_corrupt_state_resets_it_from_the_verified_document(ch: Cha
     assert trust_state.read_trust_state(ch.home).serial == 11
     assert (ch.home / "settings.json").read_bytes() == SETTINGS
     assert layout.read_current_version(ch.home) == "0.2.0"
+
+
+# ------------------------------------------------------------------ recovery cannot undo a revocation
+def test_replace_with_corrupt_state_refuses_a_revoked_key_and_places_nothing(ch: Channel) -> None:
+    ch.existing_home()
+    (ch.home / trust_state.TRUST_STATE_FILE).write_bytes(b"{ corrupt")
+    ch.publish(ch.pins.k1, statement=_statement(ch))  # signed by K1, revoked by its own statement
+
+    run = ch.install(public_pem(ch.pins.k1), "--replace")
+
+    assert run.returncode != 0 and "upgrade_key_revoked" in run.stderr
+    assert ch.state_bytes() == b"{ corrupt"
+    assert layout.read_current_version(ch.home) == "0.1.0"
+    assert [d.name for d in layout.versions_dir(ch.home).iterdir()] == ["0.1.0"]
+
+
+def test_a_normal_install_refuses_corrupt_state_even_with_a_statement(ch: Channel) -> None:
+    ch.home.mkdir()
+    (ch.home / trust_state.TRUST_STATE_FILE).write_bytes(b"{ corrupt")
+    ch.publish(ch.pins.k2, statement=_statement(ch))
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode != 0 and "no readable 'serial'" in run.stderr
+    assert ch.state_bytes() == b"{ corrupt"
+    assert layout.read_current_version(ch.home) is None

@@ -183,3 +183,37 @@ def test_a_normal_install_still_refuses_an_existing_runtime(channel: Channel) ->
     code, _ = _run(channel, channel.publish(channel.pins.k1))
     assert code == first_install.EXIT_REFUSED
     assert json.loads((channel.home / "settings.json").read_text()) == {"theme": "dark"}
+
+
+# ------------------------------------------------------------------ recovery cannot undo a revocation
+def test_recovery_refuses_a_document_signed_by_a_key_its_own_statement_revokes(
+    channel: Channel, capsys
+) -> None:
+    """The state file is corrupt, so the stored revocations are gone. The document still names its
+    revocation in its backup-signed statement, and a K1 signature on it must not be accepted."""
+    _existing_home(channel)
+    (channel.home / trust_state.TRUST_STATE_FILE).write_bytes(CORRUPT)
+
+    code, bundle = _run(
+        channel, channel.publish(channel.pins.k1, statement=_statement(channel)), replace=True
+    )
+
+    assert code == first_install.EXIT_STALE
+    assert capsys.readouterr().err == f"first_install: refused ({TrustCode.KEY_REVOKED.value})\n"
+    assert channel.state_bytes() == CORRUPT and bundle.is_dir()
+    assert channel.current() == "0.1.0"
+
+
+def test_recovery_from_a_statement_records_the_revocation_from_the_statement(
+    channel: Channel,
+) -> None:
+    _existing_home(channel)
+    (channel.home / trust_state.TRUST_STATE_FILE).write_bytes(CORRUPT)
+
+    code, _ = _run(
+        channel, channel.publish(channel.pins.k2, statement=_statement(channel)), replace=True
+    )
+
+    assert code == 0
+    state = channel.state()
+    assert state.epoch == 2 and state.revoked == frozenset({fp(channel.pins.k1)})

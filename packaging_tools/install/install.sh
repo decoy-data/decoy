@@ -352,10 +352,12 @@ else
   # check runs in first_install.
   HAS_ROTATION=0
   if grep -q '"key_rotation":"' "$VDOC"; then HAS_ROTATION=1; fi
-  if [ -e "$TRUST_STATE" ] && [ "$REPLACE" = 0 ] && [ "$HAS_ROTATION" = 0 ]; then
+  if [ -e "$TRUST_STATE" ] && [ "$REPLACE" = 0 ]; then
+    # A state file that cannot be read is a refusal in a normal install, rotation or not: only
+    # --replace may recover it, and first_install decides that.
     SEEN_SERIAL=$(json_top_number "$TRUST_STATE" serial || true)
     [ -n "$SEEN_SERIAL" ] || die "$TRUST_STATE exists but has no readable 'serial' -- refusing"
-    if [ "$SERIAL" -lt "$SEEN_SERIAL" ]; then
+    if [ "$HAS_ROTATION" = 0 ] && [ "$SERIAL" -lt "$SEEN_SERIAL" ]; then
       die "version document serial $SERIAL is older than the newest accepted ($SEEN_SERIAL) -- refusing (rollback/replay)"
     fi
   fi
