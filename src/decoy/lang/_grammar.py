@@ -25,6 +25,15 @@ _KEYWORDS = (
 
 NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*"
 
+# `as` is a word of the language only where a shape follows: `as`, a name, then `(` or `:`. No
+# program that compiled before has that sequence, so a column called `as` still reads as a name
+# wherever it stood, including as the first column of a rule that follows `keep a, b`. (A plain
+# keyword cannot do this: after any name the lexer accepts both a keyword and the next
+# statement's first name, and the keyword wins.) A comment between `as` and the shape is not read.
+_AS = "AS.2: /as(?![A-Za-z0-9_])(?=\\s+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')\\s*[(:])/".replace(
+    "NAME_PATTERN_HERE", NAME_PATTERN
+)
+
 GRAMMAR = (
     r"""
 start: DECOY NUMBER pipeline
@@ -81,8 +90,10 @@ gen_link: name ARROW name "." name
 unique: UNIQUE "(" names ")"
 
 ?statement: mask | group | link | keep | where | define | sort | limit | dedupe | drop
-// A trailing `?` marks a rule a tool inferred and nobody has checked yet.
-mask: names ":" treatment [REVIEW_MARK]
+// A trailing `?` marks a rule a tool inferred and nobody has checked yet. `shape` says what the
+// data in the columns looks like.
+mask: names [shape] ":" treatment [REVIEW_MARK]
+shape: AS call
 keep: KEEP names [REVIEW_MARK]
 
 // `{a, b} : rule` keeps the columns consistent with each other within a row.
@@ -158,6 +169,8 @@ COMMENT: /#[^\r\n]*/
 %ignore COMMENT
 """.replace("NAME_PATTERN_HERE", NAME_PATTERN)
     + "\n".join(f"{word.upper()}.2: /{word}(?![A-Za-z0-9_])/" for word in _KEYWORDS)
+    + "\n"
+    + _AS
 )
 
 KEYWORD_TERMINALS = frozenset(word.upper() for word in _KEYWORDS)
@@ -182,6 +195,7 @@ DISPLAY = {
     "MINUS": "`-`",
     "ARROW": "`<-`",
     "ARROW_RIGHT": "`->`",
+    "AS": "`as`",
     "REVIEW_MARK": "`?`",
     "PERCENT_SIGN": "`%`",
     "DOT": "`.`",

@@ -291,12 +291,16 @@ def _table(tree: Tree[Any]) -> nodes.Table:
                 )
             )
         elif statement.data == "mask":
+            names, shape, treatment, mark = statement.children
             built.append(
                 nodes.Mask(
-                    _names(statement.children[0]),
-                    _treatment(statement.children[1]),
+                    _names(names),
+                    _treatment(treatment),
                     span_of(statement),
-                    unreviewed=statement.children[2] is not None,
+                    unreviewed=mark is not None,
+                    shape=nodes.Shape(_call(shape.children[1]), span_of(shape))
+                    if shape is not None
+                    else None,
                 )
             )
         else:

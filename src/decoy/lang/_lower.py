@@ -46,6 +46,7 @@ from decoy.lang._expressions import leading_call
 from decoy.lang._generate import generators, lower_generate
 from decoy.lang._links import CHILD_STRATEGY, relationships
 from decoy.lang._safety import SAFETY_SYNTAX, lower_blocks
+from decoy.lang._shapes import lower_shape
 from decoy.lang._subset import SUBSET_SYNTAX, lower_subsets
 
 CONFIG_VERSION = 2
@@ -248,7 +249,7 @@ def _table(
                     entry = {"name": column.text, "strategy": CHILD_STRATEGY}
                     position[column.text] = place
                 else:
-                    entry = _column(column, statement.treatment, lets, path, spans)
+                    entry = _column(column, statement, lets, path, spans)
                     if statement.coherent:
                         others = [c.text for c in statement.columns if c.text != column.text]
                         entry["coherent_with"] = others
@@ -341,6 +342,22 @@ def _resolve(used: nodes.Treatment, lets: dict[str, nodes.Treatment]) -> nodes.T
 
 
 def _column(
+    column: nodes.Name,
+    rule: nodes.Mask,
+    lets: dict[str, nodes.Treatment],
+    path: tuple[Any, ...],
+    spans: SourceMap,
+) -> dict[str, Any]:
+    used = rule.treatment
+    entry = _treated(column, used, lets, path, spans)
+    if rule.shape is not None:
+        # The strategy after any `let` is followed, so the catalog is asked about the real one.
+        call = _resolve(used, lets).call
+        lower_shape(rule.shape, entry["strategy"], call, entry, path, spans)
+    return entry
+
+
+def _treated(
     column: nodes.Name,
     used: nodes.Treatment,
     lets: dict[str, nodes.Treatment],

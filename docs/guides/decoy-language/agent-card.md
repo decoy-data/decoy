@@ -54,6 +54,9 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 | `vaulted` | Record the mapping in the token vault so it can be reversed. |
 | `when <condition>` | Mask only the rows where it holds: `when country == 'US' and age >= 18`. |
 
+A text column that a date or number strategy reads says how, after the names: `dob as date("%m/%d/%Y") : date_shift(...)`,
+`age as integer : top_code(upper: 89)`, `pay as decimal(precision: 12, scale: 2) : bucketize(width: 100)`. Not on a `let` or a `{...}` group.
+
 Strategies: `redact`, `hash`, `fpe`, `tokenize`, `faker(<provider>)`, `date_shift`, `truncate`,
 `bucketize`, `bucket_perturb`, `top_code`, `shuffle`, `categorical`, `geo_generalize`, `code_set`,
 `text_redact`, `text_mask`, `joint_mask`, `formula`, `derived`, `derived_aggregate`, `group_key`,

@@ -1,5 +1,5 @@
 {
- "grammar_sha256": "2a527aa5675f906547668053e6a0dcbb0b9d537adecfcc1b9859bd1c03e53cf8",
+ "grammar_sha256": "fd412547eba6c2da0e28d702730b3429ceb87463abe99539a54f361c8fbb77ec",
  "codes": [
   "lang.block_arguments",
   "lang.block_repeated",
@@ -37,6 +37,9 @@
   "lang.sample_rows",
   "lang.seed_missing",
   "lang.setting_repeated",
+  "lang.shape_not_read",
+  "lang.shape_unknown",
+  "lang.shape_wrong_family",
   "lang.strategy_arguments",
   "lang.string_escape",
   "lang.subset_condition",
