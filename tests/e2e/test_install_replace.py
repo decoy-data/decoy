@@ -409,3 +409,13 @@ def test_a_normal_install_refuses_corrupt_state_even_with_a_statement(ch: Channe
     assert run.returncode != 0 and "no readable 'serial'" in run.stderr
     assert ch.state_bytes() == b"{ corrupt"
     assert layout.read_current_version(ch.home) is None
+
+
+def test_replace_never_combines_with_uninstall(ch: Channel) -> None:
+    ch.existing_home()
+
+    run = ch.install(public_pem(ch.pins.k2), "--replace", "uninstall")
+
+    assert run.returncode != 0 and "cannot be combined" in run.stderr
+    assert (ch.home / "settings.json").read_bytes() == SETTINGS
+    assert layout.read_current_version(ch.home) == "0.1.0"

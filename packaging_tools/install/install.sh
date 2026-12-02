@@ -169,6 +169,10 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+# uninstall deletes the whole home: never as a side effect of the flag that keeps it.
+if [ "$ACTION" = uninstall ] && [ "$REPLACE" = 1 ]; then
+  die "--replace cannot be combined with uninstall"
+fi
 [ "$ACTION" = uninstall ] && uninstall
 
 need openssl
