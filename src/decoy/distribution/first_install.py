@@ -189,8 +189,17 @@ def _run(request: Request, home: Path) -> int:
     return 0
 
 
+PROBE = "--probe"
+
+
 def main(argv: list[str] | None = None) -> int:
-    request = _parse(list(sys.argv[1:] if argv is None else argv))
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args == [PROBE]:
+        # install.sh asks the selected bundle's helper which call form it takes. A helper from
+        # before this form answers the same call with its usage error, so the shell picks the
+        # form from this answer and never retries a refused call in the other form.
+        return 0
+    request = _parse(args)
     if request is None:
         print(_USAGE, file=sys.stderr)
         return 2

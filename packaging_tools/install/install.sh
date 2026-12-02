@@ -490,10 +490,21 @@ DEST="$VERSIONS/$VERSION"
 # first_install takes the signed document AND its signature, and resolves the trust decision
 # itself (key rotation, revocation, epoch-aware serial). --replace places the bundle in a fresh
 # slot beside the existing runtime and never removes a retained version.
-if [ "$REPLACE" = 1 ]; then set -- --replace; else set --; fi
-DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
-  "$PYBIN" -I -B -m decoy.distribution.first_install "$@" "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC" "$FRESHNESS_DOC.sig"} \
-  || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+# The call form comes from the SELECTED bundle: an older bundle (`--version <old>`) ships a helper
+# that takes `<bundle> <version> [doc]` and answers anything else with a usage error. The probe has
+# no side effects and an old helper refuses it, so it tells the two apart. A refused real call is
+# never retried in the other form.
+if "$PYBIN" -I -B -m decoy.distribution.first_install --probe >/dev/null 2>&1; then
+  if [ "$REPLACE" = 1 ]; then set -- --replace; else set --; fi
+  DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
+    "$PYBIN" -I -B -m decoy.distribution.first_install "$@" "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC" "$FRESHNESS_DOC.sig"} \
+    || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+else
+  [ "$REPLACE" = 0 ] || die "this bundle's installer cannot replace an existing install; use a newer --version"
+  DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
+    "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
+    || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+fi
 rm -rf "$INCOMING"
 
 [ "$REPLACE" = 0 ] || DEST="$DECOY_HOME/current"
