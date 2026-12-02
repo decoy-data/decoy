@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
 from decoy.cli.io import _pointer
 from decoy.cli.io._batch import BatchStage, StagedPlacer
 from decoy.cli.io._layout import (
@@ -79,7 +80,7 @@ def _nothing() -> None:
 
 
 # The target types `plan_delivery` gives a state to; a guard test pins this copy to the engine's.
-DELIVERABLE_TYPES = frozenset({"file", "s3", "gcs"})
+DELIVERABLE_TYPES = frozenset({"file"}) | CLOUD_ENDPOINT_TYPES
 
 
 def deliverable(config: dict) -> dict[str, None]:
@@ -428,9 +429,6 @@ class DeliverySink:
         writer after its first chunk, so an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
         (a host with no engine pointer), which publishes at stack exit as before."""
         if isinstance(self._placer, _Direct):
-            # The atomic temp is made in the target's folder without making it, so a nested
-            # relative target needs its parent first, as `write_target` makes it.
-            self._layout.place_target(raw).parent.mkdir(parents=True, exist_ok=True)
             return write_chunked_output(
                 stream,
                 fmt,

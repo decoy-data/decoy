@@ -93,6 +93,7 @@ from decoy.cli.io._layout import (
     target_parent_writable,
     write_claim,
 )
+from decoy.cli.io._layout import declared_file_path as declared_file_path
 from decoy.cli.io._layout import (
     quarantine_enabled as quarantine_enabled,
 )

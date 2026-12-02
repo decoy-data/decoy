@@ -12,9 +12,11 @@ from collections.abc import Mapping, Sized
 from contextlib import ExitStack
 from typing import TYPE_CHECKING, Protocol
 
+from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
 from decoy.cli.io import STREAMING_UNSUPPORTED as _STREAMING_UNSUPPORTED
 from decoy.cli.io import (
     TargetSink,
+    declared_file_path,
     resolve_target_format,
     table_records,
     target_format_issues,
@@ -23,13 +25,13 @@ from decoy.cli.io import (
 if TYPE_CHECKING:
     from decoy.cli.run._context import RunContext
 
-SINK_UNUSED_CODES = (
-    "run.sink_unused.vault",
-    "run.sink_unused.post_scan",
-    "run.sink_unused.target_format",
-    "run.sink_unused.large_text",
-    "run.sink_unused.cloud",
-)
+VAULT = "run.sink_unused.vault"
+POST_SCAN = "run.sink_unused.post_scan"
+TARGET_FORMAT = "run.sink_unused.target_format"
+LARGE_TEXT = "run.sink_unused.large_text"
+CLOUD = "run.sink_unused.cloud"
+# The order is the order `sink_unused_reason` checks them in.
+SINK_UNUSED_CODES = (VAULT, POST_SCAN, TARGET_FORMAT, LARGE_TEXT, CLOUD)
 
 
 class _Result(Protocol):
@@ -39,28 +41,25 @@ class _Result(Protocol):
     def outputs(self) -> Mapping[str, Sized]: ...
 
 
-_CLOUD_TYPES = frozenset({"s3", "gcs"})
-
-
 def sink_unused_reason(ctx: RunContext) -> str | None:
     """The first reason this run does not pass the sink, or None when it does."""
     from decoy_engine.config import post_scan_gate_applies
 
     config = ctx.config_dict
     if ctx.vault_writer is not None:
-        return SINK_UNUSED_CODES[0]
+        return VAULT
     # With a sink the engine writes no post-scan report, so the gate would withhold a clean run.
     if post_scan_gate_applies(config) and not ctx.chunked:
-        return SINK_UNUSED_CODES[1]
+        return POST_SCAN
     if any(i.code == _STREAMING_UNSUPPORTED for i in target_format_issues(config, chunked=True)):
-        return SINK_UNUSED_CODES[2]
+        return TARGET_FORMAT
     if _large_text_parquet(ctx):
-        return SINK_UNUSED_CODES[3]
+        return LARGE_TEXT
     targets = config.get("targets")
     if isinstance(targets, dict) and any(
-        isinstance(e, dict) and e.get("type") in _CLOUD_TYPES for e in targets.values()
+        isinstance(e, dict) and e.get("type") in CLOUD_ENDPOINT_TYPES for e in targets.values()
     ):
-        return SINK_UNUSED_CODES[4]
+        return CLOUD
     return None
 
 
@@ -78,9 +77,9 @@ def _large_text_parquet(ctx: RunContext) -> bool:
         return False
     for table, entry in targets.items():
         source = ctx.sources.get(table)
-        if source is None or isinstance(source, pa.Table) or not isinstance(entry, dict):
+        if source is None or isinstance(source, pa.Table):
             continue
-        if entry.get("type", "file") != "file" or not isinstance(entry.get("path"), str):
+        if declared_file_path(entry) is None:
             continue
         if resolve_target_format(table, entry) != "parquet":
             continue

@@ -102,6 +102,14 @@ def test_a_large_string_parquet_source_keeps_the_sink_out_of_a_parquet_target(
     assert sink_unused_reason(ctx) == expected
 
 
+@pytest.mark.parametrize("entry_type", [None, "file"], ids=["type_null", "type_file"])
+def test_the_large_text_arm_reads_the_one_file_target_rule(tmp_path: Path, entry_type) -> None:
+    source = _lazy(tmp_path / "s.parquet", pa.schema([("c", pa.large_string())]))
+    entry = {"type": entry_type, "format": "parquet", "path": "t.parquet"}
+    ctx = _ctx({"targets": {"t": entry}}, sources={"t": source})
+    assert sink_unused_reason(ctx) == "run.sink_unused.large_text"
+
+
 def test_a_plain_string_parquet_source_passes(tmp_path: Path) -> None:
     source = _lazy(tmp_path / "s.parquet", pa.schema([("c", pa.string())]))
     assert sink_unused_reason(_ctx(_targets(t="t.parquet"), sources={"t": source})) is None
@@ -133,6 +141,30 @@ def test_a_plain_string_parquet_source_passes(tmp_path: Path) -> None:
 )
 def test_the_first_applicable_arm_wins(config: dict, extra: dict, expected: str) -> None:
     assert sink_unused_reason(_ctx(config, **extra)) == expected
+
+
+def _two_tables(tmp_path: Path, second: dict, **extra) -> SimpleNamespace:
+    """A large-text Parquet table `t` beside a second target that trips another arm."""
+    source = _lazy(tmp_path / "s.parquet", pa.schema([("c", pa.large_string())]))
+    first = {"type": "file", "format": "parquet", "path": "t.parquet"}
+    config = {"targets": {"t": first, "u": second}}
+    return _ctx(config, sources={"t": source}, **extra)
+
+
+def test_vault_wins_over_post_scan() -> None:
+    config = {**_targets(t="t.csv"), "post_scan": {"integrity": True}}
+    assert sink_unused_reason(_ctx(config, vault_writer=object())) == "run.sink_unused.vault"
+
+
+def test_target_format_wins_over_large_text(tmp_path: Path) -> None:
+    second = {"type": "file", "format": "fixed_width", "path": "u.txt"}
+    ctx = _two_tables(tmp_path, second)
+    assert sink_unused_reason(ctx) == "run.sink_unused.target_format"
+
+
+def test_large_text_wins_over_cloud(tmp_path: Path) -> None:
+    ctx = _two_tables(tmp_path, {"type": "s3", "bucket": "b", "key": "k"})
+    assert sink_unused_reason(ctx) == "run.sink_unused.large_text"
 
 
 def test_every_code_the_predicate_can_return_is_registered() -> None:

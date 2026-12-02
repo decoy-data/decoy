@@ -29,9 +29,10 @@ from decoy.cli.io import (
     TargetSink,
     _delivery,
     _pointer,
+    declared_file_path,
     quiet_hooks,
 )
-from decoy.cli.io._layout import declared_file_path, open_run_layout, relative_outputs
+from decoy.cli.io._layout import open_run_layout, relative_outputs
 from decoy.cli.io._targets import file_targets
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stages are POSIX only")
@@ -157,6 +158,19 @@ def _lines(path: Path) -> list[str]:
     return path.read_text(encoding="utf-8").splitlines()
 
 
+STAGE_MARKERS = (".decoy-stage-", "._decoy", "_decoy_hold_")
+
+
+def _litter(cell: Cell) -> list[str]:
+    """Stage temps and stage folders left under the tree the run wrote in."""
+    root = cell.layout.base.parent.parent if cell.layout.pipeline_dir else cell.spill().parent
+    return sorted(
+        str(p.relative_to(root))
+        for p in root.rglob("*")
+        if p.name.startswith(STAGE_MARKERS) and "decoy-home" not in p.parts
+    )
+
+
 def _tree(folder: Path) -> list[str]:
     return sorted(str(p.relative_to(folder)) for p in folder.rglob("*"))
 
@@ -244,6 +258,7 @@ def test_a_run_that_fails_shows_nothing(make, kind) -> None:
             raise RuntimeError("engine fault")
     cell.delivery.abort()
     assert cell.visible() == []
+    assert _litter(cell) == []
 
 
 @pytest.mark.parametrize("kind", TARGETED)
@@ -270,6 +285,17 @@ def test_resident_tables_go_through_the_same_seam(make, kind) -> None:
     cell.finish()
     assert _lines(cell.finals["t1"])[1:] == ['"a"']  # a table already written is not rewritten
     assert _lines(cell.finals["t2"])[1:] == ['"a"']
+
+
+def test_a_chunked_write_of_an_empty_source_leaves_no_folder(tmp_path: Path) -> None:
+    from decoy.cli.io import write_chunked_output
+
+    layout = RunLayout.fixed(tmp_path)
+    written = write_chunked_output(
+        iter(()), "csv", "exports/t.csv", layout, empty_schema=None, defer=ExitStack()
+    )
+    assert written is None
+    assert not (tmp_path / "exports").exists()
 
 
 @posix

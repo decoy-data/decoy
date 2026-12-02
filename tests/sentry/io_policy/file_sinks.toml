@@ -521,8 +521,8 @@ reason = "the folder above a file target"
 output_kind = "target"
 
 [[row]]
-file = "cli/io/_delivery.py"
-function = "DeliverySink.write_chunked"
+file = "cli/io/_targets.py"
+function = "write_chunked_output"
 sink = "mkdir"
 ordinal = 1
 disposition = "entry"

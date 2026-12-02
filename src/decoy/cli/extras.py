@@ -110,10 +110,13 @@ def require_extra(module_name: str, *, why: str) -> None:
 # Maps a pipeline source/target `type` discriminator (see
 # decoy_engine.config._sources / ._targets) to the module its lazy import
 # probes for. Only s3/gcs need this; local `file` sources need nothing.
-_CLOUD_ENDPOINT_MODULE: dict[str, str] = {
-    "s3": "boto3",
-    "gcs": "google.cloud.storage",
+_CLOUD_ENDPOINTS: dict[str, tuple[str, str]] = {  # type: (SDK import name, target key field)
+    "s3": ("boto3", "key"),
+    "gcs": ("google.cloud.storage", "object"),
 }
+_CLOUD_ENDPOINT_MODULE: dict[str, str] = {t: module for t, (module, _) in _CLOUD_ENDPOINTS.items()}
+# The field of a cloud target that names the object, per type.
+CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINTS.items()}
 # The source and target `type` values that name a remote endpoint, from the one registry above.
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
