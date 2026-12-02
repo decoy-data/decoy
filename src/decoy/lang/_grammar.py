@@ -31,7 +31,10 @@ NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*"
 # keyword cannot do this: after any name the lexer accepts both a keyword and the next
 # statement's first name, and the keyword wins.) A comment may stand between the
 # words, as everywhere else.
-_BLANK = r"(?:\s|#[^\r\n]*)"  # white space or a comment: what the parser ignores
+_COMMENT = r"#[^\r\n]*"
+# White space or a whole comment line: what the parser ignores. The comment must end at the line
+# end, or the regex could stop inside it and read `note:` in `# note:` as a shape.
+_BLANK = rf"(?:\s|{_COMMENT}(?![^\r\n]))"
 _AS = "AS.2: /as(?![A-Za-z0-9_])(?=BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BLANK*[(:])/".replace(
     "BLANK", _BLANK
 ).replace("NAME_PATTERN_HERE", NAME_PATTERN)
@@ -164,12 +167,12 @@ ARROW: "<-"
 ARROW_RIGHT: "->"
 REVIEW_MARK: "?"
 PERCENT_SIGN: "%"
-COMMENT: /#[^\r\n]*/
+COMMENT: /COMMENT_PATTERN_HERE/
 
 %import common.WS
 %ignore WS
 %ignore COMMENT
-""".replace("NAME_PATTERN_HERE", NAME_PATTERN)
+""".replace("NAME_PATTERN_HERE", NAME_PATTERN).replace("COMMENT_PATTERN_HERE", _COMMENT)
     + "\n".join(f"{word.upper()}.2: /{word}(?![A-Za-z0-9_])/" for word in _KEYWORDS)
     + "\n"
     + _AS

@@ -428,3 +428,10 @@ def test_a_comment_may_stand_inside_a_shape_clause(written: str) -> None:
     [column] = compile_text(_program(written)).config["tables"][0]["columns"]
     assert column["name"] in ("age", "dob")
     assert ("logical_type" in column) or column["provider_config"]["date_format"] == "%Y"
+
+
+def test_a_comment_after_a_column_named_as_does_not_start_a_shape() -> None:
+    """`# note:` holds a word and a colon; the lookahead must not read them as `name :`."""
+    rules = ("keep a, b", "as # note:", ": hash in ids")
+    columns = compile_text(_program(*rules)).config["tables"][0]["columns"]
+    assert columns[-1]["name"] == "as"
