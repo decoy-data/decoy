@@ -24,3 +24,12 @@ class TrustCode(str, Enum):
     ROTATION_UNAVAILABLE = "upgrade_rotation_unavailable"
     FORMAT_UNKNOWN = "upgrade_format_unknown"
     ROLLBACK_KEY_ROTATED = "upgrade_rollback_key_rotated"
+
+
+class UnknownFormat(ValueError):
+    """A version document or rotation statement in a format this decoy does not know. Both
+    messages are fixed, so nothing from the document reaches the output."""
+
+    code = TrustCode.FORMAT_UNKNOWN
+    DOCUMENT = "version document format is not supported by this decoy"
+    STATEMENT = "rotation statement format is not supported by this decoy"

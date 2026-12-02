@@ -48,6 +48,7 @@ from packaging.version import InvalidVersion, Version
 
 from decoy._env_flags import env_str
 from decoy.distribution import key_rotation, release_identity, signing
+from decoy.distribution.errors import UnknownFormat
 
 VERSION_DOCUMENT_SCHEMA_VERSION = key_rotation.DOCUMENT_SCHEMA_V1
 # The one default endpoint for the signed document. install.sh and install.ps1 carry the
@@ -61,11 +62,6 @@ DEFAULT_VALIDITY_DAYS = 30
 
 # Writers stay at half the size readers will parse before a signature is checked.
 MAX_DOCUMENT_BYTES = key_rotation.PRE_VERIFY_LIMIT // 2
-
-
-class UnknownFormat(ValueError):
-    """The document or statement names a format this decoy does not know. The message is fixed
-    so nothing from the document reaches the output."""
 
 
 def resolve_version_url(override: str | None = None) -> str:
@@ -139,7 +135,7 @@ def parse_document(data: bytes) -> dict[str, Any]:
         raise ValueError("version document is not an object")
     schema = payload.get("schema_version")
     if isinstance(schema, str) and schema != VERSION_DOCUMENT_SCHEMA_VERSION:
-        raise UnknownFormat("version document format is not supported by this decoy")
+        raise UnknownFormat(UnknownFormat.DOCUMENT)
     if schema != VERSION_DOCUMENT_SCHEMA_VERSION:
         raise ValueError("version document has an unexpected schema")
     serial = payload.get("serial")

@@ -29,14 +29,13 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from decoy.distribution import release_key, signing, trust_state
-from decoy.distribution.errors import InstallError, TrustCode
+from decoy.distribution.errors import InstallError, TrustCode, UnknownFormat
 
 STATEMENT_SCHEMA = "cli-key-rotation/v1"
 # The version-document schema tag lives here so the classification below needs no import of
@@ -47,7 +46,6 @@ DOCUMENT_SCHEMA_V1 = DOCUMENT_SCHEMA_PREFIX + "v1"
 PRE_VERIFY_LIMIT = 64 * 1024
 
 _STATEMENT_FILE = Path(__file__).resolve().parent / "key_rotation.json"
-_FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 
 
 class TrustRefusal(InstallError):
@@ -127,21 +125,13 @@ def _refuse_if(failed: bool, code: TrustCode) -> None:
         raise TrustRefusal(code)
 
 
-def _fingerprint(pem: str) -> str | None:
-    """The key's fingerprint, or None when ``pem`` is not a loadable Ed25519 public key."""
-    try:
-        return signing.fingerprint(pem)
-    except ValueError:
-        return None
-
-
 def _fields_ok(payload: dict[str, Any], backup_pem: str) -> Statement | None:
     epoch, revokes, main = payload.get("epoch"), payload.get("revokes"), payload.get("main_key")
     if not _is_int(epoch) or epoch < 2:
         return None
     if not isinstance(revokes, list) or not revokes:
         return None
-    if not all(isinstance(f, str) and _FINGERPRINT.fullmatch(f) for f in revokes):
+    if not all(isinstance(f, str) and signing.FINGERPRINT.fullmatch(f) for f in revokes):
         return None
     if not isinstance(main, str):
         return None
@@ -161,7 +151,8 @@ def validate_statement(envelope: dict[str, Any], *, backup_pem: str) -> Statemen
     main key that is not the backup key and is not revoked by the same statement."""
     payload = envelope.get("payload")
     schema = payload.get("schema_version") if isinstance(payload, dict) else None
-    _refuse_if(isinstance(schema, str) and schema != STATEMENT_SCHEMA, TrustCode.FORMAT_UNKNOWN)
+    if isinstance(schema, str) and schema != STATEMENT_SCHEMA:
+        raise UnknownFormat(UnknownFormat.STATEMENT)
     verified = signing.verify_envelope(
         envelope, expected_public_pem=backup_pem, schema_version=STATEMENT_SCHEMA
     )
@@ -187,7 +178,9 @@ def _with_statement(
     statement = validate_statement(found.statement or {}, backup_pem=backup_pem)
     _refuse_if(statement.epoch < state.epoch, TrustCode.ROTATION_REPLAYED)
     _refuse_if(
-        statement.epoch == state.epoch and statement.main_key != state.main_key,
+        statement.epoch == state.epoch
+        and signing.fingerprint_or_none(statement.main_key)
+        != signing.fingerprint_or_none(state.main_key),
         TrustCode.ROTATION_INVALID,
     )
     _refuse_if(signing.fingerprint(statement.main_key) in state.revoked, TrustCode.KEY_REVOKED)
@@ -196,15 +189,15 @@ def _with_statement(
 
 def _signature_failure(
     found: Extract, data: bytes, signature_b64: str, pinned: str, revoked: frozenset[str]
-) -> TrustCode:
-    """Pick the message for a document that did not verify. Never accepts anything."""
+) -> TrustRefusal | UnknownFormat:
+    """Pick the refusal for a document that did not verify. Never accepts anything."""
     tag = found.schema_version
     if tag is not None and tag.startswith(DOCUMENT_SCHEMA_PREFIX) and tag != DOCUMENT_SCHEMA_V1:
-        return TrustCode.FORMAT_UNKNOWN
-    pinned_revoked = _fingerprint(pinned) in revoked
+        return UnknownFormat(UnknownFormat.DOCUMENT)
+    pinned_revoked = signing.fingerprint_or_none(pinned) in revoked
     if pinned_revoked and signing.verify_detached(data, signature_b64, expected_public_pem=pinned):
-        return TrustCode.KEY_REVOKED
-    return TrustCode.SIGNATURE_INVALID
+        return TrustRefusal(TrustCode.KEY_REVOKED)
+    return TrustRefusal(TrustCode.SIGNATURE_INVALID)
 
 
 def resolve_main_key(document: bytes, signature_b64: str, home: Path) -> TrustDecision:
@@ -217,15 +210,25 @@ def resolve_main_key(document: bytes, signature_b64: str, home: Path) -> TrustDe
     if found.statement is not None:
         pem, epoch, revoked = _with_statement(found, state, _backup_or_none())
     else:
-        pem = state.main_key if state.epoch > 1 and state.main_key else pinned
+        pem = _stored_or_pinned(state, pinned)
         epoch, revoked = state.epoch, state.revoked
-    fp = _fingerprint(pem)
+    fp = signing.fingerprint_or_none(pem)
     _refuse_if(fp is None, TrustCode.SIGNATURE_INVALID)
     _refuse_if(fp in revoked, TrustCode.KEY_REVOKED)
     if not signing.verify_detached(document, signature_b64, expected_public_pem=pem):
-        raise TrustRefusal(_signature_failure(found, document, signature_b64, pinned, revoked))
-    _refuse_if(found.field_present and found.statement is None, TrustCode.ROTATION_INVALID)
+        raise _signature_failure(found, document, signature_b64, pinned, revoked)
+    # A verified document the pre-verify read did not parse (over the cap) or whose field it could
+    # not decode is a release-tool fault; writers stay under half the cap, so fail closed.
+    oversize = len(document) > PRE_VERIFY_LIMIT
+    _refuse_if(
+        oversize or (found.field_present and found.statement is None), TrustCode.ROTATION_INVALID
+    )
     return TrustDecision(pem, epoch, revoked, state.serial if epoch == state.epoch else 0)
+
+
+def _stored_or_pinned(state: trust_state.TrustState, pinned: str) -> str:
+    """The key a document or slice without a statement is verified with."""
+    return state.main_key if state.epoch > 1 and state.main_key else pinned
 
 
 def local_key(home: Path, verify: Callable[[str], bool]) -> str:
@@ -236,10 +239,10 @@ def local_key(home: Path, verify: Callable[[str], bool]) -> str:
     no rotation it is ``SIGNATURE_INVALID``."""
     pinned = release_key.pinned_public_pem()
     state = trust_state.read_trust_state(home)
-    pem = state.main_key if state.epoch > 1 and state.main_key else pinned
+    pem = _stored_or_pinned(state, pinned)
     if verify(pem):
         return pem
-    if _fingerprint(pinned) in state.revoked and verify(pinned):
+    if signing.fingerprint_or_none(pinned) in state.revoked and verify(pinned):
         raise TrustRefusal(TrustCode.KEY_REVOKED)
     raise TrustRefusal(
         TrustCode.ROLLBACK_KEY_ROTATED if state.epoch > 1 else TrustCode.SIGNATURE_INVALID
@@ -272,7 +275,7 @@ def committed_statement() -> str | None:
 def _pin_problems(main_fp: str, backup_text: str, revoked: frozenset[str]) -> list[str]:
     if release_key.BACKUP_PLACEHOLDER_MARKER in backup_text:
         return ["the backup key is still the placeholder"]
-    backup_fp = _fingerprint(backup_text)
+    backup_fp = signing.fingerprint_or_none(backup_text)
     if backup_fp is None:
         return ["the backup key is not an Ed25519 public key"]
     problems = []
@@ -289,7 +292,7 @@ def check_release_pins(main_text: str, backup_text: str, statement: bytes | None
     committed statement file's bytes, or None when no rotation has happened."""
     if release_key.PLACEHOLDER_MARKER in main_text:
         return []
-    main_fp = _fingerprint(main_text)
+    main_fp = signing.fingerprint_or_none(main_text)
     if main_fp is None:
         return ["the main key is not an Ed25519 public key"]
     problems: list[str] = []

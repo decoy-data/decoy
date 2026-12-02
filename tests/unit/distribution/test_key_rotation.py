@@ -98,6 +98,15 @@ def _refusal(data: bytes, sig: str, home: Path) -> kr.TrustRefusal:
     return exc
 
 
+def _unknown_format(data: bytes, sig: str, home: Path) -> errors.UnknownFormat:
+    with pytest.raises(errors.UnknownFormat) as info:
+        kr.resolve_main_key(data, sig, home)
+    exc = info.value
+    assert exc.__cause__ is None and exc.__context__ is None
+    assert exc.code is TrustCode.FORMAT_UNKNOWN
+    return exc
+
+
 def _snapshot(home: Path) -> list[tuple[str, bytes]]:
     return sorted(
         (str(p.relative_to(home)), p.read_bytes()) for p in home.rglob("*") if p.is_file()
@@ -272,6 +281,18 @@ def test_a_lower_epoch_is_a_replay_and_the_stored_epoch_naming_the_stored_key_is
     assert (decision.epoch, decision.serial_floor) == (3, 7)  # the same epoch keeps its floor
 
 
+def test_an_equal_epoch_naming_the_stored_key_in_another_pem_encoding_is_accepted(
+    release_pins, tmp_path
+):
+    pins = release_pins
+    home = tmp_path / "home"
+    _record(home, epoch=2, main=pins.k2, revoked=[pins.k1], serial=3)
+    crlf = pins.pem(pins.k2).replace("\n", "\r\n")
+    same = _envelope(pins.b, _payload(pins, main_key=crlf))
+    data, sig = _document(pins.k2, key_rotation=_field(same))
+    assert kr.resolve_main_key(data, sig, home).epoch == 2
+
+
 def test_an_equal_epoch_that_names_another_main_key_is_refused(release_pins, tmp_path):
     pins = release_pins
     home = tmp_path / "home"
@@ -309,7 +330,8 @@ def test_an_unknown_statement_schema_is_refused_as_an_unknown_format(release_pin
         release_pins.b, _payload(release_pins, schema_version="cli-key-rotation/v2")
     )
     data, sig = _document(release_pins.k2, key_rotation=_field(statement))
-    assert _refusal(data, sig, tmp_path / "home").code is TrustCode.FORMAT_UNKNOWN
+    exc = _unknown_format(data, sig, tmp_path / "home")
+    assert str(exc) == "rotation statement format is not supported by this decoy"
 
 
 def test_an_unknown_document_schema_with_a_bad_signature_is_an_unknown_format(
@@ -317,7 +339,8 @@ def test_an_unknown_document_schema_with_a_bad_signature_is_an_unknown_format(
 ):
     data, _ = _document(release_pins.k1, schema_version="cli-version-document/v2")
     bad_sig = _b64(release_pins.k3.sign(data))
-    assert _refusal(data, bad_sig, tmp_path / "home").code is TrustCode.FORMAT_UNKNOWN
+    exc = _unknown_format(data, bad_sig, tmp_path / "home")
+    assert str(exc) == "version document format is not supported by this decoy"
 
 
 def test_a_foreign_schema_with_a_bad_signature_is_only_a_bad_signature(release_pins, tmp_path):
@@ -381,6 +404,14 @@ def test_a_document_of_exactly_the_cap_is_still_read(release_pins, tmp_path):
     assert len(data) == _CAP
     sig = _b64(release_pins.k2.sign(data))
     assert kr.resolve_main_key(data, sig, tmp_path / "home").epoch == 2
+
+
+def test_a_verified_document_over_the_cap_is_refused_because_it_was_not_read(
+    release_pins, tmp_path
+):
+    data, sig = _document(release_pins.k1, key_rotation=7, message="x" * _CAP)
+    assert len(data) > _CAP
+    assert _refusal(data, sig, tmp_path / "home").code is TrustCode.ROTATION_INVALID
 
 
 def test_a_hostile_nesting_depth_is_a_bad_signature_not_a_crash(release_pins, tmp_path):
