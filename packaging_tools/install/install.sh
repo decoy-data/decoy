@@ -502,21 +502,22 @@ if "$PYBIN" -I -B -m decoy.distribution.first_install --probe >/dev/null 2>&1; t
 else
   [ "$REPLACE" = 0 ] || die "this bundle's installer cannot replace an existing install; use a newer --version"
   # An old helper rewrites trust_state.json with only `latest` and `serial`, which would drop the
-  # key epoch and the revoked keys. Keep the file as it was, whether the call succeeds or not.
-  SAVED_STATE=""
-  if [ -e "$DECOY_HOME/trust_state.json" ]; then
-    SAVED_STATE="$WORK/trust_state.saved"
-    cp -p "$DECOY_HOME/trust_state.json" "$SAVED_STATE" || die "could not keep $DECOY_HOME/trust_state.json aside -- nothing was installed"
+  # key epoch and the revoked keys. With rotation data in the file, stop before the call; with
+  # none, the old helper drops nothing. An unreadable file is a refusal, as in a normal install.
+  OLD_STATE="$DECOY_HOME/trust_state.json"
+  if [ -e "$OLD_STATE" ]; then
+    OLD_SERIAL=$(json_top_number "$OLD_STATE" serial || true)
+    [ -n "$OLD_SERIAL" ] || die "$OLD_STATE exists but has no readable 'serial' -- refusing"
+    OLD_EPOCH=$(json_top_number "$OLD_STATE" key_epoch || true)
+    OLD_REVOKED=0
+    if grep -q '"revoked_keys"[[:space:]]*:[[:space:]]*\[[[:space:]]*"' "$OLD_STATE"; then OLD_REVOKED=1; fi
+    if [ "$OLD_REVOKED" = 1 ] || { [ -n "$OLD_EPOCH" ] && [ "$OLD_EPOCH" -gt 1 ]; }; then
+      die "this older release cannot keep the key-rotation state of this install; install a current version"
+    fi
   fi
-  LEGACY_RC=0
   DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
     "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
-    || LEGACY_RC=$?
-  if [ -n "$SAVED_STATE" ]; then
-    cp -p "$SAVED_STATE" "$DECOY_HOME/.trust_state.restore" && mv -f "$DECOY_HOME/.trust_state.restore" "$DECOY_HOME/trust_state.json" \
-      || die "could not restore $DECOY_HOME/trust_state.json from $SAVED_STATE"
-  fi
-  [ "$LEGACY_RC" = 0 ] || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+    || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
 fi
 rm -rf "$INCOMING"
 

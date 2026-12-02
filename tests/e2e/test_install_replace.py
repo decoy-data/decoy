@@ -452,9 +452,9 @@ def test_a_bundle_with_the_old_helper_is_installed_with_the_old_call(ch: Channel
     assert len(logged) == 7 and logged[-1].endswith("version.json")
 
 
-def test_the_old_call_leaves_an_existing_trust_state_byte_identical(ch: Channel) -> None:
-    """An old helper rewrites trust_state.json with only `latest` and `serial`. It must not drop the
-    key epoch or the revoked set the home already holds."""
+def test_an_older_bundle_is_refused_when_the_home_holds_rotation_state(ch: Channel) -> None:
+    """An old helper rewrites trust_state.json with only `latest` and `serial`, which would drop the
+    key epoch and the revoked set. The install stops before it calls the helper."""
     ch.home.mkdir()
     ch.seed_epoch_two(serial=3)
     before = ch.state_bytes()
@@ -463,6 +463,34 @@ def test_the_old_call_leaves_an_existing_trust_state_byte_identical(ch: Channel)
 
     run = ch.install(public_pem(ch.pins.k2))
 
-    assert run.returncode == 0, run.stderr
+    assert run.returncode != 0 and "cannot keep the key-rotation state" in run.stderr
     assert ch.state_bytes() == before
+    assert not (ch.tmp / "old_helper.log").exists()
+    assert layout.read_current_version(ch.home) is None
+
+
+def test_an_older_bundle_is_refused_when_the_state_file_is_unreadable(ch: Channel) -> None:
+    ch.home.mkdir()
+    (ch.home / trust_state.TRUST_STATE_FILE).write_bytes(b"{ corrupt")
+    ch.old_helper = True
+    ch.publish(ch.pins.k2)
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode != 0 and "no readable 'serial'" in run.stderr
+    assert ch.state_bytes() == b"{ corrupt"
+    assert not (ch.tmp / "old_helper.log").exists()
+
+
+def test_an_older_bundle_installs_over_a_state_with_no_rotation_data(ch: Channel) -> None:
+    ch.home.mkdir()
+    no_rotation = trust_state.Decision(None, 1, frozenset())
+    trust_state.write_trust_state(ch.home, no_rotation, latest="0.0.1", document_serial=3)
+    ch.old_helper = True
+    ch.publish(ch.pins.k2, serial=9)
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode == 0, run.stderr
+    assert (ch.tmp / "old_helper.log").exists()
     assert layout.read_current_version(ch.home) == "0.2.0"
