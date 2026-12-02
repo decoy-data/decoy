@@ -2,8 +2,8 @@
 
 Acceptance test AT-C5e of the plan, the S6 preset cells: `init --preset` and `show template`
 give the `.decoy` body, `--yaml` gives the YAML body, the `-o` name picks the kind, and a preset
-with adjusted paths compiles from the adjusted mapping. Mutations are named in each docstring
-(M-S6x) and were run by hand: each turns the named test red.
+with adjusted paths compiles from the adjusted mapping. Each M-S6x in a docstring names the
+change that must turn that test red.
 """
 
 from __future__ import annotations
