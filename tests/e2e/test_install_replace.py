@@ -338,6 +338,7 @@ def _p256_pem() -> str:
     [
         pytest.param(_p256_pem(), id="wrong-length"),
         pytest.param(_pem(_spki_der(bytes.fromhex("2b6571"), bytes(32))), id="wrong-oid"),
+        pytest.param(_pem(_spki_der(bytes.fromhex("2b6570"), bytes(33))), id="trailing-byte"),
     ],
 )
 def test_a_pin_that_is_not_an_ed25519_spki_is_refused_before_any_fetch(
