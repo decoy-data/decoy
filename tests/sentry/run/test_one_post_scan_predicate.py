@@ -47,12 +47,8 @@ def _reads_relationships(node: ast.AST) -> bool:
 
 
 def _engine(dotted: str | None, name: str) -> bool:
-    """Whether a resolved dotted name is `name` imported from `decoy_engine`, aliases included."""
-    return (
-        dotted is not None
-        and dotted.split(".")[0] == "decoy_engine"
-        and dotted.rpartition(".")[2] == name
-    )
+    """Whether a resolved dotted name is `decoy_engine.config.<name>`, aliases included."""
+    return dotted == f"decoy_engine.config.{name}"
 
 
 def violations(source: str, rel: str) -> list[str]:
@@ -145,6 +141,17 @@ def test_seeded_same_named_function_from_another_module_is_caught() -> None:
     source = (
         "def _report_missing(ctx):\n"
         "    from elsewhere import post_scan_gate_applies\n"
+        "    return post_scan_gate_applies(ctx.config_dict)\n"
+    )
+    assert violations(source, "_deliver.py") == [
+        "_deliver.py: _report_missing does not call post_scan_gate_applies"
+    ]
+
+
+def test_seeded_same_name_from_another_engine_module_is_caught() -> None:
+    source = (
+        "def _report_missing(ctx):\n"
+        "    from decoy_engine.other import post_scan_gate_applies\n"
         "    return post_scan_gate_applies(ctx.config_dict)\n"
     )
     assert violations(source, "_deliver.py") == [
