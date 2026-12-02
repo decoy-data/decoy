@@ -210,8 +210,15 @@ def resolve_main_key(document: bytes, signature_b64: str, home: Path) -> TrustDe
     """Decide which main key verifies ``document`` and verify it. Reads the pins and the trust
     state of ``home``; writes nothing. Raises ``TrustRefusal``, or ``NoPinnedKeyError`` when this
     build pins no main key. Callers run it again under the install lock before they record."""
+    return resolve_for_state(document, signature_b64, trust_state.read_trust_state(home))
+
+
+def resolve_for_state(
+    document: bytes, signature_b64: str, state: trust_state.TrustState
+) -> TrustDecision:
+    """``resolve_main_key`` against a state the caller already holds. `first_install` uses it to
+    resolve against an empty state when it recovers an unreadable ``trust_state.json``."""
     pinned = release_key.pinned_public_pem()
-    state = trust_state.read_trust_state(home)
     found = decode(document)
     if found.statement is not None:
         pem, epoch, revoked = _with_statement(found, state, _backup_or_none())
@@ -230,6 +237,23 @@ def resolve_main_key(document: bytes, signature_b64: str, home: Path) -> TrustDe
         oversize or (found.field_present and found.statement is None), TrustCode.ROTATION_INVALID
     )
     return TrustDecision(pem, epoch, revoked, state.serial if epoch == state.epoch else 0)
+
+
+def proved_without_state(document: bytes, decision: TrustDecision) -> bool:
+    """For recovery from an unreadable state file, which leaves no stored revocations to lean on:
+    true when the build alone proves the key. That is the pinned main key on a document with no
+    statement, or a statement the pinned backup key signed (``resolve_for_state`` checked it).
+    Never a key that only an empty state would allow."""
+    if decode(document).statement is not None:
+        return decision.epoch > 1
+    return decision.epoch == 1 and decision.main_pem == release_key.pinned_public_pem()
+
+
+def pin_is_revoked(state: trust_state.TrustState) -> bool:
+    """True when this build's pinned main key is one the state has revoked. Raises
+    ``NoPinnedKeyError`` when the build pins none. The offline replace path has no document to
+    resolve, so `first_install` asks this before it places anything."""
+    return signing.fingerprint_or_none(release_key.pinned_public_pem()) in state.revoked
 
 
 def _stored_or_pinned(state: trust_state.TrustState, pinned: str) -> str:
