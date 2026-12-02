@@ -57,6 +57,8 @@ _OLD_HELPER = """\
 case " $* " in *" decoy.distribution.first_install "*)
   [ "$#" = 6 ] || [ "$#" = 7 ] || exit 2
   echo "$*" > "$DECOY_HOME/../old_helper.log"
+  # what the old helper did with a document: record only `latest` and `serial`
+  [ -z "${7:-}" ] || printf '{"latest":"old","serial":1}' > "$DECOY_HOME/trust_state.json"
   mkdir -p "$DECOY_HOME/versions" && mv "$5" "$DECOY_HOME/versions/$6" \\
     && ln -sfn "versions/$6" "$DECOY_HOME/current" && exit 0
   exit 4 ;;
@@ -448,3 +450,19 @@ def test_a_bundle_with_the_old_helper_is_installed_with_the_old_call(ch: Channel
     assert layout.read_current_version(ch.home) == "0.2.0"
     logged = (ch.tmp / "old_helper.log").read_text().split()
     assert len(logged) == 7 and logged[-1].endswith("version.json")
+
+
+def test_the_old_call_leaves_an_existing_trust_state_byte_identical(ch: Channel) -> None:
+    """An old helper rewrites trust_state.json with only `latest` and `serial`. It must not drop the
+    key epoch or the revoked set the home already holds."""
+    ch.home.mkdir()
+    ch.seed_epoch_two(serial=3)
+    before = ch.state_bytes()
+    ch.old_helper = True
+    ch.publish(ch.pins.k2, serial=9)
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode == 0, run.stderr
+    assert ch.state_bytes() == before
+    assert layout.read_current_version(ch.home) == "0.2.0"
