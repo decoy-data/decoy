@@ -513,7 +513,8 @@ try:
     with open(sys.argv[1], encoding="utf-8") as f:
         state = json.load(f)
     epoch, revoked = state.get("key_epoch", 1), state.get("revoked_keys", [])
-    if type(epoch) is not int or not isinstance(revoked, list):
+    serial = state.get("serial")
+    if type(serial) is not int or serial < 0 or type(epoch) is not int or not isinstance(revoked, list):
         print("unreadable")
     else:
         print("clean" if epoch == 1 and not revoked else "rotated")

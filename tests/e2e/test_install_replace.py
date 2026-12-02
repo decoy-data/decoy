@@ -111,6 +111,9 @@ class Channel:
             "#!/bin/sh\n"
             'case " $* " in *" decoy.distribution.selfcheck "*) exit 0 ;; esac\n'
             + (_OLD_HELPER if self.old_helper else "")
+            + 'if [ "$3" = "-c" ]; then exec "'
+            + sys.executable
+            + '" -I -B -c "$4" "$5"; fi\n'
             + "shift 3\n"
             f'exec "{sys.executable}" -I -B "{self.tmp / "patcher.py"}" "$@"\n'
         )
@@ -500,6 +503,7 @@ _RAW_STATES = {
     "split-lines": '{"serial":3,\n"key_epoch":\n2,\n"revoked_keys":[\n"'
     + "a" * 64
     + '"],"latest":"1"}',
+    "no-serial": "{}",
     "huge-epoch": '{"serial":3,"key_epoch":99999999999999999999,"revoked_keys":[]}',
 }
 
