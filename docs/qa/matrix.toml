@@ -117,7 +117,7 @@ expect = "exit 1, a reason that says no column declares vault: true"
 id = "mask-native-vault-flag"
 kind = "refused"
 when = { native = "--native", vault = "--vault" }
-doc = "src/decoy/_native_gate.py:345"
+doc = "src/decoy/_native_gate.py:214"
 cites = ["vault_active"]
 expect = "exit 1 before any run, code native_require_vault_active"
 

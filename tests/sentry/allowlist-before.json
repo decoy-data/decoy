@@ -134,7 +134,7 @@
   "io/_pipelines.py::list_pipelines": {"reason": "Lists the folder names under pipelines/; each member is then resolved by member_file."}
  },
  "module-size": {
-  "src/decoy/cli/preflight.py": {"max": 839, "reason": "legacy module over the 800-line cap when LAYOUT C2 recorded it; may only shrink"}
+  "src/decoy/cli/preflight.py": {"max": 810, "reason": "legacy module over the 800-line cap when LAYOUT C2 recorded it; may only shrink"}
  },
  "output-name-allow": {
  },
