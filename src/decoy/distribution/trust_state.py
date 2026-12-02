@@ -24,7 +24,6 @@ from decoy.distribution.errors import InstallError
 
 TRUST_STATE_FILE = "trust_state.json"
 _UNREADABLE = "trust state unreadable"
-_FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 # install.sh reads the serial with this pattern (`json_top_number`) and takes the first match.
 _SHELL_SERIAL = re.compile(r'"serial"[ \t\r\n]*:[ \t\r\n]*[0-9]+')
 
@@ -64,16 +63,6 @@ def _is_int(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def _fingerprint_or_none(pem: object) -> str | None:
-    """The key's fingerprint, or None when ``pem`` is not a loadable Ed25519 public key."""
-    if not isinstance(pem, str):
-        return None
-    try:
-        return signing.fingerprint(pem)
-    except ValueError:
-        return None
-
-
 def _valid(data: object) -> bool:
     """The state shape the reader accepts. Every refusal below is one fixed result."""
     if not isinstance(data, dict):
@@ -83,12 +72,12 @@ def _valid(data: object) -> bool:
         return False
     revoked = data.get("revoked_keys", [])
     if not isinstance(revoked, list) or not all(
-        isinstance(f, str) and _FINGERPRINT.fullmatch(f) for f in revoked
+        isinstance(f, str) and signing.FINGERPRINT.fullmatch(f) for f in revoked
     ):
         return False
     if epoch == 1:
         return not revoked
-    fp = _fingerprint_or_none(data.get("main_key"))
+    fp = signing.fingerprint_or_none(data.get("main_key"))
     return fp is not None and fp not in revoked
 
 
