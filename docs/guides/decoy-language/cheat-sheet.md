@@ -171,6 +171,8 @@ mask orders from csv("o.csv", header: true) to csv("out/o.csv") { customer_id <-
 mask vips from csv("v.csv", header: true) to csv("out/v.csv") { customer_id : hash in customer_ids }
 ```
 
+`scan before(...)` scans the mask sources at run start. Add `on_findings: fail` to stop the run (exit 4) when a flagged column is not masked; the default only warns.
+
 ## Names you will reach for
 
 | Kind | Names |

@@ -520,6 +520,12 @@ def mask(
         result covers exactly one table. A `dict[str, pandas.DataFrame]`
         keyed by table name otherwise.
 
+    Pre-scan: a config with a `pre_scan` block (`scan before(...)` in `.decoy`) is scanned
+    before any source is loaded, as in `decoy run`. Uncovered columns give one `PreScanWarning`
+    under the default `on_findings: warn`. Under `fail` they raise `PreScanBlockedError` and
+    nothing is masked. A failed scan raises `PreScanFailedError`. Texts name tables and
+    columns, never a value.
+
     Raises:
         ConfigValidationError: the config fails `PipelineConfig` schema
             validation, including two declared tables whose targets the
