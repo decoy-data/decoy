@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import re
-
 import pytest
 from decoy_engine import parse_pipeline_config
 
@@ -153,4 +151,4 @@ def test_a_bad_on_findings_value_points_at_its_line_with_the_engine_code() -> No
     first = _errors(text)[0]
     assert first.code == "lang.config"
     assert first.span.line == 6
-    assert re.search(r"\[[a-z_.]+\]", first.message), first.message
+    assert "[literal_error]" in first.message, first.message

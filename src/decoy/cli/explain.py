@@ -479,7 +479,7 @@ _TOPICS: dict[str, _Topic] = {
             "      `decoy report integrity` flagged residual PII or FK\n"
             "      preservation failures), the post-scan gate withheld a\n"
             "      run's output, or `pre_scan: {on_findings: fail}` found a\n"
-            "      flagged column that is not masked (nothing is written).\n"
+            "      flagged column that is not masked (no masked output is published).\n"
             "      The fix is in the data being checked, not\n"
             "      in the CLI invocation. Pattern source:\n"
             "      semgrep's exit-code split.\n"
