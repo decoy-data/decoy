@@ -55,6 +55,7 @@ _USAGE = (
     "usage: python -m decoy.distribution.first_install [--replace] "
     "<bundle_root> <version> [<version_document> <signature_file>]"
 )
+OUT_OF_DATE = "decoy install: this installer is out of date; download the latest installer"
 _RESET_NOTICE = (
     "first_install: trust_state.json was unreadable, so it was reset from the verified version "
     "document; settings.json was not changed"
@@ -166,6 +167,23 @@ def _place(request: Request, home: Path) -> None:
         raise
 
 
+def _pin_refusal(home: Path) -> int | None:
+    """Replace mode: refuse before any placement when the pinned key is one this home revoked.
+    The shell checks first with a text match; this is the check that reads the file with the real
+    parser, and the only one on the offline path. An unreadable state is left to the recovery rule,
+    which needs a verified document."""
+    try:
+        revoked = key_rotation.pin_is_revoked(trust_state.read_trust_state(home))
+    except InstallError:
+        return None
+    except release_key.NoPinnedKeyError:
+        return _refuse("no pinned release key")
+    if revoked:
+        _say(OUT_OF_DATE)
+        return EXIT_STALE
+    return None
+
+
 def _run(request: Request, home: Path) -> int:
     if request.replace and not _existing_runtime(home):
         _say("first_install: refused (replace_no_existing_install)")
@@ -176,6 +194,8 @@ def _run(request: Request, home: Path) -> int:
             file=sys.stderr,
         )
         return EXIT_REFUSED
+    if request.replace and (code := _pin_refusal(home)) is not None:
+        return code
     if request.document is not None and request.signature is not None:
         code = _record_document(home, request.document, request.signature, replace=request.replace)
         if code:

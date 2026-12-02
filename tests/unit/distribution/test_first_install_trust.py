@@ -217,3 +217,57 @@ def test_recovery_from_a_statement_records_the_revocation_from_the_statement(
     assert code == 0
     state = channel.state()
     assert state.epoch == 2 and state.revoked == frozenset({fp(channel.pins.k1)})
+
+
+# ------------------------------------------------------------------ the pin is revoked in this home
+OUT_OF_DATE = "decoy install: this installer is out of date; download the latest installer\n"
+
+
+def _revoke_the_pin(ch: Channel) -> None:
+    decision = trust_state.Decision(public_pem(ch.pins.k2), 2, frozenset({fp(ch.pins.k1)}))
+    trust_state.write_trust_state(ch.home, decision, latest="1.0.0", document_serial=5)
+
+
+def test_replace_refuses_a_revoked_pin_before_placing_anything(channel: Channel, capsys) -> None:
+    """K1 is the pinned key and the home revoked it. There is no document on this path (an offline
+    install), so only the state decides."""
+    _existing_home(channel)
+    _revoke_the_pin(channel)
+    before = channel.snapshot()
+    bundle = _bundle(channel)
+    layout.versions_dir(channel.home).mkdir(parents=True, exist_ok=True)
+
+    code = first_install.main(["--replace", str(bundle), "99.0.0"])
+
+    assert code == first_install.EXIT_STALE
+    assert capsys.readouterr().err == OUT_OF_DATE
+    assert channel.snapshot() == before and bundle.is_dir()
+    assert not layout.version_dir("99.0.0", channel.home).exists()
+
+
+def test_a_nested_revoked_keys_decoy_does_not_hide_the_real_revocation(
+    channel: Channel, capsys
+) -> None:
+    _existing_home(channel)
+    _revoke_the_pin(channel)
+    state = json.loads(channel.state_bytes())
+    state["a_decoy"] = {"revoked_keys": []}  # sorts first; a text match would take this one
+    (channel.home / trust_state.TRUST_STATE_FILE).write_text(json.dumps(state, indent=2))
+
+    code = first_install.main(["--replace", str(_bundle(channel)), "99.0.0"])
+
+    assert code == first_install.EXIT_STALE
+    assert capsys.readouterr().err == OUT_OF_DATE
+
+
+def test_replace_installs_offline_when_the_pin_is_not_revoked(channel: Channel) -> None:
+    _existing_home(channel)
+    decision = trust_state.Decision(
+        public_pem(channel.pins.k2), 2, frozenset({fp(channel.pins.k3)})
+    )
+    trust_state.write_trust_state(channel.home, decision, latest="1.0.0", document_serial=5)
+
+    code = first_install.main(["--replace", str(_bundle(channel)), "99.0.0"])
+
+    assert code == 0
+    assert channel.current() == "99.0.0"

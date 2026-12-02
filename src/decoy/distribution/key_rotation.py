@@ -249,6 +249,13 @@ def proved_without_state(document: bytes, decision: TrustDecision) -> bool:
     return decision.epoch == 1 and decision.main_pem == release_key.pinned_public_pem()
 
 
+def pin_is_revoked(state: trust_state.TrustState) -> bool:
+    """True when this build's pinned main key is one the state has revoked. Raises
+    ``NoPinnedKeyError`` when the build pins none. The offline replace path has no document to
+    resolve, so `first_install` asks this before it places anything."""
+    return signing.fingerprint_or_none(release_key.pinned_public_pem()) in state.revoked
+
+
 def _stored_or_pinned(state: trust_state.TrustState, pinned: str) -> str:
     """The key a document or slice without a statement is verified with."""
     return state.main_key if state.epoch > 1 and state.main_key else pinned
