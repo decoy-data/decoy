@@ -188,6 +188,7 @@ from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.cli.io._source_facts import pipeline_source_facts
 from decoy.cli.io._targets import (
+    STREAMING_UNSUPPORTED,
     TARGET_SUFFIX,
     TargetFormatError,
     check_csv_types,
@@ -207,6 +208,7 @@ from decoy.cli.io._targets import (
     write_table,
     write_targets,
 )
+from decoy.cli.io.delivery import TargetSink as TargetSink
 
 if TYPE_CHECKING:
     from decoy_engine import PreparedDeclaredSources as PreparedDeclaredSources
@@ -235,6 +237,7 @@ __all__ = [
     "REPORT_NOT_WRITTEN",
     "REPORT_SOURCE_AMBIGUOUS",
     "RESULT_PREFIX",
+    "STREAMING_UNSUPPORTED",
     "TARGET_SUFFIX",
     "WARNING_CODES",
     "WARNING_DESCRIPTORS",
@@ -271,6 +274,7 @@ __all__ = [
     "SideFileBusy",
     "Split",
     "TargetFormatError",
+    "TargetSink",
     "UnsafeFileError",
     "acquire_relation",
     "bare_report_config",

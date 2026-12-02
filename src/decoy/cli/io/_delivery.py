@@ -60,6 +60,9 @@ from decoy.cli.io._targets import (
     write_target,
     write_targets,
 )
+from decoy.cli.io.delivery._placers import Direct as _Direct
+from decoy.cli.io.delivery._placers import Placer as _Placer
+from decoy.cli.io.delivery._placers import Reserved as _Reserved
 
 if TYPE_CHECKING:
     import pyarrow as pa
@@ -68,7 +71,6 @@ if TYPE_CHECKING:
         DeliveryReceipt,
         DeliveryStage,
         StageDecision,
-        StagedMember,
     )
 
 
@@ -240,18 +242,6 @@ class PassThroughStage:
         return receipt
 
 
-class _Placer(Protocol):
-    """How one kind turns a declared table into a path the writer fills."""
-
-    def place(self, table: str, raw: str) -> Path: ...
-    def done(self, table: str, *, ok: bool) -> None: ...
-    def staged(self, raw: str) -> Path: ...
-    def report(self, final: Path, write: Callable[[Path], str | None]) -> str | None: ...
-    def quarantine(self, config_dict: dict) -> str | None: ...
-    def settle_quarantine(self, rows: int) -> None: ...
-    def side(self, final: Path) -> Path | None: ...
-
-
 class _VaultProbe:
     """Records what the vault writer's one publish did, by wrapping that call.
 
@@ -280,100 +270,6 @@ class _VaultProbe:
                 self.outcome = "published" if done else "raised"
 
         writer.publish = publish  # type: ignore[attr-defined]
-
-
-class _Direct:
-    """Kind A pass-through: writers go straight to the placed path, as before."""
-
-    def __init__(self, layout: RunLayout) -> None:
-        self._layout = layout
-
-    def place(self, table: str, raw: str) -> Path:
-        return self._layout.place_target(raw)
-
-    def done(self, table: str, *, ok: bool) -> None:
-        return None
-
-    def staged(self, raw: str) -> Path:
-        return self._layout.place_target(raw)
-
-    def report(self, final: Path, write: Callable[[Path], str | None]) -> str | None:
-        return write(final)
-
-    def quarantine(self, config_dict: dict) -> str | None:
-        return self._layout.place_quarantine(config_dict)
-
-    def settle_quarantine(self, rows: int) -> None:
-        return None
-
-    def side(self, final: Path) -> Path | None:
-        return None
-
-
-class _Reserved:
-    """Kind R: every file is a reserved member of the engine stage."""
-
-    def __init__(self, layout: RunLayout, stage: DeliveryStage) -> None:
-        assert layout.run is not None
-        self._layout = layout
-        self._stage = stage
-        self._root = layout.run.path
-        self._members: dict[str, StagedMember] = {}  # by declared path, so a re-ask is the same
-        self._tables: dict[str, str] = {}  # declared path to table
-        self._by_table: dict[str, StagedMember] = {}
-        self._quarantine: StagedMember | None = None
-
-    def _relative(self, raw: str) -> str:
-        return self._layout.place_target(raw).relative_to(self._root).as_posix()
-
-    def place(self, table: str, raw: str) -> Path:
-        member = self._members.get(raw)
-        if member is None:
-            member = self._stage.reserve(table, self._relative(raw), "table")
-            self._members[raw] = member
-            self._tables[raw] = table
-            self._by_table[table] = member
-        return member.path
-
-    def done(self, table: str, *, ok: bool) -> None:
-        member = self._by_table[table]
-        if ok:
-            member.complete()
-        else:
-            member.fail()
-
-    def staged(self, raw: str) -> Path:
-        """Where the claimed file sits in the unit stage: the bytes the bind publishes unchanged."""
-        table = self._tables.get(raw)
-        return self._stage.staged_path(table) if table else self._layout.place_target(raw)
-
-    def report(self, final: Path, write: Callable[[Path], str | None]) -> str | None:
-        member = self._stage.reserve(None, final.relative_to(self._root).as_posix(), "report")
-        failed = write(member.path)
-        if failed is None:
-            member.complete()
-        else:
-            member.fail()
-        return failed
-
-    def quarantine(self, config_dict: dict) -> str | None:
-        raw = self._layout.place_quarantine(config_dict)
-        if raw is None:
-            return None
-        relpath = Path(raw).relative_to(self._root).as_posix()
-        self._quarantine = self._stage.reserve(None, relpath, "quarantine")
-        return str(self._quarantine.path)
-
-    def settle_quarantine(self, rows: int) -> None:
-        if self._quarantine is None:
-            return
-        if rows > 0:
-            self._quarantine.complete()
-        else:
-            self._quarantine.omit()
-
-    def side(self, final: Path) -> Path | None:
-        return None  # the engine's commit cannot take the evidence: it follows the bind
 
 
 class DeliverySink:
@@ -532,6 +428,9 @@ class DeliverySink:
         writer after its first chunk, so an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
         (a host with no engine pointer), which publishes at stack exit as before."""
         if isinstance(self._placer, _Direct):
+            # The atomic temp is made in the target's folder without making it, so a nested
+            # relative target needs its parent first, as `write_target` makes it.
+            self._layout.place_target(raw).parent.mkdir(parents=True, exist_ok=True)
             return write_chunked_output(
                 stream,
                 fmt,
@@ -569,6 +468,10 @@ class DeliverySink:
         if name in self._finals:
             self._placer.done(name, ok=True)
         return written
+
+    def spill_dir(self) -> Path:
+        """The folder the engine may spill into for this run, by the stage kind."""
+        return self._placer.spill_dir()
 
     def deliver_outputs(
         self, config_dict: dict, outputs: dict, ledger: Ledger | None = None

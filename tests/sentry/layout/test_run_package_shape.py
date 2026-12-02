@@ -41,6 +41,7 @@ ORDER = (
     "_value_free",
     "_evidence",
     "_deliver",
+    "_sink_policy",
     "_execute",
     "_pre_scan",
     "_sample",
