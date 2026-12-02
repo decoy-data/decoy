@@ -115,12 +115,16 @@ class _Session:
         rows = []
         for side in (delivered, source):
             cursor = self.con.execute(
-                f"SELECT t.* FROM {side} t JOIN keys_{table} q ON t.{key} = q.k"
+                f"SELECT t.* FROM {side} t JOIN keys_{table} q ON t.{key} = q.k "
+                f"LIMIT {wanted + 1}"
             )
+            matches = cursor.fetchall()
+            if len(matches) != wanted:
+                raise ValueError("sampled key match")
             names = [column[0] for column in cursor.description]
             by_key = {
                 row[names.index(PRIMARY_KEY[table])]: dict(zip(names, row))
-                for row in cursor.fetchall()
+                for row in matches
             }
             if len(by_key) != wanted:
                 raise ValueError("sampled key match")
@@ -287,7 +291,12 @@ def generate_domains(s: _Session) -> bool:
             if short < low or long_ > high:
                 return False
     (unique,) = s.one(f"SELECT count(DISTINCT customer_id) FROM {source}")
-    statuses = {r[0] for r in s.con.execute(f"SELECT DISTINCT status FROM {source}").fetchall()}
+    allowed = scenarios.GENERATE_STATUSES
+    placeholders = ", ".join("?" for _ in allowed)
+    invalid_status = s.con.execute(
+        f"SELECT 1 FROM {source} WHERE status NOT IN ({placeholders}) LIMIT 1",
+        allowed,
+    ).fetchone()
     first, last = scenarios.GENERATE_DATE_RANGE
     (dates,) = s.one(
         f"SELECT count(*) FROM {source} WHERE try_cast(birth_date AS DATE) "
@@ -300,7 +309,7 @@ def generate_domains(s: _Session) -> bool:
     )
     return (
         unique == total
-        and statuses <= set(scenarios.GENERATE_STATUSES)
+        and invalid_status is None
         and dates == total
         and balances == total
     )

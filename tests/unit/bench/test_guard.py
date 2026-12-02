@@ -193,6 +193,18 @@ def test_a_sampled_key_that_appears_twice_fails_key_join(runs, fixture_dir, tmp_
     _fails("MASK", runs, fixture_dir, tmp_path, "key_join", edit)
 
 
+def test_a_sampled_key_matching_two_source_rows_fails_key_join(runs, fixture_dir, tmp_path):
+    source = tmp_path / "source"
+    shutil.copytree(fixture_dir, source)
+    path = source / "customers.parquet"
+    table = pq.read_table(path)
+    pq.write_table(pa.concat_tables([table, table.slice(0, 1)]), path)
+
+    folder = _copy(runs, "MASK", tmp_path)
+    outcome = _check(folder, source, "MASK")
+    assert outcome.checks["key_join"] is False
+
+
 def test_an_unmasked_date_column_fails_column_predicates(runs, fixture_dir, tmp_path):
     source = pq.read_table(fixture_dir / "customers.parquet")
     by_id = dict(zip(source["customer_id"].to_pylist(), source["birth_date"].to_pylist()))
