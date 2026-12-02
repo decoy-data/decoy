@@ -60,13 +60,14 @@ class _Server:
 
 
 @pytest.fixture
-def key_pair():
+def key_pair(release_pins):
     key = Ed25519PrivateKey.generate()
     pub = (
         key.public_key()
         .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
         .decode()
     )
+    release_pins.main_file.write_text(pub, encoding="utf-8")  # the runtime pins this key
     return key, pub
 
 
@@ -228,7 +229,7 @@ def test_install_ps1_pinned_path_uses_the_v_prefixed_release_layout():
 def _latest_install(key_pair, monkeypatch, *, base_env=None):
     """Run install_version for the document's own latest with a recording downloader. The
     bytes are junk, so the install stops at the checksum compare, after both fetches."""
-    key, pub = key_pair
+    key, _pub = key_pair
     for name in ("DECOY_BUNDLE_BASE",):
         monkeypatch.delenv(name, raising=False)
     if base_env:
@@ -259,7 +260,6 @@ def _latest_install(key_pair, monkeypatch, *, base_env=None):
         installer.install_version(
             version_doc_bytes=doc,
             version_doc_sig_b64=sig,
-            expected_public_pem=pub,
             target="linux-x86_64",
             download=download,
         )

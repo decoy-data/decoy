@@ -32,12 +32,14 @@ from typer.testing import CliRunner
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.distribution import installer, layout, runtime_guard, selfcheck, signing
 from decoy.distribution import version_document as vd
+from decoy.distribution.errors import TrustCode, UnknownFormat
+from decoy.distribution.key_rotation import TrustRefusal
 
 INSTALL_SH = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
 
 
 @pytest.fixture
-def keypair():
+def keypair(release_pins):
     key = Ed25519PrivateKey.generate()
     pub = (
         key.public_key()
@@ -47,6 +49,7 @@ def keypair():
         )
         .decode()
     )
+    release_pins.main_file.write_text(pub, encoding="utf-8")  # the runtime pins this key
     return key, pub
 
 
@@ -82,7 +85,6 @@ def _install(doc_bytes, doc_sig, pub, serve, **kw):
     return installer.install_version(
         version_doc_bytes=doc_bytes,
         version_doc_sig_b64=doc_sig,
-        expected_public_pem=pub,
         target="linux-x86_64",
         home=layout.decoy_home(),
         base_url=f"file://{serve}",
@@ -202,20 +204,25 @@ def test_install_sh_rejects_unsafe_version_string(tmp_path, keypair):
 
 # ----------------------------- detached-signature schema enforcement (real install path)
 @pytest.mark.parametrize(
-    "mutate",
+    ("mutate", "refusal"),
     [
-        lambda d: d.update(schema_version="cli-version-document/v2"),
-        lambda d: d.pop("schema_version"),
+        # An unknown v2 schema is its own refusal: the CLI turns it into "download the latest
+        # installer". A missing schema stays an ordinary rejected document.
+        (lambda d: d.update(schema_version="cli-version-document/v2"), UnknownFormat),
+        (lambda d: d.pop("schema_version"), installer.InstallError),
     ],
+    ids=["v2", "missing"],
 )
-def test_signed_document_with_wrong_schema_is_refused_not_crashed(tmp_path, keypair, mutate):
-    """A CORRECTLY signed document whose schema is not v1 is a hard InstallError on the
-    detached path (the signature proves origin, not shape)."""
+def test_signed_document_with_wrong_schema_is_refused_not_crashed(
+    tmp_path, keypair, mutate, refusal
+):
+    """A CORRECTLY signed document whose schema is not v1 is a hard refusal on the detached
+    path (the signature proves origin, not shape)."""
     key, pub = keypair
     serve = tmp_path / "serve"
     doc, sig = _signed_doc(key, serve, "0.2.0", mutate=mutate)
     assert vd.verify_document(doc, sig, expected_public_pem=pub)
-    with pytest.raises(installer.InstallError, match="version document rejected"):
+    with pytest.raises(refusal):
         _install(doc, sig, pub, serve)
     assert layout.read_current_version() is None
 
@@ -231,8 +238,9 @@ def test_unsigned_or_foreign_signature_never_reaches_schema_parse(tmp_path, keyp
     _, pub = keypair
     other = _sign_b64(Ed25519PrivateKey.generate(), b"{}")
     for sig in ("", "!!notb64!!", other):
-        with pytest.raises(installer.InstallError, match="signature invalid"):
+        with pytest.raises(TrustRefusal) as refused:
             _install(b'{"schema_version":"cli-version-document/v1"}', sig, pub, tmp_path)
+        assert refused.value.code is TrustCode.SIGNATURE_INVALID
 
 
 def test_detached_verify_rejects_truncated_and_wrong_algorithm_key(keypair):
@@ -301,7 +309,6 @@ def test_wrong_identity_bundle_refused_before_selfcheck_and_retained_runtime_unt
         installer.install_version(
             version_doc_bytes=doc,
             version_doc_sig_b64=sig,
-            expected_public_pem=pub,
             target="linux-x86_64",
             home=home,
             pin_version="0.3.0",

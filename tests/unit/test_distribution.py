@@ -26,6 +26,7 @@ import json
 import os
 import sys
 import tarfile
+import types
 from pathlib import Path
 
 import pytest
@@ -35,6 +36,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from decoy.distribution import (
     installer,
+    key_rotation,
     layout,
     release_key,
     signing,
@@ -47,6 +49,7 @@ from decoy.distribution import (
 from decoy.distribution import (
     version_document as vd,
 )
+from decoy.distribution.errors import TrustCode
 
 # tests/unit/test_distribution.py -> repo root (for packaging_tools, not pip-installed).
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -54,12 +57,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 # --------------------------------------------------------------------------- keys
 @pytest.fixture
-def keypair():
+def keypair(release_pins):
     key = Ed25519PrivateKey.generate()
     pub = key.public_key().public_bytes(
         encoding=serialization.Encoding.PEM,
         format=serialization.PublicFormat.SubjectPublicKeyInfo,
     ).decode()
+    release_pins.main_file.write_text(pub, encoding="utf-8")  # the runtime pins this key
     return key, pub
 
 
@@ -360,7 +364,7 @@ def test_installer_happy_path(tmp_path, monkeypatch, keypair):
 
     outcome = installer.install_version(
         version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig,
-        expected_public_pem=pub, target="linux-x86_64",
+        target="linux-x86_64",
         home=layout.decoy_home(), download=download,
         run_self_check=False, post_swap_validate=lambda cur: True,
     )
@@ -381,13 +385,13 @@ def test_installer_rejects_bad_bundle_signature(tmp_path, monkeypatch, keypair):
     with pytest.raises(installer.InstallError, match=r"signature invalid|checksum mismatch"):
         installer.install_version(
             version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig,
-            expected_public_pem=pub, target="linux-x86_64",
+            target="linux-x86_64",
             home=layout.decoy_home(), download=download, run_self_check=False,
         )
 
 
 def test_installer_rejects_checksum_mismatch(tmp_path, monkeypatch, keypair):
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     # Hand-build a document whose declared sha256 is wrong but still signed.
     serve = tmp_path / "serve"
@@ -413,25 +417,22 @@ def test_installer_rejects_checksum_mismatch(tmp_path, monkeypatch, keypair):
     with pytest.raises(installer.InstallError, match="checksum mismatch"):
         installer.install_version(
             version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig,
-            expected_public_pem=pub, target="linux-x86_64",
+            target="linux-x86_64",
             home=layout.decoy_home(), download=download, run_self_check=False,
         )
 
 
 def test_installer_rejects_bad_document_signature(tmp_path, monkeypatch, keypair):
-    key, pub = keypair
+    _, pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
-    doc_bytes, doc_sig, download, *_ = _synthetic_release(tmp_path, key, pub)
-    other = Ed25519PrivateKey.generate()
-    other_pub = other.public_key().public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    ).decode()
-    with pytest.raises(installer.InstallError, match="version-document signature invalid"):
+    other = Ed25519PrivateKey.generate()  # signs the document; the runtime pins `pub`
+    doc_bytes, doc_sig, download, *_ = _synthetic_release(tmp_path, other, pub)
+    with pytest.raises(key_rotation.TrustRefusal) as refused:
         installer.install_version(
-            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig,
-            expected_public_pem=other_pub, target="linux-x86_64",
+            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64",
             home=layout.decoy_home(), download=download, run_self_check=False,
         )
+    assert refused.value.code is TrustCode.SIGNATURE_INVALID
 
 
 def test_installer_rolls_back_on_post_swap_failure(tmp_path, monkeypatch, keypair):
@@ -443,8 +444,7 @@ def test_installer_rolls_back_on_post_swap_failure(tmp_path, monkeypatch, keypai
     # install v1 cleanly
     d1, s1, dl1, *_ = _synthetic_release(tmp_path / "v1", key, pub, version="0.1.0")
     installer.install_version(
-        version_doc_bytes=d1, version_doc_sig_b64=s1, expected_public_pem=pub,
-        target="linux-x86_64", home=layout.decoy_home(), download=dl1,
+        version_doc_bytes=d1, version_doc_sig_b64=s1, target="linux-x86_64", home=layout.decoy_home(), download=dl1,
         run_self_check=False, post_swap_validate=lambda cur: True,
     )
     assert layout.read_current_version() == "0.1.0"
@@ -453,8 +453,7 @@ def test_installer_rolls_back_on_post_swap_failure(tmp_path, monkeypatch, keypai
     d2, s2, dl2, *_ = _synthetic_release(tmp_path / "v2", key, pub, version="0.2.0")
     with pytest.raises(installer.InstallError, match="rolled back"):
         installer.install_version(
-            version_doc_bytes=d2, version_doc_sig_b64=s2, expected_public_pem=pub,
-            target="linux-x86_64", home=layout.decoy_home(), download=dl2,
+            version_doc_bytes=d2, version_doc_sig_b64=s2, target="linux-x86_64", home=layout.decoy_home(), download=dl2,
             run_self_check=False, post_swap_validate=lambda cur: False,
         )
     assert layout.read_current_version() == "0.1.0"  # rolled back
@@ -540,8 +539,7 @@ def test_upgrade_force_recovers_retained_bundle_without_current(tmp_path, monkey
     url = _serve_bundle(serve, "0.1.0", key, target=host_target)
     doc, sig = _doc_for_latest(serve, "0.1.0", url, key, target=host_target)
     installer.install_version(
-        version_doc_bytes=doc, version_doc_sig_b64=sig, expected_public_pem=pub,
-        target=host_target, home=home, download=_file_download,
+        version_doc_bytes=doc, version_doc_sig_b64=sig, target=host_target, home=home, download=_file_download,
         run_self_check=False, post_swap_validate=lambda cur: True,
     )
     (home / "current").unlink()  # interruption between staging and activation
@@ -644,7 +642,7 @@ def _doc_for_latest(
 def test_installer_pin_older_installs_real_older_bits(tmp_path, monkeypatch, keypair):
     """`decoy upgrade --version <older>` against a doc whose latest is newer installs the
     REAL older bundle (resolved by URL convention), not the latest bits mislabeled."""
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     serve = tmp_path / "serve"
     latest_url = _serve_bundle(serve, "0.2.0", key)
@@ -652,8 +650,7 @@ def test_installer_pin_older_installs_real_older_bits(tmp_path, monkeypatch, key
     doc_bytes, doc_sig = _doc_for_latest(serve, "0.2.0", latest_url, key)
 
     outcome = installer.install_version(
-        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-        target="linux-x86_64", home=layout.decoy_home(), pin_version="0.1.0",
+        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=layout.decoy_home(), pin_version="0.1.0",
         base_url=f"file://{serve}", download=_file_download, run_self_check=False,
         post_swap_validate=lambda cur: True,
     )
@@ -667,7 +664,7 @@ def test_installer_pin_version_mismatch_refuses_without_touching_dest(tmp_path, 
     """If resolution yields a bundle that declares a different version than requested, the
     install refuses BEFORE the destructive rmtree, leaving versions/<version> intact (the
     retained rollback runtime is never destroyed)."""
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     serve = tmp_path / "serve"
     latest_url = _serve_bundle(serve, "0.2.0", key)
@@ -683,8 +680,7 @@ def test_installer_pin_version_mismatch_refuses_without_touching_dest(tmp_path, 
 
     with pytest.raises(installer.InstallError, match="declares version"):
         installer.install_version(
-            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-            target="linux-x86_64", home=layout.decoy_home(), pin_version="0.1.0",
+            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=layout.decoy_home(), pin_version="0.1.0",
             base_url=f"file://{serve}", download=_file_download, run_self_check=False,
         )
     assert sentinel.exists() and sentinel.read_text() == "real 0.1.0 runtime"
@@ -693,7 +689,7 @@ def test_installer_pin_version_mismatch_refuses_without_touching_dest(tmp_path, 
 def test_activate_local_version_is_a_swap_not_a_download(tmp_path, monkeypatch, keypair):
     """The rollback path: activate an already-installed version via an atomic swap, with
     no download, leaving the other version's dir intact."""
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("DECOY_BIN_DIR", str(tmp_path / "bin"))
     serve = tmp_path / "serve"
@@ -701,15 +697,14 @@ def test_activate_local_version_is_a_swap_not_a_download(tmp_path, monkeypatch, 
         url = _serve_bundle(serve, v, key)
         doc_bytes, doc_sig = _doc_for_latest(serve, v, url, key)
         installer.install_version(
-            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-            target="linux-x86_64", home=layout.decoy_home(), download=_file_download,
+            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=layout.decoy_home(), download=_file_download,
             run_self_check=False, post_swap_validate=lambda cur: True,
         )
     assert layout.read_current_version() == "0.2.0"
     assert installer.local_version_present("0.1.0", layout.decoy_home())
 
     outcome = installer.activate_local_version(
-        "0.1.0", home=layout.decoy_home(), expected_public_pem=pub, run_self_check=False
+        "0.1.0", home=layout.decoy_home(), run_self_check=False
     )
     assert outcome.version == "0.1.0"
     assert layout.read_current_version() == "0.1.0"
@@ -722,14 +717,13 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
     timestamp-based cache invalidation would otherwise load the forged bytecode in place
     of the signed source, so `verify_extracted` (which now rejects any cache on disk)
     makes activation fail closed instead of running substituted bytecode."""
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     serve = tmp_path / "serve"
     url = _serve_bundle(serve, "0.1.0", key)
     doc_bytes, doc_sig = _doc_for_latest(serve, "0.1.0", url, key)
     installer.install_version(
-        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-        target="linux-x86_64", home=layout.decoy_home(), download=_file_download,
+        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=layout.decoy_home(), download=_file_download,
         run_self_check=False, post_swap_validate=lambda cur: True,
     )
     dest = layout.version_dir("0.1.0")
@@ -740,7 +734,7 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
     (pc / "evil.cpython-312.pyc").write_bytes(b"forged bytecode")
     with pytest.raises(installer.InstallError, match=r"verification|bytecode-cache"):
         installer.activate_local_version(
-            "0.1.0", home=layout.decoy_home(), expected_public_pem=pub, run_self_check=False
+            "0.1.0", home=layout.decoy_home(), run_self_check=False
         )
 
 
@@ -748,7 +742,7 @@ def test_activate_local_refuses_forged_bytecode_cache(tmp_path, monkeypatch, key
 def test_installer_target_mismatch_refuses_without_touching_dest(tmp_path, monkeypatch, keypair):
     """A validly-signed bundle for ANOTHER platform served at this target's URL must be
     refused BEFORE any deletion, leaving the retained versions/<version> intact."""
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     serve = tmp_path / "serve"
     # Bytes served at the linux-x86_64 slot that DECLARE linux-aarch64.
@@ -759,8 +753,7 @@ def test_installer_target_mismatch_refuses_without_touching_dest(tmp_path, monke
     (dest / "KEEP_ME").write_text("real 0.1.0 runtime")
     with pytest.raises(installer.InstallError, match="declares target"):
         installer.install_version(
-            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-            target="linux-x86_64", home=layout.decoy_home(), download=_file_download,
+            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=layout.decoy_home(), download=_file_download,
             run_self_check=False,
         )
     assert (dest / "KEEP_ME").read_text() == "real 0.1.0 runtime"
@@ -827,8 +820,7 @@ def _install_0_1_0(home, key, pub, serve):
     url = _serve_bundle(serve, "0.1.0", key)
     doc_bytes, doc_sig = _doc_for_latest(serve, "0.1.0", url, key)
     installer.install_version(
-        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-        target="linux-x86_64", home=home, download=_file_download,
+        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=home, download=_file_download,
         run_self_check=False, post_swap_validate=lambda cur: True,
     )
     return doc_bytes, doc_sig
@@ -836,8 +828,7 @@ def _install_0_1_0(home, key, pub, serve):
 
 def _reinstall_0_1_0(home, pub, doc_bytes, doc_sig, *, post_swap=lambda cur: True):
     return installer.install_version(
-        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-        target="linux-x86_64", home=home, download=_file_download,
+        version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=home, download=_file_download,
         run_self_check=False, post_swap_validate=post_swap,
     )
 
@@ -1027,7 +1018,7 @@ def test_installer_pin_flipped_byte_refuses_on_signature(tmp_path, monkeypatch, 
     """On the PIN path the sidecar checksum is best-effort, so the Ed25519 signature is the
     sole trust anchor. With no sidecar, a flipped byte must refuse specifically on
     SIGNATURE (not checksum) -- isolating the signature branch."""
-    key, pub = keypair
+    key, _pub = keypair
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "home"))
     serve = tmp_path / "serve"
     latest_url = _serve_bundle(serve, "0.2.0", key)
@@ -1040,13 +1031,15 @@ def test_installer_pin_flipped_byte_refuses_on_signature(tmp_path, monkeypatch, 
 
     with pytest.raises(installer.InstallError, match="signature invalid"):
         installer.install_version(
-            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-            target="linux-x86_64", home=layout.decoy_home(), pin_version="0.1.0",
+            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=layout.decoy_home(), pin_version="0.1.0",
             base_url=f"file://{serve}", download=_file_download, run_self_check=False,
         )
 
 
 # --------------------------------------- MEDIUM 1 / LOW 1: upgrade network + --force routing
+_DECISION = types.SimpleNamespace(main_pem="pem", epoch=1, revoked=frozenset(), serial_floor=0)
+
+
 def _call_upgrade(**kwargs):
     """Invoke the `decoy upgrade` command function with explicit args (bypassing Typer)."""
     from decoy.cli import upgrade as upg
@@ -1062,11 +1055,11 @@ def test_upgrade_resolves_local_before_network(tmp_path, monkeypatch):
     from decoy.cli import upgrade as upg
 
     monkeypatch.setattr(upg, "_managed_home", lambda: tmp_path / "home")
-    monkeypatch.setattr(upg.release_key, "pinned_public_pem", lambda: "PUBKEY")
+    monkeypatch.setattr(upg.key_rotation, "require_pinned_key", lambda: None)
     monkeypatch.setattr(upg.installer, "local_version_present", lambda v, h: True)
     activated = {}
 
-    def fake_activate(version, home, expected_public_pem):
+    def fake_activate(version, home):
         activated["v"] = version
         return installer.InstallOutcome(version, "linux-x86_64", Path("x"), "0.2.0", False)
 
@@ -1088,7 +1081,7 @@ def test_upgrade_force_local_reinstalls_not_swap(tmp_path, monkeypatch):
     from decoy.cli import upgrade as upg
 
     monkeypatch.setattr(upg, "_managed_home", lambda: tmp_path / "home")
-    monkeypatch.setattr(upg.release_key, "pinned_public_pem", lambda: "PUBKEY")
+    monkeypatch.setattr(upg.key_rotation, "require_pinned_key", lambda: None)
     monkeypatch.setattr(upg.installer, "local_version_present", lambda v, h: True)
 
     def must_not_activate(*a, **k):
@@ -1096,7 +1089,7 @@ def test_upgrade_force_local_reinstalls_not_swap(tmp_path, monkeypatch):
 
     monkeypatch.setattr(upg.installer, "activate_local_version", must_not_activate)
     monkeypatch.setattr(upg, "_fetch", lambda url, purpose="upgrade_artifact": b"{}")
-    monkeypatch.setattr(upg.vd, "verify_document", lambda *a, **k: True)
+    monkeypatch.setattr(upg.key_rotation, "resolve_main_key", lambda *a: _DECISION)
     monkeypatch.setattr(upg.vd, "parse_document", lambda data: {"latest": "0.1.0"})
     monkeypatch.setattr(upg.vd, "newer_available", lambda cur, doc: False)
     monkeypatch.setattr(upg.installer, "check_document_freshness", lambda *a, **k: None)
@@ -1345,8 +1338,7 @@ def test_upgrade_check_version_is_read_only(tmp_path, monkeypatch, keypair):
         urls[ver] = _serve_bundle(serve, ver, key)
         doc_bytes, doc_sig = _doc_for_latest(serve, ver, urls[ver], key)
         installer.install_version(
-            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, expected_public_pem=pub,
-            target="linux-x86_64", home=home, download=_file_download,
+            version_doc_bytes=doc_bytes, version_doc_sig_b64=doc_sig, target="linux-x86_64", home=home, download=_file_download,
             run_self_check=False, post_swap_validate=lambda cur: True,
         )
     assert layout.read_current_version(home) == "0.2.0"
@@ -1403,7 +1395,6 @@ try:
     out = installer.install_version(
         version_doc_bytes=pathlib.Path(docf).read_bytes(),
         version_doc_sig_b64=pathlib.Path(sigf).read_text(),
-        expected_public_pem=pathlib.Path(pubf).read_text(),
         target="linux-x86_64", home=pathlib.Path(home), download=download,
         run_self_check=False, post_swap_validate=validate,
     )
@@ -1450,16 +1441,21 @@ def test_overlapping_repairs_are_single_flight_and_never_delete_the_live_slot(tm
             str(tmp_path / "doc.json"), str(tmp_path / "doc.sig")]
     ready, release = tmp_path / "a_ready", tmp_path / "a_release"
 
-    a = sp.Popen([*base, str(ready), str(release)], stdout=sp.PIPE, stderr=sp.PIPE, text=True)
+    # The workers are fresh processes on the committed placeholder pin, so the dev override
+    # (honored only for a placeholder build) hands them the key.
+    env = {**os.environ, "DECOY_RELEASE_PUBKEY_FILE": str(tmp_path / "pub.pem")}
+    a = sp.Popen(
+        [*base, str(ready), str(release)], stdout=sp.PIPE, stderr=sp.PIPE, text=True, env=env
+    )
     try:
         _wait_for(ready)
         a_slot = _assert_working_runtime(home)
         assert a_slot != "0.1.0"  # A is flipped to its repair slot, original still retained
 
-        b = sp.run([*base, "-", "-"], capture_output=True, text=True)
+        b = sp.run([*base, "-", "-"], capture_output=True, text=True, env=env)
         assert b.returncode == 3 and "in progress" in b.stdout, b.stdout + b.stderr
         with pytest.raises(installer.InstallError, match="in progress"):
-            installer.activate_local_version("0.1.0", home=home, expected_public_pem=pub, run_self_check=False)
+            installer.activate_local_version("0.1.0", home=home, run_self_check=False)
         with pytest.raises(installer.InstallError, match="in progress"):
             installer.prune_old_versions(home, keep=0)
 
@@ -1477,7 +1473,7 @@ def test_overlapping_repairs_are_single_flight_and_never_delete_the_live_slot(tm
     assert [d.name for d in layout.versions_dir(home).iterdir()] == [live]
 
     # Once A is done the lock is free: B's repair now succeeds and still leaves one runtime.
-    b2 = sp.run([*base, "-", "-"], capture_output=True, text=True)
+    b2 = sp.run([*base, "-", "-"], capture_output=True, text=True, env=env)
     assert b2.returncode == 0, b2.stdout + b2.stderr
     assert layout.slot_version(_assert_working_runtime(home)) == "0.1.0"
 
@@ -1540,7 +1536,7 @@ def test_repaired_version_resolves_for_local_rollback_and_reports_semantic_versi
     d1, s1 = _install_0_1_0(home, key, pub, serve)
     url2 = _serve_bundle(serve, "0.2.0", key)
     d2, s2 = _doc_for_latest(serve, "0.2.0", url2, key)
-    kw = dict(expected_public_pem=pub, target="linux-x86_64", home=home, download=_file_download,
+    kw = dict(target="linux-x86_64", home=home, download=_file_download,
               run_self_check=False, post_swap_validate=lambda c: True)
 
     repaired = installer.install_version(version_doc_bytes=d1, version_doc_sig_b64=s1, **kw)  # 0.1.0 -> slot 0.1.0+N
@@ -1551,7 +1547,7 @@ def test_repaired_version_resolves_for_local_rollback_and_reports_semantic_versi
     up = installer.install_version(version_doc_bytes=d2, version_doc_sig_b64=s2, **kw)
     assert up.previous_version == "0.1.0" and up.rollback_version == "0.1.0"
 
-    back = installer.activate_local_version("0.1.0", home=home, expected_public_pem=pub, run_self_check=False)
+    back = installer.activate_local_version("0.1.0", home=home, run_self_check=False)
     assert back.version == "0.1.0" and back.rollback_version == "0.2.0"
     assert layout.read_current_version(home) == "0.1.0"
     assert layout.slot_version(layout.read_current_slot(home)) == "0.1.0"
@@ -1571,8 +1567,7 @@ def test_rollback_hint_only_for_retained_destinations(tmp_path, monkeypatch, key
     url2 = _serve_bundle(serve, "0.2.0", key)
     d2, s2 = _doc_for_latest(serve, "0.2.0", url2, key)
     up = installer.install_version(
-        version_doc_bytes=d2, version_doc_sig_b64=s2, expected_public_pem=pub,
-        target="linux-x86_64", home=home, download=_file_download, run_self_check=False,
+        version_doc_bytes=d2, version_doc_sig_b64=s2, target="linux-x86_64", home=home, download=_file_download, run_self_check=False,
     )
     assert up.rollback_version == "0.1.0"
     assert installer._retained_other("0.9.9", "0.2.0", home) is None  # not on disk: no hint
