@@ -112,8 +112,8 @@ def test_at12_a_swap_that_cannot_confirm_is_uncertain_not_nothing(tmp_path: Path
 @posix
 def test_at37_a_missing_integrity_report_delivers_nothing(tmp_path: Path) -> None:
     root, yml = project(tmp_path)
-    # The config asks for no report; the predicate says one was due, so none exists to check.
-    with mock.patch("decoy_engine.config.post_scan_integrity_requested", return_value=True):
+    # The config asks for no report; the gate predicate says one was due, so none exists to check.
+    with mock.patch("decoy_engine.config.post_scan_gate_applies", return_value=True):
         result = run(yml)
     assert result.exit_code == 4, result.output
     (empty,) = runs(root)  # the folder P4 made stays, with nothing in it
