@@ -11,6 +11,22 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-02: ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6
+
+No row closed. Rows moved:
+
+- ROUTE-LABEL-TRUTH (1b-ii-b): engine #897 (2026-12-02) makes `route_summary` name the first decline per table and the backends that ran.
+- F26 (row 74, E3b-1): engine #898 (2026-12-02) adds `sweep_scratch(apply=False)`, a preview of a scratch arena sweep. The apply arm (E3b-2) is left.
+- GEN-STREAM-ALL (S3a-1): engine #900 (2026-12-02) streams simple `statistical` columns with the same output bytes.
+- PROP-SURFACE (row 24zj, W0d): engine #901 (2026-12-02) adds a static check that the public census sees every package and `__all__` name. Tests only.
+- CLI delivery (row 61, C5): CLI #472 (2026-12-02) withholds a plain run on the engine's post-scan gate rule, as samples already do.
+- COLUMN-SHAPE-RULE (C2): CLI #473 (2026-12-02) adds the `as <shape>` clause to `.decoy` column rules.
+- DECOY-LANG (S6, INIT-SCAN-SCAFFOLD C5b): CLI #471 (2026-12-02) makes `decoy init --preset` and `decoy show template` write `.decoy` text by default.
+
+Other merges:
+
+- **Engine #902 (2026-12-02):** makes main green after #893 and stops the Faker lock timeout. Test only.
+
 ## 2026-12-01: C4 delivery, PERF-GUIDE S2a to S2c, PRE-SCAN-RUN C1a, CODE-SET-NATIVE S1
 
 No row closed. Rows moved:
