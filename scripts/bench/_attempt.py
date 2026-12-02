@@ -18,9 +18,11 @@ value or key reaches them, because every reason below is fixed text.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import shutil
 from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -33,7 +35,36 @@ OK, REFUSED, TIMEOUT, NOT_MEASURED, FAILED = "ok", "refused", "timeout", "not_me
 UNUSABLE = "result unusable"
 
 ResourceCheck = Callable[[Mapping[str, object]], list[str]]
-GuardCheck = Callable[[Path], Mapping[str, bool]]
+IdentityCheck = Callable[[str, str], bool]  # (cli_version, engine_version) -> accepted
+FACT_KEYS = frozenset({"config_sha256", "subset_digest"})
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+@dataclass(frozen=True)
+class AttemptContext:
+    """What a guard may know about the invocation it checks. Built by `run_attempt` per run.
+
+    `seen_ids` holds the invocation ids of every earlier invocation in this attempt, warmup
+    included. `identity` is None in provisional mode; the release entry (S3a-2) sets it.
+    """
+
+    scenario: str
+    rows: int  # rows per fixture table (the generated count for GENERATE)
+    fixture_dir: Path
+    pipeline: Path  # the rendered pipeline file this attempt runs
+    seen_ids: tuple[str, ...] = ()
+    identity: IdentityCheck | None = None
+
+
+@dataclass(frozen=True)
+class GuardOutcome:
+    """One guard result: a pass or fail per check id, and the allowlisted facts it computed."""
+
+    checks: Mapping[str, bool]
+    facts: Mapping[str, str] = field(default_factory=dict)
+
+
+GuardCheck = Callable[[Path, AttemptContext], GuardOutcome]
 
 
 class AttemptRefused(RuntimeError):
@@ -176,8 +207,9 @@ def run_invocation(
     expected: Sequence[str],
     *,
     timeout_s: float,
+    check: GuardCheck,
+    context: AttemptContext,
     resource_check: ResourceCheck | None = None,
-    check: GuardCheck | None = None,
 ) -> dict:
     """Run `command` in `folder`, then read it outside the timer. The record holds no output."""
     if (folder / "result.json").exists():
@@ -201,11 +233,36 @@ def run_invocation(
     failed = resource_check(_resources(run.stdout)) if resource_check else []
     if failed:
         return {**record, "state": NOT_MEASURED, "reason": "class check: " + ", ".join(failed)}
-    record["checks"] = dict(check(folder) if check else {})
-    bad = next((name for name, passed in record["checks"].items() if not passed), None)
+    return _apply_guard(record, check, folder, context)
+
+
+def _apply_guard(record: dict, check: GuardCheck, folder: Path, context: AttemptContext) -> dict:
+    """Run the guard and fail closed: every required id must be present and True."""
+    try:
+        outcome = check(folder, context)
+        checks = dict(outcome.checks)
+        facts = dict(outcome.facts)
+    except Exception:  # fixed text only: the message may hold a source value
+        return {**record, "state": NOT_MEASURED, "reason": "guard failed: guard"}
+    if not _facts_allowed(facts):
+        return {**record, "state": NOT_MEASURED, "reason": "guard failed: facts"}
+    record["checks"], record["facts"] = checks, facts
+    for name in scenarios.REQUIRED_CHECKS[context.scenario]:
+        if name not in checks:
+            return {**record, "state": NOT_MEASURED, "reason": f"required check {name} missing"}
+        if checks[name] is not True:
+            return {**record, "state": NOT_MEASURED, "reason": f"guard failed: {name}"}
+    bad = next((name for name, passed in checks.items() if passed is not True), None)
     if bad is not None:
         return {**record, "state": NOT_MEASURED, "reason": f"guard failed: {bad}"}
     return record
+
+
+def _facts_allowed(facts: Mapping[object, object]) -> bool:
+    return all(
+        key in FACT_KEYS and isinstance(value, str) and _HEX64.fullmatch(value) is not None
+        for key, value in facts.items()
+    )
 
 
 # --- one attempt -------------------------------------------------------------------------------
@@ -247,8 +304,9 @@ def run_attempt(
     rows: int,
     host_facts: Mapping[str, object] | None = None,
     class_failures: Sequence[str] = (),
+    check: GuardCheck,
     resource_check: ResourceCheck | None = None,
-    check: GuardCheck | None = None,
+    identity: IdentityCheck | None = None,
     timed_runs: int = scenarios.TIMED_RUNS,
     timeout_s: float = scenarios.TIMEOUT_SECONDS,
     base_env: Mapping[str, str] | None = None,
@@ -290,9 +348,13 @@ def run_attempt(
                 break
             inv = scratch / f"inv-{number}"
             (inv / "out").mkdir(parents=True)
+            seen = tuple(r["invocation_id"] for r in invocations if r.get("invocation_id"))
+            context = AttemptContext(
+                key["scenario"], rows, fixture_dir, pipeline, seen_ids=seen, identity=identity
+            )
             record = run_invocation(
                 kind, inv, run, env, scenario.delivered,
-                timeout_s=timeout_s, resource_check=resource_check, check=check,
+                timeout_s=timeout_s, resource_check=resource_check, check=check, context=context,
             )  # fmt: skip
             invocations.append(record)
             if not _remove(inv / "out"):  # the output is not evidence and must not stay

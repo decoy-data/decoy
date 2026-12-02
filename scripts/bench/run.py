@@ -18,7 +18,7 @@ import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.bench import _attempt, _limits, fixtures, scenarios
+from scripts.bench import _attempt, _guard, _limits, fixtures, scenarios
 
 DEFAULT_RECORDS = Path("docs/records/perf-guide")
 DEFAULT_FIXTURES = Path.home() / ".cache" / "decoy-bench" / "fixtures"
@@ -102,6 +102,7 @@ def _run(args, key, scenario_id, size, rows, machine, facts, failures, fixture, 
             },
             class_failures=failures,
             resource_check=resource_check,
+            check=_guard.make_check(scenario_id),
         )
     except _attempt.AttemptRefused as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
