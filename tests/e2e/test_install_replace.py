@@ -111,9 +111,9 @@ class Channel:
             "#!/bin/sh\n"
             'case " $* " in *" decoy.distribution.selfcheck "*) exit 0 ;; esac\n'
             + (_OLD_HELPER if self.old_helper else "")
-            + 'if [ "$3" = "-c" ]; then exec "'
+            + 'if [ "$3" = "-c" ]; then "'
             + sys.executable
-            + '" -I -B -c "$4" "$5"; fi\n'
+            + '" -I -B -c "$4" "$5"; rc=$?; echo $rc >> "$DECOY_HOME/../verdict_rc.log"; exit $rc; fi\n'
             + "shift 3\n"
             f'exec "{sys.executable}" -I -B "{self.tmp / "patcher.py"}" "$@"\n'
         )
@@ -503,7 +503,7 @@ _RAW_STATES = {
     "split-lines": '{"serial":3,\n"key_epoch":\n2,\n"revoked_keys":[\n"'
     + "a" * 64
     + '"],"latest":"1"}',
-    "no-serial": "{}",
+    "no-top-level-serial": '{"extra":{"serial":3}}',
     "huge-epoch": '{"serial":3,"key_epoch":99999999999999999999,"revoked_keys":[]}',
 }
 
@@ -520,6 +520,8 @@ def test_an_older_bundle_is_refused_over_rotation_data_however_the_file_is_laid_
     run = ch.install(public_pem(ch.pins.k2))
 
     assert run.returncode != 0 and "cannot keep the key-rotation state" in run.stderr
+    # the refusal is the parser's verdict, not an interpreter crash
+    assert (ch.tmp / "verdict_rc.log").read_text() == "0\n"
     assert ch.state_bytes() == raw.encode()
     assert not (ch.tmp / "old_helper.log").exists()
 
