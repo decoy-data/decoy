@@ -21,6 +21,8 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from tests.sentry.io_policy._calls import sites
+
 ROOT = Path(__file__).resolve().parents[3]
 RUN = ROOT / "src" / "decoy" / "cli" / "run"
 PREDICATE = "post_scan_gate_applies"
@@ -34,12 +36,6 @@ PICKERS = frozenset(CALLERS[1:])
 
 
 def _is_named(node: ast.AST, name: str) -> bool:
-    if isinstance(node, ast.Name):
-        return node.id == name
-    if isinstance(node, ast.Attribute):
-        return node.attr == name
-    if isinstance(node, ast.alias):
-        return name in (node.name, node.asname)
     return isinstance(node, ast.Constant) and node.value == name
 
 
@@ -50,14 +46,13 @@ def _reads_relationships(node: ast.AST) -> bool:
     return isinstance(node, ast.Subscript) and _is_named(node.slice, "relationships")
 
 
-def _functions(tree: ast.AST) -> dict[str, ast.FunctionDef | ast.AsyncFunctionDef]:
-    return {
-        n.name: n for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-    }
-
-
-def _calls(fn: ast.AST, name: str) -> bool:
-    return any(isinstance(n, ast.Call) and _is_named(n.func, name) for n in ast.walk(fn))
+def _engine(dotted: str | None, name: str) -> bool:
+    """Whether a resolved dotted name is `name` imported from `decoy_engine`, aliases included."""
+    return (
+        dotted is not None
+        and dotted.split(".")[0] == "decoy_engine"
+        and dotted.rpartition(".")[2] == name
+    )
 
 
 def violations(source: str, rel: str) -> list[str]:
@@ -65,18 +60,21 @@ def violations(source: str, rel: str) -> list[str]:
     a config read of `relationships`, or the refusal pick outside its two sites."""
     tree = ast.parse(source)
     found: list[str] = []
-    functions = _functions(tree)
+    seen = sites(tree)
     for path, name in CALLERS:
-        if path == rel and not (name in functions and _calls(functions[name], PREDICATE)):
+        called = any(
+            isinstance(s.node, ast.Call) and s.scope == name and _engine(s.name, PREDICATE)
+            for s in seen
+        )
+        if path == rel and not called:
             found.append(f"{rel}: {name} does not call {PREDICATE}")
     for node in ast.walk(tree):
         if _reads_relationships(node):
             found.append(f"{rel}:{node.lineno}: reads relationships itself, not via {PREDICATE}")
-    for name, fn in functions.items():
-        mentions = any(_is_named(n, REFUSAL_PICK) for n in ast.walk(fn))
-        if mentions and (rel, name) not in PICKERS:
-            found.append(f"{rel}:{fn.lineno}: {name} names {REFUSAL_PICK}")
-    return found
+    for s in seen:
+        if _engine(s.name, REFUSAL_PICK) and (rel, s.scope) not in PICKERS:
+            found.append(f"{rel}:{s.lineno}: {s.scope} names {REFUSAL_PICK}")
+    return sorted(set(found))
 
 
 def _scan() -> list[str]:
@@ -92,8 +90,8 @@ def test_every_site_asks_the_one_predicate() -> None:
 
 def test_the_sentry_sees_every_named_site() -> None:
     for path, name in CALLERS:
-        tree = ast.parse((RUN / path).read_text(encoding="utf-8"))
-        assert name in _functions(tree), f"{path} has no {name}"
+        scopes = {s.scope for s in sites(ast.parse((RUN / path).read_text(encoding="utf-8")))}
+        assert name in scopes, f"{path} has no {name}"
 
 
 def test_seeded_local_inspection_in_place_of_the_call_is_caught() -> None:
@@ -132,6 +130,26 @@ def test_seeded_alias_import_of_the_old_predicate_is_caught() -> None:
         "    return asked(c)\n"
     )
     assert violations(source, "_flow.py")
+
+
+def test_an_aliased_import_of_the_predicate_passes() -> None:
+    source = (
+        "def _report_missing(ctx):\n"
+        "    from decoy_engine.config import post_scan_gate_applies as applies\n"
+        "    return applies(ctx.config_dict)\n"
+    )
+    assert violations(source, "_deliver.py") == []
+
+
+def test_seeded_same_named_function_from_another_module_is_caught() -> None:
+    source = (
+        "def _report_missing(ctx):\n"
+        "    from elsewhere import post_scan_gate_applies\n"
+        "    return post_scan_gate_applies(ctx.config_dict)\n"
+    )
+    assert violations(source, "_deliver.py") == [
+        "_deliver.py: _report_missing does not call post_scan_gate_applies"
+    ]
 
 
 def test_the_predicate_call_passes() -> None:
