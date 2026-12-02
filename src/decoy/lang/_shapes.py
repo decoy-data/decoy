@@ -200,11 +200,15 @@ def split_shape(column: dict[str, Any]) -> tuple[ShapeCall | None, dict[str, Any
         options = {"precision": parse["precision"], "scale": parse["scale"]}
     else:
         return None, column
-    gone = {"logical_type", "parse_format"}
     # The engine adds `error_policy: fail` to a declared column that has none, so `as` already
-    # says it; any other policy is a setting of its own and stays an option.
-    if column.get("error_policy") == "fail":
-        gone.add("error_policy")
+    # says it. A column with any other F06 field (another policy, sentinels, an output format)
+    # is a contract `as` does not describe, and the whole contract stays as options.
+    if (
+        any(column.get(field) is not None for field in ("sentinel_to_null", "output_format"))
+        or column.get("error_policy", "fail") != "fail"
+    ):
+        return None, column
+    gone = {"logical_type", "parse_format", "error_policy"}
     kept = {key: item for key, item in column.items() if key not in gone}
     return (kind, [], options), kept
 

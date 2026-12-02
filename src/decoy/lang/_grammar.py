@@ -29,10 +29,12 @@ NAME_PATTERN = "[A-Za-z_][A-Za-z0-9_]*"
 # program that compiled before has that sequence, so a column called `as` still reads as a name
 # wherever it stood, including as the first column of a rule that follows `keep a, b`. (A plain
 # keyword cannot do this: after any name the lexer accepts both a keyword and the next
-# statement's first name, and the keyword wins.) A comment between `as` and the shape is not read.
-_AS = "AS.2: /as(?![A-Za-z0-9_])(?=\\s+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')\\s*[(:])/".replace(
-    "NAME_PATTERN_HERE", NAME_PATTERN
-)
+# statement's first name, and the keyword wins.) A comment may stand between the
+# words, as everywhere else.
+_BLANK = r"(?:\s|#[^\r\n]*)"  # white space or a comment: what the parser ignores
+_AS = "AS.2: /as(?![A-Za-z0-9_])(?=BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BLANK*[(:])/".replace(
+    "BLANK", _BLANK
+).replace("NAME_PATTERN_HERE", NAME_PATTERN)
 
 GRAMMAR = (
     r"""
