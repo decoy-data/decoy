@@ -80,6 +80,22 @@ written. The ones used most:
 | `shuffle` | Reorders the column's values among the rows |
 | `keep a, b` | Leaves columns unchanged |
 
+### Dates such as 9999-12-31
+
+`date_shift` and `bucket_perturb` stop a run with `runtime/date_outside_strategy_range` when a
+column holds a date they cannot compute, such as `9999-12-31` ("never expires"). The run stops
+before it writes any row, and the message names the column but not the value. To keep such a date
+as it is, list it in `preserve_values` on that column:
+
+```decoy-mask
+expires as date("%Y-%m-%d") : date_shift(min_days: -30, max_days: 30, preserve_values: ["9999-12-31"]) in dates
+```
+
+Write each value as an ISO date, `YYYY-MM-DD`. A row that holds a listed date keeps its value, and
+the run reports how many rows it kept, never which dates. Every other row is masked as usual. A text
+column also needs its `as date("<format>")`. Do not use `preserve_values` together with `group_by`;
+the engine refuses that pair at plan time.
+
 ## Shaping the table first
 
 These run before masking, in the order written.
