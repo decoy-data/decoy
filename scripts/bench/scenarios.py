@@ -90,6 +90,17 @@ STRATEGIES = ("faker", "redact", "date_shift", "bucketize")
 # null where the source was null).
 REDACT_REPLACEMENT = "REDACTED"
 
+# Delivered fields written non-nullable, as (table, column). The 1k run delivered every field of
+# every scenario nullable, so the set is empty; the `schema` check compares nullability to it.
+NOT_NULL_FIELDS: frozenset[tuple[str, str]] = frozenset()
+
+# Source columns that carry distinct values per row. Their masked output must hold at least two
+# distinct values on the joined sample, so a collapsed column (one marker-free string) fails.
+VARIED_COLUMNS: tuple[str, ...] = ("email",)
+
+# Share of non-null sampled `date_shift` rows that must differ from their source.
+DATE_SHIFT_MIN_CHANGED = 0.9
+
 # Null rule per strategy. "equal": output equals source, nulls included. "iff": the output is
 # null exactly where the source is null, so an erased column fails.
 NULL_RULE: dict[str, str] = {
@@ -99,6 +110,17 @@ NULL_RULE: dict[str, str] = {
     "date_shift": "iff",
     "bucketize": "iff",
 }
+
+
+def column_strategies(table: str) -> dict[str, str]:
+    """Strategy of every delivered column of `table`, derived from the tables above."""
+    strategies = dict.fromkeys(PASSTHROUGH_COLUMNS[table], "passthrough")
+    strategies |= dict.fromkeys(REDACT_COLUMNS.get(table, ()), "redact")
+    if table == "customers":  # the Faker columns exist only on `customers`
+        strategies |= dict.fromkeys(FAKER_PROVIDERS, "faker")
+    strategies |= {c: "date_shift" for c, owner in DATE_SHIFT_COLUMNS.items() if owner == table}
+    strategies |= {c: "bucketize" for c, owner in BUCKET_COLUMNS.items() if owner == table}
+    return strategies
 
 
 def bucket_label(value: float) -> str:
@@ -252,8 +274,7 @@ def pipeline_sha256(scenario_id: str) -> str:
 # --- expected output ------------------------------------------------------------------------
 
 # Delivered Parquet schema as (name, pyarrow type string), frozen from the 1k run on the installed
-# dev CLI (decoy-engine 0.28.5). `balance` and `amount` are the plan's value (the label as text);
-# the 1k run could not confirm them, see BUCKETIZE_BLOCKED below.
+# dev CLI (decoy-engine 0.28.5). `balance` and `amount` are the bucket label as text (binding B7).
 _MASK_CUSTOMERS_SCHEMA = (
     ("customer_id", "int64"),
     ("first_name", "string"),
@@ -312,6 +333,14 @@ GENERATE_PROVIDERS: dict[str, str] = {
     "birth_date": "date_of_birth",
     "balance": "pyfloat",
 }
+
+# GENERATE output domains the `generate_domains` check enforces (all frozen from the pipeline and
+# the 1k run): no nulls, string length range, the birth date range as ISO text, balance range.
+GENERATE_STATUSES = ("active", "closed", "pending", "suspended", "trial")
+GENERATE_MAX_NULL_RATE = 0.0
+GENERATE_STRING_LENGTH = (1, 64)
+GENERATE_DATE_RANGE = ("1900-01-01", "2100-01-01")
+GENERATE_BALANCE_RANGE = (0.0, 10000.0)
 
 # --- required checks (the evidence-qualification contract) ----------------------------------
 
