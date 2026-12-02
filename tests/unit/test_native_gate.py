@@ -428,7 +428,7 @@ def test_default_on_non_candidate_never_probes_and_stays_enabled():
     assert result.info_message is None
 
 
-def test_default_on_ineligible_shape_never_probes_and_stays_enabled():
+def test_default_with_a_redact_only_config_stays_enabled():
     ineligible = {"tables": [{"name": "t", "columns": [{"name": "c", "strategy": "redact"}]}]}
     result = pre_execution_gate(
         intent="default", chunked=False, any_generate=False, config_dict=ineligible, status=None
@@ -437,7 +437,7 @@ def test_default_on_ineligible_shape_never_probes_and_stays_enabled():
     assert result.info_message is None
 
 
-def test_default_on_eligible_shape_with_absent_companion_is_silent():
+def test_default_with_absent_companion_is_silent():
     result = pre_execution_gate(
         intent="default",
         chunked=False,
@@ -449,7 +449,7 @@ def test_default_on_eligible_shape_with_absent_companion_is_silent():
     assert result.info_message is None
 
 
-def test_default_on_eligible_shape_with_healthy_companion_is_silent():
+def test_default_with_healthy_companion_is_silent():
     result = pre_execution_gate(
         intent="default",
         chunked=False,
@@ -462,11 +462,10 @@ def test_default_on_eligible_shape_with_healthy_companion_is_silent():
     assert result.warn_message is None
 
 
-def test_default_on_eligible_shape_with_live_vault_writer_never_probes(monkeypatch):
+def test_default_with_live_vault_writer_never_probes(monkeypatch):
     """A live `--vault` writer declines admission regardless of config
-    shape (`resident_contract_admission`); the default-intent fail-closed
-    check must not fire for it even with a broken companion, and must not
-    probe at all when `vault_active=True` short-circuits it first."""
+    shape (`resident_contract_admission`); the default gate must not probe
+    the companion at all, with or without a live writer."""
 
     def _boom():
         raise AssertionError("probe should not run when vault_active=True")

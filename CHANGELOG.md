@@ -30,7 +30,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
-- **A default `decoy run` with a present but broken native companion now runs on pandas instead of refusing.** The CLI no longer keeps its own copy of the native rules, so `validate preflight` no longer prints a `native.eligibility` line. `--native` still refuses a broken companion.
+- **Breaking: a default `decoy run` with a present but broken native companion now exits 0 on Python instead of refusing, and `decoy validate preflight --json` no longer has the `native_eligibility` member.** The CLI no longer keeps its own copy of the native rules, so preflight prints no `native.eligibility` line. A default run prints the engine's fallback warning. `--native` still refuses a broken companion.
 
 - **`decoy tokenize`, `decoy.mask()` and `decoy demo` deliver through the same staged sink as `decoy run` (DELIV C4).** A run now publishes all its output files together or none, a relative target in a library call resolves in one folder, and two outputs in different folders are refused with `layout.delivery_root_split` before any source is read. A sentry fails any module that writes pipeline output around the sink.
 

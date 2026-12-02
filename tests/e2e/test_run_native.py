@@ -97,7 +97,7 @@ def _write_parquet(path: Path, rows: int = 20) -> None:
 
 def _hash_eligible_config(tmp_path: Path, *, source_name: str = "in.parquet") -> Path:
     """Single non-FK table, Parquet source, passthrough + hash columns --
-    the static-eligibility shape (would reach the companion-health gate)."""
+    the shape a native run would take."""
     src = tmp_path / source_name
     _write_parquet(src)
     config = {
@@ -150,8 +150,7 @@ def _non_hash_parquet_config(tmp_path: Path) -> Path:
 
 
 def _csv_hash_config(tmp_path: Path) -> Path:
-    """A hash job over a CSV source: not static-eligible (non-Parquet), but
-    still a coarse unified-slice CANDIDATE (non-chunked, mask-only)."""
+    """A hash job over a CSV source: a coarse unified-slice CANDIDATE (non-chunked, mask-only)."""
     src = tmp_path / "in.csv"
     pd.DataFrame({"id": ["a", "b", "c"], "email": ["a@x.com", "b@x.com", "c@x.com"]}).to_csv(
         src, index=False
@@ -264,6 +263,27 @@ def test_default_run_with_broken_companion_runs_on_python(
     assert (tmp_path / "out.csv").exists()
 
 
+def test_default_run_with_unusable_companion_prints_the_fallback_warning(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    """Owner rule (ROUTE-LABEL-TRUTH rev6-A): a default run whose companion is unusable runs on
+    Python and says so. The engine decides; the CLI prints the registered summary."""
+    from decoy_engine import reasons
+    from decoy_engine.execution.native._companion_status import KernelAvailability
+
+    monkeypatch.setattr(
+        "decoy_engine.execution.pipeline._native_notice.native_kernel_availability",
+        lambda: KernelAvailability(crypto=False, index=False, raw_hex=False, fpe=False),
+    )
+    spec = reasons.find("warning", str(reasons.warning.NATIVE_COMPANION_MISSING))
+    assert spec is not None
+    config = _hash_eligible_config(tmp_path)
+    result = runner.invoke(app, ["run", str(config)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out.csv").exists()
+    assert spec.summary in result.output
+
+
 @pytest.mark.parametrize("reason", ["abi-mismatch", "kat-corrupt", "load-error"])
 def test_native_run_refuses_every_broken_reason(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
@@ -302,7 +322,7 @@ def test_broken_companion_does_not_affect_a_live_vault_run(
     companion must not block a `--vault` run -- admission always declines a
     live vault writer regardless of companion health, so this job was never
     going to touch native either way. (`vault_active`'s unit-level behavior in isolation is covered by
-    `test_default_on_eligible_shape_with_live_vault_writer_never_probes` in
+    `test_default_with_live_vault_writer_never_probes` in
     `tests/unit/test_native_gate.py`.)"""
     pytest.importorskip("cryptography")
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
