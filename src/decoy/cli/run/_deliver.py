@@ -169,16 +169,13 @@ def note_cleanup(ctx: RunContext) -> None:
 def _report_missing(ctx: RunContext) -> bool:
     """Whether the post-scan gate applies and the run has no report to show for it.
 
-    A run asks for the report with `post_scan.integrity`. A sample is stricter: the engine's own
-    gate predicate also applies for a relationship, so a relationship-only config whose run came
-    back with no report is blocked too, and the report is looked for in the engine's metrics
-    because it is not written unless `post_scan.integrity` asks (until DELIV C5 gives every plain
-    run this predicate)."""
-    from decoy_engine.config import post_scan_gate_applies, post_scan_integrity_requested
+    The gate applies when the config declares a relationship or asks for `post_scan.integrity`
+    (the engine's one predicate). The report is not written unless `post_scan.integrity` asks, so
+    a relationship-only run is judged by the engine's own metrics. A chunked run never runs the
+    key check: `--chunked` refuses integrity and warns for a relationship (slice CR)."""
+    from decoy_engine.config import post_scan_gate_applies
 
-    if ctx.sample is None:
-        return post_scan_integrity_requested(ctx.config_dict) and ctx._post_scan is None
-    if not post_scan_gate_applies(ctx.config_dict) or ctx._post_scan is not None:
+    if ctx.chunked or not post_scan_gate_applies(ctx.config_dict) or ctx._post_scan is not None:
         return False
     metrics = ctx._execution.quality_metrics if ctx._execution is not None else {}
     return engine_report(metrics) is None

@@ -249,10 +249,12 @@ _CHUNKED_INTEGRITY_MESSAGE = (
 
 def _refuse_chunked_integrity_requested(validated: dict) -> None:
     """Raise when a validated config asks for post-scan integrity on the chunked route."""
-    from decoy_engine.config import post_scan_integrity_requested
+    from decoy_engine.config import post_scan_gate_applies, post_scan_integrity_requested
 
     refuse_unchecked_chunked(validated)  # a model ask: the engine's route refusal, by code
-    if post_scan_integrity_requested(validated):
+    # The gate applies for a relationship too; only a requested report is refused (the warning
+    # below covers the relationship-only outcome).
+    if post_scan_gate_applies(validated) and post_scan_integrity_requested(validated):
         raise _ChunkedIntegrityError(_CHUNKED_INTEGRITY_MESSAGE)
 
 
@@ -320,8 +322,11 @@ def _note_chunked_key_check_skipped(ctx: RunContext) -> None:
     relationships would break chunked runs that work today. Remove this with the key check
     on the chunked route.
     """
-    if not ctx.config_dict.get("relationships"):
-        return
+    from decoy_engine.config import post_scan_gate_applies, post_scan_integrity_requested
+
+    gated = post_scan_gate_applies(ctx.config_dict)
+    if not gated or post_scan_integrity_requested(ctx.config_dict):
+        return  # an ungated config has no key check to skip; a requested report was refused
     message = (
         "--chunked does not run the relationship key check. "
         "Run without --chunked to check the declared relationships."
