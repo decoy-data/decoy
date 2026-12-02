@@ -22,9 +22,9 @@ DOC_PATH = "/cli/version.json"
 
 
 def _document(latest: str, *, message: str = "") -> bytes:
-    doc = vd.build_document(
-        latest=latest, min_supported="0.1", artifacts={}, serial=1, message=message
-    )
+    doc = vd.build_document(latest=latest, min_supported="0.1", artifacts={}, serial=1)
+    # Set after the build: a hostile server is not bound by the writer's size cap.
+    doc["message"] = message
     return vd.canonical_document_bytes(doc)
 
 
