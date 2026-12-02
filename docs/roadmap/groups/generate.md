@@ -10,7 +10,7 @@ Rows keep their number from the pre-split track. A row number or section number 
 
 Blocks the 1.0 release.
 
-Engine fast-path gaps are due 2026-12-15 (owner 2026-11-22). Every masking strategy and generation provider runs its fastest path by default in V1; pandas is not a shipped default. The named pandas exceptions are shuffle, geo_generalize, joint_mask, nested and tokenize. They show on the run card and in the docs.
+Engine fast-path gaps are due in early 2027 (owner 2026-11-22; the owner moved the date from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1; pandas is not a shipped default. The named pandas exceptions in 1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the owner 2026-12-02). They show on the run card and in the docs.
 
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
