@@ -10,7 +10,7 @@ What preflight checks (honest framing)
 3. Source file existence and readability.
 4. Existing output targets (advisory).
 5. Out-of-core-FK capacity and generated-output floor (hard refusals exit EXIT_CAPACITY).
-6. Native companion health and static config-shape eligibility.
+6. Native companion health.
 
 What preflight does NOT check
 ------------------------------
@@ -87,8 +87,7 @@ What preflight checks:
   - Out-of-core-FK memory capacity (v1; build-floor is advisory, a fan-in
     impossibility exits EXIT_CAPACITY -- see: decoy explain exit-codes)
   - Generated tables whose output cannot fit memory (exit EXIT_CAPACITY)
-  - Native companion health, plus a STATIC (config-shape-only) native
-    eligibility possibility -- see: decoy explain native
+  - Native companion health -- see: decoy explain native
 
 What preflight does NOT check:
   - Platform server-side conditions (secrets, RBAC, schedules, network targets)
@@ -514,20 +513,13 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
 
 
 # ---------------------------------------------------------------------------
-# Native companion + eligibility check (Phase 3.1)
+# Native companion check (Phase 3.1)
 # ---------------------------------------------------------------------------
 
 
 def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
-    """Companion health (pass/warn, never a hard fail here -- a broken
-    companion is `decoy run`'s fail-closed gate's job, not a preflight
-    refusal) plus a STATIC, config-shape-only native-eligibility line.
-
-    The eligibility line is explicitly labeled a possibility, not a
-    guarantee (plan approach 4, open question 5): real admission needs the
-    resolved route, the source profile, the resident Arrow table, and the
-    compiled physical plan, none of which a profile-free preflight has.
-    """
+    """Companion health (pass/warn, never a hard fail here). The CLI holds no
+    copy of the engine's native rules, so preflight reports no eligibility."""
     import decoy_engine
 
     from decoy import _native_gate
@@ -547,8 +539,8 @@ def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
             message=(
                 f"native companion present but not usable ({status.reason}) -- "
                 f"expected ABI {status.abi_expected}, got "
-                f"{_native_gate.sanitize_abi(status.abi_actual)!r}. `decoy run` "
-                "fails closed on this by default; use --no-native to roll back."
+                f"{_native_gate.sanitize_abi(status.abi_actual)!r}. A default "
+                "run falls back to Python; --native refuses."
             ),
             code=status.reason,
         )
@@ -556,27 +548,6 @@ def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
         acc.add_pass(
             name="native.companion",
             message="native companion not installed; masking runs on the Python fallback.",
-        )
-
-    if _native_gate.static_native_eligibility(raw):
-        acc.add_pass(
-            name="native.eligibility",
-            message=(
-                "Native eligibility: eligible by config (single non-FK csv/parquet/fixed_width "
-                "mask table, companion-dependent native strategy present) -- a "
-                "STATIC possibility, not a guarantee; the actual route depends "
-                "on the resolved profile and resident data at run time."
-            ),
-        )
-    else:
-        acc.add_pass(
-            name="native.eligibility",
-            message=(
-                "Native eligibility: not eligible by config shape (needs a single "
-                "non-FK mask table (declared csv, parquet or fixed_width) with at least one hash/categorical/"
-                "bucket_perturb/group_key column, and no validators/quarantine/"
-                "post-scan integrity/vault/transforms/when-gates)."
-            ),
         )
 
 
@@ -713,7 +684,7 @@ def preflight(
     # -- Step 6: Capacity check (OOM checker v1) -----------------------------
     _check_capacity(raw, config_path, acc)
 
-    # -- Step 7: Native companion health + static eligibility (Phase 3.1) ----
+    # -- Step 7: Native companion health (Phase 3.1) ----
     _check_native(raw, acc)
 
     # -- Emit and exit --------------------------------------------------------
@@ -739,7 +710,7 @@ def _emit_preflight_result(
 ) -> None:
     """Render the accumulated preflight result."""
     capacity_checks = [c for c in acc.checks if c.name == CAPACITY_CHECK]
-    native_checks = [c for c in acc.checks if c.name in ("native.companion", "native.eligibility")]
+    native_checks = [c for c in acc.checks if c.name in ("native.companion",)]
 
     if state.mode is OutputMode.json:
         status = "ok" if not acc.has_failures else "fail"
@@ -764,7 +735,7 @@ def _emit_preflight_result(
                 "code": cap.code,
             }
         # Same structured-block treatment as `capacity` (R9): a --json
-        # caller asserts on `native.companion` / `native.eligibility`
+        # caller asserts on `native.companion`
         # directly instead of parsing `checks` by name.
         for chk in native_checks:
             payload[chk.name.replace(".", "_")] = {
@@ -780,7 +751,7 @@ def _emit_preflight_result(
 
     # Human-readable: print warnings then failures, then overall result.
     for chk in acc.checks:
-        if chk.name in (CAPACITY_CHECK, "native.companion", "native.eligibility"):
+        if chk.name in (CAPACITY_CHECK, "native.companion"):
             continue  # rendered separately below, at every status (not just warn/fail)
         # markup=False on every message print in this function: a check
         # message is not authored markup. It can carry an install hint like
@@ -806,9 +777,9 @@ def _emit_preflight_result(
             label = hint("capacity:")
         state.err_console.print(label, cap.message, markup=False)
 
-    # Same always-print treatment for the native companion + eligibility
-    # lines: both are informative even at "pass" (companion absent, or
-    # config not eligible, are normal outcomes an operator should still see).
+    # Same always-print treatment for the native companion
+    # line: it is informative even at "pass" (companion absent is a normal
+    # outcome an operator should still see).
     # Text(): the message can carry an untrusted `abi_actual` value (see
     # sanitize_abi) that Rich's default string markup would otherwise
     # reinterpret.

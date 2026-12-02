@@ -737,9 +737,6 @@
       "/native_companion/code": "null",
       "/native_companion/message": "string",
       "/native_companion/status": "string",
-      "/native_eligibility/code": "null",
-      "/native_eligibility/message": "string",
-      "/native_eligibility/status": "string",
       "/pass_count": "integer",
       "/status": "string",
       "/warn_count": "integer"

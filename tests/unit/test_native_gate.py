@@ -31,7 +31,6 @@ from decoy._native_gate import (
     pre_execution_gate,
     run_pipeline_kwargs,
     sanitize_abi,
-    static_native_eligibility,
 )
 
 _ABI = "decoy-native-abi-2"
@@ -72,277 +71,6 @@ def _eligible_config() -> dict:
         ],
         "sources": {"customers": {"type": "file", "format": "parquet", "path": "in.parquet"}},
     }
-
-
-# ---------------------------------------------------------------------------
-# static_native_eligibility
-# ---------------------------------------------------------------------------
-
-
-def test_eligible_config_is_eligible():
-    assert static_native_eligibility(_eligible_config()) is True
-
-
-def test_table_without_columns_not_eligible():
-    config = _eligible_config()
-    config["tables"] = [{"name": "customers", "row_count": 5, "generate_columns": []}]
-    assert static_native_eligibility(config) is False
-
-
-def test_empty_columns_list_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"] = []
-    assert static_native_eligibility(config) is False
-
-
-def test_non_dict_column_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"].append("not-a-dict")
-    assert static_native_eligibility(config) is False
-
-
-def test_missing_source_entry_not_eligible():
-    config = _eligible_config()
-    config["sources"] = {}
-    assert static_native_eligibility(config) is False
-
-
-def test_non_dict_source_entry_not_eligible():
-    config = _eligible_config()
-    config["sources"]["customers"] = "not-a-dict"
-    assert static_native_eligibility(config) is False
-
-
-def test_non_list_columns_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"] = "not-a-list"
-    assert static_native_eligibility(config) is False
-
-
-def test_all_seven_native_strategies_at_once_is_eligible():
-    """Mutation regression (Codex round 3): `strategies <= _NATIVE_STRATEGIES`
-    must stay a subset-or-EQUAL check, not a strict subset -- a table using
-    every currently-admitted strategy at once (the equality case) is still
-    eligible."""
-    config = _eligible_config()
-    config["tables"][0]["columns"] = [
-        {"name": "c1", "strategy": "passthrough"},
-        {"name": "c2", "strategy": "redact"},
-        {"name": "c3", "strategy": "truncate"},
-        {"name": "c4", "strategy": "hash"},
-        {"name": "c5", "strategy": "categorical", "deterministic": True},
-        {"name": "c6", "strategy": "bucket_perturb"},
-        {"name": "c7", "strategy": "group_key"},
-    ]
-    assert static_native_eligibility(config) is True
-
-
-def test_two_tables_not_eligible():
-    config = _eligible_config()
-    config["tables"].append({"name": "orders", "columns": [{"name": "x", "strategy": "redact"}]})
-    assert static_native_eligibility(config) is False
-
-
-def test_relationships_not_eligible():
-    config = _eligible_config()
-    config["relationships"] = [{"parent": "customers", "child": "customers", "columns": []}]
-    assert static_native_eligibility(config) is False
-
-
-def test_validators_not_eligible():
-    config = _eligible_config()
-    config["validators"] = [{"kind": "not_null", "columns": ["id"]}]
-    assert static_native_eligibility(config) is False
-
-
-def test_quarantine_not_eligible():
-    config = _eligible_config()
-    config["quarantine"] = {"path": "quarantine.csv"}
-    assert static_native_eligibility(config) is False
-
-
-def test_post_scan_integrity_not_eligible():
-    config = _eligible_config()
-    config["post_scan"] = {"integrity": True}
-    assert static_native_eligibility(config) is False
-
-
-def test_post_scan_integrity_off_stays_eligible():
-    config = _eligible_config()
-    config["post_scan"] = {"integrity": False}
-    assert static_native_eligibility(config) is True
-
-
-def test_vault_column_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"][1]["vault"] = True
-    assert static_native_eligibility(config) is False
-
-
-def test_csv_source_is_eligible():
-    config = _eligible_config()
-    config["sources"]["customers"]["format"] = "csv"
-    config["sources"]["customers"]["path"] = "in.csv"
-    assert static_native_eligibility(config) is True
-
-
-def test_unknown_source_format_not_eligible():
-    config = _eligible_config()
-    config["sources"]["customers"]["format"] = "xlsx"
-    config["sources"]["customers"]["path"] = "in.xlsx"
-    assert static_native_eligibility(config) is False
-
-
-def test_no_companion_dependent_column_not_eligible():
-    """passthrough/redact/truncate run native WITHOUT the companion (state
-    b) -- eligibility (whether the companion-health gate is even reached)
-    requires at least one companion-dependent strategy."""
-    config = _eligible_config()
-    config["tables"][0]["columns"] = [
-        {"name": "id", "strategy": "passthrough"},
-        {"name": "note", "strategy": "redact"},
-    ]
-    assert static_native_eligibility(config) is False
-
-
-def test_disallowed_strategy_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"].append({"name": "first_name", "strategy": "faker"})
-    assert static_native_eligibility(config) is False
-
-
-@pytest.mark.parametrize("strategy", ["categorical", "bucket_perturb", "group_key"])
-def test_other_companion_dependent_strategies_are_eligible(strategy):
-    """Remediation (Codex/dennis round 1): the engine's admitted set widened
-    to 7 strategies (`_unified_slice_admission.ALLOWED_OPERATOR_IDS`) before
-    this plan's own PLAN gate ran; the original build's 4-strategy hardcode
-    was already stale. hash/categorical/bucket_perturb/group_key are ALL
-    companion-dependent (`_COMPANION_DEPENDENT_OPERATOR_IDS`), so any one of
-    them alone must make a config eligible, not just hash."""
-    config = _eligible_config()
-    column: dict = {"name": "email", "strategy": strategy}
-    if strategy == "categorical":
-        # A plain `categorical` column defaults to the random, non-native
-        # path (see test_categorical_requires_determinism_to_be_eligible);
-        # this test is about the STRATEGY-SET check, not the determinism one.
-        column["deterministic"] = True
-    config["tables"][0]["columns"] = [
-        {"name": "id", "strategy": "passthrough"},
-        column,
-    ]
-    assert static_native_eligibility(config) is True
-
-
-def test_categorical_requires_determinism_to_be_eligible():
-    """A plain `strategy: categorical` column (the common case) defaults to
-    `deterministic: false`, which the compiler's own `categorical_not_
-    deterministic` rejection declines from native regardless of companion
-    health (dennis round 3, mirroring `is_deterministic_categorical`)."""
-    config = _eligible_config()
-    config["tables"][0]["columns"] = [
-        {"name": "id", "strategy": "passthrough"},
-        {"name": "email", "strategy": "categorical"},
-    ]
-    assert static_native_eligibility(config) is False
-
-
-def test_categorical_with_allow_collisions_is_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"] = [
-        {"name": "id", "strategy": "passthrough"},
-        {"name": "email", "strategy": "categorical", "allow_collisions": True},
-    ]
-    assert static_native_eligibility(config) is True
-
-
-def test_transforms_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["transforms"] = [{"kind": "some_transform"}]
-    assert static_native_eligibility(config) is False
-
-
-def test_when_gate_not_eligible():
-    config = _eligible_config()
-    config["tables"][0]["columns"][1]["when"] = {"column": "id", "equals": "C1"}
-    assert static_native_eligibility(config) is False
-
-
-def test_non_file_source_type_not_eligible():
-    config = _eligible_config()
-    config["sources"]["customers"]["type"] = "database"
-    assert static_native_eligibility(config) is False
-
-
-def test_missing_format_field_not_eligible_even_with_parquet_path():
-    """Eligibility goes by the DECLARED `format` field, never a path-suffix
-    inference -- a `.parquet`-suffixed path with no format field is not
-    eligible."""
-    config = _eligible_config()
-    del config["sources"]["customers"]["format"]
-    config["sources"]["customers"]["path"] = "in.parquet"
-    assert static_native_eligibility(config) is False
-
-
-def test_declared_format_wins_over_parquet_suffix():
-    """A `format: csv` source named `.parquet` is eligible as CSV; the
-    suffix is not consulted."""
-    config = _eligible_config()
-    config["sources"]["customers"]["format"] = "csv"
-    config["sources"]["customers"]["path"] = "in.parquet"
-    assert static_native_eligibility(config) is True
-
-
-def test_extra_declared_source_not_eligible():
-    """Remediation (dennis round 2): admission requires the resident
-    sources to be EXACTLY {table} -- an extra declared source (even for a
-    table that plays no other role here) is the config-visible half of
-    that same decline."""
-    config = _eligible_config()
-    config["sources"]["orders"] = {"type": "file", "format": "parquet", "path": "orders.parquet"}
-    assert static_native_eligibility(config) is False
-
-
-def test_extra_declared_source_without_path_still_eligible():
-    """dennis re-verify MEDIUM-1: admission compares the MATERIALIZED
-    caller sources, and the CLI loader (`_load_sources_from_config`) skips
-    any entry with no string `path` (e.g. a cloud source reference). An
-    extra declared-but-unloaded source never reaches `caller_sources`, so
-    it must not flip the static check to "not eligible"."""
-    config = _eligible_config()
-    config["sources"]["archive"] = {"type": "s3", "bucket": "b", "key": "k.parquet"}
-    assert static_native_eligibility(config) is True
-
-
-def test_extra_declared_source_agrees_with_cli_loader(tmp_path):
-    """The eligibility check and the real loader must agree on which
-    sources get materialized: the loader yields exactly `{table}` here.
-
-    Uses a no-`path` local entry, not a cloud one: `_load_sources_from_config`
-    now refuses ANY declared s3/gcs source outright via
-    `_require_local_io_endpoints` (the CLI install DX cloud fail-closed fix),
-    so a cloud fixture would raise before reaching the materialization check
-    this test targets. A `path`-less local entry exercises the same
-    `source_is_materialized` skip without tripping that refusal.
-    """
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-
-    from decoy.cli.run import _load_sources_from_config
-
-    pq.write_table(pa.table({"id": [1], "email": ["a@x"]}), tmp_path / "in.parquet")
-    config = _eligible_config()
-    config["sources"]["archive"] = {"type": "file", "format": "parquet"}
-    assert set(_load_sources_from_config(config, tmp_path)) == {"customers"}
-    assert static_native_eligibility(config) is True
-
-
-def test_mask_table_source_without_path_not_eligible():
-    """The mask table's own source must be one the loader materializes;
-    without a `path` it never becomes a resident table, and admission
-    declines a missing source."""
-    config = _eligible_config()
-    del config["sources"]["customers"]["path"]
-    assert static_native_eligibility(config) is False
 
 
 # ---------------------------------------------------------------------------
@@ -700,7 +428,7 @@ def test_default_on_non_candidate_never_probes_and_stays_enabled():
     assert result.info_message is None
 
 
-def test_default_on_ineligible_shape_never_probes_and_stays_enabled():
+def test_default_with_a_redact_only_config_stays_enabled():
     ineligible = {"tables": [{"name": "t", "columns": [{"name": "c", "strategy": "redact"}]}]}
     result = pre_execution_gate(
         intent="default", chunked=False, any_generate=False, config_dict=ineligible, status=None
@@ -709,7 +437,7 @@ def test_default_on_ineligible_shape_never_probes_and_stays_enabled():
     assert result.info_message is None
 
 
-def test_default_on_eligible_shape_with_absent_companion_is_silent():
+def test_default_with_absent_companion_is_silent():
     result = pre_execution_gate(
         intent="default",
         chunked=False,
@@ -721,7 +449,7 @@ def test_default_on_eligible_shape_with_absent_companion_is_silent():
     assert result.info_message is None
 
 
-def test_default_on_eligible_shape_with_healthy_companion_is_silent():
+def test_default_with_healthy_companion_is_silent():
     result = pre_execution_gate(
         intent="default",
         chunked=False,
@@ -734,11 +462,10 @@ def test_default_on_eligible_shape_with_healthy_companion_is_silent():
     assert result.warn_message is None
 
 
-def test_default_on_eligible_shape_with_live_vault_writer_never_probes(monkeypatch):
+def test_default_with_live_vault_writer_never_probes(monkeypatch):
     """A live `--vault` writer declines admission regardless of config
-    shape (`resident_contract_admission`); the default-intent fail-closed
-    check must not fire for it even with a broken companion, and must not
-    probe at all when `vault_active=True` short-circuits it first."""
+    shape (`resident_contract_admission`); the default gate must not probe
+    the companion at all, with or without a live writer."""
 
     def _boom():
         raise AssertionError("probe should not run when vault_active=True")
@@ -756,50 +483,31 @@ def test_default_on_eligible_shape_with_live_vault_writer_never_probes(monkeypat
 
 
 @pytest.mark.parametrize("status", [_ABI_MISMATCH, _KAT_CORRUPT, _LOAD_ERROR])
-def test_default_on_eligible_shape_with_broken_companion_fails_closed(status):
-    with pytest.raises(NativeGateError) as exc_info:
-        pre_execution_gate(
-            intent="default",
-            chunked=False,
-            any_generate=False,
-            config_dict=_eligible_config(),
-            status=status,
-        )
-    assert exc_info.value.code == f"native_companion_{status.reason}".replace("-", "_")
-    assert "cause" not in str(exc_info.value).lower()
+def test_default_with_broken_companion_runs_on_python_and_never_refuses(status):
+    """The CLI keeps no copy of the engine's native rules, so a default run is
+    never refused for a broken companion: it stays enabled, the engine falls
+    back to Python and its fallback notice reports it."""
+    result = pre_execution_gate(
+        intent="default",
+        chunked=False,
+        any_generate=False,
+        config_dict=_eligible_config(),
+        status=status,
+    )
+    assert result.unified_slice_enabled is True
+    assert result.warn_message is None
+    assert result.info_message is None
 
 
-def test_default_broken_companion_fails_closed_despite_unloaded_extra_source():
-    """dennis re-verify MEDIUM-1, gate-level consequence: an extra declared
-    source the loader never materializes must not scope the job OUT of the
-    broken-companion fail-closed check (which would let it run on a broken
-    install that admission would still have tried to use)."""
-    config = _eligible_config()
-    config["sources"]["archive"] = {"type": "s3", "bucket": "b", "key": "k.parquet"}
-    with pytest.raises(NativeGateError) as exc_info:
-        pre_execution_gate(
-            intent="default",
-            chunked=False,
-            any_generate=False,
-            config_dict=config,
-            status=_KAT_CORRUPT,
-        )
-    assert exc_info.value.code == "native_companion_kat_corrupt"
+def test_default_never_probes_the_companion(monkeypatch):
+    def _boom():
+        raise AssertionError("a default run needs no companion probe")
 
-
-def test_default_broken_companion_message_never_echoes_cause_object():
-    """The message text is built from the classified `reason`, never the raw
-    `status.cause` (which could chain a path-bearing exception)."""
-    boom = _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI)
-    with pytest.raises(NativeGateError) as exc_info:
-        pre_execution_gate(
-            intent="default",
-            chunked=False,
-            any_generate=False,
-            config_dict=_eligible_config(),
-            status=boom,
-        )
-    assert "kat-corrupt" in str(exc_info.value)
+    monkeypatch.setattr("decoy._native_gate._probe_status", _boom)
+    result = pre_execution_gate(
+        intent="default", chunked=False, any_generate=False, config_dict=_eligible_config()
+    )
+    assert result.unified_slice_enabled is True
 
 
 # ---------------------------------------------------------------------------
@@ -918,17 +626,15 @@ def _refusal(intent: str, status, **kwargs):
 
 
 @pytest.mark.parametrize("reason", sorted(_BROKEN_CODES))
-def test_the_broken_companion_codes_are_valid_reason_codes_in_both_modes(reason):
+def test_the_broken_companion_code_is_a_valid_reason_code_under_native(reason):
     from decoy.ui.output import is_reason_code
 
     status = _status(reason, present=True, ok=False, abi_actual=_ABI)
     require = _refusal("require", status)
-    default = _refusal("default", status)
 
     assert require.code == f"native_require_{_BROKEN_CODES[reason]}"
-    assert default.code == f"native_companion_{_BROKEN_CODES[reason]}"
-    assert is_reason_code(require.code) and is_reason_code(default.code)
-    assert reason in str(require) and reason in str(default)  # the message keeps the engine reason
+    assert is_reason_code(require.code)
+    assert reason in str(require)  # the message keeps the engine reason
 
 
 def test_require_with_an_absent_companion_has_a_valid_code():

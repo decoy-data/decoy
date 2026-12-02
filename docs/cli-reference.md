@@ -1251,8 +1251,7 @@ What preflight checks:
   - Out-of-core-FK memory capacity (v1; build-floor is advisory, a fan-in
     impossibility exits EXIT_CAPACITY -- see: decoy explain exit-codes)
   - Generated tables whose output cannot fit memory (exit EXIT_CAPACITY)
-  - Native companion health, plus a STATIC (config-shape-only) native
-    eligibility possibility -- see: decoy explain native
+  - Native companion health -- see: decoy explain native
 
 What preflight does NOT check:
   - Platform server-side conditions (secrets, RBAC, schedules, network targets)

@@ -32,6 +32,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **Breaking: a default `decoy run` with a present but broken native companion now exits 0 on Python instead of refusing, and `decoy validate preflight --json` no longer has the `native_eligibility` member.** The CLI no longer keeps its own copy of the native rules, so preflight prints no `native.eligibility` line. A default run prints the engine's fallback warning. `--native` still refuses a broken companion.
+
 - **`decoy tokenize`, `decoy.mask()` and `decoy demo` deliver through the same staged sink as `decoy run` (DELIV C4).** A run now publishes all its output files together or none, a relative target in a library call resolves in one folder, and two outputs in different folders are refused with `layout.delivery_root_split` before any source is read. A sentry fails any module that writes pipeline output around the sink.
 
 - **The `decoy init` review notes now come from the engine scan (INIT-SCAN-SCAFFOLD C3c).** The CLI's own strategy table is gone, so one rule picks every column's strategy for `decoy init` and `decoy scan`. A review comment now reads "The scan detected ..." where it read "The scan found ...".
