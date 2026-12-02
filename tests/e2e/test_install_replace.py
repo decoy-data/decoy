@@ -494,3 +494,42 @@ def test_an_older_bundle_installs_over_a_state_with_no_rotation_data(ch: Channel
     assert run.returncode == 0, run.stderr
     assert (ch.tmp / "old_helper.log").exists()
     assert layout.read_current_version(ch.home) == "0.2.0"
+
+
+_RAW_STATES = {
+    "split-lines": '{"serial":3,\n"key_epoch":\n2,\n"revoked_keys":[\n"'
+    + "a" * 64
+    + '"],"latest":"1"}',
+    "huge-epoch": '{"serial":3,"key_epoch":99999999999999999999,"revoked_keys":[]}',
+}
+
+
+@pytest.mark.parametrize("raw", _RAW_STATES.values(), ids=_RAW_STATES.keys())
+def test_an_older_bundle_is_refused_over_rotation_data_however_the_file_is_laid_out(
+    ch: Channel, raw: str
+) -> None:
+    ch.home.mkdir()
+    (ch.home / trust_state.TRUST_STATE_FILE).write_text(raw)
+    ch.old_helper = True
+    ch.publish(ch.pins.k2, serial=9)
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode != 0 and "cannot keep the key-rotation state" in run.stderr
+    assert ch.state_bytes() == raw.encode()
+    assert not (ch.tmp / "old_helper.log").exists()
+
+
+def test_rotation_data_in_a_nested_extra_field_does_not_block_the_old_call(ch: Channel) -> None:
+    ch.home.mkdir()
+    raw = (
+        '{"serial":3,"key_epoch":1,"revoked_keys":[],"extra":{"key_epoch":2,"revoked_keys":["a"]}}'
+    )
+    (ch.home / trust_state.TRUST_STATE_FILE).write_text(raw)
+    ch.old_helper = True
+    ch.publish(ch.pins.k2, serial=9)
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode == 0, run.stderr
+    assert (ch.tmp / "old_helper.log").exists()
