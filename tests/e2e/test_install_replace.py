@@ -51,6 +51,18 @@ pytestmark = [
     pytest.mark.skipif(sys.platform.startswith("win"), reason="install.sh is POSIX-only"),
 ]
 
+# A bundle from before the signature argument: its first_install takes `<bundle> <version> [doc]`
+# and answers anything else with the usage error (exit 2), as the old helper did. It logs its call.
+_OLD_HELPER = """\
+case " $* " in *" decoy.distribution.first_install "*)
+  [ "$#" = 6 ] || [ "$#" = 7 ] || exit 2
+  echo "$*" > "$DECOY_HOME/../old_helper.log"
+  mkdir -p "$DECOY_HOME/versions" && mv "$5" "$DECOY_HOME/versions/$6" \\
+    && ln -sfn "versions/$6" "$DECOY_HOME/current" && exit 0
+  exit 4 ;;
+esac
+"""
+
 _PATCHER = """\
 import os, runpy, sys
 from pathlib import Path
@@ -81,6 +93,7 @@ class Channel:
     serve: Path = field(init=False)
     home: Path = field(init=False)
     releases: int = 0
+    old_helper: bool = False
 
     def __post_init__(self) -> None:
         self.serve, self.home = self.tmp / "serve", self.tmp / "home"
@@ -95,7 +108,8 @@ class Channel:
         wrapper.write_text(
             "#!/bin/sh\n"
             'case " $* " in *" decoy.distribution.selfcheck "*) exit 0 ;; esac\n'
-            "shift 3\n"
+            + (_OLD_HELPER if self.old_helper else "")
+            + "shift 3\n"
             f'exec "{sys.executable}" -I -B "{self.tmp / "patcher.py"}" "$@"\n'
         )
         wrapper.chmod(0o755)
@@ -420,3 +434,17 @@ def test_replace_never_combines_with_uninstall(ch: Channel) -> None:
     assert run.returncode != 0 and "cannot be combined" in run.stderr
     assert (ch.home / "settings.json").read_bytes() == SETTINGS
     assert layout.read_current_version(ch.home) == "0.1.0"
+
+
+def test_a_bundle_with_the_old_helper_is_installed_with_the_old_call(ch: Channel) -> None:
+    """`--version <older>` runs the selected bundle's own helper. The call form comes from what the
+    bundle supports, so an older bundle gets the 3-argument call and installs."""
+    ch.old_helper = True
+    ch.publish(ch.pins.k2)
+
+    run = ch.install(public_pem(ch.pins.k2))
+
+    assert run.returncode == 0, run.stderr
+    assert layout.read_current_version(ch.home) == "0.2.0"
+    logged = (ch.tmp / "old_helper.log").read_text().split()
+    assert len(logged) == 7 and logged[-1].endswith("version.json")
