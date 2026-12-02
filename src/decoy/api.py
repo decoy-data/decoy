@@ -523,8 +523,7 @@ def mask(
     Pre-scan: a config with a `pre_scan` block (`scan before(...)` in `.decoy`) is scanned
     before masking, as in `decoy run`. Uncovered columns give one `PreScanWarning` under the
     default `on_findings: warn`, then the call masks. Under `fail` they raise
-    `PreScanBlockedError`. A scan error raises `PreScanFailedError`, and a memory or capacity
-    problem raises `MemoryError`. Texts name tables and columns, never a value.
+    `PreScanBlockedError`. A scan error raises `PreScanFailedError`. Texts name tables and columns, never a value.
 
     Raises:
         ConfigValidationError: the config fails `PipelineConfig` schema
