@@ -29,6 +29,7 @@ One row closed: CHUNKED-STRUCT (engine #754, CLI #387). Rows moved:
 Other merges:
 
 - **Engine #902 (2026-12-02):** makes main green after #893 and stops the Faker lock timeout. Test only.
+- **Engine #904 (2026-12-02):** fixes the cross-lane decline test on the companion lane. Test only.
 - **Engine #909 (2026-12-02):** drops impossible positional named-field cases from a safe_output test. Test only.
 
 ## 2026-12-01: C4 delivery, PERF-GUIDE S2a to S2c, PRE-SCAN-RUN C1a, CODE-SET-NATIVE S1
