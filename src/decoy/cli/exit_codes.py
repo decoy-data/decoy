@@ -91,7 +91,7 @@ Which refusals count is the engine's call: `decoy_engine.errors.CAPACITY_REASON_
 Today that set holds `out_of_core_fanin_exceeds_budget`, `out_of_core_insufficient_memory`,
 `out_of_core_faker_pool_budget_exceeded`, `out_of_core_reorder_budget_too_small`,
 `pool_exceeds_cache_budget`, `generation_budget_exceeded`, `nonfk_full_frame_capacity_exceeded`,
-`process_out_of_memory` and `isolated_worker_out_of_memory`; a bare `MemoryError` also exits 5. The engine lists every
+`isolated_readback_capacity_exceeded`, `process_out_of_memory` and `isolated_worker_out_of_memory`; a bare `MemoryError` also exits 5. The engine lists every
 other budget or capacity code with the reason it is not capacity (a rejected setting, disk or
 quota, a routing refusal, a different limit) and those keep their usual exit.
 
