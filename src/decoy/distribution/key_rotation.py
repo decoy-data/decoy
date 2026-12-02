@@ -210,8 +210,15 @@ def resolve_main_key(document: bytes, signature_b64: str, home: Path) -> TrustDe
     """Decide which main key verifies ``document`` and verify it. Reads the pins and the trust
     state of ``home``; writes nothing. Raises ``TrustRefusal``, or ``NoPinnedKeyError`` when this
     build pins no main key. Callers run it again under the install lock before they record."""
+    return resolve_for_state(document, signature_b64, trust_state.read_trust_state(home))
+
+
+def resolve_for_state(
+    document: bytes, signature_b64: str, state: trust_state.TrustState
+) -> TrustDecision:
+    """``resolve_main_key`` against a state the caller already holds. `first_install` uses it to
+    resolve against an empty state when it recovers an unreadable ``trust_state.json``."""
     pinned = release_key.pinned_public_pem()
-    state = trust_state.read_trust_state(home)
     found = decode(document)
     if found.statement is not None:
         pem, epoch, revoked = _with_statement(found, state, _backup_or_none())

@@ -186,13 +186,17 @@ def test_install_sh_does_not_write_trust_state_outside_the_lock(tmp_path, keypai
     assert not (home / "trust_state.json").exists()
 
 
-def _first_install(monkeypatch, tmp_path, doc_bytes: bytes, bundle: Path) -> int:
+def _first_install(monkeypatch, tmp_path, signed: tuple[bytes, str], bundle: Path) -> int:
+    """first_install on a document and its signature, as install.sh hands them over."""
     from decoy.distribution import first_install
 
+    doc_bytes, sig = signed
     doc_file = tmp_path / f"vd{next(_n)}.json"
     doc_file.write_bytes(doc_bytes)
+    sig_file = tmp_path / f"{doc_file.name}.sig"
+    sig_file.write_text(sig)
     monkeypatch.setenv("DECOY_HOME", str(tmp_path / "fi_home"))
-    return first_install.main([str(bundle), "0.2.0", str(doc_file)])
+    return first_install.main([str(bundle), "0.2.0", str(doc_file), str(sig_file)])
 
 
 def test_concurrent_bootstraps_never_lower_the_highest_serial(tmp_path, keypair, monkeypatch):
@@ -205,8 +209,8 @@ def test_concurrent_bootstraps_never_lower_the_highest_serial(tmp_path, keypair,
     home = tmp_path / "fi_home"
     seed, _ = _doc(key, tmp_path / "serve", serial=1, expires=_FUTURE)
     _record(seed, home)
-    d10, _ = _doc(key, tmp_path / "serve", serial=10, expires=_FUTURE)
-    d9, _ = _doc(key, tmp_path / "serve", serial=9, expires=_FUTURE)
+    d10 = _doc(key, tmp_path / "serve", serial=10, expires=_FUTURE)
+    d9 = _doc(key, tmp_path / "serve", serial=9, expires=_FUTURE)
     missing = tmp_path / "no-bundle"
     assert _first_install(monkeypatch, tmp_path, d10, missing) == first_install.EXIT_FAILED
     assert _stored_serial(home) == 10
@@ -218,7 +222,7 @@ def test_first_install_refuses_an_expired_document_under_the_lock(tmp_path, keyp
     from decoy.distribution import first_install
 
     key, _ = keypair
-    expired, _ = _doc(key, tmp_path / "serve", serial=5, expires=_PAST)
+    expired = _doc(key, tmp_path / "serve", serial=5, expires=_PAST)
     assert (
         _first_install(monkeypatch, tmp_path, expired, tmp_path / "no-bundle")
         == first_install.EXIT_STALE

@@ -175,7 +175,19 @@ def write_trust_state(
     (union), an epoch rise sets ``serial`` to the new document's serial (0 with no document) so
     the old epoch's floor never carries over, and unknown top-level fields are kept as read.
     Raises InstallError and writes nothing if the result would not read back safely."""
-    new = _next_state(read_trust_state(home), decision, latest, document_serial)
+    _store(home, _next_state(read_trust_state(home), decision, latest, document_serial))
+
+
+def reset_trust_state(
+    home: Path, decision: Decision, *, latest: object, document_serial: int | None
+) -> None:
+    """Replace an unreadable state file with the state this verified decision gives from nothing.
+    Only for recovery after the caller has verified the document: the old file is not read, so
+    its epoch, revocations and extra fields are gone."""
+    _store(home, _next_state(TrustState(), decision, latest, document_serial))
+
+
+def _store(home: Path, new: TrustState) -> None:
     text = _state_text(new)
     home.mkdir(parents=True, exist_ok=True)
     try:

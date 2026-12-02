@@ -23,7 +23,11 @@
 #
 # Usage:
 #   curl -LsSf https://trydecoy.com/cli/install.sh | sh
-#   sh install.sh [--version X.Y.Z] [uninstall]
+#   sh install.sh [--version X.Y.Z] [--replace] [uninstall]
+#
+# --replace installs a new runtime beside an existing one (the recovery `decoy upgrade` names
+# when the update channel changes format or its key). It deletes nothing: retained versions,
+# settings.json and a valid trust_state.json stay as they are.
 #
 # Env overrides (also used by the test harness):
 #   DECOY_HOME            install root (default: ~/.decoy)
@@ -152,12 +156,14 @@ uninstall() {
 
 ACTION=install
 PIN_VERSION=""
+REPLACE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     uninstall) ACTION=uninstall ;;
+    --replace) REPLACE=1 ;;
     --version) shift; PIN_VERSION="${1:-}" ;;
     --version=*) PIN_VERSION="${1#--version=}" ;;
-    -h|--help) printf 'usage: install.sh [--version X.Y.Z] [uninstall]\n'; exit 0 ;;
+    -h|--help) printf 'usage: install.sh [--version X.Y.Z] [--replace] [uninstall]\n'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
@@ -192,9 +198,19 @@ has_version_dir() {
   done
   return 1
 }
+EXISTING=0
 if [ -e "$DECOY_HOME/current" ] || [ -L "$DECOY_HOME/current" ] || has_version_dir; then
+  EXISTING=1
+fi
+# --replace is the one way to install over an existing home. It still deletes nothing (the new
+# runtime lands in a fresh slot and `current` flips), and it needs a runtime to replace.
+if [ "$REPLACE" = 1 ] && [ "$EXISTING" = 0 ]; then
+  die "replace_no_existing_install: no existing Decoy install; run this installer without --replace for a normal install"
+fi
+if [ "$EXISTING" = 1 ] && [ "$REPLACE" = 0 ]; then
   info "an existing Decoy runtime is installed at $DECOY_HOME."
   info "this bootstrap installs only; it will NOT replace an existing runtime."
+  info "to install this release over it and keep your settings, run:  sh install.sh --replace"
   # Print a command that runs NOW: an interrupted first install can leave versions/<v>
   # with no `current` and no PATH launcher, where a bare `decoy upgrade` is not found.
   RECOVER=""
@@ -243,6 +259,50 @@ else
   printf '%s\n' "$PINNED_PUBKEY" > "$PUBKEY"
 fi
 
+pin_fingerprint() {
+  # pin_fingerprint PEM_FILE -- print the key id `decoy.distribution.signing.fingerprint` gives:
+  # sha256 of the raw 32-byte Ed25519 key. Portable (GNU and BSD/LibreSSL): no `openssl pkey`, no
+  # pipeline that could hide a failed stage. Each step writes a file and its own status is
+  # checked, because `set -e` only sees the last command of a pipeline. The DER must be exactly
+  # the 44-byte Ed25519 SubjectPublicKeyInfo: a 12-byte fixed prefix, then the key.
+  _b64="$WORK/pin.b64"; _der="$WORK/pin.der"; _head="$WORK/pin.head"; _hex="$WORK/pin.hex"; _key="$WORK/pin.key"
+  sed -e '/^-----/d' -e 's/[[:space:]]//g' "$1" > "$_b64" || return 1
+  openssl base64 -d -A -in "$_b64" -out "$_der" 2>/dev/null || return 1
+  _len=$(wc -c < "$_der") || return 1
+  _len=$(printf '%s' "$_len" | tr -d ' ') || return 1
+  [ "$_len" = 44 ] || return 1
+  dd if="$_der" of="$_head" bs=1 count=12 2>/dev/null || return 1
+  od -An -tx1 "$_head" > "$_hex" || return 1
+  _prefix=$(tr -d ' \n' < "$_hex") || return 1
+  [ "$_prefix" = 302a300506032b6570032100 ] || return 1
+  dd if="$_der" of="$_key" bs=1 skip=12 count=32 2>/dev/null || return 1
+  _fp=$(sha256_of "$_key") || return 1
+  case "$_fp" in *[!0-9a-f]*) return 1 ;; esac
+  [ "${#_fp}" = 64 ] || return 1
+  printf '%s\n' "$_fp"
+}
+
+refuse_if_pin_revoked() {
+  # --replace only: the home records the keys it revoked, so an installer that pins one of them
+  # is out of date. Refuse before any download. Only the "revoked_keys" array is searched, so
+  # the same text elsewhere in the file (another field) does not match.
+  [ -e "$DECOY_HOME/trust_state.json" ] || return 0
+  _fp=$(pin_fingerprint "$PUBKEY") || die "cannot read the pinned release key; download the latest installer"
+  _arr="$WORK/revoked.txt"
+  if grep -o '"revoked_keys"[[:space:]]*:[[:space:]]*\[[^]]*\]' "$DECOY_HOME/trust_state.json" > "$_arr"; then
+    :
+  else
+    # grep exits 1 when the array is absent (nothing revoked); any other status is a real error.
+    [ "$?" = 1 ] || die "could not read $DECOY_HOME/trust_state.json"
+    return 0
+  fi
+  _line=$(sed -n '1p' "$_arr") || die "could not read $DECOY_HOME/trust_state.json"
+  case "$_line" in
+    *"\"$_fp\""*) die "this installer is out of date; download the latest installer" ;;
+  esac
+}
+[ "$REPLACE" = 0 ] || refuse_if_pin_revoked
+
 # Base URL for pinned bundles: release assets, independent of where the version document is served.
 BASE_URL="${DECOY_BUNDLE_BASE:-$DEFAULT_BUNDLE_BASE}"
 BASE_SET="${DECOY_BUNDLE_BASE:-}"
@@ -285,7 +345,14 @@ else
   # Fast refusal only. The authoritative read-compare-write runs in first_install under the
   # install lock; this script never writes trust_state.json. An existing state file whose
   # serial cannot be read is a refusal, never "nothing seen".
-  if [ -e "$TRUST_STATE" ]; then
+  #
+  # The fast check is skipped when the stored serial may belong to an older key epoch: in replace
+  # mode, and when the document carries a rotation statement (the exact canonical token below;
+  # the statement is one opaque base64 string, so no nested field can fake it). The epoch-aware
+  # check runs in first_install.
+  HAS_ROTATION=0
+  if grep -q '"key_rotation":"' "$VDOC"; then HAS_ROTATION=1; fi
+  if [ -e "$TRUST_STATE" ] && [ "$REPLACE" = 0 ] && [ "$HAS_ROTATION" = 0 ]; then
     SEEN_SERIAL=$(json_top_number "$TRUST_STATE" serial || true)
     [ -n "$SEEN_SERIAL" ] || die "$TRUST_STATE exists but has no readable 'serial' -- refusing"
     if [ "$SERIAL" -lt "$SEEN_SERIAL" ]; then
@@ -414,11 +481,16 @@ fi
 #    leaves nothing live and after it the new runtime live. (Same-version repair + upgrade
 #    are `decoy upgrade`'s job: it stages a fresh versions/<version>+<build> and flips.)
 DEST="$VERSIONS/$VERSION"
+# first_install takes the signed document AND its signature, and resolves the trust decision
+# itself (key rotation, revocation, epoch-aware serial). --replace places the bundle in a fresh
+# slot beside the existing runtime and never removes a retained version.
+if [ "$REPLACE" = 1 ]; then set -- --replace; else set --; fi
 DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
-  "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
+  "$PYBIN" -I -B -m decoy.distribution.first_install "$@" "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC" "$FRESHNESS_DOC.sig"} \
   || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
 rm -rf "$INCOMING"
 
+[ "$REPLACE" = 0 ] || DEST="$DECOY_HOME/current"
 info "installed decoy $VERSION -> $DEST"
 info "launcher: $DECOY_BIN_DIR/decoy"
 case ":$PATH:" in
