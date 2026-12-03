@@ -176,8 +176,27 @@ class VerifiedInstall:
         )
         return env
 
+    def launcher(self) -> Path:
+        """The installed `decoy` launcher, or `StepFailed` when it is missing or resolves outside
+        the root (a link out of the root would run code the verified install never laid down)."""
+        return self._executable("bin", "decoy")
+
+    def bundle_python(self) -> Path:
+        """The installed bundle's Python, under the same containment rule as `launcher`."""
+        return self._executable("home", "current", "python", "bin", "python3")
+
+    def _executable(self, *parts: str) -> Path:
+        path = self.root.joinpath(*parts)
+        try:
+            inside = path.resolve(strict=True).is_relative_to(self.root.resolve())
+        except OSError:
+            inside = False
+        if not (inside and path.is_file()):
+            raise StepFailed("smoke_install_failed")
+        return path
+
     def _decoy(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        launcher = self.root / "bin" / "decoy"
+        launcher = self.launcher()
         return subprocess.run(
             [str(launcher), *args],
             cwd=cwd or self.root,
@@ -187,7 +206,7 @@ class VerifiedInstall:
         )
 
     def _bundle_python(self, code: str) -> str | None:
-        python = self.root / "home" / "current" / "python" / "bin" / "python3"
+        python = self.bundle_python()
         run = subprocess.run(
             [str(python), "-I", "-c", code], env=self._env(), capture_output=True, text=True
         )

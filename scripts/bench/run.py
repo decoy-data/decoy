@@ -1,32 +1,35 @@
-"""Benchmark entry point (PERF-GUIDE S2c). Only the provisional mode exists in this slice.
+"""Benchmark entry point (PERF-GUIDE S2c, S3a-2). Two modes, never both.
+
+Provisional (a developer's own launcher; every record says `provisional: true`):
 
     python -m scripts.bench.run --provisional --decoy "<launcher>" --cell MASK/1M --class Small
 
-Every attempt it writes carries `provisional: true`; the publisher and the site check refuse such
-records as release evidence. The release entry (a verified install and a campaign manifest) is
-S3a-2 and is not reachable from here.
+Release (a campaign manifest and a signed candidate; the launcher and the bundle Python come only
+from the verified install, so there is no `--decoy`, `--python` or `--campaign` here):
+
+    python -m scripts.bench.run --manifest M --dist DIR --candidate candidate.json \\
+        --pubkey release.pem --target linux-x86_64 --cell MASK/1M --class Small
+
+The publisher and the site check refuse provisional records as release evidence.
 """
 
 from __future__ import annotations
 
 import argparse
 import shlex
+import shutil
 import socket
-import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.bench import _attempt, _limits, fixtures, scenarios
+from scripts.bench import _attempt, _guard, _limits, _release, fixtures, scenarios
 
 DEFAULT_RECORDS = Path("docs/records/perf-guide")
 DEFAULT_FIXTURES = Path.home() / ".cache" / "decoy-bench" / "fixtures"
-
-
-def _commit() -> str:
-    done = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
-    return done.stdout.strip() if done.returncode == 0 else "unknown"
+RELEASE_ONLY = ("dist", "candidate", "pubkey", "target")
+PROVISIONAL_ONLY = ("decoy", "python", "campaign")
 
 
 def parse_cell(text: str) -> tuple[str, str]:
@@ -38,30 +41,56 @@ def parse_cell(text: str) -> tuple[str, str]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="scripts.bench.run", description=__doc__)
-    parser.add_argument("--provisional", action="store_true", required=True)
-    parser.add_argument("--decoy", required=True, help="launcher command, split like a shell line")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--provisional", action="store_true")
+    mode.add_argument("--manifest", type=Path, help="campaign manifest (release mode)")
     parser.add_argument("--cell", required=True, type=parse_cell, help="SCENARIO/SIZE")
     parser.add_argument("--class", dest="cls", required=True, choices=sorted(scenarios.CLASSES))
-    parser.add_argument("--campaign", default="provisional")
-    parser.add_argument("--host", default=socket.gethostname())
-    parser.add_argument("--python", default=sys.executable, help="the bundle's Python")
+    parser.add_argument(
+        "--host", help="host name for the cell key (default: this machine; release: must be it)"
+    )
     parser.add_argument("--records", type=Path, default=DEFAULT_RECORDS)
     parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
+    prov = parser.add_argument_group("provisional mode only")
+    prov.add_argument("--decoy", help="launcher command, split like a shell line")
+    prov.add_argument("--python", help="the bundle's Python (default: this one)")
+    prov.add_argument("--campaign", help="campaign id (default: provisional)")
+    rel = parser.add_argument_group("release mode only")
+    rel.add_argument("--dist", type=Path, help="the signed candidate's dist folder")
+    rel.add_argument("--candidate", type=Path, help="candidate.json")
+    rel.add_argument("--pubkey", type=Path, help="the release public key (PEM)")
+    rel.add_argument("--target", help="the platform triple to install, as in the version document")
     return parser
 
 
+def _check_mode_arguments(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
+    release = args.manifest is not None
+    given = {name for name in (*RELEASE_ONLY, *PROVISIONAL_ONLY) if getattr(args, name) is not None}
+    foreign = given & set(PROVISIONAL_ONLY if release else RELEASE_ONLY)
+    if foreign:
+        parser.error("not allowed in this mode: " + ", ".join(f"--{n}" for n in sorted(foreign)))
+    needed = RELEASE_ONLY if release else ("decoy",)
+    missing = [n for n in needed if getattr(args, n) is None]
+    if missing:
+        parser.error("required in this mode: " + ", ".join(f"--{n}" for n in missing))
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    _check_mode_arguments(parser, args)
+    if args.manifest is not None:
+        return _release.run_release(args)
     scenario_id, size = args.cell
     scenario = scenarios.SCENARIOS[scenario_id]
     rows = scenarios.SIZES[size]
     machine = scenarios.CLASSES[args.cls]
     key = {
-        "campaign": args.campaign,
+        "campaign": args.campaign or "provisional",
         "scenario": scenario_id,
         "size": size,
         "cls": args.cls,
-        "host": args.host,
+        "host": args.host or socket.gethostname(),
     }
     facts = _limits.read_host(sys.platform)
     failures = _limits.check_host(machine, facts)
@@ -70,38 +99,29 @@ def main(argv: Sequence[str] | None = None) -> int:
         fixture = fixtures.write_fixture(args.fixtures, scenario.tables, rows)
     workdir = Path(tempfile.mkdtemp(prefix="decoy-bench-"))
     try:
-        return _run(args, key, scenario_id, size, rows, machine, facts, failures, fixture, workdir)
+        return _run(args, key, machine, facts, failures, fixture, workdir)
     finally:
-        _remove(workdir)
+        shutil.rmtree(workdir, ignore_errors=True)
 
 
-def _run(args, key, scenario_id, size, rows, machine, facts, failures, fixture, workdir) -> int:
-    scratch = workdir / "attempt"
-    probe = _limits.child_env(_limits.fresh_home(workdir / "probe"))
-    bundle = _limits.bundle_values(Path(args.python), probe)
-
-    def resource_check(resources):
-        if bundle is None:
-            return ["bundle_values"]
-        return _limits.check_resources(machine, resources, bundle)
-
+def _run(args, key, machine, facts, failures, fixture, workdir) -> int:
+    scenario_id, size = args.cell
+    python = Path(args.python or sys.executable)
+    host, resource_check = _limits.class_check(machine, facts, python, workdir)
     try:
         doc = _attempt.run_attempt(
             args.records,
             key,
             fixture_dir=fixture,
-            scratch=scratch,
+            scratch=workdir / "attempt",
             launcher=shlex.split(args.decoy),
-            commit=_commit(),
+            commit=_attempt.current_commit(),
             provisional=True,
-            rows=rows,
-            host_facts={
-                "platform": facts.platform,
-                "cpus": facts.cpus,
-                "mem_bytes": facts.mem_bytes,
-            },
+            rows=scenarios.SIZES[size],
+            host_facts=host,
             class_failures=failures,
             resource_check=resource_check,
+            check=_guard.make_check(scenario_id),
         )
     except _attempt.AttemptRefused as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
@@ -111,12 +131,6 @@ def _run(args, key, scenario_id, size, rows, machine, facts, failures, fixture, 
         + (f" ({doc['reason']})" if doc["reason"] else "")
     )
     return 0 if doc["state"] == _attempt.OK else 1
-
-
-def _remove(path: Path) -> None:
-    import shutil
-
-    shutil.rmtree(path, ignore_errors=True)
 
 
 if __name__ == "__main__":

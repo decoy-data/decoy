@@ -142,9 +142,16 @@ def test_medium_shape_passes_medium_and_fails_small(tmp_path):
     assert lim.check_host(sc.CLASSES["Small"], medium) == ["machine_type", "memory_total", "cpus"]
 
 
-def test_large_and_unknown_class_refused(tmp_path):
+def test_large_shape_passes_large_and_a_wrong_machine_type_fails(tmp_path):
     facts = _gcp_host(tmp_path, kib=64_000_000, cpus=16, machine="n2-standard-16")
-    assert lim.check_host(sc.CLASSES["Large"], facts) == ["platform"]
+    assert lim.check_host(sc.CLASSES["Large"], facts) == []
+    (tmp_path / "hm").mkdir()
+    highmem = _gcp_host(tmp_path / "hm", kib=64_000_000, cpus=16, machine="n2-highmem-16")
+    assert lim.check_host(sc.CLASSES["Large"], highmem) == ["machine_type"]
+
+
+def test_an_unknown_class_is_still_refused(tmp_path):
+    facts = _gcp_host(tmp_path, kib=64_000_000, cpus=16, machine="n2-standard-16")
     unknown = sc.MachineClass("Huge", 64, 256 * GIB, "256 GiB", "gcp")
     assert lim.check_host(unknown, facts) == ["platform"]
 

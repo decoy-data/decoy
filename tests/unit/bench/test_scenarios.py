@@ -1,8 +1,8 @@
 """AT-3 of PERF-GUIDE: the frozen scenarios, on the installed dev CLI with a 1k fixture.
 
 The first half pins constants (a change is a new benchmark). The second half runs every scenario
-through `decoy run` and compares the delivered output with the frozen values. MASK-SCAN skips its
-`pre_scan` case until PRE-SCAN-RUN makes `run` report that check.
+through `decoy run` and compares the delivered output with the frozen values, bucket labels
+included (B7, S3b step 0: no pipeline is edited to dodge `bucketize`).
 """
 
 from __future__ import annotations
@@ -22,7 +22,6 @@ from scripts.bench import scenarios as sc
 
 ROWS = sc.SUBSET_1K_ROWS
 KEY_HEX = "ab" * sc.KEY_BYTES
-BUCKET_LINE = re.compile(r"^    (balance|amount) +: bucketize\([^\n]*\n", re.M)
 
 # --- frozen constants -----------------------------------------------------------------------
 
@@ -116,6 +115,14 @@ def test_every_column_has_one_treatment():
             | (set(sc.FAKER_PROVIDERS) if table == "customers" else set())
         )
         assert treated == names
+
+
+def test_column_strategies_cover_every_column_once():
+    for table, schema in fx.SCHEMAS.items():
+        strategies = sc.column_strategies(table)
+        assert set(strategies) == set(schema.names)
+        assert set(strategies.values()) <= set(sc.NULL_RULE)
+    assert sc.column_strategies("orders")["amount"] == "bucketize"
 
 
 def test_delivered_schema_names_follow_the_fixture():
@@ -213,11 +220,6 @@ def _invoke(sid, tmp, pipeline, out, home, key):
     return done, doc, out
 
 
-def _keep_buckets(text: str) -> str:
-    """The pipeline with each `bucketize` column kept as it is."""
-    return BUCKET_LINE.sub(lambda m: f"    keep {m.group(1)}\n", text)
-
-
 def _rows_by_id(path: Path, key: str) -> dict[int, dict]:
     return {row[key]: row for row in pq.read_table(path).to_pylist()}
 
@@ -228,9 +230,18 @@ def _schema(path: Path) -> list[tuple[str, str]]:
 
 
 def _expected_schema(sid: str, table: str) -> list[tuple[str, str]]:
-    """The frozen schema with the two bucketize columns as the kept float64 they are today."""
-    frozen = sc.DELIVERED_SCHEMA[sid][table]
-    return [(n, "double" if n in sc.BUCKET_COLUMNS else t) for n, t in frozen]
+    return list(sc.DELIVERED_SCHEMA[sid][table])
+
+
+def _labels_match(delivered: Path, source: Path, key: str, column: str) -> None:
+    """Every delivered bucket label is the exact `floor(v / 100) * 100` text of its source value."""
+    src = _rows_by_id(source, key)
+    got = _rows_by_id(delivered, key)
+    assert got
+    for k, row in got.items():
+        value = src[k][column]
+        expected = None if value is None else sc.bucket_label(value)
+        assert row[column] == expected
 
 
 def test_strategies_and_providers_exist_in_the_installed_engine():
@@ -252,7 +263,7 @@ def test_strategies_and_providers_exist_in_the_installed_engine():
 
 @pytest.mark.parametrize("sid", ["MASK", "MASK-SCAN", "MASK-REPEAT"])
 def test_mask_scenarios_deliver_the_frozen_output(sid, tmp_path, fixture_dir):
-    done, doc, out = _run(sid, tmp_path, fixture_dir, _keep_buckets)
+    done, doc, out = _run(sid, tmp_path, fixture_dir)
     assert done.returncode == 0, done.stderr[-400:]
     assert doc["exit_code"] == 0
     (table,) = doc["tables"]
@@ -279,10 +290,11 @@ def test_mask_scenarios_deliver_the_frozen_output(sid, tmp_path, fixture_dir):
     assert len(emails - {None}) >= 2
     changed = sum(got[k]["birth_date"] != source[k]["birth_date"] for k in got)
     assert changed >= 0.9 * ROWS
+    _labels_match(delivered, fixture_dir / "customers.parquet", "customer_id", "balance")
 
 
 def test_subset_mask_keeps_the_frozen_parent_set(tmp_path, fixture_dir):
-    done, doc, out = _run("SUBSET-MASK", tmp_path, fixture_dir, _keep_buckets)
+    done, doc, out = _run("SUBSET-MASK", tmp_path, fixture_dir)
     assert done.returncode == 0, done.stderr[-400:]
     assert [t["delivery"]["output"] for t in doc["tables"]] == [
         "customers.parquet",
@@ -306,6 +318,10 @@ def test_subset_mask_keeps_the_frozen_parent_set(tmp_path, fixture_dir):
     assert len(pairs) == len(set(pairs))
     assert set(pairs) == expected
     assert {o["note"] for o in delivered} == {sc.REDACT_REPLACEMENT}
+    _labels_match(
+        out / "customers.parquet", fixture_dir / "customers.parquet", "customer_id", "balance"
+    )
+    _labels_match(out / "orders.parquet", fixture_dir / "orders.parquet", "order_id", "amount")
 
 
 def test_generate_delivers_the_frozen_schema(tmp_path, fixture_dir):
@@ -325,19 +341,29 @@ def test_generate_delivers_the_frozen_schema(tmp_path, fixture_dir):
 
 
 def test_missing_key_stops_the_run(tmp_path, fixture_dir):
-    done, doc, out = _run("MASK", tmp_path, fixture_dir, _keep_buckets, key=None)
+    done, doc, out = _run("MASK", tmp_path, fixture_dir, key=None)
     assert done.returncode != 0
     assert doc is not None and doc["failure"]["reason"]["code"] == "missing_mask_secret"
     assert not (out / "customers.parquet").exists()
 
 
 def test_mask_scan_reports_the_pre_scan_check(tmp_path, fixture_dir):
-    done, doc, _ = _run("MASK-SCAN", tmp_path, fixture_dir, _keep_buckets)
+    done, doc, _ = _run("MASK-SCAN", tmp_path, fixture_dir)
     assert done.returncode == 0, done.stderr[-400:]
     checks = {c["id"]: c for c in doc["checks"]}
-    if sc.PRE_SCAN_CHECK_ID not in checks:
-        pytest.skip("PRE-SCAN-RUN has not landed: `decoy run` reports no pre_scan check")
-    assert sc.PRE_SCAN_PASSED_COUNT is not None, "freeze PRE_SCAN_PASSED_COUNT from this run"
+    assert sc.PRE_SCAN_CHECK_ID in checks
+    assert sc.PRE_SCAN_PASSED_COUNT is not None
     check = checks[sc.PRE_SCAN_CHECK_ID]
     assert check["status"] == "passed"
     assert check["counts"]["pass"] == sc.PRE_SCAN_PASSED_COUNT > 0
+
+
+def _email_passthrough(text: str) -> str:
+    return text.replace("    email      : faker(person_email)\n", "    keep email\n")
+
+
+def test_mask_scan_warns_when_email_is_left_unmasked(tmp_path, fixture_dir):
+    done, doc, _ = _run("MASK-SCAN", tmp_path, fixture_dir, _email_passthrough)
+    assert done.returncode == 0, done.stderr[-400:]
+    check = {c["id"]: c for c in doc["checks"]}[sc.PRE_SCAN_CHECK_ID]
+    assert check["status"] == "warned"
