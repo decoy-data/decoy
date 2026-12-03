@@ -1,10 +1,5 @@
 {
  "sentry_id": "module-size",
  "created_in": "LAYOUT-C2",
- "entries": {
-  "src/decoy/cli/preflight.py": {
-   "reason": "legacy module over the 800-line cap when LAYOUT C2 recorded it; may only shrink",
-   "max": 810
-  }
- }
+ "entries": {}
 }
