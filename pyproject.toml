@@ -152,10 +152,13 @@ dependencies = [
     # with only the engine version changed, so the certified profile keeps jsonpath-ng==1.8.0 to
     # match them.
     #
+    # 0.28.7 keeps the 70 pins except faker, which moves to 40.54.0 with the engine. The engine
+    # lists no certified CLI runtime row for that set yet (fingerprint pending).
+    #
     # Hard-pinned to one engine release. The platform is parked and stays on
     # 0.18.0, so the two pins differ for now. The engine is not on PyPI, so CI
-    # and the smoke docs install the `v0.28.6` git tag.
-    "decoy-engine==0.28.6",
+    # and the smoke docs install the `v0.28.7` git tag.
+    "decoy-engine==0.28.7",
     # Pin the typer minor: `typer utils docs` metavar rendering differs across
     # typer minors (0.26.x emits `TEXT`/`FILE`; 0.27.x emits `<str>`/`<file>`),
     # and docs/cli-reference.md is committed and checked by the test_cli_surface

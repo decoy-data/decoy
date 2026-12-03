@@ -62,6 +62,29 @@ def strict_csv() -> Iterator[None]:
         yield
 
 
+def _zero_padded_code_columns(target: Any, parse_dates: Sequence[str]) -> list[str]:
+    """Columns to keep as text: every non-blank cell is digits and one has a leading zero.
+
+    A ZIP or an account number such as `00501` is a code, not a quantity. Read as a number it
+    loses the zero, and the generated values come out short. The digit and leading-zero checks
+    are the engine's, the same ones `decoy scan` uses. A column named in `parse_dates` is left to
+    the date parse.
+    """
+    from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask
+
+    raw = read_fit_csv(target, dtype=str, index_col=False, keep_default_na=False)
+    skip = set(parse_dates)
+    codes: list[str] = []
+    for column in raw.columns:
+        cells = raw[column]
+        filled = cells[cells.str.strip() != ""]
+        if column in skip or filled.empty:
+            continue
+        if ascii_digits_mask(filled).all() and leading_zero_mask(filled).any():
+            codes.append(column)
+    return codes
+
+
 def fit_exact_snapshot(
     source: Path,
     *,
@@ -169,7 +192,15 @@ def fit_exact_snapshot(
     read_failed = False
     try:
         with strict_csv():
-            df = read_fit_csv(read_target, parse_dates=list(parse_dates) or False, index_col=False)
+            text_codes = _zero_padded_code_columns(read_target, parse_dates)
+            if hasattr(read_target, "seek"):
+                read_target.seek(0)
+            df = read_fit_csv(
+                read_target,
+                parse_dates=list(parse_dates) or False,
+                index_col=False,
+                dtype={column: str for column in text_codes} or None,
+            )
     except Exception:
         read_failed = True
     if read_failed:

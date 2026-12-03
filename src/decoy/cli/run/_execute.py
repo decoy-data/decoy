@@ -231,6 +231,8 @@ def _masked_chunks(
             key_provider=key_provider,
             route_evidence_sink=evidence,
             adapter=_pandas_only_adapter_type()() if pandas_only else None,
+            # Engine 0.28.7 defaults this to the usable cores. A chunked run keeps one thread.
+            native_threads=1,
         )
     except Exception as exc:
         failure = _value_free_failure(exc)

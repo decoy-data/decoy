@@ -35,6 +35,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **Engine repin to `decoy-engine==0.28.7` (`v0.28.7`).** The pin moves from 0.28.6. The engine now needs pandas 2.0 or later and moves Faker to 40.54.0, so generated values for a given seed can change. A generate column of a pooled Faker type draws from a pool at 50,000 rows or more. A chunked run now uses the usable cores for its native kernels; the CLI keeps one thread for it, as before. `requirements-certified.txt` pins `faker==40.54.0`; its recorded fingerprint is stale until the engine certifies a row for that set. No CLI flag or verb changes.
+
 - **Breaking: a default `decoy run` with a present but broken native companion now exits 0 on Python instead of refusing, and `decoy validate preflight --json` no longer has the `native_eligibility` member.** The CLI no longer keeps its own copy of the native rules, so preflight prints no `native.eligibility` line. A default run prints the engine's fallback warning. `--native` still refuses a broken companion.
 
 - **`decoy tokenize`, `decoy.mask()` and `decoy demo` deliver through the same staged sink as `decoy run` (DELIV C4).** A run now publishes all its output files together or none, a relative target in a library call resolves in one folder, and two outputs in different folders are refused with `layout.delivery_root_split` before any source is read. A sentry fails any module that writes pipeline output around the sink.
