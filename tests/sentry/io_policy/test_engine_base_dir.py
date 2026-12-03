@@ -108,9 +108,10 @@ def test_the_walk_sees_the_known_call_sites() -> None:
         "cli/tokenize.py",
         "cli/demo.py",
         "cli/compile_explain.py",
-        "cli/preflight.py",
+        "cli/preflight/__init__.py",
+        "cli/preflight/_capacity.py",
         "cli/gate/_layers.py",
-    } <= files
+    }.issubset(files)
 
 
 SEEDED = {
