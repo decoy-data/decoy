@@ -1,7 +1,8 @@
 """Experimental: decoy.mask() / decoy.scan() -- the library one-liner API (OSS-launch S6).
 
 The Python API is experimental: `mask`, `scan`, `MaskSecretConfigError`,
-`ConfigValidationError` and `UnsupportedCloudEndpointError` ship and work, and their names and
+`ConfigValidationError`, `UnsupportedCloudEndpointError`, `PreScanWarning`,
+`PreScanBlockedError` and `PreScanFailedError` ship and work, and their names and
 shape may change in a 1.x minor release. See `docs/release/versioning.md`, "Stability tiers".
 
 Thin wrappers over `decoy_engine`'s existing public entrypoints. They reuse
@@ -35,6 +36,7 @@ from typing import Any, TypeVar
 
 import pandas as pd
 import pyarrow as pa
+from decoy_engine.profiling import PreScanBlockedError, PreScanFailedError, PreScanWarning
 
 from decoy import _mask_secret, _mask_secret_guidance, _native_gate
 from decoy.cli._sources import (
@@ -56,7 +58,13 @@ from decoy.cli.io import (
     scan_prepared_sources,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
-from decoy.cli.run import _load_sources_from_config, check_before_read
+from decoy.cli.run import (
+    PreScanModelRefused,
+    _load_sources_from_config,
+    check_before_read,
+    check_pre_scan,
+    finding_line,
+)
 from decoy.cli.scanning import (
     API_SPELLING,
     DEFAULT_SCAN_ROWS,
@@ -69,6 +77,9 @@ from decoy.cli.scanning import (
 __all__ = [
     "ConfigValidationError",
     "MaskSecretConfigError",
+    "PreScanBlockedError",
+    "PreScanFailedError",
+    "PreScanWarning",
     "UnsupportedCloudEndpointError",
     "mask",
     "scan",
@@ -89,6 +100,27 @@ class ConfigValidationError(ValueError):
 
 DataInput = "str | Path | pd.DataFrame | Mapping[str, pd.DataFrame | pa.Table] | None"
 ConfigInput = "str | Path | dict"
+
+
+def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
+    """The run-start pre-scan of `mask`, the same core `decoy run` calls (`check_pre_scan`).
+
+    A refused model is a `ConfigValidationError` naming `pre_scan.detectors`. Uncovered columns
+    give one `PreScanWarning` under `warn` and raise `PreScanBlockedError` under `fail`, before
+    any source is loaded. The text names tables and columns, never a value."""
+    outcome = check_pre_scan(config_dict, base_dir)
+    if outcome is None:
+        return
+    if isinstance(outcome, PreScanModelRefused):
+        from decoy.cli.gate import model_finding
+
+        message = model_finding(outcome.status, "pre_scan").message
+        raise ConfigValidationError(f"pre_scan.detectors: {message}")
+    if outcome.blocking:
+        raise PreScanBlockedError(outcome)
+    if outcome.findings:
+        text = "; ".join(finding_line(f) for f in outcome.findings)
+        warnings.warn(PreScanWarning(text), stacklevel=1)  # caller's line may hold a key
 
 
 def _load_config_dict(config: Any) -> dict:
@@ -605,12 +637,10 @@ def mask(
             quiet_hooks(lambda item: warnings.warn(item.message, stacklevel=2)),
             mint_invocation_id(),
         )
-        # Every `sources:` entry now points at a real file (the caller's
-        # own declared path, or one of the temp files just staged), so the
-        # CLI's own loader (`decoy.cli.run._load_sources_from_config`)
-        # handles both cases uniformly -- identical to a plain
-        # `decoy run pipeline.yaml`.
+        # Every `sources:` entry now points at a real file (the caller's own path or a staged
+        # temp file), so the CLI's loader handles both uniformly, as in `decoy run pipeline.yaml`.
         prepared = check_before_read(config_dict, base_dir, chunked=False)
+        _mask_pre_scan(config_dict, base_dir)
         sources = _load_sources_from_config(config_dict, base_dir, prepared=prepared)
 
         resolver = _build_generation_resolver(master_key, key_label)

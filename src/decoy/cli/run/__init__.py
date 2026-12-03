@@ -24,7 +24,7 @@ from decoy.cli.io import resolve_path as _resolve_path
 from decoy.cli.run import _flow
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContext
 from decoy.cli.run._execute import _load_sources_from_config, check_before_read
-from decoy.cli.run._pre_scan import check_pre_scan
+from decoy.cli.run._pre_scan import PreScanModelRefused, check_pre_scan, finding_line
 from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._vault import VAULT_WRITE_FAILED
 from decoy.ui.output import setup_output
@@ -34,11 +34,13 @@ __all__ = [
     "VAULT_WRITE_FAILED",
     "Mode",
     "NotifyOn",
+    "PreScanModelRefused",
     "_has_kind",
     "_load_sources_from_config",
     "_resolve_path",
     "check_before_read",
     "check_pre_scan",
+    "finding_line",
     "run",
 ]
 
