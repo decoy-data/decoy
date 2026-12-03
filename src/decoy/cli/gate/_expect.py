@@ -19,7 +19,8 @@ def _exempt_ok(entry: dict[str, Any]) -> bool:
     if exempt is None:
         return True
     return isinstance(exempt, dict) and all(
-        isinstance(cols, (list, tuple)) for cols in exempt.values()
+        isinstance(cols, (list, tuple)) and all(isinstance(c, str) for c in cols)
+        for cols in exempt.values()
     )
 
 

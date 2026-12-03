@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 from tests.keyed_secret import secret_env
 from tests.unit.run_validation._fixtures import write_job
@@ -54,3 +55,14 @@ def test_a_malformed_exempt_is_a_config_finding_naming_the_key(tmp_path: Path) -
     assert result.exit_code == 1, result.output
     messages = json.loads(result.stdout)["messages"]
     assert any("params.exempt" in m["message"] for m in messages)
+
+
+@pytest.mark.parametrize("exempt", [{"customers": [["cc"]]}, {"customers": [3]}])
+def test_a_nested_or_non_string_exempt_item_is_a_config_finding(tmp_path: Path, exempt) -> None:
+    entry = {"name": "leak_check", "columns": {"customers": ["cc"]}, "params": {"exempt": exempt}}
+    path = write_job(tmp_path, [entry])
+    for argv in (["validate", "config", str(path), "--json"], ["run", str(path), "--json"]):
+        result = runner.invoke(app, argv, env=ENV)
+        assert not isinstance(result.exception, (AttributeError, TypeError)), result.exception
+        assert result.exit_code == 1, result.output
+        assert "params.exempt" in result.stdout

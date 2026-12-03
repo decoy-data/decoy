@@ -99,3 +99,15 @@ def test_chunked_with_validators_is_refused_before_any_output(tmp_path: Path) ->
     assert "validators" in result.output
     assert not (tmp_path / "out.csv").exists()
     assert BAD_CARDS[0] not in result.output
+
+
+def test_a_failed_run_still_names_the_column_leak_check_skipped(tmp_path: Path) -> None:
+    both = {**LEAK, "columns": {"customers": ["email", "cc"]}}
+    path = write_job(tmp_path, [both, LUHN], cards=BAD_CARDS)
+    result = _run(path)
+    assert result.exit_code == 3, result.output
+    assert "customers.cc not checked: leak_check_skip_passthrough" in result.output
+    doc = json.loads(_run(path, "--json").stdout)
+    (warning,) = doc["validation"]["warnings"]
+    assert warning["column"] == "cc"
+    assert warning["code"] == "leak_check_column_not_checked"

@@ -184,11 +184,18 @@ def _failed_checks(ctx: RunContext, exc: Exception) -> dict[str, Any] | None:
 
     The report rides on the engine's `ValidatorFailedError`; it holds names, counts and codes.
     """
+    from decoy_engine import reasons
     from decoy_engine.errors import ValidatorFailedError
+    from decoy_engine.validators import unchecked_named_columns
 
     if not isinstance(exc, ValidatorFailedError):
         return None
-    checks = check_results.member_from_report(exc.report)
+    unchecked = unchecked_named_columns(ctx.config_dict, exc.report)
+    checks = check_results.member_from_report(
+        exc.report,
+        [(s.table, s.column, s.code) for s in unchecked],
+        str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED),
+    )
     if checks is not None and ctx.state.mode is OutputMode.default:
         out = ctx.state.err_console
         out.print(f"Checks  {check_results.summary(checks)}", markup=False, highlight=False)

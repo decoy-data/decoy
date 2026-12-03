@@ -8,6 +8,7 @@ lines. It holds table and column names, counts and registered codes, never a dat
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Sequence
 from typing import Any
 
 _STATUSES = ("passed", "failed", "skipped")
@@ -99,11 +100,23 @@ def member(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
     return {"passed": block["passed"], "results": results, "warnings": warnings}
 
 
-def member_from_report(report: object) -> dict[str, Any] | None:
-    """The same member from an engine `ValidationReport`, as `ValidatorFailedError` carries it."""
+def member_from_report(
+    report: object, unchecked: Sequence[tuple[str, str | None, str]] = (), code: str = ""
+) -> dict[str, Any] | None:
+    """The same member from an engine `ValidationReport`, as `ValidatorFailedError` carries it.
+
+    `unchecked` holds the `(table, column, reason)` of each column a check named and skipped
+    (the engine's `unchecked_named_columns`); `code` is the warning code each one carries.
+    """
     if not dataclasses.is_dataclass(report) or isinstance(report, type):
         return None
-    return member({"validation": {"validators": dataclasses.asdict(report)}})
+    section: dict[str, Any] = {"validators": dataclasses.asdict(report)}
+    if unchecked:
+        section["warnings"] = [
+            {"code": code, "column": c, "detail": {"table": t, "reason": r}}
+            for t, c, r in unchecked
+        ]
+    return member({"validation": section})
 
 
 def _target(entry: dict[str, Any]) -> str:
