@@ -9,12 +9,14 @@ A DP fit (`--epsilon`) never samples.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
 import pytest
+from pandas.io.parsers import TextFileReader
 from typer.testing import CliRunner
 
 from decoy import _resources
@@ -289,7 +291,7 @@ def test_an_excluded_row_cannot_change_the_result(tmp_path: Path) -> None:
 class _SpyReader:
     """A chunked pandas reader that records each chunk's length, usable in a `with` block."""
 
-    def __init__(self, reader: Any, seen: list[int]) -> None:
+    def __init__(self, reader: TextFileReader, seen: list[int]) -> None:
         self._reader = reader
         self._seen = seen
 
@@ -299,7 +301,7 @@ class _SpyReader:
     def __exit__(self, *exc: object) -> None:
         self._reader.close()
 
-    def __iter__(self) -> Any:
+    def __iter__(self) -> Iterator[pd.DataFrame]:
         for chunk in self._reader:
             self._seen.append(len(chunk))
             yield chunk
