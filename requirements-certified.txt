@@ -5,11 +5,10 @@
 # decoy-engine 0.28.8 and decoy-cli on CPython 3.10.20 (Linux/x86-64/glibc),
 # reproduces proof-stack fingerprint:
 #
-#   1aa87845c3d04911ee46facb223c044c8f447bedc369599e3ecc69cf52362fb9
+#   46dfd424c5f4191bce03c6eb0403986aba99d1ffd4f9123151fcc47676dc795b
 #
-# (Engine 0.28.7 and 0.28.8 require faker==40.54.0, so this file pins it. The fingerprint above is the
-# 0.28.6 row on faker 40.23.0 and is stale until the engine certifies a row for this set.
-# Was 4a1765c9... on engine 0.28.5, a4aad6c7... on engine 0.28.4, 228ed71e... on engine 0.28.3, 44aaa90f... on engine 0.28.2, b61dcfd6... on engine 0.28.1, 00f45dee... on a 0.28.0 install that lacked pynacl, 701aa152... on engine 0.28.0 (69 pins), 789b1eae... on engine 0.27.0, dceac0cd... on engine 0.26.0, c80550ef... on engine 0.25.0, 620a48a5... on engine 0.24.0, 73acf493... on engine 0.23.0, d5898d1f... on engine 0.22.0, aa038ddd... on engine 0.21.0, 725f80a3... on engine 0.20.0, 795732eb... on engine 0.19.0, b643894d... on engine 0.18.0, a7b40d54... on engine 0.17.0,
+# (Engine 0.28.7 and 0.28.8 require faker==40.54.0, so this file pins it, and the engine
+# certifies this set in v0.28.8. Was 1aa87845... on engine 0.28.6 (faker 40.23.0), 4a1765c9... on engine 0.28.5, a4aad6c7... on engine 0.28.4, 228ed71e... on engine 0.28.3, 44aaa90f... on engine 0.28.2, b61dcfd6... on engine 0.28.1, 00f45dee... on a 0.28.0 install that lacked pynacl, 701aa152... on engine 0.28.0 (69 pins), 789b1eae... on engine 0.27.0, dceac0cd... on engine 0.26.0, c80550ef... on engine 0.25.0, 620a48a5... on engine 0.24.0, 73acf493... on engine 0.23.0, d5898d1f... on engine 0.22.0, aa038ddd... on engine 0.21.0, 725f80a3... on engine 0.20.0, 795732eb... on engine 0.19.0, b643894d... on engine 0.18.0, a7b40d54... on engine 0.17.0,
 # f2a5910f... on engine 0.7.0 and e75c87e9... on engine 0.6.0; only the decoy-engine version
 # differs, so the pins were unchanged (63 pins) until engine 0.23.0. SCAN-ML M2 made
 # scikit-learn, lightgbm, joblib and threadpoolctl base dependencies of the engine, so

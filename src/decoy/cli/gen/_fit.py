@@ -12,7 +12,7 @@ import contextlib
 import csv
 import io
 import warnings
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -26,6 +26,7 @@ if TYPE_CHECKING:
 # it and every sampled fit changes.
 FIT_SAMPLE_SEED = 42
 _COUNT_CHUNK = 100_000
+_CODE_SCAN_CHUNK = 50_000
 
 
 class FitSourceError(Exception):
@@ -65,27 +66,39 @@ def strict_csv() -> Iterator[None]:
         yield
 
 
-def _zero_padded_code_columns(raw: pd.DataFrame, parse_dates: Sequence[str]) -> list[str]:
+def _zero_padded_code_columns(
+    chunks: Iterable[pd.DataFrame], parse_dates: Sequence[str]
+) -> list[str]:
     """Columns to keep as text: every non-blank cell is digits and one has a leading zero.
 
     A ZIP or an account number such as `00501` is a code, not a quantity. Read as a number it
     loses the zero, and the generated values come out short. The digit and leading-zero checks
     are the engine's, the same ones `decoy scan` uses. A column named in `parse_dates` is left to
-    the date parse. `raw` is the file read with every column as text, so the type guess cannot
-    drop a zero before it is checked.
+    the date parse. `chunks` is the file read with every column as text, so the type guess cannot
+    drop a zero before it is checked. Only two flags per column outlive a chunk, so the text of
+    the whole file is never held at once.
     """
     from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask
 
     skip = set(parse_dates)
-    codes: list[str] = []
-    for column in raw.columns:
-        cells = raw[column]
-        filled = cells.dropna()
-        if column in skip or filled.empty:
-            continue
-        if ascii_digits_mask(filled).all() and leading_zero_mask(filled).any():
-            codes.append(column)
-    return codes
+    seen: dict[str, bool] = {}  # column -> a non-blank cell was seen
+    all_digits: dict[str, bool] = {}
+    any_zero: dict[str, bool] = {}
+    order: list[str] = []
+    for chunk in chunks:
+        for column in chunk.columns:
+            if column in skip:
+                continue
+            if column not in seen:
+                order.append(column)
+                seen[column], all_digits[column], any_zero[column] = False, True, False
+            filled = chunk[column].dropna()
+            if filled.empty:
+                continue
+            seen[column] = True
+            all_digits[column] = all_digits[column] and bool(ascii_digits_mask(filled).all())
+            any_zero[column] = any_zero[column] or bool(leading_zero_mask(filled).any())
+    return [c for c in order if seen[c] and all_digits[c] and any_zero[c]]
 
 
 def fit_exact_snapshot(
@@ -197,11 +210,12 @@ def fit_exact_snapshot(
     try:
         with strict_csv():
             # Default missing-value rules, as the final parse applies them: `NA` and blank are
-            # missing. This text read is the only extra read; the typed parse below needs the
-            # code columns known first.
-            raw = read_fit_csv(read_target, dtype=str, index_col=False)
-            text_codes = _zero_padded_code_columns(raw, parse_dates)
-            del raw
+            # missing. This text read is the only extra read, in chunks so the whole
+            # file's text is never held; the typed parse below needs the code columns known first.
+            with read_fit_csv(
+                read_target, dtype=str, index_col=False, chunksize=_CODE_SCAN_CHUNK
+            ) as code_chunks:
+                text_codes = _zero_padded_code_columns(code_chunks, parse_dates)
             if hasattr(read_target, "seek"):
                 read_target.seek(0)
             df = read_fit_csv(

@@ -153,7 +153,7 @@ dependencies = [
     # match them.
     #
     # 0.28.7 keeps the 70 pins except faker, which moves to 40.54.0 with the engine. The engine
-    # lists no certified CLI runtime row for that set yet (fingerprint pending).
+    # certifies that set only from v0.28.8 (fingerprint 46dfd424).
     #
     # 0.28.8 changes no dependency, so the 70 pins stay as they were on 0.28.7.
     #
