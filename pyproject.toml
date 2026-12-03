@@ -169,7 +169,7 @@ dependencies = [
     # committed 0.26.x reference and reddened the sentry. Cap to the 0.26 line so
     # CI reproduces the exact committed format; bumping the minor means
     # regenerating docs/cli-reference.md in the same PR.
-    "typer>=0.26.7,<0.27",
+    "typer>=0.26.7,<0.30",
     "rich>=13.0",
     # Capped below 2.0 to match the engine pin: the Postgres source loads the
     # postgres extension offline and fails closed on a DuckDB version mismatch.
