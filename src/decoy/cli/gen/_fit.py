@@ -15,9 +15,12 @@ import warnings
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy._row_sample import sample_positions
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 # Fixed so the same file always gives the same sample. Part of the documented behavior: change
 # it and every sampled fit changes.
@@ -62,18 +65,17 @@ def strict_csv() -> Iterator[None]:
         yield
 
 
-def _zero_padded_code_columns(target: Any, parse_dates: Sequence[str]) -> list[str]:
+def _zero_padded_code_columns(raw: pd.DataFrame, parse_dates: Sequence[str]) -> list[str]:
     """Columns to keep as text: every non-blank cell is digits and one has a leading zero.
 
     A ZIP or an account number such as `00501` is a code, not a quantity. Read as a number it
     loses the zero, and the generated values come out short. The digit and leading-zero checks
     are the engine's, the same ones `decoy scan` uses. A column named in `parse_dates` is left to
-    the date parse.
+    the date parse. `raw` is the file read with every column as text, so the type guess cannot
+    drop a zero before it is checked.
     """
     from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask
 
-    # Default missing-value rules, as the final parse applies them: `NA` and blank are missing.
-    raw = read_fit_csv(target, dtype=str, index_col=False)
     skip = set(parse_dates)
     codes: list[str] = []
     for column in raw.columns:
@@ -194,7 +196,12 @@ def fit_exact_snapshot(
     text_codes: list[str] = []
     try:
         with strict_csv():
-            text_codes = _zero_padded_code_columns(read_target, parse_dates)
+            # Default missing-value rules, as the final parse applies them: `NA` and blank are
+            # missing. This text read is the only extra read; the typed parse below needs the
+            # code columns known first.
+            raw = read_fit_csv(read_target, dtype=str, index_col=False)
+            text_codes = _zero_padded_code_columns(raw, parse_dates)
+            del raw
             if hasattr(read_target, "seek"):
                 read_target.seek(0)
             df = read_fit_csv(
