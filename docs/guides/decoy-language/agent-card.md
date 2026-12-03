@@ -227,7 +227,7 @@ pipeline {
 - `scan before(...)` scans each mask source at the start of `decoy run` and `decoy.mask()`. When the
   pre-scan finds a flagged column that is not masked, `on_findings: fail` stops masking before masked
   output is published: `decoy run` exits 4 and `decoy.mask()` raises `PreScanBlockedError`. The default
-  `warn` prints one line per finding in `decoy run` and issues one `PreScanWarning` in `decoy.mask()`.
+  `warn` prints one line per finding in `decoy run` (none with `--quiet`) and issues one `PreScanWarning` in `decoy.mask()`.
 - `scan before(...)` and `scan after(...)` take detectors. `regex` is always one of them; `ner` and
   `classifier` are added to it: `scan before(regex, ner)`. After masking, any detector beyond
   `regex` needs `integrity: true`.
