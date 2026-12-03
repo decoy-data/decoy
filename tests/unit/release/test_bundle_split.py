@@ -128,6 +128,18 @@ def test_changed_stage_file_is_refused(parts, rel, tmp_path):
     assert err.value.code == "stage_manifest_mismatch"
 
 
+def test_reformatted_manifest_is_refused(parts, rel, tmp_path):
+    # Same entries, different bytes: only the recompute notices, because every file still verifies.
+    tar = rel.pack_stage(_assemble(parts, tmp_path / "a"), tmp_path / "stage.tar")
+    with tarfile.open(tar) as packed:
+        doc = json.loads(packed.extractfile("manifest.json").read())
+    edit = ("manifest.json", json.dumps(doc, indent=1).encode())
+    bad = _repack(tar, tmp_path / "bad.tar", edit=edit)
+    with pytest.raises(StepFailed) as err:
+        rel.open_stage(bad, tmp_path / "dest")
+    assert err.value.code == "stage_manifest_mismatch"
+
+
 @pytest.mark.parametrize("name", ["python/lib/x.pyc", "python/lib/__pycache__/y.cpython-312.pyc"])
 def test_extra_bytecode_member_is_refused(parts, rel, tmp_path, name):
     tar = rel.pack_stage(_assemble(parts, tmp_path / "a"), tmp_path / "stage.tar")
