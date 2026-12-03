@@ -241,6 +241,12 @@ kind = "json"
 consumer = "tests/sentry/config/test_config_field_readers.py"
 
 [[sentry]]
+id = "fresh-dir-exempt"
+baseline = "tests/sentry/baselines/fresh-dir-exempt.json"
+kind = "json"
+consumer = "tests/sentry/release/test_fresh_dir_choke_point.py"
+
+[[sentry]]
 id = "lint-debt"
 baseline = "tests/sentry/baselines/lint-debt.json"
 kind = "json"

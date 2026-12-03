@@ -78,6 +78,11 @@ The native wheel matrix is already green and durable-signed by the engine repo's
    Produces `dist/decoy-<ver>-<target>.tar.gz` + `.sha256` + `.sig`. The archive is
    reproducible (sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode).
 
+   `build_bundle.build_bundle` is two steps: `assemble_stage` builds the unsigned stage directory,
+   and `finish_bundle` signs and packs it, reading the version and target from the stage's own
+   `manifest.json`. The release path runs them in different jobs, with the stage carried between
+   them by `_rel_inputs.pack_stage` and `open_stage` (`scripts/release/_rel_inputs.py`).
+
 4. Assemble + sign the version document:
 
    ```sh
