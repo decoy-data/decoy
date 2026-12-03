@@ -45,6 +45,9 @@ The experimental names, one per line:
 ```
 ConfigValidationError
 MaskSecretConfigError
+PreScanBlockedError
+PreScanFailedError
+PreScanWarning
 UnsupportedCloudEndpointError
 mask
 scan

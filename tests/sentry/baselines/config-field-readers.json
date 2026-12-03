@@ -2,15 +2,6 @@
  "sentry_id": "config-field-readers",
  "created_in": "PRE-SCAN-RUN-C0",
  "entries": {
-  "pre_scan": {
-   "reason": "Accepted by the config and run by no `decoy run`; PRE-SCAN-RUN (C1) gives it a reader and removes this row.",
-   "row": "PRE-SCAN-RUN",
-   "children": [
-    "detectors",
-    "ner_model",
-    "on_findings"
-   ]
-  },
   "scan_baseline.on_drift": {
    "reason": "The engine hashes it and nothing on the run path calls evaluate_drift; row 32 DRIFT adds the run-start check.",
    "row": "DRIFT"
@@ -200,6 +191,57 @@
   },
   "scan_baseline.sha256": {
    "engine": "decoy_engine.plan:pipeline_config_hash"
+  },
+  "pre_scan": {
+   "cli": "src/decoy/cli/run/_pre_scan.py::check_pre_scan",
+   "via": "pre_scan_models",
+   "chains": {
+    "run": [
+     "src/decoy/cli/run/_prepare.py::prepare",
+     "src/decoy/cli/run/_pre_scan.py::run_pre_scan",
+     "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
+    ],
+    "api.mask": [
+     "src/decoy/api.py::mask",
+     "src/decoy/api.py::_mask_pre_scan",
+     "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
+    ]
+   }
+  },
+  "pre_scan.detectors": {
+   "cli": "src/decoy/cli/run/_pre_scan.py::check_pre_scan",
+   "via": "pre_scan_models",
+   "chains": {
+    "run": [
+     "src/decoy/cli/run/_prepare.py::prepare",
+     "src/decoy/cli/run/_pre_scan.py::run_pre_scan",
+     "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
+    ],
+    "api.mask": [
+     "src/decoy/api.py::mask",
+     "src/decoy/api.py::_mask_pre_scan",
+     "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
+    ]
+   }
+  },
+  "pre_scan.ner_model": {
+   "cli": "src/decoy/cli/run/_pre_scan.py::check_pre_scan",
+   "via": "pre_scan_models",
+   "chains": {
+    "run": [
+     "src/decoy/cli/run/_prepare.py::prepare",
+     "src/decoy/cli/run/_pre_scan.py::run_pre_scan",
+     "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
+    ],
+    "api.mask": [
+     "src/decoy/api.py::mask",
+     "src/decoy/api.py::_mask_pre_scan",
+     "src/decoy/cli/run/_pre_scan.py::check_pre_scan"
+    ]
+   }
+  },
+  "pre_scan.on_findings": {
+   "engine": "decoy_engine.profiling:evaluate_pre_scan"
   }
  }
 }

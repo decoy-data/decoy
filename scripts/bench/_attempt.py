@@ -21,6 +21,7 @@ import json
 import re
 import secrets
 import shutil
+import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -88,6 +89,12 @@ def _remove(path: Path) -> bool:
     except OSError:
         return False
     return not path.exists()
+
+
+def current_commit() -> str:
+    """The checkout's commit for `started.json`; "unknown" outside a git checkout."""
+    done = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True)
+    return done.stdout.strip() if done.returncode == 0 else "unknown"
 
 
 def _write_json(path: Path, doc: Mapping[str, object]) -> None:
@@ -274,6 +281,7 @@ def _preflight(
     scratch: Path,
     rows: int,
     class_failures: Sequence[str],
+    expected_sha256: Mapping[str, str] | None = None,
 ) -> str | None:
     """A refusal reason before any timing, or None. Fixed text: no path or value."""
     if class_failures:
@@ -282,7 +290,13 @@ def _preflight(
     try:
         if scenario.tables:
             pins = fixtures.fixture_pins()
-            fixtures.verify_fixture(fixture_dir, pins, tables=scenario.tables, rows=rows)
+            fixtures.verify_fixture(
+                fixture_dir,
+                pins,
+                tables=scenario.tables,
+                rows=rows,
+                expected_sha256=dict(expected_sha256) if expected_sha256 is not None else None,
+            )
         budget = scenarios.disk_budget(key["scenario"], rows)
         fixtures.check_disk([fixtures.DiskNeed(scratch, budget["output"])])
     except fixtures.DiskShort:
@@ -307,6 +321,8 @@ def run_attempt(
     check: GuardCheck,
     resource_check: ResourceCheck | None = None,
     identity: IdentityCheck | None = None,
+    release: Mapping[str, str] | None = None,
+    expected_sha256: Mapping[str, str] | None = None,
     timed_runs: int = scenarios.TIMED_RUNS,
     timeout_s: float = scenarios.TIMEOUT_SECONDS,
     base_env: Mapping[str, str] | None = None,
@@ -317,10 +333,16 @@ def run_attempt(
     `scratch` must not exist; it is removed on every exit path. `class_failures` come from the
     class check (S2b): any of them refuses the attempt before timing. The mask key is made per
     attempt, lives in memory and reaches the child through one env var only.
+
+    Release mode (S3a-2) passes `identity` (checked per result by the guard), `release` (the
+    candidate block written to the record) and `expected_sha256` (the campaign's digest per fixture
+    file name, checked in preflight). Provisional mode leaves all three out.
     """
     scenario = scenarios.SCENARIOS[key["scenario"]]
+    fixture_dir = fixture_dir.resolve()  # the child runs from scratch, so a relative path breaks
     folder = start_attempt(root, key, commit=commit)
     invocations: list[dict] = []
+    inputs: list[dict] = []
     state, reason = OK, None
     created = False  # only scratch this attempt made is ever removed
     try:
@@ -333,10 +355,12 @@ def run_attempt(
         pipeline.write_text(text)
         validate = [*launcher, "--no-update-check", "validate", str(pipeline), "--json"]
         run = [*launcher, *run_arguments(key["scenario"], pipeline)]
-        reason = _preflight(key, fixture_dir, scratch, rows, class_failures)
+        reason = _preflight(key, fixture_dir, scratch, rows, class_failures, expected_sha256)
         if reason is not None:
             state = REFUSED
         else:
+            if scenario.tables:
+                inputs = fixtures.describe_inputs(fixture_dir, scenario.tables)
             lines = "\n".join(" ".join(c) for c in (validate, run)) + "\n"
             qa_io.publish_private_once(folder / COMMANDS, lines.encode())
             checked = _supervise.supervise(validate, env=env, cwd=scratch, timeout_s=timeout_s)
@@ -369,6 +393,9 @@ def run_attempt(
         "provisional": provisional,
         "cell": {**key, "rows": rows},
         "host": dict(host_facts or {}),
+        "input": inputs,
+        "pipeline_sha256": scenarios.pipeline_sha256(key["scenario"]),
+        "release": dict(release) if release is not None else None,
         "state": state,
         "reason": reason,
         "invocations": invocations,

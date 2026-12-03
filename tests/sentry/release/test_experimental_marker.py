@@ -54,13 +54,27 @@ def module_name(path: Path) -> str:
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
-def experimental_objects() -> list[object]:
+# Engine classes re-exported from decoy.api. Their docstrings belong to the engine, so they
+# carry no CLI marker. Each one is named here on purpose; a new re-export fails below.
+ENGINE_REEXPORTS = frozenset({"PreScanWarning", "PreScanBlockedError", "PreScanFailedError"})
+
+
+def all_experimental_names() -> list[str]:
     tiers, _ = classify(live()[0])
-    return [
-        getattr(decoy.api, n)
-        for (m, n), t in tiers.items()
-        if m == "decoy.api" and t == EXPERIMENTAL
-    ]
+    return [n for (m, n), t in tiers.items() if m == "decoy.api" and t == EXPERIMENTAL]
+
+
+def experimental_objects() -> list[object]:
+    return [getattr(decoy.api, n) for n in all_experimental_names() if n not in ENGINE_REEXPORTS]
+
+
+def test_the_engine_reexports_are_exactly_the_foreign_experimental_names() -> None:
+    foreign = {
+        n
+        for n in all_experimental_names()
+        if not getattr(getattr(decoy.api, n), "__module__", "").startswith("decoy.")
+    }
+    assert foreign == ENGINE_REEXPORTS
 
 
 def marker_findings(objs: list[object]) -> list[str]:
@@ -91,7 +105,7 @@ def test_the_marker_is_on_no_other_definition() -> None:
 def test_the_api_module_docstring_names_every_experimental_object() -> None:
     doc = decoy.api.__doc__ or ""
     assert doc.lstrip().startswith(EXPERIMENTAL_MARKER)
-    for name in [*NAMES, "UnsupportedCloudEndpointError"]:
+    for name in [*NAMES, "UnsupportedCloudEndpointError", *sorted(ENGINE_REEXPORTS)]:
         assert name in doc
 
 

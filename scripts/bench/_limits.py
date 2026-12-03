@@ -45,7 +45,11 @@ LAPTOP_HW_MEMSIZE = 17_179_869_184
 _LAPTOP_MODELS = frozenset({"Mac16,10"})
 
 # The GCP machine type of each Linux class that V1 measures (owner question Q1 A, plan section 3).
-_GCP_MACHINE_TYPE = {"Small": "n2-standard-4", "Medium": "n2-standard-8"}
+_GCP_MACHINE_TYPE = {
+    "Small": "n2-standard-4",
+    "Medium": "n2-standard-8",
+    "Large": "n2-standard-16",
+}
 _METADATA_URL = "http://169.254.169.254/computeMetadata/v1/instance/machine-type"
 
 # MemTotal is the installed memory minus what the kernel reserves, so a Linux host sits just
@@ -330,6 +334,34 @@ def check_resources(
         if resources.get(field) != "auto":
             failures.append(field)
     return failures
+
+
+def host_block(facts: HostFacts, bundle: BundleValues | None) -> dict[str, object]:
+    """The `host` block of an attempt record: the host facts plus the bundle's own values."""
+    return {
+        "platform": facts.platform,
+        "cpus": facts.cpus,
+        "mem_bytes": facts.mem_bytes,
+        "machine_type": facts.machine_type,
+        "model": facts.model,
+        "cgroup_unlimited": facts.cgroup_unlimited,
+        "resolver_budget_bytes": bundle.budget_bytes if bundle else None,
+        "bundle_cpus": bundle.cpus if bundle else None,
+    }
+
+
+def class_check(
+    cls: scenarios.MachineClass, facts: HostFacts, python: Path, workdir: Path
+) -> tuple[dict[str, object], Callable[[Mapping[str, object]], list[str]]]:
+    """The host block and the per-invocation resource check, for the provisional and the release
+    entry alike: one place reads the bundle values and compares the child's `resources` block."""
+    probe = child_env(fresh_home(workdir / "probe"))
+    bundle = bundle_values(python, probe)
+
+    def resource_check(resources: Mapping[str, object]) -> list[str]:
+        return ["bundle_values"] if bundle is None else check_resources(cls, resources, bundle)
+
+    return host_block(facts, bundle), resource_check
 
 
 # --- child environment ------------------------------------------------------------------------

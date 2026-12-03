@@ -102,6 +102,15 @@ class DiskNeed:
     bytes: int
 
 
+# The one table-to-file mapping: the writer, the verifier, the input record and the campaign
+# manifest all take a table's physical file name from here.
+PARQUET_FILES = {table: f"{table}.parquet" for table in SCHEMAS}
+
+
+def table_file(table: str) -> str:
+    return PARQUET_FILES[table]
+
+
 def estimate_fixture_bytes(tables: Iterable[str], rows: int) -> int:
     """A conservative size for the fixture files, used when the caller gives no budget."""
     total = sum(_BYTES_PER_ROW[t] * rows for t in tables)
@@ -287,14 +296,36 @@ def verify_fixture(
         raise FixtureError(f"fixture record does not match the request in {directory.name}")
     for table in tables:
         entry = files[table]
-        path = directory / f"{table}.parquet"
+        path = directory / table_file(table)
         if not isinstance(entry, dict) or entry.get("file") != path.name or not path.is_file():
             raise FixtureError(f"file of {table} is missing in {directory.name}")
         digest = _sha256(path)
         if digest != entry.get("sha256"):
             raise FixtureError(f"sha256 of {table} differs from its pin in {directory.name}")
-        if expected_sha256 is not None and digest != expected_sha256.get(table):
+        if expected_sha256 is not None and digest != expected_sha256.get(path.name):
             raise FixtureError(f"sha256 of {table} differs from its pin")
+
+
+def describe_inputs(directory: Path, tables: Sequence[str]) -> list[dict[str, object]]:
+    """One entry per fixture file: table, physical file name, rows, on-disk bytes, sha256.
+
+    Call it after `verify_fixture`: the digest comes from the record that check just compared with
+    the file, the rows and bytes from the file itself.
+    """
+    files = json.loads((directory / "fixture.json").read_text())["files"]
+    found = []
+    for table in tables:
+        path = directory / files[table]["file"]
+        found.append(
+            {
+                "table": table,
+                "file": path.name,
+                "rows": pq.ParquetFile(path).metadata.num_rows,
+                "bytes": path.stat().st_size,
+                "sha256": files[table]["sha256"],
+            }
+        )
+    return found
 
 
 @contextmanager
@@ -326,8 +357,8 @@ def write_fixture(
     `needs` lists every other path the run will use, with its bytes; it is checked on every call.
     The fixture's own budget is `fixture_bytes` (default: a conservative estimate) under `root`,
     charged only for a fresh write. An existing fixture is verified (including `expected_sha256`)
-    and returned untouched. `expected_sha256` maps a table name to the pinned digest a fresh
-    write must match before it is renamed into place. `before_rename` is a test seam.
+    and returned untouched. `expected_sha256` maps a physical file name (`customers.parquet`) to
+    the pinned digest a fresh write must match before it is renamed into place. `before_rename` is a test seam.
     """
     for table in tables:
         if table not in SCHEMAS:
@@ -356,10 +387,10 @@ def write_fixture(
         staging.mkdir(mode=0o700)
         files: dict[str, dict[str, object]] = {}
         for table in tables:
-            path = staging / f"{table}.parquet"
+            path = staging / table_file(table)
             _write_table_file(path, table, rows, seed, row_group_rows)
             digest = _sha256(path)
-            if expected_sha256 is not None and digest != expected_sha256.get(table):
+            if expected_sha256 is not None and digest != expected_sha256.get(path.name):
                 raise FixtureError(f"sha256 of {table} differs from its pin")
             files[table] = {"file": path.name, "sha256": digest, "bytes": path.stat().st_size}
         record = {

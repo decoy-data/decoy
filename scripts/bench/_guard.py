@@ -86,7 +86,7 @@ class _Session:
         return target
 
     def source(self, table: str) -> Path:
-        return self.context.fixture_dir / f"{table}.parquet"
+        return self.context.fixture_dir / fixtures.table_file(table)
 
     def one(self, sql: str) -> tuple:
         row = self.con.execute(sql).fetchone()
