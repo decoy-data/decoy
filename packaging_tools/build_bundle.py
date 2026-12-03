@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import argparse
 import io
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -66,8 +68,18 @@ PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3" -I -B -m decoy "$@"
 """
 
 
-def _run(cmd: list[str]) -> None:
-    subprocess.run(cmd, check=True)
+# pip must not pick up a config file, so no index or find-links source can appear in the install.
+PIP_ENV: dict[str, str] = {"PIP_CONFIG_FILE": os.devnull}
+
+
+def child_env(bin_dir: str | Path) -> dict[str, str]:
+    """The whole environment of a release child process. Built from an allowlist, never from
+    ``os.environ``, because one inherited variable (``PIP_PYTHON``, a config file) can change what pip does."""
+    return {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PATH": f"{bin_dir}:/usr/bin:/bin"}
+
+
+def _run(cmd: list[str], env: dict[str, str] | None = None) -> None:
+    subprocess.run(cmd, check=True, env=env)
 
 
 def _copy_interpreter(python_src: Path, dest: Path) -> None:
@@ -85,25 +97,33 @@ def _clear_externally_managed(python_dir: Path) -> None:
         marker.unlink()
 
 
-def _install_wheels(python_bin: Path, wheels_dir: Path, version: str) -> None:
+def _install_wheels(
+    python_bin: Path, wheels_dir: Path, version: str, native_version: str | None = None
+) -> None:
     """Install the matched wheels OFFLINE from ``wheels_dir`` (no index), so the bundle
     pins exactly the wheels handed to the build and resolves NOTHING from the network.
     ``wheels_dir`` must already hold the full dependency closure (the release pipeline
-    populates it; see packaging_tools/README.md)."""
+    populates it; see packaging_tools/README.md). ``native_version`` pins the companion for the
+    release path; the smoke harness leaves it unpinned."""
     _run(
         [
             str(python_bin),
+            "-I",
             "-m",
             "pip",
             "install",
+            "--isolated",
             "--no-index",
             "--no-compile",
             "--find-links",
             str(wheels_dir),
             f"decoy-cli=={version}",
             "decoy-engine",
-            "decoy-engine-native",
-        ]
+            "decoy-engine-native"
+            if native_version is None
+            else f"decoy-engine-native=={native_version}",
+        ],
+        env=child_env(python_bin.parent) | PIP_ENV,
     )
 
 
@@ -185,20 +205,17 @@ def _deterministic_tar_gz(stage: Path, out_path: Path) -> None:
             gz.write(raw.getvalue())
 
 
-def build_bundle(
+def assemble_stage(
     *,
     version: str,
     target: str,
     python_src: Path,
     wheels_dir: Path,
     out_dir: Path,
-    private_key=None,
-) -> dict[str, Path]:
-    """Assemble + (optionally) sign one bundle. Returns {stage, tarball, sha256, sig?}.
-
-    When ``private_key`` is given the in-bundle manifest and the tarball are signed;
-    without it (a dry/unsigned build) the manifest is written unsigned and no tarball
-    signature is produced -- useful for a local smoke that does its own signing."""
+    native_version: str | None = None,
+) -> Path:
+    """Build the unsigned stage directory: interpreter, offline wheel install, launcher,
+    ``BUNDLE_INFO.json`` and an unsigned ``manifest.json``. Returns the stage path."""
     out_dir.mkdir(parents=True, exist_ok=True)
     stage = out_dir / f"decoy-{version}-{target}"
     if stage.exists():
@@ -209,15 +226,26 @@ def build_bundle(
     _copy_interpreter(python_src, python_dir)
     _clear_externally_managed(python_dir)
     python_bin = python_dir / "bin" / "python3"
-    _install_wheels(python_bin, wheels_dir, version)
+    _install_wheels(python_bin, wheels_dir, version, native_version)
     _normalize_bin_shebangs(python_dir / "bin", python_bin)
     _strip_pycache(stage)
     _write_launcher(stage)
     _write_bundle_info(stage, version=version, target=target)
 
     man = manifest_mod.compute_manifest(stage, version=version, target=target)
-    man_bytes = canonical_bytes(man)
-    (stage / manifest_mod.MANIFEST_NAME).write_bytes(man_bytes)
+    (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(man))
+    return stage
+
+
+def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, Path]:
+    """Sign (optionally) and pack a stage into the deterministic ``.tar.gz`` with its ``.sha256``
+    and ``.sig``. Version and target come from the stage's own ``manifest.json``.
+
+    Without ``private_key`` (a dry/unsigned build) the manifest stays unsigned and no tarball
+    signature is produced -- useful for a local smoke that does its own signing."""
+    man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
+    man = json.loads(man_bytes)
+    out_dir.mkdir(parents=True, exist_ok=True)
     if private_key is not None:
         from packaging_tools.sign_release import sign_bytes
 
@@ -225,7 +253,7 @@ def build_bundle(
             sign_bytes(man_bytes, private_key) + "\n", encoding="utf-8"
         )
 
-    tarball = out_dir / f"decoy-{version}-{target}.tar.gz"
+    tarball = out_dir / f"decoy-{man['version']}-{man['target']}.tar.gz"
     _deterministic_tar_gz(stage, tarball)
     sha = manifest_mod.sha256_file(tarball)
     sha_path = tarball.with_name(tarball.name + ".sha256")
@@ -239,6 +267,26 @@ def build_bundle(
     return result
 
 
+def build_bundle(
+    *,
+    version: str,
+    target: str,
+    python_src: Path,
+    wheels_dir: Path,
+    out_dir: Path,
+    private_key=None,
+) -> dict[str, Path]:
+    """Assemble + (optionally) sign one bundle. Returns {stage, tarball, sha256, sig?}."""
+    stage = assemble_stage(
+        version=version,
+        target=target,
+        python_src=python_src,
+        wheels_dir=wheels_dir,
+        out_dir=out_dir,
+    )
+    return finish_bundle(stage, out_dir=out_dir, private_key=private_key)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="build_bundle")
     ap.add_argument("--version", required=True)
@@ -246,7 +294,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
     ap.add_argument("--wheels", required=True, help="dir with the three matched wheels")
     ap.add_argument("--out", required=True, help="output dir for the bundle + archive")
-    ap.add_argument("--sign", action="store_true", help="sign manifest + tarball with the release key")
+    ap.add_argument(
+        "--sign", action="store_true", help="sign manifest + tarball with the release key"
+    )
     args = ap.parse_args(argv)
 
     # Only assemble targets in the advertised matrix. Windows is gated off this cycle
