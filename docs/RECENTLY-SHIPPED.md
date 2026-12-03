@@ -11,6 +11,15 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-03: 24q GEN-TYPES, CODE-SET-NATIVE, COLUMN-SHAPE-RULE and FIT-CODES-TEXT closed
+
+Four rows closed (each leaves its group file):
+
+- 24q (GEN-TYPES): engine #467 (`constant` and `uniform`), #477 (`output_type`), #501 (`lookup`) and #490 (`if()` in derived columns), all merged 2026-11-10 to 2026-11-12. The other distribution families stay in row 24qb (1.2).
+- CODE-SET-NATIVE: engine #808 (2026-12-01) masks each distinct value once. Engine #912 (2026-12-02) keeps `code_set` on the out-of-core route only for sources proven to be text or null-free integers.
+- COLUMN-SHAPE-RULE: the last slice is CLI #491 (2026-12-03), which pins `as date` for text sources and none for typed ones. Earlier slices: engine #745, #750, #751, #753, #762, #828 and #871, and CLI #454 and #473.
+- FIT-CODES-TEXT: engine #765 (2026-11-23) and #851 (2026-11-30) make fit keep codes as text. Engine release 0.28.4 is #782 (2026-11-24). CLI #490 (2026-12-03) repins the engine to 0.28.8, which carries #851.
+
 ## 2026-12-02: CHUNKED-STRUCT closed, ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1 and GSA-TYPE-FIX, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6, FPE-CHECKSUM-NATIVE S3, UPGRADE-KEY UK1b
 
 One row closed: CHUNKED-STRUCT (engine #754, CLI #387). Rows moved:

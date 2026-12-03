@@ -683,10 +683,6 @@ def test_profiler_wrapped_capacity_error_exits_5(tmp_path: Path) -> None:
     assert "profile_failed" not in result.output
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="engine 0.28.5 stores any non-builtin class (pyarrow's ArrowCapacityError) as 'Exception'",
-)
 def test_profiler_arrow_capacity_error_exits_5(tmp_path: Path) -> None:
     import pyarrow as pa
 
