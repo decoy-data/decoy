@@ -247,6 +247,7 @@ def finish_preview(ctx: RunContext) -> None:
         _seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
     )
     document = _result.build(ctx)
+    checks = _checks(ctx)
     if ctx.state.mode is OutputMode.json:
         payload = {
             "command": "run",
@@ -256,9 +257,15 @@ def finish_preview(ctx: RunContext) -> None:
             "tables": ctx._preview_tables,
             "warnings": warnings,
         }
+        if checks is not None:
+            payload["validation"] = checks
         _result.finish(ctx, document, payload)
         return
     gen.render_preview(ctx.state, ctx._preview_tables)
     if ctx.state.mode is not OutputMode.quiet:
+        if checks is not None:
+            ctx.state.console.print(f"Checks  {check_results.summary(checks)}", markup=False)
+            for line in check_results.detail_lines(checks):
+                ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
         render_warnings(ctx.state, warnings)
     _result.finish(ctx, document)

@@ -58,6 +58,25 @@ def _result(raw: object) -> dict[str, Any] | None:
     }
 
 
+def _warnings(raw: object) -> list[dict[str, str | None]] | None:
+    """The engine's unchecked-column warnings as flat records, or None for a bad shape."""
+    if raw is None:
+        return []
+    if not isinstance(raw, (list, tuple)):
+        return None
+    out: list[dict[str, str | None]] = []
+    for item in raw:
+        detail = item.get("detail") if isinstance(item, dict) else None
+        if not isinstance(detail, dict):
+            return None
+        code, column = item.get("code"), item.get("column")
+        table, reason = detail.get("table"), detail.get("reason")
+        if not (_name(code) and _name(column, nullable=True) and _name(table) and _name(reason)):
+            return None
+        out.append({"code": code, "table": table, "column": column, "reason": reason})
+    return out
+
+
 def member(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
     """The `validation` member for `--json`, or None.
 
@@ -74,7 +93,10 @@ def member(metrics: dict[str, Any] | None) -> dict[str, Any] | None:
     results = [_result(r) for r in raw]
     if any(r is None for r in results):
         return None
-    return {"passed": block["passed"], "results": results}
+    warnings = _warnings(section.get("warnings"))
+    if warnings is None:
+        return None
+    return {"passed": block["passed"], "results": results, "warnings": warnings}
 
 
 def member_from_report(report: object) -> dict[str, Any] | None:
@@ -115,4 +137,7 @@ def detail_lines(validation: dict[str, Any]) -> list[str]:
             continue
         codes = ", ".join(dict.fromkeys(s["code"] for s in entry["skipped"]))
         lines.append(f"{_target(entry)} skipped: {codes}" if codes else f"{_target(entry)} skipped")
+    for w in validation.get("warnings", ()):
+        where = w["table"] if w["column"] is None else f"{w['table']}.{w['column']}"
+        lines.append(f"{where} not checked: {w['reason']}")
     return lines

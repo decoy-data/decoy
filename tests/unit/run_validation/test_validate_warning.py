@@ -23,7 +23,7 @@ def test_validate_warns_once_for_a_kept_column_and_still_exits_0(tmp_path: Path)
     result = runner.invoke(app, ["validate", "config", str(path)], env=ENV)
     assert result.exit_code == 0, result.output
     assert result.output.count("customers.cc") == 1
-    assert "kept" in result.output
+    assert "keeps its source values" in result.output
 
 
 def test_validate_json_carries_the_engine_warning_code(tmp_path: Path) -> None:

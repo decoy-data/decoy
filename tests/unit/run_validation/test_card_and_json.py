@@ -73,3 +73,29 @@ def test_a_skipped_check_shows_one_line_with_its_code(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     assert "1 passed, 1 skipped" in result.stdout
     assert "leak_check customers.cc skipped: leak_check_skip_passthrough" in result.stdout
+
+
+def test_a_passing_leak_check_still_names_the_column_it_skipped(tmp_path: Path) -> None:
+    both = {**LEAK, "columns": {"customers": ["email", "cc"]}}
+    path = write_job(tmp_path, [both])
+    result = _run(path)
+    assert result.exit_code == 0, result.output
+    assert "1 passed" in result.stdout
+    assert "customers.cc" in result.stdout
+    assert "leak_check_skip_passthrough" in result.stdout
+    doc = json.loads(_run(path, "--json").stdout)
+    (warning,) = doc["validation"]["warnings"]
+    assert warning == {
+        "code": "leak_check_column_not_checked",
+        "table": "customers",
+        "column": "cc",
+        "reason": "leak_check_skip_passthrough",
+    }
+
+
+def test_chunked_with_validators_is_refused_before_any_output(tmp_path: Path) -> None:
+    result = _run(write_job(tmp_path, [LUHN], cards=BAD_CARDS), "--chunked")
+    assert result.exit_code == 1, result.output
+    assert "validators" in result.output
+    assert not (tmp_path / "out.csv").exists()
+    assert BAD_CARDS[0] not in result.output

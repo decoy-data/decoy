@@ -13,21 +13,14 @@ from typing import Any
 from decoy.cli.gate._layers import GateFinding
 
 
-def _why(code: str) -> str:
-    """Why a registered skip code leaves a named column unchecked, in words for the reader."""
-    from decoy_engine import reasons
-
-    words = {
-        str(reasons.warning.LEAK_CHECK_SKIP_PASSTHROUGH): (
-            "the column is kept (passthrough), so nothing changed to compare"
-        ),
-        str(reasons.warning.LEAK_CHECK_SKIP_EXEMPT): "the column is listed under exempt",
-        str(reasons.warning.LEAK_CHECK_SKIP_FK_CHILD): (
-            "the column is a foreign key child, so it follows its parent"
-        ),
-        str(reasons.warning.LEAK_CHECK_SKIP_WHEN): "the column has a `when` condition",
-    }
-    return words.get(code, code)
+def _exempt_ok(entry: dict[str, Any]) -> bool:
+    """Whether `params.exempt` has the shape `plan_scope` reads: table -> [column, ...]."""
+    exempt = (entry.get("params") or {}).get("exempt")
+    if exempt is None:
+        return True
+    return isinstance(exempt, dict) and all(
+        isinstance(cols, (list, tuple)) for cols in exempt.values()
+    )
 
 
 def expect_scope_findings(config: dict[str, Any]) -> list[GateFinding]:
@@ -41,19 +34,31 @@ def expect_scope_findings(config: dict[str, Any]) -> list[GateFinding]:
             continue
         if not entry.get("columns"):
             continue  # the default scope names nothing, so a skip there is no surprise
+        if not _exempt_ok(entry):
+            findings.append(
+                GateFinding(
+                    "config",
+                    "error",
+                    "pipeline.validation_error",
+                    "leak_check params.exempt must map each table name to a list of column names.",
+                    location=f"validators[{index}].params.exempt",
+                    logical_path=f"validators[{index}].params.exempt",
+                )
+            )
+            continue
         try:
             plan = plan_scope(config, entry)
         except ValueError:
             continue  # a generate-kind table: the engine refuses it on its own
         for skip in plan.config_skips():
-            why = _why(skip.code)
+            why = reasons.get("warning", skip.code).summary
             findings.append(
                 GateFinding(
                     "config",
                     "warning",
                     str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED),
                     f"expect leak_check names {skip.table}.{skip.column}, "
-                    f"which it will not check: {why}.",
+                    f"which it will not check. {why}",
                     location=f"validators[{index}].columns",
                 )
             )
