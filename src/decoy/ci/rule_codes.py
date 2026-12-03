@@ -210,7 +210,7 @@ def _engine_registry_codes() -> frozenset[str]:
     return _codes_from_registry(reasons.manifest()["entries"])
 
 
-# Literal codes the engine emits outside the registry (sources at engine v0.28.6). The test
+# Literal codes the engine emits outside the registry (sources at engine v0.28.8). The test
 # holds this set equal to what an AST scan of the installed engine finds minus the registry.
 _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
     {
@@ -218,7 +218,10 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "absent",  # execution/native/_companion_status.py:269
         "bad_token",  # _canonical/_strict_spec.py:119
         "binding_pair",  # records/_payloads.py:117
+        "bucket_perturb",  # contracts/format_error_reasons.py:18
         "collision_rate",  # execution/native/_pool_quality.py:442
+        "date_shift",  # contracts/format_error_reasons.py:19
+        "date_shift_",  # execution/native/_route_decline_codes.py:293 (a prefix the scan reads as a code)
         "digest",  # declared_casting/_quarantine_local.py:504
         "digest_mismatch",  # _error_base.py:24
         "field_missing",  # execution/_isolated_memwatch.py:44
@@ -231,6 +234,7 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "out_of_range",  # _canonical/_json.py:297
         "oversized",  # _canonical/_json.py:358
         "path_base_value",  # records/_payloads.py:108
+        "plain",  # execution/native/_fpe_ext.py:228
         "pool_duplicate_rate",  # execution/native/_pool_quality.py:454
         "present-ok",  # execution/native/_companion_status.py:384
         "process_exited",  # execution/_isolated_memwatch.py:44

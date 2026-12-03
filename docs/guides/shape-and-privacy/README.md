@@ -7,7 +7,7 @@ the `decoy` CLI. "Shape" means things like how many customers are in each
 state, or how order amounts are spread out.
 
 Every command and output on these pages was run against decoy-cli 0.1.0 and
-decoy-engine 0.19.0 on a 500-row sample file. The CLI now pins engine 0.28.6.
+decoy-engine 0.19.0 on a 500-row sample file. The CLI now pins engine 0.28.8.
 
 Several faults found in testing were fixed after engine 0.19.0. These pages mark
 them "fixed after engine 0.19.0" with the engine PR number. Engine 0.28.6
