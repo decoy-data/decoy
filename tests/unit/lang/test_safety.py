@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
+from decoy_engine import parse_pipeline_config
 
-from decoy.lang import LangError, compile_text
+from decoy.lang import LangError, compile_text, convert_config
 
 _PIPELINE = """decoy 1
 
@@ -123,3 +124,31 @@ def test_safety_errors(old: str, new: str, code: str, line: int) -> None:
     assert old in _PIPELINE
     first = _errors(_PIPELINE.replace(old, new))[0]
     assert (first.code, first.span.line) == (code, line)
+
+
+def test_a_bare_scan_before_keeps_its_empty_block_through_validation() -> None:
+    # C2-T1: regression pin. The engine keeps `pre_scan: {}` as "scan, default policy".
+    text = _PIPELINE.replace("scan before(regex, ner)", "scan before")
+    compiled = compile_text(text)
+    assert compiled.config["pre_scan"] == {}
+    assert parse_pipeline_config(compiled.config).model_dump(mode="json")["pre_scan"] is not None
+
+
+def test_on_findings_survives_the_converter() -> None:
+    # C2-T2
+    text = _PIPELINE.replace("scan before(regex, ner)", "scan before(regex, on_findings: fail)")
+    config = compile_text(text).config
+    assert config["pre_scan"] == {"detectors": ["regex"], "on_findings": "fail"}
+    again = compile_text(convert_config(config)).config
+    assert again["pre_scan"] == {"detectors": ["regex"], "on_findings": "fail"}
+
+
+def test_a_bad_on_findings_value_points_at_its_line_with_the_engine_code() -> None:
+    # C2-T3
+    text = _PIPELINE.replace(
+        "scan before(regex, ner)", "scan before(regex, on_findings: sometimes)"
+    )
+    first = _errors(text)[0]
+    assert first.code == "lang.config"
+    assert first.span.line == 6
+    assert "[literal_error]" in first.message, first.message

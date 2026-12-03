@@ -224,6 +224,10 @@ pipeline {
   separated by commas; `start <table> keys key in [1, 2]`; `follow parent.key -> child.key`
   with `both`, `downward`, `upward` or `none`; `budget(...)`; `allow dangling`. A subset follows
   every foreign key both ways unless a `follow` line says otherwise, so `follow` is optional.
+- `scan before(...)` scans each mask source at the start of `decoy run` and `decoy.mask()`. When the
+  pre-scan finds a flagged column that is not masked, `on_findings: fail` stops masking before masked
+  output is published: `decoy run` exits 4 and `decoy.mask()` raises `PreScanBlockedError`. The default
+  `warn` prints one line per finding in `decoy run` (none with `--quiet`) and issues one `PreScanWarning` in `decoy.mask()`.
 - `scan before(...)` and `scan after(...)` take detectors. `regex` is always one of them; `ner` and
   `classifier` are added to it: `scan before(regex, ner)`. After masking, any detector beyond
   `regex` needs `integrity: true`.

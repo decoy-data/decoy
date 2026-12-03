@@ -520,34 +520,34 @@ def mask(
         result covers exactly one table. A `dict[str, pandas.DataFrame]`
         keyed by table name otherwise.
 
+    Pre-scan: a `pre_scan` block (`scan before(...)` in `.decoy`) is scanned before masking, as in
+    `decoy run`. Uncovered columns give one `PreScanWarning` under the default `on_findings: warn`,
+    then the call masks. Under `fail` they raise `PreScanBlockedError`; its `verdict.findings` lists
+    the findings. A scan error raises `PreScanFailedError`; other failures can raise different
+    exceptions, including `MemoryError`. Both error messages are fixed text and never show a value.
+
     Raises:
-        ConfigValidationError: the config fails `PipelineConfig` schema
-            validation, including two declared tables whose targets the
-            engine proves equal (`target_shared_destination`).
-        MaskSecretConfigError: a mask secret is missing, malformed, or
-            configured in two places at once.
+        ConfigValidationError: the config fails `PipelineConfig` schema validation, including
+            two declared tables whose targets the engine proves equal (`target_shared_destination`).
+        MaskSecretConfigError: a mask secret is missing, malformed, or configured twice.
         ValueError / TypeError: an ambiguous or wrongly-shaped `data` /
             `out` argument.
-        decoy.cli.io._targets.TargetFormatError: a declared target format
-            contradicts its path suffix (for example `format: parquet` at
-            `out.csv`). Raised before any source is read or the engine runs.
-        decoy.cli.io.LayoutError: two outputs (targets, or a target and the
-            quarantine file) the schema accepts still resolve to one file on
-            disk (a symlink, hard link, case folding or `..`), code
-            `layout.output_path_collision`. Raised before any source is read
-            or the engine runs, so no output is replaced.
-        UnsupportedCloudEndpointError: a source or target (after `data` /
-            `out` are applied) is s3 or gcs. Same refusal as `decoy run`,
-            raised by the shared I/O helper before the engine runs; cloud
-            I/O is not wired into this path whether or not `[cloud]` is
-            installed.
+        decoy.cli.io._targets.TargetFormatError: a declared target format contradicts its path
+            suffix (for example `format: parquet` at `out.csv`). Raised before any source is read
+            or the engine runs.
+        decoy.cli.io.LayoutError: two outputs (targets, or a target and the quarantine file)
+            the schema accepts still resolve to one file on disk (a symlink, hard link, case
+            folding or `..`), code `layout.output_path_collision`. Raised before any source is
+            read or the engine runs, so no output is replaced.
+        UnsupportedCloudEndpointError: a source or target (after `data` / `out` are applied) is
+            s3 or gcs. Same refusal as `decoy run`, raised by the shared I/O helper before the
+            engine runs; cloud I/O is not wired into this path even with `[cloud]` installed.
         decoy._native_gate.NativeGateError: `native=True` on a shape that
             cannot use the unified slice, on an absent/broken companion, or
             on a job that finished without compiled-kernel evidence.
 
-    Does NOT support `--chunked` streaming (`run_mask_chunked`);
-    that path exists for datasets too large to load into memory, which is
-    orthogonal to an in-memory one-liner. Use the CLI directly for that.
+    Does NOT support `--chunked` streaming (`run_mask_chunked`), which exists for datasets too
+    large to load into memory. Use the CLI directly for that.
     """
     if config is None:
         raise TypeError("config is required (a pipeline YAML path or a config dict).")

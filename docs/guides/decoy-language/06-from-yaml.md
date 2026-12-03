@@ -90,7 +90,7 @@ pipeline {
 | `relationships` and `strategy: from_parent` | `child <- table.key orphans <policy>` |
 | `tables[].generate_columns[]`, `row_count` | `generate <table> rows N { name = generator(...) }` |
 | `type: reference` | `name <- table.column` |
-| `pre_scan`, `post_scan` | `scan before(...)`, `scan after(...)` |
+| `pre_scan`, `post_scan` | `scan before(...)`, `scan after(...)`; `pre_scan.on_findings` is `on_findings:` inside `scan before` |
 | `validators` | `expect <check>(...)` |
 | `quarantine`, `scan_baseline`, `delivery` | `quarantine(...)`, `baseline(...)`, `delivery(...)` |
 | `namespaces` | `namespace <name> for table.column` |
