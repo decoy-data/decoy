@@ -69,6 +69,12 @@ A finding names the table and the column. It never shows a cell value. If a sour
 
 `decoy run --rows N` reads no source, so it does not scan.
 
+## What an `expect` check reports
+
+Every `expect` line shows in the run result, whether it passed or not. The run card has one `Checks` line with the counts, for example `Checks  2 passed`. When a check fails the run, the card is replaced by the error and the same line names the failed check, for example `Checks  1 failed: luhn customers.cc`. The run exits 3. `decoy run --json` has a `validation` member with `passed` and one result for each line, in the order you wrote them. Each result has the check name, a status (`passed`, `failed` or `skipped`), the columns it checked, the columns it skipped with a reason code, and the number of failing rows. It never has a cell value. The member is not there when the pipeline has no `expect` line.
+
+`leak_check` has no way to compare a column that the rules do not change. It skips a `keep` column, a column under `exempt`, a foreign key child and a column with a `when` condition. A skip shows as a line under the card, such as `leak_check customers.email skipped: leak_check_skip_passthrough`. If you name that column in the `expect` line, the check cannot do what you asked, so `decoy validate` warns before the run, and the run result carries the same warning code, `leak_check_column_not_checked`. The run still exits 0. With no column named, the check covers every column it can and the skips are only recorded.
+
 ## A smaller, intact slice
 
 `subset { }` keeps part of the data and everything that belongs to it.
