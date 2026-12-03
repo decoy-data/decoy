@@ -25,6 +25,7 @@ from packaging_tools.sign_release import sign_bytes
 from tests.unit.release._stage_fixture import ROOT, install_spy, load_rel_inputs, make_interpreter
 
 from decoy.distribution import release_identity
+from decoy.distribution.targets import SUPPORTED_TARGETS
 
 REAL_RUN = subprocess.run
 TAG = "native-v0.1.0"
@@ -331,7 +332,7 @@ def test_engine_source_identity(rel, tmp_path, monkeypatch):
     assert len(spy.calls) == before
 
     bad = [
-        f"louiskeep/decoy-engine@{sha}",
+        f"forked-org/decoy-engine@{sha}",
         f"someone/decoy-engine@{sha}",
         f"decoy-data/decoy-platform@{sha}",
         f"Decoy-Data/decoy-engine@{sha}",
@@ -604,22 +605,38 @@ def test_interpreter_for_another_target_is_refused(rel, inputs, tmp_path, monkey
     assert installs == [] and not (tmp_path / "out").exists()
 
 
-@pytest.mark.parametrize(
-    ("target", "platform"),
-    [
-        ("linux-x86_64", "linux-x86_64"),
-        ("linux-aarch64", "linux-aarch64"),
-        ("macos-arm64", "macosx-11.0-arm64"),
-    ],
-)
-def test_interpreter_for_its_own_target_is_accepted(
-    rel, inputs, tmp_path, monkeypatch, target, platform
-):
+# What `sysconfig.get_platform()` prints for an interpreter of each supported target.
+INTERPRETER_PLATFORM = {
+    "linux-x86_64": "linux-x86_64",
+    "linux-aarch64": "linux-aarch64",
+    "macos-arm64": "macosx-11.0-arm64",
+}
+
+
+def test_target_tables_cover_exactly_the_supported_targets(rel):
+    assert set(rel.TARGET_TAGS) == set(SUPPORTED_TARGETS) == set(INTERPRETER_PLATFORM)
+
+
+@pytest.mark.parametrize("target", list(SUPPORTED_TARGETS))
+def test_interpreter_for_its_own_target_is_accepted(rel, inputs, tmp_path, monkeypatch, target):
+    platform = INTERPRETER_PLATFORM[target]
     run, _, installs, _ = _stage(
         rel, inputs, tmp_path, monkeypatch, target=target, platform=platform
     )
     run()
     assert len(installs) == 1
+
+
+@pytest.mark.parametrize("target", list(SUPPORTED_TARGETS))
+def test_interpreter_for_another_target_is_refused_for_every_target(
+    rel, inputs, tmp_path, monkeypatch, target
+):
+    other = next(t for t in SUPPORTED_TARGETS if t != target)
+    run, _, installs, _ = _stage(
+        rel, inputs, tmp_path, monkeypatch, target=target, platform=INTERPRETER_PLATFORM[other]
+    )
+    _refused("interpreter_target_mismatch", run)
+    assert installs == []
 
 
 def test_unknown_target_is_refused(rel, inputs, tmp_path, monkeypatch):

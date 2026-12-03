@@ -185,14 +185,34 @@ def test_unsafe_member_is_refused(parts, rel, tmp_path, cell, member, dest_stays
         assert list(dest.iterdir()) == []
 
 
-def test_finish_takes_version_and_target_from_the_manifest(parts, tmp_path):
-    stage = _assemble(parts, tmp_path / "a")
+def _edit_manifest(stage: Path, key: str, value: str) -> None:
     manifest = stage / "manifest.json"
     doc = json.loads(manifest.read_bytes())
-    doc["version"] = "0.2.0"
+    doc[key] = value
     manifest.write_bytes(build_bundle.canonical_bytes(doc))
-    done = build_bundle.finish_bundle(stage, out_dir=tmp_path / "out")
-    assert done["tarball"].name == f"decoy-0.2.0-{TARGET}.tar.gz"
+
+
+@pytest.mark.parametrize(("key", "value"), [("version", "0.2.0"), ("target", "linux-aarch64")])
+def test_finish_refuses_a_manifest_that_disagrees_with_bundle_info(parts, tmp_path, key, value):
+    # The archive is named and signed from the manifest, so a changed field must not reach the name.
+    stage = _assemble(parts, tmp_path / "a")
+    _edit_manifest(stage, key, value)
+    with pytest.raises(StepFailed) as err:
+        build_bundle.finish_bundle(stage, out_dir=tmp_path / "out")
+    assert err.value.code == "release_identity_mismatch"
+    assert not (tmp_path / "out").exists() or list((tmp_path / "out").iterdir()) == []
+
+
+@pytest.mark.parametrize(("key", "value"), [("version", "0.2.0"), ("target", "linux-aarch64")])
+def test_reopened_stage_with_another_identity_is_refused(parts, rel, tmp_path, key, value):
+    # A canonical manifest recomputed under the changed field is self-consistent, so only the
+    # comparison with BUNDLE_INFO.json can see it.
+    stage = _assemble(parts, tmp_path / "a")
+    _edit_manifest(stage, key, value)
+    tar = rel.pack_stage(stage, tmp_path / "stage.tar")
+    with pytest.raises(StepFailed) as err:
+        rel.open_stage(tar, tmp_path / "dest")
+    assert err.value.code == "release_identity_mismatch"
 
 
 @pytest.mark.parametrize(("signed", "names"), [(True, NAMES_SIGNED), (False, NAMES_UNSIGNED)])

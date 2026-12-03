@@ -35,6 +35,7 @@ from pathlib import Path
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution.signing import canonical_bytes
+from packaging_tools._verified_install import StepFailed
 
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
 # toolchains use; any constant works as long as it is constant).
@@ -238,12 +239,26 @@ def assemble_stage(
     return stage
 
 
+def check_stage_identity(stage: Path) -> None:
+    """The version and target in ``manifest.json`` must equal ``BUNDLE_INFO.json``. The archive is
+    named and signed from the manifest, so a changed field there would be shipped under the wrong name."""
+    try:
+        man = json.loads((stage / manifest_mod.MANIFEST_NAME).read_bytes())
+        info = json.loads((stage / "BUNDLE_INFO.json").read_bytes())
+        same = all(man[key] == info[key] for key in ("version", "target"))
+    except (OSError, ValueError, KeyError, TypeError):
+        same = False
+    if not same:
+        raise StepFailed("release_identity_mismatch")
+
+
 def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, Path]:
     """Sign (optionally) and pack a stage into the deterministic ``.tar.gz`` with its ``.sha256``
     and ``.sig``. Version and target come from the stage's own ``manifest.json``.
 
     Without ``private_key`` (a dry/unsigned build) the manifest stays unsigned and no tarball
     signature is produced -- useful for a local smoke that does its own signing."""
+    check_stage_identity(stage)
     man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
     man = json.loads(man_bytes)
     out_dir.mkdir(parents=True, exist_ok=True)

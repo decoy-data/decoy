@@ -43,6 +43,7 @@ from packaging_tools._verified_install import StepFailed  # noqa: E402
 
 from decoy.distribution import manifest as manifest_mod  # noqa: E402
 from decoy.distribution import release_identity, signing  # noqa: E402
+from decoy.distribution.targets import SUPPORTED_TARGETS  # noqa: E402
 
 RELEASE_INPUTS = ROOT / "packaging_tools" / "release_inputs.toml"
 NATIVE_DIST = "decoy-engine-native"
@@ -391,7 +392,7 @@ def stage(
     probe = _run_tool([str(bundled), "-I", "-c", _PLATFORM_PROBE], bundled_python=bundled)
     if probe.returncode != 0:
         raise StepFailed("release_tool_failed")
-    expected = TARGET_TAGS[target].interpreter if target in TARGET_TAGS else None
+    expected = TARGET_TAGS[target].interpreter if target in SUPPORTED_TARGETS else None
     if expected is None or not re.fullmatch(expected, probe.stdout.strip()):
         raise StepFailed("interpreter_target_mismatch")
     # Only the wheels a producer returned are installable: the install sees a copy of exactly these.
@@ -463,4 +464,6 @@ def open_stage(tar_path: Path, dest: Path) -> Path:
         clean = False
     if not clean:
         raise StepFailed("stage_manifest_mismatch")
+    # The recompute above trusts the manifest's own version and target, so compare them with the stage.
+    build_bundle.check_stage_identity(dest)
     return dest
