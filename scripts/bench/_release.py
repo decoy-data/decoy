@@ -7,10 +7,11 @@ manifest cannot quietly change what is measured. Every refusal below happens bef
 and carries fixed text: no path, digest or value.
 
 Order of `run_release`: read the manifest, check the host is this machine and the cell key, check
-the candidate record, check the output disk, enter `verified_install` (which owns and removes its
+the candidate record, enter `verified_install` (which owns and removes its
 temporary root), compare the installer's own record with the manifest, take the launcher and bundle
-Python from the install (both must resolve inside its root), run the host class check, run the
-attempt.
+Python from the install (both must resolve inside its root), run the host class check, prepare
+the fixture, check the output disk of the real workdir (after the install has taken its space),
+run the attempt.
 """
 
 from __future__ import annotations
@@ -183,13 +184,9 @@ def run_release(args: argparse.Namespace) -> int:
     expected = {fixtures.table_file(t): pinned.get(fixtures.table_file(t)) for t in scenario.tables}
     if any(digest is None for digest in expected.values()):
         return _refuse("manifest has no fixture digest for this cell")
-    output = scenarios.disk_budget(scenario_id, scenarios.SIZES[size])["output"]
-    try:
-        fixtures.check_disk([fixtures.DiskNeed(Path(tempfile.gettempdir()), output)])
-    except fixtures.DiskShort:
-        return _refuse("disk short")  # before started.json, so the cell is not spent
     steps: dict[str, str] = {}
-    # `verified_install` owns this folder from here: it removes it, and reports a failure to.
+    # `verified_install` owns this folder from here: it removes it and records a failed
+    # removal in `steps`.
     install = vi.VerifiedInstall(
         dist=args.dist,
         candidate_path=args.candidate,
@@ -240,6 +237,11 @@ def _attempt_in_install(
                 return _refuse("disk short")
             except fixtures.FixtureError:
                 return _refuse("fixture differs from its pins")
+        output = scenarios.disk_budget(scenario_id, rows)["output"]
+        try:  # the one release-side check, last, so a shortage never spends the cell
+            fixtures.check_disk([fixtures.DiskNeed(workdir / "attempt", output)])
+        except fixtures.DiskShort:
+            return _refuse("disk short")
         key = {
             "campaign": manifest.campaign,
             "scenario": scenario_id,

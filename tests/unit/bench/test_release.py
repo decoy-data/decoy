@@ -16,6 +16,7 @@ import shutil
 import socket
 import sys
 import textwrap
+import types
 from pathlib import Path
 
 import pytest
@@ -395,8 +396,32 @@ def test_the_release_host_defaults_to_this_machine(env):
 # --- disk and fixture path before started.json -------------------------------------------------
 
 
+def _free_space(monkeypatch, free: dict) -> None:
+    """The disk check sees `free["bytes"]`; the output budget is 1,000,000 bytes."""
+    monkeypatch.setattr(sc, "disk_budget", lambda scenario, rows: {"fixture": 1, "output": 10**6})
+    monkeypatch.setattr(
+        fx.os,
+        "statvfs",
+        lambda path: types.SimpleNamespace(f_bavail=free["bytes"], f_frsize=1),
+    )
+
+
 def test_a_short_output_disk_exits_2_with_no_started_json(env, monkeypatch):
-    monkeypatch.setattr(sc, "disk_budget", lambda scenario, rows: {"fixture": 1, "output": 2**62})
+    _free_space(monkeypatch, {"bytes": 10**5})
+    assert bench_run.main(env.argv()) == 2
+    assert not env.records.exists()
+
+
+def test_space_lost_during_the_install_exits_2_with_no_started_json(env, monkeypatch):
+    free = {"bytes": 2 * 10**6}  # enough before the install, not after
+    _free_space(monkeypatch, free)
+    real_install = _FakeInstall.install
+
+    def eats_space(self) -> None:
+        real_install(self)
+        free["bytes"] = 10**5
+
+    monkeypatch.setattr(_FakeInstall, "install", eats_space)
     assert bench_run.main(env.argv()) == 2
     assert not env.records.exists()
 
