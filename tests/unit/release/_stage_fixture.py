@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 INSTALLED = Path("lib/python3.12/site-packages/decoy/__init__.py")
 
 
-def load_rel_inputs() -> Any:
+def load_rel_inputs() -> types.ModuleType:
     """Import `_rel_inputs` by path, the way `test_record_smoke.py` imports its script."""
     if "_rel_inputs" in sys.modules:
         return sys.modules["_rel_inputs"]
@@ -68,7 +68,7 @@ def install_spy(calls: list[dict[str, Any]]) -> types.SimpleNamespace:
     """A stand-in for the `subprocess` module of `build_bundle`: records each call and writes
     the fake installed file."""
 
-    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         links = Path(cmd[cmd.index("--find-links") + 1])
         calls.append(
             {"argv": list(cmd), "links": sorted(p.name for p in links.iterdir()), **kwargs}

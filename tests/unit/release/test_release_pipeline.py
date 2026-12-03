@@ -184,7 +184,7 @@ class ToolSpy:
         self.run = self._run
         self.PIPE = subprocess.PIPE
 
-    def _run(self, argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+    def _run(self, argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         self.calls.append({"argv": list(argv), **kwargs})
         if "download" in argv:
             dest = Path(argv[argv.index("--dest") + 1])
