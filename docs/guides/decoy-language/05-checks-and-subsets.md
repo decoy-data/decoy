@@ -65,7 +65,7 @@ Without a `scan before` line, the run does not pre-scan. `scan before` with no d
 
 A finding names the table and the column. It never shows a cell value. If a source header looks like data, the scan names its columns by position, and that table fails closed: the run exits 4, and the finding names the table only.
 
-`decoy.mask()` runs the same scan. When the scan finds a flagged column that is not masked, under `warn` it issues one `PreScanWarning` with `warnings.warn` and then masks. Under `fail` it raises `PreScanBlockedError` when it finds an unmasked flagged column; `exc.verdict.findings` lists the findings. A scan error that the scan itself detects raises `PreScanFailedError`. Other failures keep their own type: for example a `MemoryError`, a missing detector model, a scan refusal or a capacity limit. To catch every failure, catch `Exception` as well. The two error messages are fixed text.
+`decoy.mask()` runs the same scan. When the scan finds a flagged column that is not masked, under `warn` it issues one `PreScanWarning` with `warnings.warn` and then masks. Under `fail` it raises `PreScanBlockedError` when it finds an unmasked flagged column; `exc.verdict.findings` lists the findings. A scan error that the scan itself detects raises `PreScanFailedError`. Other failures can raise different exceptions, including `MemoryError`. To catch every failure, catch `Exception` as well. The two error messages are fixed text.
 
 `decoy run --rows N` reads no source, so it does not scan.
 

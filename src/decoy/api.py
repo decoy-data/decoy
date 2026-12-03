@@ -524,8 +524,8 @@ def mask(
     before masking, as in `decoy run`. Uncovered columns give one `PreScanWarning` under the
     default `on_findings: warn`, then the call masks. Under `fail` they raise
     `PreScanBlockedError`; its `verdict.findings` lists the findings. A scan error raises
-    `PreScanFailedError`; other failures (memory, a missing model, a refusal, a capacity limit)
-    keep their own type. Both error messages are fixed text and never show a value.
+    `PreScanFailedError`; other failures can raise different exceptions, including
+    `MemoryError`. Both error messages are fixed text and never show a value.
 
     Raises:
         ConfigValidationError: the config fails `PipelineConfig` schema
