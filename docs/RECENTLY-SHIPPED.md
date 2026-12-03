@@ -40,6 +40,21 @@ Other merges:
 - **Engine #882, #887, #888, #891, #880 (2026-12-01):** DATE-RANGE-SENTINEL S1 refuses a date a date strategy cannot compute (`date_outside_strategy_range`, unless the column lists it in `preserve_values`); S5a-1b judges every declared source schema before a run starts (#887); a text column that mixes UTC offsets shifts each cell in its own offset (#888); #891 and #880 align tests with the refusal.
 - **CLI #463 (2026-12-01):** VALIDATE-SUBSET-EDGES closed. `decoy validate` and `decoy run` refuse a subset `follow` that names a link the config does not declare.
 
+Later merges on 2026-12-02 (evening CST, recorded 2026-12-03). Rows moved:
+
+- PRE-SCAN-RUN: C1 and C1m merged; C2 (docs) is still open. CLI #466 (2026-12-01, `eebaa30fb`) runs the pre-scan before any source read. CLI #484 (2026-12-02, `6a65fd466`, C1m) makes `decoy.mask()` run the declared pre-scan too and exports the pre-scan errors from the `decoy` package.
+- UPGRADE-KEY (UK1c): CLI #475 (2026-12-02, `2b5e6d81f`) makes `decoy upgrade` and local activation refuse with a named reason when the release key has rotated, been revoked or does not match. UK1d: CLI #476 (2026-12-02, `5e5397640`) adds `install.sh --replace`, the recovery for a key or format change. It deletes nothing.
+- ROUTE-LABEL-TRUTH (2-cli-a): CLI #479 (2026-12-02, `e1a4fc54c`) removes the CLI's copy of the native route rules, so the engine alone decides. Breaking: `validate preflight --json` no longer has `native_eligibility`.
+- 63a RUN-STREAM (S1a): CLI #481 (2026-12-02, `4ccf6c876`) adds `TargetSink` over the engine's `DeliverySink`. The production run path does not call it yet. A nested relative target under `--chunked` now makes its folder first.
+- PERF-GUIDE (S3b): CLI #482 (2026-12-02, `183449fa4`) adds result guards to every benchmark check except the subset ones. S3a-2: CLI #485 (2026-12-02, `bc07fd5ac`) adds the release entry of the campaign. Dev-only, not shipped.
+- NONFK-OOM (C1-docs): CLI #421 (2026-12-02, `0b8b9f51c`) names `nonfk_full_frame_capacity_exceeded` under exit 5 in the docs. No code change.
+- CODE-SET-NATIVE (S2): engine #912 (2026-12-02, `d2ac002e9`) keeps `code_set` on the out-of-core route only for sources proven to be text or null-free integers. Other sources decline with `runtime/out_of_core_code_set_source_not_text` on `auto` and are refused before any write on a forced run.
+- GEN-STREAM-ALL (S3a-2): engine #917 (2026-12-02, `716dc8761`) streams null-masked, conditioned, string and bool statistical columns and the fidelity sample. S3b: engine #918 (2026-12-02, `b257ed27f`) streams cross-table `inherit` columns.
+- DATE-SHIFT-TYPED (S1b-2 and S1b-2b): engine #915 (2026-12-02, `aba3db69c`) lets read-only consumers (scan, profile, checks, fidelity) read dates and times outside the nanosecond range widened and exact. `widened_columns` is exported from the engine root. The pandas floor moves from 1.5 to 2.0.
+- F26 (row 74, E3b-2): engine #919 (2026-12-02, `1a7ee682c`) makes `sweep_scratch(apply=True)` remove dead scratch arenas and report each as `removed` or `failed`. A live arena, another user's arena and a folder without a valid marker are left alone.
+- DATE-RANGE-SENTINEL (S2): engine #921 (2026-12-02, `67c47d59a`) lets `date_shift` take `preserve_values` together with `group_by`. S5a-1c: engine #920 (2026-12-02, `ff62b263f`) checks source dates before dedup, quarantine or a rewrite can drop the row that holds one.
+- **Engine #922 (2026-12-02, `9df135bc1`):** corrects nine points in `docs/execution-backends.md` to match the code (DOCS-LANE). Docs only.
+
 ## 2026-12-01: C4 delivery, PERF-GUIDE S2a to S2c, PRE-SCAN-RUN C1a, CODE-SET-NATIVE S1
 
 No row closed. Rows moved:
@@ -55,6 +70,19 @@ Other merges:
 
 - **CLI #461 (2026-12-01):** a test proves a chunked Parquet run that hits an all-empty chunk still writes. No product change.
 - **Engine #880 (2026-12-01):** fixes main's red test after release 0.28.6. The test no longer pins the source date reasons as unreleased. Test only.
+
+Later merges on 2026-12-01 (recorded 2026-12-03). Rows moved:
+
+- FPE-CHECKSUM-NATIVE (S2b): engine #867 (2026-12-01, `6603fd89f`) runs checksum FPE (luhn, npi, ean13, gtin, isbn13, vin) in the native companion. Masked values, the inverse and the row error codes match the oracle. An overlength fixed-width value is refused with `fpe_checksum_unsupported` before the cell is copied. The companion ABI tag moves to `decoy-native-abi-4`.
+- RATCHET-BURNDOWN: BD-E1: engine #876 (2026-12-01, `9f2b6868d`) opens the pool-quality pairs spool private, and the private-file sentry learns which writes are routed. BD-E2: engine #879 (2026-12-01, `5bb073d55`) gives one planner the Faker null mask and pins FK lane output byte for byte. BD-E1b: engine #889 (2026-12-01, `20b94b975`) writes the out-of-core spills in the one routed form. The baselines only shrink.
+- COLUMN-SHAPE-RULE (E6): engine #871 (2026-12-01, `dabd10aa0`) lets `run_mask_chunked` take the caller's source schemas, so the shape rule can shape a table before its first chunk, and a job with zero chunks gets the same checks.
+- GEN-STREAM-ALL: S1b-B: engine #878 (2026-12-01, `a487dfbfa`) lets 76 more Faker type and locale pairs use the shared value pool. A column that a foreign key references, or that inherits a key, is not pooled. S2b: engine #877 (2026-12-01, `10b16177f`) streams provider columns in batches when the bytes match the whole-table draw.
+- ROUTE-LABEL-TRUTH: 1b-i: engine #884 (2026-12-01, `12bd7dde8`) gives native config gates a typed rejection and adds 83 route decline codes. No route decision changes. 1b-ii-a: engine #895 (2026-12-01, `2704644ba`) makes the slice and chunked lanes share one decline record for each cause.
+- F26 (row 74, E3a-2): engine #892 (2026-12-01, `0c55a5b7c`) makes the scratch walker reclaim a dead directory only when it proves it is the one it walked, and keep the marker.
+- PROP-SURFACE (row 24zj): engine #894 (2026-12-01, `fdeabe282`) merges the W0 train as one PR: dead engine surface removed (W0a, W0b), a route ledger behind `DECOY_ROUTE_LEDGER` (W0c1), and engine types exported from the package root (W0c2).
+- FAKER-MIGRATE: S1b: engine #890 (2026-12-01, `bcb7c7230`) makes the Faker output lock cover the provider routes and the default mask pool in every harness locale. S0b: engine #907 (2026-12-01, `409348f00`) records the Faker 40.54.0 impact. The en_US outputs do not change; 17 adapter cells move in other locales. Owner sign-off Q12b is pending. Docs only.
+- PRE-SCAN-RUN: C1: CLI #466 (2026-12-01, `eebaa30fb`) runs the config's `pre_scan` before `decoy run` reads a source. A blocking verdict under `on_findings: fail` stops the run before any load, key or write, with exit 4. C1-engine: engine #893 (2026-12-01, `b857eb6ab`) makes `decoy scan` and progress events name a pyarrow error by its exact class.
+- INIT-SCAN-SCAFFOLD: C12: CLI #462 (2026-12-01, `a991c8289`) shows model evidence in `decoy scan` and pins engine 0.28.6. C3a: CLI #467 (2026-12-01, `cc5ac12f9`) makes `decoy init` scan its sources through the engine starter. C3b: CLI #468 (2026-12-01, `ecc55e8ea`) takes more source forms and refuses unsafe outputs. C3c: CLI #469 (2026-12-01, `fa7f78239`) deletes the old inference path. C5a: CLI #470 (2026-12-01, `1298706d4`) writes a reviewed `.decoy` scaffold by default. Breaking, pre-1.0: the default output changes from YAML to `.decoy`.
 
 ## 2026-11-30: POSTMASK-FAIL-CLOSED closed, SAMPLE SC2, SC3 and SE4, C2b-chunked, GEN-PROVIDERS E2
 
@@ -801,115 +829,7 @@ Merge commits re-read from each repo's `origin/main` on 2026-10-31.
 Main was red in all three repos on 2026-10-31 (engine module-size sentry, platform `api.main`
 import, CLI e2e until #71). Fixes are in flight and not shipped, so they are not logged here.
 
-## 2026-10-26 (platform): main un-red - tokenize catalog coverage + engine 0.15.1 reconcile
-
-Platform main had been non-bootable since the #105 repin left the 0.15.x migration half-done
-(pyproject + CI at 0.15.0, but the engine_compat specifier, the version-fence tests, FROZEN, the
-capability doc, the fence PIN_PREFIX, and the Dockerfile engine ARG all still at 0.14.2). The GitHub CI
-is billing-blocked, so only the local ci-mirror caught it. Un-red landed as a decoupled standalone
-(`c717fa43`; dennis GO, and Codex had already cleared the catalog coverage + import against 0.15.1 in
-the B-6 gate): the confirmed-safe tokenize strategy-catalog coverage plus the full engine 0.15.1
-reconcile, WITHOUT the B-6 vault feature (whose crypto/concurrency half was still in security
-remediation). `api.main` now imports and boots on engine 0.15.1 (tag v0.15.1, stamp fd51be10). The
-vault platform half rebases onto this bootable main and lands its vault-only delta once it clears both
-gates.
-
-## 2026-10-26 (engine): 0.15.1 release + B-9 DI1a engine half (datetime / free-text GOF)
-
-The DI1a measurement half (engine) merged and shipped as a point release:
-
-- **B-9 DI1a engine measurement** (engine PR #326, merge `f6ce5db1`): extends generation-output
-  fidelity (GOF) measurement to datetime and free-text columns. Report-only; no distribution claim.
-  dennis GREEN; Codex final GO (one non-blocking MEDIUM: a serialized metric keeps the generic
-  `ks_complement_binned_cdf` tag without the domain label).
-- **Engine 0.15.1 release**: version stamp off `release/v0.15.1` (`fd51be10`), tagged `v0.15.1`. It is
-  0.15.0 plus the DI1a GOF and the post-0.15.0 main progression (the #309 bounded reader, parity E2a).
-  DI0 golden is byte-identical on both 0.15.0 and 0.15.1 (the GOF is additive). Platform reconciles to
-  `decoy-engine==0.15.1` as part of the B-6 platform-half merge.
-
-## 2026-10-26 (engine): 0.15.0 release + route-coverage, tokenize sentries, bounded reader
-
-Four engine merges landed after the B-6 write-seam, all two-checkpoint gated (dennis then Codex
-cross-model) and reconciled onto a moving main:
-
-- **Route-coverage phase 1** (PR #324, `a39c648`): B3-B7 out-of-core and bounded-sequential strategy
-  coverage (faker pool, group_key, text_mask, code_set).
-- **Tokenize sentry registration** (PR #323, `bbe4dce`): registered the `tokenize` strategy across the
-  correctness sentries (distribution-behavior label, leak-check TRANSFORMATIVE, proof-manifest waiver,
-  capability matrix, technique class) that the #322 write-seam had left unregistered, which had reddened
-  main. Green-main fix.
-- **gm bounded reader + progress sink** (PR #309, tip `17c0bdeb`): parity E2a `decoy_engine.io` reader plus
-  the value-free progress sink (output bytes never depend on the sink).
-- **Engine 0.15.0 release**: version stamp off main, tagged `v0.15.0` (the additive feature release since
-  0.14.2: vault write-seam, Phase D FK, CSV source params, route coverage). Platform repin to 0.15.0 is the
-  remaining D-4 piece.
-
-## 2026-10-26 (platform): docs currency - capabilities + roadmap ground truth (#103, #104)
-
-Refreshed `docs/product/capabilities.md` to the shipped surface (engine tokenize write-seam, the 10-feature
-governance bundle, FORECAST retired, mask count 24) and added `docs/backlog/roadmap-vs-reality-2026-10-26.md`:
-a code-verified SHIPPED/PARTIAL/OPEN map of all 27 V1 build-order items (12/7/8), then folded those verdicts
-and the day's merges into ROADMAP.md and archived the superseded current-assignment table.
-
-## 2026-10-26 (engine): B-6 tokenization vault - engine write-seam (PR #322)
-
-Engine half of reversible tokenization. A `tokenize` masking strategy writes a deterministic surrogate
-token per source value and records the plaintext->token mapping through a platform-injected
-`TokenVaultWriter`; `run_pipeline` gains a keyword-only `token_vault_writer` (additive, recorded in
-compatibility-contract 3.4). Full-frame only; fails closed with no vault, no namespace, non-string
-dtype, or any vault error (coded `tokenize_vault_error`, no value/token leak). Always-keyed, so GA
-requires a real secret. Vault identity is scoped by `(namespace, plaintext)`.
-
-Gate: dennis GREEN; Codex final GO. The Codex cross-model gate caught three security findings the
-internal review missed - GA secret bypass, cross-namespace token collision, and plaintext leaking
-through a vault-callback exception - all fixed at source with regression tests and confirmed closed on
-re-gate. Local verification 7803 passed / 8 skipped; ruff + mypy clean.
-
-Next in the B-6 chain: cut an engine release exposing the write-seam, repin the platform, then build
-the platform half - the vault store (must key by `(namespace, plaintext)`; its exception-logging must
-not dump `exc.__context__`) plus the admin-only de-tokenize auth (already implemented + dennis-verified).
-
-## 2026-10-26 (platform): confident-dirac 10-feature hardening bundle + OBS-5 audit-drift fix
-
-**confident-dirac bundle.** The ten reviewed-and-remediated platform-idea features merged to main:
-Ed25519-signed output passport, external-KMS master-key envelope, air-gapped install bundle, bounded
-output canary-leak check, referential-subset preview, checksum-validated regional detector packs,
-source schema-contract with drift detection, upgrade-determinism golden gate, advisory
-column-disposition memory, and admin-authored org-disguise presets. Four alembic migrations serialize
-into one linear head (table count 79). dennis-GO on the rebase reconcile (migration chain + 79 tables
-verified on real Postgres; feature code byte-identical to the earlier Codex-GO'd state).
-
-**OBS-5 audit-action drift guard.** Registered the ENV-2 `pipeline.binding.*` actions in
-`AUDIT_ACTIONS` and classified the `genkey.*` and confident-dirac governance actions
-(`passport.sign`, `golden.*`, `schema_contract.*`, `column_disposition.*`, `org_disguise.*`) as
-blocking in `SECURITY_CRITICAL`, greening the audit-coverage drift guard.
-
----
-
-## 2026-10-26 (engine): cross-column PR1, release-hygiene, v0.14.2
-
-**Cross-column dependency PR1 (engine #315).** Fixes a latent order-dependent read: `derived`,
-`group_key`, and `joint_mask` could read a declared sibling driver column by lexicographic name-sort
-accident instead of its masked value. Adds an explicit dependent-after-driver ordering edge and pins
-the driver-read direction per strategy (derived/group_key read masked from the live frame; joint_mask
-key_by reads source from the pre-mask snapshot). Double-gated (dennis GO + Codex GO) after three Codex
-remediation rounds that closed the joint_mask multi-entry writer-map stale read, the missing-snapshot
-fail-closed gap, the when-gated snapshot alignment, and the gated multi-output writeback. PR2 (the
-derivation feature itself) is a later slice.
-
-**Engine release hygiene (#314).** `gen_proof_manifest.py` now derives the stamped engine version from
-the newest CHANGELOG release section instead of a frozen `0.2.0`; the proof manifest was regenerated.
-
-**Engine v0.14.2 tagged.** Patch release carrying the subset single-table edgeless-over-budget fix
-(#312), cut so the platform referential-subsetting preview can pin it.
-
-**Known CI note:** the `substrate (pandas)` RSS perf test (`_ENVELOPE_FACTOR = 1.35`) is too tight for
-the CI runner and fails non-blockingly on engine PRs; recalibration to ~1.45 is queued (decision D2).
-The CodSpeed `benchmarks` job is also broken repo-wide (action v4 + installer-hash mismatch).
-
----
-
 ## Older entries
 
-Entries dated 2026-10-25 and earlier, and the program-level history, are in
+Entries dated 2026-10-26 and earlier, and the program-level history, are in
 [archive/](archive/README.md).
