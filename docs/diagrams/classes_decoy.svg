@@ -4136,9 +4136,9 @@
 <polyline fill="none" stroke="black" points="49929.25,-577.75 50048.75,-577.75"/>
 <text xml:space="preserve" text-anchor="start" x="49986.75" y="-560.45" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.preflight._CheckResult -->
+<!-- decoy.cli.preflight._result._CheckResult -->
 <g id="node264" class="node">
-<title>decoy.cli.preflight._CheckResult</title>
+<title>decoy.cli.preflight._result._CheckResult</title>
 <polygon fill="none" stroke="black" points="50067.12,-518 50067.12,-662.75 50242.88,-662.75 50242.88,-518 50067.12,-518"/>
 <text xml:space="preserve" text-anchor="start" x="50107" y="-645.45" font-family="Times,serif" font-size="14.00">_CheckResult</text>
 <polyline fill="none" stroke="black" points="50067.12,-637.5 50242.88,-637.5"/>
@@ -4443,9 +4443,9 @@
 <polyline fill="none" stroke="black" points="55474.5,-551.88 55595.5,-551.88"/>
 <text xml:space="preserve" text-anchor="start" x="55532.75" y="-534.58" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.preflight._PreflightAccumulator -->
+<!-- decoy.cli.preflight._result._PreflightAccumulator -->
 <g id="node293" class="node">
-<title>decoy.cli.preflight._PreflightAccumulator</title>
+<title>decoy.cli.preflight._result._PreflightAccumulator</title>
 <polygon fill="none" stroke="black" points="55613.25,-500.75 55613.25,-680 56188.75,-680 56188.75,-500.75 55613.25,-500.75"/>
 <text xml:space="preserve" text-anchor="start" x="55821.5" y="-662.7" font-family="Times,serif" font-size="14.00">_PreflightAccumulator</text>
 <polyline fill="none" stroke="black" points="55613.25,-654.75 56188.75,-654.75"/>
