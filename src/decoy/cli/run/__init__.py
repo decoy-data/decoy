@@ -61,6 +61,11 @@ Examples:
     Preview a generate pipeline: the largest table at 5 rows, the others in proportion.
     Prints the rows and writes nothing.
 
+  decoy run pipeline.yaml
+    A pipeline with a `pre_scan` block (`scan before(...)` in .decoy) scans the
+    sources first. Under `on_findings: fail`, a flagged column that is not
+    masked stops the run with exit 4 before any masked output is published.
+
   decoy run pipeline.yaml --json
     Suppress chrome and emit a structured result for scripting.
 
