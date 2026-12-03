@@ -80,6 +80,7 @@ CREATED_IN = {
     "source-facts-allow": "COLUMN-SHAPE-RULE-C1a",
     "init-exists-allow": "INIT-SCAN-SCAFFOLD-C3a",
     "strategy-literal-allow": "INIT-SCAN-SCAFFOLD-C3c",
+    "fresh-dir-exempt": "CLI-REL-S0a2",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")

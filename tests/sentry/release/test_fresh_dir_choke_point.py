@@ -4,7 +4,7 @@ A destination that already holds files can carry yesterday's wheels, launcher or
 the release. The guard reads the syntax tree: `.mkdir(` appears only in `_fresh_dir`, and a function
 that writes, extracts, copies, opens a tar, or starts a tool with `--dest`, `--outdir` or `-C` calls
 `_fresh_dir` too. `stage` (the stage directory is deleted and rebuilt) and `pack_stage` (one file)
-are exempt by name.
+are exempt by name, listed in `tests/sentry/baselines/fresh-dir-exempt.json`.
 """
 
 from __future__ import annotations
@@ -12,9 +12,11 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from tests.sentry._ratchet import load_allowlist
+
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "scripts" / "release" / "_rel_inputs.py"
-EXEMPT = frozenset({"stage", "pack_stage", "_fresh_dir"})
+EXEMPT = frozenset(load_allowlist("fresh-dir-exempt"))
 WRITERS = frozenset(
     {"write_bytes", "write_text", "extractall", "extract", "copy", "copy2", "copyfile", "copytree"}
 )
