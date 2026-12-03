@@ -384,7 +384,7 @@ cryptography==50.0.2 \
     #   decoy-cli (pyproject.toml)
     #   decoy-engine
     #   joserfc
-decoy-engine @ git+https://github.com/decoy-data/decoy-engine@554ba5a8c690b25dd9b1973f664432f0c8a34797
+decoy-engine @ git+https://github.com/decoy-data/decoy-engine@d2e189dd93ecc9e419837047f2961c41ccf5ff6a
     # via decoy-cli (pyproject.toml)
 deprecated==1.3.1 \
     --hash=sha256:597bfef186b6f60181535a29fbe44865ce137a5079f295b479886c82729d5f3f \

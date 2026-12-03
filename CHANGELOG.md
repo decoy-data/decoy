@@ -35,6 +35,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **Engine repin to `decoy-engine==0.28.8` (`v0.28.8`).** The pin moves from 0.28.7. The engine refuses a mask formula that is missing or unusable before it writes any output, keeps the anchor dates of a windowed date column, reads loader schemas in the foreign-key hazard check, and gives `bucketize` and `top_code` the same ingest gates and run diagnostics in the native path. No dependency changes, so `requirements-certified.txt` keeps its 70 pins; its recorded fingerprint is still stale. No CLI flag or verb changes.
+
 - **Engine repin to `decoy-engine==0.28.7` (`v0.28.7`).** The pin moves from 0.28.6. The engine now needs pandas 2.0 or later and moves Faker to 40.54.0, so generated values for a given seed can change. A generate column of a pooled Faker type draws from a pool at 50,000 rows or more. A chunked run now uses the usable cores for its native kernels; the CLI keeps one thread for it, as before. `requirements-certified.txt` pins `faker==40.54.0`; its recorded fingerprint is stale until the engine certifies a row for that set. No CLI flag or verb changes.
 
 - **Breaking: a default `decoy run` with a present but broken native companion now exits 0 on Python instead of refusing, and `decoy validate preflight --json` no longer has the `native_eligibility` member.** The CLI no longer keeps its own copy of the native rules, so preflight prints no `native.eligibility` line. A default run prints the engine's fallback warning. `--native` still refuses a broken companion.
