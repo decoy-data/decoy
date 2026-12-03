@@ -59,6 +59,7 @@ class ReleaseInputs:
 class _Target:
     triple: str  # the uv platform triple in the target lock's header
     platforms: tuple[str, ...]  # pip `--platform` values and the accepted native wheel platforms
+    interpreter: str  # fullmatch pattern for the bundled interpreter's sysconfig.get_platform()
 
 
 def _manylinux(arch: str) -> tuple[str, ...]:
@@ -67,14 +68,17 @@ def _manylinux(arch: str) -> tuple[str, ...]:
 
 # The one table of platform facts: the pip download, the lock header check and the native match read it.
 TARGET_TAGS: dict[str, _Target] = {
-    "linux-x86_64": _Target("x86_64-unknown-linux-gnu", _manylinux("x86_64")),
-    "linux-aarch64": _Target("aarch64-unknown-linux-gnu", _manylinux("aarch64")),
+    "linux-x86_64": _Target("x86_64-unknown-linux-gnu", _manylinux("x86_64"), "linux-x86_64"),
+    "linux-aarch64": _Target("aarch64-unknown-linux-gnu", _manylinux("aarch64"), "linux-aarch64"),
     "macos-arm64": _Target(
-        "aarch64-apple-darwin", tuple(f"macosx_{n}_0_arm64" for n in range(11, 15))
+        "aarch64-apple-darwin",
+        tuple(f"macosx_{n}_0_arm64" for n in range(11, 15)),
+        r"macosx-\d+\.\d+-arm64",
     ),
 }
 _ALL_TAGS = frozenset(tag for t in TARGET_TAGS.values() for tag in t.platforms)
 _SHA40 = re.compile(r"[0-9a-f]{40}")
+_PLATFORM_PROBE = "import sysconfig; print(sysconfig.get_platform())"
 _ENGINE_LINE = re.compile(r"decoy-engine @ git\+https://github\.com/([^@\s]+)@(\S+)")
 _LOCK_HEADER = re.compile(r"--python-platform (\S+) --python-version (\d+\.\d+)")
 _PIP_HEAD = [
@@ -98,6 +102,16 @@ class AssetSource(Protocol):
 def read_inputs(path: Path = RELEASE_INPUTS) -> ReleaseInputs:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
     return ReleaseInputs(data["native_tag"], data["native_version"], data["python"])
+
+
+def _fresh_dir(dest: Path) -> Path:
+    """The one place a release output directory is made. A directory that already holds files
+    could carry yesterday's wheels, launcher or checkout into the release, so it is refused."""
+    dest = dest.resolve()
+    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+        raise StepFailed("dest_not_fresh")
+    dest.mkdir(parents=True, exist_ok=True)
+    return dest
 
 
 def _minor(python: str) -> str:
@@ -167,6 +181,7 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
         ok = list(tail) in (
             ["--version"],
             ["-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"],
+            ["-I", "-c", _PLATFORM_PROBE],
         )
         return build_bundle.child_env(bin_dir) if ok else None
     if _same_file(head, sys.executable):
@@ -208,6 +223,7 @@ def fetch_native_wheel(
     source: AssetSource, *, target: str, inputs: ReleaseInputs, dest: Path, public_pem: str
 ) -> Path:
     """The one native wheel for ``target``, from the signed sums of the engine release."""
+    dest = _fresh_dir(dest)
     repo, tag = release_identity.ENGINE_REPO, inputs.native_tag
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -236,7 +252,6 @@ def fetch_native_wheel(
         data = (work / name).read_bytes()
         if hashlib.sha256(data).hexdigest() != listing[name]:
             raise StepFailed("native_sums_mismatch")
-        dest.mkdir(parents=True, exist_ok=True)
         out = dest / name
         out.write_bytes(data)
         return out
@@ -265,13 +280,13 @@ def download_closure(
     *, target: str, lock: Path, dest: Path, inputs: ReleaseInputs, python_src: Path
 ) -> list[Path]:
     """Download the target lock's wheels with the pinned interpreter's pip, then check the set."""
+    dest = _fresh_dir(dest)
     text = lock.read_text(encoding="utf-8")
     header = _LOCK_HEADER.search(text.splitlines()[1] if len(text.splitlines()) > 1 else "")
     minor = _minor(inputs.python)
     if header is None or header.groups() != (TARGET_TAGS[target].triple, minor):
         raise StepFailed("lock_platform_mismatch")
-    lock, dest, python_src = lock.resolve(), dest.resolve(), python_src.resolve()
-    dest.mkdir(parents=True, exist_ok=True)
+    lock, python_src = lock.resolve(), python_src.resolve()
     bundled = python_src / "bin" / "python3"
     argv = [
         str(bundled),
@@ -308,6 +323,7 @@ def download_closure(
 
 def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
     """Check out the engine commit that ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
+    dest = _fresh_dir(dest)
     found = [
         m
         for m in map(_ENGINE_LINE.fullmatch, dev_lock.read_text(encoding="utf-8").splitlines())
@@ -321,11 +337,6 @@ def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
     git = shutil.which("git")
     if git is None:
         raise StepFailed("release_tool_failed")
-    dest = dest.resolve()
-    # A reused checkout could carry local edits into the wheel, so only an empty destination is used.
-    if dest.exists() and any(dest.iterdir()):
-        raise StepFailed("release_identity_mismatch")
-    dest.mkdir(parents=True, exist_ok=True)
     url = f"https://github.com/{repo}"
     for tail in (
         ["init", "-q"],
@@ -338,8 +349,7 @@ def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
 
 
 def build_wheels(*, sources: Sequence[Path], dest: Path) -> list[Path]:
-    dest = dest.resolve()
-    dest.mkdir(parents=True, exist_ok=True)
+    dest = _fresh_dir(dest)
     for src in sources:
         argv = [
             sys.executable,
@@ -364,27 +374,38 @@ def stage(
     version: str,
     target: str,
     python_src: Path,
-    wheels_dir: Path,
+    wheels: Sequence[Path],
     out_dir: Path,
     inputs: ReleaseInputs,
 ) -> Path:
     """Assemble the stage with the pinned interpreter and prove the companion loads in it."""
     # _run_tool takes absolute executables only, so every path is made absolute once, here.
-    python_src, wheels_dir, out_dir = python_src.resolve(), wheels_dir.resolve(), out_dir.resolve()
+    python_src, out_dir = python_src.resolve(), out_dir.resolve()
     bundled = python_src / "bin" / "python3"
     ran = _run_tool([str(bundled), "--version"], bundled_python=bundled)
     if ran.returncode != 0:
         raise StepFailed("release_tool_failed")
     if ran.stdout.strip() != f"Python {inputs.python}":
         raise StepFailed("interpreter_version_mismatch")
-    staged = build_bundle.assemble_stage(
-        version=version,
-        target=target,
-        python_src=python_src,
-        wheels_dir=wheels_dir,
-        out_dir=out_dir,
-        native_version=inputs.native_version,
-    )
+    # The interpreter must belong to the target: a wrong-platform stage would install and then fail.
+    probe = _run_tool([str(bundled), "-I", "-c", _PLATFORM_PROBE], bundled_python=bundled)
+    if probe.returncode != 0:
+        raise StepFailed("release_tool_failed")
+    expected = TARGET_TAGS[target].interpreter if target in TARGET_TAGS else None
+    if expected is None or not re.fullmatch(expected, probe.stdout.strip()):
+        raise StepFailed("interpreter_target_mismatch")
+    # Only the wheels a producer returned are installable: the install sees a copy of exactly these.
+    with tempfile.TemporaryDirectory() as pool:
+        for wheel in wheels:
+            shutil.copyfile(wheel, Path(pool) / wheel.name)
+        staged = build_bundle.assemble_stage(
+            version=version,
+            target=target,
+            python_src=python_src,
+            wheels_dir=Path(pool),
+            out_dir=out_dir,
+            native_version=inputs.native_version,
+        )
     inside = staged / "python" / "bin" / "python3"
     # -B: the manifest is already written, so the check must not add a __pycache__ to the stage.
     check = _run_tool(
@@ -417,6 +438,7 @@ def _runnable(root: Path) -> bool:
 
 def open_stage(tar_path: Path, dest: Path) -> Path:
     """Unpack a packed stage into ``dest`` and prove it is the stage that was manifested."""
+    dest = _fresh_dir(dest)
     with tarfile.open(tar_path) as tar:
         members = tar.getmembers()
         # The "data" filter strips a leading "/", so an absolute name is refused here, before any write.

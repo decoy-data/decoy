@@ -45,3 +45,5 @@ class ReleaseCode(enum.Enum):
     interpreter_version_mismatch = "interpreter_version_mismatch"
     stage_member_unsafe = "stage_member_unsafe"
     stage_manifest_mismatch = "stage_manifest_mismatch"
+    dest_not_fresh = "dest_not_fresh"
+    interpreter_target_mismatch = "interpreter_target_mismatch"

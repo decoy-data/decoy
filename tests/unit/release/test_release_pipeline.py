@@ -327,7 +327,7 @@ def test_engine_source_identity(rel, tmp_path, monkeypatch):
     used.mkdir()
     (used / "stray.py").write_text("x = 1\n", encoding="utf-8")
     before = len(spy.calls)
-    _refused("release_identity_mismatch", rel.fetch_engine_source, dev_lock=real, dest=used)
+    _refused("dest_not_fresh", rel.fetch_engine_source, dev_lock=real, dest=used)
     assert len(spy.calls) == before
 
     bad = [
@@ -350,7 +350,10 @@ def test_engine_source_identity(rel, tmp_path, monkeypatch):
         assert len(spy.calls) == before
 
 
-def _stage(rel, inputs, tmp_path, monkeypatch, *, version="Python 3.12.16", exit_code=0):
+def _stage(
+    rel, inputs, tmp_path, monkeypatch, *, version="Python 3.12.16", exit_code=0,
+    target="linux-x86_64", platform="linux-x86_64", wheels=(),
+):  # fmt: skip
     """Run `stage` on the stub interpreter. `_rel_inputs` processes are real, recorded on the way
     through; the pip install inside `build_bundle` is the fake that writes one file."""
     seen: list[dict[str, Any]] = []
@@ -363,14 +366,12 @@ def _stage(rel, inputs, tmp_path, monkeypatch, *, version="Python 3.12.16", exit
     monkeypatch.setattr(rel, "subprocess", types.SimpleNamespace(run=through, PIPE=subprocess.PIPE))
     monkeypatch.setattr(build_bundle, "subprocess", install_spy(installs))
     ctl = tmp_path / "ctl"
-    py = make_interpreter(tmp_path / "py", ctl, version)
+    py = make_interpreter(tmp_path / "py", ctl, version, platform)
     (ctl / "exit").write_text(f"{exit_code}\n", encoding="utf-8")
-    wheels = tmp_path / "wheels"
-    wheels.mkdir(parents=True)
 
     def run() -> Path:
         return rel.stage(
-            version="1.0.0", target="linux-x86_64", python_src=py, wheels_dir=wheels,
+            version="1.0.0", target=target, python_src=py, wheels=list(wheels),
             out_dir=tmp_path / "out", inputs=inputs,
         )  # fmt: skip
 
@@ -486,6 +487,7 @@ def test_run_tool_policy(rel, inputs, tmp_path, monkeypatch):
             str(tmp_path),
         ],
         [str(bundled), "--version"],
+        [str(bundled), "-I", "-c", "import sysconfig; print(sysconfig.get_platform())"],
         selfcheck,
         [git, "-C", str(dest), "init", "-q"],
         [git, "-C", str(dest), "fetch", "-q", "--depth", "1", url, sha],
@@ -527,6 +529,7 @@ def test_run_tool_policy(rel, inputs, tmp_path, monkeypatch):
         ([str(bundled), "-I", "-B", "-m", "decoy.cli"], bundled),
         ([str(bundled), "-I", "-m", "decoy.distribution.selfcheck", "--json"], bundled),
         ([str(bundled), "--version"], None),
+        ([str(bundled), "-I", "-c", "import os; print(os.environ)"], bundled),
     ]
     for argv, interpreter in refused:
         _refused("release_tool_refused", rel._run_tool, argv, bundled_python=interpreter)
@@ -552,7 +555,74 @@ def test_relative_paths_are_made_absolute(rel, inputs, tmp_path, monkeypatch):
     _stage(rel, inputs, tmp_path / "s", monkeypatch)
     monkeypatch.chdir(tmp_path / "s")
     staged = rel.stage(
-        version="1.0.0", target="linux-x86_64", python_src=Path("py"), wheels_dir=Path("wheels"),
+        version="1.0.0", target="linux-x86_64", python_src=Path("py"), wheels=[],
         out_dir=Path("rel-out"), inputs=inputs,
     )  # fmt: skip
     assert staged == tmp_path / "s" / "rel-out" / "decoy-1.0.0-linux-x86_64"
+
+
+@pytest.mark.parametrize("which", ["build_wheels", "download_closure", "fetch_native_wheel"])
+def test_used_destination_is_refused(rel, inputs, tmp_path, monkeypatch, which):
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / "old.whl").write_bytes(b"yesterday")
+    spy = ToolSpy()
+    monkeypatch.setattr(rel, "subprocess", spy)
+    source = FakeSource(tmp_path / "release")
+    key = Ed25519PrivateKey.generate()
+    calls = {
+        "build_wheels": lambda: rel.build_wheels(sources=[tmp_path / "src"], dest=dest),
+        "download_closure": lambda: rel.download_closure(
+            target="linux-x86_64", lock=_fixture_lock(tmp_path / "f.lock"), dest=dest,
+            inputs=inputs, python_src=tmp_path / "py",
+        ),
+        "fetch_native_wheel": lambda: rel.fetch_native_wheel(
+            source, target="linux-x86_64", inputs=inputs, dest=dest, public_pem=_pem(key)
+        ),
+    }  # fmt: skip
+    _refused("dest_not_fresh", calls[which])
+    assert spy.calls == [] and source.calls == []
+    assert [p.name for p in dest.iterdir()] == ["old.whl"]
+
+
+def test_stage_installs_only_the_listed_wheels(rel, inputs, tmp_path, monkeypatch):
+    listed = [
+        tmp_path / "pool" / "a-1-py3-none-any.whl",
+        tmp_path / "pool" / "b-1-py3-none-any.whl",
+    ]
+    listed[0].parent.mkdir()
+    for path in [*listed, tmp_path / "pool" / "c-1-py3-none-any.whl"]:
+        path.write_bytes(b"w")
+    run, _, installs, _ = _stage(rel, inputs, tmp_path / "s", monkeypatch, wheels=listed)
+    run()
+    assert [c["links"] for c in installs] == [["a-1-py3-none-any.whl", "b-1-py3-none-any.whl"]]
+
+
+def test_interpreter_for_another_target_is_refused(rel, inputs, tmp_path, monkeypatch):
+    run, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch, target="linux-aarch64")
+    _refused("interpreter_target_mismatch", run)
+    assert installs == [] and not (tmp_path / "out").exists()
+
+
+@pytest.mark.parametrize(
+    ("target", "platform"),
+    [
+        ("linux-x86_64", "linux-x86_64"),
+        ("linux-aarch64", "linux-aarch64"),
+        ("macos-arm64", "macosx-11.0-arm64"),
+    ],
+)
+def test_interpreter_for_its_own_target_is_accepted(
+    rel, inputs, tmp_path, monkeypatch, target, platform
+):
+    run, _, installs, _ = _stage(
+        rel, inputs, tmp_path, monkeypatch, target=target, platform=platform
+    )
+    run()
+    assert len(installs) == 1
+
+
+def test_unknown_target_is_refused(rel, inputs, tmp_path, monkeypatch):
+    run, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch, target="windows-x86_64")
+    _refused("interpreter_target_mismatch", run)
+    assert installs == []

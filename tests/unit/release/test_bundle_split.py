@@ -79,10 +79,12 @@ def _one_step(parts, out: Path, key) -> dict[str, Path]:
     )
 
 
-def _repack(src: Path, dest: Path, *, extra=(), edit=None, modes=None) -> Path:
+def _repack(src: Path, dest: Path, *, extra=(), edit=None, modes=None, drop=()) -> Path:
     """Copy the members of a packed stage to a new tar, optionally changing or adding some."""
     with tarfile.open(src) as old, tarfile.open(dest, "w") as new:
         for member in old.getmembers():
+            if member.name in drop:
+                continue
             data = old.extractfile(member).read() if member.isfile() else None
             if modes and member.name in modes:
                 member.mode = modes[member.name]
@@ -236,3 +238,25 @@ def test_signed_then_unsigned_finish_carries_no_signature(parts, tmp_path):
     assert "sig" not in unsigned
     assert not (out / f"{TOP}.tar.gz.sig").exists()
     assert not (stage / "manifest.json.sig").exists()
+
+
+def test_used_destination_is_refused_and_left_alone(parts, rel, tmp_path):
+    tar = rel.pack_stage(_assemble(parts, tmp_path / "a"), tmp_path / "stage.tar")
+    dest = tmp_path / "dest"
+    dest.mkdir()
+    (dest / "decoy").write_bytes(b"yesterday's launcher\n")
+    with pytest.raises(StepFailed) as err:
+        rel.open_stage(tar, dest)
+    assert err.value.code == "dest_not_fresh"
+    assert (dest / "decoy").read_bytes() == b"yesterday's launcher\n"
+
+
+def test_seeded_destination_cannot_stand_in_for_a_missing_member(parts, rel, tmp_path):
+    tar = rel.pack_stage(_assemble(parts, tmp_path / "a"), tmp_path / "stage.tar")
+    short = _repack(tar, tmp_path / "short.tar", drop=("python/lib/data.txt",))
+    dest = tmp_path / "dest"
+    (dest / "python" / "lib").mkdir(parents=True)
+    (dest / "python" / "lib" / "data.txt").write_text("interpreter data\n", encoding="utf-8")
+    with pytest.raises(StepFailed) as err:
+        rel.open_stage(short, dest)
+    assert err.value.code == "dest_not_fresh"

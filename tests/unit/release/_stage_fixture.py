@@ -28,13 +28,16 @@ def load_rel_inputs() -> Any:
     return module
 
 
-def make_interpreter(root: Path, ctl: Path, version: str = "Python 3.12.16") -> Path:
+def make_interpreter(
+    root: Path, ctl: Path, version: str = "Python 3.12.16", platform: str = "linux-x86_64"
+) -> Path:
     """A fake standalone interpreter: a shell stub for `bin/python3`, one data file and one
     internal symlink. The stub answers `--version` from `ctl/version`. For any other call it
     writes its arguments and `DECOY_SEED_SECRET` to `ctl` and exits with the code in `ctl/exit`."""
     ctl.mkdir(parents=True, exist_ok=True)
     (ctl / "version").write_text(version + "\n", encoding="utf-8")
     (ctl / "exit").write_text("0\n", encoding="utf-8")
+    (ctl / "platform").write_text(platform + "\n", encoding="utf-8")
     (root / "bin").mkdir(parents=True)
     (root / "lib").mkdir()
     stub = root / "bin" / "python3"
@@ -42,6 +45,7 @@ def make_interpreter(root: Path, ctl: Path, version: str = "Python 3.12.16") -> 
         "#!/bin/sh\n"
         f'CTL="{ctl}"\n'
         'if [ "$1" = "--version" ]; then cat "$CTL/version"; exit 0; fi\n'
+        'if [ "$1" = "-I" ] && [ "$2" = "-c" ]; then cat "$CTL/platform"; exit 0; fi\n'
         'printf \'%s\\n\' "$@" > "$CTL/argv"\n'
         'printenv DECOY_SEED_SECRET > "$CTL/secret"\n'
         'exit "$(cat "$CTL/exit")"\n',
@@ -65,7 +69,10 @@ def install_spy(calls: list[dict[str, Any]]) -> types.SimpleNamespace:
     the fake installed file."""
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        calls.append({"argv": list(cmd), **kwargs})
+        links = Path(cmd[cmd.index("--find-links") + 1])
+        calls.append(
+            {"argv": list(cmd), "links": sorted(p.name for p in links.iterdir()), **kwargs}
+        )
         write_installed(cmd[0])
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
