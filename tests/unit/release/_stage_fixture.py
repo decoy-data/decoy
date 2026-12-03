@@ -1,0 +1,72 @@
+"""Shared fixtures for the release input tests: a fake interpreter tree, a fake pip install and the
+loader for `scripts/release/_rel_inputs.py` (a script directory, so it has no package name)."""
+
+from __future__ import annotations
+
+import importlib.util
+import subprocess
+import sys
+import types
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[3]
+INSTALLED = Path("lib/python3.12/site-packages/decoy/__init__.py")
+
+
+def load_rel_inputs() -> Any:
+    """Import `_rel_inputs` by path, the way `test_record_smoke.py` imports its script."""
+    if "_rel_inputs" in sys.modules:
+        return sys.modules["_rel_inputs"]
+    spec = importlib.util.spec_from_file_location(
+        "_rel_inputs", ROOT / "scripts" / "release" / "_rel_inputs.py"
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["_rel_inputs"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def make_interpreter(root: Path, ctl: Path, version: str = "Python 3.12.16") -> Path:
+    """A fake standalone interpreter: a shell stub for `bin/python3`, one data file and one
+    internal symlink. The stub answers `--version` from `ctl/version`. For any other call it
+    writes its arguments and `DECOY_SEED_SECRET` to `ctl` and exits with the code in `ctl/exit`."""
+    ctl.mkdir(parents=True, exist_ok=True)
+    (ctl / "version").write_text(version + "\n", encoding="utf-8")
+    (ctl / "exit").write_text("0\n", encoding="utf-8")
+    (root / "bin").mkdir(parents=True)
+    (root / "lib").mkdir()
+    stub = root / "bin" / "python3"
+    stub.write_text(
+        "#!/bin/sh\n"
+        f'CTL="{ctl}"\n'
+        'if [ "$1" = "--version" ]; then cat "$CTL/version"; exit 0; fi\n'
+        'printf \'%s\\n\' "$@" > "$CTL/argv"\n'
+        'printenv DECOY_SEED_SECRET > "$CTL/secret"\n'
+        'exit "$(cat "$CTL/exit")"\n',
+        encoding="utf-8",
+    )
+    stub.chmod(0o755)
+    (root / "bin" / "python").symlink_to("python3")
+    (root / "lib" / "data.txt").write_text("interpreter data\n", encoding="utf-8")
+    return root
+
+
+def write_installed(python_bin: str | Path) -> None:
+    """What a real `pip install` leaves in the interpreter tree, reduced to one file."""
+    target = Path(python_bin).parent.parent / INSTALLED
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("installed\n", encoding="utf-8")
+
+
+def install_spy(calls: list[dict[str, Any]]) -> types.SimpleNamespace:
+    """A stand-in for the `subprocess` module of `build_bundle`: records each call and writes
+    the fake installed file."""
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append({"argv": list(cmd), **kwargs})
+        write_installed(cmd[0])
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    return types.SimpleNamespace(run=run, PIPE=subprocess.PIPE)
