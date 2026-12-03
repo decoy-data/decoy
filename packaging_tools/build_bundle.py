@@ -216,6 +216,7 @@ def assemble_stage(
 ) -> Path:
     """Build the unsigned stage directory: interpreter, offline wheel install, launcher,
     ``BUNDLE_INFO.json`` and an unsigned ``manifest.json``. Returns the stage path."""
+    out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     stage = out_dir / f"decoy-{version}-{target}"
     if stage.exists():
@@ -246,15 +247,20 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
     man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
     man = json.loads(man_bytes)
     out_dir.mkdir(parents=True, exist_ok=True)
-    if private_key is not None:
-        from packaging_tools.sign_release import sign_bytes
-
-        (stage / manifest_mod.MANIFEST_SIG_NAME).write_text(
-            sign_bytes(man_bytes, private_key) + "\n", encoding="utf-8"
-        )
-
     tarball = out_dir / f"decoy-{man['version']}-{man['target']}.tar.gz"
-    _deterministic_tar_gz(stage, tarball)
+    # The signature lives only in the archive. A stage that kept one would put it into a later
+    # unsigned archive, and an old detached .sig would sit beside the new tarball.
+    stage_sig = stage / manifest_mod.MANIFEST_SIG_NAME
+    stage_sig.unlink(missing_ok=True)
+    tarball.with_name(tarball.name + ".sig").unlink(missing_ok=True)
+    try:
+        if private_key is not None:
+            from packaging_tools.sign_release import sign_bytes
+
+            stage_sig.write_text(sign_bytes(man_bytes, private_key) + "\n", encoding="utf-8")
+        _deterministic_tar_gz(stage, tarball)
+    finally:
+        stage_sig.unlink(missing_ok=True)
     sha = manifest_mod.sha256_file(tarball)
     sha_path = tarball.with_name(tarball.name + ".sha256")
     sha_path.write_text(f"{sha}  {tarball.name}\n", encoding="utf-8")

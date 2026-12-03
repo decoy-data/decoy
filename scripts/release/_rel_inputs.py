@@ -270,6 +270,7 @@ def download_closure(
     minor = _minor(inputs.python)
     if header is None or header.groups() != (TARGET_TAGS[target].triple, minor):
         raise StepFailed("lock_platform_mismatch")
+    lock, dest, python_src = lock.resolve(), dest.resolve(), python_src.resolve()
     dest.mkdir(parents=True, exist_ok=True)
     bundled = python_src / "bin" / "python3"
     argv = [
@@ -320,6 +321,10 @@ def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
     git = shutil.which("git")
     if git is None:
         raise StepFailed("release_tool_failed")
+    dest = dest.resolve()
+    # A reused checkout could carry local edits into the wheel, so only an empty destination is used.
+    if dest.exists() and any(dest.iterdir()):
+        raise StepFailed("release_identity_mismatch")
     dest.mkdir(parents=True, exist_ok=True)
     url = f"https://github.com/{repo}"
     for tail in (
@@ -333,6 +338,7 @@ def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
 
 
 def build_wheels(*, sources: Sequence[Path], dest: Path) -> list[Path]:
+    dest = dest.resolve()
     dest.mkdir(parents=True, exist_ok=True)
     for src in sources:
         argv = [
@@ -363,6 +369,8 @@ def stage(
     inputs: ReleaseInputs,
 ) -> Path:
     """Assemble the stage with the pinned interpreter and prove the companion loads in it."""
+    # _run_tool takes absolute executables only, so every path is made absolute once, here.
+    python_src, wheels_dir, out_dir = python_src.resolve(), wheels_dir.resolve(), out_dir.resolve()
     bundled = python_src / "bin" / "python3"
     ran = _run_tool([str(bundled), "--version"], bundled_python=bundled)
     if ran.returncode != 0:
@@ -396,6 +404,17 @@ def pack_stage(stage: Path, tar_path: Path) -> Path:
     return tar_path
 
 
+def _runnable(root: Path) -> bool:
+    """The launcher and the resolved interpreter are executable files inside ``root``. The manifest
+    holds no modes, so a lost exec bit would otherwise pass and be archived as 0644."""
+    root = root.resolve()
+    interpreter = (root / "python" / "bin" / "python3").resolve()
+    return all(
+        path.is_file() and bool(path.stat().st_mode & 0o100) and root in path.parents
+        for path in (root / "decoy", interpreter)
+    )
+
+
 def open_stage(tar_path: Path, dest: Path) -> Path:
     """Unpack a packed stage into ``dest`` and prove it is the stage that was manifested."""
     with tarfile.open(tar_path) as tar:
@@ -417,6 +436,7 @@ def open_stage(tar_path: Path, dest: Path) -> Path:
         )
         # compute_manifest skips bytecode caches, so the verifier must still reject any on disk.
         clean = fresh == shipped and not manifest_mod.verify_manifest(doc, dest)
+        clean = clean and _runnable(dest)
     except (OSError, ValueError, KeyError, TypeError):
         clean = False
     if not clean:

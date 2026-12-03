@@ -322,6 +322,14 @@ def test_engine_source_identity(rel, tmp_path, monkeypatch):
         tmp_path / "src", "decoy-data/decoy-engine", sha
     )
 
+    # A destination that already holds files could carry local edits into the wheel.
+    used = tmp_path / "used"
+    used.mkdir()
+    (used / "stray.py").write_text("x = 1\n", encoding="utf-8")
+    before = len(spy.calls)
+    _refused("release_identity_mismatch", rel.fetch_engine_source, dev_lock=real, dest=used)
+    assert len(spy.calls) == before
+
     bad = [
         f"louiskeep/decoy-engine@{sha}",
         f"someone/decoy-engine@{sha}",
@@ -529,3 +537,22 @@ def test_read_inputs_reads_the_committed_pins(rel):
     pins = rel.read_inputs()
     assert (pins.native_tag, pins.native_version) == ("native-v0.1.0", "0.1.0")
     assert pins.python == "3.12.16"
+
+
+def test_relative_paths_are_made_absolute(rel, inputs, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    make_interpreter(tmp_path / "py", tmp_path / "ctl")
+    spy = ToolSpy()
+    monkeypatch.setattr(rel, "subprocess", spy)
+    lock = _fixture_lock(tmp_path / "fixture.lock")
+    _refused("wheel_closure_mismatch", rel.download_closure, target="linux-x86_64", lock=lock,
+             dest=Path("dl"), inputs=inputs, python_src=Path("py"))  # fmt: skip
+    assert spy.calls[0]["argv"][0] == str(tmp_path / "py" / "bin" / "python3")
+
+    _stage(rel, inputs, tmp_path / "s", monkeypatch)
+    monkeypatch.chdir(tmp_path / "s")
+    staged = rel.stage(
+        version="1.0.0", target="linux-x86_64", python_src=Path("py"), wheels_dir=Path("wheels"),
+        out_dir=Path("rel-out"), inputs=inputs,
+    )  # fmt: skip
+    assert staged == tmp_path / "s" / "rel-out" / "decoy-1.0.0-linux-x86_64"

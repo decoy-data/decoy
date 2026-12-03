@@ -79,11 +79,13 @@ def _one_step(parts, out: Path, key) -> dict[str, Path]:
     )
 
 
-def _repack(src: Path, dest: Path, *, extra=(), edit=None) -> Path:
+def _repack(src: Path, dest: Path, *, extra=(), edit=None, modes=None) -> Path:
     """Copy the members of a packed stage to a new tar, optionally changing or adding some."""
     with tarfile.open(src) as old, tarfile.open(dest, "w") as new:
         for member in old.getmembers():
             data = old.extractfile(member).read() if member.isfile() else None
+            if modes and member.name in modes:
+                member.mode = modes[member.name]
             if edit is not None and member.name == edit[0]:
                 data = edit[1]
                 member.size = len(data)
@@ -198,3 +200,39 @@ def test_archive_member_order_is_the_recorded_one(parts, tmp_path, signed, names
     done = build_bundle.finish_bundle(stage, out_dir=tmp_path / "a", private_key=key)
     with tarfile.open(done["tarball"]) as tar:
         assert tar.getnames() == names
+
+
+def test_packed_stage_keeps_the_exec_bit_in_the_archive(parts, rel, tmp_path):
+    tar = rel.pack_stage(_assemble(parts, tmp_path / "a"), tmp_path / "stage.tar")
+    done = build_bundle.finish_bundle(rel.open_stage(tar, tmp_path / "d"), out_dir=tmp_path / "o")
+    with tarfile.open(done["tarball"]) as archive:
+        modes = {m.name: m.mode for m in archive.getmembers()}
+    assert modes[f"{TOP}/decoy"] == 0o755
+    assert modes[f"{TOP}/python/bin/python3"] == 0o755
+
+
+@pytest.mark.parametrize("name", ["decoy", "python/bin/python3"])
+def test_lost_exec_bit_is_refused(parts, rel, tmp_path, name):
+    # Size and digest are unchanged, so only a mode check can see this damage.
+    tar = rel.pack_stage(_assemble(parts, tmp_path / "a"), tmp_path / "stage.tar")
+    bad = _repack(tar, tmp_path / "bad.tar", modes={name: 0o644})
+    with pytest.raises(StepFailed) as err:
+        rel.open_stage(bad, tmp_path / "dest")
+    assert err.value.code == "stage_manifest_mismatch"
+
+
+def test_signed_then_unsigned_finish_carries_no_signature(parts, tmp_path):
+    stage = _assemble(parts, tmp_path / "a")
+    out = tmp_path / "out"
+    signed = build_bundle.finish_bundle(
+        stage, out_dir=out, private_key=Ed25519PrivateKey.generate()
+    )
+    with tarfile.open(signed["tarball"]) as archive:
+        assert f"{TOP}/manifest.json.sig" in archive.getnames()
+    assert not (stage / "manifest.json.sig").exists()
+    unsigned = build_bundle.finish_bundle(stage, out_dir=out)
+    with tarfile.open(unsigned["tarball"]) as archive:
+        assert f"{TOP}/manifest.json.sig" not in archive.getnames()
+    assert "sig" not in unsigned
+    assert not (out / f"{TOP}.tar.gz.sig").exists()
+    assert not (stage / "manifest.json.sig").exists()
