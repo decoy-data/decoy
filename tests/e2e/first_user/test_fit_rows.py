@@ -286,6 +286,25 @@ def test_an_excluded_row_cannot_change_the_result(tmp_path: Path) -> None:
     assert json.loads(result.stdout)["columns"]["v"] != "numeric"
 
 
+class _SpyReader:
+    """A chunked pandas reader that records each chunk's length, usable in a `with` block."""
+
+    def __init__(self, reader: Any, seen: list[int]) -> None:
+        self._reader = reader
+        self._seen = seen
+
+    def __enter__(self) -> _SpyReader:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self._reader.close()
+
+    def __iter__(self) -> Any:
+        for chunk in self._reader:
+            self._seen.append(len(chunk))
+            yield chunk
+
+
 def test_an_oversized_file_is_never_fully_materialized(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -301,12 +320,7 @@ def test_an_oversized_file_is_never_fully_materialized(
             seen.append(len(out))
             return out
 
-        def chunks() -> Any:
-            for chunk in out:
-                seen.append(len(chunk))
-                yield chunk
-
-        return chunks()
+        return _SpyReader(out, seen)
 
     monkeypatch.setattr(pd, "read_csv", spy)
     result = _fit(_mixed_csv(tmp_path / "data.csv"), tmp_path / "snap.json", "--rows", "300")
