@@ -417,3 +417,26 @@ def test_t8_a_via_that_only_a_method_or_nested_function_defines_fails(
     _pkg(tmp_path, monkeypatch, {"__init__": init, "_helper.py": moved})
     assert r.engine_findings("block.gadget_widths", _via_entry("rdrpkg._helper:reads_things"))
     assert r.engine_findings("block.gadget_widths", _via_entry("rdrpkg._helper:nested_reads"))
+
+
+# C1m-T8: pre_scan has readers on both routes, the three children have entries, 7 unread became 6.
+def test_c1m_t8_pre_scan_is_read_on_the_run_and_api_routes() -> None:
+    real = _real()
+    assert "pre_scan" not in real["unread"]
+    entry = real["readers"]["pre_scan"]
+    assert set(entry["chains"]) == {"run", "api.mask"}
+    for child in ("detectors", "ner_model", "on_findings"):
+        assert f"pre_scan.{child}" in real["readers"]
+        assert f"pre_scan.{child}" not in real["unread"]
+    assert len(real["unread"]) == 6
+
+
+def test_c1m_t8_dropping_the_api_chain_or_the_call_is_a_finding(tmp_path: Path) -> None:
+    root = _chain_tree(tmp_path)
+    entry = _chain_entry()
+    assert r.cli_findings("pre_scan", entry, root) == []
+    (root / "src/decoy/api.py").write_text(
+        "def mask(cfg):\n    return cfg\n\ndef _mask_pre_scan(cfg):\n    check_pre_scan(cfg)\n",
+        encoding="utf-8",
+    )
+    assert any("route api.mask" in f for f in r.cli_findings("pre_scan", entry, root))

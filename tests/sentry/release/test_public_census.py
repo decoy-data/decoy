@@ -38,6 +38,9 @@ EXPERIMENTAL_NAMES = {
     "MaskSecretConfigError",
     "ConfigValidationError",
     "UnsupportedCloudEndpointError",
+    "PreScanWarning",
+    "PreScanBlockedError",
+    "PreScanFailedError",
 }
 SEAM_NAMES = (
     "FROZEN",
@@ -183,10 +186,10 @@ class TestLiveSurface:
         expected |= {("decoy.cli.exit_codes", n): FROZEN for n in names}
         assert tiers == expected
 
-    def test_the_surface_has_20_exports_and_15_objects(self) -> None:
+    def test_the_surface_has_26_exports_and_18_objects(self) -> None:
         exports, _ = live()
-        assert len(exports) == 20
-        assert len({_census.tier_key(e.name, e.obj) for e in exports}) == 15
+        assert len(exports) == 26
+        assert len({_census.tier_key(e.name, e.obj) for e in exports}) == 18
 
     def test_a_lazy_name_is_the_api_object(self) -> None:
         for name in decoy._LAZY_API:

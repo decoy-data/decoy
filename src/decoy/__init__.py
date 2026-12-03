@@ -24,6 +24,9 @@ _LAZY_API = frozenset(
         "MaskSecretConfigError",
         "ConfigValidationError",
         "UnsupportedCloudEndpointError",
+        "PreScanWarning",
+        "PreScanBlockedError",
+        "PreScanFailedError",
     }
 )
 
