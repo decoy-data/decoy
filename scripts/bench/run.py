@@ -46,7 +46,9 @@ def build_parser() -> argparse.ArgumentParser:
     mode.add_argument("--manifest", type=Path, help="campaign manifest (release mode)")
     parser.add_argument("--cell", required=True, type=parse_cell, help="SCENARIO/SIZE")
     parser.add_argument("--class", dest="cls", required=True, choices=sorted(scenarios.CLASSES))
-    parser.add_argument("--host", default=socket.gethostname())
+    parser.add_argument(
+        "--host", help="host name for the cell key (default: this machine; release: must be it)"
+    )
     parser.add_argument("--records", type=Path, default=DEFAULT_RECORDS)
     parser.add_argument("--fixtures", type=Path, default=DEFAULT_FIXTURES)
     prov = parser.add_argument_group("provisional mode only")
@@ -88,7 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "scenario": scenario_id,
         "size": size,
         "cls": args.cls,
-        "host": args.host,
+        "host": args.host or socket.gethostname(),
     }
     facts = _limits.read_host(sys.platform)
     failures = _limits.check_host(machine, facts)

@@ -13,6 +13,7 @@ import dataclasses
 import hashlib
 import json
 import shutil
+import socket
 import sys
 import textwrap
 from pathlib import Path
@@ -78,19 +79,20 @@ def _digest(directory: Path) -> dict[str, dict[str, str]]:
 # --- a fake verified install -------------------------------------------------------------------
 
 
-class _FakeInstall:
-    """Stands in for `VerifiedInstall`: the four steps lay down (or fail to lay down) a bundle."""
+class _FakeInstall(vi.VerifiedInstall):
+    """The real `VerifiedInstall` with its four steps replaced: they lay down (or fail to lay
+    down) a bundle, so the executable accessors and the containment check are the real ones."""
 
     made: list[_FakeInstall] = []
     config: dict = {}
 
-    def __init__(self, *, dist, candidate_path, pubkey_path, target, root):
-        self.root = root
-        self.kwargs = {"dist": dist, "target": target}
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.kwargs = {"dist": kwargs["dist"], "target": kwargs["target"]}
         _FakeInstall.made.append(self)
 
     def candidate(self) -> None:
-        pass
+        self.record = dict(self.config.get("record", RECORD))
 
     def version_document(self) -> None:
         pass
@@ -114,6 +116,13 @@ class _FakeInstall:
         budget = self.config["fake"]["bundle_budget"]
         python.write_text(f'#!/bin/sh\necho \'{{"budget_bytes": {budget}, "cpus": 4}}\'\n')
         python.chmod(0o755)
+        for name, link in (("outward_launcher", launcher), ("outward_python", python)):
+            if self.config.get(name):  # the real file stays outside; the root holds a link to it
+                outside = self.config["outside"] / link.name
+                shutil.copyfile(link, outside)
+                outside.chmod(0o755)
+                link.unlink()
+                link.symlink_to(outside)
 
 
 _FAKE = textwrap.dedent(
@@ -142,15 +151,19 @@ _FAKE = textwrap.dedent(
 def env(tmp_path, canned, fixture_dir, monkeypatch):  # noqa: F811
     """Everything a release run needs; `env.argv()` is a valid command line."""
     monkeypatch.setattr(rel.vi, "VerifiedInstall", _FakeInstall)
+    monkeypatch.setattr(socket, "gethostname", lambda: HOST)
+    outside = tmp_path / "outside"
+    outside.mkdir()
     _FakeInstall.made = []
     _FakeInstall.config = {
+        "outside": outside,
         "fake": {
             "canned": str(canned),
             "cli_version": "1.0.0",
             "engine_version": "0.28.6",
             "run_budget": BUDGET,
             "bundle_budget": BUDGET,
-        }
+        },
     }
     facts = lim.HostFacts("linux", 16 * 2**30 - 2**20, 4, (), "n2-standard-4")
     monkeypatch.setattr(rel._limits, "read_host", lambda platform: facts)
@@ -166,17 +179,21 @@ def env(tmp_path, canned, fixture_dir, monkeypatch):  # noqa: F811
         records = tmp_path / "records"
         files = paths
 
-        def argv(self, *extra: str, cell: str = "MASK/1k", manifest: Path | None = None):
-            return [
+        def argv(
+            self, *extra: str, cell: str = "MASK/1k", manifest: Path | None = None,
+            host: str | None = HOST,
+        ):  # fmt: skip
+            args = [
                 "--manifest", str(manifest or paths["manifest"]),
                 "--dist", str(tmp_path / "dist"),
                 "--candidate", str(paths["candidate"]),
                 "--pubkey", str(tmp_path / "key.pem"),
                 "--target", "linux-x86_64",
-                "--cell", cell, "--class", "Small", "--host", HOST,
+                "--cell", cell, "--class", "Small",
                 "--records", str(self.records), "--fixtures", str(fixture_dir.parent),
                 *extra,
             ]  # fmt: skip
+            return args if host is None else [*args, "--host", host]
 
         def cell_folder(self) -> Path:
             return self.records / "c1" / "MASK" / "1k" / "Small" / HOST
@@ -326,6 +343,76 @@ def test_a_leftover_install_root_exits_3_after_the_record_is_written(env, monkey
     monkeypatch.setattr(vi, "_remove_root", lambda root: None)
     assert bench_run.main(env.argv()) == 3
     assert (env.cell_folder() / "attempt.json").is_file()
+    left = _FakeInstall.made[0].root
+    assert left.is_dir()  # the message says the root is left, so it must really be there
+    shutil.rmtree(left)
+
+
+def test_the_installer_record_is_the_manifest_candidate_before_timing(env):
+    # Same CLI and engine versions, other sums: only a record compare can tell them apart.
+    _FakeInstall.config["record"] = {**RECORD, "sha256sums_sha256": "d" * 64}
+    assert bench_run.main(env.argv()) == 2
+    assert _FakeInstall.made and not env.records.exists()
+
+
+@pytest.mark.parametrize("which", ["outward_launcher", "outward_python"])
+def test_an_installed_executable_that_resolves_outside_the_root_is_refused(env, which):
+    _FakeInstall.config[which] = True
+    assert bench_run.main(env.argv()) == 2
+    assert not env.records.exists()
+
+
+def test_the_installed_executables_come_from_the_install_public_api(env, tmp_path):
+    root = tmp_path / "root"
+    root.mkdir()
+    fake = _FakeInstall(
+        dist=tmp_path, candidate_path=tmp_path, pubkey_path=tmp_path, target="t", root=root
+    )
+    with pytest.raises(vi.StepFailed):  # nothing laid down yet
+        fake.launcher()
+    fake.install()
+    assert fake.launcher() == root / "bin" / "decoy"
+    assert fake.bundle_python() == root / "home" / "current" / "python" / "bin" / "python3"
+    assert rel.vi.__name__ == "packaging_tools.verified_install"  # the public module
+    assert "_verified_install" not in Path(rel.__file__).read_text()
+
+
+# --- the release host ---------------------------------------------------------------------------
+
+
+def test_a_host_that_is_not_this_machine_is_refused_before_install(env):
+    cells = [{"scenario": "MASK", "size": "1k", "class": "Small", "host": h} for h in (HOST, "h2")]
+    env.set_manifest(_manifest_doc(_digest(env.fixture), cells=cells))  # h2 is a listed host
+    assert bench_run.main(env.argv(host="h2")) == 2
+    assert _FakeInstall.made == [] and not env.records.exists()
+
+
+def test_the_release_host_defaults_to_this_machine(env):
+    assert bench_run.main(env.argv(host=None)) == 0
+    assert (env.cell_folder() / "attempt.json").is_file()
+
+
+# --- disk and fixture path before started.json -------------------------------------------------
+
+
+def test_a_short_output_disk_exits_2_with_no_started_json(env, monkeypatch):
+    monkeypatch.setattr(sc, "disk_budget", lambda scenario, rows: {"fixture": 1, "output": 2**62})
+    assert bench_run.main(env.argv()) == 2
+    assert not env.records.exists()
+
+
+def test_a_relative_fixtures_path_is_rendered_absolute(env, monkeypatch):
+    seen = []
+    real = sc.render_pipeline
+    monkeypatch.setattr(
+        sc, "render_pipeline", lambda *a, **k: seen.append(k["src"]) or real(*a, **k)
+    )
+    monkeypatch.chdir(env.fixture.parent.parent)
+    relative = env.fixture.parent.relative_to(Path.cwd())
+    argv = env.argv()
+    argv[argv.index("--fixtures") + 1] = str(relative)
+    assert bench_run.main(argv) == 0
+    assert seen and all(Path(src).is_absolute() for src in seen)
 
 
 # --- fixture digests of the campaign -----------------------------------------------------------
@@ -375,6 +462,13 @@ def _mutations():
         "extra_field": {"surplus": 1},
         "campaign_path": {"campaign": "../x"},
         "schema": {"schema": 2},
+        "schema_true": {"schema": True},
+        "pin_dictionary_as_int": {
+            "fixture_pins": {**rel.frozen_values()["fixture_pins"], "dictionary": 1}
+        },
+        "class_is_a_list": {
+            "cells": [{"scenario": "MASK", "size": "1k", "class": [], "host": HOST}]
+        },
         "bad_candidate": {"candidate": {**RECORD, "cli_version": "1"}},
         "subset_without_reference": {
             "cells": [{"scenario": "SUBSET-MASK", "size": "1M", "class": "Small", "host": HOST}]
@@ -447,3 +541,25 @@ def test_release_arguments_are_a_usage_error_in_provisional_mode(env):
             ]
         )
     assert stop.value.code == 2
+
+
+# --- one table-to-file mapping -----------------------------------------------------------------
+
+
+def test_one_mapping_names_the_fixture_files_for_every_reader(tmp_path, monkeypatch):
+    monkeypatch.setattr(fx, "PARQUET_FILES", {"customers": "cust.parquet", "orders": "ord.parquet"})
+    folder = fx.write_fixture(tmp_path, ("customers",), ROWS)
+    assert (folder / "cust.parquet").is_file() and not (folder / "customers.parquet").exists()
+    fx.verify_fixture(folder, fx.fixture_pins(), tables=("customers",), rows=ROWS)
+    assert fx.describe_inputs(folder, ("customers",))[0]["file"] == "cust.parquet"
+    assert rel.fixture_files() == {"cust.parquet", "ord.parquet"}
+    digest = fx._sha256(folder / "cust.parquet")
+    wrong = {"customers": digest}
+    with pytest.raises(fx.FixtureError):
+        fx.verify_fixture(
+            folder, fx.fixture_pins(), tables=("customers",), rows=ROWS, expected_sha256=wrong
+        )
+    fx.verify_fixture(
+        folder, fx.fixture_pins(), tables=("customers",), rows=ROWS,
+        expected_sha256={"cust.parquet": digest},
+    )  # fmt: skip

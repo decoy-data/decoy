@@ -6,9 +6,11 @@ exact field sets) and must repeat every frozen value of `fixtures.py` and `scena
 manifest cannot quietly change what is measured. Every refusal below happens before `started.json`
 and carries fixed text: no path, digest or value.
 
-Order of `run_release`: read the manifest, check the cell key, check the candidate record, enter
-`verified_install`, take the launcher and bundle Python under its root, run the host class check,
-run the attempt, leave the context (which removes the root).
+Order of `run_release`: read the manifest, check the host is this machine and the cell key, check
+the candidate record, check the output disk, enter `verified_install` (which owns and removes its
+temporary root), compare the installer's own record with the manifest, take the launcher and bundle
+Python from the install (both must resolve inside its root), run the host class check, run the
+attempt.
 """
 
 from __future__ import annotations
@@ -17,6 +19,8 @@ import argparse
 import dataclasses
 import hashlib
 import re
+import shutil
+import socket
 import sys
 import tempfile
 from collections.abc import Mapping
@@ -24,13 +28,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from packaging_tools import _verified_install as vi
 from packaging_tools import candidate as cand
+from packaging_tools import verified_install as vi
 from scripts.bench import _attempt, _guard, _limits, fixtures, scenarios
 
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")  # a path component of the records tree
-FIXTURE_FILES = frozenset({"customers.parquet", "orders.parquet", "customers.csv"})
 SUBSET_SCENARIO = "SUBSET-MASK"
 TOP_FIELDS = {
     "schema", "campaign", "candidate", "fixture_pins", "pipelines", "required_checks", "classes",
@@ -52,6 +55,22 @@ class Manifest:
     fixture_sha256: dict[str, dict[str, str]]  # size -> physical file name -> sha256
     subset_references: dict[str, str]  # SUBSET-MASK size -> digest
     sha256: str  # of the manifest file bytes
+
+
+def fixture_files() -> frozenset[str]:
+    """The physical fixture file names a manifest may pin: what `fixtures` writes."""
+    return frozenset(fixtures.PARQUET_FILES.values())
+
+
+def same_json(left: object, right: object) -> bool:
+    """Equality that keeps JSON types apart (`True` is not `1`), at every depth."""
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(same_json(v, right[k]) for k, v in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    return left == right
 
 
 def frozen_values() -> dict[str, Any]:
@@ -82,6 +101,7 @@ def _cell(entry: object) -> tuple[str, str, str, str]:
     if (
         known is None
         or size not in known.sizes
+        or not isinstance(cls, str)
         or cls not in scenarios.CLASSES
         or not isinstance(host, str)
         or not _NAME.fullmatch(host)
@@ -95,14 +115,14 @@ def read_manifest(path: Path) -> Manifest:
     try:
         data = path.read_bytes()
         doc = cand.strict_json(data)
-        if not isinstance(doc, dict) or set(doc) != TOP_FIELDS or doc["schema"] != 1:
+        if not isinstance(doc, dict) or set(doc) != TOP_FIELDS or not same_json(doc["schema"], 1):
             raise ManifestRefused("manifest_fields")
         candidate = cand.check_candidate(doc["candidate"])
         campaign = doc["campaign"]
         if not isinstance(campaign, str) or not _NAME.fullmatch(campaign):
             raise ManifestRefused("manifest_campaign")
         for name, value in frozen_values().items():
-            if doc[name] != value or type(doc[name]) is not type(value):
+            if not same_json(doc[name], value):
                 raise ManifestRefused(f"manifest_differs: {name}")
         if not isinstance(doc["cells"], list) or not doc["cells"]:
             raise ManifestRefused("manifest_cell")
@@ -111,7 +131,7 @@ def read_manifest(path: Path) -> Manifest:
         if not isinstance(sha, dict) or not set(sha) <= set(scenarios.SIZES):
             raise ManifestRefused("manifest_digest")
         fixture_sha = {size: _digests(files) for size, files in sha.items()}
-        if any(not set(files) <= FIXTURE_FILES for files in fixture_sha.values()):
+        if any(not set(files) <= fixture_files() for files in fixture_sha.values()):
             raise ManifestRefused("manifest_digest")
         refs = _digests(doc["subset_references"])
         if set(refs) != {size for s, size, _, _ in cells if s == SUBSET_SCENARIO}:
@@ -143,11 +163,14 @@ def _refuse(code: str) -> int:
 def run_release(args: argparse.Namespace) -> int:
     """One release attempt; returns the process exit code."""
     scenario_id, size = args.cell
+    host = socket.gethostname()
+    if args.host is not None and args.host != host:
+        return _refuse("host is not this machine")
     try:
         manifest = read_manifest(args.manifest)
     except ManifestRefused as refusal:
         return _refuse(str(refusal))
-    if (scenario_id, size, args.cls, args.host) not in manifest.cells:
+    if (scenario_id, size, args.cls, host) not in manifest.cells:
         return _refuse("cell is not in the manifest")
     try:
         record = cand.read_candidate(args.candidate)
@@ -157,37 +180,42 @@ def run_release(args: argparse.Namespace) -> int:
         return _refuse("candidate differs from the manifest")
     scenario = scenarios.SCENARIOS[scenario_id]
     pinned = manifest.fixture_sha256.get(size, {})
-    expected = {f"{t}.parquet": pinned.get(f"{t}.parquet") for t in scenario.tables}
+    expected = {fixtures.table_file(t): pinned.get(fixtures.table_file(t)) for t in scenario.tables}
     if any(digest is None for digest in expected.values()):
         return _refuse("manifest has no fixture digest for this cell")
-    root = Path(tempfile.mkdtemp(prefix="decoy-bench-release-"))
+    output = scenarios.disk_budget(scenario_id, scenarios.SIZES[size])["output"]
+    try:
+        fixtures.check_disk([fixtures.DiskNeed(Path(tempfile.gettempdir()), output)])
+    except fixtures.DiskShort:
+        return _refuse("disk short")  # before started.json, so the cell is not spent
     steps: dict[str, str] = {}
+    # `verified_install` owns this folder from here: it removes it, and reports a failure to.
     install = vi.VerifiedInstall(
         dist=args.dist,
         candidate_path=args.candidate,
         pubkey_path=args.pubkey,
         target=args.target,
-        root=root / "install",
+        root=Path(tempfile.mkdtemp(prefix="decoy-bench-release-")),
     )
-    install.root.mkdir()
     code = EXIT_REFUSED
-    try:
-        with vi.verified_install(install, steps) as ok:
-            code = _attempt_in_install(args, manifest, install.root, ok, expected)
-    finally:
-        _remove_tree(root)
+    with vi.verified_install(install, steps) as ok:
+        code = _attempt_in_install(args, manifest, install, ok, expected, host)
     if steps.get("cleanup") == "fail":
         print("cleanup failed: install root left", file=sys.stderr)
         return EXIT_CLEANUP
     return code
 
 
-def _attempt_in_install(args, manifest: Manifest, root: Path, ok: bool, expected) -> int:
+def _attempt_in_install(
+    args, manifest: Manifest, install: vi.VerifiedInstall, ok: bool, expected, host_name: str
+) -> int:
     if not ok:
         return _refuse("install failed")
-    launcher = root / "bin" / "decoy"
-    python = root / "home" / "current" / "python" / "bin" / "python3"
-    if not (launcher.is_file() and python.is_file()):
+    if install.record != manifest.candidate:  # the record the installer verified, not a re-read
+        return _refuse("installed candidate differs from the manifest")
+    try:
+        launcher, python = install.launcher(), install.bundle_python()
+    except vi.StepFailed:
         return _refuse("installed launcher or bundle python missing")
     scenario_id, size = args.cell
     rows = scenarios.SIZES[size]
@@ -199,11 +227,11 @@ def _attempt_in_install(args, manifest: Manifest, root: Path, ok: bool, expected
     workdir = Path(tempfile.mkdtemp(prefix="decoy-bench-"))
     try:
         host, resource_check = _limits.class_check(machine, facts, python, workdir)
-        fixture = args.fixtures
+        fixture = args.fixtures.resolve()
         if scenarios.SCENARIOS[scenario_id].tables:
             try:
                 fixture = fixtures.write_fixture(
-                    args.fixtures,
+                    fixture,
                     scenarios.SCENARIOS[scenario_id].tables,
                     rows,
                     expected_sha256=expected,
@@ -217,7 +245,7 @@ def _attempt_in_install(args, manifest: Manifest, root: Path, ok: bool, expected
             "scenario": scenario_id,
             "size": size,
             "cls": args.cls,
-            "host": args.host,
+            "host": host_name,
         }
         try:
             doc = _attempt.run_attempt(
@@ -255,6 +283,4 @@ def _attempt_in_install(args, manifest: Manifest, root: Path, ok: bool, expected
 
 
 def _remove_tree(path: Path) -> None:
-    import shutil
-
     shutil.rmtree(path, ignore_errors=True)

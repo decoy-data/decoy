@@ -339,6 +339,7 @@ def run_attempt(
     file name, checked in preflight). Provisional mode leaves all three out.
     """
     scenario = scenarios.SCENARIOS[key["scenario"]]
+    fixture_dir = fixture_dir.resolve()  # the child runs from scratch, so a relative path breaks
     folder = start_attempt(root, key, commit=commit)
     invocations: list[dict] = []
     inputs: list[dict] = []

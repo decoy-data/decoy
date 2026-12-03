@@ -102,6 +102,15 @@ class DiskNeed:
     bytes: int
 
 
+# The one table-to-file mapping: the writer, the verifier, the input record and the campaign
+# manifest all take a table's physical file name from here.
+PARQUET_FILES = {table: f"{table}.parquet" for table in SCHEMAS}
+
+
+def table_file(table: str) -> str:
+    return PARQUET_FILES[table]
+
+
 def estimate_fixture_bytes(tables: Iterable[str], rows: int) -> int:
     """A conservative size for the fixture files, used when the caller gives no budget."""
     total = sum(_BYTES_PER_ROW[t] * rows for t in tables)
@@ -287,7 +296,7 @@ def verify_fixture(
         raise FixtureError(f"fixture record does not match the request in {directory.name}")
     for table in tables:
         entry = files[table]
-        path = directory / f"{table}.parquet"
+        path = directory / table_file(table)
         if not isinstance(entry, dict) or entry.get("file") != path.name or not path.is_file():
             raise FixtureError(f"file of {table} is missing in {directory.name}")
         digest = _sha256(path)
@@ -378,7 +387,7 @@ def write_fixture(
         staging.mkdir(mode=0o700)
         files: dict[str, dict[str, object]] = {}
         for table in tables:
-            path = staging / f"{table}.parquet"
+            path = staging / table_file(table)
             _write_table_file(path, table, rows, seed, row_group_rows)
             digest = _sha256(path)
             if expected_sha256 is not None and digest != expected_sha256.get(path.name):
