@@ -770,12 +770,22 @@ class TestFitGenerateLoop:
         assert set(out["state"].unique()) <= {"CA", "NY", "TX"}
         assert out["amount"].between(9.9, 100.0).all()
 
-    def test_fit_keeps_zero_padded_codes_as_text_end_to_end(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize(
+        "zips",
+        [
+            pytest.param([f"{n:05d}" for n in range(500, 560)] * 4, id="many_distinct"),
+            pytest.param(["00501", "NA", "02138"] * 20, id="with_na_cell"),
+            pytest.param(["00501", "02138", "10001", "06103", "01001"] * 3, id="low_cardinality"),
+        ],
+    )
+    def test_fit_keeps_zero_padded_codes_as_text_end_to_end(
+        self, tmp_path: Path, zips: list[str]
+    ) -> None:
         """FIT-CODES-TEXT: a ZIP column with leading zeros is fitted as text, not as numbers.
 
-        Engine #765 is already in the pinned engine, so this test never failed first: it pins the
-        behavior for the CLI. A numeric fit would give a short ZIP such as `501` for `00501`."""
-        zips = [f"{n:05d}" for n in range(500, 560)] * 4  # 60 distinct codes, all with a 0 lead
+        A numeric fit would give a short ZIP such as `501` for `00501`. An `NA` cell is missing,
+        as the final parse reads it, and a column with few distinct codes must still fit as
+        digit text instead of a withheld category."""
         src = tmp_path / "zips.csv"
         src.write_text("zip\n" + "\n".join(zips) + "\n", encoding="utf-8")
         snap_path = tmp_path / "zips.snapshot.json"
@@ -808,8 +818,10 @@ class TestFitGenerateLoop:
         cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
         result = runner.invoke(app, ["run", str(cfg_path)])
         assert result.exit_code == 0, result.output
-        out = pd.read_csv(tmp_path / "synthetic.csv", dtype=str)
-        assert out["zip"].str.fullmatch(r"[0-9]{5}").all()
+        out = pd.read_csv(tmp_path / "synthetic.csv", dtype=str, keep_default_na=False)
+        values = out["zip"][out["zip"] != ""]
+        assert len(values) > 0
+        assert values.str.fullmatch(r"[0-9]{5}").all()
 
     def test_validate_rejects_missing_snapshot(self, tmp_path: Path) -> None:
         cfg = {

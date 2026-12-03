@@ -72,12 +72,13 @@ def _zero_padded_code_columns(target: Any, parse_dates: Sequence[str]) -> list[s
     """
     from decoy_engine.profiling import ascii_digits_mask, leading_zero_mask
 
-    raw = read_fit_csv(target, dtype=str, index_col=False, keep_default_na=False)
+    # Default missing-value rules, as the final parse applies them: `NA` and blank are missing.
+    raw = read_fit_csv(target, dtype=str, index_col=False)
     skip = set(parse_dates)
     codes: list[str] = []
     for column in raw.columns:
         cells = raw[column]
-        filled = cells[cells.str.strip() != ""]
+        filled = cells.dropna()
         if column in skip or filled.empty:
             continue
         if ascii_digits_mask(filled).all() and leading_zero_mask(filled).any():
@@ -190,6 +191,7 @@ def fit_exact_snapshot(
         sample_text.seek(0)
         read_target = sample_text
     read_failed = False
+    text_codes: list[str] = []
     try:
         with strict_csv():
             text_codes = _zero_padded_code_columns(read_target, parse_dates)
@@ -221,6 +223,7 @@ def fit_exact_snapshot(
             joint_columns=list(joint_pairs) if joint_pairs else None,
             contingency_top_k=contingency_top_k or DEFAULT_CONTINGENCY_TOP_K,
             fanout_columns=list(fanout_columns),
+            padded_code_columns=text_codes,
             **bins_kwargs,
         )
     except DistributionSnapshotError as exc:
