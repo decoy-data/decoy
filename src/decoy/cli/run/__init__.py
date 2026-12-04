@@ -410,7 +410,6 @@ def run(
         None,
         "--sample",
         metavar="N",
-        hidden=True,  # shown once the run branch lands (SAMPLE SC2)
         help=(
             "Mask a small, whole-row-consistent sample of the sources into a private scratch "
             "folder and write nothing else. N is 1 to 1000 head rows per root table."
@@ -420,7 +419,6 @@ def run(
         None,
         "--sample-root",
         metavar="TABLE",
-        hidden=True,  # shown once the run branch lands (SAMPLE SC2)
         help="With --sample: the table whose first N rows start the sample.",
     ),
     otel_endpoint: str = typer.Option(
