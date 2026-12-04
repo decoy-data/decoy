@@ -350,6 +350,10 @@ BAD_BASE_FILES = [
     pytest.param(b'{"created_in": "S0", "entries": {"m::f": null}}', id="null entry"),
     pytest.param(b'{"created_in": "S0", "entries": {"m::f": {"max": "3"}}}', id="string max"),
     pytest.param(b'{"created_in": "S0", "entries": {}}\xff', id="non-utf8 bytes"),
+    pytest.param(b'{"created_in": "S0", "entries": {"m::f": {"max": 1}}}', id="no reason"),
+    pytest.param(
+        b'{"created_in": "S0", "entries": {"m::f": {"max": true, "reason": "r"}}}', id="bool max"
+    ),
 ]
 
 

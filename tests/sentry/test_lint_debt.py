@@ -185,3 +185,12 @@ def test_a_lowered_count_passes_the_ratchet(proj: Path) -> None:
     (proj / "src" / "mod.py").write_text("X = 1\n", encoding="utf-8")
     assert _run(proj, "--shrink").returncode == 0
     assert _ratchet(proj).returncode == 0
+
+
+@needs_ruff
+def test_a_string_count_the_strict_reader_rejects_stops_the_gate(proj: Path) -> None:
+    # ``int("1")`` would accept it; the gate must read the baseline through the strict loader.
+    _edit(proj, lambda e: e["src/mod.py::BLE001"].update(count="1"))
+    res = _run(proj)
+    assert res.returncode == 2
+    assert "could not read" in res.stderr and "Traceback" not in res.stderr

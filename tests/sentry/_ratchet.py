@@ -123,8 +123,11 @@ def load_allowlist(sentry_id: str, root: Path | None = None) -> dict[str, dict[s
     """The entries of the baseline the registry names for ``sentry_id``: ``{key: entry}``."""
     base = root if root is not None else Path(__file__).resolve().parents[2]
     registered, _ = parse_registry((base / REGISTRY).read_text(encoding="utf-8"))
-    doc = json.loads((base / registered[sentry_id]).read_text(encoding="utf-8"))
-    return dict(doc["entries"])
+    path = registered[sentry_id]
+    loaded = load_baseline(path, (base / path).read_bytes())
+    if isinstance(loaded, str):
+        raise ValueError(loaded)
+    return {key: dict(entry) for key, entry in loaded.reasons.items()}
 
 
 def parse_split_ids(text: str) -> frozenset[str]:
@@ -194,10 +197,15 @@ def _entry_ok(entry: object) -> bool:
     """One baseline entry: an object whose ceiling fields are integers and whose reason is text."""
     if not isinstance(entry, dict):
         return False
-    # ``bool`` passes: a ``true`` count is a type change ``move_findings`` reports, not bad input.
-    if not all(f not in entry or isinstance(entry[f], int) for f in CEILING_FIELDS):
-        return False
-    return not ("reason" in entry and not isinstance(entry["reason"], str))
+    for field in CEILING_FIELDS:
+        value = entry.get(field)
+        # Only ``count`` may be a ``bool``: a ``true`` count is a type change ``move_findings``
+        # reports. A ``bool`` max or sites would slip past the ceiling comparison.
+        if field in entry and (
+            not isinstance(value, int) or (isinstance(value, bool) and field != "count")
+        ):
+            return False
+    return isinstance(entry.get("reason"), str)
 
 
 def load_baseline(path: str, data: bytes | str) -> Baseline | str:
