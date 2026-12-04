@@ -41,6 +41,7 @@ The Decoy language (the grammar text, the `lang.*` codes and the supported versi
 | F06 parse format ids `integer/ascii/v1` and `decimal/plain/v1`, written into a config by `as integer` and `as decimal(...)` (engine-owned) | tag census | `src/decoy/lang/_shapes.py` | `tests/unit/lang/test_shapes.py` |
 | Hidden commands and options | `scan _scan: frozen-hidden`; `validate _gate: frozen-hidden`; `upgrade --url: frozen-hidden`; `ci check --unsafe-debug-log: frozen-hidden` | `src/decoy/cli/scan.py`, `src/decoy/cli/validate.py`, `src/decoy/cli/upgrade.py`, `src/decoy/cli/ci.py`, `src/decoy/cli/run/__init__.py` | `tests/sentry/release/test_hidden_names.py` |
 | Public renames before 1.0 (pointer to the engine contract) | the engine taxonomy rename | `docs/release/public-renames.md` | `tests/sentry/release/test_retired_name_residual.py` |
+| Environment variables (public `DECOY_*` names the CLI reads, owner 2026-12-04) | ENV-FREEZE (release.md): the full census is built in that row; internal names such as `DECOY_INSIDE_ISOLATED_WORKER` are marked internal, not frozen | `src/decoy/cli/run/_notify.py` (one of the env readers) | accepted-known-limit: ENV-FREEZE |
 
 ## Experimental surfaces
 
