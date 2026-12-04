@@ -574,7 +574,7 @@ def test_ck12_pin_a_non_posix_run_keeps_the_first_file_when_the_second_rename_fa
     assert result.exit_code == 3, result.output[-400:]
     assert latest(root) is None
     (folder,) = runs(root)  # K1: the first file stays at its final path in a non-current folder
-    assert len(list(folder.glob("*.csv"))) == 1
+    assert [p.name for p in folder.glob("*.csv")] == ["t1.csv"]
 
 
 @posix

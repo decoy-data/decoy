@@ -179,11 +179,13 @@ def test_at77_a_target_that_cannot_link_exits_3_before_any_writer(tmp_path: Path
     root, yml = project(tmp_path)
     with (
         mock.patch("decoy_engine.publication._stage.probe_claim", side_effect=LinkUnsupported(95)),
-        mock.patch.object(_delivery, "write_target") as writer,
+        mock.patch.object(_delivery.DeliverySink, "write_chunked") as chunked,
+        mock.patch.object(_delivery.DeliverySink, "write_outputs") as outputs,
     ):
         result = run(yml)
     assert result.exit_code == 3, result.output
-    writer.assert_not_called()
+    chunked.assert_not_called()
+    outputs.assert_not_called()
     assert runs(root) == []
     assert latest(root) is None
 

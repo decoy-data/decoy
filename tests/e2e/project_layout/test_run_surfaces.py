@@ -296,7 +296,9 @@ def _fail_directory_sync_after_publish(monkeypatch, name: str) -> None:
 
 
 @pytest.mark.parametrize("host", ["strict", "in_place"])
-@pytest.mark.parametrize("cell", ["placed", "fixed", "absolute", "chunked", "second_table"])
+@pytest.mark.parametrize(
+    "cell", ["placed", "fixed", "absolute", "chunked", "second_table", "chunked_two"]
+)
 def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger(
     tmp_path: Path, monkeypatch, cell: str, host: str
 ) -> None:
@@ -312,9 +314,10 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     elif cell == "absolute":
         name = "delivery.csv"
         cfg = _pipeline(root, str(tmp_path / name))
-    elif cell == "second_table":
+    elif cell in {"second_table", "chunked_two"}:
         name = "two.csv"
         cfg = _two_target_pipeline(root, "one.csv", "two.csv")
+        extra = ["--chunked"] if cell == "chunked_two" else []
     else:
         cfg = _pipeline(root)
         extra = ["--chunked"] if cell == "chunked" else []
@@ -323,7 +326,9 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     assert result.exit_code != EXIT_OK, result.output
     doc = _json(result)
     assert doc["status"] == "error"
-    if cell in {"fixed", "absolute"} or (strict and cell in {"placed", "chunked", "second_table"}):
+    if cell in {"fixed", "absolute"} or (
+        strict and cell in {"placed", "chunked", "second_table", "chunked_two"}
+    ):
         # Kind R: the sync failure fails the table in its stage slot; nothing is delivered. A
         # fixed or absolute folder syncs before the journal commit, so the batch rolls back (on
         # either host: the lock, not the pointer support, picks the batch).
@@ -337,9 +342,11 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
         folder = tmp_path.resolve()
     else:
         folder = _only_run(root).resolve()
-    expected = ["one.csv", "two.csv"] if cell == "second_table" else [name]
-    if cell == "second_table" and not strict:
-        expected.reverse()  # the pass-through publishes its staged tables last-in first
+    two = cell in {"second_table", "chunked_two"}
+    expected = ["one.csv", "two.csv"] if two else [name]
+    if two:
+        assert all((folder / n).is_file() for n in expected)  # both reached disk
+        assert not (root / "out" / "orders" / "LATEST").exists()
     assert _paths(doc) == [str(folder / n) for n in expected]
     if cell == "absolute":
         assert "output_dir" not in doc

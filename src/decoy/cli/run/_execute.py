@@ -132,8 +132,9 @@ def _run_chunked_mask(
     sources = config_dict.get("sources") or {}
     targets = config_dict.get("targets") or {}
     published: dict[str, Path | None] = {}
-    # Every target is staged on this stack and published only when it exits cleanly, so a bad
-    # chunk in any target (a type outside the CSV allowlist, a schema change) publishes none.
+    ledger = Ledger() if ledger is None else ledger
+    # A bad chunk in any target (a type outside the CSV allowlist, a schema change) publishes
+    # none: the targets are staged, and `publish_tables` runs only after every stream is done.
     with ExitStack() as staged:
         for table_entry in config_dict.get("tables") or []:
             if not isinstance(table_entry, dict) or not table_entry.get("columns"):
@@ -168,9 +169,9 @@ def _run_chunked_mask(
                 tgt_spec["path"],
                 name,
                 empty_schema=empty,
-                ledger=ledger if ledger is not None else Ledger(),
-                defer=staged,
+                ledger=ledger,
             )
+    sink.publish_tables(ledger)
     return published
 
 
@@ -485,8 +486,8 @@ def execute(ctx: RunContext) -> None:
             "post_validation_enforce": ctx.post_validate_enforce,
         }
         ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
-        with ExitStack() as stack:
-            target = open_target_sink(ctx, stack)
+        with ExitStack():
+            target = open_target_sink(ctx)
             result = run_pipeline(
                 resolved_source_config(ctx.config_dict, ctx.config.parent),
                 ctx.sources,
@@ -547,6 +548,7 @@ def execute(ctx: RunContext) -> None:
                 sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
         # The tables are final (a pass-through run published its staged files as the stack
         # exited), so the quarantine file goes out last.
+        sink.publish_tables(ctx._published)
         sink.publish_quarantine_after_tables()
         record_rows(ctx, result, target)
         # S5: capture the quality metrics so the tail can render the
