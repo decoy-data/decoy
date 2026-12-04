@@ -603,24 +603,17 @@ class TestChunkedKeepsSourceTypes:
         )
 
 
-# Engine 0.28.6 (7822182c5) names the oracle route's refusal by where it found the value:
-# `source_column_unrepresentable` for the time64 value, `full_frame_value_unrepresentable` for the
-# far date32 (the pandas date conversion fails after the first read).
+# Engine 0.28.6 (7822182c5) names the oracle route's refusal for the time64 value as
+# `source_column_unrepresentable`. Source dates outside years 1 to 9999 are a different refusal
+# (`source_date_unrepresentable`, engine 0.28.9 #929) and are covered by TestFarDateRefused.
 _ORACLE_CODE = {
     "time64_ns": "source_column_unrepresentable",
-    "date32_far": "full_frame_value_unrepresentable",
 }
 
 _REFUSED_SOURCES = {
     "time64_ns": pa.table(
         {
             "t": pa.array([1, 2, 3, 3_600_000_000_000 + 987654321], pa.time64("ns")),
-            "email": ["a@x.com", "b@x.com", "c@x.com", "d@x.com"],
-        }
-    ),
-    "date32_far": pa.table(
-        {
-            "t": pa.array([0, 1, 2, -1_000_000], pa.date32()),
             "email": ["a@x.com", "b@x.com", "c@x.com", "d@x.com"],
         }
     ),
@@ -714,11 +707,6 @@ _LATE = {
         lambda i: i * 1000 if i < _LATE_ROWS - 1 else 3_600_987_654_321,
         ("3600987654321", "987654321", "nanoseconds"),
     ),
-    "date32_far": (
-        pa.date32(),
-        lambda i: i % 1000 if i < _LATE_ROWS - 1 else -1_000_000,
-        ("-1000000", "year -768", "out of range"),
-    ),
 }
 
 
@@ -767,5 +755,58 @@ class TestLateRefusedValue:
         # code (engine 0.28.6, 7822182c5).
         assert "full_frame_value_unrepresentable" in result.output
         for marker in _LATE[case][2]:
+            assert marker not in result.output, marker
+        assert not _out(tmp_path, "parquet").exists()
+
+
+# Engine 0.28.9 (#929, owner decision Q8 = A) refuses source dates outside years 1 to 9999 at the
+# reader on every route. The calendar bounds are day numbers 2_932_896 (9999-12-31) and
+# -719_162 (0001-01-01).
+_DATE_LAST_DAY = 2_932_896
+_DATE_FIRST_DAY = -719_162
+_FAR_DAY = -1_000_000
+
+
+def _far_date_source() -> pa.Table:
+    return pa.table(
+        {
+            "t": pa.array(
+                [i % 1000 if i < _LATE_ROWS - 1 else _FAR_DAY for i in range(_LATE_ROWS)],
+                pa.date32(),
+            ),
+            "email": [f"u{i}@x.com" for i in range(_LATE_ROWS)],
+        }
+    )
+
+
+class TestFarDateRefused:
+    def test_the_calendar_extremes_publish_exactly(self, tmp_path: Path) -> None:
+        src = pa.table(
+            {
+                "t": pa.array([0, _DATE_FIRST_DAY, _DATE_LAST_DAY, 1], pa.date32()),
+                "email": ["a@x.com", "b@x.com", "c@x.com", "d@x.com"],
+            }
+        )
+        result = _run_chunked(_typed_config(tmp_path, src), 2)
+        assert result.exit_code == 0, result.output
+        assert pq.read_table(_out(tmp_path, "parquet")).column("t").equals(src.column("t"))
+
+    @pytest.mark.parametrize(
+        ("flags", "when"),
+        [((), False), (("--no-native",), False), (("--json",), True)],
+        ids=["default", "no-native", "when-read-column"],
+    )
+    def test_a_date_before_year_1_is_refused_with_a_coded_value_free_error(
+        self, tmp_path: Path, flags: tuple[str, ...], when: bool
+    ) -> None:
+        when_map = {"email": "t != 'q'"} if when else None
+        cfg = _typed_config(tmp_path, _far_date_source(), when=when_map)
+        result = _run_chunked(cfg, 20_000, *flags)
+        assert result.exit_code == 3, result.output
+        assert "source_date_unrepresentable" in result.output
+        if "--json" in flags:
+            # Only the JSON result names the table; the text message does not name table or column.
+            assert '"name": "t"' in result.output
+        for marker in ("-1000000", "year -768", "out of range"):
             assert marker not in result.output, marker
         assert not _out(tmp_path, "parquet").exists()
