@@ -156,3 +156,118 @@ def test_a_parser_memory_error_is_not_reported_as_malformed_yaml(
 
     with pytest.raises(MemoryError):
         load_config_mapping(path)
+
+
+# -- VAR-TOKEN-REFUSE: a `${...}` token is refused with a coded reason ---------------------------
+
+_TOKEN_YAML = """version: 2
+tables:
+  - name: t
+    columns:
+      - name: c
+        provider_config:
+          path: "out/${env.RUN}.csv"
+"""
+
+
+def _token_refusal(tmp_path: Path, text: str, name: str = "pipeline.yaml") -> ConfigFileError:
+    path = tmp_path / name
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigFileError) as info:
+        load_pipeline(path)
+    return info.value
+
+
+def test_a_token_in_a_value_is_refused_at_its_line_without_its_text(tmp_path: Path) -> None:
+    """AT-1. Mutation: delete the scan call in `load_pipeline`."""
+    exc = _token_refusal(tmp_path, _TOKEN_YAML)
+    line = _TOKEN_YAML.splitlines().index('          path: "out/${env.RUN}.csv"') + 1
+    assert exc.code == "config.variable_token"
+    assert exc.problems[0].position is not None
+    assert exc.problems[0].position.line == line
+    assert exc.problems[0].text.startswith(f"line {line}")
+    for text in (exc.problems[0].message, str(exc)):
+        assert "env.RUN" not in text and "${env" not in text
+
+
+def test_a_token_in_a_key_is_refused_at_the_parent_or_the_file(tmp_path: Path) -> None:
+    """AT-2. Mutations: scan values only; treat an empty hit path as no hit."""
+    nested = _token_refusal(tmp_path, 'version: 2\nprovider_config:\n  "${x}": 1\n')
+    assert nested.code == "config.variable_token"
+    assert nested.problems[0].position is not None
+    assert nested.problems[0].position.line == 2
+    root = _token_refusal(tmp_path, '"${x}": 1\n')
+    assert root.code == "config.variable_token"
+    assert root.problems[0].position is None or root.problems[0].position.line is None
+    for exc in (nested, root):
+        assert "${x}" not in str(exc) and "${x}" not in exc.problems[0].text
+
+
+def test_a_token_in_a_decoy_string_is_refused(tmp_path: Path) -> None:
+    """AT-3. Mutation: call the scan from `_load_yaml` only."""
+    program = (
+        "decoy 1\n"
+        "pipeline p {\n"
+        "  seed 42\n"
+        '  mask customers from csv("in.csv", header: true) to csv("out/${env.RUN}.csv") {\n'
+        "    keep id\n"
+        "  }\n"
+        "}\n"
+    )
+    exc = _token_refusal(tmp_path, program, "p.decoy")
+    assert exc.code == "config.variable_token"
+    assert exc.problems[0].position is not None
+    assert "env.RUN" not in str(exc)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["$x", "{x}", "$ {x}", "${x", "\\$\\{x\\}", 5, 1.5, True],
+)
+def test_text_that_is_not_a_token_loads(tmp_path: Path, value: object) -> None:
+    """AT-4. Mutation: regex `\\$\\{` with no closing brace."""
+    import yaml as _yaml
+
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(_yaml.safe_dump({"version": 2, "note": value}), encoding="utf-8")
+    assert load_pipeline(path).config["note"] == value
+
+
+def test_a_data_key_is_never_printed(tmp_path: Path) -> None:
+    """AT-5. Mutation: print the dotted path in the message."""
+    text = (
+        "version: 2\nprovider_config:\n  mapping:\n"
+        '    kowalski: "${t}"\n    john@example.com: "${t}"\n'
+    )
+    exc = _token_refusal(tmp_path, text)
+    shown = str(exc) + exc.problems[0].text
+    for word in ("kowalski", "john@example.com", "provider_config", "mapping"):
+        assert word not in shown
+
+
+@pytest.mark.timeout(5)
+def test_a_self_referential_alias_without_a_token_loads(tmp_path: Path) -> None:
+    """AT-6. Mutation: remove the visited set (never ends)."""
+    path = tmp_path / "pipeline.yaml"
+    path.write_text("version: 2\nx: &a [*a]\n", encoding="utf-8")
+    assert "x" in load_pipeline(path).config
+
+
+@pytest.mark.timeout(5)
+def test_a_self_referential_alias_with_a_token_is_refused(tmp_path: Path) -> None:
+    """AT-6."""
+    exc = _token_refusal(tmp_path, 'version: 2\nx: &a [*a, "${t}"]\n')
+    assert exc.code == "config.variable_token"
+
+
+def test_the_library_path_form_refuses_a_token(tmp_path: Path) -> None:
+    """AT-9. Mutation: move the scan out of `load_pipeline` into the gate only."""
+    import decoy
+    from decoy.api import ConfigValidationError
+
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(_TOKEN_YAML, encoding="utf-8")
+    with pytest.raises(ConfigValidationError) as info:
+        decoy.mask(config=str(path))
+    assert "variable token" in str(info.value)
+    assert "env.RUN" not in str(info.value)

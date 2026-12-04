@@ -35,6 +35,7 @@ itself) is a different kind of input and stays on the allowlist in
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -55,6 +56,15 @@ EMPTY = "Pipeline YAML is empty."
 _DECOY_NOT_UTF8 = "Pipeline file is not UTF-8 text."
 _DECOY_EMPTY = "Pipeline file is empty."
 
+# Same pattern as the engine's `LIVE_TOKEN` (`_pinned_compile.py`), so the CLI and the engine
+# agree on what a variable token is.
+_VARIABLE_TOKEN = re.compile(r"\$\{[^}]*\}")
+_VARIABLE_TOKEN_MESSAGE = (
+    "A value or key holds a `${...}` variable token. "
+    "Decoy does not substitute variables; write the value itself."
+)
+_LOADER_CODE_PREFIXES = ("yaml.", "lang.")
+
 Locate = Callable[[str | None], Position | None]
 
 
@@ -63,7 +73,7 @@ class ConfigProblem:
     """One reason a pipeline file cannot be used. `message` and `hint` hold no value from the
     file: a hint names strategies and words of the language, never data."""
 
-    code: str  # yaml.* or lang.*
+    code: str  # yaml.*, lang.* or config.variable_token
     message: str
     position: Position | None = None
     hint: str | None = None
@@ -244,6 +254,42 @@ def _load_decoy(text: str) -> PipelineFile:
     )
 
 
+def is_loader_code(code: str) -> bool:
+    """True for a code this loader raises: `yaml.*`, `lang.*` and `config.variable_token`. The one
+    place that knows the family; a surface that must not repeat the line of a loader finding asks
+    here."""
+    return code.startswith(_LOADER_CODE_PREFIXES) or code == "config.variable_token"
+
+
+def _first_variable_token(config: object) -> tuple[str, ...] | None:
+    """The path to the first string value or key holding a `${...}` token, or None.
+
+    The path is for `locate` only and is never printed: a data value can be a map key. A key that
+    holds the token gives its parent's path. Iterative, and each container is walked once, so a
+    YAML alias shared many times, or one that contains itself, ends."""
+    seen: set[int] = set()
+    stack: list[tuple[tuple[str, ...], object]] = [((), config)]
+    while stack:
+        path, node = stack.pop()
+        if isinstance(node, str):
+            if _VARIABLE_TOKEN.search(node):
+                return path
+            continue
+        if id(node) in seen:
+            continue
+        if isinstance(node, dict):
+            seen.add(id(node))
+            for key in node:
+                if _VARIABLE_TOKEN.search(str(key)):
+                    return path
+            # Reversed, so the stack pops in insertion order.
+            stack.extend(((*path, str(k)), v) for k, v in reversed(node.items()))
+        elif isinstance(node, (list, tuple)):
+            seen.add(id(node))
+            stack.extend(((*path, str(i)), v) for i, v in reversed(list(enumerate(node))))
+    return None
+
+
 def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFile:
     """The pipeline file at `path`, YAML or `.decoy` by its name.
 
@@ -258,7 +304,16 @@ def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFil
             text = _decode_decoy_bytes(text)
         else:
             text = decode_config_bytes(text)
-    return _load_decoy(text) if decoy else _load_yaml(text)
+    pipeline = _load_decoy(text) if decoy else _load_yaml(text)
+    hit = _first_variable_token(pipeline.config)
+    if hit is not None:
+        # Nothing substitutes a token, so a config would run with it as literal text.
+        raise ConfigFileError(
+            "config.variable_token",
+            _VARIABLE_TOKEN_MESSAGE,
+            pipeline.locate(".".join(hit) or None),
+        )
+    return pipeline
 
 
 def load_config_mapping(path: Path) -> dict[str, Any]:
@@ -294,6 +349,7 @@ __all__ = [
     "config_refusal",
     "decode_config_bytes",
     "is_decoy_path",
+    "is_loader_code",
     "load_config_mapping",
     "load_pipeline",
     "read_config_bytes",

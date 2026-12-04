@@ -45,6 +45,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy validate`, `decoy run` and every command that loads a pipeline file refuse a `${...}` token with code `config.variable_token` (VAR-TOKEN-REFUSE).** The refusal exits 1 and names the line and column only, never the token, a value or a key. Decoy does not substitute variables yet, so a config never runs with the token as literal text. `decoy ci check` reports it as `validate.config.variable_token`. **Breaking:** a pipeline file that holds `${...}` now exits 1; before, it ran and wrote a folder named after the token. `decoy report integrity --config` on a run made before this change whose config held a token now refuses too.
+
 - **`decoy run` writes each table through the target sink (RUN-STREAM S1b-1).** A plain run hands the engine the sink, so a table the engine streams is written chunk by chunk and never held whole. A quarantine file on a host with no engine pointer is now published after the last table, so a failed table write leaves the old file.
 
 - **`decoy run --json` `notify[].target_host`, the notify warning line and the notify log lines name the bare host, without the port (NOTIFY-HOST-BARE).** **Breaking** for a script that read the port.
