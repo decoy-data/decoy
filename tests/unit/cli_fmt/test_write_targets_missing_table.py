@@ -13,11 +13,12 @@ import json
 import sqlite3
 import stat
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import pandas as pd
 import pytest
 import yaml
+from click.testing import Result
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from typer.testing import CliRunner
@@ -28,6 +29,16 @@ from decoy.cli.io import _pointer
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
 runner = CliRunner()
+
+
+class _Executed(Protocol):
+    outputs: dict[str, object]
+
+
+class _Runner(Protocol):
+    def run(self, *args: object, **kwargs: object) -> _Executed: ...
+
+
 CODE = "target.table_missing"
 MARKER = "zz-marker-7c1e"
 DROPPED = "tb"
@@ -95,7 +106,7 @@ def _drop(
     real = decoy_engine.run_pipeline
     probe = Probe()
 
-    def wrapped(*args: Any, **kwargs: Any):
+    def wrapped(*args: object, **kwargs: object):
         result = real(*args, **kwargs)
         path = kwargs.get("quarantine_path")
         if path is not None:
@@ -121,7 +132,7 @@ def _json(text: str) -> dict:
     return json.loads(text[text.index("{") : text.rindex("}") + 1])
 
 
-def _assert_clean(result: Any) -> None:
+def _assert_clean(result: Result) -> None:
     assert MARKER not in (result.output or "")
     assert MARKER not in repr(result.exception)
 
@@ -308,10 +319,10 @@ def test_demo_refuses_a_missing_table(tmp_path: Path, monkeypatch: pytest.Monkey
     real = decoy_engine.select_execution_adapter
 
     class _Dropping:
-        def __init__(self, inner: Any) -> None:
+        def __init__(self, inner: _Runner) -> None:
             self._inner = inner
 
-        def run(self, *args: Any, **kwargs: Any):
+        def run(self, *args: object, **kwargs: object) -> _Executed:
             result = self._inner.run(*args, **kwargs)
             for name in list(result.outputs):
                 result.outputs.pop(name)
