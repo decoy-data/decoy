@@ -765,6 +765,10 @@ class TestLateRefusedValue:
 _DATE_LAST_DAY = 2_932_896
 _DATE_FIRST_DAY = -719_162
 _FAR_DAY = -1_000_000
+_FAR_DATE_MESSAGE = (
+    "The source date column holds a date outside the supported calendar range, outside the"
+    " nanosecond range, or in an unknown time zone."
+)
 
 
 def _far_date_source() -> pa.Table:
@@ -793,8 +797,14 @@ class TestFarDateRefused:
 
     @pytest.mark.parametrize(
         ("flags", "when"),
-        [((), False), (("--no-native",), False), (("--json",), True)],
-        ids=["default", "no-native", "when-read-column"],
+        [
+            ((), False),
+            (("--no-native",), False),
+            (("--no-native", "--verbose"), False),
+            (("--json",), True),
+            (("--verbose",), True),
+        ],
+        ids=["default", "no-native", "no-native-verbose", "when-json", "when-verbose"],
     )
     def test_a_date_before_year_1_is_refused_with_a_coded_value_free_error(
         self, tmp_path: Path, flags: tuple[str, ...], when: bool
@@ -804,9 +814,11 @@ class TestFarDateRefused:
         result = _run_chunked(cfg, 20_000, *flags)
         assert result.exit_code == 3, result.output
         assert "source_date_unrepresentable" in result.output
+        # The whole diagnostic is the fixed engine sentence, so no spelling of the date can leak.
+        assert _FAR_DATE_MESSAGE in " ".join(result.output.split())
         if "--json" in flags:
             # Only the JSON result names the table; the text message does not name table or column.
             assert '"name": "t"' in result.output
-        for marker in ("-1000000", "year -768", "out of range"):
+        for marker in ("-1000000", "1000000", "-768", "0768", "year -768", "out of range"):
             assert marker not in result.output, marker
         assert not _out(tmp_path, "parquet").exists()
