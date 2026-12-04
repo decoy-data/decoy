@@ -199,9 +199,9 @@ def test_a_fixed_folder_delivery_is_strict(tmp_path: Path) -> None:
     assert doc["delivery"]["outcome"] == "delivered"
     assert [t["delivery"]["state"] for t in doc["tables"]] == ["delivered", "delivered"]
 
-    from decoy.cli.io import _targets
+    from decoy.cli.io import _delivery
 
-    real, calls = _targets.write_table, []
+    real, calls = _delivery.DeliverySink.write_chunked, []
 
     def second_fails(*args, **kwargs):
         calls.append(1)
@@ -209,8 +209,9 @@ def test_a_fixed_folder_delivery_is_strict(tmp_path: Path) -> None:
             raise OSError(MARKER)
         return real(*args, **kwargs)
 
-    with mock.patch.object(_targets, "write_table", second_fails):
+    with mock.patch.object(_delivery.DeliverySink, "write_chunked", second_fails):
         result = _run(["run", str(cfg), "--json"])
+    assert len(calls) == 2
     assert result.exit_code == 3
     doc = _read(result)["result"]
     assert doc["delivery"]["outcome"] == "nothing"  # the batch replaces both or neither

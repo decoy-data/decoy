@@ -57,19 +57,21 @@ class Cell:
     config: dict
     finals: dict[str, Path]  # table to its final path
     spill: Callable[[], Path]  # the folder the spill must use, by the kind's own rule
-    published_by_stack: bool = False  # the pass-through publishes when the stack exits
+    published_by_stack: bool = False  # the pass-through publishes its staged tables itself
     stack: ExitStack | None = None
     ledger: Ledger | None = None
 
     def sink(self) -> TargetSink:
         self.stack, self.ledger = ExitStack(), Ledger()
-        return TargetSink(self.delivery, self.config, self.layout, self.stack, self.ledger)
+        return TargetSink(self.delivery, self.config, self.layout, self.ledger)
 
     def finish(self) -> None:
         """What `execute` does after the engine returns: the one publish, on the staged kinds."""
         from decoy_engine.publication import StageDecision
 
-        if not self.published_by_stack:
+        if self.published_by_stack:
+            self.delivery.publish_tables(self.ledger)
+        else:
             decision = StageDecision(True, frozenset(self.delivery.final_paths()))
             self.delivery.deliver(decision, self.ledger)
 
@@ -291,9 +293,7 @@ def test_a_chunked_write_of_an_empty_source_leaves_no_folder(tmp_path: Path) -> 
     from decoy.cli.io import write_chunked_output
 
     layout = RunLayout.fixed(tmp_path)
-    written = write_chunked_output(
-        iter(()), "csv", "exports/t.csv", layout, empty_schema=None, defer=ExitStack()
-    )
+    written = write_chunked_output(iter(()), "csv", "exports/t.csv", layout, empty_schema=None)
     assert written is None
     assert not (tmp_path / "exports").exists()
 
@@ -311,6 +311,8 @@ def test_the_pass_through_makes_the_parent_of_a_nested_target(tmp_path, monkeypa
     sink = cell.sink()
     with cell.stack:
         sink.write_batches("t1", _batches(["a"]), schema=SCHEMA)
+    assert not final.exists()
+    cell.finish()
     assert final.is_file()
 
 
@@ -320,7 +322,7 @@ REFUSED = "refused"
 
 
 def _sink_in(state: str) -> TargetSink:
-    sink = TargetSink(mock.Mock(), {"targets": {}}, mock.Mock(), ExitStack(), Ledger())
+    sink = TargetSink(mock.Mock(), {"targets": {}}, mock.Mock(), Ledger())
     if state == "committed":
         sink.commit()
     elif state == "aborted":
@@ -402,7 +404,7 @@ def test_errors_carry_no_values() -> None:
 
 def test_unknown_table_is_counted_not_written() -> None:
     delivery = mock.Mock()
-    sink = TargetSink(delivery, _targets({"t1": "t1.csv"}), mock.Mock(), ExitStack(), Ledger())
+    sink = TargetSink(delivery, _targets({"t1": "t1.csv"}), mock.Mock(), Ledger())
     sink.write_batches("undeclared", _batches(["a", "b"], ["c"]), schema=SCHEMA)
     delivery.write_chunked.assert_not_called()
     assert sink.rows_written() == {"undeclared": 3}
@@ -432,7 +434,7 @@ def test_one_file_target_reader(name: str) -> None:
     by_placement = {raw for _loc, raw in relative_outputs(config)}
     delivery = mock.Mock()
     delivery.write_chunked.side_effect = lambda stream, *a, **k: list(stream) and None
-    sink = TargetSink(delivery, config, mock.Mock(), ExitStack(), Ledger())
+    sink = TargetSink(delivery, config, mock.Mock(), Ledger())
     sink.write_batches("t", _batches(["a"]), schema=SCHEMA)
     by_sink = {call.args[2] for call in delivery.write_chunked.call_args_list}
     declared = declared_file_path(entry)
@@ -483,7 +485,73 @@ def test_write_batches_is_bounded() -> None:
 
     delivery = mock.Mock()
     delivery.write_chunked.side_effect = write_chunked
-    sink = TargetSink(delivery, _targets({"t1": "t1.csv"}), mock.Mock(), ExitStack(), Ledger())
+    sink = TargetSink(delivery, _targets({"t1": "t1.csv"}), mock.Mock(), Ledger())
     sink.write_batches("t1", source(), schema=SCHEMA)
     assert handed == [1, 2, 3, 4]  # batch n+1 is pulled only after batch n reached the writer
     assert sink.rows_written() == {"t1": 4}
+
+
+# --- the pass-through publish: empty quarantine, declared order, interrupt -------------------
+
+
+def _staged_pass_through(tmp_path: Path, mp: pytest.MonkeyPatch, *, order=("t2", "t1")) -> Cell:
+    """A pass-through cell with both tables staged, written in `order` (the engine's order)."""
+    cell = _pass_through(tmp_path, mp)
+    sink = cell.sink()
+    for name in order:
+        sink.write_batches(name, _batches([name]), schema=SCHEMA)
+    return cell
+
+
+@posix
+def test_an_empty_quarantine_keeps_the_staged_tables(tmp_path, monkeypatch) -> None:
+    cell = _pass_through(tmp_path, monkeypatch)
+    quarantine = {"enabled": True, "output_path": "rows.jsonl", "triggers": ["format_error"]}
+    cell.delivery.place_quarantine({**cell.config, "quarantine": quarantine})
+    sink = cell.sink()
+    for name in ("t1", "t2"):
+        sink.write_batches(name, _batches([name]), schema=SCHEMA)
+    cell.delivery.settle_quarantine({"quarantine": {"total_quarantined": 0}})
+    cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
+    assert len(cell.visible()) == 2
+    assert set(cell.ledger) == {"t1", "t2"}
+
+
+@posix
+def test_the_tables_publish_in_declared_order_not_engine_order(tmp_path, monkeypatch) -> None:
+    from decoy import _atomic
+
+    cell = _staged_pass_through(tmp_path, monkeypatch)  # the engine wrote t2 (the parent) first
+    real = _atomic._publish
+
+    def first_declared_fails(tmp, real_path, bits, mode):
+        if Path(real_path).name == "t1.csv":
+            raise OSError("replace failed")
+        return real(tmp, real_path, bits, mode)
+
+    monkeypatch.setattr(_atomic, "_publish", first_declared_fails)
+    with pytest.raises(Exception):
+        cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
+    assert cell.visible() == []
+    assert not cell.ledger
+
+
+@posix
+def test_an_interrupt_in_the_final_sync_still_records_the_committed_file(
+    tmp_path, monkeypatch
+) -> None:
+    from decoy import _atomic
+
+    cell = _staged_pass_through(tmp_path, monkeypatch, order=("t1", "t2"))
+    real = _atomic.fsync_directory
+
+    def interrupted(directory: Path) -> None:
+        if (cell.finals["t1"].parent / "t1.csv").exists():
+            raise KeyboardInterrupt
+        real(directory)
+
+    monkeypatch.setattr(_atomic, "fsync_directory", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
+    assert cell.finals["t1"].is_file()
+    assert set(cell.ledger) == {"t1"}

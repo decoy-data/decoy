@@ -43,6 +43,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy run` writes each table through the target sink (RUN-STREAM S1b-1).** A plain run hands the engine the sink, so a table the engine streams is written chunk by chunk and never held whole. A quarantine file on a host with no engine pointer is now published after the last table, so a failed table write leaves the old file.
+
 - **`decoy run --json` `notify[].target_host`, the notify warning line and the notify log lines name the bare host, without the port (NOTIFY-HOST-BARE).** **Breaking** for a script that read the port.
 
 - **`decoy run` always passes the four report options to the engine (PROP-FALLBACK C-F1a1).** `explain_plan`, `fidelity_report`, `post_validation` and `post_validation_enforce` are sent on every plain run, with `false` when no flag is set. The run card no longer builds a `Next:` hint from an `output.path` key that a V2 config does not have. Output does not change.
