@@ -401,7 +401,6 @@ class DeliverySink:
         check_target_formats(config_dict, chunked=False)
         if isinstance(self._placer, _Direct):
             write_targets(config_dict, outputs, self._layout, ledger)
-            self._placer.publish_quarantine()
             return
         preflight_csv_targets(config_dict, outputs)
         scratch = Ledger()  # a slot path is never a published path
@@ -414,6 +413,12 @@ class DeliverySink:
                 self._placer.done(str(name), ok=False)
                 raise
             self._placer.done(str(name), ok=True)
+
+    def publish_quarantine_after_tables(self) -> None:
+        """Publish the staged quarantine rows after the last table (pass-through only; the
+        staged kinds publish the file with the run folder). `abort()` drops them instead."""
+        if isinstance(self._placer, _Direct):
+            self._placer.publish_quarantine()
 
     def write_chunked(
         self,
@@ -489,6 +494,7 @@ class DeliverySink:
         ledger = Ledger() if ledger is None else ledger
         try:
             self.write_outputs(config_dict, outputs, ledger)
+            self.publish_quarantine_after_tables()
             plan = plan_delivery(config_dict, deliverable(config_dict))
             self.decision = plan
             delivered = frozenset(n for n, t in plan.tables.items() if t.state == "delivered")

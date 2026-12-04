@@ -87,9 +87,10 @@ def test_a_usage_refusal_after_the_stage_opened_cleans_up_and_shows_no_path(
 ) -> None:
     root, yml = project(tmp_path)
     with mock.patch.object(
-        _delivery.DeliverySink, "write_outputs", side_effect=UsageRefusal("refused here")
-    ):
+        _delivery.DeliverySink, "write_chunked", side_effect=UsageRefusal("refused here")
+    ) as hook:
         result = run(yml, "--evidence-out", str(tmp_path / "e.json"))
+    assert hook.called, "the refusal hook never fired on the active writer"
     assert result.exit_code == 1, result.output[-300:]  # the one code of a usage refusal
     assert runs(root) == []
     assert latest(root) is None
@@ -173,22 +174,23 @@ def test_at83_a_late_error_on_a_fixed_folder_keeps_the_files_and_the_exit(tmp_pa
 def test_at83_the_plain_branch_writes_before_it_delivers(tmp_path: Path) -> None:
     _root, yml = project(tmp_path)
     events: list[str] = []
-    w, d = _delivery.DeliverySink.write_outputs, _delivery.DeliverySink.deliver
+    sink = _delivery.DeliverySink
 
-    def write(self, *a, **k):
-        events.append("write")
-        return w(self, *a, **k)
+    def tap(event: str, real):
+        def call(self, *a, **k):
+            events.append(event)
+            return real(self, *a, **k)
 
-    def deliver(self, *a, **k):
-        events.append("deliver")
-        return d(self, *a, **k)
+        return call
 
     with (
-        mock.patch.object(_delivery.DeliverySink, "write_outputs", write),
-        mock.patch.object(_delivery.DeliverySink, "deliver", deliver),
+        mock.patch.object(sink, "write_outputs", tap("write", sink.write_outputs)),
+        mock.patch.object(sink, "write_chunked", tap("write", sink.write_chunked)),
+        mock.patch.object(sink, "deliver", tap("deliver", sink.deliver)),
     ):
         assert run(yml).exit_code == 0
-    assert events == ["write", "deliver"]
+    assert events[-1] == "deliver" and events.count("deliver") == 1
+    assert events.count("write") >= 1, "no write call ran before deliver"
 
 
 def test_at83_the_cleanup_warning_is_recorded_once_however_often_it_is_noted() -> None:

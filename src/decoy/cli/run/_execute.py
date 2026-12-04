@@ -39,6 +39,7 @@ from decoy.cli.run import _progress
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, UsageRefusal, subset_request
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
+from decoy.cli.run._sink_policy import open_target_sink, record_rows
 from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
 from decoy.cli.run._vault import _commit_vault
 from decoy.ui.output import OutputMode
@@ -484,62 +485,70 @@ def execute(ctx: RunContext) -> None:
             "post_validation_enforce": ctx.post_validate_enforce,
         }
         ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
-        result = run_pipeline(
-            resolved_source_config(ctx.config_dict, ctx.config.parent),
-            ctx.sources,
-            engine_version=ctx.engine_version,
-            derive_key=ctx.resolver,
-            instance_default_locale=instance_locale,
-            vault_writer=ctx.vault_writer,
-            base_dir=ctx.config.parent,
-            # The engine reads whole each lazy candidate it cannot keep lazy (vault, declared
-            # casting, relationship jobs without a bounded route, gated transforms).
-            resident_fallback=True,
-            **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
-            quarantine_path=sink.place_quarantine(ctx.config_dict),
-            # The config's `subset:` block stays as written; `--no-subset` only tells the engine
-            # to leave it unapplied.
-            subset_request=subset_request(ctx),
-            **_key_kwargs,
-            **_report_kwargs,
-            **_native_gate.run_pipeline_kwargs(ctx.gate_result),
-            **_resources.run_pipeline_kwargs(ctx._res),
-        )
-        # Before the vault, the quarantine file and the first table: a declared table the
-        # engine did not return refuses the run with nothing published.
-        refuse_missing_targets(ctx.config_dict, result.outputs)
-        ctx._execution = result
-        notice = _native_gate.fallback_notice(result, intent=ctx.native_intent)
-        if notice is not None and ctx.state.mode is not OutputMode.quiet:
-            ctx.state.err_console.print(
-                warn("warning:"), notice, markup=False, highlight=False, soft_wrap=True
+        with ExitStack() as stack:
+            target = open_target_sink(ctx, stack)
+            result = run_pipeline(
+                resolved_source_config(ctx.config_dict, ctx.config.parent),
+                ctx.sources,
+                engine_version=ctx.engine_version,
+                derive_key=ctx.resolver,
+                instance_default_locale=instance_locale,
+                vault_writer=ctx.vault_writer,
+                base_dir=ctx.config.parent,
+                # The engine reads whole each lazy candidate it cannot keep lazy (vault, declared
+                # casting, relationship jobs without a bounded route, gated transforms).
+                resident_fallback=True,
+                **_progress.run_pipeline_kwargs(run_pipeline, ctx.progress),
+                quarantine_path=sink.place_quarantine(ctx.config_dict),
+                # The config's `subset:` block stays as written; `--no-subset` only tells the
+                # engine to leave it unapplied.
+                subset_request=subset_request(ctx),
+                **({} if target is None else {"sink": target}),
+                **_key_kwargs,
+                **_report_kwargs,
+                **_native_gate.run_pipeline_kwargs(ctx.gate_result),
+                **_resources.run_pipeline_kwargs(ctx._res),
             )
-        ctx._subset_metrics = result.quality_metrics.get("subset")
-        ctx._post_scan = run_report(ctx.config_dict, result.quality_metrics)
-        ctx._native_route = _native_gate.classify_route(
-            chunked=False,
-            any_generate=ctx.any_generate,
-            quality_metrics=result.quality_metrics,
-        )
-        # Stage 2 (approach 2): assert --native's compiled-kernel
-        # evidence BEFORE the first write on this path. A no-op for
-        # default/--no-native intent.
-        _native_gate.post_run_verify(intent=ctx.native_intent, route=ctx._native_route)
-        # The vault is durable BEFORE any output is published: masked output whose
-        # vault was lost can never be reversed. Kind R hands it to the stage (rule V).
-        if ctx.vault_writer is not None:
+            # Before the vault, the quarantine file and the first table: a declared table neither
+            # returned nor streamed refuses the run with nothing published.
+            refuse_missing_targets(
+                ctx.config_dict, result.outputs, () if target is None else target.rows_written()
+            )
+            ctx._execution = result
+            notice = _native_gate.fallback_notice(result, intent=ctx.native_intent)
+            if notice is not None and ctx.state.mode is not OutputMode.quiet:
+                ctx.state.err_console.print(
+                    warn("warning:"), notice, markup=False, highlight=False, soft_wrap=True
+                )
+            ctx._subset_metrics = result.quality_metrics.get("subset")
+            ctx._post_scan = run_report(ctx.config_dict, result.quality_metrics)
+            ctx._native_route = _native_gate.classify_route(
+                chunked=False,
+                any_generate=ctx.any_generate,
+                quality_metrics=result.quality_metrics,
+            )
+            # Stage 2 (approach 2): assert --native's compiled-kernel
+            # evidence BEFORE the first write on this path. A no-op for
+            # default/--no-native intent.
+            _native_gate.post_run_verify(intent=ctx.native_intent, route=ctx._native_route)
+            # The vault is durable BEFORE any output is published: masked output whose
+            # vault was lost can never be reversed. Kind R hands it to the stage (rule V).
+            if ctx.vault_writer is not None:
 
-            def commit_vault() -> None:
-                _commit_vault(ctx.vault_writer, ctx.vault)
+                def commit_vault() -> None:
+                    _commit_vault(ctx.vault_writer, ctx.vault)
 
-            sink.attach_vault(ctx.vault_writer, ctx.vault, commit_vault)
-        _require_local_io_endpoints(ctx.config_dict)
-        sink.settle_quarantine(result.quality_metrics)
-        sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
-        ctx._table_records = table_records(
-            {name: len(tbl) for name, tbl in result.outputs.items()},
-            sink.final_paths() or ctx._published,
-        )
+                sink.attach_vault(ctx.vault_writer, ctx.vault, commit_vault)
+            _require_local_io_endpoints(ctx.config_dict)
+            sink.settle_quarantine(result.quality_metrics)
+            if target is not None:
+                target.stage_resident(result.outputs)
+            else:
+                sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
+        # The tables are final (a pass-through run published its staged files as the stack
+        # exited), so the quarantine file goes out last.
+        sink.publish_quarantine_after_tables()
+        record_rows(ctx, result, target)
         # S5: capture the quality metrics so the tail can render the
         # requested report sections and apply the enforce -> EXIT_FINDINGS
         # mapping. The mask has already succeeded and its outputs are
@@ -547,10 +556,8 @@ def execute(ctx: RunContext) -> None:
         # output is produced (plan P1-2 -- the engine never fails the job).
         if ctx._report_flags:
             ctx._report_quality_metrics = dict(result.quality_metrics)
-        ctx._ev_row_counts = {name: len(tbl) for name, tbl in result.outputs.items()}
         ctx._ev_timings = result.timings
         ctx._ev_engine_warnings = result.warnings
-        ctx._notify_row_count = sum(len(tbl) for tbl in result.outputs.values())
         _deliver(ctx)
 
 

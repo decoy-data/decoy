@@ -297,7 +297,7 @@ def _canary_paths(root: Path, tmp_path: Path):
     """Every failure the C2a paths can take, each raising text that holds the canary."""
     fault = OSError(CANARY)
     return {
-        "writer": mock.patch.object(_delivery, "write_target", side_effect=fault),
+        "writer": mock.patch.object(_delivery.DeliverySink, "write_chunked", side_effect=fault),
         "attempt": mock.patch.object(_evidence, "write_attempts", side_effect=fault),
         "publish": mock.patch.object(_evidence, "publish_attempts", side_effect=fault),
         "stage_deliver": mock.patch.object(_delivery._Strict, "deliver", side_effect=fault),
@@ -313,8 +313,9 @@ def test_at26_at27_no_exception_text_reaches_any_output(
     root, yml = project(tmp_path)
     args = ["run", str(yml)] if human else ["run", str(yml), "--json"]
     args += ["--evidence-out", str(tmp_path / "e.json"), "--result", str(tmp_path / "r.json")]
-    with _canary_paths(root, tmp_path)[path]:
+    with _canary_paths(root, tmp_path)[path] as hook:
         result = runner.invoke(app, args)
+    assert hook.called, "the canary fault was never reached"
     assert CANARY not in result.output
     result_file = tmp_path / "r.json"
     if result_file.exists():
@@ -325,8 +326,11 @@ def test_at26_at27_no_exception_text_reaches_any_output(
 def test_at26_a_canary_in_the_input_rows_never_reaches_a_message(tmp_path: Path) -> None:
     root, yml = project(tmp_path, tables=1)
     (root / "in1.csv").write_text(f"code\n{CANARY}\nb\n", encoding="utf-8")
-    with mock.patch.object(_delivery, "write_target", side_effect=OSError("boom")):
+    with mock.patch.object(
+        _delivery.DeliverySink, "write_chunked", side_effect=OSError("boom")
+    ) as hook:
         result = run(yml)
+    assert hook.called
     assert result.exit_code == 3
     assert CANARY not in result.output
 

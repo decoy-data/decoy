@@ -43,6 +43,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy run` writes each table through the target sink (RUN-STREAM S1b-1).** A plain run hands the engine the sink, so a table the engine streams is written chunk by chunk and never held whole. A quarantine file on a host with no engine pointer is now published after the last table, so a failed table write leaves the old file.
+
 - **`decoy run` always passes the four report options to the engine (PROP-FALLBACK C-F1a1).** `explain_plan`, `fidelity_report`, `post_validation` and `post_validation_enforce` are sent on every plain run, with `false` when no flag is set. The run card no longer builds a `Next:` hint from an `output.path` key that a V2 config does not have. Output does not change.
 
 - **Engine repin to `decoy-engine==0.28.8` (`v0.28.8`).** The pin moves from 0.28.7. The engine refuses a mask formula that is missing or unusable before it writes any output, keeps the anchor dates of a windowed date column, reads loader schemas in the foreign-key hazard check, and gives `bucketize` and `top_code` the same ingest gates and run diagnostics in the native path. No dependency changes, so `requirements-certified.txt` keeps its 70 pins. Its recorded fingerprint moves to `46dfd424`, the row the engine certifies in 0.28.8, and the repin fixes the fit code-column scan to read in chunks, so a wide file no longer needs its whole text in memory. No CLI flag or verb changes.
