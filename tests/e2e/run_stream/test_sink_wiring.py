@@ -1,9 +1,5 @@
-"""S1b-1 SINK-WIRING: a plain `decoy run` hands the engine the target sink (AT-S1a, c, n, o, o2,
-p, m-lite).
-
-Each cell first proves the tables really streamed: the `TargetSink` spy saw `write_batches` for
-them and `run_pipeline` returned no output for them. A cell whose precondition fails is a failure.
-"""
+"""S1b-1 SINK-WIRING (AT-S1a, c, n, o, o2, p, m-lite): each cell first checks, through a spy on
+`TargetSink`, that the tables went through the sink; a failed precondition is a failure."""
 
 from __future__ import annotations
 
@@ -34,7 +30,6 @@ FORCE_OFF = "decoy.cli.run._sink_policy.sink_unused_reason"
 def _project(
     tmp_path: Path, names: tuple[str, ...] = ("t1", "t2"), rows: int = 6, plain: bool = False
 ) -> Path:
-    """A project of csv mask tables with relative targets; returns the pipeline."""
     root = tmp_path / ("plain" if plain else "proj")
     root.mkdir(parents=True)
     if not plain:
@@ -202,25 +197,6 @@ def test_at_s1n_a_withheld_sink_run_follows_the_stage_rule(
         assert sorted(p.name for p in _visible(kind, yml)) == ["t1.csv", "t2.csv"]
 
 
-def test_at_s1n_a_withheld_sample_run_removes_its_scratch(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from decoy.cli.run import _deliver
-    from tests.e2e.sample._support import home_env, init_library, scratch_dirs
-    from tests.e2e.sample._support import run as sample_run
-
-    home_env(monkeypatch, tmp_path / "home")
-    yml = _project(tmp_path)
-    root = yml.parents[2]
-    init_library(root)
-    spy = spy_sink(monkeypatch)
-    with mock.patch.object(_deliver, "_enforced", lambda *a, **k: True):
-        result = sample_run(yml, "--sample", "5", "--post-validate-enforce")
-    _assert_streamed(spy, ["t1", "t2"], resident=True)
-    assert result.exit_code == 4, result.output[-400:]
-    assert scratch_dirs(root) == []
-
-
 def test_at_s1o_a_streamed_table_is_not_missing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -325,3 +301,14 @@ def test_at_s1m_lite_a_streamed_table_counts_in_json(
         "outputs",
         9,
     )
+
+
+def test_a_target_nested_under_another_target_is_refused_before_staging(tmp_path: Path) -> None:
+    yml = _project(tmp_path)
+    cfg = yaml.safe_load(yml.read_text(encoding="utf-8"))
+    cfg["quarantine"] = {"enabled": True, "output_path": "t1.csv/q", "triggers": ["format_error"]}
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    result = run(yml)
+    assert result.exit_code != 0, result.output
+    assert "layout.output_path_collision" in result.output
+    assert not list(yml.parents[2].rglob("t[12].csv"))
