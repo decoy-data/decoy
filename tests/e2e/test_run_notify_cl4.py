@@ -60,7 +60,8 @@ def test_a_bad_smtp_port_fails_only_the_email_channel(
     if "--json" in flags:
         doc = json.loads(result.stdout.strip().splitlines()[-1])
         hosts = {n["kind"]: n["target_host"] for n in doc["notify"]}
-        assert hosts["webhook"] == "hooks.example.com:8443"
+        assert hosts["webhook"] == "hooks.example.com"
+        assert ":8443" not in everything
     else:
         assert f"did not deliver: {PORT_MESSAGE}" in result.stderr
         assert "notify email to ***@example.com" in result.stderr
@@ -69,11 +70,12 @@ def test_a_bad_smtp_port_fails_only_the_email_channel(
 @pytest.mark.parametrize(
     ("url", "expected"),
     [
-        ("https://u:p@hooks.example.com:8443/x", "hooks.example.com:8443"),
+        ("https://u:p@hooks.example.com:8443/x", "hooks.example.com"),
         ("https://u:p@hooks.example.com/x", "hooks.example.com"),
         ("https://hooks.example.com/x", "hooks.example.com"),
-        ("https://u:p@[::1]:9000/x", "[::1]:9000"),
+        ("https://u:p@[::1]:9000/x", "[::1]"),
         ("https://hooks.example.com:notaport/x", "(unknown host)"),
+        ("https://hooks.example.com:99999/x", "(unknown host)"),
     ],
 )
 def test_host_only_drops_userinfo(url: str, expected: str) -> None:

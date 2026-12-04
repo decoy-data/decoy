@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import urllib.error
 from datetime import datetime, timezone
 from unittest import mock
 
@@ -606,3 +607,18 @@ def test_dispatch_email_target_host_is_domain_only():
     results = dispatch({"kind": "run_completed"}, channels, smtp=None)
     assert results[0].target_host == "***@example.com"
     assert "ops" not in results[0].target_host
+
+
+def test_webhook_refusal_logs_bare_host_without_port(caplog):
+    """The log line names the host only; the port is not part of it."""
+    from decoy.notify import send_webhook
+
+    with caplog.at_level("WARNING", logger="decoy.notify"):
+        with mock.patch("decoy._outbound._open", side_effect=urllib.error.URLError("boom")):
+            send_webhook(
+                "https://hooks.example.com:8443/x",
+                {"kind": "run_completed"},
+                _sleep=lambda _s: None,
+            )
+    assert "hooks.example.com" in caplog.text
+    assert "8443" not in caplog.text

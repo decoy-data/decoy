@@ -147,7 +147,7 @@ def test_notify_webhook_live_round_trip_over_a_real_socket(tmp_path: Path):
         envelope = json.loads(proc.stdout)
         assert envelope["status"] == "ok"
         assert envelope["notify"] == [
-            {"kind": "webhook", "delivered": True, "target_host": f"127.0.0.1:{port}"}
+            {"kind": "webhook", "delivered": True, "target_host": "127.0.0.1"}
         ]
     finally:
         server.shutdown()

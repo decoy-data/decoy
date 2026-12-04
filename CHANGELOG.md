@@ -43,6 +43,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy run --json` `notify[].target_host`, the notify warning line and the notify log lines name the bare host, without the port (NOTIFY-HOST-BARE).** **Breaking** for a script that read the port.
+
 - **`decoy run` always passes the four report options to the engine (PROP-FALLBACK C-F1a1).** `explain_plan`, `fidelity_report`, `post_validation` and `post_validation_enforce` are sent on every plain run, with `false` when no flag is set. The run card no longer builds a `Next:` hint from an `output.path` key that a V2 config does not have. Output does not change.
 
 - **Engine repin to `decoy-engine==0.28.9` (`v0.28.9`).** The pin moves from 0.28.8. Four changes reach CLI users. A mask formula that draws random values now gives different output and needs a mask secret, so regenerate stored output. A source date or timestamp outside years 1 to 9999 fails the job with `runtime/source_date_unrepresentable`, also in a column with no rule. A rule or `when:` predicate must name the source field, not a stored pandas label. A null `group_by` value now gives a null `group_key`. No dependency changes, so `requirements-certified.txt` keeps its 70 pins. Its recorded fingerprint moves to `b086180c`, the row the engine certifies in 0.28.9. No CLI flag or verb changes.
