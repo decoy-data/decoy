@@ -45,7 +45,7 @@ def _baseline(
 
 def _registry(rows: dict[str, str], split: frozenset[str] = frozenset()) -> str:
     return "".join(
-        f'[[sentry]]\nid = "{i}"\nbaseline = "{p}"\n'
+        f'[[sentry]]\nid = "{i}"\nbaseline = "{p}"\nkind = "from_scan"\n'
         + ("split = true\n" if i in split else "")
         + "\n"
         for i, p in rows.items()
@@ -182,7 +182,11 @@ def test_registry_path_outside_baseline_dir_fails(repo: Path) -> None:
 
 
 def test_duplicate_registry_id_fails(repo: Path) -> None:
-    _write(repo, REG, _registry({"a": A}) + f'[[sentry]]\nid = "a"\nbaseline = "{A}"\n')
+    _write(
+        repo,
+        REG,
+        _registry({"a": A}) + f'[[sentry]]\nid = "a"\nbaseline = "{A}"\nkind = "from_scan"\n',
+    )
     _assert_red(repo, "sentry id a appears twice")
 
 
@@ -222,7 +226,9 @@ def test_kept_sentry_is_not_held_to_the_slice(repo: Path) -> None:
 @pytest.mark.parametrize("created_in", [_MISSING, "", "  ", 7])
 def test_missing_created_in_fails(repo: Path, created_in: object) -> None:
     _write(repo, A, _baseline("a", ["m::f"], created_in=created_in))
-    _assert_red(repo, f"{A}: created_in is missing or not a non-empty string")
+    _assert_red(
+        repo, f"{A}: baseline is not UTF-8 JSON with a created_in string and an entries object"
+    )
 
 
 def test_env_var_does_not_allow_growth(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -707,7 +713,9 @@ DECISION = "owner 2026-11-20 W3 pipeline file suffix allow entry"
 def _approve(repo: Path, rows: list[tuple[str, str]], sid: str = "a", path: str = A) -> None:
     lines = ", ".join(f'{{ key = "{k}", decision = "{d}" }}' for k, d in rows)
     _write(
-        repo, REG, f'[[sentry]]\nid = "{sid}"\nbaseline = "{path}"\napproved_growth = [{lines}]\n'
+        repo,
+        REG,
+        f'[[sentry]]\nid = "{sid}"\nbaseline = "{path}"\nkind = "from_scan"\napproved_growth = [{lines}]\n',
     )
 
 
@@ -785,7 +793,7 @@ def test_a_row_on_another_baseline_gives_no_exemption(repo: Path) -> None:
         repo,
         REG,
         _registry({"a": A})
-        + f'[[sentry]]\nid = "b"\nbaseline = "{b}"\napproved_growth = [{{ key = "m::new", decision = "{DECISION}" }}]\n',
+        + f'[[sentry]]\nid = "b"\nbaseline = "{b}"\nkind = "from_scan"\napproved_growth = [{{ key = "m::new", decision = "{DECISION}" }}]\n',
     )
     res = _run(repo)
     out = res.stdout + res.stderr

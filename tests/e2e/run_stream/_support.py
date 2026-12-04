@@ -9,6 +9,7 @@ batch yields of a lazy Parquet read.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -320,9 +321,9 @@ def spy_sink(
     from decoy.cli.io import TargetSink
 
     spy = SinkSpy()
-    real_write = TargetSink.write_batches
+    real_write: Callable[..., object] = TargetSink.write_batches
 
-    def write_batches(self: Any, table: str, *args: Any, **kwargs: Any) -> Any:
+    def write_batches(self: TargetSink, table: str, *args: object, **kwargs: object) -> object:
         spy.streamed.append(table)
         if fault_on == len(spy.streamed):
             spy.fired = True
@@ -331,9 +332,9 @@ def spy_sink(
             return None
         return real_write(self, table, *args, **kwargs)
 
-    real_run = decoy_engine.run_pipeline
+    real_run: Callable[..., Any] = decoy_engine.run_pipeline
 
-    def run_pipeline(config: Any, sources: Any, **kwargs: Any) -> Any:
+    def run_pipeline(config: object, sources: object, **kwargs: object) -> object:
         spy.sink_passed.append("sink" in kwargs)
         try:
             result = real_run(config, sources, **kwargs)

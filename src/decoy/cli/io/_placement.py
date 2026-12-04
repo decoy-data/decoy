@@ -388,15 +388,25 @@ def resolved_output_collisions(
             return first, out.label
         seen[key] = out.label
         entries[entry] = out.label
-    # A target that is a folder of another target cannot be a file too. Folders compare by
-    # destination key, so a case variant on a folding volume is the same folder.
+    return _folder_collision(outputs) or _protected_collision(outputs, protected)
+
+
+def _folder_collision(outputs: tuple[RunOutput, ...]) -> tuple[str, str] | None:
+    """A target that is a folder of another target cannot be a file too. Folders compare by
+    destination key, so a case variant on a folding volume is the same folder."""
     placed = [o for o in outputs if o.kind in (OutputKind.TARGET, OutputKind.QUARANTINE)]
     for below in placed:
         folders = {_destination_key(p) for p in _landing(below.path, True).parents}
         for above in placed:
             if above is not below and _destination_key(above.path) in folders:
                 return above.label, below.label
-    # A side file never lands on an input: the same key, so links and hard links are covered.
+    return None
+
+
+def _protected_collision(
+    outputs: tuple[RunOutput, ...], protected: tuple[tuple[str, Path], ...]
+) -> tuple[str, str] | None:
+    """A side file never lands on an input: the same key, so links and hard links are covered."""
     for label, path in protected:
         held = {_destination_key(path), _destination_key(path, replaces_final=True)}
         for side in outputs:

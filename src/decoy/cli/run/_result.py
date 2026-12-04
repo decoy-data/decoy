@@ -207,6 +207,14 @@ def _native(ctx: RunContext) -> Any:
     return NativeRoute(applicable=route.applicable, state=state)
 
 
+class _Executed(Protocol):
+    @property
+    def row_errors(self) -> tuple: ...
+
+
+_E = TypeVar("_E", bound=_Executed)
+
+
 @dataclass(frozen=True)
 class _SinkCounts:
     """Count-only `execution_result` for `project_tables` on a sink run.
@@ -218,7 +226,7 @@ class _SinkCounts:
     row_errors: tuple
 
     @classmethod
-    def of(cls, ctx: RunContext, execution: Any) -> Any:
+    def of(cls, ctx: RunContext, execution: _E | None) -> _E | _SinkCounts | None:
         if ctx._sink_rows is None or execution is None:
             return execution
         counted = {name: SimpleNamespace(num_rows=n) for name, n in ctx._sink_rows.items()}

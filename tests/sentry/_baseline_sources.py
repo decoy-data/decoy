@@ -28,7 +28,6 @@ else:
 ROOT = Path(__file__).resolve().parents[2]
 SENTRY = ROOT / "tests" / "sentry"
 REGISTRY = ROOT / "scripts" / "dev" / "sentry_registry.toml"
-KINDS = frozenset({"json", "from_scan", "from_file"})
 _LAYER_WHY = "back import measured when LAYOUT C3 declared the tiers; may only shrink"
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import gzip
 import sys
+from collections.abc import Callable
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -19,7 +20,7 @@ from decoy import _atomic
 from decoy.cli.io import _pointer
 from tests.csv_sources import csv_source, file_source
 from tests.e2e.delivery_sink._support import document, latest, run, runs
-from tests.e2e.run_stream._support import install_probe, spy_sink
+from tests.e2e.run_stream._support import SinkSpy, install_probe, spy_sink
 from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
@@ -84,7 +85,7 @@ def _visible(kind: str, yml: Path) -> list[Path]:
     return sorted(p for p in base.rglob("*.csv") if p.is_file()) if base.exists() else []
 
 
-def _assert_streamed(spy: Any, tables: list[str], *, resident: bool = False) -> None:
+def _assert_streamed(spy: SinkSpy, tables: list[str], *, resident: bool = False) -> None:
     assert spy.streamed == tables, spy.streamed
     assert spy.sink_passed == [True]
     if not resident:
@@ -128,7 +129,7 @@ def _fixture_run(tmp_path: Path, label: str, source: dict, cols: list[str], targ
     return root, yml
 
 
-def _delivered(root: Path, target: str) -> Any:
+def _delivered(root: Path, target: str) -> bytes | tuple[pa.Schema, list[dict[str, object]]]:
     (path,) = {p.resolve() for p in (root / "out").rglob(target) if p.is_file()}
     if target.endswith(".parquet"):
         table = pq.read_table(path)
@@ -230,12 +231,13 @@ def _plant_quarantine(monkeypatch: pytest.MonkeyPatch, rows: int) -> list[bytes]
     """Wrap the engine: write `rows` quarantine lines where it was told to and report them."""
     import decoy_engine
 
-    real = decoy_engine.run_pipeline
+    real: Callable[..., Any] = decoy_engine.run_pipeline
     emitted: list[bytes] = []
 
-    def wrapped(*args: Any, **kwargs: Any) -> Any:
+    def wrapped(*args: object, **kwargs: object) -> object:
         result = real(*args, **kwargs)
         path = kwargs.get("quarantine_path")
+        assert path is None or isinstance(path, (str, Path))
         if path is not None and rows:
             data = b'{"row": 1}\n' * rows
             Path(path).write_bytes(data)
@@ -269,9 +271,9 @@ def test_at_s1p_a_failed_table_publish_publishes_no_quarantine(
     _plant_quarantine(monkeypatch, 1)
     install_probe(monkeypatch, chunk_rows=1)
     spy = spy_sink(monkeypatch)
-    real = _atomic._publish
+    real: Callable[..., object] = _atomic._publish
 
-    def publish_fails(tmp: Any, real_path: Any, bits: Any, mode: Any) -> Any:
+    def publish_fails(tmp: object, real_path: str | Path, bits: object, mode: object) -> object:
         if Path(real_path).name == fail_on:
             spy.fired = True
             raise OSError("replace failed")
