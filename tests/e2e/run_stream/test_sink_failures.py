@@ -8,6 +8,7 @@ kind names and leaves nothing behind.
 from __future__ import annotations
 
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -17,11 +18,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 import yaml
+from decoy_engine.publication import DeliveryStage
 
 from decoy.cli.io import TargetSink
 from tests.csv_sources import file_source
 from tests.e2e.delivery_sink._support import latest, run, runs
-from tests.e2e.run_stream._support import install_probe, spy_sink
+from tests.e2e.run_stream._support import SinkSpy, install_probe, spy_sink
 from tests.e2e.run_stream.test_sink_wiring import (
     FORCE_OFF,
     KINDS,
@@ -56,11 +58,11 @@ def _stop_after_commit(monkeypatch: pytest.MonkeyPatch, where: str) -> list[int]
     monkeypatch.setattr(TargetSink, "commit", commit)
     real_stage = TargetSink.stage_resident
 
-    def stage_then_stop(self: TargetSink, outputs: Any) -> None:
+    def stage_then_stop(self: TargetSink, outputs: dict) -> None:
         real_stage(self, outputs)
         raise KeyboardInterrupt
 
-    def stop(*_a: Any, **_k: Any) -> None:
+    def stop(*_a: object, **_k: object) -> None:
         raise KeyboardInterrupt
 
     if where == "inside":
@@ -171,7 +173,7 @@ def _resident_bytes(tmp_path: Path) -> bytes:
     return found.read_bytes()
 
 
-def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: Any) -> Spill:
+def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: SinkSpy) -> Spill:
     """Make the late column spill after two chunks, and record where the engine puts the stage.
 
     Installed after `spy_sink` so the observers wrap its wrappers. `at_write` is the stage's
@@ -183,9 +185,9 @@ def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: Any) -> Spill:
 
     monkeypatch.setattr("decoy_engine.execution._chunked_output_sink.ROW_GROUP_ROWS", 2 * CHUNK)
     seen = Spill()
-    real_stage = _local._make_stage_dir
+    real_stage: Callable[..., Any] = _local._make_stage_dir
 
-    def make_stage(parent: Path, prefix: str, **kwargs: Any) -> Path:
+    def make_stage(parent: Path, prefix: str, **kwargs: object) -> Path:
         made = real_stage(parent, prefix, **kwargs)  # (stage path, held descriptor)
         if prefix == "_decoy_hold_":
             seen.stages.append(Path(made[0]))
@@ -193,24 +195,24 @@ def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: Any) -> Spill:
         return made
 
     monkeypatch.setattr(_local, "_make_stage_dir", make_stage)
-    real_write = TargetSink.write_batches
+    real_write: Callable[..., object] = TargetSink.write_batches
 
-    def write(self: TargetSink, table: str, *args: Any, **kwargs: Any) -> Any:
+    def write(self: TargetSink, table: str, *args: object, **kwargs: object) -> object:
         seen.at_write.append(sorted(c.name for s in seen.stages for c in s.iterdir()))
         return real_write(self, table, *args, **kwargs)
 
     monkeypatch.setattr(TargetSink, "write_batches", write)
     real_dir = DeliveryStage.stage_dir
 
-    def stage_dir(self: Any) -> Any:
+    def stage_dir(self: DeliveryStage) -> Path:
         path = real_dir(self)
         seen.stage_dirs.append(Path(path).resolve())
         return path
 
     monkeypatch.setattr(DeliveryStage, "stage_dir", stage_dir)
-    real_run = decoy_engine.run_pipeline
+    real_run: Callable[..., Any] = decoy_engine.run_pipeline
 
-    def run_pipeline(config: Any, sources: Any, **kwargs: Any) -> Any:
+    def run_pipeline(config: object, sources: object, **kwargs: object) -> object:
         result = real_run(config, sources, **kwargs)
         seen.metrics.append(result.quality_metrics["auto_chunk"]["output"])
         return result
@@ -219,9 +221,11 @@ def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: Any) -> Spill:
     return seen
 
 
-def _spilled(monkeypatch: pytest.MonkeyPatch, **spy_kwargs: Any) -> tuple[Any, Spill]:
+def _spilled(
+    monkeypatch: pytest.MonkeyPatch, *, fault_on: int | None = None, swallow: str | None = None
+) -> tuple[SinkSpy, Spill]:
     install_probe(monkeypatch, chunk_rows=CHUNK)
-    spy = spy_sink(monkeypatch, **spy_kwargs)
+    spy = spy_sink(monkeypatch, fault_on=fault_on, swallow=swallow)
     return spy, _force_spill(monkeypatch, spy)
 
 

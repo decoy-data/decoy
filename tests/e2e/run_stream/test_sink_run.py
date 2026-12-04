@@ -9,11 +9,11 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any
 from unittest import mock
 
 import pytest
 import yaml
+from click.testing import Result
 
 from decoy.__main__ import app
 from tests.csv_sources import csv_source
@@ -104,7 +104,9 @@ def test_at_s1e_an_orphan_in_the_masked_output_is_withheld(
     real = _gate.PostScanGate.run_resident
     fired: list[int] = []
 
-    def break_child_keys(self: Any, outputs: Any, *args: Any, **kwargs: Any) -> None:
+    def break_child_keys(
+        self: _gate.PostScanGate, outputs: dict, *args: object, **kwargs: object
+    ) -> None:
         child = outputs["b"]
         at = child.schema.get_field_index("a_id")
         field = child.schema.field("a_id")
@@ -164,7 +166,7 @@ def _two_tables(tmp_path: Path, kind: str) -> Path:
     return yml
 
 
-def _envelope(result: Any) -> dict:
+def _envelope(result: Result) -> dict:
     return json.loads(result.output[result.output.index("{") :])
 
 
@@ -173,7 +175,7 @@ def _where(kind: str, yml: Path) -> Path:
     return root / "fixed" if kind == "fixed" else runs(root)[0]
 
 
-def _relative_paths(kind: str, yml: Path, result: Any) -> dict[str, str]:
+def _relative_paths(kind: str, yml: Path, result: Result) -> dict[str, str]:
     folder = _where(kind, yml).resolve()
     return {
         t["name"]: str(Path(t["path"]).resolve().relative_to(folder))
