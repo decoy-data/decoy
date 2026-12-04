@@ -546,10 +546,7 @@ def execute(ctx: RunContext) -> None:
                 target.stage_resident(result.outputs)
             else:
                 sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
-        # The tables are final (a pass-through run published its staged files as the stack
-        # exited), so the quarantine file goes out last.
-        sink.publish_tables(ctx._published, ctx.config_dict.get("targets") or ())
-        sink.publish_quarantine_after_tables()
+        # A pass-through run holds its staged tables and quarantine until `deliver` decides.
         record_rows(ctx, result, target)
         # S5: capture the quality metrics so the tail can render the
         # requested report sections and apply the enforce -> EXIT_FINDINGS
