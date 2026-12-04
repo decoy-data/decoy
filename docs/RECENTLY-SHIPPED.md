@@ -36,6 +36,20 @@ Merges added to the log on 2026-12-04:
 - **Engine #942 (2026-12-03, `1874f3232`):** TYPE-ROUNDTRIP S1: shuffled columns on the allowlist keep their exact Arrow types.
 - **Engine #945 (2026-12-03, `af92e990f`):** DATE-RANGE-SENTINEL S6: the post-mask identity count leaves declared date sentinels out.
 
+Merges added to the log on 2026-12-04 (second batch, newest first):
+- **CLI #497 (2026-12-04, `bdb423eed`):** `.github/PULL_REQUEST_TEMPLATE.md` is removed. It was a copy of `pull_request_template.md` whose name differed only in case. On a Mac disk the two names clashed and broke the full test suite. No code change.
+- **Engine #953 (2026-12-04, `bc3cf1efb`):** DUTY-RELEASE: engine release 0.28.9. The changelog lists 4 breaks for consumers: drawing mask formulas, source dates outside years 1 to 9999, stored pandas labels, and null `group_key` values.
+- **CLI #496 (2026-12-04, `eb714a2c9`):** 24zi C-F1b: `decoy run` and `decoy demo` refuse a declared target table that the engine did not return. The error is `target.table_missing` with exit 3. It names the missing tables and no path or value. When any table is missing, no table is written.
+- **Engine #951 (2026-12-04, `2b0f52b4d`):** GEN-NONFAKER-DRAWS S3: generated `uuid`, `int` and `choice` columns draw from one seeded stream for each column. A value depends only on its row number, so batch layout does not change a column. The same seed gives new values for these shapes.
+- **Engine #950 (2026-12-04, `338ef663a`):** GEN-STREAM-ALL S4a: each column the streamed generator declines now carries one registered `route.gen_legacy_*` reason code. Output bytes do not change.
+- **Engine #949 (2026-12-04, `5534a17b9`):** DATE-SHIFT-TYPED S1: the native `date_shift` typed path runs through the `DatePartition` choke point. Output for a seed and input is unchanged. No route admits a typed column yet.
+- **Engine #948 (2026-12-04, `6f7cdfc25`):** EXPR-ENGINE P1: a mask formula that calls `randint`, `random`, `choice` or `uniform` draws each row from the mask secret. The same input row gives the same value in any batch or route. A secret shorter than 32 bytes is refused with a coded error.
+- **CLI #495 (2026-12-04, `277ce5f33`):** 24zi C-F1a1: `decoy run` always passes the four report settings to the engine, and the run card no longer prints the `Next: head <path>` hint. JSON output and exit codes are the same.
+- **Engine #891 (2026-12-01, `4feaeb2a0`):** MAIN-RED bucket-parity: the bucket real-kernel parity tests now expect the `date_outside_strategy_range` refusal for a near-boundary date. Main was red on `core-companion-wide` until this merged. Test change only.
+- **Engine #888 (2026-12-01, `cf8c459ad`):** DATE-SHIFT-FORMAT S1: `date_shift` on a text column with mixed UTC offsets shifts each cell in its own offset. Before, one offset applied to the whole column and moved some cells by the wrong number of hours.
+- **Engine #887 (2026-12-01, `5badc44b9`):** DATE-RANGE-SENTINEL S5: the date-range check reads every declared source schema before a run starts. A date column that a date strategy cannot compute is refused up front on every route that reads source dates.
+- **CLI #445 (2026-11-29, `19204b9af`):** DECOY-LANG S5: new commands `decoy fmt` and `decoy convert`. `fmt` prints a `.decoy` file in its standard layout, with `--write` and `--check`. `convert` turns `.decoy` into YAML and back. A new output file is owner-only (0600).
+
 ## 2026-12-02: CHUNKED-STRUCT closed, ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1 and GSA-TYPE-FIX, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6, FPE-CHECKSUM-NATIVE S3, UPGRADE-KEY UK1b
 
 One row closed: CHUNKED-STRUCT (engine #754, CLI #387). Rows moved:
