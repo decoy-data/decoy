@@ -222,8 +222,9 @@ class _Strict:
 class PassThroughStage:
     """Today's writers, named as such: no stage, no strict claim, `mode` `in_place`.
 
-    The outputs are already in place when `deliver` runs, so the decision cannot withhold them:
-    the run's own tail writes the report and the evidence and moves `LATEST` last, as before.
+    The run publishes its staged outputs after the decision (`DeliverySink.publish_staged`), so a
+    withheld run reports `nothing` and shows no file. The run's own tail writes the report and the
+    evidence and moves `LATEST` last, as before.
     """
 
     mode: Literal["strict", "in_place"] = "in_place"
@@ -239,7 +240,7 @@ class PassThroughStage:
     ) -> DeliveryReceipt:
         from decoy_engine.publication import DeliveryReceipt
 
-        receipt = DeliveryReceipt("delivered")
+        receipt = DeliveryReceipt("delivered" if decision.deliver else "nothing")
         if reconcile is not None:
             reconcile(receipt)
         return receipt
@@ -415,6 +416,17 @@ class DeliverySink:
                 self._placer.done(str(name), ok=False)
                 raise
             self._placer.done(str(name), ok=True)
+
+    def publish_staged(self, ledger: Ledger, order: Iterable[str], *, publish: bool) -> None:
+        """Pass-through only: after the delivery decision, publish the staged tables (then the
+        quarantine rows) or, when the run withholds, drop them so nothing becomes visible."""
+        if not isinstance(self._placer, _Direct):
+            return
+        if not publish:
+            self._step(self._placer.abort)
+            return
+        self.publish_tables(ledger, order)
+        self.publish_quarantine_after_tables()
 
     def publish_quarantine_after_tables(self) -> None:
         """Publish the staged quarantine rows after the last table (pass-through only; the
