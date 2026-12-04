@@ -3,7 +3,8 @@
 A URL can carry `user:password@` and a query string, and an incoming-webhook URL carries its
 token in the path. This module is the one parser: it returns scheme, host, port and path and
 never the user, the password or the query. Callers pick what they may show; a log line or a
-recorded path takes `netloc` or `redacted_location`, which drop the path as well.
+recorded path takes `host`, `netloc` or `redacted_location`; `netloc` keeps the port, and the
+notify result takes `host` alone.
 
 Report output goes through one display boundary (`display_text`, `display_location`,
 `display_copy`). A span scanner finds each location in a string and shows it as
