@@ -521,15 +521,6 @@ reason = "the folder above a file target"
 output_kind = "target"
 
 [[row]]
-file = "cli/io/_targets.py"
-function = "write_chunked_output"
-sink = "mkdir"
-ordinal = 1
-disposition = "entry"
-reason = "the folder above a pass-through file target, made as write_target makes it"
-output_kind = "target"
-
-[[row]]
 file = "cli/models/_private.py"
 function = "make_private_dir"
 sink = "create_private_directory"

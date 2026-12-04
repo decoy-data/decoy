@@ -28,7 +28,7 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
 from decoy.cli.io import _pointer
-from decoy.cli.io._batch import BatchStage, StagedPlacer
+from decoy.cli.io._batch import BatchStage, StagedPlacer, publish_one
 from decoy.cli.io._layout import (
     RunLayout,
     has_placed_output,
@@ -54,6 +54,7 @@ from decoy.cli.io._published import Ledger, LocalOutput
 from decoy.cli.io._run_outputs import not_delivered_report_name
 from decoy.cli.io._side_lock import SideFile, hold_side_files
 from decoy.cli.io._targets import (
+    _publication,
     check_target_formats,
     file_targets,
     preflight_csv_targets,
@@ -420,6 +421,26 @@ class DeliverySink:
         if isinstance(self._placer, _Direct):
             self._placer.publish_quarantine()
 
+    def publish_tables(self, ledger: Ledger) -> None:
+        """Publish the staged tables in declared order (pass-through only; a no-op elsewhere).
+
+        Each file enters `ledger` only after its own publish, so a failure records exactly what
+        reached disk. The first failure drops the stages not yet published."""
+        if not isinstance(self._placer, _Direct):
+            return
+        pending = self._placer.take_tables()
+        try:
+            while pending:
+                name, target = pending.pop(0)
+                try:
+                    with _publication(ledger, name, target.path):
+                        publish_one(target)
+                finally:
+                    self._placer.drop(target)
+        finally:
+            for _name, target in pending:
+                self._placer.drop(target)
+
     def write_chunked(
         self,
         stream: Iterable[pa.Table],
@@ -429,11 +450,10 @@ class DeliverySink:
         *,
         empty_schema: Callable[[], pa.Schema] | None,
         ledger: Ledger,
-        defer: contextlib.ExitStack,
     ) -> Path | None:
         """Write one chunked table. The destination is checked first; the slot is reserved by the
-        writer after its first chunk, so an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
-        (a host with no engine pointer), which publishes at stack exit as before."""
+        writer after its first chunk, so an empty CSV source reserves none. The pass-through
+        stages each table beside its final name; `publish_tables` publishes them."""
         if isinstance(self._placer, _Direct):
             return write_chunked_output(
                 stream,
@@ -441,9 +461,9 @@ class DeliverySink:
                 raw,
                 self._layout,
                 empty_schema=empty_schema,
-                ledger=ledger,
+                ledger=Ledger(),  # a stage path is never a published path
                 name=name,
-                defer=defer,
+                into=lambda final: self._placer.stage_table(name, final),
             )
 
         if isinstance(self._placer, StagedPlacer):

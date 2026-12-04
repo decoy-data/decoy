@@ -40,6 +40,7 @@ class Direct:
         self._layout = layout
         self._quarantine: _atomic_batch.StagedTarget | None = None
         self._settled = False
+        self._tables: list[tuple[str, _atomic_batch.StagedTarget]] = []
 
     def place(self, table: str, raw: str) -> Path:
         return self._layout.place_target(raw)
@@ -64,6 +65,21 @@ class Direct:
         self._quarantine = _atomic_batch.StagedTarget(final, stage, created, private=True)
         return str(stage)
 
+    def stage_table(self, name: str, final: Path) -> Path:
+        """A stage beside the final file for one table; `take_tables` hands them over in order."""
+        BatchStage.make_folder(final.parent)  # before the check: it cannot see a missing folder
+        final = _atomic.staged_destination(final)
+        stage, created = _atomic_batch.create_stage(final)
+        self._tables.append((name, _atomic_batch.StagedTarget(final, stage, created)))
+        return stage
+
+    def take_tables(self) -> list[tuple[str, _atomic_batch.StagedTarget]]:
+        pending, self._tables = self._tables, []
+        return pending
+
+    def drop(self, target: _atomic_batch.StagedTarget) -> None:
+        self._drop(target)
+
     def settle_quarantine(self, rows: int) -> None:
         """Keep the staged rows for the publish after the tables, or drop an empty stage."""
         if self._quarantine is not None and rows <= 0:
@@ -81,10 +97,12 @@ class Direct:
             self._drop(target)
 
     def abort(self) -> None:
-        """A refused or failed run: the staged rows are removed, nothing reaches the folder."""
+        """A refused or failed run: staged tables and rows are removed, nothing reaches the folder."""
         target, self._quarantine = self._quarantine, None
         if target is not None:
             self._drop(target)
+        for _name, staged in self.take_tables():
+            self._drop(staged)
 
     @staticmethod
     def _drop(target: _atomic_batch.StagedTarget) -> None:

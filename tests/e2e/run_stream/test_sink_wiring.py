@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import gzip
 import sys
 from decimal import Decimal
@@ -16,7 +15,8 @@ import pyarrow.parquet as pq
 import pytest
 import yaml
 
-from decoy.cli.io import _pointer, _targets
+from decoy import _atomic
+from decoy.cli.io import _pointer
 from tests.csv_sources import csv_source, file_source
 from tests.e2e.delivery_sink._support import document, latest, run, runs
 from tests.e2e.run_stream._support import install_probe, spy_sink
@@ -258,31 +258,34 @@ def test_at_s1p_a_clean_pass_through_run_publishes_its_quarantine(
     assert found.read_bytes() == emitted[0]
 
 
-def test_at_s1p_a_failed_table_replace_publishes_no_quarantine(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("fail_on", ["t1.csv", "t2.csv"])
+def test_at_s1p_a_failed_table_publish_publishes_no_quarantine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_on: str
 ) -> None:
     yml, side = _plain(tmp_path)
     _plant_quarantine(monkeypatch, 1)
     install_probe(monkeypatch, chunk_rows=1)
     spy = spy_sink(monkeypatch)
-    real, calls = _targets.staged_local_target, []
+    real = _atomic._publish
 
-    @contextlib.contextmanager
-    def last_replace_fails(path: Path):
-        calls.append(path)
-        with real(path) as tmp:
-            yield tmp
-            if len(calls) == 2:  # the final table's publish, when the deferred stack unwinds
-                spy.fired = True
-                raise OSError("replace failed")
+    def publish_fails(tmp: Any, real_path: Any, bits: Any, mode: Any) -> Any:
+        if Path(real_path).name == fail_on:
+            spy.fired = True
+            raise OSError("replace failed")
+        return real(tmp, real_path, bits, mode)
 
-    monkeypatch.setattr(_targets, "staged_local_target", last_replace_fails)
+    monkeypatch.setattr(_atomic, "_publish", publish_fails)
     result = _invoke("pass_through", yml, monkeypatch)
     assert spy.fired and spy.streamed == ["t1", "t2"], spy
     assert result.exit_code == 3, result.output
-    left = {p.name for p in side.parent.rglob("*") if p.is_file()}
-    assert not left & {"rows.jsonl", "t1.csv", "t2.csv"}, left
-    assert not [p for p in (side.parent / "out").rglob("*") if p.name.startswith("._decoy")]
+    base = side.parent
+    made = {p.name for p in base.rglob("*") if p.suffix in {".csv", ".jsonl"}} - {
+        "in0.csv",
+        "in1.csv",
+    }
+    # A failed table keeps the earlier file (the pre-slice rule); the quarantine never goes out.
+    assert made == ({"t1.csv"} if fail_on == "t2.csv" else set()), made
+    assert not [p for p in base.rglob("*") if p.name.startswith(("._decoy", ".decoy-stage-"))]
 
 
 @posix
