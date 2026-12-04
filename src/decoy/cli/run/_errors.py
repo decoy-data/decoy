@@ -15,7 +15,7 @@ from decoy.cli.extras import (
     translate_ner_unavailable,
 )
 from decoy.cli.gate import PreRunCheckError, cap_error_text, capacity_codes
-from decoy.cli.io import OUTPUT_DIR_UNUSABLE, LayoutError, blocked_run
+from decoy.cli.io import OUTPUT_DIR_UNUSABLE, LayoutError, TargetTableMissingError, blocked_run
 from decoy.cli.run import _result
 from decoy.cli.run._context import (
     DeliveryRefusal,
@@ -90,6 +90,7 @@ def _cli_refusal_types() -> tuple[type, ...]:
         DeliveryRefusal,
         EvidenceWriteRefusal,
         IntegrityWriteRefusal,
+        TargetTableMissingError,
     )
 
 
@@ -357,6 +358,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     elif capacity_code is not None:
         code = capacity_code
     elif isinstance(exc, _native_gate.NativeGateError):
+        code = exc.code
+    elif isinstance(exc, TargetTableMissingError):
         code = exc.code
     if not is_reason_code(code):
         code = None

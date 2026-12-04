@@ -238,6 +238,12 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, ConfigFileError):
         return EXIT_USAGE
 
+    from decoy.cli.io import TargetTableMissingError
+
+    # A declared table the engine did not return: the run broke, not the request.
+    if isinstance(exc, TargetTableMissingError):
+        return EXIT_RUNTIME
+
     from decoy_engine import DecoyError, GenerationError, VaultError
     from decoy_engine.quality.carriers import CarrierError
     from decoy_engine.quality.dp import DpError

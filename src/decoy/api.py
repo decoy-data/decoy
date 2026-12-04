@@ -53,6 +53,7 @@ from decoy.cli.io import (
     mint_invocation_id,
     prepared_sources,
     quiet_hooks,
+    refuse_missing_targets,
     resolved_output_collisions,
     run_outputs,
     scan_prepared_sources,
@@ -646,11 +647,8 @@ def mask(
         resolver = _build_generation_resolver(master_key, key_label)
         instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")
 
-        # H1 remediation (round 3, matches decoy run's own fix): the shared
-        # `_native_gate.run_pipeline_kwargs` capability-detects
-        # `unified_slice_enabled` against the installed engine, so `mask()`
-        # can't independently regress the same crash-on-an-older-engine bug
-        # `--no-native` had before this fix.
+        # H1 remediation (round 3): the shared `_native_gate.run_pipeline_kwargs` capability-detects
+        # `unified_slice_enabled` against the installed engine, as `decoy run` does.
         extra_run_pipeline_kwargs: dict[str, Any] = dict(
             _native_gate.run_pipeline_kwargs(gate_result)
         )
@@ -682,6 +680,8 @@ def mask(
                 ) from None
             raise
 
+        # Before the quarantine file or any table is published.
+        refuse_missing_targets(config_dict, result.outputs)
         route = _native_gate.classify_route(
             chunked=False,
             any_generate=any_generate,
