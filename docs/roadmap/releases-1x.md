@@ -502,7 +502,7 @@ How to read it:
 | later | Chosen from the pool on evidence | see [The pool](#the-pool-after-111) | | |
 | 2.0 | Only contract breaks | see [2.0](#20) | | |
 
-Windows (rows 6 and 89) is 1.0, so it is not on this page. The 1.0 line lists only the 1.0 work that
+Windows (rows 6 and 89) is 1.0.1 (owner 2026-12-04), a patch release listed under 1.0.x below. The 1.0 line lists only the 1.0 work that
 comes from this program or from the V2-to-V1 cut.
 
 The order changed on 2026-11-22 (owner, after the V2-to-V1 evaluation, vault
@@ -527,6 +527,9 @@ Dependencies after the move:
 A patch release carries fixes and internal cleanup. For a config or run that is valid today it never
 changes a name, a default, an output byte, an exit code, a reason string, a schema field or a report
 tag. Cut one when a fix is ready.
+
+The first patch, 1.0.1, is Windows support (owner 2026-12-04): rows 89 WIN-FEAS and 6 WIN-RUNNER
+([release](groups/release.md)). It has no code signing.
 
 In order:
 
@@ -597,7 +600,7 @@ They were standby items of the V2-to-V1 cut; the owner put them in 1.x on 2026-1
 
 Theme: reach. The container image and PyPI are the two ways a pipeline gets Decoy other than the
 signed download. L3b and L5b ride here because their plans ask for three OS lanes, which exist once the
-1.0 Windows runner (row 6) is in place.
+1.0.1 Windows runner (row 6) is in place.
 
 | Row or candidate | Group | What is left | Slices |
 |---|---|---|---|

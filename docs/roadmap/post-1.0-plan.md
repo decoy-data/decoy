@@ -60,6 +60,7 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 
 | Release | Slot | Group |
 |---|---|---|
+| 1.0.1 | 89 WIN-FEAS and 6 WIN-RUNNER: Windows support, no code signing (owner 2026-12-04) | [release](groups/release.md) |
 | 1.0.x if its plan is not small | NONFK-OOM part (b) (1.0 row) | [run](groups/run.md) |
 | 1.1 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) |
 | 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled-YAML sidecar) | [config](groups/config.md) |
