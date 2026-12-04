@@ -99,7 +99,7 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
 
     CLI QA fix (2026-06-02, F6): build a dict and serialize via
     yaml.safe_dump rather than f-string templating. Pre-fix a single
-    quote in a path (e.g. --dir "O'Hare_demo") produced un-escaped YAML
+    quote in a path (e.g. --out-dir "O'Hare_demo") produced un-escaped YAML
     that yaml.safe_load then rejected with a ScannerError, surfacing as
     a confusing crash. safe_dump quotes path strings correctly.
     """
@@ -318,6 +318,7 @@ def _coded_refusal_text(exc: "PipelineValidationError | TargetTableMissingError"
 def _demo(
     out_dir: Path = typer.Option(
         Path("decoy_demo"),
+        "--out-dir",
         "--dir",
         help="Where to drop the demo artifacts.",
     ),

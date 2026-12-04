@@ -73,6 +73,13 @@ def test_prune_previews_exact_ids_then_deletes_with_yes(root: Path) -> None:
     assert [p.name for p in object_files(root)] == [object_path(root, ids[2]).name]
 
 
+def test_prune_short_yes_deletes(root: Path) -> None:
+    ids = _put_old(root, 3)
+    applied = _cli(root, "prune", "--keep-last", "1", "-y")
+    assert applied.exit_code == EXIT_OK, applied.output
+    assert [p.name for p in object_files(root)] == [object_path(root, ids[2]).name]
+
+
 def test_prune_with_no_arguments_applies_the_policy_or_keeps_all(root: Path) -> None:
     ids = _put_old(root, 3)
     keep_all = _cli(root, "prune", "--yes")
@@ -204,6 +211,15 @@ def test_clean_previews_then_removes_only_scratch(root: Path, tmp_path: Path) ->
     assert vault.read_bytes() == b"the vault" and key.read_bytes() == b"key"
     assert [p.name for p in object_files(root)] == [object_path(root, ids[0]).name]
     assert (root / ".gitignore").exists() and (root / "library" / "LAYOUT").exists()
+
+
+def test_clean_short_yes_removes_scratch(root: Path) -> None:
+    ids = _put_old(root, 1)
+    alloc = _scratch(root)
+    applied = _cli(root, "clean", "-y")
+    assert applied.exit_code == EXIT_OK, applied.output
+    assert not alloc.exists()
+    assert [p.name for p in object_files(root)] == [object_path(root, ids[0]).name]
 
 
 def test_clean_lists_a_held_file_and_exits_4(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -579,7 +579,7 @@ $ decoy demo [OPTIONS]
 
 **Options**:
 
-* `--dir PATH`: Where to drop the demo artifacts.  [default: decoy_demo]
+* `--out-dir, --dir PATH`: Where to drop the demo artifacts.  [default: decoy_demo]
 * `--json`: Emit a JSON summary instead of cards.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
@@ -894,7 +894,7 @@ $ decoy subset [OPTIONS] CONFIG
 
 **Options**:
 
-* `-o, --output PATH`: Output directory for the filtered Parquet + subset-manifest.json. Required unless --dry-run. Must not already exist as a non-empty directory.
+* `-o, --out-dir, --output PATH`: Output directory for the filtered Parquet + subset-manifest.json. Required unless --dry-run. Must not already exist as a non-empty directory.
 * `--dry-run`: Compute the projected per-table row counts and print them WITHOUT materializing anything. No Parquet is written, no output_dir is created or touched. Use this before every real run.
 * `--json`: Emit a structured JSON result on stdout.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr; exit code carries the result.
@@ -1827,7 +1827,7 @@ $ decoy report fidelity [OPTIONS] SOURCE OUTPUT
 * `--min-grade TEXT`: Shorthand: minimum letter grade (A/B/C/D) the overall score must reach. Intended columns count in the grade.
 * `--min-score FLOAT`: Shorthand: minimum overall_score in [0, 1].
 * `--fail-on-warning`: Also exit non-zero (EXIT_FINDINGS) when the policy verdict is &#x27;warn&#x27;.
-* `--report-out PATH`: Write the full quality-report/v1 + policy JSON to this path.
+* `-o, --output, --report-out PATH`: Write the full quality-report/v1 + policy JSON to this path.
 * `--json`: Emit the full quality-report/v1 + policy result as JSON.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr; exit code carries the result.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
@@ -1853,7 +1853,7 @@ Examples:
     Include a (state, tier) joint fidelity score; emit the full
     quality-report/v1 + policy JSON.
 
-  decoy report fidelity source.csv output.csv --report-out report.json
+  decoy report fidelity source.csv output.csv --output report.json
     Also write the full report + policy verdict to disk.
 
 Exit codes: 0 pass (or warn without --fail-on-warning); 4 EXIT_FINDINGS
@@ -2273,7 +2273,7 @@ $ decoy library prune [OPTIONS]
 * `--kind K`: Only records of this kind.
 * `--keep-last N`: Keep the newest N records of each kind.
 * `--older-than D`: Only records older than D (90d, 12h, 30m).
-* `--yes`: Delete. Without it, prune only shows what it would delete.
+* `-y, --yes`: Delete. Without it, prune only shows what it would delete.
 * `--library DIR`: Use DIR as the library (else DECOY_LIBRARY, else the project&#x27;s .decoy/ folder).
 * `--help`: Show this message and exit.
 
@@ -2290,7 +2290,7 @@ $ decoy library clean [OPTIONS]
 
 **Options**:
 
-* `--yes`: Delete. Without it, clean only shows what it would delete.
+* `-y, --yes`: Delete. Without it, clean only shows what it would delete.
 * `--library DIR`: Use DIR as the library (else DECOY_LIBRARY, else the project&#x27;s .decoy/ folder).
 * `--help`: Show this message and exit.
 

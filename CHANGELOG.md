@@ -43,6 +43,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **One spelling per output flag, old spellings kept (FLAG-NAMES).** `decoy demo` and `decoy subset` take `--out-dir`, and `decoy report fidelity` takes `--output` (`-o`), like the other commands. `--dir`, `subset --output`/`-o` and `--report-out` still work. `decoy library prune` and `clean` take `-y` for `--yes`.
+
 - **`decoy run --json` `notify[].target_host`, the notify warning line and the notify log lines name the bare host, without the port (NOTIFY-HOST-BARE).** **Breaking** for a script that read the port.
 
 - **`decoy run` always passes the four report options to the engine (PROP-FALLBACK C-F1a1).** `explain_plan`, `fidelity_report`, `post_validation` and `post_validation_enforce` are sent on every plain run, with `false` when no flag is set. The run card no longer builds a `Next:` hint from an `output.path` key that a V2 config does not have. Output does not change.
