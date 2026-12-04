@@ -99,6 +99,16 @@ def test_a_decoy_compile_problem_is_refused_with_its_line(tmp_path: Path) -> Non
     assert "lang.unknown_strategy" in err and "line " in err
 
 
+def test_a_variable_token_is_refused_with_its_line_once(tmp_path: Path) -> None:
+    """AT-10. Mutation: revert the prefix test in `_convert._gate_problem` to `yaml.`/`lang.`."""
+    path = _file(tmp_path, MESSY.replace('"out/c.csv"', '"out/${env.RUN}.csv"'), "p.decoy")
+    code, out, err = _convert(str(path))
+    assert code == 1 and out == ""
+    assert "config.variable_token" in err and "line " in err
+    assert "line " + err.split("line ", 1)[1].split(":", 1)[0] + ": line " not in err
+    assert "env.RUN" not in err
+
+
 def test_a_config_the_language_cannot_write_is_not_convertible(tmp_path: Path) -> None:
     text = YAML_OK + "unknown_top_level_block_zz: 1\n"
     path = _file(tmp_path, text, "p.yaml")

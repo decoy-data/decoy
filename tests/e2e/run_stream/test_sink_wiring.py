@@ -178,7 +178,7 @@ def test_at_s1c_a_fault_after_the_first_streamed_table_publishes_nothing(
         assert runs(root) == [] and latest(root) is None
 
 
-@pytest.mark.parametrize("kind", [pytest.param("strict", marks=posix), "fixed"])
+@pytest.mark.parametrize("kind", [pytest.param("strict", marks=posix), "fixed", "pass_through"])
 def test_at_s1n_a_withheld_sink_run_follows_the_stage_rule(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
@@ -192,8 +192,11 @@ def test_at_s1n_a_withheld_sink_run_follows_the_stage_rule(
     _assert_streamed(spy, ["t1", "t2"], resident=True)
     assert result.exit_code == 4, result.output
     root = yml.parents[2]
-    if kind == "strict":
+    if kind in ("strict", "pass_through"):
+        # A project run folder withholds on both routes: the pass-through (a host with no
+        # pointer) publishes only after the delivery decision, so it shows no file either.
         assert _visible(kind, yml) == [] and latest(root) is None
+        assert not list(root.rglob("._decoy*")) and not list(root.rglob(".decoy-stage-*"))
     else:
         assert sorted(p.name for p in _visible(kind, yml)) == ["t1.csv", "t2.csv"]
 
@@ -285,7 +288,9 @@ def test_at_s1p_a_failed_table_publish_publishes_no_quarantine(
         "in0.csv",
         "in1.csv",
     }
-    # A failed table keeps the earlier file (the pre-slice rule); the quarantine never goes out.
+    # Pass-through keeps its per-file receipt rule (plan G2): the file published before the
+    # failure stays, as the resident writer did on main. Batch publication arrives with DELIV
+    # C2b (`BatchStage` replaces the pass-through). The quarantine never goes out.
     assert made == ({"t1.csv"} if fail_on == "t2.csv" else set()), made
     assert not [p for p in base.rglob("*") if p.name.startswith(("._decoy", ".decoy-stage-"))]
 

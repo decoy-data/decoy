@@ -46,6 +46,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 ### Changed
 
 - **`decoy run` and `decoy.mask()` now refuse to start when the decoy-engine-native companion is absent or broken (COMPANION-REQUIRED).** The refusal exits 2 with code `native_required_<reason>` and reads no row. Pass `--no-native` (or `native=False`) to run on the Python path. `--native`, `decoy run --rows`, `decoy demo` and `decoy tokenize` are unchanged.
+- **`decoy validate`, `decoy run` and every command that loads a pipeline file refuse a `${...}` token with code `config.variable_token` (VAR-TOKEN-REFUSE).** The refusal exits 1 and names the line and column only, never the token, a value or a key. Decoy does not substitute variables yet, so a config never runs with the token as literal text. `decoy ci check` reports it as `validate.config.variable_token`. **Breaking:** a pipeline file that holds `${...}` now exits 1; before, it ran and wrote a folder named after the token. `decoy report integrity --config` on a run made before this change whose config held a token now refuses too.
 
 - **`decoy run` writes each table through the target sink (RUN-STREAM S1b-1).** A plain run hands the engine the sink, so a table the engine streams is written chunk by chunk and never held whole. A quarantine file on a host with no engine pointer is now published after the last table, so a failed table write leaves the old file.
 
@@ -68,6 +69,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 - **The `decoy init` review notes now come from the engine scan (INIT-SCAN-SCAFFOLD C3c).** The CLI's own strategy table is gone, so one rule picks every column's strategy for `decoy init` and `decoy scan`. A review comment now reads "The scan detected ..." where it read "The scan found ...".
 
 - **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.
+
+### Documentation
+
+- **The frozen-surface map lists every `DECOY_*` environment variable as public or internal (ENV-FREEZE).** `versioning.md` makes the public names part of the 1.0 contract, and a new sentry fails when code reads a name the map does not list.
 
 ### Breaking
 

@@ -19,6 +19,7 @@ from decoy._config_file import (
     ConfigProblem,
     PipelineFile,
     is_decoy_path,
+    is_loader_code,
     load_pipeline,
     read_decoy_text,
 )
@@ -167,7 +168,7 @@ def _to_yaml(file: Path) -> tuple[str | None, list[Problem]]:
 def _gate_problem(finding: GateFinding) -> Problem:
     """A gate finding as a problem. A loader finding already leads with its line; an engine
     finding gets the line of its construct when the file knows it."""
-    if finding.code.startswith(("yaml.", "lang.")):
+    if is_loader_code(finding.code):
         return Problem(finding.code, finding.message, finding.hint)
     place = ConfigProblem(finding.code, finding.message, finding.position)
     return Problem(finding.code, place.text, finding.hint)
