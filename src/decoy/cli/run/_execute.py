@@ -171,7 +171,7 @@ def _run_chunked_mask(
                 empty_schema=empty,
                 ledger=ledger,
             )
-    sink.publish_tables(ledger)
+    sink.publish_tables(ledger, targets)
     return published
 
 
@@ -548,7 +548,7 @@ def execute(ctx: RunContext) -> None:
                 sink.write_outputs(ctx.config_dict, result.outputs, ctx._published)
         # The tables are final (a pass-through run published its staged files as the stack
         # exited), so the quarantine file goes out last.
-        sink.publish_tables(ctx._published)
+        sink.publish_tables(ctx._published, ctx.config_dict.get("targets") or ())
         sink.publish_quarantine_after_tables()
         record_rows(ctx, result, target)
         # S5: capture the quality metrics so the tail can render the

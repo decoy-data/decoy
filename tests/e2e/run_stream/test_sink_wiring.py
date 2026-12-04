@@ -315,3 +315,23 @@ def test_a_target_nested_under_another_target_is_refused_before_staging(tmp_path
     assert result.exit_code != 0, result.output
     assert "layout.output_path_collision" in result.output
     assert not list(yml.parents[2].rglob("t[12].csv"))
+
+
+def test_an_interrupt_in_the_final_sync_lists_the_committed_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yml = _project(tmp_path)
+    spy_sink(monkeypatch)
+    real = _atomic.fsync_directory
+
+    def interrupted(directory: Path) -> None:
+        if (directory / "t1.csv").exists():
+            raise KeyboardInterrupt
+        real(directory)
+
+    monkeypatch.setattr(_atomic, "fsync_directory", interrupted)
+    result = _invoke("pass_through", yml, monkeypatch)
+    assert result.exit_code != 0, result.output
+    tables = {t["name"]: t for t in document(result)["tables"]}
+    assert (yml.parents[2] / "out").rglob("t1.csv")
+    assert tables["t1"]["delivery"]["state"] != "none", tables["t1"]["delivery"]

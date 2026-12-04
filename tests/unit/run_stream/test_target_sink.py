@@ -489,3 +489,69 @@ def test_write_batches_is_bounded() -> None:
     sink.write_batches("t1", source(), schema=SCHEMA)
     assert handed == [1, 2, 3, 4]  # batch n+1 is pulled only after batch n reached the writer
     assert sink.rows_written() == {"t1": 4}
+
+
+# --- the pass-through publish: empty quarantine, declared order, interrupt -------------------
+
+
+def _staged_pass_through(tmp_path: Path, mp: pytest.MonkeyPatch, *, order=("t2", "t1")) -> Cell:
+    """A pass-through cell with both tables staged, written in `order` (the engine's order)."""
+    cell = _pass_through(tmp_path, mp)
+    sink = cell.sink()
+    for name in order:
+        sink.write_batches(name, _batches([name]), schema=SCHEMA)
+    return cell
+
+
+@posix
+def test_an_empty_quarantine_keeps_the_staged_tables(tmp_path, monkeypatch) -> None:
+    cell = _pass_through(tmp_path, monkeypatch)
+    quarantine = {"enabled": True, "output_path": "rows.jsonl", "triggers": ["format_error"]}
+    cell.delivery.place_quarantine({**cell.config, "quarantine": quarantine})
+    sink = cell.sink()
+    for name in ("t1", "t2"):
+        sink.write_batches(name, _batches([name]), schema=SCHEMA)
+    cell.delivery.settle_quarantine({"quarantine": {"total_quarantined": 0}})
+    cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
+    assert len(cell.visible()) == 2
+    assert set(cell.ledger) == {"t1", "t2"}
+
+
+@posix
+def test_the_tables_publish_in_declared_order_not_engine_order(tmp_path, monkeypatch) -> None:
+    from decoy import _atomic
+
+    cell = _staged_pass_through(tmp_path, monkeypatch)  # the engine wrote t2 (the parent) first
+    real = _atomic._publish
+
+    def first_declared_fails(tmp, real_path, bits, mode):
+        if Path(real_path).name == "t1.csv":
+            raise OSError("replace failed")
+        return real(tmp, real_path, bits, mode)
+
+    monkeypatch.setattr(_atomic, "_publish", first_declared_fails)
+    with pytest.raises(Exception):
+        cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
+    assert cell.visible() == []
+    assert not cell.ledger
+
+
+@posix
+def test_an_interrupt_in_the_final_sync_still_records_the_committed_file(
+    tmp_path, monkeypatch
+) -> None:
+    from decoy import _atomic
+
+    cell = _staged_pass_through(tmp_path, monkeypatch, order=("t1", "t2"))
+    real = _atomic.fsync_directory
+
+    def interrupted(directory: Path) -> None:
+        if (cell.finals["t1"].parent / "t1.csv").exists():
+            raise KeyboardInterrupt
+        real(directory)
+
+    monkeypatch.setattr(_atomic, "fsync_directory", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
+    assert cell.finals["t1"].is_file()
+    assert set(cell.ledger) == {"t1"}

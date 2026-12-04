@@ -272,10 +272,10 @@ class _Slot:
     private: bool
 
 
-def publish_one(target: StagedTarget) -> None:
+def publish_one(target: StagedTarget, outcome: BatchOutcome | None = None) -> None:
     """Publish one staged file by itself (the pass-through placer's quarantine rows), under the
     same claim folder as a batch."""
-    publish_staged([target], journal=None, claim_dir=claim_dir())
+    publish_staged([target], journal=None, claim_dir=claim_dir(), outcome=outcome)
 
 
 class BatchStage:
