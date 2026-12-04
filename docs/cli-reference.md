@@ -438,6 +438,7 @@ $ decoy fit [OPTIONS] SOURCE
 * `--dp-allow-omit`: Allow the DP release to omit source columns nobody declared with --dp-number/--dp-flag/--dp-text (default: omission is a usage error listing the columns). Requires --epsilon.
 * `--fanout COLUMN`: Record how many rows each key of COLUMN has (repeatable): the child-side key of a foreign key. A generate reference column with `distribution: fitted` then gives each generated parent about as many children as the source parents had. Counts only, never a key value. Not supported with --epsilon.
 * `--include-values`: Keep real values of sensitive columns in the snapshot. The file then holds real data. Not supported with --epsilon.
+* `--preserve-date COLUMN=YYYY-MM-DD`: Count one calendar date of a date column exactly and keep it out of the range and year bins of the column (repeatable). For a placeholder such as 9999-12-31. The column must be a date column (see --parse-dates). Needs --include-values: the file then holds the exact count. State the same date in `preserve_values` on the generate column. Not supported with --epsilon.
 * `--json`: Emit a structured JSON result on stdout.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr; exit code carries the result.
 * `-v, --verbose`: Enable debug-level CLI logs on stderr.
@@ -460,6 +461,10 @@ Examples:
     cap drops combinations, fit warns on stderr and in --json. Without
     --include-values a raised cap needs both columns to be plain
     categories.
+
+  decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
+    Count the placeholder date 9999-12-31 exactly and keep it out of the
+    range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
 
   decoy fit customers.csv --rows 100000
     Fit on a seeded random sample of 100,000 rows spread across the whole

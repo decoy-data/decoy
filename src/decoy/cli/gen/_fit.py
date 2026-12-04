@@ -11,9 +11,11 @@ from __future__ import annotations
 import contextlib
 import csv
 import io
+import re
 import warnings
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -101,6 +103,44 @@ def _zero_padded_code_columns(
     return [c for c in order if seen[c] and all_digits[c] and any_zero[c]]
 
 
+_ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def _calendar_days(cells: list[Any]) -> list[date | None] | None:
+    """Each cell as a `datetime.date` (a missing cell as None), or None if one is not `YYYY-MM-DD`."""
+    days: list[date | None] = []
+    for cell in cells:
+        if isinstance(cell, float) and cell != cell:  # NaN: a missing cell
+            days.append(None)
+            continue
+        if not isinstance(cell, str):
+            return None
+        if _ISO_DAY.fullmatch(cell) is None:
+            return None
+        try:
+            days.append(date.fromisoformat(cell))
+        except ValueError:
+            return None
+    return days
+
+
+def _read_far_dates_as_calendar(df: pd.DataFrame, columns: Iterable[str]) -> None:
+    """Hold a declared date column as `datetime.date` cells when pandas could not parse it.
+
+    pandas keeps a column as text when one date, such as 9999-12-31, is past its range, so the
+    engine would not see a date column. The engine reads `datetime.date` cells by calendar day.
+    A column pandas parsed, or one with any cell that is not `YYYY-MM-DD`, is left as it is.
+    """
+    import pandas as pd
+
+    for name in columns:
+        if name not in df.columns or df[name].dtype != object:
+            continue
+        days = _calendar_days(df[name].tolist())
+        if days is not None:
+            df[name] = pd.Series(days, index=df.index, dtype=object)
+
+
 def fit_exact_snapshot(
     source: Path,
     *,
@@ -111,11 +151,13 @@ def fit_exact_snapshot(
     contingency_top_k: int | None = None,
     fanout_columns: Sequence[str] = (),
     numeric_bins: int | None = None,
+    preserve_values_by_column: Mapping[str, Sequence[str]] | None = None,
 ) -> ExactFit:
     """Fit the exact (non-DP) snapshot of `source`. Raises `FitSourceError`.
 
     `numeric_bins` sets the finest bin width a plain fit may use (the range divided by N), so a
-    fit can write fewer bins; `None` keeps the engine default.
+    fit can write fewer bins; `None` keeps the engine default. `preserve_values_by_column` (column
+    to ISO dates) records the exact count of each declared date; it needs `include_values`.
     """
     if numeric_bins is not None:
         from decoy_engine.quality import MAX_NUMERIC_BINS, check_numeric_bins
@@ -233,6 +275,11 @@ def fit_exact_snapshot(
     if missing:
         raise FitSourceError(f"--parse-dates column(s) not in the CSV: {', '.join(missing)}.")
 
+    if preserve_values_by_column:
+        _read_far_dates_as_calendar(
+            df, [c for c in preserve_values_by_column if c in set(parse_dates)]
+        )
+
     # Detection and the snapshot see exactly the rows read above.
     # No profile_row_cap: it profiles head rows only, and a sensitive column can start late.
     bins_kwargs = {} if numeric_bins is None else {"numeric_bins": numeric_bins}
@@ -245,8 +292,19 @@ def fit_exact_snapshot(
             contingency_top_k=contingency_top_k or DEFAULT_CONTINGENCY_TOP_K,
             fanout_columns=list(fanout_columns),
             padded_code_columns=text_codes,
+            preserve_values_by_column=preserve_values_by_column,
             **bins_kwargs,
         )
+    except (ValueError, TypeError):
+        # Only the declaration can raise these here; the engine text is fixed, and the CLI's own
+        # text names no column or date.
+        if not preserve_values_by_column:
+            raise
+        raise FitSourceError(
+            "--preserve-date was refused: each column must be a date column of the CSV "
+            "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD.",
+            "fit_preserve_date_invalid",
+        ) from None
     except DistributionSnapshotError as exc:
         if exc.code == FANOUT_COLUMN_UNKNOWN:
             # The engine's message gives only a count. The names (never values) are worked out

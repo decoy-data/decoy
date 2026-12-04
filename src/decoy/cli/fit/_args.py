@@ -51,6 +51,27 @@ def _parse_dp_number_spec(spec: str) -> tuple[str, tuple[float, float]]:
     return col, (lo, hi)
 
 
+def _parse_preserve_dates(specs: list[str]) -> dict[str, list[str]]:
+    """`--preserve-date COLUMN=YYYY-MM-DD` as a column to dates map, split at the last `=`.
+
+    Only the shape is checked here. The engine owns the date rule and the column checks. The
+    message never repeats the argument: it holds an exact date the file may carry.
+    """
+    declared: dict[str, list[str]] = {}
+    for spec in specs:
+        column, _, day = spec.rpartition("=")
+        if not column or not day:
+            raise _FitUsageError(
+                "--preserve-date expects COLUMN=YYYY-MM-DD (a column name, an equals sign "
+                "and a calendar date).",
+                code="fit_preserve_date_invalid",
+            )
+        dates = declared.setdefault(column, [])
+        if day not in dates:
+            dates.append(day)
+    return declared
+
+
 def _parse_rows(text: str) -> int:
     """`--rows` as a whole number of 1 or more. Parsed here (not by typer) so a bad value is the
     CLI's usage error (exit 1) with the same envelope as every other fit usage error."""
