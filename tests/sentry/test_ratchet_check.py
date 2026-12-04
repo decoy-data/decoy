@@ -226,7 +226,9 @@ def test_kept_sentry_is_not_held_to_the_slice(repo: Path) -> None:
 @pytest.mark.parametrize("created_in", [_MISSING, "", "  ", 7])
 def test_missing_created_in_fails(repo: Path, created_in: object) -> None:
     _write(repo, A, _baseline("a", ["m::f"], created_in=created_in))
-    _assert_red(repo, f"{A}: created_in is missing or not a non-empty string")
+    _assert_red(
+        repo, f"{A}: baseline is not UTF-8 JSON with a created_in string and an entries object"
+    )
 
 
 def test_env_var_does_not_allow_growth(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
