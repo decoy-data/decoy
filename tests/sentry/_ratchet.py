@@ -49,6 +49,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 if sys.version_info >= (3, 11):
@@ -58,24 +59,31 @@ else:
 
 REGISTRY = "scripts/dev/sentry_registry.toml"
 BASELINE_DIR = "tests/sentry/baselines"
-MIN_REASON = 15
-PLACEHOLDERS = frozenset({"todo", "tbd", "fixme", "xxx", "n/a", "none"})
 # Numeric fields a baseline entry may carry as a count the ratchet lets only fall, each checked.
 CEILING_FIELDS = ("max", "count", "sites")
 
 
-def _load_decision_check():
-    """The one dated-owner-decision grammar lives in shipped code; load it by path (stdlib only)."""
-    path = Path(__file__).resolve().parents[2] / "src/decoy/distribution/release_identity.py"
-    spec = importlib.util.spec_from_file_location("_release_identity_for_ratchet", path)
-    assert spec is not None and spec.loader is not None
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = mod
-    spec.loader.exec_module(mod)
-    return mod.is_dated_owner_decision
+_HELPERS: dict[Path, ModuleType] = {}
 
 
-_decision_ok = _load_decision_check()
+def _integrity() -> ModuleType:
+    """``ratchet/_integrity.py``, loaded by path so an extracted checker uses its own copy."""
+    path = Path(__file__).resolve().parent / "ratchet" / "_integrity.py"
+    if path not in _HELPERS:
+        spec = importlib.util.spec_from_file_location(f"_ratchet_integrity_{len(_HELPERS)}", path)
+        if spec is None or spec.loader is None:
+            raise ImportError(path.name)
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+        _HELPERS[path] = mod
+    return _HELPERS[path]
+
+
+def _decision_ok(text: object) -> bool:
+    return bool(_integrity().is_dated_owner_decision(text))
+
+
 _GLOB_CHARS = frozenset("*?[]")
 
 
@@ -104,8 +112,10 @@ def parse_registry(text: str) -> tuple[dict[str, str], list[str]]:
         ids = sorted(i for i, p in out.items() if p == path)
         if len(ids) > 1:
             findings.append(f"registry: two sentries ({', '.join(ids)}) share baseline {path}")
-        if not path.startswith(BASELINE_DIR + "/"):
-            findings.append(f"registry: baseline {path} is outside {BASELINE_DIR}/")
+        if not _integrity().safe_path(path, BASELINE_DIR):
+            findings.append(
+                f"registry: baseline {path} is outside {BASELINE_DIR}/ or not a plain relative path"
+            )
     return out, findings
 
 
@@ -196,14 +206,14 @@ def parse_baseline(text: str) -> Baseline:
 
 
 def reason_findings(path: str, base: Baseline) -> list[str]:
-    out = []
+    helper, out = _integrity(), []
     for key in sorted(base.keys):
         entry = base.reasons[key]
         reason = entry.get("reason") if isinstance(entry, dict) else None
-        text = reason.strip() if isinstance(reason, str) else ""
-        if len(text) < MIN_REASON or text.lower().strip(".!") in PLACEHOLDERS:
+        if helper.weak_reason(reason if isinstance(reason, str) else ""):
             out.append(
-                f"{path}: reason for {key} is empty, a placeholder or under {MIN_REASON} chars"
+                f"{path}: reason for {key} is empty, a placeholder or under"
+                f" {helper.MIN_REASON} chars"
             )
     return out
 
@@ -451,16 +461,50 @@ def _fmt(keys: frozenset[str]) -> str:
     return ", ".join(sorted(keys))
 
 
+def _head_registry(root: Path, helper: ModuleType) -> tuple[str | None, list[str]]:
+    """The head registry text, or ``None`` and the finding when it is unusable."""
+    try:
+        text = helper.open_input(helper.Side("head", root), REGISTRY)
+    except helper.InputReadError:
+        return None, [f"registry: {REGISTRY} cannot be read as UTF-8 text (a regular file)"]
+    if text is None:
+        return None, [f"registry: {REGISTRY} is missing"]
+    if not text.strip():
+        return None, [f"registry: {REGISTRY} is empty"]
+    return text, []
+
+
 def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[list[str], list[str]]:
     """Return ``(findings, report_lines)`` for the tree at ``root`` against ``base_ref``."""
-    reg_file = root / REGISTRY
-    reg_text = reg_file.read_text(encoding="utf-8") if reg_file.exists() else ""
-    head, findings = parse_registry(reg_text)
+    helper = _integrity()
+    sha = helper.resolve_commit(root, base_ref)
+    if sha is None:
+        return [f"base commit not found: {base_ref}"], []
+    try:
+        base_text = helper.open_input(
+            helper.Side("base", root, helper.BaseTree(root, sha)), REGISTRY
+        )
+    except helper.BaseReadError as exc:
+        return [f"cannot read {exc.what} from the {exc.side} commit"], []
+    except helper.InputReadError as exc:
+        return [f"cannot read {REGISTRY} from the {exc.side} commit"], []
+    base_doc, base_problems = helper.validate_registry(base_text or "")
+    if base_problems:
+        return [f"cannot read {REGISTRY} from the base commit"], []
+    reg_text, findings = _head_registry(root, helper)
+    if reg_text is None:
+        return findings, []
+    doc, problems = helper.validate_registry(reg_text)
+    if problems:
+        return [f"registry: {REGISTRY} {p}" for p in problems], []
+    schema, _ = helper.closed_keys(doc, helper.ROW_KEYS, helper.decision_problem)
+    head, parse_findings = parse_registry(reg_text)
+    findings += schema + parse_findings
+    findings += helper.registry_present(len(base_doc.get("sentry", [])), len(doc.get("sentry", [])))
     approvals, approval_findings = parse_approvals(reg_text)
     split_ids = parse_split_ids(reg_text)
     findings += approval_findings
-    base_text = _git_show(root, base_ref, REGISTRY)
-    base_reg = parse_registry(base_text)[0] if base_text is not None else {}
+    base_reg = parse_registry(base_text or "")[0]
     report: list[str] = []
 
     on_disk = {p.relative_to(root).as_posix() for p in (root / BASELINE_DIR).glob("*.json")}
@@ -470,7 +514,9 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     loaded: dict[str, Baseline] = {}
     for sid, path in sorted(head.items()):
         file = root / path
-        if not file.exists():
+        if not helper.safe_path(path, BASELINE_DIR):
+            continue  # parse_registry already reported it; never open an unsafe path
+        if not file.is_file():
             findings.append(f"{sid}: registry points at {path} but there is no baseline file")
             continue
         loaded[sid] = head_doc = parse_baseline(file.read_text(encoding="utf-8"))

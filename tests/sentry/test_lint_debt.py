@@ -47,7 +47,11 @@ def _git(repo: Path, *args: str) -> None:
 @pytest.fixture
 def proj(tmp_path: Path) -> Path:
     """A scratch project holding one BLE001 hit, with its baseline written and committed."""
-    for rel in ("tests/sentry/_ratchet.py", "src/decoy/distribution/release_identity.py"):
+    for rel in (
+        "tests/sentry/_ratchet.py",
+        "tests/sentry/ratchet/_integrity.py",
+        "src/decoy/distribution/release_identity.py",
+    ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, tmp_path / rel)
     (tmp_path / REG).parent.mkdir(parents=True, exist_ok=True)
