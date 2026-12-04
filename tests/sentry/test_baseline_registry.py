@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from tests.sentry._ratchet import load_allowlist
+from tests.sentry._ratchet import _integrity, load_allowlist
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _baseline_sources as bs
@@ -105,10 +105,15 @@ def _doc(sentry_id: str) -> dict[str, object]:
 def test_every_baseline_has_its_header_and_file_name(row: dict[str, str]) -> None:
     """The one header check: ``sentry_id`` is the registry id and ``created_in`` is named."""
     assert row["baseline"] == f"tests/sentry/baselines/{row['id']}.json"
-    assert row.get("kind") in bs.KINDS, "registry row has no known kind"
     doc = _doc(row["id"])
     assert doc["sentry_id"] == row["id"]
     assert doc["created_in"] == CREATED_IN[row["id"]]
+
+
+def test_every_row_has_a_known_kind_and_the_consumer_its_kind_needs() -> None:
+    """The schema is the ratchet's own: ``validate_registry`` is the one copy."""
+    _, problems = _integrity().validate_registry(bs.REGISTRY.read_text(encoding="utf-8"))
+    assert problems == []
 
 
 def test_created_in_table_covers_every_row_and_no_other() -> None:
@@ -308,10 +313,7 @@ def consumer_findings(
 
 
 def _json_consumers() -> dict[str, str]:
-    rows = [r for r in registry_rows() if r["kind"] == "json"]
-    assert all(r.get("consumer") for r in rows), "a json row has no consumer file"
-    assert not [r["id"] for r in registry_rows() if r["kind"] != "json" and "consumer" in r]
-    return {r["id"]: r["consumer"] for r in rows}
+    return {r["id"]: r["consumer"] for r in registry_rows() if r["kind"] == "json"}
 
 
 def test_every_json_row_is_loaded_by_its_consumer_and_by_no_one_else() -> None:

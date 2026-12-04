@@ -19,7 +19,9 @@ ROOT = sites.ROOT
 SCRIPT = ROOT / "scripts" / "dev" / "ratchet_check.py"
 BASELINE_REL = "tests/sentry/baselines/one-error-emitter.json"
 REGISTRY_REL = "scripts/dev/sentry_registry.toml"
-REGISTRY = f'[[sentry]]\nid = "one-error-emitter"\nbaseline = "{BASELINE_REL}"\n'
+REGISTRY = (
+    f'[[sentry]]\nid = "one-error-emitter"\nbaseline = "{BASELINE_REL}"\nkind = "from_scan"\n'
+)
 
 
 def _git(repo: Path, *args: str) -> None:

@@ -149,7 +149,8 @@ def test_t4_a_removed_unread_row_cannot_come_back(tmp_path: Path) -> None:
     (tmp_path / path).parent.mkdir(parents=True)
     (tmp_path / reg).parent.mkdir(parents=True)
     (tmp_path / reg).write_text(
-        f'[[sentry]]\nid = "config-field-readers"\nbaseline = "{path}"\n', encoding="utf-8"
+        f'[[sentry]]\nid = "config-field-readers"\nbaseline = "{path}"\nkind = "from_scan"\n',
+        encoding="utf-8",
     )
     git("init", "-q", "-b", "main")
     write(rows)

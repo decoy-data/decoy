@@ -13,6 +13,10 @@
 # split = true marks a row whose counted ceilings add across files (lint-debt hits), so the
 # baseline may carry a top-level `split_from`. Leave it off any row whose ceiling does not add
 # (a module size `max`): one oversize exception must never become several.
+#
+# A row takes only `id`, `baseline`, `kind`, `consumer`, `approved_growth` and `split`; any other
+# key fails the ratchet. The tables at the end hold dated owner decisions, each
+# `"<id or path>" = "owner YYYY-MM-DD <reason of 15+ chars>"`. Builders never write them.
 
 [[sentry]]
 id = "engine-internal-allow"
@@ -252,3 +256,9 @@ baseline = "tests/sentry/baselines/lint-debt.json"
 kind = "json"
 consumer = "tests/sentry/test_lint_debt.py"
 split = true
+
+[retired]
+
+[retired_files]
+
+[checker_change]

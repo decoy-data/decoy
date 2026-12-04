@@ -21,11 +21,11 @@ else:
 
 LAYOUT = Path(__file__).resolve().parent
 ROOT = LAYOUT.parents[2]
-ENGINE_COMMIT = "096ecfeae3476fc451024481d173011145287a32"
+ENGINE_COMMIT = "6c2b985e3bae1f58b04376a1d86b37f08169ec65"
 
 PINS: dict[str, str] = {
     "_layout.py": "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c",
-    "_ratchet_cases.py": "038d0dff5e370a8238712c365db283b9befefc40135956dc61f05930946bab00",
+    "_ratchet_cases.py": "0305e162f7f3253ed66e90d135c0e511a8c00a95328a137ec6dc7b128115a68d",
 }
 
 
