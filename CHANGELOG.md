@@ -43,6 +43,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy run` and `decoy.mask()` now refuse to start when the decoy-engine-native companion is absent or broken (COMPANION-REQUIRED).** The refusal exits 2 with code `native_required_<reason>` and reads no row. Pass `--no-native` (or `native=False`) to run on the Python path. `--native`, `decoy run --rows`, `decoy demo` and `decoy tokenize` are unchanged.
+
 - **`decoy run --json` `notify[].target_host`, the notify warning line and the notify log lines name the bare host, without the port (NOTIFY-HOST-BARE).** **Breaking** for a script that read the port.
 
 - **`decoy run` always passes the four report options to the engine (PROP-FALLBACK C-F1a1).** `explain_plan`, `fidelity_report`, `post_validation` and `post_validation_enforce` are sent on every plain run, with `false` when no flag is set. The run card no longer builds a `Next:` hint from an `output.path` key that a V2 config does not have. Output does not change.

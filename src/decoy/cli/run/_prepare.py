@@ -355,6 +355,16 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     if ctx.vault is not None and not ctx.chunked:
         refuse_existing_vault(ctx.vault)
 
+    # The flag conflict and the companion requirement come before anything that reads rows
+    # (DuckDB staging, pre-scan, source load), so a refused run touches no data.
+    if ctx.native and ctx.no_native:
+        raise _native_gate.NativeGateError(
+            "--native and --no-native are mutually exclusive.",
+            code="native_flag_conflict",
+        )
+    ctx.native_intent = "require" if ctx.native else "disable" if ctx.no_native else "default"
+    _native_gate.require_companion(intent=ctx.native_intent, opt_out="--no-native")
+
     # DuckDB-in sources: acquire each flagged relation read-only to a
     # temp Parquet and rewrite the in-memory source to that Parquet
     # BEFORE schema validation, so the engine only ever sees a plain
@@ -547,12 +557,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     # exists, so "the flag was given and validated" already implies
     # "a writer will exist" -- without paying for key resolution
     # before the gate has had its say.
-    if ctx.native and ctx.no_native:
-        raise _native_gate.NativeGateError(
-            "--native and --no-native are mutually exclusive.",
-            code="native_flag_conflict",
-        )
-    ctx.native_intent = "require" if ctx.native else "disable" if ctx.no_native else "default"
     ctx.gate_result = _native_gate.pre_execution_gate(
         intent=ctx.native_intent,
         chunked=ctx.chunked,

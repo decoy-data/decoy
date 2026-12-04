@@ -93,8 +93,11 @@ class World:
 
     def run(self, *args: str) -> tuple[subprocess.CompletedProcess[str], set[Path]]:
         before = self.snapshot()
+        # A `run` takes the Python path: this venv has no native companion, and a default run
+        # refuses without one (COMPANION-REQUIRED). These tests are about stray files.
+        argv = [*args, "--no-native"] if args[:1] == ("run",) else list(args)
         done = subprocess.run(
-            [sys.executable, "-m", "decoy", "--project", str(self.project), *args],
+            [sys.executable, "-m", "decoy", "--project", str(self.project), *argv],
             cwd=self.cwd,
             env=self.env,
             capture_output=True,

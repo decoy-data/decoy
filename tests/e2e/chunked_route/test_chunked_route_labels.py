@@ -33,7 +33,9 @@ def _no_kernel_table(name: str, src: Path, out: Path) -> tuple[dict, dict, dict]
     return table, source, target
 
 
-def _chunked_labels(tmp_path: Path, *, native: bool, no_kernel: bool) -> dict:
+def _chunked_labels(
+    tmp_path: Path, *, native: bool, no_kernel: bool, flags: tuple[str, ...] = ()
+) -> dict:
     """Run a one- or two-table `--chunked` job and return its `--json` document."""
     cfg = _json.loads(_json.dumps(yaml.safe_load(_hash_eligible_config(tmp_path).read_text())))
     if no_kernel:
@@ -50,7 +52,7 @@ def _chunked_labels(tmp_path: Path, *, native: bool, no_kernel: bool) -> dict:
             cfg["targets"] = {"notes": target}
     path = tmp_path / "chunked.yaml"
     path.write_text(yaml.dump(cfg))
-    result = runner.invoke(app, ["run", str(path), "--chunked", "--json"])
+    result = runner.invoke(app, ["run", str(path), "--chunked", "--json", *flags])
     assert result.exit_code == 0, result.output
     return _json.loads(result.stdout)
 
@@ -63,7 +65,8 @@ def test_chunked_label_is_pandas_for_an_admitted_table_with_no_kernel(tmp_path: 
 
 
 def test_chunked_label_is_pandas_without_a_companion(tmp_path: Path, force_absent_companion: None):
-    payload = _chunked_labels(tmp_path, native=True, no_kernel=False)
+    # A default run refuses without a companion (COMPANION-REQUIRED); `--no-native` is the route.
+    payload = _chunked_labels(tmp_path, native=True, no_kernel=False, flags=("--no-native",))
     assert payload["native_route"]["label"] == "chunked stream (pandas)"
 
 

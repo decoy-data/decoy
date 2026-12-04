@@ -26,9 +26,15 @@ from tests.e2e.delivery_sink._support import latest, project, run, runs, vaulted
 posix = pytest.mark.skipif(sys.platform == "win32", reason="the strict stage is POSIX only")
 
 
+def _no_native(argv: tuple[str, ...]) -> list[str]:
+    """A `run` child takes the Python path: a pip venv has no native companion, and a default
+    run now refuses without one (COMPANION-REQUIRED). These tests are about locks, not routes."""
+    return [*argv, "--no-native"] if argv[:1] == ("run",) else list(argv)
+
+
 def _decoy(*argv: str) -> subprocess.Popen:
     return subprocess.Popen(
-        [sys.executable, "-m", "decoy", *argv],
+        [sys.executable, "-m", "decoy", *_no_native(argv)],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=child_env(),
@@ -168,6 +174,7 @@ def test_at46_a_killed_run_leaves_a_state_the_next_run_can_read(
             _DRIVER,
             point,
             "run",
+            "--no-native",
             str(yml),
             "--json",
             "--vault",
@@ -195,7 +202,17 @@ def test_at46_a_killed_run_leaves_a_state_the_next_run_can_read(
         assert live == "old evidence\n"  # never evidence for a run that is not current
     if point == "after_bind":
         rerun = subprocess.run(
-            [sys.executable, "-m", "decoy", "run", str(yml), "--json", "--vault", str(vault)],
+            [
+                sys.executable,
+                "-m",
+                "decoy",
+                "run",
+                "--no-native",
+                str(yml),
+                "--json",
+                "--vault",
+                str(vault),
+            ],
             capture_output=True,
             text=True,
             env=child_env(),

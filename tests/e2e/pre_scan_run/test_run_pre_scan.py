@@ -461,7 +461,7 @@ def test_t16_run_all_child_exit_4(tmp_path: Path) -> None:
     (root / "pipelines" / "a").mkdir(parents=True)
     (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
     write_pipeline(root / "pipelines" / "a", pre_scan=FAIL, email="passthrough")
-    result = runner.invoke(app, ["--project", str(root), "run", "--all"])
+    result = runner.invoke(app, ["--project", str(root), "run", "--all", "--no-native"])
     assert result.exit_code == 4, result.output
 
 

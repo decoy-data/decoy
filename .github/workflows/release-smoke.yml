@@ -115,5 +115,6 @@ jobs:
           .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
           # Run outputs land in out/<pipeline>/<run id>/, and LATEST names the newest run.
           cd smoke_run
-          ../.smoke/bin/decoy run pipeline.yaml
+          # A pip wheel has no native companion until PIP-NATIVE-EXTRA, and a default run refuses without one.
+          ../.smoke/bin/decoy run --no-native pipeline.yaml
           test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"

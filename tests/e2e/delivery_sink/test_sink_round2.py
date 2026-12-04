@@ -469,7 +469,7 @@ def test_at51_the_second_run_reaches_the_pointer_lock_and_waits_there(tmp_path: 
     _root, yml = project(tmp_path, tables=1)
     with _HeldRestore(yml) as first:
         proc = subprocess.Popen(
-            [sys.executable, "-c", _WAITER, "run", str(yml), "--json"],
+            [sys.executable, "-c", _WAITER, "run", "--no-native", str(yml), "--json"],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             env=child_env(),
@@ -637,6 +637,7 @@ def test_at46_a_run_killed_after_the_swap_leaves_a_whole_current_run(
             "-c",
             _KILL_AFTER_SWAP,
             "run",
+            "--no-native",
             str(yml),
             "--json",
             "--vault",

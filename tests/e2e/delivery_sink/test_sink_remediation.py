@@ -548,7 +548,17 @@ def test_at18_a_kill_after_the_bind_leaves_the_old_run_current_and_an_orphan_vau
     (old,) = runs(root)
     vault = tmp_path / "v.db"
     proc = subprocess.run(
-        [sys.executable, "-c", _KILL, "run", str(yml), "--json", "--vault", str(vault)],
+        [
+            sys.executable,
+            "-c",
+            _KILL,
+            "run",
+            "--no-native",
+            str(yml),
+            "--json",
+            "--vault",
+            str(vault),
+        ],
         capture_output=True,
         text=True,
         env=child_env(),
