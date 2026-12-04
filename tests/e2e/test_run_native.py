@@ -723,3 +723,61 @@ def test_broken_companion_error_never_leaks_cause(tmp_path: Path, monkeypatch: p
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--json"])
     assert "SECRET_PATH_SENTINEL" not in result.output
+
+
+# ---------------------------------------------------------------------------
+# PROP-FALLBACK C-F1a1: the four report keywords always reach run_pipeline (AT-D5),
+# and the run card has no `Next:` hint built from a key V2 does not have (AT-A9).
+# ---------------------------------------------------------------------------
+
+_REPORT_KEYWORDS = ("explain_plan", "fidelity_report", "post_validation", "post_validation_enforce")
+
+
+def _capture_report_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict:
+    import decoy_engine
+
+    real = decoy_engine.run_pipeline
+    seen: dict = {}
+
+    def _forward(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("decoy_engine.run_pipeline", _forward)
+    return seen
+
+
+def test_run_passes_report_keywords_false_when_flags_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    seen = _capture_report_kwargs(monkeypatch)
+    result = runner.invoke(app, ["run", str(_hash_eligible_config(tmp_path))])
+    assert result.exit_code == 0, result.output
+    for name in _REPORT_KEYWORDS:
+        assert name in seen
+        assert seen[name] is False
+
+
+def test_run_passes_report_keywords_with_requested_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    seen = _capture_report_kwargs(monkeypatch)
+    config = _hash_eligible_config(tmp_path)
+    result = runner.invoke(
+        app,
+        ["run", str(config), "--explain-plan", "--fidelity", "--post-validate-enforce"],
+    )
+    assert result.exit_code in (0, 4), result.output
+    assert seen["explain_plan"] is True
+    assert seen["fidelity_report"] is True
+    assert seen["post_validation"] is True
+    assert seen["post_validation_enforce"] is True
+
+
+def test_run_card_has_no_next_hint_and_helper_is_gone(tmp_path: Path):
+    from decoy.cli.run import _render
+
+    assert not hasattr(_render, "_next_hint_for_run")
+    result = runner.invoke(app, ["run", str(_hash_eligible_config(tmp_path))])
+    assert result.exit_code == 0, result.output
+    assert "Next:" not in result.output

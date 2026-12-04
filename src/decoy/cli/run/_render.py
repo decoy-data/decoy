@@ -9,7 +9,7 @@ from rich.text import Text
 from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
 from decoy.cli.run import _deliver, _result
-from decoy.cli.run._context import Mode, RunContext, outputs_shown, sample_discarded
+from decoy.cli.run._context import RunContext, outputs_shown, sample_discarded
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
 from decoy.ui import checks as check_results
@@ -50,17 +50,6 @@ def subset_summary_line(metrics: dict | None) -> str | None:
     kept = sum(t["kept_rows"] for t in tables)
     source = sum(t["source_rows"] for t in tables)
     return f"subset: kept {kept} of {source} rows across {len(metrics['tables'])} tables"
-
-
-def _next_hint_for_run(raw_cfg: dict | None, mode: "Mode") -> str | None:
-    """Best-effort follow-up hint based on the YAML's output path."""
-    try:
-        out = raw_cfg.get("output", {}).get("path") if isinstance(raw_cfg, dict) else None
-        if out:
-            return f"head {out}"
-    except Exception:
-        pass
-    return None
 
 
 def _blocking_failed(ctx: RunContext) -> bool:
@@ -203,7 +192,6 @@ def finish(ctx: RunContext) -> None:
         ctx.state,
         command="decoy run",
         facts=facts,
-        next_hint=_next_hint_for_run(ctx.raw_cfg, ctx.mode),
         status="ok",
     )
 

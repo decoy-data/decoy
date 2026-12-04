@@ -118,8 +118,9 @@ def test_init_preset_generate_produces_generator_yaml(tmp_path: Path):
 
 # --- Regression: column-aware scaffold must round-trip through the real ---
 # --- engine ColumnConfig (extra="forbid"), not just the CLI's own       ---
-# --- best-effort `_validate_scaffold` check (which silently no-ops if   ---
-# --- decoy_engine can't be imported). This is the gap that let a       ---
+# --- own check (the old best-effort `_validate_scaffold` no-op'd when   ---
+# --- decoy_engine could not be imported; it is gone). This is the gap   ---
+# --- that let a                                                        ---
 # --- `params:` block ship for date_shift/truncate/fpe: no test drove   ---
 # --- `decoy init <file>` on data that infers to those three strategies ---
 # --- and then independently re-validated the output against            ---

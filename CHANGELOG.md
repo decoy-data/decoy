@@ -39,6 +39,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy run` always passes the four report options to the engine (PROP-FALLBACK C-F1a1).** `explain_plan`, `fidelity_report`, `post_validation` and `post_validation_enforce` are sent on every plain run, with `false` when no flag is set. The run card no longer builds a `Next:` hint from an `output.path` key that a V2 config does not have. Output does not change.
+
 - **Engine repin to `decoy-engine==0.28.8` (`v0.28.8`).** The pin moves from 0.28.7. The engine refuses a mask formula that is missing or unusable before it writes any output, keeps the anchor dates of a windowed date column, reads loader schemas in the foreign-key hazard check, and gives `bucketize` and `top_code` the same ingest gates and run diagnostics in the native path. No dependency changes, so `requirements-certified.txt` keeps its 70 pins. Its recorded fingerprint moves to `46dfd424`, the row the engine certifies in 0.28.8, and the repin fixes the fit code-column scan to read in chunks, so a wide file no longer needs its whole text in memory. No CLI flag or verb changes.
 
 - **Engine repin to `decoy-engine==0.28.7` (`v0.28.7`).** The pin moves from 0.28.6. The engine now needs pandas 2.0 or later and moves Faker to 40.54.0, so generated values for a given seed can change. A generate column of a pooled Faker type draws from a pool at 50,000 rows or more. A chunked run now uses the usable cores for its native kernels; the CLI keeps one thread for it, as before. `requirements-certified.txt` pins `faker==40.54.0`; its recorded fingerprint is stale until the engine certifies a row for that set. No CLI flag or verb changes.

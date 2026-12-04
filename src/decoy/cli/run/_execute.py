@@ -476,19 +476,12 @@ def execute(ctx: RunContext) -> None:
 
         _key_kwargs = {} if ctx.key_provider is None else {"key_provider": ctx.key_provider}
         instance_locale = (ctx.config_dict.get("global_settings") or {}).get("default_locale")
-        # S5 report kwargs are passed only when a report flag was requested, so
-        # the default call shape stays valid on an older engine (the native-compat
-        # contract in test_run_native).
-        _report_kwargs = (
-            {
-                "explain_plan": ctx.explain_plan,
-                "fidelity_report": ctx.fidelity,
-                "post_validation": ctx.post_validation,
-                "post_validation_enforce": ctx.post_validate_enforce,
-            }
-            if ctx._report_flags
-            else {}
-        )
+        _report_kwargs = {
+            "explain_plan": ctx.explain_plan,
+            "fidelity_report": ctx.fidelity,
+            "post_validation": ctx.post_validation,
+            "post_validation_enforce": ctx.post_validate_enforce,
+        }
         ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
         result = run_pipeline(
             resolved_source_config(ctx.config_dict, ctx.config.parent),
