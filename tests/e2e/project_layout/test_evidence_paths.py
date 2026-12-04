@@ -269,7 +269,14 @@ def _ci_repo(tmp_path: Path) -> Path:
     _pipeline(root)
     (root / "build").mkdir()
     proc = run_decoy(
-        ["run", "pipelines/orders/pipeline.yaml", "--evidence-out", "build/evidence.json"], root
+        [
+            "run",
+            "pipelines/orders/pipeline.yaml",
+            "--no-native",
+            "--evidence-out",
+            "build/evidence.json",
+        ],
+        root,
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
     evidence = "  evidence:\n    - {id: e, manifest: proj/build/evidence.json}\n"
