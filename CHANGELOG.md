@@ -69,6 +69,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 - **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.
 
+### Documentation
+
+- **The frozen-surface map lists every `DECOY_*` environment variable as public or internal (ENV-FREEZE).** `versioning.md` makes the public names part of the 1.0 contract, and a new sentry fails when code reads a name the map does not list.
+
 ### Breaking
 
 - **`decoy init FILE...` writes a `.decoy` scaffold by default (INIT-SCAN-SCAFFOLD C5a, breaking, pre-1.0).** A project pipeline is now `pipelines/<name>/pipeline.decoy`, and `-o -` prints `.decoy` text. Every rule the scan suggests ends with `?` and has a `# REVIEW:` note above it, so each column is its own line. `decoy validate` and `decoy run` refuse the file (`lang.unreviewed`, one per mark) until you check each line and remove its `?`. Add `--yaml` for the old YAML scaffold, or name the output `p.yaml`. The `-o` file name picks the kind: `.decoy`, `.yaml` or `.yml`; any other name exits 1 with `init.output_kind`, and `--yaml` with a `.decoy` name exits 1 with `init.output_kind_conflict`. A pipeline folder that already holds the other kind exits 1 with `layout.pipeline_file_ambiguous`. A keyed scaffold carries the mask-secret guidance in its header and prints the same hint. Anything that reads `init -o -` as YAML or expects `pipeline.yaml` must pass `--yaml`. The preset path still writes YAML.
