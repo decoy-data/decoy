@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from decoy._atomic_batch import BatchOutcome
 from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
 from decoy.cli.io import _pointer
 from decoy.cli.io._batch import BatchStage, StagedPlacer, publish_one
@@ -421,20 +422,27 @@ class DeliverySink:
         if isinstance(self._placer, _Direct):
             self._placer.publish_quarantine()
 
-    def publish_tables(self, ledger: Ledger) -> None:
-        """Publish the staged tables in declared order (pass-through only; a no-op elsewhere).
+    def publish_tables(self, ledger: Ledger, order: Iterable[str] = ()) -> None:
+        """Publish the staged tables in `order` (the declared targets; pass-through only).
 
-        Each file enters `ledger` only after its own publish, so a failure records exactly what
-        reached disk. The first failure drops the stages not yet published."""
+        The engine writes tables in its own order, so the stages are sorted first. Each file
+        enters `ledger` only once its batch committed, so a failure or an interrupt records
+        exactly what reached disk. The first failure drops the stages not yet published."""
         if not isinstance(self._placer, _Direct):
             return
-        pending = self._placer.take_tables()
+        rank = {name: i for i, name in enumerate(order)}
+        pending = sorted(self._placer.take_tables(), key=lambda t: rank.get(t[0], len(rank)))
         try:
             while pending:
                 name, target = pending.pop(0)
+                outcome = BatchOutcome()
                 try:
                     with _publication(ledger, name, target.path):
-                        publish_one(target)
+                        publish_one(target, outcome)
+                except BaseException:
+                    if outcome.committed:  # an interrupt after the commit point
+                        ledger[name] = LocalOutput(target.path)
+                    raise
                 finally:
                     self._placer.drop(target)
         finally:

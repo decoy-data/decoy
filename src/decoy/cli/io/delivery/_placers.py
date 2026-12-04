@@ -83,7 +83,7 @@ class Direct:
     def settle_quarantine(self, rows: int) -> None:
         """Keep the staged rows for the publish after the tables, or drop an empty stage."""
         if self._quarantine is not None and rows <= 0:
-            self.abort()
+            self.drop_quarantine()  # only this stage: the staged tables still publish
         elif rows > 0:
             self._settled = True
 
@@ -96,11 +96,14 @@ class Direct:
         elif target is not None:
             self._drop(target)
 
-    def abort(self) -> None:
-        """A refused or failed run: staged tables and rows are removed, nothing reaches the folder."""
+    def drop_quarantine(self) -> None:
         target, self._quarantine = self._quarantine, None
         if target is not None:
             self._drop(target)
+
+    def abort(self) -> None:
+        """A refused or failed run: staged tables and rows are removed, nothing reaches the folder."""
+        self.drop_quarantine()
         for _name, staged in self.take_tables():
             self._drop(staged)
 
