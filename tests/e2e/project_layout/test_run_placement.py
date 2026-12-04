@@ -685,8 +685,8 @@ def test_quarantine_goes_to_the_engine_as_the_placed_path_not_in_the_config(
     from decoy.cli.io._pointer import pointer_supported
 
     placed = Path(call["quarantine_path"])
-    assert placed.name == "q.jsonl"
     if pointer_supported():
+        assert placed.name == "q.jsonl"
         # The engine writes into the reserved stage slot, a hidden sibling of the run folder
         # in the pipeline folder; delivery moves the file into the run folder.
         from decoy.cli.io._run_outputs import _STAGE_SIBLING
@@ -695,7 +695,10 @@ def test_quarantine_goes_to_the_engine_as_the_placed_path_not_in_the_config(
         assert slot != run.resolve()
         assert _STAGE_SIBLING.fullmatch(slot.name)
     else:
-        assert placed == run.resolve() / "q.jsonl"
+        # C-F1b-2: the pass-through placer stages the quarantine beside its declared path, and
+        # publishes it under the declared name only after the tables are written.
+        assert placed.parent == run.resolve()
+        assert re.fullmatch(r"\.decoy-stage-[0-9a-f]{12}\.q\.jsonl", placed.name)
     assert call["config"]["quarantine"]["output_path"] == "q.jsonl"
 
 
