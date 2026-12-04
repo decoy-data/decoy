@@ -10,10 +10,10 @@ import importlib.util
 import os
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path, PurePosixPath
 from stat import S_ISDIR, S_ISLNK, S_ISREG
-from typing import Any
+from typing import Any, NamedTuple
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -294,3 +294,129 @@ def decision_problem(text: object) -> str | None:
     if not is_dated_owner_decision(text) or weak_reason(str(text).split(" ", 2)[2]):
         return _DECISION_TEXT
     return None
+
+
+def decisions(doc: dict[str, Any]) -> dict[str, dict[str, str]]:
+    """``{table: {name: decision string}}``; non-string values are left to ``closed_keys``."""
+    out: dict[str, dict[str, str]] = {}
+    for table in DECISION_TABLES:
+        rows = doc.get(table, {})
+        out[table] = (
+            {k: v for k, v in rows.items() if isinstance(v, str)} if isinstance(rows, dict) else {}
+        )
+    return out
+
+
+def table_names(doc: dict[str, Any]) -> dict[str, set[str]]:
+    """Every key of each decision table, whatever its value type (freshness is about names)."""
+    out: dict[str, set[str]] = {}
+    for table in DECISION_TABLES:
+        rows = doc.get(table)
+        out[table] = set(rows) if isinstance(rows, dict) else set()
+    return out
+
+
+def fresh(
+    head: dict[str, str], base: set[str], problem: Callable[[object], str | None]
+) -> set[str]:
+    """Names of valid decisions at head whose name is not in the base table."""
+    return {name for name, text in head.items() if name not in base and problem(text) is None}
+
+
+def new_decisions(
+    head: dict[str, dict[str, str]],
+    base: dict[str, set[str]],
+    approvals: dict[str, dict[str, str]],
+    base_approvals: dict[str, dict[str, str]],
+) -> list[str]:
+    """Report lines for every decision row at head whose name is not at base."""
+    out = [
+        f"decision {table} {name}: {text}"
+        for table in DECISION_TABLES
+        for name, text in sorted(head[table].items())
+        if name not in base[table]
+    ]
+    out += [
+        f"decision approved_growth {sid} {key}: {text}"
+        for sid, rows in sorted(approvals.items())
+        for key, text in sorted(rows.items())
+        if key not in base_approvals.get(sid, {})
+    ]
+    return out
+
+
+class Pairing(NamedTuple):
+    """Result of ``pair_keys``: which donor key each successor key took, and what is left over."""
+
+    spent: dict[tuple[str, str], str]  # (donor id, key) -> successor id that took it
+    ambiguous: list[str]  # keys a successor holds that more than one free donor holds
+    unmatched: list[tuple[str, str]]  # (successor id, key) with no free donor
+
+
+def pair_keys(
+    donors: Mapping[str, Iterable[str]], successors: Mapping[str, Iterable[str]]
+) -> Pairing:
+    """The one-to-one rule for moving keys from removed ids to new ids.
+
+    Each ``(donor, key)`` pair is taken at most once, in successor-id then key order. A key with
+    two free donors is ambiguous and takes neither.
+    """
+    holders: dict[str, list[str]] = {}
+    for did, keys in donors.items():
+        for key in keys:
+            holders.setdefault(key, []).append(did)
+    spent: dict[tuple[str, str], str] = {}
+    ambiguous: list[str] = []
+    unmatched: list[tuple[str, str]] = []
+    for sid in sorted(successors):
+        for key in sorted(successors[sid]):
+            free = [d for d in holders.get(key, []) if (d, key) not in spent]
+            if len(free) > 1:
+                ambiguous.append(key)
+            elif free:
+                spent[(free[0], key)] = sid
+            else:
+                unmatched.append((sid, key))
+    return Pairing(spent, ambiguous, unmatched)
+
+
+def transfer_findings(
+    donors: dict[str, dict[str, object]],
+    successors: dict[str, dict[str, object]],
+    loosened: Callable[[object, object], bool],
+    removed: Iterable[str] = (),
+) -> list[str]:
+    """Match every successor key to one removed donor's key; each ``(donor, key)`` pair once.
+
+    ``donors`` are removed ids without a fresh retirement, ``successors`` the ids new in the
+    diff. A key with no free donor is new, a key with two free donors is ambiguous, a matched key
+    may not loosen a ceiling against its donor (``loosened(head, base)``), and every donor must
+    supply at least one key. A donor key no successor takes is dropped, which is allowed.
+    """
+    if not donors and not successors:
+        return []
+    pairing = pair_keys(donors, successors)
+    supplied = {d for d, _ in pairing.spent}
+    unmatched = sorted({key for _, key in pairing.unmatched})
+    raised = sorted(
+        key
+        for (d, key), sid in pairing.spent.items()
+        if loosened(successors[sid][key], donors[d][key])
+    )
+    ids = ", ".join(sorted(donors or removed))
+    out = [
+        f"replacement or split: key {key} has more than one removed donor"
+        for key in pairing.ambiguous
+    ]
+    if unmatched:
+        out.append(f"replacement or split of {ids} adds key(s): {', '.join(unmatched)}")
+    if raised:
+        out.append(
+            f"replacement or split of {ids} raised or dropped max for key(s): {', '.join(raised)}"
+        )
+    out += [
+        f"{d}: removed from the registry without a fresh [retired] decision or a key moved to a new sentry"
+        for d in sorted(donors)
+        if d not in supplied
+    ]
+    return out
