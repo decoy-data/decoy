@@ -1,0 +1,319 @@
+"""S1b-2 SINK-COVERAGE, failures and spill (AT-S1d, j, l), per delivery kind.
+
+Each cell proves the table really streamed first, then checks that an interrupt after the
+engine's commit publishes nothing and that the engine's hold-back spill lands in the folder the
+kind names and leaves nothing behind.
+"""
+
+from __future__ import annotations
+
+import stat
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+from unittest import mock
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+import yaml
+
+from decoy.cli.io import TargetSink
+from tests.csv_sources import file_source
+from tests.e2e.delivery_sink._support import latest, run, runs
+from tests.e2e.run_stream._support import install_probe, spy_sink
+from tests.e2e.run_stream.test_sink_wiring import (
+    FORCE_OFF,
+    KINDS,
+    _assert_streamed,
+    _invoke,
+    _project,
+    _visible,
+    posix,
+)
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
+
+
+@pytest.fixture(autouse=True)
+def _secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    for var, value in secret_env().items():
+        monkeypatch.setenv(var, value)
+
+
+# AT-S1d: an interrupt after the engine committed ----------------------------------------------
+
+
+def _stop_after_commit(monkeypatch: pytest.MonkeyPatch, where: str) -> list[int]:
+    """Count `commit()` calls, then raise Ctrl-C inside `stage_resident` (still in the `with`) or
+    from `record_rows` (the `with` has exited and `_deliver` has not run)."""
+    commits: list[int] = []
+    real_commit = TargetSink.commit
+
+    def commit(self: TargetSink) -> None:
+        commits.append(1)
+        real_commit(self)
+
+    monkeypatch.setattr(TargetSink, "commit", commit)
+    real_stage = TargetSink.stage_resident
+
+    def stage_then_stop(self: TargetSink, outputs: Any) -> None:
+        real_stage(self, outputs)
+        raise KeyboardInterrupt
+
+    def stop(*_a: Any, **_k: Any) -> None:
+        raise KeyboardInterrupt
+
+    if where == "inside":
+        monkeypatch.setattr(TargetSink, "stage_resident", stage_then_stop)
+    else:
+        monkeypatch.setattr("decoy.cli.run._execute.record_rows", stop)
+    return commits
+
+
+_CELLS = [
+    pytest.param("inside", "strict", marks=posix),
+    ("inside", "fixed"),
+    ("inside", "pass_through"),
+    pytest.param("after", "strict", marks=posix),
+    ("after", "fixed"),
+]
+
+
+@pytest.mark.parametrize(("where", "kind"), _CELLS)
+def test_at_s1d_an_interrupt_after_the_engine_commit_publishes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str, kind: str
+) -> None:
+    yml = _project(tmp_path)
+    root = yml.parents[2]
+    assert _invoke(kind, yml, monkeypatch).exit_code == 0  # the previous run is what must survive
+    before = ({p: p.read_bytes() for p in _visible(kind, yml)}, runs(root), latest(root))
+    install_probe(monkeypatch, chunk_rows=1)
+    spy = spy_sink(monkeypatch)
+    commits = _stop_after_commit(monkeypatch, where)
+    result = _invoke(kind, yml, monkeypatch)
+    _assert_streamed(spy, ["t1", "t2"])
+    assert commits == [1], "the engine committed before the interrupt"
+    assert result.exit_code == 130, result.output
+    assert ({p: p.read_bytes() for p in _visible(kind, yml)}, runs(root), latest(root)) == before
+    assert not list(root.rglob("._decoy*")) and not list(root.rglob("*_hold*"))
+
+
+# AT-S1j and AT-S1l: the engine's hold-back spill ------------------------------------------------
+
+CHUNK = 10
+ROWS = 16 * CHUNK
+LATE_NULL_CHUNKS = 4
+
+
+@dataclass
+class Spill:
+    """What the engine's spill did: each stage it made, its parent, and the run metrics."""
+
+    stages: list[Path] = field(default_factory=list)
+    parents: list[Path] = field(default_factory=list)
+    at_write: list[list[str]] = field(default_factory=list)
+    metrics: list[dict] = field(default_factory=list)
+    stage_dirs: list[Path] = field(default_factory=list)
+
+
+def _late_project(root: Path, target: str, *, project: bool = True) -> Path:
+    """One Parquet table whose date column stays null for the first four chunks.
+
+    A passthrough column resolves on chunk one, so the late type comes from a `bucket_perturb`
+    column: the engine cannot open its writer until chunk five and must hold chunks back.
+    """
+    root.mkdir(parents=True)
+    nulls = LATE_NULL_CHUNKS * CHUNK
+    dates = [f"2021-{1 + (i % 12):02d}-15" for i in range(ROWS - nulls)]
+    table = pa.table(
+        {
+            "h": [f"u{i}@x.example" for i in range(ROWS)],
+            "val": pa.array([None] * nulls + dates, pa.string()),
+        }
+    )
+    pq.write_table(table, root / "in.parquet", row_group_size=40)
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 3, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"t": file_source(root / "in.parquet", "parquet")},
+        "tables": [
+            {
+                "name": "t",
+                "columns": [
+                    {"name": "h", "strategy": "hash", "namespace": "hn"},
+                    {
+                        "name": "val",
+                        "strategy": "bucket_perturb",
+                        "namespace": "tier_ns",
+                        "provider_config": {"date_format": "%Y-%m-%d", "bucket": "month"},
+                    },
+                ],
+            }
+        ],
+        "targets": {"t": {"type": "file", "format": "csv", "path": target}},
+    }
+    if project:
+        (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+        yml = root / "pipelines" / "orders" / "pipeline.yaml"
+        yml.parent.mkdir(parents=True)
+    else:
+        yml = root / "pipeline.yaml"
+    yml.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return yml
+
+
+def _resident_bytes(tmp_path: Path) -> bytes:
+    """The delivered CSV of the same job with the sink forced off and no streaming."""
+    yml = _late_project(tmp_path / "base", "t.csv")
+    with mock.patch(FORCE_OFF, return_value="run.sink_unused.vault"):
+        assert run(yml).exit_code == 0
+    (found,) = {p.resolve() for p in (yml.parents[2] / "out").rglob("t.csv")}
+    return found.read_bytes()
+
+
+def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: Any) -> Spill:
+    """Make the late column spill after two chunks, and record where the engine puts the stage.
+
+    Installed after `spy_sink` so the observers wrap its wrappers. `at_write` is the stage's
+    contents when the sink is first asked to write, i.e. after the spill writes completed.
+    """
+    import decoy_engine
+    from decoy_engine.fileaccess import _local
+    from decoy_engine.publication import DeliveryStage
+
+    monkeypatch.setattr("decoy_engine.execution._chunked_output_sink.ROW_GROUP_ROWS", 2 * CHUNK)
+    seen = Spill()
+    real_stage = _local._make_stage_dir
+
+    def make_stage(parent: Path, prefix: str, **kwargs: Any) -> Path:
+        made = real_stage(parent, prefix, **kwargs)  # (stage path, held descriptor)
+        if prefix == "_decoy_hold_":
+            seen.stages.append(Path(made[0]))
+            seen.parents.append(Path(parent).resolve())
+        return made
+
+    monkeypatch.setattr(_local, "_make_stage_dir", make_stage)
+    real_write = TargetSink.write_batches
+
+    def write(self: TargetSink, table: str, *args: Any, **kwargs: Any) -> Any:
+        seen.at_write.append(sorted(c.name for s in seen.stages for c in s.iterdir()))
+        return real_write(self, table, *args, **kwargs)
+
+    monkeypatch.setattr(TargetSink, "write_batches", write)
+    real_dir = DeliveryStage.stage_dir
+
+    def stage_dir(self: Any) -> Any:
+        path = real_dir(self)
+        seen.stage_dirs.append(Path(path).resolve())
+        return path
+
+    monkeypatch.setattr(DeliveryStage, "stage_dir", stage_dir)
+    real_run = decoy_engine.run_pipeline
+
+    def run_pipeline(config: Any, sources: Any, **kwargs: Any) -> Any:
+        result = real_run(config, sources, **kwargs)
+        seen.metrics.append(result.quality_metrics["auto_chunk"]["output"])
+        return result
+
+    monkeypatch.setattr(decoy_engine, "run_pipeline", run_pipeline)
+    return seen
+
+
+def _spilled(monkeypatch: pytest.MonkeyPatch, **spy_kwargs: Any) -> tuple[Any, Spill]:
+    install_probe(monkeypatch, chunk_rows=CHUNK)
+    spy = spy_sink(monkeypatch, **spy_kwargs)
+    return spy, _force_spill(monkeypatch, spy)
+
+
+def _litter(root: Path) -> list[Path]:
+    return [p for p in root.rglob("*") if p.name.startswith(("_decoy_hold_", "._decoy"))]
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_at_s1j_the_spill_lands_in_the_stage_folder_of_its_kind_and_is_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    expected_bytes = _resident_bytes(tmp_path)
+    yml = _late_project(tmp_path / "run", "t.csv")
+    root = yml.parents[2]
+    spy, seen = _spilled(monkeypatch)
+    result = _invoke(kind, yml, monkeypatch)
+    assert not spy.raised, result.output
+    _assert_streamed(spy, ["t"])
+    assert result.exit_code == 0, result.output
+    (block,) = seen.metrics
+    assert block["spilled_chunks"] > 0 and block["held_back_chunks"] == LATE_NULL_CHUNKS
+    (stage,) = seen.stages
+    assert not stage.exists()
+    expected = {
+        "strict": seen.stage_dirs[-1:] if seen.stage_dirs else [],
+        "fixed": [(root / "fixed").resolve()],
+        "pass_through": [runs(root)[0].resolve()] if runs(root) else [],
+    }[kind]
+    assert seen.parents == expected, (seen.parents, expected)
+    (delivered,) = {p.resolve() for p in _visible(kind, yml)}
+    assert delivered.read_bytes() == expected_bytes
+    assert _litter(root) == []
+    if kind == "strict":
+        descriptor = (runs(root)[0] / "_decoy_publication.json").read_text(encoding="utf-8")
+        assert "hold" not in descriptor
+
+
+@pytest.mark.parametrize("kind", [pytest.param("fixed"), "pass_through"])
+def test_at_s1j_a_fault_after_a_spill_write_removes_the_stage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    yml = _late_project(tmp_path / "run", "t.csv")
+    root = yml.parents[2]
+    spy, seen = _spilled(monkeypatch, fault_on=1)
+    result = _invoke(kind, yml, monkeypatch)
+    assert spy.streamed, result.output
+    (stage,) = seen.stages
+    assert spy.fired and seen.at_write and seen.at_write[0], "a spill write completed first"
+    assert result.exit_code == 3, result.output
+    assert not stage.exists()
+    assert _visible(kind, yml) == [] and _litter(root) == []
+
+
+@posix
+def test_at_s1j_a_fixed_folder_made_for_the_spill_is_private(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    yml = _late_project(tmp_path / "run", "t.csv")
+    out = yml.parents[2] / "fixed"
+    assert not out.exists()
+    spy, seen = _spilled(monkeypatch)
+    # An explicit report path keeps anything else from making the folder before the spill does.
+    result = _invoke("fixed", yml, monkeypatch, "--integrity-out", str(tmp_path / "integrity.json"))
+    _assert_streamed(spy, ["t"])
+    assert result.exit_code == 0, result.output
+    assert seen.parents == [out.resolve()]
+    assert stat.S_IMODE(out.stat().st_mode) == 0o700
+
+
+@pytest.mark.parametrize("folder_exists", [True, False], ids=["exists", "absent"])
+def test_at_s1l_absolute_targets_spill_into_their_own_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder_exists: bool
+) -> None:
+    expected_bytes = _resident_bytes(tmp_path)
+    dest = tmp_path / "dest"
+    if folder_exists:
+        dest.mkdir()
+    yml = _late_project(tmp_path / "run", str(dest / "t.csv"), project=False)
+
+    # `.decoy` is the CLI's own state folder, made by any run; no output may land beside the YAML.
+    def beside() -> list[str]:
+        return sorted(p.name for p in yml.parent.iterdir() if p.name != ".decoy")
+
+    beside_yaml = beside()
+    spy, seen = _spilled(monkeypatch)
+    result = run(yml)
+    assert not spy.raised, result.output
+    _assert_streamed(spy, ["t"])
+    assert result.exit_code == 0, result.output
+    assert seen.metrics and seen.metrics[0]["spilled_chunks"] > 0
+    (stage,) = seen.stages
+    assert seen.parents == [dest.resolve()] and not stage.exists()
+    assert sorted(p.name for p in dest.iterdir()) == ["t.csv"]
+    assert (dest / "t.csv").read_bytes() == expected_bytes
+    assert beside() == beside_yaml
