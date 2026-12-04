@@ -275,7 +275,7 @@
 <text xml:space="preserve" text-anchor="middle" x="4727.85" y="-2066.45" font-family="Times,serif" font-size="14.00" fill="green">validation</text>
 </g>
 <!-- decoy.ci.contracts._Strict -->
-<g id="node306" class="node">
+<g id="node304" class="node">
 <title>decoy.ci.contracts._Strict</title>
 <polygon fill="none" stroke="black" points="5159.25,-2426.62 5159.25,-2502.38 5356.75,-2502.38 5356.75,-2426.62 5159.25,-2426.62"/>
 <text xml:space="preserve" text-anchor="start" x="5234.38" y="-2485.07" font-family="Times,serif" font-size="14.00">_Strict</text>
@@ -1416,7 +1416,7 @@
 <text xml:space="preserve" text-anchor="start" x="15423.75" y="-1915.83" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.cli.library._policy._Strict -->
-<g id="node305" class="node">
+<g id="node306" class="node">
 <title>decoy.cli.library._policy._Strict</title>
 <polygon fill="none" stroke="black" points="16035.25,-2184.5 16035.25,-2260.25 16232.75,-2260.25 16232.75,-2184.5 16035.25,-2184.5"/>
 <text xml:space="preserve" text-anchor="start" x="16110.38" y="-2242.95" font-family="Times,serif" font-size="14.00">_Strict</text>
@@ -1883,26 +1883,26 @@
 <polyline fill="none" stroke="black" points="20132.88,-560.5 20391.12,-560.5"/>
 <text xml:space="preserve" text-anchor="start" x="20259.75" y="-543.2" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.evidence.ManifestError -->
-<g id="node103" class="node">
-<title>decoy.cli.evidence.ManifestError</title>
-<polygon fill="none" stroke="black" points="20409,-543.88 20409,-636.88 20527,-636.88 20527,-543.88 20409,-543.88"/>
-<text xml:space="preserve" text-anchor="start" x="20417" y="-619.58" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
-<polyline fill="none" stroke="black" points="20409,-611.62 20527,-611.62"/>
-<text xml:space="preserve" text-anchor="start" x="20420" y="-594.33" font-family="Times,serif" font-size="14.00" fill="red">kind : str</text>
-<text xml:space="preserve" text-anchor="start" x="20420" y="-577.08" font-family="Times,serif" font-size="14.00" fill="red">message : str</text>
-<polyline fill="none" stroke="black" points="20409,-569.12 20527,-569.12"/>
-<text xml:space="preserve" text-anchor="start" x="20465.75" y="-551.83" font-family="Times,serif" font-size="14.00" fill="red"> </text>
-</g>
 <!-- decoy.ci.manifest.ManifestError -->
-<g id="node104" class="node">
+<g id="node103" class="node">
 <title>decoy.ci.manifest.ManifestError</title>
-<polygon fill="none" stroke="black" points="20545.25,-552.5 20545.25,-628.25 20682.75,-628.25 20682.75,-552.5 20545.25,-552.5"/>
-<text xml:space="preserve" text-anchor="start" x="20563" y="-610.95" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
-<polyline fill="none" stroke="black" points="20545.25,-603 20682.75,-603"/>
-<text xml:space="preserve" text-anchor="start" x="20553.25" y="-585.7" font-family="Times,serif" font-size="14.00" fill="red">reason_code : str</text>
-<polyline fill="none" stroke="black" points="20545.25,-577.75 20682.75,-577.75"/>
-<text xml:space="preserve" text-anchor="start" x="20611.75" y="-560.45" font-family="Times,serif" font-size="14.00" fill="red"> </text>
+<polygon fill="none" stroke="black" points="20409.25,-552.5 20409.25,-628.25 20546.75,-628.25 20546.75,-552.5 20409.25,-552.5"/>
+<text xml:space="preserve" text-anchor="start" x="20427" y="-610.95" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
+<polyline fill="none" stroke="black" points="20409.25,-603 20546.75,-603"/>
+<text xml:space="preserve" text-anchor="start" x="20417.25" y="-585.7" font-family="Times,serif" font-size="14.00" fill="red">reason_code : str</text>
+<polyline fill="none" stroke="black" points="20409.25,-577.75 20546.75,-577.75"/>
+<text xml:space="preserve" text-anchor="start" x="20475.75" y="-560.45" font-family="Times,serif" font-size="14.00" fill="red"> </text>
+</g>
+<!-- decoy.cli.evidence.ManifestError -->
+<g id="node104" class="node">
+<title>decoy.cli.evidence.ManifestError</title>
+<polygon fill="none" stroke="black" points="20565,-543.88 20565,-636.88 20683,-636.88 20683,-543.88 20565,-543.88"/>
+<text xml:space="preserve" text-anchor="start" x="20573" y="-619.58" font-family="Times,serif" font-size="14.00" fill="red">ManifestError</text>
+<polyline fill="none" stroke="black" points="20565,-611.62 20683,-611.62"/>
+<text xml:space="preserve" text-anchor="start" x="20576" y="-594.33" font-family="Times,serif" font-size="14.00" fill="red">kind : str</text>
+<text xml:space="preserve" text-anchor="start" x="20576" y="-577.08" font-family="Times,serif" font-size="14.00" fill="red">message : str</text>
+<polyline fill="none" stroke="black" points="20565,-569.12 20683,-569.12"/>
+<text xml:space="preserve" text-anchor="start" x="20621.75" y="-551.83" font-family="Times,serif" font-size="14.00" fill="red"> </text>
 </g>
 <!-- decoy.lang._ast.Mask -->
 <g id="node105" class="node">
@@ -2316,21 +2316,8 @@
 <polyline fill="none" stroke="black" points="27266.12,-560.5 27381.88,-560.5"/>
 <text xml:space="preserve" text-anchor="start" x="27321.75" y="-543.2" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.cli.io._pipelines.PipelineRef -->
-<g id="node140" class="node">
-<title>decoy.cli.io._pipelines.PipelineRef</title>
-<polygon fill="none" stroke="black" points="27400.12,-526.62 27400.12,-654.12 27581.88,-654.12 27581.88,-526.62 27400.12,-526.62"/>
-<text xml:space="preserve" text-anchor="start" x="27450.12" y="-636.83" font-family="Times,serif" font-size="14.00">PipelineRef</text>
-<polyline fill="none" stroke="black" points="27400.12,-628.88 27581.88,-628.88"/>
-<text xml:space="preserve" text-anchor="start" x="27408.12" y="-611.58" font-family="Times,serif" font-size="14.00">given_as : str</text>
-<text xml:space="preserve" text-anchor="start" x="27408.12" y="-594.33" font-family="Times,serif" font-size="14.00">name : str | None</text>
-<text xml:space="preserve" text-anchor="start" x="27408.12" y="-577.08" font-family="Times,serif" font-size="14.00">project : Project | None</text>
-<text xml:space="preserve" text-anchor="start" x="27408.12" y="-559.83" font-family="Times,serif" font-size="14.00">yaml : Path</text>
-<polyline fill="none" stroke="black" points="27400.12,-551.88 27581.88,-551.88"/>
-<text xml:space="preserve" text-anchor="start" x="27488.75" y="-534.58" font-family="Times,serif" font-size="14.00"> </text>
-</g>
 <!-- decoy.ci.contracts.PipelineRef -->
-<g id="node141" class="node">
+<g id="node140" class="node">
 <title>decoy.ci.contracts.PipelineRef</title>
 <polygon fill="none" stroke="black" points="5817.88,-2167.25 5817.88,-2277.5 6106.12,-2277.5 6106.12,-2167.25 5817.88,-2167.25"/>
 <text xml:space="preserve" text-anchor="start" x="5921.12" y="-2260.2" font-family="Times,serif" font-size="14.00">PipelineRef</text>
@@ -2346,6 +2333,19 @@
 <title>decoy.ci.contracts.PipelineRef&#45;&gt;decoy.ci.contracts._Strict</title>
 <path fill="none" stroke="black" d="M5907.58,-2277.96C5880.14,-2302.54 5845.08,-2329.84 5809,-2347 5665.87,-2415.08 5483.08,-2443.65 5368.24,-2455.46"/>
 <polygon fill="none" stroke="black" points="5368.11,-2451.95 5358.5,-2456.43 5368.8,-2458.92 5368.11,-2451.95"/>
+</g>
+<!-- decoy.cli.io._pipelines.PipelineRef -->
+<g id="node141" class="node">
+<title>decoy.cli.io._pipelines.PipelineRef</title>
+<polygon fill="none" stroke="black" points="27400.12,-526.62 27400.12,-654.12 27581.88,-654.12 27581.88,-526.62 27400.12,-526.62"/>
+<text xml:space="preserve" text-anchor="start" x="27450.12" y="-636.83" font-family="Times,serif" font-size="14.00">PipelineRef</text>
+<polyline fill="none" stroke="black" points="27400.12,-628.88 27581.88,-628.88"/>
+<text xml:space="preserve" text-anchor="start" x="27408.12" y="-611.58" font-family="Times,serif" font-size="14.00">given_as : str</text>
+<text xml:space="preserve" text-anchor="start" x="27408.12" y="-594.33" font-family="Times,serif" font-size="14.00">name : str | None</text>
+<text xml:space="preserve" text-anchor="start" x="27408.12" y="-577.08" font-family="Times,serif" font-size="14.00">project : Project | None</text>
+<text xml:space="preserve" text-anchor="start" x="27408.12" y="-559.83" font-family="Times,serif" font-size="14.00">yaml : Path</text>
+<polyline fill="none" stroke="black" points="27400.12,-551.88 27581.88,-551.88"/>
+<text xml:space="preserve" text-anchor="start" x="27488.75" y="-534.58" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.cli.io._pipelines.PipelineToken -->
 <g id="node142" class="node">
@@ -3395,8 +3395,22 @@
 <polyline fill="none" stroke="black" points="41546.38,-560.5 41723.62,-560.5"/>
 <text xml:space="preserve" text-anchor="start" x="41632.75" y="-543.2" font-family="Times,serif" font-size="14.00"> </text>
 </g>
-<!-- decoy.lang._ast.Shape -->
+<!-- decoy.lang._safety.Shape -->
 <g id="node210" class="node">
+<title>decoy.lang._safety.Shape</title>
+<polygon fill="none" stroke="black" points="41742.12,-518 41742.12,-662.75 41929.88,-662.75 41929.88,-518 41742.12,-518"/>
+<text xml:space="preserve" text-anchor="start" x="41813.88" y="-645.45" font-family="Times,serif" font-size="14.00">Shape</text>
+<polyline fill="none" stroke="black" points="41742.12,-637.5 41929.88,-637.5"/>
+<text xml:space="preserve" text-anchor="start" x="41750.12" y="-620.2" font-family="Times,serif" font-size="14.00">fixed : dict[str, Any]</text>
+<text xml:space="preserve" text-anchor="start" x="41750.12" y="-602.95" font-family="Times,serif" font-size="14.00">key : str</text>
+<text xml:space="preserve" text-anchor="start" x="41750.12" y="-585.7" font-family="Times,serif" font-size="14.00">positional : tuple[str, ...]</text>
+<text xml:space="preserve" text-anchor="start" x="41750.12" y="-568.45" font-family="Times,serif" font-size="14.00">variadic : str | None</text>
+<text xml:space="preserve" text-anchor="start" x="41750.12" y="-551.2" font-family="Times,serif" font-size="14.00">written : str</text>
+<polyline fill="none" stroke="black" points="41742.12,-543.25 41929.88,-543.25"/>
+<text xml:space="preserve" text-anchor="start" x="41833.75" y="-525.95" font-family="Times,serif" font-size="14.00"> </text>
+</g>
+<!-- decoy.lang._ast.Shape -->
+<g id="node211" class="node">
 <title>decoy.lang._ast.Shape</title>
 <polygon fill="none" stroke="black" points="2855.88,-1467.38 2855.88,-1560.38 2916.12,-1560.38 2916.12,-1467.38 2855.88,-1467.38"/>
 <text xml:space="preserve" text-anchor="start" x="2863.88" y="-1543.08" font-family="Times,serif" font-size="14.00">Shape</text>
@@ -3419,20 +3433,6 @@
 <path fill="none" stroke="black" d="M2887.28,-1560.72C2890.81,-1714.99 2895.59,-2213.16 2815,-2347 2770.97,-2420.12 2671.77,-2447.38 2601.23,-2457.52"/>
 <polygon fill="black" stroke="black" points="2591.38,-2458.85 2600.69,-2453.06 2595.13,-2458.34 2601.29,-2457.52 2601.29,-2457.52 2601.29,-2457.52 2595.13,-2458.34 2601.89,-2461.98 2591.38,-2458.85"/>
 <text xml:space="preserve" text-anchor="middle" x="2892.59" y="-2066.45" font-family="Times,serif" font-size="14.00" fill="green">span</text>
-</g>
-<!-- decoy.lang._safety.Shape -->
-<g id="node211" class="node">
-<title>decoy.lang._safety.Shape</title>
-<polygon fill="none" stroke="black" points="41742.12,-518 41742.12,-662.75 41929.88,-662.75 41929.88,-518 41742.12,-518"/>
-<text xml:space="preserve" text-anchor="start" x="41813.88" y="-645.45" font-family="Times,serif" font-size="14.00">Shape</text>
-<polyline fill="none" stroke="black" points="41742.12,-637.5 41929.88,-637.5"/>
-<text xml:space="preserve" text-anchor="start" x="41750.12" y="-620.2" font-family="Times,serif" font-size="14.00">fixed : dict[str, Any]</text>
-<text xml:space="preserve" text-anchor="start" x="41750.12" y="-602.95" font-family="Times,serif" font-size="14.00">key : str</text>
-<text xml:space="preserve" text-anchor="start" x="41750.12" y="-585.7" font-family="Times,serif" font-size="14.00">positional : tuple[str, ...]</text>
-<text xml:space="preserve" text-anchor="start" x="41750.12" y="-568.45" font-family="Times,serif" font-size="14.00">variadic : str | None</text>
-<text xml:space="preserve" text-anchor="start" x="41750.12" y="-551.2" font-family="Times,serif" font-size="14.00">written : str</text>
-<polyline fill="none" stroke="black" points="41742.12,-543.25 41929.88,-543.25"/>
-<text xml:space="preserve" text-anchor="start" x="41833.75" y="-525.95" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.lang._shapes.ShapeSpec -->
 <g id="node212" class="node">
@@ -4565,7 +4565,7 @@
 <text xml:space="preserve" text-anchor="start" x="58015.88" y="-564.45" font-family="Times,serif" font-size="14.00">refresh(): None</text>
 </g>
 <!-- decoy.cli.io._delivery._Strict -->
-<g id="node304" class="node">
+<g id="node305" class="node">
 <title>decoy.cli.io._delivery._Strict</title>
 <polygon fill="none" stroke="black" points="58164.25,-535.25 58164.25,-645.5 59147.75,-645.5 59147.75,-535.25 58164.25,-535.25"/>
 <text xml:space="preserve" text-anchor="start" x="58632.38" y="-628.2" font-family="Times,serif" font-size="14.00">_Strict</text>
