@@ -7,7 +7,7 @@ The message names table names only: no path, no value.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 import pyarrow as pa
@@ -32,24 +32,29 @@ class TargetTableMissingError(Exception):
         self.tables = tuple(tables)
 
 
-def missing_target_tables(config_dict: dict, outputs: Mapping[str, pa.Table]) -> list[str]:
-    """The declared file targets whose table is not in `outputs`, in declaration order."""
+def missing_target_tables(
+    config_dict: dict, outputs: Mapping[str, pa.Table], written: Iterable[str] = ()
+) -> list[str]:
+    """The declared file targets in neither `outputs` nor `written` (tables a sink took)."""
     targets = config_dict.get("targets") or {}
     if not isinstance(targets, dict):
         return []
+    taken = {*outputs, *written}
     return [
         str(name)
         for name, entry in targets.items()
-        if declared_file_path(entry) is not None and name not in outputs
+        if declared_file_path(entry) is not None and name not in taken
     ]
 
 
-def refuse_missing_targets(config_dict: dict, outputs: Mapping[str, pa.Table]) -> None:
-    """Raise `TargetTableMissingError` for a declared table `outputs` lacks.
+def refuse_missing_targets(
+    config_dict: dict, outputs: Mapping[str, pa.Table], written: Iterable[str] = ()
+) -> None:
+    """Raise `TargetTableMissingError` for a declared table neither `outputs` nor `written` has.
 
     The one raise site. It runs outside any `except`, so the error has no cause or context.
     """
-    missing = missing_target_tables(config_dict, outputs)
+    missing = missing_target_tables(config_dict, outputs, written)
     if missing:
         raise TargetTableMissingError(missing)
 

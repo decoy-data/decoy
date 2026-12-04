@@ -178,13 +178,12 @@ def test_every_code_the_predicate_can_return_is_registered() -> None:
 
 
 def test_open_target_sink_records_the_decision() -> None:
-    from contextlib import ExitStack
 
     used = _ctx(_targets(t="t.csv"))
-    assert open_target_sink(used, ExitStack()) is not None
+    assert open_target_sink(used) is not None
     assert used._sink_fact == "used"
     skipped = _ctx(_targets(t="t.csv"), vault_writer=object())
-    assert open_target_sink(skipped, ExitStack()) is None
+    assert open_target_sink(skipped) is None
     assert skipped._sink_fact == "run.sink_unused.vault"
 
 

@@ -7,6 +7,7 @@ AT-78 (vault fact), AT-83 (error after delivery).
 
 from __future__ import annotations
 
+import contextlib
 import stat
 import sys
 from pathlib import Path
@@ -49,27 +50,34 @@ def test_at14_both_tables_become_current_together(tmp_path: Path) -> None:
 
 
 @posix
-def test_at15_a_failed_second_table_leaves_the_previous_run_current(tmp_path: Path) -> None:
+@pytest.mark.parametrize("resident", [False, True], ids=["active_writer", "resident_control"])
+def test_at15_a_failed_second_table_leaves_the_previous_run_current(
+    tmp_path: Path, resident: bool
+) -> None:
     root, yml = project(tmp_path)
     assert run(yml).exit_code == 0
     (first,) = runs(root)
-    real = _delivery.write_target
-    calls: list[str] = []
+    owner, name = (
+        (_delivery, "write_target") if resident else (_delivery.DeliverySink, "write_chunked")
+    )
+    real = getattr(owner, name)
+    calls: list[int] = []
 
-    def fail_second(name, entry, table, path, published):
-        calls.append(str(name))
+    def fail_second(*args, **kwargs):
+        calls.append(1)
         if len(calls) == 2:
             raise OSError("boom")
-        return real(name, entry, table, path, published)
+        return real(*args, **kwargs)
 
-    with mock.patch.object(_delivery, "write_target", fail_second):
+    off = mock.patch("decoy.cli.run._sink_policy.sink_unused_reason", return_value="x")
+    with off if resident else contextlib.nullcontext(), mock.patch.object(owner, name, fail_second):
         result = run(yml)
+    assert len(calls) == 2, "the second-table fault never fired"
     assert result.exit_code == 3, result.output
     assert latest(root) == first.name
     assert runs(root) == [first]
     assert sorted(p.name for p in first.glob("*.csv")) == ["t1.csv", "t2.csv"]
-    doc = document(result)
-    assert doc["delivery"]["outcome"] == "nothing"
+    assert document(result)["delivery"]["outcome"] == "nothing"
 
 
 @posix
@@ -171,11 +179,13 @@ def test_at77_a_target_that_cannot_link_exits_3_before_any_writer(tmp_path: Path
     root, yml = project(tmp_path)
     with (
         mock.patch("decoy_engine.publication._stage.probe_claim", side_effect=LinkUnsupported(95)),
-        mock.patch.object(_delivery, "write_target") as writer,
+        mock.patch.object(_delivery.DeliverySink, "write_chunked") as chunked,
+        mock.patch.object(_delivery.DeliverySink, "write_outputs") as outputs,
     ):
         result = run(yml)
     assert result.exit_code == 3, result.output
-    writer.assert_not_called()
+    chunked.assert_not_called()
+    outputs.assert_not_called()
     assert runs(root) == []
     assert latest(root) is None
 
