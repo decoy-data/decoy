@@ -24,7 +24,7 @@ from typer.testing import CliRunner
 from decoy import _atomic
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
-from decoy.cli.io import _targets
+from decoy.cli.io import _delivery
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -110,7 +110,7 @@ def test_a_failure_before_any_write_names_no_removed_folder(tmp_path: Path, monk
     def fail(*args, **kwargs):
         raise RuntimeError("disk went away")
 
-    monkeypatch.setattr(_targets, "write_table", fail)
+    monkeypatch.setattr(_delivery.DeliverySink, "write_chunked", fail)
     result = runner.invoke(app, ["run", str(cfg), "--json"])
     assert result.exit_code != EXIT_OK
     doc = _json(result)
@@ -162,7 +162,7 @@ def _two_target_pipeline(root: Path, first: str, second: str) -> Path:
 
 
 def _fail_on_second_write(monkeypatch) -> None:
-    real = _targets.write_table
+    real = _delivery.DeliverySink.write_chunked
     calls: list[int] = []
 
     def flaky(*args, **kwargs):
@@ -171,14 +171,14 @@ def _fail_on_second_write(monkeypatch) -> None:
             raise RuntimeError("disk went away")
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(_targets, "write_table", flaky)
+    monkeypatch.setattr(_delivery.DeliverySink, "write_chunked", flaky)
 
 
 def _fail_every_write(monkeypatch) -> None:
     def fail(*_args, **_kwargs):
         raise RuntimeError("disk went away")
 
-    monkeypatch.setattr(_targets, "write_table", fail)
+    monkeypatch.setattr(_delivery.DeliverySink, "write_chunked", fail)
 
 
 def _host(monkeypatch, host: str) -> bool:
@@ -209,7 +209,7 @@ def _host(monkeypatch, host: str) -> bool:
 def test_json_location_fields_follow_publication(
     tmp_path: Path, monkeypatch, cell: str, host: str
 ) -> None:
-    strict = _host(monkeypatch, host)
+    _host(monkeypatch, host)
     from decoy.cli.run import _execute
 
     root = _project(tmp_path)
@@ -260,7 +260,8 @@ def test_json_location_fields_follow_publication(
         "fixed_fails_before_publish",
         "fixed_fails_after_first_publish",
         "absolute_fails_after_first_publish",
-    } or (strict and cell == "placed_fails_after_first_publish"):
+        "placed_fails_after_first_publish",  # the pass-through stages tables too
+    }:
         expected: dict | None = None
     elif cell == "empty_chunked_success":
         expected = None
@@ -337,6 +338,8 @@ def test_a_directory_sync_failure_after_publication_keeps_the_file_in_the_ledger
     else:
         folder = _only_run(root).resolve()
     expected = ["one.csv", "two.csv"] if cell == "second_table" else [name]
+    if cell == "second_table" and not strict:
+        expected.reverse()  # the pass-through publishes its staged tables last-in first
     assert _paths(doc) == [str(folder / n) for n in expected]
     if cell == "absolute":
         assert "output_dir" not in doc
