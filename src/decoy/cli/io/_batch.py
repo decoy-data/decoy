@@ -272,6 +272,12 @@ class _Slot:
     private: bool
 
 
+def publish_one(target: StagedTarget) -> None:
+    """Publish one staged file by itself (the pass-through placer's quarantine rows), under the
+    same claim folder as a batch."""
+    publish_staged([target], journal=None, claim_dir=claim_dir())
+
+
 class BatchStage:
     """`SinkStage` for a fixed folder: writers fill staged names; `deliver` replaces them together.
 
@@ -313,14 +319,20 @@ class BatchStage:
             hold(self.folder)
             journal.recover(hold)
 
-    def make_folder(self, folder: Path) -> None:
-        """`mkdir -p` for a target's folder. The parent of each folder it makes is remembered:
-        its entry for the new folder has to reach the disk before the journal goes."""
+    def make(self, folder: Path) -> None:
+        """`make_folder`, remembering the parents it makes for this batch's journal sync."""
+        self.make_folder(folder, self._born)
+
+    @staticmethod
+    def make_folder(folder: Path, born: set[Path] | None = None) -> None:
+        """`mkdir -p` for a target's folder. The parent of each folder it makes is added to
+        `born`: its entry for the new folder has to reach the disk before the journal goes."""
         failed: int | None = None
         try:
             probe = folder
             while not probe.exists() and probe != probe.parent:
-                self._born.add(probe.parent)
+                if born is not None:
+                    born.add(probe.parent)
                 probe = probe.parent
             folder.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -349,7 +361,7 @@ class BatchStage:
         slot = self._slots.get(final)
         if slot is None:
             failed: int | None = None
-            self.make_folder(final.parent)
+            self.make(final.parent)
             destination = self._destination(final)
             if any(s.destination == destination for s in self._slots.values()):
                 raise _refuse()
@@ -472,7 +484,7 @@ class StagedPlacer:
         explicit `--integrity-out`), a member of the same batch, so it goes live at the same
         commit or not at all. None for a target that is written through (a pipe or an fd alias):
         it cannot be withheld, so the caller writes it after the commit as before."""
-        self._stage.make_folder(final.parent)  # the class of a path needs its folder to exist
+        self._stage.make(final.parent)  # the class of a path needs its folder to exist
         if _atomic.is_written_through(final):
             return None
         return self._stage.reserve(final, private=True)
@@ -485,5 +497,5 @@ class StagedPlacer:
         if folder == self._layout.contained_base:
             RunLayout.out_dir(folder, create=True)
         else:
-            self._stage.make_folder(folder)
+            self._stage.make(folder)
         return folder

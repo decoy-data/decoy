@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from decoy import _atomic, _atomic_batch
-from decoy.cli.io._batch import claim_dir
+from decoy.cli.io._batch import BatchStage, publish_one
 from decoy.cli.io._layout import RunLayout
 
 if TYPE_CHECKING:
@@ -59,7 +59,7 @@ class Direct:
         if raw is None:
             return None
         final = _atomic.staged_destination(Path(raw))
-        final.parent.mkdir(parents=True, exist_ok=True)
+        BatchStage.make_folder(final.parent)
         stage, created = _atomic_batch.create_stage(final)
         self._quarantine = _atomic_batch.StagedTarget(final, stage, created, private=True)
         return str(stage)
@@ -76,7 +76,7 @@ class Direct:
         write leaves nothing behind."""
         target, self._quarantine = self._quarantine, None
         if target is not None and self._settled:
-            _atomic_batch.publish_staged([target], journal=None, claim_dir=claim_dir())
+            publish_one(target)
         elif target is not None:
             self._drop(target)
 
