@@ -669,6 +669,8 @@ class DeliverySink:
         if self.state in ("delivered", "aborted"):
             return
         self.state = "aborted"
+        if isinstance(self._placer, _Direct):
+            self._step(self._placer.abort)
         self._step(self._stage.abort)
         self._step(self._pre.restore)
         if self.mode == "strict":

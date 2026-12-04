@@ -7,10 +7,12 @@ spill into (`spill_dir`), a fact of the stage kind.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from decoy import _atomic, _atomic_batch
 from decoy.cli.io._layout import RunLayout
 
 if TYPE_CHECKING:
@@ -35,6 +37,7 @@ class Direct:
 
     def __init__(self, layout: RunLayout) -> None:
         self._layout = layout
+        self._quarantine: _atomic_batch.StagedTarget | None = None
 
     def place(self, table: str, raw: str) -> Path:
         return self._layout.place_target(raw)
@@ -49,10 +52,36 @@ class Direct:
         return write(final)
 
     def quarantine(self, config_dict: dict) -> str | None:
-        return self._layout.place_quarantine(config_dict)
+        """An owner-only stage beside the final file: the rows reach it only after the check."""
+        raw = self._layout.place_quarantine(config_dict)
+        if raw is None:
+            return None
+        final = _atomic.staged_destination(Path(raw))
+        final.parent.mkdir(parents=True, exist_ok=True)
+        stage, created = _atomic_batch.create_stage(final)
+        self._quarantine = _atomic_batch.StagedTarget(final, stage, created, private=True)
+        return str(stage)
 
     def settle_quarantine(self, rows: int) -> None:
-        return None
+        """Publish the staged rows once the declared tables are known to be whole, else drop."""
+        target, self._quarantine = self._quarantine, None
+        if target is None:
+            return
+        if rows > 0:
+            _atomic_batch.publish_staged([target], journal=None)
+        else:
+            self._drop(target)
+
+    def abort(self) -> None:
+        """A refused or failed run: the staged rows are removed, nothing reaches the folder."""
+        target, self._quarantine = self._quarantine, None
+        if target is not None:
+            self._drop(target)
+
+    @staticmethod
+    def _drop(target: _atomic_batch.StagedTarget) -> None:
+        with contextlib.suppress(OSError):
+            target.staged.unlink()
 
     def side(self, final: Path) -> Path | None:
         return None
