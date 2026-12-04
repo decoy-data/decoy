@@ -7,10 +7,13 @@ spill into (`spill_dir`), a fact of the stage kind.
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
+from decoy import _atomic, _atomic_batch
+from decoy.cli.io._batch import BatchStage, publish_one
 from decoy.cli.io._layout import RunLayout
 
 if TYPE_CHECKING:
@@ -35,6 +38,8 @@ class Direct:
 
     def __init__(self, layout: RunLayout) -> None:
         self._layout = layout
+        self._quarantine: _atomic_batch.StagedTarget | None = None
+        self._settled = False
 
     def place(self, table: str, raw: str) -> Path:
         return self._layout.place_target(raw)
@@ -49,10 +54,42 @@ class Direct:
         return write(final)
 
     def quarantine(self, config_dict: dict) -> str | None:
-        return self._layout.place_quarantine(config_dict)
+        """An owner-only stage beside the final file: the rows reach it only after the check."""
+        raw = self._layout.place_quarantine(config_dict)
+        if raw is None:
+            return None
+        final = _atomic.staged_destination(Path(raw))
+        BatchStage.make_folder(final.parent)
+        stage, created = _atomic_batch.create_stage(final)
+        self._quarantine = _atomic_batch.StagedTarget(final, stage, created, private=True)
+        return str(stage)
 
     def settle_quarantine(self, rows: int) -> None:
-        return None
+        """Keep the staged rows for the publish after the tables, or drop an empty stage."""
+        if self._quarantine is not None and rows <= 0:
+            self.abort()
+        elif rows > 0:
+            self._settled = True
+
+    def publish_quarantine(self) -> None:
+        """Publish the staged rows. Called once every table is written, so a failed table
+        write leaves nothing behind."""
+        target, self._quarantine = self._quarantine, None
+        if target is not None and self._settled:
+            publish_one(target)
+        elif target is not None:
+            self._drop(target)
+
+    def abort(self) -> None:
+        """A refused or failed run: the staged rows are removed, nothing reaches the folder."""
+        target, self._quarantine = self._quarantine, None
+        if target is not None:
+            self._drop(target)
+
+    @staticmethod
+    def _drop(target: _atomic_batch.StagedTarget) -> None:
+        with contextlib.suppress(OSError):
+            target.staged.unlink()
 
     def side(self, final: Path) -> Path | None:
         return None
