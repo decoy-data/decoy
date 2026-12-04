@@ -298,7 +298,7 @@ def test_split_successor_raising_max_fails(
 def test_new_baseline_without_created_in_fails(two: Path) -> None:
     _tree(two, {"a": {"m::f": {}, "m::g": {}, "m::h": {}}})
     _write(two, f"{BDIR}a.json", _inv("a", {"m::f": {}}, created_in=""))
-    assert any("created_in is missing" in ln for ln in _fails(_run(two)))
+    assert any("baseline is not UTF-8 JSON" in ln for ln in _fails(_run(two)))
 
 
 @pytest.mark.parametrize(
@@ -336,5 +336,48 @@ def test_donor_entries_that_are_not_objects_fail_cleanly(tmp_path: Path, entry: 
     text = '{"sentry_id": "a", "created_in": "S0", "entries": {"m::f": %s}}' % entry
     _write(tmp_path, f"{BDIR}a.json", text)
     _commit_base(tmp_path)
-    _tree(tmp_path, {"z": {"m::f": {}}})
-    _fails(_run(tmp_path))
+    _tree(tmp_path, {"z": {"m::f": {"max": 1}}})
+    res = _run(tmp_path)
+    assert res.returncode == 1
+    assert any(f"{BDIR}a.json: baseline is not UTF-8 JSON" in ln for ln in _fails(res))
+
+
+BAD = "baseline is not UTF-8 JSON with a created_in string and an entries object"
+BAD_BASE_FILES = [
+    pytest.param(b"not json", id="invalid json"),
+    pytest.param(b'{"created_in": "S0"}', id="no entries key"),
+    pytest.param(b'{"entries": {}}', id="no created_in"),
+    pytest.param(b'{"created_in": "S0", "entries": {"m::f": null}}', id="null entry"),
+    pytest.param(b'{"created_in": "S0", "entries": {"m::f": {"max": "3"}}}', id="string max"),
+    pytest.param(b'{"created_in": "S0", "entries": {}}\xff', id="non-utf8 bytes"),
+]
+
+
+def _bad_finding(res: subprocess.CompletedProcess[str]) -> bool:
+    return res.returncode == 1 and any(f"{BDIR}a.json: {BAD}" in ln for ln in _fails(res))
+
+
+@pytest.mark.parametrize("raw", BAD_BASE_FILES)
+def test_retained_row_with_a_bad_base_baseline_fails(tmp_path: Path, raw: bytes) -> None:
+    _tree(tmp_path, {"a": {}})
+    (tmp_path / f"{BDIR}a.json").write_bytes(raw)
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"a": {}})
+    assert _bad_finding(_run(tmp_path))
+
+
+@pytest.mark.parametrize("raw", BAD_BASE_FILES)
+def test_donor_with_a_bad_base_baseline_fails(tmp_path: Path, raw: bytes) -> None:
+    _tree(tmp_path, {"a": {"m::f": {}}})
+    (tmp_path / f"{BDIR}a.json").write_bytes(raw)
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"z": {"m::f": {"max": 1}}})
+    assert _bad_finding(_run(tmp_path))
+
+
+@pytest.mark.parametrize("raw", BAD_BASE_FILES)
+def test_head_baseline_the_loader_rejects_fails(tmp_path: Path, raw: bytes) -> None:
+    _tree(tmp_path, {"a": {}})
+    _commit_base(tmp_path)
+    (tmp_path / f"{BDIR}a.json").write_bytes(raw)
+    assert _bad_finding(_run(tmp_path))

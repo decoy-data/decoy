@@ -190,29 +190,52 @@ def _repeated_keys(node: object) -> set[str]:
     return found
 
 
-def parse_baseline(text: str) -> Baseline:
-    data = json.loads(text, object_pairs_hook=_pairs)
-    entries = data.get("entries", {}) if isinstance(data, dict) else None
-    if not isinstance(entries, dict):
-        raise ValueError("a baseline is a JSON object with an entries object")
-    created_in = data.get("created_in")
+def _entry_ok(entry: object) -> bool:
+    """One baseline entry: an object whose ceiling fields are integers and whose reason is text."""
+    if not isinstance(entry, dict):
+        return False
+    # ``bool`` passes: a ``true`` count is a type change ``move_findings`` reports, not bad input.
+    if not all(f not in entry or isinstance(entry[f], int) for f in CEILING_FIELDS):
+        return False
+    return not ("reason" in entry and not isinstance(entry["reason"], str))
+
+
+def load_baseline(path: str, data: bytes | str) -> Baseline | str:
+    """The one reader of a baseline, for head, base and donor files alike.
+
+    Accepts only UTF-8 JSON that is an object with a non-empty string ``created_in`` and an explicit
+    ``entries`` object of entry objects. Anything else returns one fixed finding that names the
+    path and carries no file content.
+    """
+    bad = f"{path}: baseline is not UTF-8 JSON with a created_in string and an entries object"
+    try:
+        text = data if isinstance(data, str) else data.decode("utf-8")
+        doc = json.loads(text, object_pairs_hook=_pairs)
+    except (ValueError, RecursionError):  # UnicodeDecodeError is a ValueError
+        return bad
+    if not isinstance(doc, dict):
+        return bad
+    entries, created_in = doc.get("entries"), doc.get("created_in")
+    if not isinstance(entries, dict) or not all(_entry_ok(e) for e in entries.values()):
+        return bad
+    if not isinstance(created_in, str) or not created_in.strip():
+        return bad
     return Baseline(
-        str(data.get("sentry_id", "")),
-        created_in if isinstance(created_in, str) else "",
+        str(doc.get("sentry_id", "")),
+        created_in,
         frozenset(entries),
         entries,
-        data.get("moved_from"),
-        data.get("split_from"),
-        tuple(sorted(_repeated_keys(data))),
+        doc.get("moved_from"),
+        doc.get("split_from"),
+        tuple(sorted(_repeated_keys(doc))),
     )
 
 
 def reason_findings(path: str, base: Baseline) -> list[str]:
     helper, out = _integrity(), []
     for key in sorted(base.keys):
-        entry = base.reasons[key]
-        reason = entry.get("reason") if isinstance(entry, dict) else None
-        if helper.weak_reason(reason if isinstance(reason, str) else ""):
+        reason = base.reasons[key].get("reason", "")  # type: ignore[attr-defined]
+        if helper.weak_reason(reason):
             out.append(
                 f"{path}: reason for {key} is empty, a placeholder or under"
                 f" {helper.MIN_REASON} chars"
@@ -220,33 +243,33 @@ def reason_findings(path: str, base: Baseline) -> list[str]:
     return out
 
 
-def _git_show(root: Path, ref: str, rel: str) -> str | None:
-    res = subprocess.run(
-        ["git", "-C", str(root), "show", f"{ref}:{rel}"],
-        capture_output=True,
-        text=True,
-    )
+def _git_show(root: Path, ref: str, rel: str) -> bytes | None:
+    res = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{rel}"], capture_output=True)
     return res.stdout if res.returncode == 0 else None
 
 
 def _donor_entries(
     root: Path, ref: str, paths: dict[str, str], ids: list[str]
-) -> dict[str, dict[str, object]]:
-    """``{id: {key: entry}}`` of the base baselines of removed ids.
+) -> tuple[dict[str, dict[str, object]], list[str]]:
+    """``{id: {key: entry}}`` of the base baselines of removed ids, and a finding per bad file.
 
-    A baseline that is absent, outside the baseline folder or not readable JSON gives an empty
-    inventory, so that donor supplies no key and the transfer rule reports it.
+    A baseline that is absent or outside the baseline folder gives an empty inventory, so that
+    donor supplies no key and the transfer rule reports it. A file the loader rejects is a finding.
     """
-    helper, out = _integrity(), {}
+    helper, out, findings = _integrity(), {}, []
     for sid in ids:
-        text = (
-            _git_show(root, ref, paths[sid]) if helper.safe_path(paths[sid], BASELINE_DIR) else None
-        )
-        try:
-            out[sid] = dict(parse_baseline(text).reasons) if text is not None else {}
-        except (ValueError, RecursionError):
-            out[sid] = {}
-    return out
+        out[sid] = {}
+        if not helper.safe_path(paths[sid], BASELINE_DIR):
+            continue
+        data = _git_show(root, ref, paths[sid])
+        if data is None:
+            continue
+        loaded = load_baseline(paths[sid], data)
+        if isinstance(loaded, str):
+            findings.append(loaded)
+        else:
+            out[sid] = dict(loaded.reasons)
+    return out, findings
 
 
 def _int_field(entry: dict[str, object], field: str) -> int | None:
@@ -274,14 +297,6 @@ def max_raised(head: object, base: object) -> bool:
         if old is not None and (new is None or new > old):
             return True
     return False
-
-
-def _base_baseline(root: Path, ref: str, path: str) -> Baseline | None:
-    text = _git_show(root, ref, path)
-    try:
-        return parse_baseline(text) if text is not None else None
-    except (ValueError, RecursionError):
-        return None  # an unusable base baseline holds no keys, so nothing at head is admitted
 
 
 def _same_json(a: object, b: object) -> bool:
@@ -544,17 +559,15 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
         if not file.is_file():
             findings.append(f"{sid}: registry points at {path} but there is no baseline file")
             continue
-        try:
-            loaded[sid] = head_doc = parse_baseline(file.read_text(encoding="utf-8"))
-        except (ValueError, RecursionError):  # not JSON, not an object, or no entries object
-            findings.append(f"{sid}: baseline {path} is not a JSON object with an entries object")
+        parsed = load_baseline(path, file.read_bytes())
+        if isinstance(parsed, str):
+            findings.append(parsed)
             continue
+        loaded[sid] = head_doc = parsed
         if head_doc.sentry_id != sid:
             findings.append(
                 f"{path}: sentry_id {head_doc.sentry_id!r} does not match registry id {sid}"
             )
-        if not head_doc.created_in.strip():
-            findings.append(f"{path}: created_in is missing or not a non-empty string")
         findings += reason_findings(path, head_doc)
         findings += [
             f"{path}: JSON key {key} is repeated inside one object"
@@ -566,7 +579,8 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
         ]
 
     removed = set(base_reg) - set(head)
-    donors = _donor_entries(root, base_ref, base_reg, sorted(removed - retired))
+    donors, donor_findings = _donor_entries(root, base_ref, base_reg, sorted(removed - retired))
+    findings += donor_findings
     successors: dict[str, dict[str, object]] = {}
     for sid, head_doc in sorted(loaded.items()):
         path = head[sid]
@@ -575,7 +589,11 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
             if base_reg[sid] != path:
                 findings.append(f"{sid}: baseline moved from {base_reg[sid]} to {path}")
                 continue
-            old_doc = _base_baseline(root, base_ref, path)
+            base_data = _git_show(root, base_ref, path)
+            old_doc = load_baseline(path, base_data) if base_data is not None else None
+            if isinstance(old_doc, str):
+                findings.append(old_doc)
+                continue
             grown = head_doc.keys - (old_doc.keys if old_doc is not None else frozenset())
             moved_f, admitted = move_findings(path, head_doc, old_doc, grown)
             findings += moved_f
