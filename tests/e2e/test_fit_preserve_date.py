@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -215,6 +216,34 @@ class TestPreserveDateRefusals:
         assert "--preserve-date" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()
+
+
+_ODD_CELL = "2014 Jan 9 05:15 FAKE"
+
+
+class TestDateWarningsStayValueFree:
+    """pandas' date parser quotes a cell it cannot place (an unknown zone); it must not print."""
+
+    @pytest.mark.parametrize(
+        "extra", [["--include-values", "--preserve-date", "end=2024-02-30"], []]
+    )
+    def test_cell_text_never_reaches_the_output(self, tmp_path: Path, extra: list[str]) -> None:
+        src = tmp_path / "odd.csv"
+        src.write_text(f"end\n{_ODD_CELL}\n", encoding="utf-8")
+        snap = tmp_path / "snap.json"
+        # pytest records warnings instead of printing them, so record them here: any warning that
+        # reaches this point would reach stderr in a real run.
+        with warnings.catch_warnings(record=True) as seen:
+            warnings.simplefilter("always")
+            result = runner.invoke(
+                app, ["fit", str(src), "-o", str(snap), "--parse-dates", "end", *extra]
+            )
+        assert not [w for w in seen if "FAKE" in str(w.message)]
+        assert _ODD_CELL not in result.output
+        assert "FAKE" not in result.output
+        if extra:
+            assert result.exit_code == 1, result.output
+            assert not snap.exists()
 
 
 def test_help_lists_the_option() -> None:

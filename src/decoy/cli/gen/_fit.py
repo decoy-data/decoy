@@ -56,14 +56,19 @@ def read_fit_csv(source: Any, **kwargs: Any) -> Any:
 
 @contextlib.contextmanager
 def strict_csv() -> Iterator[None]:
-    """Turn pandas' ParserWarning into an error for the reads inside.
+    """Turn pandas' ParserWarning into an error for the reads inside, and mute the rest.
 
     With `index_col=False`, pandas drops the extra fields of an over-wide first record and only
-    warns; as an error the read fails and fit refuses the file instead of fitting cut rows.
+    warns; as an error the read fails and fit refuses the file instead of fitting cut rows. The
+    date parser's FutureWarning and UserWarning quote the whole cell (an unknown time zone, for
+    one), so they are dropped here, at the one read choke point, and never reach stderr.
     """
     import pandas as pd
 
     with warnings.catch_warnings():
+        # The later filter wins, so the error rule below stays ahead of these two.
+        warnings.simplefilter("ignore", FutureWarning)
+        warnings.simplefilter("ignore", UserWarning)
         warnings.simplefilter("error", pd.errors.ParserWarning)
         yield
 
