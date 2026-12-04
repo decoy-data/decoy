@@ -9,6 +9,7 @@ re-introduce.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -50,6 +51,10 @@ Examples:
 
 See also: decoy scan, decoy run.
 """
+
+
+if TYPE_CHECKING:
+    from decoy_engine import PipelineValidationError
 
 
 # ---------------------------------------------------------------------------
@@ -305,6 +310,11 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path) -> dict:
 # ---------------------------------------------------------------------------
 
 
+def _coded_refusal_text(exc: "PipelineValidationError | TargetTableMissingError") -> str:
+    """The fixed text of a coded refusal: the declared-source message or the table names."""
+    return exc.message if isinstance(exc, TargetTableMissingError) else refusal_message(exc)
+
+
 def _demo(
     out_dir: Path = typer.Option(
         Path("decoy_demo"),
@@ -346,24 +356,13 @@ def _demo(
         # The exit is the one owner map's, the same as `decoy run` gives the exception.
         from decoy_engine import PipelineValidationError
 
-        if isinstance(exc, PipelineValidationError):
-            # A declared-source refusal: the one emitter, code once (r12.3).
+        if isinstance(exc, (PipelineValidationError, TargetTableMissingError)):
+            # A coded refusal (declared source, or a declared table not produced): the one
+            # emitter, code once (r12.3).
             emit_error(
                 state,
                 "demo",
-                refusal_message(exc),
-                code=exc.code,
-                hint="rerun with --verbose for the full traceback.",
-            )
-            if state.verbose:
-                print_traceback(state)
-            raise typer.Exit(code=exit_code_for(exc))
-        if isinstance(exc, TargetTableMissingError):
-            # Fixed text and the table names only; the code rides in the envelope.
-            emit_error(
-                state,
-                "demo",
-                exc.message,
+                _coded_refusal_text(exc),
                 code=exc.code,
                 hint="rerun with --verbose for the full traceback.",
             )
