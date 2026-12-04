@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 from decoy import _atomic, _atomic_batch
+from decoy.cli.io._batch import claim_dir
 from decoy.cli.io._layout import RunLayout
 
 if TYPE_CHECKING:
@@ -38,6 +39,7 @@ class Direct:
     def __init__(self, layout: RunLayout) -> None:
         self._layout = layout
         self._quarantine: _atomic_batch.StagedTarget | None = None
+        self._settled = False
 
     def place(self, table: str, raw: str) -> Path:
         return self._layout.place_target(raw)
@@ -63,13 +65,19 @@ class Direct:
         return str(stage)
 
     def settle_quarantine(self, rows: int) -> None:
-        """Publish the staged rows once the declared tables are known to be whole, else drop."""
+        """Keep the staged rows for the publish after the tables, or drop an empty stage."""
+        if self._quarantine is not None and rows <= 0:
+            self.abort()
+        elif rows > 0:
+            self._settled = True
+
+    def publish_quarantine(self) -> None:
+        """Publish the staged rows. Called once every table is written, so a failed table
+        write leaves nothing behind."""
         target, self._quarantine = self._quarantine, None
-        if target is None:
-            return
-        if rows > 0:
-            _atomic_batch.publish_staged([target], journal=None)
-        else:
+        if target is not None and self._settled:
+            _atomic_batch.publish_staged([target], journal=None, claim_dir=claim_dir())
+        elif target is not None:
             self._drop(target)
 
     def abort(self) -> None:

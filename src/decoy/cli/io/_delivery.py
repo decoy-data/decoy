@@ -401,6 +401,7 @@ class DeliverySink:
         check_target_formats(config_dict, chunked=False)
         if isinstance(self._placer, _Direct):
             write_targets(config_dict, outputs, self._layout, ledger)
+            self._placer.publish_quarantine()
             return
         preflight_csv_targets(config_dict, outputs)
         scratch = Ledger()  # a slot path is never a published path

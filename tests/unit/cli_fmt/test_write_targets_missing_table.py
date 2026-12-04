@@ -491,3 +491,44 @@ def test_tokenize_refusal_leaves_no_quarantine_file(
     assert result.exit_code == 3, result.output
     assert not _rows_files(tmp_path)
     assert not list(tmp_path.rglob("a.csv")) and not list(tmp_path.rglob("b.csv"))
+
+
+def test_direct_publication_works_with_no_advisory_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A host with no `fcntl` publishes through the claim file in Decoy's own state."""
+    from decoy import _private_file
+
+    monkeypatch.setenv("DECOY_HOME", str(tmp_path / "decoy-home"))
+    monkeypatch.setattr(_private_file, "advisory_lock_available", lambda: False)
+    monkeypatch.setattr(_pointer, "pointer_supported", lambda: False)
+    path = _write(tmp_path, _placed_config(tmp_path, "direct"))
+    probe = _drop(monkeypatch, drop=False, rows=2)
+    result = runner.invoke(app, ["run", str(path)])
+    assert result.exit_code == 0, result.output
+    found = _rows_files(tmp_path)
+    assert [p.name for p in found] == ["rows.jsonl"]
+    assert found[0].read_bytes() == probe.emitted
+
+
+@pytest.mark.parametrize("command", ["run", "tokenize"])
+def test_direct_table_write_failure_after_the_check_leaves_no_quarantine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    from decoy.cli.io import _delivery
+
+    monkeypatch.setattr(_pointer, "pointer_supported", lambda: False)
+    strategy = "tokenize" if command == "tokenize" else "passthrough"
+    path = _write(tmp_path, _placed_config(tmp_path, "direct", strategy=strategy))
+    args = [command, str(path)]
+    if command == "tokenize":
+        args += ["--vault", str(tmp_path / "tokens.db")]
+    _drop(monkeypatch, drop=False, rows=1)
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise OSError("table write refused")
+
+    monkeypatch.setattr(_delivery, "write_targets", refuse)
+    result = runner.invoke(app, args)
+    assert result.exit_code != 0
+    assert not _rows_files(tmp_path)
