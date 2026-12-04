@@ -437,7 +437,8 @@
       "/native_route",
       "/notify",
       "/report",
-      "/subset"
+      "/subset",
+      "/validation"
     ],
     "paths": {
       "/command": "string",

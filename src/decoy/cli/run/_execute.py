@@ -35,7 +35,7 @@ from decoy.cli.io import (
     resolve_path as _resolve_path,
 )
 from decoy.cli.run import _progress
-from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, subset_request
+from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, RunContext, UsageRefusal, subset_request
 from decoy.cli.run._deliver import deliver as _deliver
 from decoy.cli.run._deliver import open_sink
 from decoy.cli.run._value_free import _no_close, _value_free, _value_free_failure
@@ -267,6 +267,7 @@ def _refuse_chunked_integrity(ctx: RunContext) -> None:
     error from the gate. `--duckdb-source` tables get a placeholder file source for this
     check only, because staging has not run and the model requires a source per mask table.
     """
+    _refuse_chunked_validators(ctx)
     try:
         flags = parse_flags(ctx.duckdb_source)
     except DuckDBSourceError:
@@ -291,6 +292,18 @@ def _refuse_chunked_subset(ctx: RunContext) -> None:
             "subset: is not supported with --chunked; run without --chunked to apply it",
             path="subset",
             code=reasons.config.SUBSET_RUN_UNSUPPORTED,
+        )
+
+
+def _refuse_chunked_validators(ctx: RunContext) -> None:
+    """Refuse `--chunked` with a `validators:` block before any output opens.
+
+    The chunked path streams each table without a validation session, so a failing check would
+    publish its rows and never show on the card. The text is fixed and names no value.
+    """
+    if isinstance(ctx.raw, dict) and ctx.raw.get("validators"):
+        raise UsageRefusal(
+            "validators: is not supported with --chunked; run without --chunked to apply it"
         )
 
 

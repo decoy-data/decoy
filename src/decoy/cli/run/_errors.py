@@ -28,6 +28,7 @@ from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
 from decoy.cli.run._value_free import is_out_of_memory
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
+from decoy.ui import checks as check_results
 from decoy.ui.output import OutputMode, is_reason_code, print_traceback
 
 # The engine's capacity-refusal codes come from its registry (`capacity_codes()`); see
@@ -176,6 +177,31 @@ def _safe_error_text(
     if failure.summary is not None:
         return cap_error_text(failure.summary)
     return f"run failed ({type(exc).__name__})."
+
+
+def _failed_checks(ctx: RunContext, exc: Exception) -> dict[str, Any] | None:
+    """The `validation` member of a run a validator stopped, shown on stderr in human mode.
+
+    The report rides on the engine's `ValidatorFailedError`; it holds names, counts and codes.
+    """
+    from decoy_engine import reasons
+    from decoy_engine.errors import ValidatorFailedError
+    from decoy_engine.validators import unchecked_named_columns
+
+    if not isinstance(exc, ValidatorFailedError):
+        return None
+    unchecked = unchecked_named_columns(ctx.config_dict, exc.report)
+    checks = check_results.member_from_report(
+        exc.report,
+        [(s.table, s.column, s.code) for s in unchecked],
+        str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED),
+    )
+    if checks is not None and ctx.state.mode is OutputMode.default:
+        out = ctx.state.err_console
+        out.print(f"Checks  {check_results.summary(checks)}", markup=False, highlight=False)
+        for line in check_results.detail_lines(checks):
+            out.print(line, markup=False, highlight=False)
+    return checks
 
 
 def fail(ctx: RunContext, exc: Exception) -> NoReturn:
@@ -336,6 +362,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         code = None
 
     context: dict[str, Any] = {"config": ctx.config_str, "mode": ctx.yaml_mode}
+    failed_checks = _failed_checks(ctx, engine_exc)
     if ctx.state.mode is OutputMode.json:
         # Only what the publication ledger holds: files a writer finished, and their folder.
         if ctx.layout is not None:
@@ -354,6 +381,8 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
             # A machine-detectable field, not just the `[missing_extra]`-prefixed message text.
             context["error_kind"] = "missing_extra"
             context["extra"] = exc.extra
+        if failed_checks is not None:
+            context["validation"] = failed_checks
         if record is not None:
             context["reason"] = record.to_payload()
         if ctx.notify_channels:

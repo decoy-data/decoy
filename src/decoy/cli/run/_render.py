@@ -12,6 +12,7 @@ from decoy.cli.run import _deliver, _result
 from decoy.cli.run._context import Mode, RunContext, outputs_shown, sample_discarded
 from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
+from decoy.ui import checks as check_results
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
 from decoy.ui.summary import (
@@ -97,6 +98,12 @@ def _library_facts(outcome: Any) -> list[tuple[str, str]]:
     return [("Library", f"evidence {outcome.evidence[7:19]} in {shown_path(outcome.root)}")]
 
 
+def _checks(ctx: RunContext) -> dict | None:
+    """The `validation` member of this run: its configured checks and their results."""
+    execution = ctx._execution
+    return check_results.member(None if execution is None else execution.quality_metrics)
+
+
 def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
     """The card's `Pre-scan` value: the status and how many columns it left unmasked."""
     found = len(verdict.findings)
@@ -110,6 +117,7 @@ def finish(ctx: RunContext) -> None:
     document = _result.build(ctx, blocking_failed=_blocking_failed(ctx))
     _qm = _deliver.shown_quality(ctx)
     withheld_sample = sample_discarded(ctx)
+    checks = _checks(ctx)
     _warnings = warning_records(
         ctx._ev_engine_warnings,
         [*_seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
@@ -130,6 +138,8 @@ def finish(ctx: RunContext) -> None:
         if ctx._pre_scan is not None:
             payload["pre_scan"] = pre_scan_member(ctx._pre_scan)
         payload.update(post_scan_members(ctx._post_scan, _deliver.shown_report(ctx)))
+        if checks is not None:
+            payload["validation"] = checks
         if ctx.library_outcome is not None:
             payload["library"] = ctx.library_outcome.to_json()
         if ctx._subset_metrics is not None:
@@ -180,6 +190,8 @@ def finish(ctx: RunContext) -> None:
         facts.append(("Warnings", str(len(_warnings))))
     if ctx._pre_scan is not None:
         facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
+    if checks is not None:
+        facts.append(("Checks", check_results.summary(checks)))
     facts.extend(_library_facts(ctx.library_outcome))
     if ctx._native_route is not None:
         facts.append(("Route", ctx._native_route.label))
@@ -210,6 +222,8 @@ def finish(ctx: RunContext) -> None:
         ],
     )
     render_warnings(ctx.state, _warnings)
+    for line in () if checks is None else check_results.detail_lines(checks):
+        ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
     print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))
     if ctx.explain_plan and not withheld_sample:
         render_execution_route(ctx.state, _qm.get("execution_plan"))
@@ -233,6 +247,7 @@ def finish_preview(ctx: RunContext) -> None:
         _seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
     )
     document = _result.build(ctx)
+    checks = _checks(ctx)
     if ctx.state.mode is OutputMode.json:
         payload = {
             "command": "run",
@@ -242,9 +257,15 @@ def finish_preview(ctx: RunContext) -> None:
             "tables": ctx._preview_tables,
             "warnings": warnings,
         }
+        if checks is not None:
+            payload["validation"] = checks
         _result.finish(ctx, document, payload)
         return
     gen.render_preview(ctx.state, ctx._preview_tables)
     if ctx.state.mode is not OutputMode.quiet:
+        if checks is not None:
+            ctx.state.console.print(f"Checks  {check_results.summary(checks)}", markup=False)
+            for line in check_results.detail_lines(checks):
+                ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
         render_warnings(ctx.state, warnings)
     _result.finish(ctx, document)
