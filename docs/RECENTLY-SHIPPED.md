@@ -20,6 +20,22 @@ Four rows closed (each leaves its group file):
 - COLUMN-SHAPE-RULE: the last slice is CLI #491 (2026-12-03), which pins `as date` for text sources and none for typed ones. Earlier slices: engine #745, #750, #751, #753, #762, #828 and #871, and CLI #454 and #473.
 - FIT-CODES-TEXT: engine #765 (2026-11-23) and #851 (2026-11-30) make fit keep codes as text. Engine release 0.28.4 is #782 (2026-11-24). CLI #490 (2026-12-03) repins the engine to 0.28.8, which carries #851.
 
+Merges added to the log on 2026-12-04:
+- **CLI #488 (2026-12-03, `097fb112e`):** CLI-SPLIT S2: `preflight.py` becomes a package. Behavior is the same.
+- **CLI #489 (2026-12-03, `dfea2864d`):** REL-PKG (row 94, S0a2): the release scripts stage and pack each target's bundle from checked inputs.
+- **CLI #492 (2026-12-03, `89f39c8af`):** EXPECT-OFF-ROUTE S4: every `expect` check shows on the run card and in `--json`.
+- **Engine #929 (2026-12-03, `dfe95f3b3`):** DATE-RANGE-SENTINEL S5a-2: a source date cell that no route can hold is refused on every route with `runtime/source_date_unrepresentable`. The error names the table and column and shows no value.
+- **Engine #932 (2026-12-03, `677f576a2`):** EXPR-ENGINE P2: a mask `formula` column with a missing, blank or unusable formula is refused before any output. Before, it could reach the output unmasked.
+- **Engine #933 (2026-12-03, `15c9eb7c3`):** DATE-RANGE-SENTINEL S3: `windowed_date` accepts `preserve_values`, a list of ISO sentinel dates such as `9999-12-31`. A row anchored on one keeps that date.
+- **Engine #934 (2026-12-03, `d054b2001`):** BUCKET-TOPCODE-NATIVE S1g: shared ingest gates for `bucketize` and `top_code`. No job changes route.
+- **Engine #935 (2026-12-03, `63402611f`):** BUCKET-TOPCODE-NATIVE S1d: operator diagnostics for `bucketize` and `top_code`. No job changes route.
+- **Engine #936 (2026-12-03, `5ebd2b189`):** ROUTE-LABEL-TRUTH E-EV: route evidence records only calls the compiled kernel really ran. `text_redact` and `text_mask` report `rust_companion` only when it handled a batch.
+- **Engine #938 (2026-12-03, `138045824`):** fixes engine main after #930. The FK hazard check now reads the schemas of tables from a `source_loader`. Main is green again.
+- **Engine #939 (2026-12-03, `25c5b9e5d`):** fix to the pandas-compat assembler: converted columns are named by field, never by stored labels.
+- **Engine #940 (2026-12-03, `542af47ba`):** ORACLE-SPEC: a null `group_by` value gets a null `group_key` on every route. Before, it shared a key with the text "None" or "nan".
+- **Engine #942 (2026-12-03, `1874f3232`):** TYPE-ROUNDTRIP S1: shuffled columns on the allowlist keep their exact Arrow types.
+- **Engine #945 (2026-12-03, `af92e990f`):** DATE-RANGE-SENTINEL S6: the post-mask identity count leaves declared date sentinels out.
+
 ## 2026-12-02: CHUNKED-STRUCT closed, ROUTE-LABEL-TRUTH 1b-ii-b, F26 E3b-1, GEN-STREAM-ALL S3a-1 and GSA-TYPE-FIX, PROP-SURFACE W0d, DELIV C5, COLUMN-SHAPE-RULE C2, DECOY-LANG S6, FPE-CHECKSUM-NATIVE S3, UPGRADE-KEY UK1b
 
 One row closed: CHUNKED-STRUCT (engine #754, CLI #387). Rows moved:
@@ -64,6 +80,19 @@ Later merges on 2026-12-02 (evening CST, recorded 2026-12-03). Rows moved:
 - DATE-RANGE-SENTINEL (S2): engine #921 (2026-12-02, `67c47d59a`) lets `date_shift` take `preserve_values` together with `group_by`. S5a-1c: engine #920 (2026-12-02, `ff62b263f`) checks source dates before dedup, quarantine or a rewrite can drop the row that holds one.
 - **Engine #922 (2026-12-02, `9df135bc1`):** corrects nine points in `docs/execution-backends.md` to match the code (DOCS-LANE). Docs only.
 
+Merges added to the log on 2026-12-04:
+- **CLI #483 (2026-12-02, `f72d61fde`):** roadmap update for the 2026-12-02 owner decisions: pandas is the proof of concept, not the contract, and completion moves to early 2027. Docs only.
+- **CLI #486 (2026-12-02, `dd7fd6111`):** PRE-SCAN-RUN C2: the docs and language pins describe the pre-scan run and its exit code 4.
+- **CLI #487 (2026-12-02, `f2ca77d21`):** Evening roadmap update for 2026-12-02. Docs only.
+- **Engine #881 (2026-12-02, `f5c14d87e`):** TEST-SPEED: `GATES_LOG_DIR` lets gate logs live outside the test TMPDIR. Dev only.
+- **Engine #923 (2026-12-02, `5605bb385`):** PROP-FALLBACK E-F2: the unified native slice reroutes to the oracle only on named errors, and a refusal carries the oracle's error text.
+- **Engine #924 (2026-12-02, `a8afeaacb`):** TYPE-ROUNDTRIP S0: a round-trip matrix runs every mask strategy over every source type on each route and records the drift baseline. Test only.
+- **Engine #925 (2026-12-02, `1221d5b11`):** ORACLE-SPEC OS-1: the docs define correct output by a written rule per mask strategy, not by the pandas route. Docs only.
+- **Engine #926 (2026-12-02, `e205b57b3`):** FAKER-MIGRATE S2: Faker moves from 40.23.0 to 40.54.0, with the output lock rewritten.
+- **Engine #927 (2026-12-02, `554ba5a8c`):** Engine release 0.28.7 (tag `v0.28.7`).
+- **Engine #928 (2026-12-02, `fe8ad0754`):** ORACLE-SPEC: the test-flight golden fingerprints record a data-only digest, so a re-record cannot hide a value change behind a schema change. Test only.
+- **Engine #930 (2026-12-02, `e68b94bd6`):** ORACLE-SPEC: a relationship job whose parent keys mask to different types stays off the out-of-core route on every auto path. Before, it could fail there.
+
 ## 2026-12-01: C4 delivery, PERF-GUIDE S2a to S2c, PRE-SCAN-RUN C1a, CODE-SET-NATIVE S1
 
 No row closed. Rows moved:
@@ -93,6 +122,10 @@ Later merges on 2026-12-01 (recorded 2026-12-03). Rows moved:
 - PRE-SCAN-RUN: C1: CLI #466 (2026-12-01, `eebaa30fb`) runs the config's `pre_scan` before `decoy run` reads a source. A blocking verdict under `on_findings: fail` stops the run before any load, key or write, with exit 4. C1-engine: engine #893 (2026-12-01, `b857eb6ab`) makes `decoy scan` and progress events name a pyarrow error by its exact class.
 - INIT-SCAN-SCAFFOLD: C12: CLI #462 (2026-12-01, `a991c8289`) shows model evidence in `decoy scan` and pins engine 0.28.6. C3a: CLI #467 (2026-12-01, `cc5ac12f9`) makes `decoy init` scan its sources through the engine starter. C3b: CLI #468 (2026-12-01, `ecc55e8ea`) takes more source forms and refuses unsafe outputs. C3c: CLI #469 (2026-12-01, `fa7f78239`) deletes the old inference path. C5a: CLI #470 (2026-12-01, `1298706d4`) writes a reviewed `.decoy` scaffold by default. Breaking, pre-1.0: the default output changes from YAML to `.decoy`.
 
+Merges added to the log on 2026-12-04:
+- **Engine #885 (2026-12-01, `7a22de22a`):** TEST-SPEED: every gate run holds the host lock around its serial pass. Dev only.
+- **Engine #886 (2026-12-01, `cbf45f8e8`):** TEST-SPEED G1: gate runs audit every skipped test against the skip rules. Dev only.
+
 ## 2026-11-30: POSTMASK-FAIL-CLOSED closed, SAMPLE SC2, SC3 and SE4, C2b-chunked, GEN-PROVIDERS E2
 
 Row closed: POSTMASK-FAIL-CLOSED (engine #784, 2026-11-29). Some merges below landed on the evening of 2026-11-29 CST, after the previous update was cut; each line gives its own date. Rows moved:
@@ -119,6 +152,14 @@ Other merges:
 - **Engine #860 (2026-11-29, `10920e460`):** reverts #856 (UF-S2). Its native companion lane had gone red on main with 16 failures. #864 brings the change back.
 - **Engine #868 (2026-11-30, `626e25ff2`):** fixes main's red sentry step: #818 added a regex, and a sentry from #824 allows regexes only in `_locator.py`. So `unescape` now decodes octal escapes with a plain character scan.
 
+Merges added to the log on 2026-12-04:
+- **CLI #455 (2026-11-30, `46d9a5dc7`):** Roadmap update for 2026-11-30. Docs only.
+- **Engine #865 (2026-11-30, `85cb5bd69`):** GEN-STREAM-ALL S1b-A: the 135 locale pairs that may use the pool path come from the certified list, not a hand-written one.
+- **Engine #866 (2026-11-30, `e9b8786d8`):** GEN-PROVIDERS E3: `composite_person` can emit `sex` and `age` when a generation group asks for them.
+- **Engine #870 (2026-11-30, `5a1ab0107`):** GEN-STREAM-ALL S2a: generated `lookup` columns stream in batches, so the full table is no longer held in memory. Only lookups with the same output on both routes are admitted.
+- **Engine #872 (2026-11-30, `5f60b7764`):** RATCHET-BURNDOWN MK-E1: the ratchet follows pure code moves and renames, so a moved finding is not a new exemption.
+- **Engine #875 (2026-11-30, `5cb00ec53`):** BUCKET-TOPCODE-NATIVE A2: native scalar entries for `bucketize` and `top_code`, with their config declines. No route calls them yet.
+
 ## 2026-11-29 (later): C2b fixed-folder delivery, FPE S2b-core, FREEZE-OUTPUT and FIXED-LIST-NULL closed
 
 Rows closed: FREEZE-OUTPUT (every slice merged; O2 was CLI #403, 2026-11-23) and FIXED-LIST-NULL (engine #781, 2026-11-24). Both were already merged and are now marked in the roadmap. Rows moved:
@@ -136,6 +177,15 @@ Other merges:
 - **CLI #444 and #445 (2026-11-29, `7cd08273` and `19204b9a`):** every config-error route is tested on `.decoy` and its YAML twin. `decoy fmt` and `decoy convert` are added.
 - **Engine #861 (2026-11-29, `578cb6be0`):** a test fixture change. The error-text fixture names a declared table as its target. No product change.
 - **Engine #856 (2026-11-29, `e7e3e1339`), being reverted:** UF-S2 kept untouched passthrough columns in Arrow. It turned the native companion tests red on main. Engine #860 reverts it, and the change returns on its own branch. Do not count it as shipped.
+
+Merges added to the log on 2026-12-04:
+- **CLI #447 (2026-11-29, `75f452473`):** Roadmap update for 2026-11-29. Docs only.
+- **CLI #448 (2026-11-29, `67ec90f28`):** CLI-HELP-TRUTH S1: three `decoy run` help texts now say what the code does. For example, `--vault` no longer says it needs an extra.
+- **Engine #824 (2026-11-29, `15927fba7`):** LOCATOR-CREDENTIALS E-S1: one recognizer finds passwords and tokens in file locations and URLs. A location shown in an error or log has its credential part redacted.
+- **Engine #825 (2026-11-29, `b943fce90`):** PROP-FALLBACK E-F1: `geo_generalize`, targets and the DP import stop falling back without notice. Each refuses with a coded error.
+- **Engine #850 (2026-11-29, `b2f349193`):** RATCHET-GROWTH RG-E3: the gate also runs the base branch's ratchet checker, so a change cannot loosen the checker that judges it.
+- **Engine #857 (2026-11-29, `3f500786f`):** ENGINE-EXPORT-REMOTE-PATH E1: a default library export no longer leaks a URL, host, query token or user info. A path field keeps its file name only when it is a local path.
+- **Engine #858 (2026-11-29, `4b58b443c`):** DuckDB is capped below 2.0, so a fresh install cannot pull an untested major version.
 
 ## 2026-11-29: DATE-SHIFT-TYPED S1b-1b, F31-AUDIT AE3, ENGINE-SELECT S1, TEST-SPEED E1 to E2
 
@@ -168,6 +218,12 @@ Other merges:
 - **Engine #846 (2026-11-28):** engine main was red after #812. A validators entry refusal was built with `config_position`, which raises `TypeError` on a config root key (rule S7 from #807). The fix uses `config_root_position` for that one call and adds a regression test.
 - **Engine #847 (2026-11-28):** removes the spent platform-census approval row for `_fdtree.py`. An approval row counts once, so the next raise of that cap needs a fresh row. Row 58 adds it. The cap does not change.
 
+Merges added to the log on 2026-12-04:
+- **CLI #416 (2026-11-28, `e0a8b6dd0`):** PROP-SHIMS: `decoy report diff` refuses a manifest output entry with no `format` (`target_format_unrecorded`) instead of guessing CSV or Parquet from the file suffix.
+- **Engine #807 (2026-11-28, `ecb01f046`):** BUCKET-TOPCODE-NATIVE S1k: array kernel for `bucketize` and `top_code`. Nothing calls it yet.
+- **Engine #812 (2026-11-28, `f388ed82e`):** EXPECT-OFF-ROUTE S2: `expect` validators run on the resident route that was chosen.
+- **Engine #827 (2026-11-28, `eb6c6a986`):** RUN-STREAM: compressed CSV (gzip, bzip2, xz, zip, tar, zstd) gets the lazy CSV backend, and the run result gains an optional `route.sink`.
+
 ## 2026-11-27: six engine slices (TRS S1a, test-flight fix, F06, parquet S1, RG-E2, GEN-STREAM-ALL S1a)
 
 No row closed. Rows moved:
@@ -178,6 +234,17 @@ No row closed. Rows moved:
 - PARQUET-CHUNKED-NULLABLE-INT (S1): engine #833 (2026-11-27, `2ee01100a`) makes chunked nullable-int Parquet output match the full-frame route, with a schema error that carries no values.
 - RATCHET-GROWTH (RG-E2): engine #801 (2026-11-27, `564881a3e`) makes each ratchet bound carry a max or a min.
 - GEN-STREAM-ALL (S1a): engine #813 (2026-11-27, `9812da814`) adds `pool_take` and makes the batch assembler accept Arrow arrays, the base for streamed generation.
+
+Merges added to the log on 2026-12-04:
+- **CLI #423 (2026-11-27, `f81b45256`):** CLI-PAR S1: the CLI test gate runs on pytest-xdist workers, in one parallel pass and one serial pass. Dev only.
+- **CLI #429 (2026-11-27, `540a39416`):** DELIV BE0-C0: the language test fixtures use `delivery: strict`, because the engine now refuses `best_effort`. Test only.
+- **CLI #432 (2026-11-27, `7bb704f45`):** moves the CLI to engine 0.28.5 (it replaces the 0.28.4 pin).
+- **Engine #799 (2026-11-27, `7822182c5`):** DATE-SHIFT-TYPED S1b-1: a source column that pandas cannot hold fails with a coded error that names the table and column and shows no value.
+- **Engine #810 (2026-11-27, `b0e2cefda`):** F31-AUDIT AE5: raise messages no longer copy the text of a wrapped exception. They name its type or use the registered reason summary.
+- **Engine #811 (2026-11-27, `d1d7453ac`):** F31-AUDIT AE6: the engine canary corpus and a native canary. Both native translators now raise one shared error that shows no value.
+- **Engine #830 (2026-11-27, `395c1c662`):** INIT-SCAN-SCAFFOLD E1: a detector list without `regex` is completed with regex, not refused, because regex always runs.
+- **Engine #838 (2026-11-27, `c8fdcc6cc`):** DELIV BE0-E: config validation refuses `delivery: best_effort`.
+- **Engine #840 (2026-11-27, `c786122fd`):** Engine release 0.28.5.
 
 ## 2026-11-30: engine 0.28.6 repin and scan model evidence (CLI)
 
@@ -212,6 +279,11 @@ Other merges:
 - **CLI #428 (2026-11-26, `56f51406`):** a test fix. The pytest-timeout sentry no longer fails when the test machine is busy.
 - **CLI #415 (2026-11-26, `7455f185`):** roadmap docs only. Adds the engine audit findings and STRUCTURE-REVIEW to 1.x.
 
+Merges added to the log on 2026-12-04:
+- **CLI #417 (2026-11-26, `37a363965`):** Roadmap update for 2026-11-25. Docs only.
+- **Engine #816 (2026-11-26, `dce2e9a91`):** NONFK-OOM S5: docs, route contract entry and bench hooks for large jobs with no foreign keys. No behavior change.
+- **Engine #820 (2026-11-26, `dd41849c6`):** TNR-RECORDS: adds the 2026-11-25 code-quality audit and its remediation register, and retires the old register. Docs only.
+
 ## 2026-11-25: CLI-SPLIT report and fit splits, FPE-CHECKSUM-NATIVE S2a
 
 No row closed. Rows moved:
@@ -224,6 +296,9 @@ Other merges:
 
 - **Engine #814 (2026-11-24, `2b8a47fbe`):** a test fix tied to no row. It counts only the results a b6b run creates.
 - **CLI #414 (2026-11-25, `3df9c13a`):** roadmap docs only.
+
+Merges added to the log on 2026-12-04:
+- **CLI #405 (2026-11-25, `6a6ad1804`):** corrects finding G7 in the findings register: the cloud connectors already stream. Docs only.
 
 ## 2026-11-24: row 24zf DUP-FREEZE closed
 

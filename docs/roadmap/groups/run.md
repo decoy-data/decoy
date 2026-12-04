@@ -66,7 +66,6 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 | Route-coverage phase 2: out-of-core address faker | Post-V1 on demand (old list) | Turns a refusal into a success. |
 | Route-coverage phase 2: FPE foreign-key key on the out-of-core route | Post-V1 on demand (old list) | Same. |
 | Route-coverage phase 2: resident escape hatch | Post-V1 on demand (old list) | New option. |
-| PARQUET-FIXEDLIST-NULL: Parquet parity generation skips fixed-size-list cases with nulls that Parquet cannot store (engine #896, 'do not generate parquet parity cases parquet cannot store'). Proper support is V2 | Engine #896 (2026-12-01); see FIXED-LIST-NULL, engine #781 | New option. |
 | Chunk-level resume (the table-level `--resume` is row 85, V1) | Post-V1 on demand (old list) | New option. |
 | X-07 Streaming and change-data-capture masking | Expansion candidates X-01 to X-25 | New run mode. Model-free; keeps the current determinism claim. |
 | 10 Deterministic sample preview and dry run | DuckDB opportunities (vault `v2/duckdb/`, platform `plan/v2-duckdb-plans`) | New option. |
