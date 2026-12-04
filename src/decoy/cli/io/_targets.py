@@ -43,8 +43,9 @@ from decoy.cli.io._compression import (
     open_csv_sink,
     split_compression,
 )
-from decoy.cli.io._layout import RunLayout, declared_file_path, owning_run, placed_path, same_path
+from decoy.cli.io._layout import RunLayout, owning_run, placed_path, same_path
 from decoy.cli.io._published import Ledger, LocalOutput
+from decoy.cli.io.resident._target_set import file_targets
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -649,20 +650,6 @@ def _publication(ledger: Ledger | None, key: str, path: Path) -> Iterator[None]:
         raise
     if ledger is not None:
         ledger[key] = LocalOutput(path)
-
-
-def file_targets(
-    config_dict: dict, outputs: Mapping[str, pa.Table]
-) -> Iterator[tuple[Any, dict, str, pa.Table]]:
-    """Each declared file target that has an output: (name, entry, declared path, table)."""
-    targets = config_dict.get("targets") or {}
-    if not isinstance(targets, dict):
-        return
-    for table_name, entry in targets.items():
-        raw_path = declared_file_path(entry)
-        table = outputs.get(table_name)
-        if raw_path is not None and table is not None:
-            yield table_name, entry, raw_path, table
 
 
 def write_targets(

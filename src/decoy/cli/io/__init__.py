@@ -210,6 +210,18 @@ from decoy.cli.io._targets import (
     write_targets,
 )
 from decoy.cli.io.delivery import TargetSink as TargetSink
+from decoy.cli.io.resident import (
+    TARGET_TABLE_MISSING as TARGET_TABLE_MISSING,
+)
+from decoy.cli.io.resident import (
+    TargetTableMissingError as TargetTableMissingError,
+)
+from decoy.cli.io.resident import (
+    file_targets as file_targets,
+)
+from decoy.cli.io.resident import (
+    refuse_missing_targets as refuse_missing_targets,
+)
 
 if TYPE_CHECKING:
     from decoy_engine import PreparedDeclaredSources as PreparedDeclaredSources

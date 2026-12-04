@@ -140,6 +140,7 @@ _RUNTIME_REFUSALS = (
     _errors.DeliveryRefusal,
     _errors.EvidenceWriteRefusal,
     _errors.IntegrityWriteRefusal,
+    _errors.TargetTableMissingError,
 )
 
 

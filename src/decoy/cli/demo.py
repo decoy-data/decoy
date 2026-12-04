@@ -22,6 +22,7 @@ from decoy.cli.exit_codes import exit_code_for
 from decoy.cli.io import (
     DeliverySink,
     RunLayout,
+    TargetTableMissingError,
     mint_invocation_id,
     pipeline_source_facts,
     prepared_sources,
@@ -351,6 +352,18 @@ def _demo(
                 state,
                 "demo",
                 refusal_message(exc),
+                code=exc.code,
+                hint="rerun with --verbose for the full traceback.",
+            )
+            if state.verbose:
+                print_traceback(state)
+            raise typer.Exit(code=exit_code_for(exc))
+        if isinstance(exc, TargetTableMissingError):
+            # Fixed text and the table names only; the code rides in the envelope.
+            emit_error(
+                state,
+                "demo",
+                exc.message,
                 code=exc.code,
                 hint="rerun with --verbose for the full traceback.",
             )
