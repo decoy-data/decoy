@@ -168,3 +168,220 @@ def test_live_cli_registry_kinds_and_consumers_pass() -> None:
     rows = doc["sentry"]
     assert rows and all(r["kind"] in {"json", "from_scan", "from_file"} for r in rows)
     assert _run(ROOT).returncode == 0
+
+
+# RG-C1a-2: removed rows, retirements and shrinking splits.
+
+BDIR = f"{BASELINE_DIR}/"
+
+
+def _inv(sid: str, keys: dict[str, object], created_in: object = "S0") -> str:
+    entries = {k: {"reason": REASON, **(v if isinstance(v, dict) else {})} for k, v in keys.items()}
+    return json.dumps({"sentry_id": sid, "created_in": created_in, "entries": entries})
+
+
+def _rows(ids: list[str], tail: str = "") -> str:
+    reg = "".join(f'[[sentry]]\nid = "{i}"\nbaseline = "{BDIR}{i}.json"\n{ROW_TAIL}\n' for i in ids)
+    return reg + tail
+
+
+def _tree(repo: Path, invs: dict[str, dict[str, object]], tail: str = "") -> None:
+    """Write the registry and baselines for ``invs`` into ``repo``, dropping old baselines."""
+    for old in (repo / BASELINE_DIR).glob("*.json"):
+        old.unlink()
+    for sid, keys in invs.items():
+        _write(repo, f"{BDIR}{sid}.json", _inv(sid, keys))
+    _write(repo, REG, _rows(sorted(invs), tail))
+
+
+@pytest.fixture
+def two(tmp_path: Path) -> Path:
+    """A base commit holding sentry ``a`` with keys f, g, h."""
+    _tree(tmp_path, {"a": {"m::f": {}, "m::g": {}, "m::h": {}}})
+    _commit_base(tmp_path)
+    return tmp_path
+
+
+def _fails(res: subprocess.CompletedProcess[str]) -> list[str]:
+    assert "Traceback" not in res.stderr, res.stderr
+    return [ln for ln in res.stderr.splitlines() if "ratchet: FAIL" in ln]
+
+
+def test_shrinking_split_drops_a_key_and_passes(two: Path) -> None:
+    """Donor keys f, g, h; two successors keep f and g; h is gone."""
+    _tree(two, {"a1": {"m::f": {}}, "a2": {"m::g": {}}})
+    res = _run(two)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_removed_registry_row_without_retirement_fails(two: Path) -> None:
+    _tree(two, {"z": {}})
+    res = _run(two)
+    assert res.returncode == 1
+    assert _fails(res) == [
+        "ratchet: FAIL a: removed from the registry without a fresh [retired] decision"
+        " or a key moved to a new sentry"
+    ]
+
+
+def test_removed_registry_row_with_dated_retirement_passes(two: Path) -> None:
+    decision = "owner 2026-12-04 retire the old sentry row"
+    _tree(two, {"z": {}}, f'\n[retired]\na = "{decision}"\n')
+    res = _run(two)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert f"decision retired a: {decision}" in res.stdout
+
+
+@pytest.mark.parametrize("text", ["owner 2026-12-04 todo", "soon", "owner 2026-12-04 tbd..."])
+def test_retirement_with_placeholder_reason_fails(two: Path, text: str) -> None:
+    _tree(two, {"z": {}}, f'\n[retired]\na = "{text}"\n')
+    res = _run(two)
+    assert res.returncode == 1
+    assert "ratchet: FAIL retired a: not a dated owner decision" in _fails(res)
+    assert any("a: removed from the registry" in ln for ln in _fails(res))
+
+
+def test_retirement_already_in_the_base_does_not_excuse_a_row(tmp_path: Path) -> None:
+    decision = "owner 2026-12-04 retire the old sentry row"
+    _tree(tmp_path, {"a": {"m::f": {}}}, f'\n[retired]\na = "{decision}"\n')
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"z": {}}, f'\n[retired]\na = "{decision}"\n')
+    assert any("a: removed from the registry" in ln for ln in _fails(_run(tmp_path)))
+
+
+def test_two_removed_ids_cannot_share_one_successor_key(tmp_path: Path) -> None:
+    _tree(tmp_path, {"a": {"m::f": {}}, "b": {"m::f": {}}})
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"c": {"m::f": {}}})
+    res = _run(tmp_path)
+    assert res.returncode == 1
+    assert "ratchet: FAIL replacement or split: key m::f has more than one removed donor" in (
+        _fails(res)
+    )
+
+
+def test_split_cannot_copy_one_allowance_to_two_successors(two: Path) -> None:
+    _tree(two, {"a1": {"m::f": {}, "m::g": {}}, "a2": {"m::f": {}}})
+    res = _run(two)
+    assert res.returncode == 1
+    assert "ratchet: FAIL replacement or split of a adds key(s): m::f" in _fails(res)
+
+
+def test_donor_that_supplies_no_key_fails(tmp_path: Path) -> None:
+    _tree(tmp_path, {"a": {"m::f": {}}, "b": {"m::g": {}}})
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"c": {"m::f": {}}})
+    assert [ln.split(" removed ")[0] for ln in _fails(_run(tmp_path))] == ["ratchet: FAIL b:"]
+
+
+@pytest.mark.parametrize(
+    ("base_max", "head_max", "red"),
+    [(3, 3, False), (3, 2, False), (3, 4, True), (3, None, True)],
+    ids=["kept", "lowered", "raised", "dropped"],
+)
+def test_split_successor_raising_max_fails(
+    tmp_path: Path, base_max: int, head_max: int | None, red: bool
+) -> None:
+    _tree(tmp_path, {"a": {"m::f": {"reason": REASON, "max": base_max}}})
+    _commit_base(tmp_path)
+    head = {"reason": REASON} | ({} if head_max is None else {"max": head_max})
+    _tree(tmp_path, {"a1": {"m::f": head}})
+    res = _run(tmp_path)
+    assert (res.returncode == 1) is red, res.stdout + res.stderr
+    if red:
+        assert "a1 raised" not in res.stderr
+        assert "ratchet: FAIL replacement or split of a raised or dropped max for key(s): m::f" in (
+            _fails(res)
+        )
+
+
+def test_new_baseline_without_created_in_fails(two: Path) -> None:
+    _tree(two, {"a": {"m::f": {}, "m::g": {}, "m::h": {}}})
+    _write(two, f"{BDIR}a.json", _inv("a", {"m::f": {}}, created_in=""))
+    assert any("baseline is not UTF-8 JSON" in ln for ln in _fails(_run(two)))
+
+
+@pytest.mark.parametrize(
+    "base_file",
+    ["not json", "[]", '{"entries": []}', '{"entries": "x"}', None],
+    ids=["not json", "list", "entries list", "entries string", "absent"],
+)
+def test_unreadable_donor_baseline_fails_without_a_traceback(
+    tmp_path: Path, base_file: str | None
+) -> None:
+    _tree(tmp_path, {"a": {"m::f": {}}})
+    if base_file is None:
+        (tmp_path / f"{BDIR}a.json").unlink()
+    else:
+        _write(tmp_path, f"{BDIR}a.json", base_file)
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"z": {}})
+    res = _run(tmp_path)
+    assert res.returncode == 1
+    assert any("a: removed from the registry" in ln for ln in _fails(res))
+
+
+@pytest.mark.parametrize("entries", ["[]", '"x"', "3", "null"])
+def test_successor_with_odd_entries_fails_without_a_traceback(two: Path, entries: str) -> None:
+    _tree(two, {"z": {}})
+    _write(two, f"{BDIR}z.json", '{"sentry_id": "z", "created_in": "S0", "entries": %s}' % entries)
+    res = _run(two)
+    assert res.returncode == 1
+    assert _fails(res)
+
+
+@pytest.mark.parametrize("entry", ["[]", "3", '"x"', "null"])
+def test_donor_entries_that_are_not_objects_fail_cleanly(tmp_path: Path, entry: str) -> None:
+    _tree(tmp_path, {"a": {"m::f": {}}})
+    text = '{"sentry_id": "a", "created_in": "S0", "entries": {"m::f": %s}}' % entry
+    _write(tmp_path, f"{BDIR}a.json", text)
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"z": {"m::f": {"max": 1}}})
+    res = _run(tmp_path)
+    assert res.returncode == 1
+    assert any(f"{BDIR}a.json: baseline is not UTF-8 JSON" in ln for ln in _fails(res))
+
+
+BAD = "baseline is not UTF-8 JSON with a created_in string and an entries object"
+BAD_BASE_FILES = [
+    pytest.param(b"not json", id="invalid json"),
+    pytest.param(b'{"created_in": "S0"}', id="no entries key"),
+    pytest.param(b'{"entries": {}}', id="no created_in"),
+    pytest.param(b'{"created_in": "S0", "entries": {"m::f": null}}', id="null entry"),
+    pytest.param(b'{"created_in": "S0", "entries": {"m::f": {"max": "3"}}}', id="string max"),
+    pytest.param(b'{"created_in": "S0", "entries": {}}\xff', id="non-utf8 bytes"),
+    pytest.param(b'{"created_in": "S0", "entries": {"m::f": {"max": 1}}}', id="no reason"),
+    pytest.param(
+        b'{"created_in": "S0", "entries": {"m::f": {"max": true, "reason": "r"}}}', id="bool max"
+    ),
+]
+
+
+def _bad_finding(res: subprocess.CompletedProcess[str]) -> bool:
+    return res.returncode == 1 and any(f"{BDIR}a.json: {BAD}" in ln for ln in _fails(res))
+
+
+@pytest.mark.parametrize("raw", BAD_BASE_FILES)
+def test_retained_row_with_a_bad_base_baseline_fails(tmp_path: Path, raw: bytes) -> None:
+    _tree(tmp_path, {"a": {}})
+    (tmp_path / f"{BDIR}a.json").write_bytes(raw)
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"a": {}})
+    assert _bad_finding(_run(tmp_path))
+
+
+@pytest.mark.parametrize("raw", BAD_BASE_FILES)
+def test_donor_with_a_bad_base_baseline_fails(tmp_path: Path, raw: bytes) -> None:
+    _tree(tmp_path, {"a": {"m::f": {}}})
+    (tmp_path / f"{BDIR}a.json").write_bytes(raw)
+    _commit_base(tmp_path)
+    _tree(tmp_path, {"z": {"m::f": {"max": 1}}})
+    assert _bad_finding(_run(tmp_path))
+
+
+@pytest.mark.parametrize("raw", BAD_BASE_FILES)
+def test_head_baseline_the_loader_rejects_fails(tmp_path: Path, raw: bytes) -> None:
+    _tree(tmp_path, {"a": {}})
+    _commit_base(tmp_path)
+    (tmp_path / f"{BDIR}a.json").write_bytes(raw)
+    assert _bad_finding(_run(tmp_path))
