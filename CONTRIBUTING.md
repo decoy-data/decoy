@@ -9,7 +9,7 @@ Thanks for considering a contribution. `decoy` is the CLI front end for [`decoy-
 - CLI version (`decoy --version`)
 - Engine version (`python -c "import decoy_engine; print(decoy_engine.__version__)"`)
 - The exact command you ran
-- A minimal `pipeline.yaml` that reproduces the issue (omit any real data)
+- A minimal `pipeline.decoy` that reproduces the issue (omit any real data)
 - The full traceback or `--json` error envelope
 
 For security issues, do not file a public issue: see [`SECURITY.md`](SECURITY.md).
@@ -55,6 +55,7 @@ A green local run on Python 3.10, 3.11, and 3.12 is the bar before requesting re
 - User-visible changes (new command, new flag, exit-code semantics, output format) need a `CHANGELOG.md` entry under `[Unreleased]`.
 - Command/flag changes must regenerate the CLI reference: run `python -m typer decoy.__main__ utils docs --name decoy --output docs/cli-reference.md` and commit it. The `tests/unit/test_cli_surface.py` guard fails CI if you forget, so the command surface cannot change without its docs.
 - If a change is more than one PR, file an Issue describing the plan first.
+- A change to `README.md` follows [docs/readme-guide.md](docs/readme-guide.md): what belongs in the README, what goes in `docs/`, and the checks that hold it.
 
 ## Code style
 

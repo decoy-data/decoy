@@ -1,0 +1,25 @@
+# mask_example: a mask pipeline with more rules than the `minimal` template.
+#
+# Edit the source and target paths, then:
+#
+#   decoy validate examples/mask_example.decoy
+#   decoy run examples/mask_example.decoy
+#
+# `hash` is a keyed strategy, so `decoy run` needs a mask secret:
+# `--mask-secret env:DECOY_MASK_SECRET`. See `decoy explain keys`.
+# This file compiles to the same config as mask_example.yaml.
+decoy 1
+
+pipeline {
+  seed 42
+
+  mask customers from csv("./input.csv", header: true) to csv("./masked_output.csv") {
+    first_name     : faker(person_first_name)
+    last_name      : faker(person_last_name)
+    email          : faker(person_email)
+    phone          : faker(person_phone)
+    ssn            : redact
+    account_number : hash
+    keep account_status
+  }
+}

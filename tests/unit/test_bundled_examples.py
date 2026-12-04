@@ -78,3 +78,16 @@ def test_bundled_examples_per_table_kind_is_well_formed(path: Path):
             f"`columns` (mask) or `generate_columns` (generate); has_mask="
             f"{has_mask}, has_gen={has_gen}"
         )
+
+
+@pytest.mark.parametrize("path", _example_paths(), ids=lambda p: p.name)
+def test_each_example_has_a_decoy_twin_that_compiles_to_the_same_config(path: Path):
+    """The README links the `.decoy` examples, so each one must exist and mean what its YAML
+    twin means: both are validated and compared as the engine sees them."""
+    from decoy._config_file import load_config_mapping
+
+    twin = path.with_suffix(".decoy")
+    assert twin.is_file(), f"{twin.name} is missing beside {path.name}"
+    from_decoy = PipelineConfig.model_validate(load_config_mapping(twin)).model_dump()
+    from_yaml = PipelineConfig.model_validate(load_config_mapping(path)).model_dump()
+    assert from_decoy == from_yaml

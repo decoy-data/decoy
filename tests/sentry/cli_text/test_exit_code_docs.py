@@ -1,10 +1,14 @@
-"""AT-X4: the README, `decoy explain exit-codes`, `docs/ci-contracts.md` and the `run --all` help
-agree with the exit-code constants.
+"""AT-X4: the README, `docs/exit-codes.md`, `decoy explain exit-codes`, `docs/ci-contracts.md`
+and the `run --all` help agree with the exit-code constants.
 
 The code side is the public `EXIT_` constants, `_EXIT_INTERRUPTED`, `_EXIT_CRASH` and
 `PRECEDENCE`. The doc side is parsed, so a doc that drops a code, keeps the old "seven", lacks
 the shared precedence line or loses the crash wording fails here. Each parse asserts a minimum
 count first, so a regex that matches nothing cannot pass.
+
+The README holds a one-line summary of each code and `docs/exit-codes.md` holds the full meaning,
+so every code and the precedence line are checked in both, and the long wording (the crash text,
+the exit-5 refusals) is checked in the reference page.
 """
 
 from __future__ import annotations
@@ -22,6 +26,7 @@ from decoy.cli.run import run as run_command
 
 ROOT = Path(__file__).resolve().parents[3]
 README = ROOT / "README.md"
+REFERENCE = ROOT / "docs" / "exit-codes.md"
 CI_CONTRACTS = ROOT / "docs" / "ci-contracts.md"
 MIN_CODES = 8
 
@@ -42,9 +47,9 @@ def _flat(text: str) -> str:
 
 
 def _readme_section(text: str) -> str:
-    """The README from `## Exit codes` to the next `## ` heading, so no other table counts."""
+    """A doc from `## Exit codes` to the next `## ` heading, so no other table counts."""
     found = re.search(r"^## Exit codes\n(.*?)(?=^## |\Z)", text, re.DOTALL | re.MULTILINE)
-    assert found is not None, "README has no `## Exit codes` section"
+    assert found is not None, "no `## Exit codes` section"
     return found.group(1)
 
 
@@ -87,6 +92,7 @@ def _all_help() -> str:
 def test_readme_and_explain_list_every_exit_code() -> None:
     expected = _public_codes()
     assert set(_readme_rows(README.read_text(encoding="utf-8"))) == expected
+    assert set(_readme_rows(REFERENCE.read_text(encoding="utf-8"))) == expected
     assert set(_explain_entries(_explain_text())) == expected
 
 
@@ -104,6 +110,7 @@ def test_precedence_line_matches_the_code() -> None:
     line = _precedence_line()
     assert len(exit_codes.PRECEDENCE) == 7
     assert line in _flat(_readme_section(README.read_text(encoding="utf-8")))
+    assert line in _flat(_readme_section(REFERENCE.read_text(encoding="utf-8")))
     assert line in _flat(_explain_text())
     assert line in _flat(CI_CONTRACTS.read_text(encoding="utf-8"))
     assert line in _flat(_all_help())
@@ -112,15 +119,21 @@ def test_precedence_line_matches_the_code() -> None:
 def test_crash_code_names_the_internal_error() -> None:
     crash = exit_codes._EXIT_CRASH
     assert crash == exit_codes.EXIT_USAGE
-    readme_row = _readme_rows(README.read_text(encoding="utf-8"))[crash]
+    reference_row = _readme_rows(REFERENCE.read_text(encoding="utf-8"))[crash]
     explain_entry = _explain_entries(_explain_text())[crash]
-    assert "internal error" in readme_row
+    assert "internal error" in reference_row
     assert "internal error" in _flat(explain_entry)
     assert "seven" not in _readme_section(README.read_text(encoding="utf-8"))
+    assert "seven" not in _readme_section(REFERENCE.read_text(encoding="utf-8"))
     assert "seven" not in _explain_text()
 
 
 NONFK_CAPACITY_CODE = "nonfk_full_frame_capacity_exceeded"
+
+
+def test_the_readme_links_the_reference_page() -> None:
+    # The README rows are summaries, so the section must send the reader to the full meanings.
+    assert "docs/exit-codes.md" in _readme_section(README.read_text(encoding="utf-8"))
 
 
 def test_exit_5_docs_name_the_nonfk_capacity_refusal_and_the_max_memory_limit() -> None:
@@ -128,11 +141,11 @@ def test_exit_5_docs_name_the_nonfk_capacity_refusal_and_the_max_memory_limit() 
     # ceiling, so every exit-5 doc must say so or a user will tune the wrong flag.
     source = Path(exit_codes.__file__).read_text(encoding="utf-8")
     docstring = source.split("EXIT_CAPACITY: int = 5", 1)[1].split("EXIT_PARTIAL", 1)[0]
-    readme_row = _readme_rows(README.read_text(encoding="utf-8"))[exit_codes.EXIT_CAPACITY]
+    reference_row = _readme_rows(REFERENCE.read_text(encoding="utf-8"))[exit_codes.EXIT_CAPACITY]
     explain_entry = _explain_entries(_explain_text())[exit_codes.EXIT_CAPACITY]
     for where, text in (
         ("exit_codes docstring", docstring),
-        ("README row", readme_row),
+        ("reference row", reference_row),
         ("explain entry", explain_entry),
     ):
         flat = _flat(text)

@@ -183,7 +183,6 @@ ALLOWED_ID_SENTENCES: dict[str, dict[str, int]] = {
         "they shipped with.": 1,
     },
     "README.md": {
-        "Each release becomes Apache-2.0 two years after it ships.": 1,
         f"{_FSL_NAME} (FSL-1.1-ALv2).": 1,
         "`decoy-engine` moves to the same license from its first FSL release onward; engine 0.22.0 "
         "and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.10 this CLI pins today, "

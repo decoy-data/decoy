@@ -41,3 +41,24 @@ pipeline {
 
 A pipeline can hold both kinds of table. A masked table cannot hold a generator; the compiler
 says so and points to a `generate` block.
+
+## Running a generate pipeline
+
+```
+decoy init --preset generate -o generate.decoy    write a starter pipeline
+decoy run generate.decoy --rows 5                 preview a few rows, write nothing
+decoy run generate.decoy                          generate and write the targets
+```
+
+- **Paths.** A relative path in the file is read from the folder that holds the file.
+- **Seed and key.** `seed` fixes a plain run. With `--master-key`, the key drives generation and
+  the seed is not used for generated tables.
+- **Memory.** Most column kinds stream, so a large table does not need to fit in memory. A
+  `unique` column and a column with `min_per_parent` or `max_per_parent` are held in memory. If
+  they exceed the memory budget, the run stops before it writes anything and exits 5.
+- **More help.** `decoy explain generation` lists every column type and option, and
+  `decoy validate compile generate.decoy --explain` shows the order the tables are built in.
+
+To generate data shaped like a real file, fit it first:
+[fit and generate](../shape-and-privacy/03-fit-and-generate.md). To score generated output
+against a source, run `decoy report fidelity source.csv synthetic.csv --generate`.

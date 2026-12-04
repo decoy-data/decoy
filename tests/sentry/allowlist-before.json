@@ -146,9 +146,18 @@
  "package-fanout": {
  },
  "readme-table-omitted": {
+  "convert": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "detokenize": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
   "doctor": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "fit": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
   "info": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "library": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "list": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "models": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "project": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
   "schema": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "setup": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
+  "show": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
   "subset": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
   "unmask": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"},
   "upgrade": {"reason": "real command the README Common commands table deliberately does not repeat; the table points readers to decoy --help"}

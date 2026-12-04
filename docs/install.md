@@ -179,3 +179,16 @@ profile if you added one.
 ```
 
 `DECOY_HOME` and `DECOY_BIN_DIR` override the install root and launcher directory.
+
+## Optional extras (source install)
+
+The bundle includes what a release supports. A source install (`pip install -e ".[dev]"`, see
+[CONTRIBUTING.md](../CONTRIBUTING.md)) has optional extras:
+
+| Extra | Adds |
+|-------|------|
+| `cloud` | The S3 and GCS SDKs. |
+| `ner` | spaCy detection for `text_mask` and `text_redact`. Install it with `decoy models install ner`, which also installs the pinned model. |
+| `otel` | Trace export. |
+
+If a pipeline needs an extra that is missing, `decoy` stops and prints the exact install line.

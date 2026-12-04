@@ -31,6 +31,17 @@ consumer = "tests/unit/test_surface_docs_consistency.py"
 [[sentry]]
 id = "readme-table-omitted"
 baseline = "tests/sentry/baselines/readme-table-omitted.json"
+approved_growth = [
+  { key = "convert", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "detokenize", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "fit", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "library", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "list", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "models", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "project", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "setup", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+  { key = "show", decision = "owner 2026-12-04 README redesign: first-contact command table" },
+]
 kind = "json"
 consumer = "tests/unit/test_surface_docs_consistency.py"
 

@@ -33,7 +33,7 @@ than the host has" distinctly from a generic engine crash (EXIT_RUNTIME) or a
 bad config (EXIT_USAGE). The value is `5` -- 0, 1, 2, 3, and 4 are pinned and
 do not move (2 is EXIT_WARNINGS, see above).
 
-Reference: README "Exit codes" section + `decoy explain exit-codes`.
+Reference: `docs/exit-codes.md`, the README "Exit codes" summary + `decoy explain exit-codes`.
 """
 
 from __future__ import annotations

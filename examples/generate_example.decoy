@@ -1,0 +1,29 @@
+# generate_example: two generated tables joined by a foreign key.
+#
+#   decoy run examples/generate_example.decoy --rows 5    preview, writes nothing
+#   decoy run examples/generate_example.decoy             generate and write the targets
+#
+# This file compiles to the same config as generate_example.yaml.
+decoy 1
+
+pipeline {
+  seed 42
+
+  generate customers rows 1000 to csv("./customers.csv") {
+    customer_id    = sequence(10000, step: 1)
+    first_name     = faker(first_name)
+    last_name      = faker(last_name)
+    email          = faker(email)
+    phone          = faker(phone_number)
+    street_address = faker(street_address)
+    city           = faker(city)
+    state          = faker(state_abbr)
+    account_tier   = categorical({bronze: 0.5, silver: 0.3, gold: 0.15, platinum: 0.05})
+  }
+
+  generate orders rows 3000 to csv("./orders.csv") {
+    order_id    = sequence(1, step: 1)
+    customer_id <- customers.customer_id
+    status      = categorical({new: 0.1, paid: 0.3, shipped: 0.5, returned: 0.1})
+  }
+}
