@@ -84,3 +84,18 @@ def test_overlaps_root_follows_a_final_link_into_the_root(tmp_path: Path) -> Non
     elsewhere = tmp_path / "elsewhere.json"
     elsewhere.symlink_to(tmp_path / "plain.json")
     assert not overlaps_root(_output(elsewhere), root)
+
+
+@pytest.mark.parametrize("folds", [True, False], ids=["folding", "case-sensitive"])
+def test_a_target_under_a_case_variant_of_another_target_collides_where_names_fold(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folds: bool
+) -> None:
+    from decoy.cli.io import _placement
+
+    monkeypatch.setattr(_placement, "_folds_case", lambda _folder: folds)
+    outputs = (
+        RunOutput("targets.t1.path", OutputKind.TARGET, tmp_path / "t1.csv"),
+        RunOutput("quarantine.output_path", OutputKind.QUARANTINE, tmp_path / "T1.csv" / "q"),
+    )
+    expected = ("targets.t1.path", "quarantine.output_path") if folds else None
+    assert resolved_output_collisions(outputs) == expected
