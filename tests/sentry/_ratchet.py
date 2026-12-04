@@ -67,8 +67,7 @@ _HELPERS: dict[Path, ModuleType] = {}
 
 
 def _integrity() -> ModuleType:
-    """``ratchet/_integrity.py``, loaded by path so an extracted copy of the checker (the base
-    run) uses its own helper and never the head's."""
+    """``ratchet/_integrity.py``, loaded by path so an extracted checker uses its own copy."""
     path = Path(__file__).resolve().parent / "ratchet" / "_integrity.py"
     if path not in _HELPERS:
         spec = importlib.util.spec_from_file_location(f"_ratchet_integrity_{len(_HELPERS)}", path)
@@ -463,7 +462,7 @@ def _fmt(keys: frozenset[str]) -> str:
 
 
 def _head_registry(root: Path, helper: ModuleType) -> tuple[str | None, list[str]]:
-    """The head registry text, or ``None`` and the finding when it is missing, empty or a link."""
+    """The head registry text, or ``None`` and the finding when it is unusable."""
     try:
         text = helper.open_input(helper.Side("head", root), REGISTRY)
     except helper.InputReadError:
@@ -515,7 +514,9 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     loaded: dict[str, Baseline] = {}
     for sid, path in sorted(head.items()):
         file = root / path
-        if not file.exists():
+        if not helper.safe_path(path, BASELINE_DIR):
+            continue  # parse_registry already reported it; never open an unsafe path
+        if not file.is_file():
             findings.append(f"{sid}: registry points at {path} but there is no baseline file")
             continue
         loaded[sid] = head_doc = parse_baseline(file.read_text(encoding="utf-8"))

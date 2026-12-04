@@ -1,7 +1,6 @@
 """RG-C1a-1: ``ratchet_check.py`` rejects a registry that is gone, unsafe or outside its schema.
 
 Each case builds a scratch git repo, commits a base, edits the tree and runs the real script.
-Sentry ids, paths and decisions are synthetic; the decision rows live only in ``tmp_path``.
 """
 
 from __future__ import annotations
@@ -95,6 +94,12 @@ def test_absolute_and_outside_baseline_paths_fail(repo: Path, path: str) -> None
     _red(repo, f"is outside {BASELINE_DIR}/")
 
 
+def test_trailing_slash_baseline_fails_without_a_traceback(repo: Path) -> None:
+    _write(repo, REG, _row(f"{BASELINE_DIR}/"))
+    res = _red(repo, f"is outside {BASELINE_DIR}/")
+    assert "Traceback" not in res.stderr
+
+
 def test_deleted_registry_file_fails(repo: Path) -> None:
     (repo / REG).unlink()
     _red(repo, f"registry: {REG} is missing")
@@ -109,6 +114,8 @@ def test_emptied_registry_file_fails(repo: Path) -> None:
     ("tail", "needle"),
     [
         ("", "a: kind must be one of from_file, from_scan, json"),
+        ("kind = []\n", "a: kind must be one of from_file, from_scan, json"),
+        ("kind = {}\n", "a: kind must be one of from_file, from_scan, json"),
         ('kind = "bogus"\n', "a: kind must be one of from_file, from_scan, json"),
         ('kind = "json"\n', "a: a json row needs a consumer file"),
         ('kind = "from_scan"\nconsumer = "x.py"\n', "a: consumer is only for json rows"),
@@ -117,6 +124,8 @@ def test_emptied_registry_file_fails(repo: Path) -> None:
     ],
     ids=[
         "missing kind",
+        "list kind",
+        "dict kind",
         "unknown kind",
         "json no consumer",
         "consumer on from_scan",
@@ -126,7 +135,7 @@ def test_emptied_registry_file_fails(repo: Path) -> None:
 )
 def test_cli_integrity_rejects_invalid_kind_or_consumer(repo: Path, tail: str, needle: str) -> None:
     _write(repo, REG, _row(tail=tail))
-    _red(repo, needle)
+    assert "Traceback" not in _red(repo, needle).stderr
 
 
 def test_decision_table_value_must_be_a_decision_string(repo: Path) -> None:

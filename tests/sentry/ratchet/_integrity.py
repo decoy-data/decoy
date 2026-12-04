@@ -1,11 +1,7 @@
-"""Registry integrity rules for the shrink-only ratchet (stdlib only).
+"""Registry integrity rules for the shrink-only ratchet (stdlib only, loaded by path).
 
-``tests/sentry/_ratchet.py`` loads this file by path (``_integrity()`` there), so a copy of the
-checker extracted from a base commit loads only its own helper. Every rule returns finding
-strings that carry ids, paths, keys and numbers from the repo's own files, never file content
-or exception text. A read of the base tree that fails raises ``BaseReadError``; the caller turns
-it into one finding, because treating an unreadable file as an empty one would let a guard
-vanish silently.
+Findings carry ids, paths and keys only. A base-tree read that fails raises ``BaseReadError``,
+because an unreadable file must never pass as an empty one.
 """
 
 from __future__ import annotations
@@ -25,8 +21,6 @@ else:
     import tomli as tomllib
 
 DECISION_TABLES = ("retired", "retired_files", "checker_change")
-# The registry row schema of this repo: ``kind`` says where a sentry's allowlist comes from, and a
-# key outside ``ROW_KEYS`` fails (``closed_keys``).
 KINDS = frozenset({"json", "from_scan", "from_file"})
 ROW_KEYS = frozenset({"id", "baseline", "kind", "consumer", "approved_growth", "split"})
 MIN_REASON = 15
@@ -206,7 +200,7 @@ def _row_problem(row: dict[str, Any]) -> str | None:
     sid, kind = row["id"], row.get("kind")
     if not isinstance(row.get("baseline"), str):
         return f"{sid}: baseline must be a string path"
-    if kind not in KINDS:
+    if not isinstance(kind, str) or kind not in KINDS:
         return f"{sid}: kind must be one of {', '.join(sorted(KINDS))}"
     consumer = row.get("consumer")
     if kind == "json" and not (isinstance(consumer, str) and consumer):
@@ -296,11 +290,7 @@ def is_dated_owner_decision(text: object) -> bool:
 
 
 def decision_problem(text: object) -> str | None:
-    """``None`` for an acceptable dated owner decision, else the fixed text.
-
-    The CLI predicate answers True on success; the ``closed_keys`` callback answers ``None`` on
-    success, so every callback site takes this adapter and never the predicate itself.
-    """
+    """``None`` for an acceptable dated owner decision, else the fixed text."""
     if not is_dated_owner_decision(text) or weak_reason(str(text).split(" ", 2)[2]):
         return _DECISION_TEXT
     return None
