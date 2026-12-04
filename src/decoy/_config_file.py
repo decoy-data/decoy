@@ -261,14 +261,14 @@ def is_loader_code(code: str) -> bool:
     return code.startswith(_LOADER_CODE_PREFIXES) or code == "config.variable_token"
 
 
-def _first_variable_token(config: Any) -> tuple[str, ...] | None:
+def _first_variable_token(config: object) -> tuple[str, ...] | None:
     """The path to the first string value or key holding a `${...}` token, or None.
 
     The path is for `locate` only and is never printed: a data value can be a map key. A key that
     holds the token gives its parent's path. Iterative, and each container is walked once, so a
     YAML alias shared many times, or one that contains itself, ends."""
     seen: set[int] = set()
-    stack: list[tuple[tuple[str, ...], Any]] = [((), config)]
+    stack: list[tuple[tuple[str, ...], object]] = [((), config)]
     while stack:
         path, node = stack.pop()
         if isinstance(node, str):
