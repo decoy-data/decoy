@@ -38,7 +38,7 @@ RECORD = {
     "schema": cand.SCHEMA,
     "cli_version": "1.0.0",
     "cli_sha": "a" * 40,
-    "engine_tag": "v0.28.9",
+    "engine_tag": "v0.28.10",
     "engine_commit": "b" * 40,
     "sha256sums_sha256": SUMS,
 }
@@ -161,7 +161,7 @@ def env(tmp_path, canned, fixture_dir, monkeypatch):  # noqa: F811
         "fake": {
             "canned": str(canned),
             "cli_version": "1.0.0",
-            "engine_version": "0.28.9",
+            "engine_version": "0.28.10",
             "run_budget": BUDGET,
             "bundle_budget": BUDGET,
         },
@@ -214,7 +214,7 @@ def test_the_q3_version_passes_both_readers_and_identity(env, canned, tmp_path):
     folder = tmp_path / "inv"
     shutil.copytree(canned, folder)
     doc = json.loads((folder / "result.json").read_text())
-    doc["producer"].update(cli_version="1.0.0", engine_version="0.28.9")
+    doc["producer"].update(cli_version="1.0.0", engine_version="0.28.10")
     (folder / "result.json").write_text(json.dumps(doc))
     facts = at.read_result(folder / "result.json", folder / "out", ["customers"])
     ok = {"sha256sums_sha256": SUMS, "engine_version": facts["engine_version"]}
@@ -253,7 +253,7 @@ def test_a_campaign_attempt_records_release_input_and_host(env):
     assert doc["provisional"] is False and doc["state"] == "ok"
     assert doc["release"] == {
         "cli_version": "1.0.0",
-        "engine_tag": "v0.28.9",
+        "engine_tag": "v0.28.10",
         "sha256sums_sha256": SUMS,
         "manifest_sha256": hashlib.sha256(env.files["manifest"].read_bytes()).hexdigest(),
     }
