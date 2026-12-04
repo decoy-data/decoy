@@ -192,7 +192,9 @@ def _repeated_keys(node: object) -> set[str]:
 
 def parse_baseline(text: str) -> Baseline:
     data = json.loads(text, object_pairs_hook=_pairs)
-    entries = data.get("entries", {})
+    entries = data.get("entries", {}) if isinstance(data, dict) else None
+    if not isinstance(entries, dict):
+        raise ValueError("a baseline is a JSON object with an entries object")
     created_in = data.get("created_in")
     return Baseline(
         str(data.get("sentry_id", "")),
@@ -227,9 +229,24 @@ def _git_show(root: Path, ref: str, rel: str) -> str | None:
     return res.stdout if res.returncode == 0 else None
 
 
-def _base_entries(root: Path, ref: str, path: str) -> dict[str, object]:
-    text = _git_show(root, ref, path)
-    return dict(parse_baseline(text).reasons) if text is not None else {}
+def _donor_entries(
+    root: Path, ref: str, paths: dict[str, str], ids: list[str]
+) -> dict[str, dict[str, object]]:
+    """``{id: {key: entry}}`` of the base baselines of removed ids.
+
+    A baseline that is absent, outside the baseline folder or not readable JSON gives an empty
+    inventory, so that donor supplies no key and the transfer rule reports it.
+    """
+    helper, out = _integrity(), {}
+    for sid in ids:
+        text = (
+            _git_show(root, ref, paths[sid]) if helper.safe_path(paths[sid], BASELINE_DIR) else None
+        )
+        try:
+            out[sid] = dict(parse_baseline(text).reasons) if text is not None else {}
+        except (ValueError, RecursionError):
+            out[sid] = {}
+    return out
 
 
 def _int_field(entry: dict[str, object], field: str) -> int | None:
@@ -261,7 +278,10 @@ def max_raised(head: object, base: object) -> bool:
 
 def _base_baseline(root: Path, ref: str, path: str) -> Baseline | None:
     text = _git_show(root, ref, path)
-    return parse_baseline(text) if text is not None else None
+    try:
+        return parse_baseline(text) if text is not None else None
+    except (ValueError, RecursionError):
+        return None  # an unusable base baseline holds no keys, so nothing at head is admitted
 
 
 def _same_json(a: object, b: object) -> bool:
@@ -505,7 +525,12 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     split_ids = parse_split_ids(reg_text)
     findings += approval_findings
     base_reg = parse_registry(base_text or "")[0]
-    report: list[str] = []
+    base_names = helper.table_names(base_doc)
+    dec = helper.decisions(doc)
+    retired = helper.fresh(dec["retired"], base_names["retired"], helper.decision_problem)
+    report: list[str] = helper.new_decisions(
+        dec, base_names, approvals, parse_approvals(base_text or "")[0]
+    )
 
     on_disk = {p.relative_to(root).as_posix() for p in (root / BASELINE_DIR).glob("*.json")}
     for path in sorted(on_disk - set(head.values())):
@@ -519,7 +544,11 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
         if not file.is_file():
             findings.append(f"{sid}: registry points at {path} but there is no baseline file")
             continue
-        loaded[sid] = head_doc = parse_baseline(file.read_text(encoding="utf-8"))
+        try:
+            loaded[sid] = head_doc = parse_baseline(file.read_text(encoding="utf-8"))
+        except (ValueError, RecursionError):  # not JSON, not an object, or no entries object
+            findings.append(f"{sid}: baseline {path} is not a JSON object with an entries object")
+            continue
         if head_doc.sentry_id != sid:
             findings.append(
                 f"{path}: sentry_id {head_doc.sentry_id!r} does not match registry id {sid}"
@@ -537,14 +566,8 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
         ]
 
     removed = set(base_reg) - set(head)
-    # A key a replacement keeps must keep its max too, or a rename would launder a raised max.
-    old_entries: dict[str, list[object]] = {}
-    for s in removed:
-        for key, entry in _base_entries(root, base_ref, base_reg[s]).items():
-            old_entries.setdefault(key, []).append(entry)
-    old_union = frozenset(old_entries)
-    new_union: frozenset[str] = frozenset()
-    replaced_raised: set[str] = set()
+    donors = _donor_entries(root, base_ref, base_reg, sorted(removed - retired))
+    successors: dict[str, dict[str, object]] = {}
     for sid, head_doc in sorted(loaded.items()):
         path = head[sid]
         report.append(f"{sid}: {len(head_doc.keys)} key(s) in {path}")
@@ -552,13 +575,13 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
             if base_reg[sid] != path:
                 findings.append(f"{sid}: baseline moved from {base_reg[sid]} to {path}")
                 continue
-            base_doc = _base_baseline(root, base_ref, path)
-            grown = head_doc.keys - (base_doc.keys if base_doc is not None else frozenset())
-            moved_f, admitted = move_findings(path, head_doc, base_doc, grown)
+            old_doc = _base_baseline(root, base_ref, path)
+            grown = head_doc.keys - (old_doc.keys if old_doc is not None else frozenset())
+            moved_f, admitted = move_findings(path, head_doc, old_doc, grown)
             findings += moved_f
             grown -= admitted
             split_f, split_admitted = split_findings(
-                path, head_doc, base_doc, grown, sid in split_ids
+                path, head_doc, old_doc, grown, sid in split_ids
             )
             findings += split_f + double_spend_findings(path, head_doc)
             grown -= split_admitted
@@ -571,19 +594,14 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
                 findings.append(
                     f"{sid}: baseline gained key(s) not in the merge base: {_fmt(grown)}"
                 )
-            old = base_doc.reasons if base_doc is not None else {}
+            old = old_doc.reasons if old_doc is not None else {}
             raised = sorted(
                 k for k in head_doc.keys & old.keys() if max_raised(head_doc.reasons[k], old[k])
             )
             if raised:
                 findings.append(f"{sid}: max raised or dropped for key(s): {', '.join(raised)}")
         elif removed:
-            new_union |= head_doc.keys
-            replaced_raised |= {
-                k
-                for k in head_doc.keys & old_union
-                if any(max_raised(head_doc.reasons[k], old) for old in old_entries[k])
-            }
+            successors[sid] = head_doc.reasons
         else:
             # Newly registered in this diff: the one way a first inventory is admitted.
             report.append(f"{sid}: first inventory, {len(head_doc.keys)} key(s), review required")
@@ -591,14 +609,5 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
                 findings.append(
                     f"{sid}: created_in {head_doc.created_in!r} is not slice {slice_name!r}"
                 )
-    grown = new_union - old_union
-    if removed and grown:
-        findings.append(
-            f"replacement or split of {_fmt(frozenset(removed))} adds key(s): {_fmt(grown)}"
-        )
-    if replaced_raised:
-        findings.append(
-            f"replacement or split of {_fmt(frozenset(removed))} raised or dropped max for"
-            f" key(s): {_fmt(frozenset(replaced_raised))}"
-        )
+    findings += helper.transfer_findings(donors, successors, max_raised, removed)
     return findings, report
