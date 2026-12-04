@@ -288,6 +288,7 @@ def fit_exact_snapshot(
     # Detection and the snapshot see exactly the rows read above.
     # No profile_row_cap: it profiles head rows only, and a sensitive column can start late.
     bins_kwargs = {} if numeric_bins is None else {"numeric_bins": numeric_bins}
+    preserve_refused = False
     try:
         snapshot = distribution_snapshot_document(
             df,
@@ -305,11 +306,7 @@ def fit_exact_snapshot(
         # text names no column or date.
         if not preserve_values_by_column:
             raise
-        raise FitSourceError(
-            "--preserve-date was refused: each column must be a date column of the CSV "
-            "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD.",
-            "fit_preserve_date_invalid",
-        ) from None
+        preserve_refused = True
     except DistributionSnapshotError as exc:
         if exc.code == FANOUT_COLUMN_UNKNOWN:
             # The engine's message gives only a count. The names (never values) are worked out
@@ -323,4 +320,10 @@ def fit_exact_snapshot(
         if exc.code not in (CONTINGENCY_TOP_K_INVALID, CONTINGENCY_TOP_K_KIND_UNSUPPORTED):
             raise
         raise FitSourceError(exc.message, exc.code) from None
+    if preserve_refused:  # raised outside the except block: no exception context
+        raise FitSourceError(
+            "--preserve-date was refused: each column must be a date column of the CSV "
+            "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD.",
+            "fit_preserve_date_invalid",
+        )
     return ExactFit(snapshot, rows_used=len(df), rows_total=rows_total or len(df))
