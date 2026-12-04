@@ -23,6 +23,7 @@ These are stable across MAJOR boundaries:
 3. The V2 `PipelineConfig` YAML schema (engine-owned; the CLI propagates the engine's contract).
 4. The `--json` envelope shape per command (the JSON output that scripts pipe into).
 5. The set of bundled templates surfaced by `decoy list templates`.
+6. The public `DECOY_*` environment variable names listed in [frozen-surfaces.md](frozen-surfaces.md), and what each one sets.
 
 These are NOT stable and may change across MINOR boundaries:
 
