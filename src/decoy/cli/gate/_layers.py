@@ -16,7 +16,13 @@ from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-from decoy._config_file import ConfigFileError, ConfigProblem, PipelineFile, load_pipeline
+from decoy._config_file import (
+    ConfigFileError,
+    ConfigProblem,
+    PipelineFile,
+    is_loader_code,
+    load_pipeline,
+)
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
 
@@ -72,11 +78,11 @@ class GateFinding:
 
     @property
     def loader_position(self) -> dict[str, int] | None:
-        """The position a direct `--json` document shows: only for a `yaml.*` or `lang.*` finding
-        (the loader's own) that has a line. An engine finding keeps its dotted `location` there;
+        """The position a direct `--json` document shows: only for a loader finding (`yaml.*`,
+        `lang.*`, `config.variable_token`) that has a line. An engine finding keeps its dotted `location` there;
         `decoy ci` is the surface that reports a line for it."""
         place = self.position
-        if place is None or place.line is None or not self.code.startswith(("yaml.", "lang.")):
+        if place is None or place.line is None or not is_loader_code(self.code):
             return None
         fields = {
             "line": place.line,

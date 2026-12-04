@@ -284,3 +284,14 @@ def test_unreadable_source_text_carries_no_reader_text(
     assert "ValueError" in hit[0].message
     assert MARKER not in hit[0].message
     assert MARKER not in str(hit[0])
+
+
+def test_a_variable_token_finding_shows_its_loader_position() -> None:
+    """AT-10. Mutation: revert `GateFinding.loader_position` to the `yaml.`/`lang.` prefixes."""
+    from decoy._source_positions import Position
+    from decoy.cli.gate import GateFinding
+
+    finding = GateFinding(
+        "config", "error", "config.variable_token", "m", position=Position(4, 7, None, None)
+    )
+    assert finding.loader_position == {"line": 4, "column": 7}

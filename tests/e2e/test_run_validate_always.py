@@ -115,6 +115,12 @@ def _yaml_list(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
     return _write(tmp_path, "- a\n- b\n")
 
 
+def _variable_token(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
+    cfg = _cfg(tmp_path)
+    cfg["targets"]["customers"]["path"] = str(tmp_path / "${env.RUN}.csv")
+    return _write(tmp_path, cfg)
+
+
 def _schema(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
     cfg = _cfg(tmp_path)
     del cfg["version"]
@@ -169,6 +175,7 @@ _MATRIX: list[tuple[str, Callable[[Path, pytest.MonkeyPatch], Path], int, str | 
     ("yaml_syntax", _yaml_syntax, EXIT_USAGE, "yaml.parse_error"),
     ("yaml_empty", _yaml_empty, EXIT_USAGE, "yaml.empty"),
     ("yaml_list", _yaml_list, EXIT_USAGE, "yaml.not_mapping"),
+    ("variable_token", _variable_token, EXIT_USAGE, "config.variable_token"),
     ("schema", _schema, EXIT_USAGE, None),
     ("config_only", _config_only, EXIT_USAGE, "synthetic_config_check"),
     ("ner_absent", _ner_absent, EXIT_USAGE, "missing_extra"),
