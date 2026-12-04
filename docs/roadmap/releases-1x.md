@@ -560,8 +560,9 @@ storage or a database, and need a failed run to restart without redoing finished
 | 82-E3b (fill) | [connect](groups/connect.md) | port #684 | 1 |
 | INTL-IDS.1 (fill) | [mask](groups/mask.md) | merge #671 | 1 |
 | TARGET-DUP-REFUSE (fill) | this page | two tables written to one target: warn at compile (a new refusal would break configs valid today). Pending check, see below | 1 |
+| CLI-VARS (owner 2026-12-04): `${env.X}` and `--var` in configs. Unslotted; until it lands, VAR-TOKEN-REFUSE (1.0) refuses the `${...}` form with a coded reason | [config](groups/config.md) | not planned; not sized | not sized |
 
-Other fill: job-outcome notifications ([run](groups/run.md)); the corrective-backlog minors on chunked
+Other fill: job-outcome notifications ([run](groups/run.md)) are built (owner 2026-12-04, candidate 7); the corrective-backlog minors on chunked
 progress events and the subset signal in `decoy.mask()` and `decoy tokenize`.
 
 This minor is the largest. If it does not fit, SEAM-REASONS moves to 1.2 as fill.
@@ -668,7 +669,7 @@ subnet, the intervals between one patient's dates).
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 81 F16, with 24zt | [mask](groups/mask.md) | E2b (engine #642), E1, E3, release, C1, C2 | 5 |
-| 83 F13 external adapters | [mask](groups/mask.md) | not started | about 4 |
+| 83 F13 external adapters | [mask](groups/mask.md) | HashiCorp Vault KV v2 adapter merged (owner 2026-12-04); AWS, GCP and Azure Key Vault left | about 4 |
 | MASK-KEEP.1 to .3 | [mask](groups/mask.md) | port as one lane | about 4 |
 | DATE-ENTITY.1 | [mask](groups/mask.md) | port and re-review | about 3 |
 
