@@ -2,7 +2,7 @@
 
 The engine pushes each streamed table here as record batches. Every write goes through
 `DeliverySink.write_chunked`, which fills a reserved slot, a staged name or, on the
-pass-through, a deferred temp. Nothing here stages, publishes or removes a file: `commit` and
+pass-through, a staged name beside the final file. Nothing here stages, publishes or removes a file: `commit` and
 `abort` do no I/O, and `DeliverySink.deliver` stays the one publish.
 
 This module imports nothing from `decoy.cli.run`; the caller hands it plain arguments.
@@ -11,7 +11,6 @@ This module imports nothing from `decoy.cli.run`; the caller hands it plain argu
 from __future__ import annotations
 
 from collections.abc import Iterable, Iterator, Mapping
-from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -43,14 +42,12 @@ class TargetSink:
         delivery: DeliverySink,
         config_dict: dict,
         layout: RunLayout,
-        stack: ExitStack,
         ledger: Ledger,
     ) -> None:
         targets = config_dict.get("targets")
         self._targets: dict = targets if isinstance(targets, dict) else {}
         self._delivery = delivery
         self._layout = layout
-        self._stack = stack
         self._ledger = ledger
         self._state: Literal["open", "committed", "aborted"] = "open"
         self._seen: set[str] = set()
@@ -92,7 +89,6 @@ class TargetSink:
                 table,
                 empty_schema=lambda: schema,
                 ledger=self._ledger,
-                defer=self._stack,
             )
         self._rows[table] = count
 

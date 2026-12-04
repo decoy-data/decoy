@@ -26,9 +26,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
+from decoy._atomic_batch import BatchOutcome
 from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
 from decoy.cli.io import _pointer
-from decoy.cli.io._batch import BatchStage, StagedPlacer
+from decoy.cli.io._batch import BatchStage, StagedPlacer, publish_one
 from decoy.cli.io._layout import (
     RunLayout,
     has_placed_output,
@@ -54,6 +55,7 @@ from decoy.cli.io._published import Ledger, LocalOutput
 from decoy.cli.io._run_outputs import not_delivered_report_name
 from decoy.cli.io._side_lock import SideFile, hold_side_files
 from decoy.cli.io._targets import (
+    _publication,
     check_target_formats,
     file_targets,
     preflight_csv_targets,
@@ -220,8 +222,9 @@ class _Strict:
 class PassThroughStage:
     """Today's writers, named as such: no stage, no strict claim, `mode` `in_place`.
 
-    The outputs are already in place when `deliver` runs, so the decision cannot withhold them:
-    the run's own tail writes the report and the evidence and moves `LATEST` last, as before.
+    The run publishes its staged outputs after the decision (`DeliverySink.publish_staged`), so a
+    withheld run reports `nothing` and shows no file. The run's own tail writes the report and the
+    evidence and moves `LATEST` last, as before.
     """
 
     mode: Literal["strict", "in_place"] = "in_place"
@@ -237,7 +240,7 @@ class PassThroughStage:
     ) -> DeliveryReceipt:
         from decoy_engine.publication import DeliveryReceipt
 
-        receipt = DeliveryReceipt("delivered")
+        receipt = DeliveryReceipt("delivered" if decision.deliver else "nothing")
         if reconcile is not None:
             reconcile(receipt)
         return receipt
@@ -401,7 +404,6 @@ class DeliverySink:
         check_target_formats(config_dict, chunked=False)
         if isinstance(self._placer, _Direct):
             write_targets(config_dict, outputs, self._layout, ledger)
-            self._placer.publish_quarantine()
             return
         preflight_csv_targets(config_dict, outputs)
         scratch = Ledger()  # a slot path is never a published path
@@ -415,6 +417,50 @@ class DeliverySink:
                 raise
             self._placer.done(str(name), ok=True)
 
+    def publish_staged(self, ledger: Ledger, order: Iterable[str], *, publish: bool) -> None:
+        """Pass-through only: after the delivery decision, publish the staged tables (then the
+        quarantine rows) or, when the run withholds, drop them so nothing becomes visible."""
+        if not isinstance(self._placer, _Direct):
+            return
+        if not publish:
+            self._step(self._placer.abort)
+            return
+        self.publish_tables(ledger, order)
+        self.publish_quarantine_after_tables()
+
+    def publish_quarantine_after_tables(self) -> None:
+        """Publish the staged quarantine rows after the last table (pass-through only; the
+        staged kinds publish the file with the run folder). `abort()` drops them instead."""
+        if isinstance(self._placer, _Direct):
+            self._placer.publish_quarantine()
+
+    def publish_tables(self, ledger: Ledger, order: Iterable[str] = ()) -> None:
+        """Publish the staged tables in `order` (the declared targets; pass-through only).
+
+        The engine writes tables in its own order, so the stages are sorted first. Each file
+        enters `ledger` only once its batch committed, so a failure or an interrupt records
+        exactly what reached disk. The first failure drops the stages not yet published."""
+        if not isinstance(self._placer, _Direct):
+            return
+        rank = {name: i for i, name in enumerate(order)}
+        pending = sorted(self._placer.take_tables(), key=lambda t: rank.get(t[0], len(rank)))
+        try:
+            while pending:
+                name, target = pending.pop(0)
+                outcome = BatchOutcome()
+                try:
+                    with _publication(ledger, name, target.path):
+                        publish_one(target, outcome)
+                except BaseException:
+                    if outcome.committed:  # an interrupt after the commit point
+                        ledger[name] = LocalOutput(target.path)
+                    raise
+                finally:
+                    self._placer.drop(target)
+        finally:
+            for _name, target in pending:
+                self._placer.drop(target)
+
     def write_chunked(
         self,
         stream: Iterable[pa.Table],
@@ -424,11 +470,10 @@ class DeliverySink:
         *,
         empty_schema: Callable[[], pa.Schema] | None,
         ledger: Ledger,
-        defer: contextlib.ExitStack,
     ) -> Path | None:
         """Write one chunked table. The destination is checked first; the slot is reserved by the
-        writer after its first chunk, so an empty CSV source reserves none. `defer` and `ledger` are used only by the pass-through
-        (a host with no engine pointer), which publishes at stack exit as before."""
+        writer after its first chunk, so an empty CSV source reserves none. The pass-through
+        stages each table beside its final name; `publish_tables` publishes them."""
         if isinstance(self._placer, _Direct):
             return write_chunked_output(
                 stream,
@@ -436,9 +481,9 @@ class DeliverySink:
                 raw,
                 self._layout,
                 empty_schema=empty_schema,
-                ledger=ledger,
+                ledger=Ledger(),  # a stage path is never a published path
                 name=name,
-                defer=defer,
+                into=lambda final: self._placer.stage_table(name, final),
             )
 
         if isinstance(self._placer, StagedPlacer):
@@ -489,6 +534,7 @@ class DeliverySink:
         ledger = Ledger() if ledger is None else ledger
         try:
             self.write_outputs(config_dict, outputs, ledger)
+            self.publish_quarantine_after_tables()
             plan = plan_delivery(config_dict, deliverable(config_dict))
             self.decision = plan
             delivered = frozenset(n for n, t in plan.tables.items() if t.state == "delivered")

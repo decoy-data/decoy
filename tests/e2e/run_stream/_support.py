@@ -9,6 +9,7 @@ batch yields of a lazy Parquet read.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -298,3 +299,51 @@ PLAIN = [
     {"name": "id", "strategy": "passthrough"},
     {"name": "email", "strategy": "hash", "namespace": "em"},
 ]
+
+
+@dataclass
+class SinkSpy:
+    streamed: list[str] = field(default_factory=list)
+    sink_passed: list[bool] = field(default_factory=list)
+    outputs: list[list[str]] = field(default_factory=list)
+    raised: bool = False
+    fired: bool = False
+
+
+def spy_sink(
+    monkeypatch: pytest.MonkeyPatch, *, fault_on: int | None = None, swallow: str | None = None
+) -> SinkSpy:
+    """Record each `write_batches` table, the `sink=` kwarg and the outputs `run_pipeline` returned.
+
+    `fault_on=n` raises on the n-th table; `swallow` skips that table's real write."""
+    import decoy_engine
+
+    from decoy.cli.io import TargetSink
+
+    spy = SinkSpy()
+    real_write: Callable[..., object] = TargetSink.write_batches
+
+    def write_batches(self: TargetSink, table: str, *args: object, **kwargs: object) -> object:
+        spy.streamed.append(table)
+        if fault_on == len(spy.streamed):
+            spy.fired = True
+            raise OSError("boom")
+        if table == swallow:
+            return None
+        return real_write(self, table, *args, **kwargs)
+
+    real_run: Callable[..., Any] = decoy_engine.run_pipeline
+
+    def run_pipeline(config: object, sources: object, **kwargs: object) -> object:
+        spy.sink_passed.append("sink" in kwargs)
+        try:
+            result = real_run(config, sources, **kwargs)
+        except BaseException:
+            spy.raised = True
+            raise
+        spy.outputs.append(sorted(result.outputs))
+        return result
+
+    monkeypatch.setattr(TargetSink, "write_batches", write_batches)
+    monkeypatch.setattr(decoy_engine, "run_pipeline", run_pipeline)
+    return spy

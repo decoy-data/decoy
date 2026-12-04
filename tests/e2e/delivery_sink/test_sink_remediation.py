@@ -17,7 +17,7 @@ from unittest import mock
 import pytest
 
 from decoy.__main__ import app
-from decoy.cli.io import _delivery, _placement, _pointer, _targets
+from decoy.cli.io import _delivery, _placement, _pointer
 from decoy.cli.io._placement import OutputPlacement
 from decoy.cli.io._run_outputs import run_outputs
 from decoy.cli.run import _deliver, _evidence
@@ -664,17 +664,18 @@ def test_at82b_an_absolute_project_run_whose_second_table_fails_changes_no_lates
     tmp_path: Path,
 ) -> None:
     root, yml = project(tmp_path, targets="absolute")
-    real = _targets.write_table
+    real = _delivery.DeliverySink.write_chunked
     calls: list[int] = []
 
-    def second_fails(*args, **kwargs):
+    def second_fails(self, *args, **kwargs):
         calls.append(1)
         if len(calls) == 2:
             raise OSError("second table failed")
-        return real(*args, **kwargs)
+        return real(self, *args, **kwargs)
 
-    with mock.patch.object(_targets, "write_table", second_fails):
+    with mock.patch.object(_delivery.DeliverySink, "write_chunked", second_fails):
         result = run(yml)
+    assert len(calls) == 2, "the second-table fault never fired on the active writer"
     assert result.exit_code == 3, result.output[-500:]
     assert latest(root) is None
     assert not (root / "out").exists()

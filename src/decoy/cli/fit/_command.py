@@ -15,6 +15,7 @@ from decoy.cli.fit._args import (
     _build_column_schema,
     _build_typed_frame,
     _FitUsageError,
+    _parse_preserve_dates,
     _parse_rows,
 )
 from decoy.cli.gen import (
@@ -55,6 +56,10 @@ Examples:
     cap drops combinations, fit warns on stderr and in --json. Without
     --include-values a raised cap needs both columns to be plain
     categories.
+
+  decoy fit visits.csv --parse-dates end --include-values --preserve-date end=9999-12-31
+    Count the placeholder date 9999-12-31 exactly and keep it out of the
+    range of end. Give the generate column `preserve_values: ["9999-12-31"]`.
 
   decoy fit customers.csv --rows 100000
     Fit on a seeded random sample of 100,000 rows spread across the whole
@@ -201,6 +206,18 @@ def fit(
             "holds real data. Not supported with --epsilon."
         ),
     ),
+    preserve_date: list[str] = typer.Option(
+        [],
+        "--preserve-date",
+        metavar="COLUMN=YYYY-MM-DD",
+        help=(
+            "Count one calendar date of a date column exactly and keep it out of the "
+            "range and year bins of the column (repeatable). For a placeholder such as "
+            "9999-12-31. The column must be a date column (see --parse-dates). Needs "
+            "--include-values: the file then holds the exact count. State the same date "
+            "in `preserve_values` on the generate column. Not supported with --epsilon."
+        ),
+    ),
     json_: bool = typer.Option(
         False,
         "--json",
@@ -288,6 +305,18 @@ def fit(
         raise typer.Exit(code=EXIT_USAGE)
 
     fanout_names = list(dict.fromkeys(fanout))
+    preserve_by_column: dict[str, list[str]] = {}
+    try:
+        preserve_by_column = _parse_preserve_dates(preserve_date)
+        if preserve_by_column and epsilon is None and not include_values:
+            raise _FitUsageError(
+                "--preserve-date needs --include-values: the snapshot then holds the exact "
+                "count of each date.",
+                code="fit_preserve_date_needs_include_values",
+            )
+    except _FitUsageError as exc:
+        _emit_error(exc.message, err_code=exc.code)
+        raise typer.Exit(code=EXIT_USAGE)
     has_carrier_decls = bool(dp_number or dp_flag or dp_text)
     delta_given = delta is not None
 
@@ -327,6 +356,12 @@ def fit(
                     "never holds real cell values. Drop --include-values or omit "
                     "--epsilon.",
                     code="dp_usage_include_values",
+                )
+            if preserve_date:
+                raise _FitUsageError(
+                    "--preserve-date with --epsilon is not supported: a DP release never "
+                    "holds an exact count. Drop --preserve-date or omit --epsilon.",
+                    code="dp_usage_preserve_date",
                 )
             if joint_pairs:
                 raise _FitUsageError(
@@ -502,6 +537,7 @@ def fit(
                 contingency_top_k=cell_cap,
                 fanout_columns=fanout_names,
                 numeric_bins=numeric_bins,
+                preserve_values_by_column=preserve_by_column or None,
             )
         except FitSourceError as exc:
             source_error = exc
