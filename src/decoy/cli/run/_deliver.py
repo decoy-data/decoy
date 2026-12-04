@@ -20,6 +20,7 @@ from decoy.cli.io import (
     deliverable,
     engine_report,
     replaces_final,
+    table_records,
     write_run_report,
 )
 from decoy.cli.run import _evidence
@@ -230,6 +231,12 @@ def deliver(ctx: RunContext) -> None:
     decision = StageDecision(
         plan.deliver and not withhold, frozenset() if withhold else delivered | written
     )
+    # A pass-through run publishes (or drops) its staged files only now that the rule has decided.
+    sink.publish_staged(
+        ctx._published, ctx.config_dict.get("targets") or (), publish=decision.deliver
+    )
+    if ctx._ev_row_counts is not None:  # the paths of a pass-through run exist only now
+        ctx._table_records = table_records(ctx._ev_row_counts, sink.final_paths() or ctx._published)
     busy = False
     try:
         receipt = sink.deliver(decision, ctx._published)

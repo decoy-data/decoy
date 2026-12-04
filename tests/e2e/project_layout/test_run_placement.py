@@ -369,22 +369,23 @@ def host(request, monkeypatch) -> str:
 
 
 def _failed_run_leaves(root: Path, written: str | None = None) -> None:
-    """DELIV C2a: the strict stage is removed on a failure, so no run folder stays; a host with
-    no strict stage keeps the folder with what was written. LATEST is untouched in both."""
+    """DELIV C2a: a failed run publishes nothing on either host; LATEST is untouched.
+
+    The pass-through stages every table and publishes them together at the end, so a failure
+    after a write keeps no file (the strict stage is removed whole)."""
     from decoy.cli.io._pointer import pointer_supported
 
     if pointer_supported():  # patched to False by the `host` fixture on the second host
         assert _runs(root, "orders") == []
     else:
-        (run,) = _runs(root, "orders")
-        assert (run / written).is_file() if written else any(run.iterdir())
+        assert not [f for r in _runs(root, "orders") for f in r.rglob("*") if f.is_file()]
     assert not (root / "out" / "orders" / "LATEST").exists()
 
 
 def test_a_runtime_failure_after_a_write_removes_the_stage_and_leaves_latest(
     tmp_path: Path, monkeypatch, host: str
 ) -> None:
-    from decoy.cli.io import _targets
+    from decoy.cli.io import _delivery
 
     root = _project(tmp_path)
     cfg_dict = _config(root)
@@ -392,15 +393,15 @@ def test_a_runtime_failure_after_a_write_removes_the_stage_and_leaves_latest(
     cfg_dict["tables"].append({"name": "b", "columns": [{"name": "email", "strategy": "redact"}]})
     cfg_dict["targets"]["b"] = {"type": "file", "format": "csv", "path": "b.csv"}
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
-    real, calls = _targets.write_table, []
+    real, calls = _delivery.DeliverySink.write_chunked, []
 
-    def second_fails(table, fmt, path, layout=None, name_as=None):
-        calls.append(path.name)
+    def second_fails(self, *args, **kwargs):
+        calls.append(1)
         if len(calls) == 2:
             raise OSError(5, "boom")
-        real(table, fmt, path, layout, name_as)
+        return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(_targets, "write_table", second_fails)
+    monkeypatch.setattr(_delivery.DeliverySink, "write_chunked", second_fails)
     result = _run(cfg)
     assert result.exit_code == 3, result.output
     _failed_run_leaves(root)
@@ -409,17 +410,17 @@ def test_a_runtime_failure_after_a_write_removes_the_stage_and_leaves_latest(
 def test_an_interrupt_after_a_write_removes_the_stage_and_leaves_latest(
     tmp_path: Path, monkeypatch, host: str
 ) -> None:
-    from decoy.cli.io import _targets
+    from decoy.cli.io import _delivery
 
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
-    real = _targets.write_table
+    real = _delivery.DeliverySink.write_chunked
 
-    def write_then_interrupt(table, fmt, path, layout=None, name_as=None):
-        real(table, fmt, path, layout, name_as)
+    def write_then_interrupt(self, *args, **kwargs):
+        real(self, *args, **kwargs)
         raise KeyboardInterrupt
 
-    monkeypatch.setattr(_targets, "write_table", write_then_interrupt)
+    monkeypatch.setattr(_delivery.DeliverySink, "write_chunked", write_then_interrupt)
     result = _run(cfg)
     assert result.exit_code != 0, result.output
     _failed_run_leaves(root, "masked.csv")

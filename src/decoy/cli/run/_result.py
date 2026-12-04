@@ -21,6 +21,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
 import typer
@@ -206,6 +207,32 @@ def _native(ctx: RunContext) -> Any:
     return NativeRoute(applicable=route.applicable, state=state)
 
 
+class _Executed(Protocol):
+    @property
+    def row_errors(self) -> tuple: ...
+
+
+_E = TypeVar("_E", bound=_Executed)
+
+
+@dataclass(frozen=True)
+class _SinkCounts:
+    """Count-only `execution_result` for `project_tables` on a sink run.
+
+    A streamed table has no output, so `outputs[name].num_rows` answers from the sink's counts.
+    `build_run_result` still gets the real execution."""
+
+    outputs: dict[str, Any]
+    row_errors: tuple
+
+    @classmethod
+    def of(cls, ctx: RunContext, execution: _E | None) -> _E | _SinkCounts | None:
+        if ctx._sink_rows is None or execution is None:
+            return execution
+        counted = {name: SimpleNamespace(num_rows=n) for name, n in ctx._sink_rows.items()}
+        return cls(counted, execution.row_errors)
+
+
 def _build(
     ctx: RunContext,
     category: str | None,
@@ -232,7 +259,7 @@ def _build(
     delivery = delivery_facts(ctx, config, vault_failed=vault_failed)
     tables = project_tables(
         config=config,
-        execution_result=execution,
+        execution_result=_SinkCounts.of(ctx, execution),
         facts=facts,
         delivery=delivery,
         run_failed=failed,

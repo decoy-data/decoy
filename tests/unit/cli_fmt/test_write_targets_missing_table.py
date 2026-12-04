@@ -528,7 +528,33 @@ def test_direct_table_write_failure_after_the_check_leaves_no_quarantine(
     def refuse(*args: object, **kwargs: object) -> None:
         raise OSError("table write refused")
 
-    monkeypatch.setattr(_delivery, "write_targets", refuse)
+    # `run` writes through the sink's chunked writer; `tokenize` still writes whole tables.
+    hook = (
+        (_delivery.DeliverySink, "write_chunked")
+        if command == "run"
+        else (_delivery, "write_targets")
+    )
+    fired: list[bool] = []
+
+    def refuse_once(*args: object, **kwargs: object) -> None:
+        fired.append(True)
+        refuse()
+
+    monkeypatch.setattr(*hook, refuse_once)
     result = runner.invoke(app, args)
+    assert fired, "the table-write fault never fired"
     assert result.exit_code != 0
     assert not _rows_files(tmp_path)
+
+
+def test_tokenize_pass_through_publishes_quarantine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`deliver_outputs` publishes the staged quarantine rows right after its tables (AT-S1p3)."""
+    monkeypatch.setattr(_pointer, "pointer_supported", lambda: False)
+    path = _write(tmp_path, _placed_config(tmp_path, "direct", strategy="tokenize"))
+    probe = _drop(monkeypatch, drop=False, rows=1)
+    result = runner.invoke(app, ["tokenize", str(path), "--vault", str(tmp_path / "tokens.db")])
+    assert result.exit_code == 0, result.output
+    (found,) = [p for p in _rows_files(tmp_path) if p.name == "rows.jsonl"]  # not a stage
+    assert found.read_bytes() == probe.emitted

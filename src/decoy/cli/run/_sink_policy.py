@@ -9,7 +9,6 @@ in the same words.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sized
-from contextlib import ExitStack
 from typing import TYPE_CHECKING, Protocol
 
 from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
@@ -88,14 +87,14 @@ def _large_text_parquet(ctx: RunContext) -> bool:
     return False
 
 
-def open_target_sink(ctx: RunContext, stack: ExitStack) -> TargetSink | None:
+def open_target_sink(ctx: RunContext) -> TargetSink | None:
     """Decide, record the decision on the context, and build the sink when it is passed."""
     reason = sink_unused_reason(ctx)
     ctx._sink_fact = "used" if reason is None else reason
     if reason is not None:
         return None
     assert ctx.layout is not None
-    return TargetSink(ctx._sink, ctx.config_dict, ctx.layout, stack, ctx._published)
+    return TargetSink(ctx._sink, ctx.config_dict, ctx.layout, ctx._published)
 
 
 def record_rows(ctx: RunContext, result: _Result, target: TargetSink | None) -> None:
