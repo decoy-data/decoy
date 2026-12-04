@@ -23,6 +23,7 @@ from decoy.cli.io import (
     prepared_sources,
     quarantine_enabled,
     read_source,
+    refuse_missing_targets,
     refuse_unchecked_chunked,
     report_file,
     resolve_target_format,
@@ -504,6 +505,9 @@ def execute(ctx: RunContext) -> None:
             **_native_gate.run_pipeline_kwargs(ctx.gate_result),
             **_resources.run_pipeline_kwargs(ctx._res),
         )
+        # Before the vault, the quarantine file and the first table: a declared table the
+        # engine did not return refuses the run with nothing published.
+        refuse_missing_targets(ctx.config_dict, result.outputs)
         ctx._execution = result
         notice = _native_gate.fallback_notice(result, intent=ctx.native_intent)
         if notice is not None and ctx.state.mode is not OutputMode.quiet:

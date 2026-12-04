@@ -314,3 +314,13 @@ def test_fit_source_error_is_a_usage_type() -> None:
 
     assert FitSourceError in exit_codes.usage_error_types()
     assert exit_code_for(FitSourceError("bad", code="fit_x")) == EXIT_USAGE
+
+
+def test_target_table_missing_exits_3() -> None:
+    """AT-A8b-exit: one explicit row, not the usage tuple and not the fallthrough alone."""
+    from decoy.cli.io import TargetTableMissingError
+
+    exc = TargetTableMissingError(["tb"])
+    assert exc.code == "target.table_missing"
+    assert exit_code_for(exc) == 3
+    assert TargetTableMissingError not in exit_codes.usage_error_types()

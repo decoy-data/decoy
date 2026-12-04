@@ -156,17 +156,19 @@ def test_chunked_writer_returns_none_when_it_publishes_nothing(tmp_path: Path) -
     assert not out.exists()
 
 
-def test_a_target_with_no_output_table_is_not_reported(tmp_path: Path) -> None:
+def test_a_target_with_no_output_table_is_refused_before_any_write(tmp_path: Path) -> None:
     import pyarrow as pa
+
+    from decoy.cli.io import TARGET_TABLE_MISSING, TargetTableMissingError
 
     out = tmp_path / "ghost.csv"
     config = {"targets": {"ghost": {"type": "file", "path": str(out), "format": "csv"}}}
 
-    written = _targets.write_targets(
-        config, {"other": pa.table({"a": [1]})}, RunLayout.fixed(tmp_path)
-    )
+    with pytest.raises(TargetTableMissingError) as err:
+        _targets.write_targets(config, {"other": pa.table({"a": [1]})}, RunLayout.fixed(tmp_path))
 
-    assert written == {}
+    assert err.value.code == TARGET_TABLE_MISSING
+    assert err.value.tables == ("ghost",)
     assert not out.exists()
 
 

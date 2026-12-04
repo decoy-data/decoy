@@ -41,6 +41,7 @@ from decoy.cli.io import (
     OutputPlacement,
     RunLayout,
     TargetFormatError,
+    TargetTableMissingError,
     check_output_path,
     format_for_path,
     input_format,
@@ -51,6 +52,7 @@ from decoy.cli.io import (
     owning_pipeline,
     pipeline_argument,
     quiet_hooks,
+    refuse_missing_targets,
     resolve_pipeline,
     side_file_default,
     write_private_table,
@@ -376,6 +378,8 @@ def tokenize(
                     base_dir=config_path.parent,
                     quarantine_path=sink.place_quarantine(config_dict),
                 )
+            # Before the mappings commit and before any output is published.
+            refuse_missing_targets(config_dict, result.outputs)
             vault_count = token_vault.count()
             row_count = sum(len(tbl) for tbl in result.outputs.values())
             # The mapping is durable BEFORE any output is published: tokenized output whose
@@ -407,6 +411,9 @@ def tokenize(
     except NotDelivered as exc:
         _emit_error(f"{exc}; the vault holds this run's mappings.")
         raise typer.Exit(code=EXIT_RUNTIME)
+    except TargetTableMissingError as exc:
+        _emit_error(f"{exc.code}: {exc.message}", code=exc.code)
+        raise typer.Exit(code=exit_code_for(exc))
     except typer.Exit:
         raise
     except Exception as exc:  # unexpected runtime failure, not a usage problem
