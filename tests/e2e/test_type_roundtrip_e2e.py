@@ -155,11 +155,12 @@ class TestStringCasesUnchanged:
         out = pq.read_table(_out(tmp_path))
         assert out.schema.field("a").type == pa.string()
         assert out.schema.field("b").type == pa.string()
-        shuffled = out.column("a").to_pylist()
-        assert sorted(v for v in shuffled if v is not None) == ["x", "y", "z"]
-        assert shuffled.count(None) == 1
+        assert out.column("a").to_pylist() == PINNED_STRING_SHUFFLE
         assert out.column("b").to_pylist() == PINNED_STRING_REDACT
 
 
+# Guard: seed 42 and the test mask secret fix the whole output, so any change to a string
+# column's order, values or null position means an engine change this slice did not plan.
+PINNED_STRING_SHUFFLE: list[str | None] = ["z", "y", None, "x"]
 # Observed on engine 0.28.8 and unchanged on 0.28.10: a string redact keeps the null.
 PINNED_STRING_REDACT: list[str | None] = ["X", None, "X", "X"]
