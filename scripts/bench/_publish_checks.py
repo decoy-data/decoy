@@ -77,8 +77,6 @@ def timed_run(run: object, scenario: str) -> dict:
             raise Unqualified(
                 safe_reason(f"required check {name} missing", scenario) or RUN_UNUSABLE
             )
-        if checks[name] is not True:
-            raise Unqualified(f"guard failed: {name}")
     bad = next((n for n, passed in checks.items() if passed is not True), None)
     if bad is not None:
         raise Unqualified(safe_reason(f"guard failed: {bad}", scenario) or RUN_UNUSABLE)
