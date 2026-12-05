@@ -35,8 +35,13 @@
       "note": null,
       "reason": null,
       "route": {
-        "kind": "streamed",
-        "reason": null
+        "chunked": false,
+        "execution_mode": "out_of_core",
+        "native": {
+          "applicable": true,
+          "state": "native"
+        },
+        "route_reason": null
       },
       "rows_per_s": 200000.0,
       "rows_per_table": 1000000,
@@ -123,8 +128,13 @@
       "note": null,
       "reason": null,
       "route": {
-        "kind": "streamed",
-        "reason": null
+        "chunked": false,
+        "execution_mode": "out_of_core",
+        "native": {
+          "applicable": true,
+          "state": "native"
+        },
+        "route_reason": null
       },
       "rows_per_s": 90909.09090909091,
       "rows_per_table": 1000000,
@@ -192,8 +202,13 @@
       "note": null,
       "reason": null,
       "route": {
-        "kind": "streamed",
-        "reason": null
+        "chunked": false,
+        "execution_mode": "out_of_core",
+        "native": {
+          "applicable": true,
+          "state": "native"
+        },
+        "route_reason": null
       },
       "rows_per_s": 83333.33333333333,
       "rows_per_table": 1000000,
@@ -258,8 +273,13 @@
       "note": null,
       "reason": null,
       "route": {
-        "kind": "streamed",
-        "reason": null
+        "chunked": false,
+        "execution_mode": "out_of_core",
+        "native": {
+          "applicable": true,
+          "state": "native"
+        },
+        "route_reason": null
       },
       "rows_per_s": 188679.24528301888,
       "rows_per_table": 1000000,

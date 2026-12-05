@@ -72,7 +72,11 @@ def test_a_campaign_publishes_every_state_with_its_reason(tmp_path):
     put(tmp_path, manifest, cells[1])
     put(tmp_path, manifest, cells[2], state="refused", reason=CAPACITY)
     put(tmp_path, manifest, cells[3])
-    edit(tmp_path, cells[3], lambda d: d["invocations"][3].update(route={"kind": "resident"}))
+    edit(
+        tmp_path,
+        cells[3],
+        lambda d: d["invocations"][3].update(route={"execution_mode": "full_frame"}),
+    )
     write_attempt(tmp_path / "records", cells[4], None)  # started.json only
     # cells[5] is never run: no folder at all
     put(tmp_path, manifest, cells[6], state="timeout", reason="did not finish in 2 h")
@@ -625,15 +629,15 @@ def test_check_passes_on_the_published_file_and_fails_after_any_byte_change(tmp_
     out = tmp_path / "performance.json"
     assert pub.main([*args(tmp_path), "--evidence-commit", COMMIT, "--out", str(out)]) == 0
     assert out.read_bytes() == GOLDEN.read_bytes()
-    assert pub.main([*args(tmp_path), "--check", str(out)]) == 0
+    assert pub.main([*args(tmp_path), "--check", str(out), "--evidence-commit", COMMIT]) == 0
     original = out.read_bytes()
     for position in (0, len(original) // 2, len(original) - 2):
         changed = bytearray(original)
         changed[position] ^= 0x01
         out.write_bytes(bytes(changed))
-        assert pub.main([*args(tmp_path), "--check", str(out)]) == 1
+        assert pub.main([*args(tmp_path), "--check", str(out), "--evidence-commit", COMMIT]) == 1
     out.write_bytes(original + b"\n")
-    assert pub.main([*args(tmp_path), "--check", str(out)]) == 1
+    assert pub.main([*args(tmp_path), "--check", str(out), "--evidence-commit", COMMIT]) == 1
     capsys.readouterr()
 
 
@@ -642,15 +646,30 @@ def test_check_fails_when_a_record_changed_after_publishing(tmp_path):
     out = tmp_path / "performance.json"
     pub.main([*args(tmp_path), "--evidence-commit", COMMIT, "--out", str(out)])
     edit(tmp_path, golden_cells()[0], lambda d: d["invocations"][1].update(wall_ns=1_000_000_000))
-    assert pub.main([*args(tmp_path), "--check", str(out)]) == 1
+    assert pub.main([*args(tmp_path), "--check", str(out), "--evidence-commit", COMMIT]) == 1
 
 
-def test_check_needs_a_readable_file_with_an_evidence_commit(tmp_path):
+def test_check_needs_a_readable_file_and_the_commit_from_the_command_line(tmp_path):
     golden_campaign(tmp_path)
     out = tmp_path / "performance.json"
-    assert pub.main([*args(tmp_path), "--check", str(out)]) == 1  # missing
-    out.write_text('{"evidence": {"commit": "xyz"}}')
-    assert pub.main([*args(tmp_path), "--check", str(out)]) == 1
+    assert pub.main([*args(tmp_path), "--check", str(out), "--evidence-commit", COMMIT]) == 1
+    pub.main([*args(tmp_path), "--evidence-commit", COMMIT, "--out", str(out)])
+    assert pub.main([*args(tmp_path), "--check", str(out)]) == 2  # no commit named
+    other = "e" + COMMIT[1:]  # the file's own commit is not trusted over the one named
+    assert pub.main([*args(tmp_path), "--check", str(out), "--evidence-commit", other]) == 1
+
+
+def test_an_existing_sibling_staging_name_is_left_alone(tmp_path):
+    golden_campaign(tmp_path)
+    out = tmp_path / "performance.json"
+    sibling = tmp_path / "performance.json.tmp"
+    sibling.write_text("mine")
+    pub.main([*args(tmp_path), "--evidence-commit", COMMIT, "--out", str(out)])
+    assert sibling.read_text() == "mine" and out.read_bytes() == GOLDEN.read_bytes()
+    assert sorted(p.name for p in tmp_path.glob("performance.json*")) == [
+        "performance.json",
+        "performance.json.tmp",
+    ]
 
 
 def test_a_refusal_exits_1_without_writing_the_file(tmp_path, capsys):
@@ -685,3 +704,127 @@ def test_require_published_exits_1_when_the_headline_rule_fails(tmp_path):
 def test_the_module_has_the_documented_constants():
     assert pub.REPOSITORY == "decoy-data/decoy" and pub.RECORDS_PREFIX == "docs/records/perf-guide"
     assert attempt_doc and ROUTE
+
+
+# --- review round 1: values that must not reach the file --------------------------------------
+
+
+def one_cell(tmp_path, scenario="MASK", **options):
+    cell = (scenario, M1, "Large", H)
+    manifest = make_manifest(tmp_path, [cell])
+    put(tmp_path, manifest, cell, **options)
+    return cell, manifest
+
+
+@pytest.mark.parametrize(
+    "route",
+    [
+        {"execution_mode": "out_of_core", "leak": "0123456789abcdef" * 4},
+        {"execution_mode": "somewhere"},
+        {"route_reason": "UPPER SPACE"},
+        {"native": {"applicable": True, "state": "native", "extra": 1}},
+        {"chunked": "yes"},
+        "out_of_core",
+    ],
+)
+def test_a_route_outside_the_engines_model_is_not_copied(tmp_path, route):
+    cell, manifest = one_cell(tmp_path)
+    edit(tmp_path, cell, lambda d: [r.update(route=route) for r in d["invocations"][1:]])
+    got = cell_of(publish(tmp_path, manifest), "MASK", M1)
+    assert (got["state"], got["reason"]) == ("not_measured", "timed run record unusable")
+
+
+def test_a_machine_type_that_is_not_a_known_class_type_is_not_published(tmp_path):
+    cell, manifest = one_cell(tmp_path)
+    edit(tmp_path, cell, lambda d: d["host"].update(machine_type="0123456789abcdef"))
+    doc = publish(tmp_path, manifest)
+    assert doc["classes"][0]["machine_type"] is None
+    assert "0123456789abcdef" not in pub.render(doc).decode()
+
+
+@pytest.mark.parametrize(
+    "reason", ["class check: alice", "class check: cpus, bob", "class check: "]
+)
+def test_a_class_check_reason_names_only_known_codes(tmp_path, reason):
+    _, manifest = one_cell(tmp_path, state="refused", reason=reason)
+    assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == "attempt record unusable"
+
+
+def test_every_code_the_class_checks_return_is_a_known_failure_code():
+    from scripts.bench import _limits
+
+    mac = _limits.HostFacts("darwin", 1, 1, None, None, ("x",), "no")
+    linux = _limits.HostFacts("linux", 1, 1, (("cgroup_limit", "r"),), "m", ("x",), None)
+    bundle = _limits.BundleValues(1, 1)
+    codes = set(_limits.check_host(sc.CLASSES["Laptop"], mac))
+    codes |= set(_limits.check_host(sc.CLASSES["Large"], linux))
+    codes |= set(_limits.check_host(sc.CLASSES["Small"], mac))
+    codes |= set(_limits.check_resources(sc.CLASSES["Large"], {}, bundle))
+    assert codes and codes <= _limits.CLASS_FAILURE_CODES
+
+
+def test_exactly_ten_percent_in_integer_nanoseconds_passes_repeatability(tmp_path):
+    cells = [("MASK", M1, "Large", H), ("MASK-REPEAT", M1, "Large", H)]
+    manifest = make_manifest(tmp_path, cells)
+    put(tmp_path, manifest, cells[0], walls=(1.0,) * 5)
+    put(tmp_path, manifest, cells[1], walls=(1.1,) * 5)  # 1_100_000_000 ns
+    assert publish(tmp_path, manifest)["repeatability"] == {H: "passed"}
+    edit(
+        tmp_path,
+        cells[1],
+        lambda d: [r.update(wall_ns=1_100_000_001) for r in d["invocations"][1:]],
+    )
+    assert publish(tmp_path, manifest)["repeatability"] == {H: "failed"}
+
+
+@pytest.mark.parametrize("reason", [["a"], {"a": 1}, 7, None])
+def test_a_refusal_with_a_non_text_reason_costs_only_its_own_cell(tmp_path, reason):
+    cell, manifest = one_cell(tmp_path, state="refused", reason="x")
+    edit(tmp_path, cell, lambda d: d.update(reason=reason))
+    assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == "attempt record unusable"
+
+
+def test_generate_with_a_recorded_source_table_is_unusable(tmp_path):
+    cell, manifest = one_cell(tmp_path, "GENERATE")
+    extra = {
+        "table": "customers",
+        "file": "customers.parquet",
+        "rows": 1,
+        "bytes": 1,
+        "sha256": "1" * 64,
+    }
+    edit(tmp_path, cell, lambda d: d.update(input=[extra]))
+    assert (
+        cell_of(publish(tmp_path, manifest), "GENERATE", M1)["reason"] == "attempt record unusable"
+    )
+
+
+def test_a_mask_input_without_a_recorded_digest_is_not_measured(tmp_path):
+    cell, manifest = one_cell(tmp_path)
+    edit(tmp_path, cell, lambda d: d["input"][0].pop("sha256"))
+    assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == (
+        "fixture or pipeline differs from the manifest"
+    )
+
+
+@pytest.mark.parametrize("which", ["copied", "missing"])
+def test_five_copies_of_one_invocation_are_not_five_measurements(tmp_path, which):
+    cell, manifest = one_cell(tmp_path)
+
+    def change(doc):
+        for run in doc["invocations"][1:]:
+            if which == "copied":
+                run["invocation_id"] = "same"
+            else:
+                run.pop("invocation_id")
+
+    edit(tmp_path, cell, change)
+    got = cell_of(publish(tmp_path, manifest), "MASK", M1)
+    assert (got["state"], got["reason"]) == ("not_measured", "timed run record unusable")
+
+
+@pytest.mark.parametrize("schema", [True, 1.0, "1", None])
+def test_the_attempt_schema_must_be_the_integer_one(tmp_path, schema):
+    cell, manifest = one_cell(tmp_path)
+    edit(tmp_path, cell, lambda d: d.update(schema=schema))
+    assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == "attempt record unusable"

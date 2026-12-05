@@ -3,7 +3,8 @@
 Not shipped in the wheel. `python -m scripts.bench.publish --campaign M --evidence-commit SHA
 --out performance.json` reads every cell key of the campaign manifest. It is the one owner of
 qualification and reduction (plan section 5.4). `--check FILE` regenerates the file from the same
-records and requires byte equality.
+records and requires byte equality. Both modes need `--evidence-commit`, so the commit in a file
+is checked against the one the reviewer names and is never taken from the file under test.
 
 A cell is `measured` only when its attempt is complete, the candidate, fixture and pipeline match
 the manifest, exactly five timed invocations succeeded with every required check passed, the
@@ -23,6 +24,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,7 +42,7 @@ MEMORY_LABEL = (
 )
 BYTES_LABEL = "from the median run"
 REPEAT_SCENARIO, REPEAT_BASE, REPEAT_SIZE = "MASK-REPEAT", "MASK", "1M"
-REPEAT_TOLERANCE = 0.10  # the repeat median may differ from the MASK median by at most this share
+REPEAT_TOLERANCE_PERCENT = 10  # the repeat median may differ from the MASK median by at most this
 HEADLINE_SCENARIOS, HEADLINE_SIZES = ("MASK", "GENERATE"), ("1M", "10M")
 HEADLINE_CLASSES = ("Large", "Medium", "Laptop")
 EXIT_REFUSED, EXIT_USAGE = 1, 2
@@ -56,15 +58,18 @@ _IDS = sorted(
     {n for names in scenarios.REQUIRED_CHECKS.values() for n in names} | {"guard", "facts"}
 )
 _ID = "(?:" + "|".join(_IDS) + ")"
+_CODE = "(?:" + "|".join(sorted(_limits.CLASS_FAILURE_CODES)) + ")"
 _REASON = re.compile(
     "runtime error|result unusable|unknown exit|disk short|fixture differs from its pins"
     r"|refused to start \(usage error\)|did not finish in 2 h"
     r"|killed by signal \d{1,3} \(cause not confirmed\)"
-    r"|class check: [a-z_]+(?:, [a-z_]+)*"
+    f"|class check: {_CODE}(?:, {_CODE})*"
     f"|guard failed: {_ID}|required check {_ID} missing"
 )
 _PRE_SCAN_MISSING = f"required check {scenarios.PRE_SCAN_CHECK_ID} missing"
-_PREFLIGHT = re.compile(r"disk short|fixture differs from its pins|class check: .*")
+_PREFLIGHT = re.compile(
+    r"disk short|fixture differs from its pins|class check: .*"
+)  # shapes checked by _REASON
 
 
 class Refused(Exception):
@@ -145,7 +150,7 @@ def _timed_run(run: object, scenario: str) -> dict:
     tables = scenarios.SCENARIOS[scenario].delivered
     if (
         wall is None or peak is None or not isinstance(checks, dict)
-        or not (route is None or isinstance(route, dict))
+        or not _route_ok(route)
         or not isinstance(delivered, dict) or set(delivered) != set(tables)
     ):  # fmt: skip
         raise _Unqualified(RUN_UNUSABLE)
@@ -171,6 +176,35 @@ def _timed_run(run: object, scenario: str) -> dict:
     return {"wall": wall, "peak": peak, "route": route, "rows": rows, "bytes": sizes}
 
 
+_ROUTE_KEYS = {"execution_mode", "route_reason", "chunked", "native"}
+_EXECUTION_MODES = {"full_frame", "sequential", "out_of_core", "chunked", "other", None}
+_NATIVE_STATES = {"pandas", "native", "unified_slice", None}
+_SAFE_REF = re.compile(r"[a-z][a-z0-9_.]{0,63}")
+
+
+def _route_ok(route: object) -> bool:
+    """The observed route as the engine's `Route` model names it, and nothing else, because the
+    published file copies it."""
+    if route is None:
+        return True
+    if not isinstance(route, dict) or not set(route) <= _ROUTE_KEYS:
+        return False
+    native, reason = route.get("native"), route.get("route_reason")
+    native_ok = native is None or (
+        isinstance(native, dict)
+        and set(native) <= {"applicable", "state"}
+        and native.get("applicable") in (None, True, False)
+        and native.get("state") in _NATIVE_STATES
+    )
+    reason_ok = reason is None or (isinstance(reason, str) and _SAFE_REF.fullmatch(reason))
+    return bool(
+        route.get("execution_mode") in _EXECUTION_MODES
+        and reason_ok
+        and route.get("chunked") in (None, True, False)
+        and native_ok
+    )
+
+
 def _timed_set(doc: Mapping[str, Any], scenario: str) -> list[dict]:
     invocations = doc.get("invocations")
     if not isinstance(invocations, list):
@@ -179,6 +213,9 @@ def _timed_set(doc: Mapping[str, Any], scenario: str) -> list[dict]:
     if len(timed) != scenarios.TIMED_RUNS:  # a warmup is never one of them
         raise _Unqualified("timed runs missing")
     runs = [_timed_run(run, scenario) for run in timed]
+    ids = [i.get("invocation_id") for i in invocations if isinstance(i, dict)]
+    if any(not isinstance(n, str) or not n for n in ids) or len(set(ids)) != len(ids):
+        raise _Unqualified(RUN_UNUSABLE)  # a copied invocation is not another measurement
     if len({json.dumps(r["route"], sort_keys=True) for r in runs}) != 1:
         raise _Unqualified("route changed between runs")
     if len({tuple(sorted(r["rows"].items())) for r in runs}) != 1:
@@ -196,7 +233,10 @@ def _inputs(doc: Mapping[str, Any], key: Sequence[str], c: _Campaign) -> tuple[d
         raise _Unqualified(DIFFERS if isinstance(entries, list) else UNUSABLE)
     rows, sizes = {}, {}
     pinned = c.manifest.fixture_sha256.get(size, {})
-    for table in scenarios.SCENARIOS[scenario].tables:
+    tables = scenarios.SCENARIOS[scenario].tables
+    if sorted(str(e.get("table")) for e in entries if isinstance(e, dict)) != sorted(tables):
+        raise _Unqualified(UNUSABLE)
+    for table in tables:
         found = [e for e in entries if isinstance(e, dict) and e.get("table") == table]
         if len(found) != 1:
             raise _Unqualified(UNUSABLE)
@@ -208,8 +248,9 @@ def _inputs(doc: Mapping[str, Any], key: Sequence[str], c: _Campaign) -> tuple[d
         if rows[table] is None or sizes[table] is None:
             raise _Unqualified(UNUSABLE)
         file = fixtures.table_file(table)
+        digest = entry.get("sha256")
         if not c.provisional and (
-            entry.get("file") != file or entry.get("sha256") != pinned.get(file)
+            entry.get("file") != file or digest is None or digest != pinned.get(file)
         ):
             raise _Unqualified(DIFFERS)
     return rows, sizes
@@ -217,6 +258,10 @@ def _inputs(doc: Mapping[str, Any], key: Sequence[str], c: _Campaign) -> tuple[d
 
 def _measured(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Campaign) -> dict:
     scenario, size, cls, host = key
+    where = {
+        "campaign": c.manifest.campaign, "scenario": scenario, "size": size, "cls": cls,
+        "host": host,
+    }  # fmt: skip
     input_rows, input_bytes = _inputs(doc, key, c)
     runs = _timed_set(doc, scenario)
     walls = [r["wall"] for r in runs]
@@ -239,8 +284,7 @@ def _measured(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Campai
         "route": runs[0]["route"],
         "high_variance": max(walls) / min(walls) > scenarios.HIGH_VARIANCE_RATIO,
         "evidence": {
-            "path": "/".join((RECORDS_PREFIX, c.manifest.campaign, scenario, size, cls, host))
-            + "/",
+            "path": _attempt.cell_folder(Path(RECORDS_PREFIX), where).as_posix() + "/",
             "commit": c.commit,
         },
         "median_s": median_s,
@@ -276,8 +320,10 @@ def _attempt_cell(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Ca
         return _measured(doc, key, base, c)
     if state == "timeout":
         return {**base, "state": "timeout", "reason": "Did not finish in 2 h"}
-    if state == "refused" and (
-        reason == _supervise.CODE_UNAVAILABLE or reason in _capacity_codes()
+    if (
+        state == "refused"
+        and isinstance(reason, str)
+        and (reason == _supervise.CODE_UNAVAILABLE or reason in _capacity_codes())
     ):
         text = (
             reason if reason == _supervise.CODE_UNAVAILABLE else f"Refused at this size: {reason}"
@@ -301,7 +347,11 @@ def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[s
         "scenario": scenario, "rows_per_table": scenarios.SIZES[size], "class": cls, "host": host,
         "note": None,
     }  # fmt: skip
-    folder = c.records / c.manifest.campaign / scenario / size / cls / host
+    where = {
+        "campaign": c.manifest.campaign, "scenario": scenario, "size": size, "cls": cls,
+        "host": host,
+    }  # fmt: skip
+    folder = _attempt.cell_folder(c.records, where)
     stub = {**base, "state": "not_measured"}
     if not (folder / _attempt.STARTED).is_file():
         return {**stub, "reason": "not run"}, None
@@ -316,7 +366,8 @@ def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[s
         "host": host,
     }
     if (
-        doc is None or doc.get("schema") != _attempt.RECORD_SCHEMA or type(doc.get("provisional")) is not bool
+        doc is None or not _release.same_json(doc.get("schema"), _attempt.RECORD_SCHEMA)
+        or type(doc.get("provisional")) is not bool
         or not isinstance(doc.get("cell"), dict)
         or any(doc["cell"].get(k) != v for k, v in want_cell.items())
         or not isinstance(doc.get("state"), str)
@@ -333,9 +384,11 @@ def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[s
 # --- repeatability, classes, scenarios -----------------------------------------------------------
 
 
-def _median(cells: Mapping[tuple, dict], key: tuple) -> float | None:
+def _median_ns(cells: Mapping[tuple, dict], key: tuple) -> int | None:
     cell = cells.get(key)
-    return cell["median_s"] if cell is not None and cell["state"] == "measured" else None
+    if cell is None or cell["state"] != "measured":
+        return None
+    return sorted(cell["timed_ns"])[len(cell["timed_ns"]) // 2]
 
 
 def _repeatability(cells: Sequence[dict]) -> dict[str, str]:
@@ -344,12 +397,14 @@ def _repeatability(cells: Sequence[dict]) -> dict[str, str]:
     size = scenarios.SIZES[REPEAT_SIZE]
     outcomes: dict[str, set[str]] = {}
     for cls, host in sorted({(x["class"], x["host"]) for x in cells}):
-        base = _median(index, (REPEAT_BASE, size, cls, host))
-        repeat = _median(index, (REPEAT_SCENARIO, size, cls, host))
+        base = _median_ns(index, (REPEAT_BASE, size, cls, host))
+        repeat = _median_ns(index, (REPEAT_SCENARIO, size, cls, host))
         if base is None or repeat is None:
             result = "not_shown"
         else:
-            result = "failed" if abs(repeat - base) > REPEAT_TOLERANCE * base else "passed"
+            # Integer nanoseconds, so exactly 10% is a pass.
+            over = 100 * abs(repeat - base) > REPEAT_TOLERANCE_PERCENT * base
+            result = "failed" if over else "passed"
         outcomes.setdefault(host, set()).add(result)
     return {
         host: "failed" if "failed" in seen else "passed" if seen == {"passed"} else "not_shown"
@@ -393,7 +448,7 @@ def _classes(
                 "nominal_bytes": machine.nominal_bytes or _limits.LAPTOP_HW_MEMSIZE,
                 "host": host,
                 "host_type": machine.host,
-                "machine_type": kind if isinstance(kind, str) else None,
+                "machine_type": kind if kind in _limits.GCP_MACHINE_TYPES else None,
                 "observed_memory_bytes": memory,
                 "how_applied": "cgroup limit"
                 if block.get("cgroup_unlimited") is False
@@ -488,9 +543,16 @@ def render(doc: Mapping[str, Any]) -> bytes:
 
 
 def _write(path: Path, data: bytes) -> None:
-    temp = path.with_name(path.name + ".tmp")
-    temp.write_bytes(data)
-    os.replace(temp, path)
+    """Replace `path` in one step through a staging file nobody else names."""
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(data)
+        os.chmod(name, 0o644)
+        os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -513,29 +575,26 @@ def _fail(text: str, code: int = EXIT_REFUSED) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    commit = args.evidence_commit
+    if not isinstance(commit, str) or _COMMIT.fullmatch(commit) is None:
+        return _fail("--evidence-commit must be 40 lowercase hex characters", EXIT_USAGE)
     try:
         manifest = _release.read_manifest(args.campaign)
     except _release.ManifestRefused as refusal:
         return _fail(f"refused: {refusal}")
-    existing = None
+    try:
+        doc = publish(
+            manifest, args.records, commit=commit, provisional=args.provisional,
+            require_published=args.require_published,
+        )  # fmt: skip
+    except Refused as refusal:
+        return _fail(f"refused: {refusal}")
+    data = render(doc)
     if args.check is not None:
         try:
             existing = args.check.read_bytes()
-            commit = json.loads(existing)["evidence"]["commit"]
-        except (OSError, ValueError, KeyError, TypeError):
+        except OSError:
             return _fail("performance file unreadable")
-    else:
-        commit = args.evidence_commit
-    if not isinstance(commit, str) or _COMMIT.fullmatch(commit) is None:
-        if existing is not None:
-            return _fail("performance file unreadable")
-        return _fail("evidence commit must be 40 lowercase hex characters", EXIT_USAGE)
-    try:
-        data = render(publish(manifest, args.records, commit=commit, provisional=args.provisional,
-                              require_published=args.require_published))  # fmt: skip
-    except Refused as refusal:
-        return _fail(f"refused: {refusal}")
-    if existing is not None:
         return 0 if data == existing else _fail("performance file differs")
     _write(args.out, data)
     print(f"wrote {args.out.name}")

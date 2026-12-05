@@ -27,7 +27,12 @@ RECORD = {
     "sha256sums_sha256": "c" * 64,
 }
 DIGESTS = {"customers.parquet": "1" * 64, "orders.parquet": "2" * 64}
-ROUTE = {"kind": "streamed", "reason": None}
+ROUTE = {
+    "execution_mode": "out_of_core",
+    "route_reason": None,
+    "chunked": False,
+    "native": {"applicable": True, "state": "native"},
+}
 PLAIN_WALLS = (10.0, 11.0, 12.0, 13.0, 14.0)  # max over min 1.4: not high variance
 Cell = tuple[str, str, str, str]  # scenario, size, class, host
 
