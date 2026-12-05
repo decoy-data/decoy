@@ -14,6 +14,9 @@ amendment Dennis then Codex; code gate Codex and Dennis.
 Revision 3.1 (2026-12-05) folds Codex round 1 on E1: every stamp takes the base pins, the CLI
 version and the proof checkout from one CLI main commit; the proof wheel is built with its engine
 requirement set to `N`; the `uv pip check` result is read from its exit status and full output.
+Revision 3.2 (2026-12-05) folds Codex round 2 on E1: the proof runs on a trial stamp in a
+throwaway worktree before the release prep branch is stamped, so a failed proof leaves nothing to
+undo.
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md`, `proportionality.md`, `testing.md`,
 `config-secrets-and-supply-chain.md`, `release-and-rollback.md`; vault `TEST-RUNBOOK.md` for
@@ -92,9 +95,11 @@ unchanged 70 pins). This plan runs it with two. Nothing custom is added. The adv
 - F4: new advisories exist on 2026-12-05 for the four target versions or for another pin. The
   row fixes the four versions exactly. Step C0b runs `pip-audit` on the candidate first; any
   finding stops the slice and goes to the owner (section 11).
-- F5: `uv pip check` reports a conflict other than typer, reports none, or fails to run. The
-  proof step fails and the release is tagged without the candidate row (the stamp is run again
-  without `cand-24zc.txt`).
+- F5: the proof fails (`uv pip check` reports a conflict other than typer, reports none or
+  fails to run; or `scripts/cert_smoke.py` fails). The proof runs on a trial stamp in a throwaway
+  worktree (step E1.3), so the release prep branch is still unstamped. The operator stamps it
+  once, base only, and the release ships without the candidate row. Nothing is stamped twice and
+  no row has to be removed.
 - F6: C1 lands with the header fingerprint not matching the pins. AT-2 and the `certified-profile`
   CI job (`.github/workflows/ci.yml:297`) both fail.
 
@@ -131,20 +136,29 @@ merges).** No source edit by hand.
    two things on `name==version` lines only (header lines may differ): `base.txt` equals
    `<C0b sha>^:requirements-certified.txt`, and `cand-24zc.txt` equals
    `<C0b sha>:requirements-certified.txt`. If either differs, stop: F1.
-3. Run the usual stamp with one more flag: `python scripts/release/stamp_release.py --version N
-   --cli-version V --cli-pins-base base.txt --cli-pins base.txt --cli-pins cand-24zc.txt`. No
-   `--allow-delta`: the names are the same. The stamp writes the dev/CI row, the base CLI row and
-   `F` into `src/decoy_engine/quality/dp_certified_stacks.py` (engine file).
-4. Proof before the tag, on a Linux x86-64 glibc node through `~/bin/vm-run`, never the devbox.
-   In the scratch checkout at `M`, none of it committed:
+3. Trial stamp, before the release prep branch is stamped. The stamp refuses a second changelog
+   section for `N` and never removes a row, so a stamp cannot be undone or repeated. The proof
+   therefore runs on a copy:
+   - `git worktree add --detach <scratch>/engine-trial <release prep commit before the stamp>`.
+   - In that worktree, apply the release prep steps that set the version to `N`, then run
+     `python scripts/release/stamp_release.py --version N --cli-version V --cli-pins-base base.txt
+     --cli-pins base.txt --cli-pins cand-24zc.txt`. No `--allow-delta`: the names are the same.
+     Commit nothing. If the stamp refuses (F2), skip to step 4b.
+   - Read `F` from the trial tree: it is the CLI row in
+     `src/decoy_engine/quality/dp_certified_stacks.py` (engine file) that is new against the
+     pre-stamp commit and is not the base row (stamp `base.txt` alone in a second throwaway
+     worktree if the two new CLI rows cannot be told apart).
+4. Proof on the trial tree, on a Linux x86-64 glibc node through `~/bin/vm-run`, never the devbox.
+   In the scratch CLI checkout at `M`, none of it committed:
    - Set the engine requirement to `N`: the line `"decoy-engine==0.28.11",` at
      `pyproject.toml:164` becomes `"decoy-engine==N",`. Without this the wheel requires the old
      engine and the resolver check below reports a second conflict.
    - Copy `cand-24zc.txt` over `requirements-certified.txt` and set its header fingerprint line
      to `F`.
    - Build the wheel and the venv with the parent's step 4 commands (pinned build frontend,
-     `uv venv --python 3.10.20 .venv-certified`, `uv pip install --no-deps` of the engine at the
-     release prep commit plus `dist/*.whl`, then `uv pip install -r requirements-certified.txt`).
+     `uv venv --python 3.10.20 .venv-certified`, then `uv pip install --no-deps` of the engine
+     from the path `<scratch>/engine-trial` plus `dist/*.whl`, then
+     `uv pip install -r requirements-certified.txt`).
    - Check the installed engine version equals `N` and the installed `decoy-cli` version equals
      `V`.
    - Run `uv pip check --python .venv-certified/bin/python > check.txt 2>&1; echo $? > check.rc`.
@@ -154,8 +168,15 @@ merges).** No source edit by hand.
      package fails the proof. Paste `check.txt` whole into the PR body.
    - Run `.venv-certified/bin/python scripts/cert_smoke.py`. It must print `F`, find it in the
      installed engine's rows and complete the fit.
-   Paste the node name, `M`, `V`, `F` and the fit line in the release prep PR body. The CLI row
-   in the roadmap records the same four values, so C1 can find them.
+4a. Proof passed: stamp the release prep branch once, with the same command and the same three
+   pin files as the trial. Check that `F` is in the stamped `dp_certified_stacks.py` (same inputs
+   give the same row). Paste the node name, `M`, `V`, `F` and the fit line in the release prep PR
+   body. The CLI row in the roadmap records the same four values, so C1 can find them.
+4b. Proof failed, or the trial stamp refused: stamp the release prep branch once, base only
+   (`--cli-pins-base base.txt --cli-pins base.txt`). Check that `F` is not in the stamped
+   `dp_certified_stacks.py` before the tag. Note the failure and its output in the PR body. This
+   row waits for the next release.
+4c. Either way, remove the trial worktree (`git worktree remove --force <scratch>/engine-trial`).
 5. In the first such PR, correct the stale count in
    `docs/distribution-integrity/differential-privacy.md:182` (engine): "63 third-party pins; 67
    once the CLI repo adds the four classifier-stack lines" becomes "70 third-party pins".
@@ -332,6 +353,9 @@ final line `cam`. C0b stays one commit and is never rebased, squashed or amended
 
 - C0b sits for a week, main moves a pin line, and the delta test shows five moves. Cut C0b again;
   step E1.2 catches it before a row is stamped for a dead candidate.
+- The release operator stamps the release branch before the proof. Step E1.3 says trial first;
+  if it happens anyway and the proof then fails, the prep branch is rebuilt from the pre-stamp
+  commit and stamped base only.
 - The release operator forgets the extra flag. The check list line (E1.6) and this row's "left"
   text name it; the cost is one more day.
 - The proof is run on the devbox or on macOS. The certified platform is Linux x86-64 glibc; the
