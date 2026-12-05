@@ -371,3 +371,10 @@ def test_mask_scan_warns_when_email_is_left_unmasked(tmp_path, fixture_dir):
     assert done.returncode == 0, done.stderr[-400:]
     check = {c["id"]: c for c in doc["checks"]}[sc.PRE_SCAN_CHECK_ID]
     assert check["status"] == "warned"
+
+
+def test_the_generate_strategy_names_are_the_ones_the_pipeline_uses():
+    body = sc.SCENARIOS["GENERATE"].body
+    for name in sc.GENERATE_STRATEGIES:
+        assert f"{name}(" in body
+    assert set(re.findall(r"= (\w+)\(", body)) == set(sc.GENERATE_STRATEGIES)

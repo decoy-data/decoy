@@ -1,0 +1,390 @@
+{
+  "cells": [
+    {
+      "class": "Large",
+      "delivered_bytes": {
+        "label": "from the median run",
+        "tables": {
+          "customers": 14000000
+        }
+      },
+      "delivered_rows": {
+        "customers": 1000000
+      },
+      "denominator_rows": 1000000,
+      "evidence": {
+        "commit": "ffffffffffffffffffffffffffffffffffffffff",
+        "path": "docs/records/perf-guide/c1/MASK/1M/Large/dell/"
+      },
+      "high_variance": true,
+      "host": "dell",
+      "input_bytes": {
+        "customers": 4000000
+      },
+      "input_rows": {
+        "customers": 1000000
+      },
+      "max_s": 7.0,
+      "median_s": 5.0,
+      "memory": {
+        "label": "highest sampled RSS of the process tree, 100 ms, highest of 5 timed runs",
+        "unit": "bytes",
+        "value": 300000000
+      },
+      "min_s": 3.0,
+      "note": null,
+      "reason": null,
+      "route": {
+        "kind": "streamed",
+        "reason": null
+      },
+      "rows_per_s": 200000.0,
+      "rows_per_table": 1000000,
+      "scenario": "MASK",
+      "state": "measured",
+      "timed_delivered_bytes": {
+        "customers": [
+          11000000,
+          12000000,
+          13000000,
+          14000000,
+          15000000
+        ]
+      },
+      "timed_memory": [
+        100000000,
+        300000000,
+        200000000,
+        250000000,
+        150000000
+      ],
+      "timed_ns": [
+        4000000000,
+        7000000000,
+        3000000000,
+        5000000000,
+        6000000000
+      ]
+    },
+    {
+      "class": "Laptop",
+      "host": "mac",
+      "note": null,
+      "reason": "host failed repeatability",
+      "rows_per_table": 1000000,
+      "scenario": "MASK",
+      "state": "not_measured"
+    },
+    {
+      "class": "Laptop",
+      "host": "mac",
+      "note": null,
+      "reason": "host failed repeatability",
+      "rows_per_table": 10000000,
+      "scenario": "MASK",
+      "state": "not_measured"
+    },
+    {
+      "class": "Large",
+      "delivered_bytes": {
+        "label": "from the median run",
+        "tables": {
+          "customers": 10000002,
+          "orders": 10000009
+        }
+      },
+      "delivered_rows": {
+        "customers": 100000,
+        "orders": 600000
+      },
+      "denominator_rows": 2000000,
+      "evidence": {
+        "commit": "ffffffffffffffffffffffffffffffffffffffff",
+        "path": "docs/records/perf-guide/c1/SUBSET-MASK/1M/Large/dell/"
+      },
+      "high_variance": false,
+      "host": "dell",
+      "input_bytes": {
+        "customers": 4000000,
+        "orders": 4001000
+      },
+      "input_rows": {
+        "customers": 1000000,
+        "orders": 1000000
+      },
+      "max_s": 24.0,
+      "median_s": 22.0,
+      "memory": {
+        "label": "highest sampled RSS of the process tree, 100 ms, highest of 5 timed runs",
+        "unit": "bytes",
+        "value": 100000004
+      },
+      "min_s": 20.0,
+      "note": null,
+      "reason": null,
+      "route": {
+        "kind": "streamed",
+        "reason": null
+      },
+      "rows_per_s": 90909.09090909091,
+      "rows_per_table": 1000000,
+      "scenario": "SUBSET-MASK",
+      "state": "measured",
+      "timed_delivered_bytes": {
+        "customers": [
+          10000000,
+          10000001,
+          10000002,
+          10000003,
+          10000004
+        ],
+        "orders": [
+          10000007,
+          10000008,
+          10000009,
+          10000010,
+          10000011
+        ]
+      },
+      "timed_memory": [
+        100000000,
+        100000001,
+        100000002,
+        100000003,
+        100000004
+      ],
+      "timed_ns": [
+        20000000000,
+        21000000000,
+        22000000000,
+        23000000000,
+        24000000000
+      ]
+    },
+    {
+      "class": "Large",
+      "delivered_bytes": {
+        "label": "from the median run",
+        "tables": {
+          "customers": 10000003
+        }
+      },
+      "delivered_rows": {
+        "customers": 1000000
+      },
+      "denominator_rows": 1000000,
+      "evidence": {
+        "commit": "ffffffffffffffffffffffffffffffffffffffff",
+        "path": "docs/records/perf-guide/c1/GENERATE/1M/Large/dell/"
+      },
+      "high_variance": true,
+      "host": "dell",
+      "input_bytes": {},
+      "input_rows": {},
+      "max_s": 16.0,
+      "median_s": 12.0,
+      "memory": {
+        "label": "highest sampled RSS of the process tree, 100 ms, highest of 5 timed runs",
+        "unit": "bytes",
+        "value": 100000004
+      },
+      "min_s": 10.0,
+      "note": null,
+      "reason": null,
+      "route": {
+        "kind": "streamed",
+        "reason": null
+      },
+      "rows_per_s": 83333.33333333333,
+      "rows_per_table": 1000000,
+      "scenario": "GENERATE",
+      "state": "measured",
+      "timed_delivered_bytes": {
+        "customers": [
+          10000000,
+          10000001,
+          10000002,
+          10000003,
+          10000004
+        ]
+      },
+      "timed_memory": [
+        100000000,
+        100000001,
+        100000002,
+        100000003,
+        100000004
+      ],
+      "timed_ns": [
+        10000000000,
+        16000000000,
+        11000000000,
+        12000000000,
+        13000000000
+      ]
+    },
+    {
+      "class": "Large",
+      "delivered_bytes": {
+        "label": "from the median run",
+        "tables": {
+          "customers": 10000002
+        }
+      },
+      "delivered_rows": {
+        "customers": 1000000
+      },
+      "denominator_rows": 1000000,
+      "evidence": {
+        "commit": "ffffffffffffffffffffffffffffffffffffffff",
+        "path": "docs/records/perf-guide/c1/MASK-REPEAT/1M/Large/dell/"
+      },
+      "high_variance": false,
+      "host": "dell",
+      "input_bytes": {
+        "customers": 4000000
+      },
+      "input_rows": {
+        "customers": 1000000
+      },
+      "max_s": 5.5,
+      "median_s": 5.3,
+      "memory": {
+        "label": "highest sampled RSS of the process tree, 100 ms, highest of 5 timed runs",
+        "unit": "bytes",
+        "value": 100000004
+      },
+      "min_s": 5.1,
+      "note": null,
+      "reason": null,
+      "route": {
+        "kind": "streamed",
+        "reason": null
+      },
+      "rows_per_s": 188679.24528301888,
+      "rows_per_table": 1000000,
+      "scenario": "MASK-REPEAT",
+      "state": "measured",
+      "timed_delivered_bytes": {
+        "customers": [
+          10000000,
+          10000001,
+          10000002,
+          10000003,
+          10000004
+        ]
+      },
+      "timed_memory": [
+        100000000,
+        100000001,
+        100000002,
+        100000003,
+        100000004
+      ],
+      "timed_ns": [
+        5100000000,
+        5200000000,
+        5300000000,
+        5400000000,
+        5500000000
+      ]
+    },
+    {
+      "class": "Laptop",
+      "host": "mac",
+      "note": null,
+      "reason": "host failed repeatability",
+      "rows_per_table": 1000000,
+      "scenario": "MASK-REPEAT",
+      "state": "not_measured"
+    }
+  ],
+  "classes": [
+    {
+      "host": "dell",
+      "host_type": "gcp n2-standard-16, pd-ssd",
+      "how_applied": "whole machine, no limit",
+      "id": "Large",
+      "label": "64 GiB",
+      "label_unit": "GiB",
+      "logical_cpus": 16,
+      "machine_type": "n2-standard-16",
+      "nominal_bytes": 68719476736,
+      "observed_memory_bytes": 67000000000
+    },
+    {
+      "host": "mac",
+      "host_type": "Mac mini M4 (4P+6E)",
+      "how_applied": "whole machine, no limit",
+      "id": "Laptop",
+      "label": "16 GB",
+      "label_unit": "GB",
+      "logical_cpus": 10,
+      "machine_type": null,
+      "nominal_bytes": 17179869184,
+      "observed_memory_bytes": 17179869184
+    }
+  ],
+  "evidence": {
+    "campaign": "c1",
+    "commit": "ffffffffffffffffffffffffffffffffffffffff",
+    "repository": "decoy-data/decoy"
+  },
+  "generated_by": "scripts/bench/publish.py",
+  "release_version": "1.0.0",
+  "repeatability": {
+    "dell": "passed",
+    "mac": "failed"
+  },
+  "scenarios": [
+    {
+      "denominator": "input_rows",
+      "description": "customers Parquet in, Parquet out",
+      "id": "MASK",
+      "label": "MASK",
+      "strategies": [
+        "faker",
+        "redact",
+        "date_shift",
+        "bucketize"
+      ]
+    },
+    {
+      "denominator": "input_rows",
+      "description": "sample 10% of customers, follow orders downward, mask both",
+      "id": "SUBSET-MASK",
+      "label": "SUBSET-MASK",
+      "strategies": [
+        "faker",
+        "redact",
+        "date_shift",
+        "bucketize"
+      ]
+    },
+    {
+      "denominator": "output_rows",
+      "description": "N rows of the customers schema, Parquet out",
+      "id": "GENERATE",
+      "label": "GENERATE",
+      "strategies": [
+        "sequence",
+        "faker",
+        "categorical"
+      ]
+    },
+    {
+      "denominator": "input_rows",
+      "description": "the MASK pipeline at 1M, last on each host; repeatability only",
+      "id": "MASK-REPEAT",
+      "label": "MASK-REPEAT",
+      "strategies": [
+        "faker",
+        "redact",
+        "date_shift",
+        "bucketize"
+      ]
+    }
+  ],
+  "schema_version": 1,
+  "status": "placeholder"
+}
