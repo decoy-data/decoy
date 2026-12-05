@@ -17,6 +17,8 @@ requirement set to `N`; the `uv pip check` result is read from its exit status a
 Revision 3.2 (2026-12-05) folds Codex round 2 on E1: the proof runs on a trial stamp in a
 throwaway worktree before the release prep branch is stamped, so a failed proof leaves nothing to
 undo.
+Revision 3.3 (2026-12-05) folds Codex round 3: a refused trial stamp (F2) defers this row for
+that release; the base-only stamp is kept for a failed proof only.
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md`, `proportionality.md`, `testing.md`,
 `config-secrets-and-supply-chain.md`, `release-and-rollback.md`; vault `TEST-RUNBOOK.md` for
@@ -84,9 +86,12 @@ unchanged 70 pins). This plan runs it with two. Nothing custom is added. The adv
 - F1: a pin line on main moves between C0b and C1 (an engine repin that moves a third-party pin,
   as the faker move did). The delta test then shows five moves. C0b is cut again from main; the
   old branch is closed, not rebased.
-- F2: the engine adds a base dependency the candidate lacks. `dp_rows.base_closure` refuses at
-  stamp time with the tree unchanged. The release ships without the candidate row and this row
-  waits; the release is not blocked.
+- F2: the engine adds a base dependency the pin files lack. `dp_rows.base_closure` refuses the
+  trial stamp with the tree unchanged. `base.txt` names the same packages and the stamper checks
+  it first, so a base-only stamp fails the same way. This row is deferred for that release (step
+  E1.3a). The release operator reconciles the release's base pins the usual way before stamping;
+  that work belongs to the release, not to this row. C0b is then stale (F1) and is cut again from
+  the reconciled main.
 - F3: the CLI version changes between the stamp and C1 (`src/decoy/_version.py:8`, 0.1.0 today).
   `F` hashes `decoy-cli`, so `F` is wrong. Each E1 run reads the version from CLI main at that
   run (step E1.1), so the next engine release stamps `F` for the new version. C1 checks the
@@ -143,12 +148,16 @@ merges).** No source edit by hand.
    - In that worktree, apply the release prep steps that set the version to `N`, then run
      `python scripts/release/stamp_release.py --version N --cli-version V --cli-pins-base base.txt
      --cli-pins base.txt --cli-pins cand-24zc.txt`. No `--allow-delta`: the names are the same.
-     Commit nothing. If the stamp refuses (F2), skip to step 4b.
+     Commit nothing. If the stamp refuses, go to step 3a.
    - Read `F` from the trial tree: it is the CLI row in
      `src/decoy_engine/quality/dp_certified_stacks.py` (engine file) that is new against the
      pre-stamp commit and is not the base row (stamp `base.txt` alone in a second throwaway
      worktree if the two new CLI rows cannot be told apart).
-4. Proof on the trial tree, on a Linux x86-64 glibc node through `~/bin/vm-run`, never the devbox.
+3a. Trial stamp refused (F2): defer 24zc for this release. Do not run the proof and do not stamp
+   base only: no `F` exists yet, and the base file fails the same closure check. Remove the trial
+   worktree, reconcile the release's base pins before stamping (the normal release work), and note
+   the deferral in the PR body. This row starts again at C0b on the reconciled CLI main.
+4. Proof on the trial tree (only after a successful trial stamp), on a Linux x86-64 glibc node through `~/bin/vm-run`, never the devbox.
    In the scratch CLI checkout at `M`, none of it committed:
    - Set the engine requirement to `N`: the line `"decoy-engine==0.28.11",` at
      `pyproject.toml:164` becomes `"decoy-engine==N",`. Without this the wheel requires the old
@@ -172,11 +181,11 @@ merges).** No source edit by hand.
    pin files as the trial. Check that `F` is in the stamped `dp_certified_stacks.py` (same inputs
    give the same row). Paste the node name, `M`, `V`, `F` and the fit line in the release prep PR
    body. The CLI row in the roadmap records the same four values, so C1 can find them.
-4b. Proof failed, or the trial stamp refused: stamp the release prep branch once, base only
+4b. Proof failed after a successful trial stamp: stamp the release prep branch once, base only
    (`--cli-pins-base base.txt --cli-pins base.txt`). Check that `F` is not in the stamped
    `dp_certified_stacks.py` before the tag. Note the failure and its output in the PR body. This
    row waits for the next release.
-4c. Either way, remove the trial worktree (`git worktree remove --force <scratch>/engine-trial`).
+4c. After 4a or 4b, remove the trial worktree (`git worktree remove --force <scratch>/engine-trial`).
 5. In the first such PR, correct the stale count in
    `docs/distribution-integrity/differential-privacy.md:182` (engine): "63 third-party pins; 67
    once the CLI repo adds the four classifier-stack lines" becomes "70 third-party pins".
