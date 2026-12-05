@@ -14,6 +14,8 @@ import resource
 import sys
 import threading
 import time
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 CHUNK_ROWS = 100_000
@@ -21,10 +23,9 @@ NOSINK_CODE = "run.sink_unused.vault"  # any registered code: the arm's value is
 
 
 def _anon_kib() -> int:
-    with open("/proc/self/status", encoding="ascii") as status:
-        for line in status:
-            if line.startswith("RssAnon:"):
-                return int(line.split()[1])
+    for line in Path("/proc/self/status").read_text(encoding="ascii").splitlines():
+        if line.startswith("RssAnon:"):
+            return int(line.split()[1])
     return 0
 
 
@@ -47,16 +48,16 @@ def main() -> None:
     from decoy.cli.io import TargetSink
 
     seen: dict[str, Any] = {"streamed": [], "output_rows": {}}
-    real_run = decoy_engine.run_pipeline
-    real_write = TargetSink.write_batches
+    real_run: Callable[..., Any] = decoy_engine.run_pipeline
+    real_write: Callable[..., Any] = TargetSink.write_batches
 
-    def run_pipeline(cfg: Any, sources: Any, **kwargs: Any) -> Any:
+    def run_pipeline(cfg: object, sources: object, **kwargs: object) -> object:
         kwargs.update(chunk_size_rows=CHUNK_ROWS, auto_chunk_threshold_rows=1)
         result = real_run(cfg, sources, **kwargs)
         seen["output_rows"] = {name: len(table) for name, table in result.outputs.items()}
         return result
 
-    def write_batches(self: TargetSink, table: str, *args: Any, **kwargs: Any) -> Any:
+    def write_batches(self: TargetSink, table: str, *args: object, **kwargs: object) -> object:
         seen["streamed"].append(table)
         return real_write(self, table, *args, **kwargs)
 
@@ -72,7 +73,7 @@ def main() -> None:
     sampler.join()
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     document = json.loads(result.output[result.output.index("{") :])["result"]
-    print(
+    sys.stdout.write(
         json.dumps(
             {
                 "exit": result.exit_code,
@@ -83,6 +84,7 @@ def main() -> None:
                 "sink": document["route"].get("sink"),
             }
         )
+        + "\n"
     )
 
 

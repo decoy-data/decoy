@@ -123,4 +123,8 @@ NOT_A_LIST_CONSTS: dict[tuple[str, str], str] = {
     ("tests/sentry/test_engine_import_surface.py", "_GUARD_EXCEPTIONS"): (
         "exception names the import guard recognises, not a bypass list"
     ),
+    ("tests/sentry/run/test_one_sink_choke_point.py", "ALLOWED"): (
+        "the three sites that are the sink choke points themselves, a closed contract "
+        "pinned at three entries by the sentry, not a bypass list"
+    ),
 }

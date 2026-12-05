@@ -126,9 +126,9 @@ def test_the_sink_peak_does_not_grow_with_the_row_count(tmp_path: Path) -> None:
                 assert got["sink"] != "used", got
             peaks[(rows, mode)] = got["peak_anon"]
             totals[(rows, mode)] = got["peak_rss"]
-    print(
-        f"\nAT-S1b anon peaks (KiB): {peaks} | ru_maxrss (KiB): {totals} | 4M Arrow {scale // 1024} KiB",
-        flush=True,
+    sys.stderr.write(
+        f"\nAT-S1b anon peaks (KiB): {peaks} | ru_maxrss (KiB): {totals} "
+        f"| 4M Arrow {scale // 1024} KiB\n"
     )
     sink_growth = peaks[(LARGE, "sink")] - peaks[(SMALL, "sink")]
     control_growth = peaks[(LARGE, "nosink")] - peaks[(SMALL, "nosink")]

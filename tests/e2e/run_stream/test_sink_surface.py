@@ -68,7 +68,7 @@ def _large_text_cfg(root: Path, names: tuple[str, ...], targets: dict[str, str])
     """Parquet sources with a `large_string` passthrough column whose values fit `string`."""
     cfg = _csv_cfg(root, ())
     for name in names:
-        path = root / f"{name}.parquet"
+        path = root / f"{name}.in.parquet"
         values = pa.array([f"v{i % 7}" for i in range(300)], pa.large_string())
         pq.write_table(pa.table({"id": list(range(300)), "x": values}), path, row_group_size=60)
         cfg["sources"][name] = file_source(path, "parquet")
@@ -156,6 +156,11 @@ def _route(result: Result) -> dict[str, Any]:
     return route
 
 
+def _output_dir(result: Result) -> Path:
+    """Where the run put its files: the run folder, not the folder of the YAML."""
+    return Path(json.loads(result.output[result.output.index("{") :])["output_dir"])
+
+
 def _card(yml: Path, args: tuple[str, ...]) -> str:
     return runner.invoke(app, ["run", str(yml), *args]).output
 
@@ -206,12 +211,14 @@ def test_at_s1f_the_large_text_run_delivers_the_schema_a_run_without_the_sink_de
 ) -> None:
     install_probe(monkeypatch, chunk_rows=50)
     with_arm, args = _large_text_cell(tmp_path / "arm")
-    assert run(with_arm, *args).exit_code == 0
+    first = run(with_arm, *args)
+    assert first.exit_code == 0, first.output
     with mock.patch(FORCE_OFF, return_value=VAULT):
         without, _ = _large_text_cell(tmp_path / "off")
-        assert run(without, *args).exit_code == 0
-    got = pq.read_table(with_arm.parent / "t.parquet")
-    want = pq.read_table(without.parent / "t.parquet")
+        second = run(without, *args)
+        assert second.exit_code == 0, second.output
+    got = pq.read_table(_output_dir(first) / "t.parquet")
+    want = pq.read_table(_output_dir(second) / "t.parquet")
     assert got.schema == want.schema
     assert got.to_pylist() == want.to_pylist()
 
@@ -349,11 +356,6 @@ def _generate_cfg(root: Path, *, mixed: bool) -> dict[str, Any]:
     )
     cfg["targets"]["g"] = {"type": "file", "format": "csv", "path": "g.csv"}
     return cfg
-
-
-def _output_dir(result: Result) -> Path:
-    """Where the run put its files: a run with no source gets a run folder of its own."""
-    return Path(json.loads(result.output[result.output.index("{") :])["output_dir"])
 
 
 @pytest.mark.parametrize("mixed", [False, True], ids=["generate_only", "generate_and_mask"])

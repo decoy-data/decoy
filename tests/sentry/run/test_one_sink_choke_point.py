@@ -33,9 +33,9 @@ POLICY = "src/decoy/cli/run/_sink_policy.py"
 
 ALLOWED = frozenset(
     {
-        ("src/decoy/cli/run/_execute.py", "execute"),
-        (ENGINE_SINK, "TargetSink"),
-        (POLICY, "sink_unused_reason"),
+        ("sink_call", "src/decoy/cli/run/_execute.py", "execute"),
+        ("writer", ENGINE_SINK, "TargetSink"),
+        ("policy", POLICY, "sink_unused_reason"),
     }
 )
 RUN_ENTRY = "run_pipeline"
@@ -148,16 +148,16 @@ def violations(source: str, rel: str) -> list[str]:
     return sorted(
         f"{rel}:{line}: {kind} site {name} is not allowlisted"
         for kind, line, name in defs(source)
-        if (rel, name) not in ALLOWED
+        if (kind, rel, name) not in ALLOWED
     )
 
 
-def _scan() -> tuple[list[str], set[tuple[str, str]]]:
+def _scan() -> tuple[list[str], set[tuple[str, str, str]]]:
     bad: list[str] = []
-    hit: set[tuple[str, str]] = set()
+    hit: set[tuple[str, str, str]] = set()
     for rel, source in _walk_src():
         bad.extend(violations(source, rel))
-        hit.update((rel, name) for _k, _l, name in defs(source) if (rel, name) in ALLOWED)
+        hit.update((k, rel, name) for k, _l, name in defs(source) if (k, rel, name) in ALLOWED)
     return bad, hit
 
 
@@ -224,6 +224,20 @@ def test_seeded_second_writer_class_is_caught() -> None:
 def test_seeded_second_policy_function_is_caught() -> None:
     source = "def sink_unused_reason(ctx):\n    return None\n"
     assert violations(source, "src/decoy/cli/run/_sample.py")
+
+
+def test_seeded_sink_call_inside_the_writer_class_is_caught() -> None:
+    """The writer's scope is `TargetSink`; that must not also sanction an engine call there."""
+    source = (
+        "from decoy_engine import run_pipeline\n"
+        "class TargetSink:\n"
+        "    def write_batches(self): ...\n"
+        "    def go(self, c, s):\n"
+        "        return run_pipeline(c, s, sink=self)\n"
+    )
+    assert violations(source, ENGINE_SINK) == [
+        f"{ENGINE_SINK}:5: sink_call site TargetSink is not allowlisted"
+    ]
 
 
 def test_the_same_names_at_another_path_are_not_the_allowlisted_entries() -> None:
