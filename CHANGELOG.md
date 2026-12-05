@@ -45,6 +45,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **`decoy run` and `decoy.mask()` now refuse to start when the decoy-engine-native companion is absent or broken (COMPANION-REQUIRED).** The refusal exits 2 with code `native_required_<reason>` and reads no row. Pass `--no-native` (or `native=False`) to run on the Python path. `--native`, `decoy run --rows`, `decoy demo` and `decoy tokenize` are unchanged.
 - **One spelling per output flag, old spellings kept (FLAG-NAMES).** `decoy demo` and `decoy subset` take `--out-dir`, and `decoy report fidelity` takes `--output` (`-o`), like the other commands. `--dir`, `subset --output`/`-o` and `--report-out` still work. `decoy library prune` and `clean` take `-y` for `--yes`.
 - **`decoy validate`, `decoy run` and every command that loads a pipeline file refuse a `${...}` token with code `config.variable_token` (VAR-TOKEN-REFUSE).** The refusal exits 1 and names the line and column only, never the token, a value or a key. Decoy does not substitute variables yet, so a config never runs with the token as literal text. `decoy ci check` reports it as `validate.config.variable_token`. **Breaking:** a pipeline file that holds `${...}` now exits 1; before, it ran and wrote a folder named after the token. `decoy report integrity --config` on a run made before this change whose config held a token now refuses too.
 

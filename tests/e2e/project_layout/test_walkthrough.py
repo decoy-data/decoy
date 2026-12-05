@@ -233,7 +233,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
         assert f"scaffolded pipelines/{name}/pipeline.yaml from" in made.stdout
         assert str(given) in made.stdout
     monkeypatch.chdir(work)
-    ran = _decoy("--project", "globex", "run", "--all", "--mask-secret", KEY)
+    ran = _decoy("--project", "globex", "run", "--all", "--no-native", "--mask-secret", KEY)
     assert ran.exit_code == EXIT_OK, ran.output
     assert "All 2 pipelines exited 0." in ran.stdout
     for number, (name, stem) in enumerate(stems.items(), start=1):

@@ -58,7 +58,7 @@ def canned(tmp_path_factory, fixture_dir):
     pipeline = folder / "pipeline.decoy"
     pipeline.write_text(text)
     env = {"PATH": os.environ["PATH"], "HOME": str(folder), sc.KEY_ENV: KEY_HEX}
-    cmd = [sys.executable, "-m", "decoy", *at.run_arguments("MASK", pipeline)]
+    cmd = [sys.executable, "-m", "decoy", *at.run_arguments("MASK", pipeline), "--no-native"]
     done = subprocess.run(cmd, env=env, cwd=folder, capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr[-400:]
     return folder

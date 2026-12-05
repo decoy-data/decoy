@@ -405,7 +405,7 @@ def _steps() -> list[tuple[str, list[Any]]]:
         ("scan fields", ["scan", "fields", "scan.json"]),
         ("scan show", ["scan", "show", "scan.json", "ssn"]),
         ("scan diff", ["scan", "diff", "scan.json", "scan2.json"]),
-        ("run", ["run", "integrity.yaml", *mask]),
+        ("run", ["run", "integrity.yaml", "--no-native", *mask]),
         ("report show", ["report", "show", "ev1.json"]),
         ("report render", ["report", "render", "ev1.json", "-o", "report.html"]),
         ("report verify", ["report", "verify", "ev1.json"]),
@@ -504,6 +504,7 @@ def capture(root: Path) -> dict[str, Any]:
                     [
                         "run",
                         "pipeline.yaml",
+                        "--no-native",
                         "--mask-secret",
                         f"env:{SECRET_ENV}",
                         "--evidence-out",
@@ -511,7 +512,7 @@ def capture(root: Path) -> dict[str, Any]:
                     ],
                 )
             if name == "report vault":
-                runner.invoke(app, ["run", "vaulted.yaml", "--vault", "vault.bin"])
+                runner.invoke(app, ["run", "vaulted.yaml", "--no-native", "--vault", "vault.bin"])
             if name == "library list":
                 _seed_library(root / "lib")
             if name == "project show":

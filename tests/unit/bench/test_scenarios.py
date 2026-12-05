@@ -211,7 +211,7 @@ def _invoke(sid, tmp, pipeline, out, home, key):
     if key is not None:
         env[sc.KEY_ENV] = key
     result = tmp / "result.json"
-    cmd = [sys.executable, "-m", "decoy", "--no-update-check", "run", str(pipeline)]
+    cmd = [sys.executable, "-m", "decoy", "--no-update-check", "run", "--no-native", str(pipeline)]
     cmd += ["--json", "--result", str(result)]
     if sc.SCENARIOS[sid].mode == "generate":
         cmd += ["--mode", "generate"]

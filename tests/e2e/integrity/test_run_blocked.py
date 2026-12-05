@@ -179,7 +179,7 @@ def test_mask_api_raises_the_block_and_writes_no_target(tmp_path: Path) -> None:
 def test_real_model_blocked_run(tmp_path: Path, ner_python: Path) -> None:
     cfg = write_pipeline(tmp_path, post=NER_FAIL, notes=True)
 
-    proc = run_cli(ner_python, ["run", str(cfg), "--json"], tmp_path, child_env())
+    proc = run_cli(ner_python, ["run", str(cfg), "--json", "--no-native"], tmp_path, child_env())
 
     assert proc.returncode == 4, proc.stdout[-2000:] + proc.stderr[-2000:]
     doc = json.loads(proc.stdout)
@@ -201,7 +201,7 @@ def test_real_model_mask_api_raises_and_writes_nothing(tmp_path: Path, ner_pytho
     prelude = (
         "import sys, decoy\n"
         "from decoy_engine import PostScanBlockedError\n"
-        f"try:\n    decoy.mask(config={str(cfg)!r})\n"
+        f"try:\n    decoy.mask(config={str(cfg)!r}, native=False)\n"
         "except PostScanBlockedError as e:\n    print('BLOCKED', e.code); sys.exit(0)\n"
         "sys.exit(7)\n"
     )

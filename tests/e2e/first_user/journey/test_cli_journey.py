@@ -401,7 +401,11 @@ class Journey:
         self.after: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
 
     def _exec(self, argv: list[str], cwd: Path) -> Run:
-        full = (*self.mode.prefix, *argv)
+        # Source mode has no native companion, and a default run refuses without one
+        # (COMPANION-REQUIRED), so a source-mode `run` takes the Python path. The document's own
+        # command span is unchanged; a bundle carries the companion and runs it as written.
+        extra = ["--no-native"] if argv[:1] == ["run"] and not self.mode.is_bundle else []
+        full = (*self.mode.prefix, *argv, *extra)
         done = subprocess.run(
             full, cwd=cwd, env=self.env, capture_output=True, text=True, timeout=STEP_TIMEOUT_S
         )

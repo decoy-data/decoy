@@ -41,7 +41,7 @@ def _real_run(tmp_path_factory, fixture_dir, sid, transform=lambda text: text) -
     pipeline = folder / "pipeline.decoy"
     pipeline.write_text(transform(sc.render_pipeline(sid, src=fixture_dir, out=Path(), rows=ROWS)))
     env = {"PATH": os.environ["PATH"], "HOME": str(folder), sc.KEY_ENV: KEY_HEX}
-    cmd = [sys.executable, "-m", "decoy", *at.run_arguments(sid, pipeline)]
+    cmd = [sys.executable, "-m", "decoy", *at.run_arguments(sid, pipeline), "--no-native"]
     done = subprocess.run(cmd, env=env, cwd=folder, capture_output=True, text=True, timeout=300)
     assert done.returncode == 0, done.stderr[-400:]
     return folder

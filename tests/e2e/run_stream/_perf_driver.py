@@ -23,7 +23,7 @@ def main() -> None:
 
         execute.lazy_sources = lambda config_dict, base_dir: {}
     start = time.perf_counter()
-    result = CliRunner().invoke(app, ["run", config])
+    result = CliRunner().invoke(app, ["run", config, "--no-native"])
     seconds = time.perf_counter() - start
     peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     print(json.dumps({"exit": result.exit_code, "seconds": seconds, "peak_rss": peak}))
