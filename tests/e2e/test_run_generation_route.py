@@ -127,3 +127,23 @@ def test_malformed_block_shows_nothing(tmp_path, monkeypatch) -> None:
     assert "Generation" not in card.output and "free text" not in card.output
     out = runner.invoke(app, ["run", str(_config(tmp_path)), "--no-native", "--json"])
     assert "generation_route" not in json.loads(out.stdout)
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {"route": "legacy", "declines": [{**_DECLINE, "code": "jane@example.com"}]},
+        {"route": "legacy", "declines": []},
+        {"route": "streamed", "declines": [_DECLINE]},
+        {"route": "streamed", "declines": [], "extra": "x"},
+    ],
+    ids=["free-text-code", "legacy-no-declines", "streamed-with-declines", "unknown-key"],
+)
+def test_engine_refused_block_shows_nothing(tmp_path, monkeypatch, block) -> None:
+    _inject(monkeypatch, block)
+    card = runner.invoke(app, ["run", str(_config(tmp_path)), "--no-native"])
+    assert card.exit_code == 0, card.output
+    assert "Generation" not in card.output and "example.com" not in card.output
+    out = runner.invoke(app, ["run", str(_config(tmp_path)), "--no-native", "--json"])
+    assert "generation_route" not in json.loads(out.stdout)
+    assert "example.com" not in out.stdout

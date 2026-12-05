@@ -100,24 +100,32 @@ def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
 
 
 def _generation_route(metrics: dict) -> dict | None:
-    """The engine's `generation_route` block when it has the documented shape, else None.
+    """The engine's `generation_route` block, or None when it is absent or not well formed.
 
-    Only the route word and the decline codes pass: a stored block with a free-text route or a
-    non-text code is refused, so a value can never ride into the card or the document."""
+    A refused block is dropped whole, so no free text reaches the card or `--json`."""
+    # Mirrors the engine's `read_generation_route` until that reader is public.
+    from decoy_engine import reasons
+
     block = metrics.get("generation_route")
-    if not isinstance(block, dict) or block.get("route") not in ("streamed", "resident", "legacy"):
+    if not isinstance(block, dict) or set(block) != {"route", "declines"}:
         return None
-    declines = block.get("declines")
-    if not isinstance(declines, list):
+    route, declines = block["route"], block["declines"]
+    if route not in ("streamed", "resident", "legacy") or type(declines) is not list:
         return None
     clean = []
     for d in declines:
-        if not isinstance(d, dict) or not all(
-            isinstance(d.get(k), str) for k in ("table", "column", "code")
+        if not isinstance(d, dict) or set(d) != {"table", "column", "code"}:
+            return None
+        if any(type(d[k]) is not str for k in ("table", "column", "code")):
+            return None
+        if not d["code"].startswith("gen_legacy_") or not reasons.is_registered(
+            d["code"], ("route",)
         ):
             return None
         clean.append({"table": d["table"], "column": d["column"], "code": d["code"]})
-    return {"route": block["route"], "declines": clean}
+    if (route == "legacy") != bool(clean):
+        return None
+    return {"route": route, "declines": clean}
 
 
 def _generation_fact(block: dict) -> str:
