@@ -73,6 +73,23 @@ def test_chunked_digests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: s
     assert observe(tmp_path / "run", key) == _expected()["entries"][key]
 
 
+@pytest.mark.parametrize("flag", ["--json", "--verbose"])
+@pytest.mark.parametrize("name", ["corrupt_footer_pq", "corrupt_row_group_pq"])
+def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, flag: str
+) -> None:
+    """C8: the digest above pins the exit code and the files; this pins the diagnostic. A decoder
+    error carries no cell, so a source value or decoder text in the output is a leak."""
+    monkeypatch.chdir(tmp_path)
+    case = CASES[name]
+    cfg = case.build(tmp_path / "run")
+    size = str(case.sizes[0])
+    result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, flag])
+    assert result.exit_code == _expected()["entries"][f"{name}@{size}"]["exit"], result.output
+    for marker in ("@x.com", "ArrowInvalid", "Snappy", "decompress"):
+        assert marker not in result.output, marker
+
+
 def _record() -> None:
     # The same two steps the pytest fixtures take: the test secret, and the companion waiver of
     # `tests/conftest.py` (CI has no companion, so the digests are the oracle route's).

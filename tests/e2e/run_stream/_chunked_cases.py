@@ -525,3 +525,41 @@ def _targetless_late(root: Path) -> Path:
     return _write_config(
         root, {"good": "good.csv", "audit": "audit.parquet"}, tables, {"good": "good.csv"}
     )
+
+
+# --- C8: a Parquet decoder error ends the run with a coded refusal --------------------------
+
+CORRUPT_ROW_GROUP_SIZE = 50_000
+
+
+def _write_corrupt_footer(root: Path) -> Path:
+    """The last row group is intact; the footer's metadata bytes are damaged."""
+    src = _dirs(root)
+    _put_frame(src / "in.parquet", _frame(9))
+    raw = bytearray((src / "in.parquet").read_bytes())
+    raw[-30:-8] = b"\xff" * 22
+    (src / "in.parquet").write_bytes(bytes(raw))
+    return _one_table(root, "in.parquet", "t.parquet", [FPE_SSN, HASH_EMAIL, HASH_VISITS])
+
+
+@case("corrupt_footer_pq")
+def _corrupt_footer(root: Path) -> Path:
+    return _write_corrupt_footer(root)
+
+
+@case("corrupt_row_group_pq", sizes=(CORRUPT_ROW_GROUP_SIZE,))
+def _corrupt_row_group(root: Path) -> Path:
+    """The second of three Snappy row groups is damaged, so the read fails after rows flowed."""
+    n = 150_000
+    src = _dirs(root)
+    table = pa.table({"id": list(range(n)), "email": [f"user{i}@x.com" for i in range(n)]})
+    pq.write_table(table, src / "in.parquet", compression="snappy", row_group_size=50_000)
+    meta = pq.ParquetFile(src / "in.parquet").metadata
+    raw = bytearray((src / "in.parquet").read_bytes())
+    col = meta.row_group(1).column(1)
+    start = col.dictionary_page_offset or col.data_page_offset
+    end = start + col.total_compressed_size
+    raw[start + 20 : end - 20] = b"\xff" * (end - start - 40)
+    (src / "in.parquet").write_bytes(bytes(raw))
+    columns = [{"name": "id", "strategy": "passthrough"}, HASH_EMAIL]
+    return _one_table(root, "in.parquet", "t.parquet", columns)

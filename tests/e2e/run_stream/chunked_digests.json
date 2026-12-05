@@ -18,6 +18,21 @@
     "t.parquet": "h: string\nt: string\nr: string\nc: string"
    }
   },
+  "corrupt_footer_pq@2": {
+   "exit": 1,
+   "files": {},
+   "schemas": {}
+  },
+  "corrupt_footer_pq@3": {
+   "exit": 1,
+   "files": {},
+   "schemas": {}
+  },
+  "corrupt_row_group_pq@50000": {
+   "exit": 3,
+   "files": {},
+   "schemas": {}
+  },
   "csv_faker_deterministic_no_pool@2": {
    "exit": 0,
    "files": {
