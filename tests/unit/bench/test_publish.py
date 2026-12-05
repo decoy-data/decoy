@@ -719,10 +719,11 @@ def one_cell(tmp_path, scenario="MASK", **options):
 @pytest.mark.parametrize(
     "route",
     [
-        {"execution_mode": "out_of_core", "leak": "0123456789abcdef" * 4},
         {"execution_mode": "somewhere"},
+        {"execution_mode": ["out_of_core"]},
+        {"native": {"applicable": 1, "state": "native"}},
+        {"native": {"applicable": True, "state": {"x": 1}}},
         {"route_reason": "UPPER SPACE"},
-        {"native": {"applicable": True, "state": "native", "extra": 1}},
         {"chunked": "yes"},
         "out_of_core",
     ],
@@ -828,3 +829,34 @@ def test_the_attempt_schema_must_be_the_integer_one(tmp_path, schema):
     cell, manifest = one_cell(tmp_path)
     edit(tmp_path, cell, lambda d: d.update(schema=schema))
     assert cell_of(publish(tmp_path, manifest), "MASK", M1)["reason"] == "attempt record unusable"
+
+
+def test_a_field_the_engine_adds_to_the_route_is_dropped_not_copied(tmp_path):
+    cell, manifest = one_cell(tmp_path)
+    secret = "0123456789abcdef" * 4
+    route = {
+        **ROUTE,
+        "sink": "parquet",
+        "leak": secret,
+        "native": {**ROUTE["native"], "extra": secret},
+    }
+    edit(tmp_path, cell, lambda d: [r.update(route=route) for r in d["invocations"][1:]])
+    doc = publish(tmp_path, manifest)
+    got = cell_of(doc, "MASK", M1)
+    assert (got["state"], got["route"]) == ("measured", ROUTE)
+    assert secret not in pub.render(doc).decode()
+
+
+@pytest.mark.parametrize("machine_type", [["n2-standard-16"], {"a": 1}, 5])
+def test_a_machine_type_of_the_wrong_type_is_null_not_a_crash(tmp_path, machine_type):
+    cell, manifest = one_cell(tmp_path)
+    edit(tmp_path, cell, lambda d: d["host"].update(machine_type=machine_type))
+    assert publish(tmp_path, manifest)["classes"][0]["machine_type"] is None
+
+
+def test_a_generate_input_list_with_a_null_entry_is_unusable(tmp_path):
+    cell, manifest = one_cell(tmp_path, "GENERATE")
+    edit(tmp_path, cell, lambda d: d.update(input=[None]))
+    assert (
+        cell_of(publish(tmp_path, manifest), "GENERATE", M1)["reason"] == "attempt record unusable"
+    )

@@ -150,7 +150,6 @@ def _timed_run(run: object, scenario: str) -> dict:
     tables = scenarios.SCENARIOS[scenario].delivered
     if (
         wall is None or peak is None or not isinstance(checks, dict)
-        or not _route_ok(route)
         or not isinstance(delivered, dict) or set(delivered) != set(tables)
     ):  # fmt: skip
         raise _Unqualified(RUN_UNUSABLE)
@@ -173,36 +172,44 @@ def _timed_run(run: object, scenario: str) -> dict:
         if count is None or size is None:
             raise _Unqualified(RUN_UNUSABLE)
         rows[table], sizes[table] = count, size
-    return {"wall": wall, "peak": peak, "route": route, "rows": rows, "bytes": sizes}
+    return {"wall": wall, "peak": peak, "route": _route_view(route), "rows": rows, "bytes": sizes}
 
 
-_ROUTE_KEYS = {"execution_mode", "route_reason", "chunked", "native"}
-_EXECUTION_MODES = {"full_frame", "sequential", "out_of_core", "chunked", "other", None}
-_NATIVE_STATES = {"pandas", "native", "unified_slice", None}
+_EXECUTION_MODES = ("full_frame", "sequential", "out_of_core", "chunked", "other")
+_NATIVE_STATES = ("pandas", "native", "unified_slice")
 _SAFE_REF = re.compile(r"[a-z][a-z0-9_.]{0,63}")
 
 
-def _route_ok(route: object) -> bool:
-    """The observed route as the engine's `Route` model names it, and nothing else, because the
-    published file copies it."""
+def _one_of(value: object, allowed: Sequence[str]) -> bool:
+    return value is None or (isinstance(value, str) and value in allowed)
+
+
+def _flag(value: object) -> bool:
+    return value is None or type(value) is bool
+
+
+def _route_view(route: object) -> dict | None:
+    """The public part of an observed route: the four fields the page shows, each checked.
+
+    A field the engine adds later is dropped, not copied and not refused. Raises `_Unqualified`
+    when a shown field has the wrong type. `None` stays `None` (no route observed).
+    """
     if route is None:
-        return True
-    if not isinstance(route, dict) or not set(route) <= _ROUTE_KEYS:
-        return False
-    native, reason = route.get("native"), route.get("route_reason")
-    native_ok = native is None or (
-        isinstance(native, dict)
-        and set(native) <= {"applicable", "state"}
-        and native.get("applicable") in (None, True, False)
-        and native.get("state") in _NATIVE_STATES
-    )
-    reason_ok = reason is None or (isinstance(reason, str) and _SAFE_REF.fullmatch(reason))
-    return bool(
-        route.get("execution_mode") in _EXECUTION_MODES
-        and reason_ok
-        and route.get("chunked") in (None, True, False)
-        and native_ok
-    )
+        return None
+    native = route.get("native") if isinstance(route, dict) else None
+    reason = route.get("route_reason") if isinstance(route, dict) else None
+    if (
+        not isinstance(route, dict)
+        or not _one_of(route.get("execution_mode"), _EXECUTION_MODES)
+        or not (reason is None or (isinstance(reason, str) and _SAFE_REF.fullmatch(reason)))
+        or not _flag(route.get("chunked"))
+        or not (native is None or isinstance(native, dict))
+        or (native is not None and not (_flag(native.get("applicable")) and _one_of(native.get("state"), _NATIVE_STATES)))
+    ):  # fmt: skip
+        raise _Unqualified(RUN_UNUSABLE)
+    view = {k: route.get(k) for k in ("execution_mode", "route_reason", "chunked")}
+    view["native"] = None if native is None else {k: native.get(k) for k in ("applicable", "state")}
+    return view
 
 
 def _timed_set(doc: Mapping[str, Any], scenario: str) -> list[dict]:
@@ -234,7 +241,9 @@ def _inputs(doc: Mapping[str, Any], key: Sequence[str], c: _Campaign) -> tuple[d
     rows, sizes = {}, {}
     pinned = c.manifest.fixture_sha256.get(size, {})
     tables = scenarios.SCENARIOS[scenario].tables
-    if sorted(str(e.get("table")) for e in entries if isinstance(e, dict)) != sorted(tables):
+    if not all(isinstance(e, dict) for e in entries) or sorted(
+        str(e.get("table")) for e in entries
+    ) != sorted(tables):
         raise _Unqualified(UNUSABLE)
     for table in tables:
         found = [e for e in entries if isinstance(e, dict) and e.get("table") == table]
@@ -448,7 +457,9 @@ def _classes(
                 "nominal_bytes": machine.nominal_bytes or _limits.LAPTOP_HW_MEMSIZE,
                 "host": host,
                 "host_type": machine.host,
-                "machine_type": kind if kind in _limits.GCP_MACHINE_TYPES else None,
+                "machine_type": kind
+                if isinstance(kind, str) and kind in _limits.GCP_MACHINE_TYPES
+                else None,
                 "observed_memory_bytes": memory,
                 "how_applied": "cgroup limit"
                 if block.get("cgroup_unlimited") is False
