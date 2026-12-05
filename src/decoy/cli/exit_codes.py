@@ -312,11 +312,13 @@ def usage_error_types() -> tuple[type, ...]:
     """
     from decoy_engine import (
         ConfigError,
+        MaskSecretError,
         ModelUnavailableError,
         PipelineValidationError,
         PlanCompileError,
         PostScanRouteError,
     )
+    from decoy_engine.detection.ner import NerUnavailableError
 
     from decoy import _native_gate, _resources
     from decoy.cli.extras import MissingExtraError, UnsupportedCloudEndpointError
@@ -335,19 +337,8 @@ def usage_error_types() -> tuple[type, ...]:
     from decoy.cli.run._prepare import _MaskSecretUsageError
     from decoy.cli.run._vault import _ChunkedVaultError, _VaultUsageError
 
-    # Defensive imports: an engine build without the class just never matches.
-    try:
-        from decoy_engine.detection.ner import NerUnavailableError
-
-        ner: tuple[type, ...] = (NerUnavailableError,)
-    except ImportError:
-        ner = ()
-    try:
-        from decoy_engine import MaskSecretError
-
-        mask_secret: tuple[type, ...] = (MaskSecretError,)
-    except ImportError:
-        mask_secret = ()
+    ner: tuple[type, ...] = (NerUnavailableError,)
+    mask_secret: tuple[type, ...] = (MaskSecretError,)
     return (
         PlanCompileError,
         PipelineValidationError,

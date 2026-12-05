@@ -199,15 +199,12 @@ def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
     (`ner_spacy_not_installed`); `ner_model_not_installed` means spaCy IS
     present and the fix is `spacy download <model>`, not an extra, so the
     engine's own message is left alone. Returns None for anything else
-    (including neither exception type, or an engine build old enough that
-    the class import itself fails), so the caller treats it as
+    (including neither exception type), so the caller treats it as
     unclassified rather than mislabeling it.
     """
-    try:
-        from decoy_engine.detection.ner import NerUnavailableError
-        from decoy_engine.plan import PlanCompileError
-    except ImportError:
-        return None
+    from decoy_engine.detection.ner import NerUnavailableError
+    from decoy_engine.plan import PlanCompileError
+
     if not isinstance(exc, (NerUnavailableError, PlanCompileError)):
         return None
     if getattr(exc, "code", None) != "ner_spacy_not_installed":

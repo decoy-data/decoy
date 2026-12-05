@@ -238,17 +238,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     if _translated_ner is not None:
         exc = _translated_ner
 
-    # DE-02: MaskSecretError lives in the engine's `keyprovider` module,
-    # which a pre-DE-02 engine lacks. Import defensively so a missing
-    # module never crashes the error handler itself (it would mask the
-    # real exception). `()` makes the isinstance check below a harmless
-    # no-op when the class is unavailable.
-    try:
-        from decoy_engine import MaskSecretError as _MaskSecretError
+    from decoy_engine import MaskSecretError as _MaskSecretError
 
-        _mask_secret_error_types: tuple = (_MaskSecretError,)
-    except ImportError:
-        _mask_secret_error_types = ()
+    _mask_secret_error_types: tuple = (_MaskSecretError,)
 
     # The category names the failure; the exit integer comes from `RUN_EXIT_MAP`, through the
     # one exception-to-exit owner. A blocking post-scan finding has no category (exit 4).
