@@ -115,7 +115,14 @@ def test_run_and_info_always_present_keys_are_pinned_not_optional() -> None:
     run, info = entries["run"], entries["info"]
     assert run["paths"]["/warnings"] == "array"
     assert info["paths"]["/native_companion"] == "null|object"
-    assert run["optional_keys"] == ["/native_route", "/notify", "/report", "/subset", "/validation"]
+    assert run["optional_keys"] == [
+        "/generation_route",
+        "/native_route",
+        "/notify",
+        "/report",
+        "/subset",
+        "/validation",
+    ]
     assert "optional_keys" not in info
 
 
