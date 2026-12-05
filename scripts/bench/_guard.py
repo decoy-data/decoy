@@ -1,10 +1,9 @@
-"""Result checks for one benchmark invocation, all but the subset checks (PERF-GUIDE S3b).
+"""Result checks for one benchmark invocation (PERF-GUIDE S3b, S3c).
 
 Not shipped in the wheel. `make_check(scenario_id)` returns the hook `run_invocation` calls once
 per invocation, after the result is read and before `out/` is removed. It answers every id of
-`REQUIRED_CHECKS[scenario_id]` that this module owns; `subset_rows` and `pair_set` belong to the
-subset slice, so a SUBSET-MASK invocation stays `not_measured` until that lands. Every frozen
-value (schema, null rules, labels, domains) comes from `scenarios.py`.
+`REQUIRED_CHECKS[scenario_id]`. The two subset checks run in `_subset_sql`; this module only
+wires them to the session. Every frozen value (schema, null rules, labels, domains) comes from `scenarios.py`.
 
 Rules this module keeps:
 - Delivered and source files are read through DuckDB with a memory limit and a spill folder under
@@ -22,7 +21,7 @@ import shutil
 from collections.abc import Callable
 from pathlib import Path
 
-from scripts.bench import _attempt, fixtures, scenarios
+from scripts.bench import _attempt, _subset_sql, fixtures, scenarios
 from scripts.qa.invariants import i4_rows, i5_schema
 
 MEMORY_LIMIT = "2GB"  # DuckDB `memory_limit` for every guard query
@@ -45,10 +44,19 @@ def _scan(path: Path) -> str:
 class _Session:
     """The files, the DuckDB connection and the facts of one invocation."""
 
-    def __init__(self, folder: Path, context: _attempt.AttemptContext) -> None:
+    def __init__(
+        self,
+        folder: Path,
+        context: _attempt.AttemptContext,
+        *,
+        subset_reference: str | None = None,
+        calibration: bool = False,
+    ) -> None:
         import duckdb
 
         self.folder, self.context = folder, context
+        self.subset_reference, self.calibration = subset_reference, calibration
+        self._subset: _subset_sql.SubsetResult | None = None
         self.scenario = scenarios.SCENARIOS[context.scenario]
         self.facts: dict[str, str] = {}
         self._spill = folder / SPILL_DIR
@@ -88,6 +96,23 @@ class _Session:
     def source(self, table: str) -> Path:
         return self.context.fixture_dir / fixtures.table_file(table)
 
+    def subset(self) -> _subset_sql.SubsetResult:
+        """Both subset checks, run once. The digest goes to `facts` even when a check fails."""
+        if self._subset is None:
+            self._subset = _subset_sql.check_subset(
+                self.con,
+                rows=self.context.rows,
+                source_customers=_scan(self.source("customers")),
+                source_orders=_scan(self.source("orders")),
+                delivered_customers=_scan(self.delivered("customers")),
+                delivered_orders=_scan(self.delivered("orders")),
+                reference=self.subset_reference,
+                calibration=self.calibration,
+            )
+            if self._subset.digest is not None:
+                self.facts["subset_digest"] = self._subset.digest
+        return self._subset
+
     def one(self, sql: str) -> tuple:
         row = self.con.execute(sql).fetchone()
         assert row is not None
@@ -115,16 +140,14 @@ class _Session:
         rows = []
         for side in (delivered, source):
             cursor = self.con.execute(
-                f"SELECT t.* FROM {side} t JOIN keys_{table} q ON t.{key} = q.k "
-                f"LIMIT {wanted + 1}"
+                f"SELECT t.* FROM {side} t JOIN keys_{table} q ON t.{key} = q.k LIMIT {wanted + 1}"
             )
             matches = cursor.fetchall()
             if len(matches) != wanted:
                 raise ValueError("sampled key match")
             names = [column[0] for column in cursor.description]
             by_key = {
-                row[names.index(PRIMARY_KEY[table])]: dict(zip(names, row))
-                for row in matches
+                row[names.index(PRIMARY_KEY[table])]: dict(zip(names, row)) for row in matches
             }
             if len(by_key) != wanted:
                 raise ValueError("sampled key match")
@@ -270,6 +293,18 @@ def pre_scan(s: _Session) -> bool:
     return found.get("status") == "passed" and (found.get("counts") or {}).get("pass") == expected
 
 
+# --- subset -------------------------------------------------------------------------------------
+
+
+def subset_rows(s: _Session) -> bool:
+    # A missing reference is False here too: `_reference_ok` has nothing to equal.
+    return s.subset().subset_rows
+
+
+def pair_set(s: _Session) -> bool:
+    return s.subset().pair_set
+
+
 # --- generate -----------------------------------------------------------------------------------
 
 
@@ -307,12 +342,7 @@ def generate_domains(s: _Session) -> bool:
         f"SELECT count(*) FROM {source} WHERE isfinite(balance) "
         f"AND balance BETWEEN {floor} AND {ceiling}"
     )
-    return (
-        unique == total
-        and invalid_status is None
-        and dates == total
-        and balances == total
-    )
+    return unique == total and invalid_status is None and dates == total and balances == total
 
 
 CHECKS: dict[str, Check] = {
@@ -324,6 +354,8 @@ CHECKS: dict[str, Check] = {
     "column_predicates": column_predicates,
     "pre_scan": pre_scan,
     "generate_domains": generate_domains,
+    "subset_rows": subset_rows,
+    "pair_set": pair_set,
 }
 
 
@@ -334,13 +366,18 @@ class ScenarioGuard:
         self, scenario_id: str, *, subset_reference: str | None, calibration: bool
     ) -> None:
         self.scenario_id = scenario_id
-        self.subset_reference = subset_reference  # read by the subset checks, not by this module
+        self.subset_reference = subset_reference
         self.calibration = calibration
         self.owned = tuple(c for c in scenarios.REQUIRED_CHECKS[scenario_id] if c in CHECKS)
 
     def __call__(self, folder: Path, context: _attempt.AttemptContext) -> _attempt.GuardOutcome:
         try:
-            session = _Session(folder, context)
+            session = _Session(
+                folder,
+                context,
+                subset_reference=self.subset_reference,
+                calibration=self.calibration,
+            )
         except Exception:
             return _attempt.GuardOutcome(dict.fromkeys(self.owned, False))
         try:
@@ -360,5 +397,10 @@ class ScenarioGuard:
 def make_check(
     scenario_id: str, *, subset_reference: str | None = None, calibration: bool = False
 ) -> ScenarioGuard:
-    """One checker per attempt. `subset_reference` and `calibration` are for the subset checks."""
+    """One checker per attempt.
+
+    `subset_reference` is the frozen parent-set digest of SUBSET-MASK; without it (and without
+    `calibration`) `subset_rows` is False. `calibration` is for `calibrate.py` only: it skips the
+    reference equality and nothing else. Other scenarios ignore both.
+    """
     return ScenarioGuard(scenario_id, subset_reference=subset_reference, calibration=calibration)

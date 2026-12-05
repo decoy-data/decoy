@@ -229,21 +229,19 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
     """
     import yaml as _yaml
     from decoy_engine import (
-        __version__ as engine_version,
-    )
-    from decoy_engine import (
+        RelationshipGraph,
+        build_namespace_registry,
+        build_relationship_graph,
+        check_orphan_fk_policy_completeness,
         compile_plan,
         get_default_registry,
         parse_pipeline_config,
         select_execution_adapter,
     )
-    from decoy_engine.profile import profile_source
-    from decoy_engine.relationships import (
-        RelationshipGraph,
-        build_namespace_registry,
-        build_relationship_graph,
-        check_orphan_fk_policy_completeness,
+    from decoy_engine import (
+        __version__ as engine_version,
     )
+    from decoy_engine.profile import profile_source
 
     text = pipeline_yaml.read_text(encoding="utf-8")
     raw = _yaml.safe_load(text)

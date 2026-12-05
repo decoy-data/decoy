@@ -311,17 +311,30 @@ def _chunked_route_label(evidence: list[Any] | None) -> str:
     A table counts as native when a compiled kernel or the pool selection executed; a table
     the engine declined as `empty_input` ran nothing and is left out. The flags are read, not
     `native_admitted`, because admission is intent and a run can finish with nothing executed.
+    An admitted table whose `node_routes` tag a column `oracle` is a mixed table (engine 0.28.11):
+    its Python columns ran on pandas beside the native ones, so it is neither native nor pandas.
     """
     from decoy_engine import reasons
 
     empty = reasons.route.EMPTY_INPUT
     ran = [e for e in evidence or [] if getattr(e, "reroute_reason", None) != empty]
-    native = [bool(e.compiled_kernel_executed or e.pool_select_executed) for e in ran]
-    if native and all(native):
+    states = [_table_state(e) for e in ran]
+    if states and all(s == "native" for s in states):
         return "chunked stream (native)"
-    if any(native):
+    if any(s != "pandas" for s in states):
         return "chunked stream (mixed)"
     return "chunked stream (pandas)"
+
+
+def _table_state(e: object) -> str:
+    """One table's state: `native`, `mixed` (native and Python columns) or `pandas`."""
+    ran_native = getattr(e, "compiled_kernel_executed", False) or getattr(
+        e, "pool_select_executed", False
+    )
+    if not ran_native:
+        return "pandas"
+    python_columns = any(r.route == "oracle" for r in getattr(e, "node_routes", ()) or ())
+    return "mixed" if python_columns else "native"
 
 
 def classify_route(

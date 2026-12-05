@@ -2,7 +2,8 @@
 
 Each case starts from a real `decoy run` at 1k rows on the installed dev CLI, then edits the
 delivered file (the result document stays as the CLI wrote it, so it agrees with the wrong output)
-and expects the one check that owns the defect to fail. Subset checks are a later slice.
+and expects the one check that owns the defect to fail. The subset cases at the end run the same
+way over a real SUBSET-MASK run; the SQL itself is covered in `test_subset_sql.py`.
 """
 
 from __future__ import annotations
@@ -72,8 +73,15 @@ def _context(folder, fixture_dir, sid, **kw):
     return at.AttemptContext(sid, ROWS, fixture_dir, folder / "pipeline.decoy", **kw)
 
 
-def _check(folder, fixture_dir, sid, **kw) -> at.GuardOutcome:
-    return g.make_check(sid)(folder, _context(folder, fixture_dir, sid, **kw))
+_DEFAULT = object()
+
+
+def _check(folder, fixture_dir, sid, *, ref=_DEFAULT, calibration=False, **kw) -> at.GuardOutcome:
+    """Run the guard. SUBSET-MASK gets the frozen 1k reference unless `ref` says otherwise."""
+    if ref is _DEFAULT:
+        ref = sc.SUBSET_1K_DIGEST if sid == "SUBSET-MASK" else None
+    guard = g.make_check(sid, subset_reference=ref, calibration=calibration)
+    return guard(folder, _context(folder, fixture_dir, sid, **kw))
 
 
 def _edit(folder, table, change):
@@ -99,7 +107,7 @@ OWNED = {
     "MASK": set(sc.REQUIRED_CHECKS["MASK"]),
     "MASK-SCAN": set(sc.REQUIRED_CHECKS["MASK-SCAN"]),
     "GENERATE": set(sc.REQUIRED_CHECKS["GENERATE"]),
-    "SUBSET-MASK": set(sc.REQUIRED_CHECKS["SUBSET-MASK"]) - {"subset_rows", "pair_set"},
+    "SUBSET-MASK": set(sc.REQUIRED_CHECKS["SUBSET-MASK"]),
 }
 
 
@@ -109,11 +117,6 @@ def test_a_real_correct_run_passes_every_owned_check(sid, runs, fixture_dir, tmp
     assert set(outcome.checks) == OWNED[sid]
     assert all(outcome.checks.values()), outcome.checks
     assert len(outcome.facts["config_sha256"]) == 64
-
-
-def test_the_subset_ids_are_left_to_the_subset_slice(runs, fixture_dir, tmp_path):
-    outcome = _check(_copy(runs, "SUBSET-MASK", tmp_path), fixture_dir, "SUBSET-MASK")
-    assert not {"subset_rows", "pair_set"} & set(outcome.checks)
 
 
 def _fails(sid, runs, fixture_dir, tmp_path, check_id, edit=None, result=None, **kw):
@@ -459,6 +462,71 @@ def test_a_check_that_raises_is_false_and_says_nothing(
     assert MARKER not in repr(outcome) + capsys.readouterr().out
 
 
-def test_the_options_for_the_subset_slice_are_stored_unread():
-    guard = g.make_check("SUBSET-MASK", subset_reference="a" * 64, calibration=True)
-    assert (guard.subset_reference, guard.calibration) == ("a" * 64, True)
+# --- subset checks over a real SUBSET-MASK run ------------------------------------------------
+
+
+def test_the_subset_digest_is_a_fact_and_equals_the_frozen_one(runs, fixture_dir, tmp_path):
+    outcome = _check(_copy(runs, "SUBSET-MASK", tmp_path), fixture_dir, "SUBSET-MASK")
+    assert outcome.facts["subset_digest"] == sc.SUBSET_1K_DIGEST
+    assert outcome.checks["subset_rows"] is True and outcome.checks["pair_set"] is True
+
+
+def test_a_missing_reference_fails_subset_rows(runs, fixture_dir, tmp_path):
+    outcome = _check(_copy(runs, "SUBSET-MASK", tmp_path), fixture_dir, "SUBSET-MASK", ref=None)
+    assert outcome.checks["subset_rows"] is False and outcome.checks["pair_set"] is True
+
+
+def test_a_reference_that_differs_fails_subset_rows(runs, fixture_dir, tmp_path):
+    folder = _copy(runs, "SUBSET-MASK", tmp_path)
+    outcome = _check(folder, fixture_dir, "SUBSET-MASK", ref="0" * 64)
+    assert outcome.checks["subset_rows"] is False
+    assert outcome.facts["subset_digest"] == sc.SUBSET_1K_DIGEST  # the digest is still reported
+
+
+def test_calibration_passes_without_a_reference(runs, fixture_dir, tmp_path):
+    folder = _copy(runs, "SUBSET-MASK", tmp_path)
+    outcome = _check(folder, fixture_dir, "SUBSET-MASK", ref=None, calibration=True)
+    assert all(outcome.checks.values()), outcome.checks
+    assert outcome.facts["subset_digest"] == sc.SUBSET_1K_DIGEST
+
+
+def test_an_orphan_order_fails_pair_set_but_not_subset_rows(runs, fixture_dir, tmp_path):
+    kept = set(
+        pq.read_table(runs["SUBSET-MASK"] / "out" / "customers.parquet")["customer_id"].to_pylist()
+    )
+    outsider = next(
+        r for r in pq.read_table(fixture_dir / "orders.parquet").to_pylist()
+        if r["customer_id"] not in kept
+    )  # fmt: skip
+
+    def add_orphan(t):
+        row = t.slice(0, 1).to_pylist()[0] | {
+            "order_id": outsider["order_id"],
+            "customer_id": outsider["customer_id"],
+        }
+        return pa.concat_tables([t, pa.Table.from_pylist([row], schema=t.schema)])
+
+    folder = _copy(runs, "SUBSET-MASK", tmp_path)
+    _edit(folder, "orders", add_orphan)
+    outcome = _check(folder, fixture_dir, "SUBSET-MASK")
+    assert outcome.checks["pair_set"] is False and outcome.checks["subset_rows"] is True
+
+
+def test_a_duplicated_parent_row_fails_subset_rows(runs, fixture_dir, tmp_path):
+    folder = _copy(runs, "SUBSET-MASK", tmp_path)
+    _edit(folder, "customers", lambda t: pa.concat_tables([t, t.slice(0, 1)]))
+    assert _check(folder, fixture_dir, "SUBSET-MASK").checks["subset_rows"] is False
+
+
+def test_the_subset_checks_are_false_when_their_files_are_gone(runs, fixture_dir, tmp_path):
+    folder = _copy(runs, "SUBSET-MASK", tmp_path)
+    (folder / "out" / "orders.parquet").unlink()
+    outcome = _check(folder, fixture_dir, "SUBSET-MASK")
+    assert outcome.checks["pair_set"] is False
+
+
+def test_the_subset_options_are_ignored_by_other_scenarios(runs, fixture_dir, tmp_path):
+    folder = _copy(runs, "MASK", tmp_path)
+    guard = g.make_check("MASK", subset_reference="a" * 64, calibration=True)
+    outcome = guard(folder, _context(folder, fixture_dir, "MASK"))
+    assert set(outcome.checks) == OWNED["MASK"] and "subset_digest" not in outcome.facts

@@ -175,6 +175,7 @@ def test_subset_digest_definition():
         sc.subset_digest([])
 
 
+@pytest.mark.serial  # reads the free disk of the host through the budget helpers
 def test_subset_parent_count_and_denominators():
     assert [sc.subset_parent_count(n) for n in (1, 5, 1_000, 1_000_000)] == [1, 1, 100, 100_000]
     assert sc.denominator_rows("MASK", 1_000_000) == 1_000_000
@@ -183,6 +184,9 @@ def test_subset_parent_count_and_denominators():
     small, big = sc.disk_budget("SUBSET-MASK", 1_000_000), sc.disk_budget("SUBSET-MASK", 10_000_000)
     assert big["fixture"] == 10 * small["fixture"] and big["output"] == 10 * small["output"]
     assert sc.disk_budget("GENERATE", 1_000_000)["fixture"] == 0
+    # The checks' DuckDB spill folder gets at least the size of one delivered output.
+    assert small["check_temp"] >= small["output"] and big["check_temp"] == 10 * small["check_temp"]
+    assert sc.disk_budget("GENERATE", 1_000_000)["check_temp"] > 0
 
 
 # --- the installed dev CLI ------------------------------------------------------------------

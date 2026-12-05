@@ -423,8 +423,12 @@ def denominator_rows(scenario_id: str, rows: int) -> int:
 
 
 def disk_budget(scenario_id: str, rows: int) -> Mapping[str, int]:
-    """Bytes one attempt needs: the fixture, and the output of one invocation (a fresh folder)."""
+    """Bytes one attempt needs: the fixture, the output of one invocation (a fresh folder) and the
+    spill space of the checks' DuckDB connection, which lives beside that output."""
     scenario = SCENARIOS[scenario_id]
     fixture = fixtures.estimate_fixture_bytes(scenario.tables, rows)
     output = sum(_OUTPUT_BYTES_PER_ROW[t] * rows for t in scenario.delivered)
-    return {"fixture": fixture, "output": int(output * _OUTPUT_SLACK)}
+    budget = int(output * _OUTPUT_SLACK)
+    # Spill is bounded by what the checks scan, which is the delivered output; GENERATE has no
+    # source, so it still gets the output figure.
+    return {"fixture": fixture, "output": budget, "check_temp": budget}

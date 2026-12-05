@@ -65,7 +65,7 @@ def mask_secret_ref_problem(raw: object) -> str | None:
     lower-cases the scheme, so `ENV:NAME` passes); this adds the CLI's provider set. The text
     names no part of `raw`, and a non-string is refused without being formatted.
     """
-    from decoy_engine.keyprovider import MaskSecretError
+    from decoy_engine import MaskSecretError
     from decoy_engine.secret_providers import parse_ref
 
     if not isinstance(raw, str):
@@ -114,14 +114,14 @@ _GROUP_OR_OTHER = 0o077
 
 
 def _refuse_unsafe() -> NoReturn:
-    from decoy_engine.keyprovider import MaskSecretError
+    from decoy_engine import MaskSecretError
 
     # Each surface prints the constant text registered for this code, never this message.
     raise MaskSecretError(code=UNSAFE_CODE, message="the mask secret file is not owner-only")
 
 
 def _refuse_missing() -> NoReturn:
-    from decoy_engine.keyprovider import MissingMaskSecret
+    from decoy_engine import MissingMaskSecret
 
     raise MissingMaskSecret("the referenced mask secret file could not be opened")
 

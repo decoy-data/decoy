@@ -18,6 +18,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_USAGE
 from tests.e2e.test_run_native import _hash_eligible_config, _requires_real_companion
+from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
 
@@ -167,3 +168,48 @@ def test_broken_companion_does_not_refuse_a_chunked_run(
     result = runner.invoke(app, ["run", str(config), "--chunked", "--no-native", "--json"])
     assert result.exit_code == 0, result.output
     assert out.read_bytes() == chunked_bytes
+
+
+@_requires_real_companion
+def test_chunked_label_is_mixed_for_one_table_with_native_and_python_columns(tmp_path: Path):
+    """Engine 0.28.11 (#941): a native `truncate` column and a Python-only `categorical` column
+    in ONE table. The route named is the route that ran, so the label is mixed, not native."""
+    src = tmp_path / "mix.parquet"
+    pd.DataFrame(
+        {
+            "a": [f"user{i}@x.com" for i in range(12)],
+            "f": ["2020-03-15"] * 12,
+            "p": list(range(12)),
+        }
+    ).to_parquet(src, index=False)
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 42, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"mix": {"type": "file", "format": "parquet", "path": str(src)}},
+        "tables": [
+            {
+                "name": "mix",
+                "columns": [
+                    {
+                        "name": "a",
+                        "strategy": "truncate",
+                        "provider_config": {"length": 5, "keep": "head"},
+                    },
+                    {
+                        "name": "f",
+                        "strategy": "categorical",
+                        "deterministic": True,
+                        "namespace": "force_oracle/f",
+                        "provider_config": {"categories": [1, 2, 3]},
+                    },
+                    {"name": "p", "strategy": "passthrough"},
+                ],
+            }
+        ],
+        "targets": {"mix": {"type": "file", "format": "csv", "path": str(tmp_path / "mix.csv")}},
+    }
+    path = tmp_path / "mixed.yaml"
+    path.write_text(yaml.dump(cfg))
+    result = runner.invoke(app, ["run", str(path), "--chunked", "--json"])
+    assert result.exit_code == 0, result.output
+    assert _json.loads(result.stdout)["native_route"]["label"] == "chunked stream (mixed)"

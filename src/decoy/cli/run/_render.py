@@ -99,6 +99,45 @@ def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
     return verdict.status if not found else f"{verdict.status} ({found} unmasked)"
 
 
+def _generation_route(metrics: dict) -> dict | None:
+    """The engine's `generation_route` block, or None when it is absent or not well formed.
+
+    A refused block is dropped whole, so no free text reaches the card or `--json`."""
+    # Mirrors the engine's `read_generation_route` until that reader is public.
+    from decoy_engine import reasons
+
+    block = metrics.get("generation_route")
+    if not isinstance(block, dict) or set(block) != {"route", "declines"}:
+        return None
+    route, declines = block["route"], block["declines"]
+    if route not in ("streamed", "resident", "legacy") or type(declines) is not list:
+        return None
+    clean = []
+    for d in declines:
+        if not isinstance(d, dict) or set(d) != {"table", "column", "code"}:
+            return None
+        if any(type(d[k]) is not str for k in ("table", "column", "code")):
+            return None
+        if not d["code"].startswith("gen_legacy_") or not reasons.is_registered(
+            d["code"], ("route",)
+        ):
+            return None
+        clean.append({"table": d["table"], "column": d["column"], "code": d["code"]})
+    if (route == "legacy") != bool(clean):
+        return None
+    return {"route": route, "declines": clean}
+
+
+def _generation_fact(block: dict) -> str:
+    """The card's `Generation` value: the route, and the first decline's code when there is one."""
+    declines = block["declines"]
+    if not declines:
+        return block["route"]
+    first = declines[0]
+    more = f", +{len(declines) - 1} more" if len(declines) > 1 else ""
+    return f"{block['route']} ({first['table']}.{first['column']}: {first['code']}{more})"
+
+
 def finish(ctx: RunContext) -> None:
     """Render the success result and apply the `--post-validate-enforce` exit mapping."""
     # The exit integer is the document's (`_blocking_failed` decides findings, 4); it applies
@@ -106,6 +145,11 @@ def finish(ctx: RunContext) -> None:
     document = _result.build(ctx, blocking_failed=_blocking_failed(ctx))
     _qm = _deliver.shown_quality(ctx)
     withheld_sample = sample_discarded(ctx)
+    # A discarded sample withholds names too, like the plan and the fidelity reports.
+    run_metrics = (
+        {} if withheld_sample or ctx._execution is None else ctx._execution.quality_metrics
+    )
+    generation = _generation_route(run_metrics)
     checks = _checks(ctx)
     _warnings = warning_records(
         ctx._ev_engine_warnings,
@@ -135,6 +179,8 @@ def finish(ctx: RunContext) -> None:
             payload["subset"] = ctx._subset_metrics
         if ctx.notify_channels:
             payload["notify"] = ctx.notify_results
+        if generation is not None:
+            payload["generation_route"] = generation
         if ctx._native_route is not None:
             payload["native_route"] = {
                 "applicable": ctx._native_route.applicable,
@@ -184,6 +230,8 @@ def finish(ctx: RunContext) -> None:
     facts.extend(_library_facts(ctx.library_outcome))
     if ctx._native_route is not None:
         facts.append(("Route", ctx._native_route.label))
+    if generation is not None:
+        facts.append(("Generation", _generation_fact(generation)))
     if ctx.notify_channels:
         delivered = sum(1 for r in ctx.notify_results if r["delivered"])
         facts.append(("Notify", f"{delivered}/{len(ctx.notify_results)} delivered"))

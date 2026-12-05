@@ -153,7 +153,7 @@ RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
 def run_exit_code(category: str | None = None, *, blocking_failed: bool = False) -> int:
     """The exit integer of a `decoy run` outcome, read through the engine's `derive_outcome`."""
     # Imported here so the engine stays off the `--help` path.
-    from decoy_engine.run_result import derive_outcome
+    from decoy_engine import derive_outcome
 
     return derive_outcome(
         category=cast(Any, category),
@@ -199,8 +199,8 @@ def _vault_input_codes() -> frozenset[str]:
 def is_blocking_verdict(exc: BaseException) -> bool:
     """Whether `exc` is a data verdict that ends a run with findings (exit 4): the one test, so
     the exit, the hint, the result and the error line cannot disagree about which errors count."""
+    from decoy_engine import PostScanBlockedError
     from decoy_engine.profiling import PreScanBlockedError
-    from decoy_engine.verification.postmask import PostScanBlockedError
 
     return isinstance(exc, (PostScanBlockedError, PreScanBlockedError))
 
@@ -312,13 +312,13 @@ def usage_error_types() -> tuple[type, ...]:
     """
     from decoy_engine import (
         ConfigError,
+        MaskSecretError,
         ModelUnavailableError,
         PipelineValidationError,
+        PlanCompileError,
         PostScanRouteError,
     )
     from decoy_engine.detection.ner import NerUnavailableError
-    from decoy_engine.keyprovider import MaskSecretError
-    from decoy_engine.plan import PlanCompileError
 
     from decoy import _native_gate, _resources
     from decoy.cli.extras import MissingExtraError, UnsupportedCloudEndpointError
