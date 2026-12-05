@@ -211,10 +211,17 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
     # The chunked route really ran: a silent whole-frame fallback would make the parity vacuous.
     route = json.loads(result.stdout)["native_route"]
     assert route["label"] == "chunked stream (pandas)"
-    # The engine declines this table (a `when:` over a large_string source), not just
-    # "admitted without a kernel".
+    # Engine 0.28.11 routes per column: the table is admitted and only column `c` (a `when:`
+    # over a large_string source) is declined, by name, with the `when:` decline code. The
+    # passthrough column runs no kernel, so nothing native executed and the label stays pandas.
     (sink,) = sinks
-    assert sink and all(item.native_admitted is False for item in sink)
+    assert sink and len(sink) == 1
+    (evidence,) = sink
+    assert evidence.native_admitted is True
+    assert not (evidence.compiled_kernel_executed or evidence.pool_select_executed)
+    assert [(d.column, d.code, d.table_wide) for d in evidence.decline_records] == [
+        ("c", "when_predicate_not_native", False)
+    ]
     assert route["applicable"] is False
     assert chunked.read_bytes() == whole.read_bytes()
     # The `when:` really selected: rows where keep is B keep their source value.
