@@ -22,12 +22,13 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+import yaml
 from typer.testing import CliRunner
 
-from decoy import _native_gate as native_gate
 from decoy.__main__ import app
 from tests.e2e.run_stream._chunked_cases import CASES, CORRUPT_SOURCES
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV
+from tests.native_waiver import waive_companion_requirement
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
 
@@ -37,21 +38,40 @@ KEYS = sorted(f"{c.name}@{n}" for c in CASES.values() for n in c.sizes)
 runner = CliRunner()
 
 
+def _files_in(dirs: set[Path]) -> dict[Path, str]:
+    return {
+        p: hashlib.sha256(p.read_bytes()).hexdigest()
+        for d in dirs
+        for p in sorted(d.iterdir())
+        if p.is_file()
+    }
+
+
 def observe(root: Path, key: str) -> dict[str, Any]:
-    """Run one `name@size` key under `root` and describe what the run left behind."""
+    """Run one `name@size` key under `root` and describe what the run left behind.
+
+    The files are the declared targets plus any file the run created or changed beside them. A
+    file that was there before and is gone after is listed as removed."""
     name, _, size = key.partition("@")
+    root.mkdir()
     cfg = CASES[name].build(root)
+    targets = {Path(t["path"]) for t in yaml.safe_load(cfg.read_text())["targets"].values()}
+    dirs = {t.parent for t in targets}
+    before = _files_in(dirs)
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size])
-    out = root / "out"
-    files = sorted(p for p in out.rglob("*") if p.is_file())
+    after = _files_in(dirs)
+    left = {p: h for p, h in after.items() if p in targets or before.get(p) != h}
+
+    def rel(p: Path) -> str:
+        return str(p.relative_to(root))
+
     return {
         "exit": result.exit_code,
-        "files": {
-            str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files
-        },
+        "files": {rel(p): h for p, h in left.items()},
+        "removed": sorted(rel(p) for p in before if p not in after),
         "schemas": {
-            str(p.relative_to(out)): pq.read_schema(p).to_string(show_schema_metadata=True)
-            for p in files
+            rel(p): pq.read_schema(p).to_string(show_schema_metadata=True)
+            for p in left
             if p.suffix == ".parquet"
         },
     }
@@ -82,6 +102,7 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     error carries no cell, so a source value or decoder text in the output is a leak."""
     monkeypatch.chdir(tmp_path)
     case = CASES[name]
+    (tmp_path / "run").mkdir()
     cfg = case.build(tmp_path / "run")
     size = str(case.sizes[0])
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, flag])
@@ -102,9 +123,9 @@ def _record() -> None:
     # The same two steps the pytest fixtures take: the test secret, and the companion waiver of
     # `tests/conftest.py` (CI has no companion, so the digests are the oracle route's).
     os.environ[TEST_MASK_SECRET_ENV] = TEST_MASK_SECRET
-    native_gate.require_companion = lambda **_: None
     entries = {}
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory() as tmp, pytest.MonkeyPatch.context() as patch:
+        waive_companion_requirement(patch)
         os.chdir(tmp)
         for i, key in enumerate(KEYS):
             entries[key] = observe(Path(tmp) / f"run{i}", key)

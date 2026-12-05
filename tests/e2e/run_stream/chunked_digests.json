@@ -5,6 +5,7 @@
    "files": {
     "t.parquet": "b7654354d9737b0de49b4de00b732c38a4e5dbb507cb7f8aa8aa822ebeea90e2"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "h: string\nt: string\nr: string\nc: string"
    }
@@ -14,6 +15,7 @@
    "files": {
     "t.parquet": "7b2e6c36c1bb9681db7ff026c29d8a81bdc8ee848ae85e79dd0f73ae44b7a0f2"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "h: string\nt: string\nr: string\nc: string"
    }
@@ -21,104 +23,119 @@
   "corrupt_footer_pq@2": {
    "exit": 1,
    "files": {},
+   "removed": [],
    "schemas": {}
   },
   "corrupt_footer_pq@3": {
    "exit": 1,
    "files": {},
+   "removed": [],
    "schemas": {}
   },
   "corrupt_row_group_pq@50000": {
    "exit": 3,
    "files": {},
+   "removed": [],
    "schemas": {}
   },
   "csv_faker_deterministic_no_pool@2": {
    "exit": 0,
    "files": {
-    "t.csv": "92d01c2d1eecab625518dca6d8177d1b18aa10093f7521c448cb8b028eb71ebb"
+    "out.csv": "886e9b49124a520a6d75b37300706e0058b4a27d8d30b434272372dd38ea991b"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_faker_deterministic_no_pool@3": {
    "exit": 0,
    "files": {
-    "t.csv": "92d01c2d1eecab625518dca6d8177d1b18aa10093f7521c448cb8b028eb71ebb"
+    "out.csv": "886e9b49124a520a6d75b37300706e0058b4a27d8d30b434272372dd38ea991b"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_faker_deterministic_pool@2": {
    "exit": 0,
    "files": {
-    "t.csv": "d28ef7ada39dedc4419384e77507dd51f16c67e513fd04a938613f5a8bae6c4f"
+    "out.csv": "27a8e36ac6a8666bf48c0a3b5e1eda12f27adb6815a714028e59ec35798a4755"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_faker_deterministic_pool@3": {
    "exit": 0,
    "files": {
-    "t.csv": "d28ef7ada39dedc4419384e77507dd51f16c67e513fd04a938613f5a8bae6c4f"
+    "out.csv": "27a8e36ac6a8666bf48c0a3b5e1eda12f27adb6815a714028e59ec35798a4755"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_fpe_hash@2": {
    "exit": 0,
    "files": {
-    "t.csv": "146ded2622d37c535ab68f2d01ab03e0627739eaab3ad3ed3bbb9dfa7bb69369"
+    "out.csv": "c1ef57416e1ec75839a53ab97ba3355ed6139e05fec2d15402a08a49e7501d83"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_fpe_hash@3": {
    "exit": 0,
    "files": {
-    "t.csv": "146ded2622d37c535ab68f2d01ab03e0627739eaab3ad3ed3bbb9dfa7bb69369"
+    "out.csv": "c1ef57416e1ec75839a53ab97ba3355ed6139e05fec2d15402a08a49e7501d83"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_gz_source@2": {
    "exit": 0,
    "files": {
-    "t.csv": "8aa72e6396f9a19d30b6e2b8dd1fa66497ae78938466b480ba1ada711f4bc139"
+    "out/t.csv": "8aa72e6396f9a19d30b6e2b8dd1fa66497ae78938466b480ba1ada711f4bc139"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_gz_source@3": {
    "exit": 0,
    "files": {
-    "t.csv": "8aa72e6396f9a19d30b6e2b8dd1fa66497ae78938466b480ba1ada711f4bc139"
+    "out/t.csv": "8aa72e6396f9a19d30b6e2b8dd1fa66497ae78938466b480ba1ada711f4bc139"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_header_only@2": {
    "exit": 0,
    "files": {
-    "t.csv": "49bf8451f61d3b418967929fae12678fb1e28d0d67311cac6828c9217990537f"
+    "o.csv": "49bf8451f61d3b418967929fae12678fb1e28d0d67311cac6828c9217990537f"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_header_only@3": {
    "exit": 0,
    "files": {
-    "t.csv": "49bf8451f61d3b418967929fae12678fb1e28d0d67311cac6828c9217990537f"
+    "o.csv": "49bf8451f61d3b418967929fae12678fb1e28d0d67311cac6828c9217990537f"
    },
+   "removed": [],
    "schemas": {}
   },
   "csv_to_pq@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "4402aa17c94aece239357132a56fc3e5b160ab97dd75284fdc670b80ceb4ad39"
+    "out.parquet": "06b5791a5480e617898d568c68f22f469035c7a409a6ecae4e6efa286d0dd994"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "csv_to_pq@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "e0cd807eaf5f54043d974bbfdd10e65aa09980254664fc023e17be59c843380d"
+    "out.parquet": "7cf4d0dc6e5cd0fb2bd8a4e64dfc6cbf15cd6677a1e2f64832aaece627f709ab"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "date_calendar_extremes@2": {
@@ -126,6 +143,7 @@
    "files": {
     "t.parquet": "dae12c809990dba39be324b9bc69da86a0fb364998afdb954a3106e29f2f5765"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "t: date32[day]\nemail: string"
    }
@@ -135,6 +153,7 @@
    "files": {
     "t.parquet": "81add84638a098626cae33d428a3ca41c228c923da4ef8544673dcec075b1fcb"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "t: date32[day]\nemail: string"
    }
@@ -142,33 +161,37 @@
   "empty_pq_pandas_metadata@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "4ce833f2e5aa046506256cf402215a26802a32d6cd3ccbe030d1846631be6ad9"
+    "out/t.parquet": "4ce833f2e5aa046506256cf402215a26802a32d6cd3ccbe030d1846631be6ad9"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "email: string\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 203"
+    "out/t.parquet": "email: string\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 203"
    }
   },
   "empty_pq_pandas_metadata@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "4ce833f2e5aa046506256cf402215a26802a32d6cd3ccbe030d1846631be6ad9"
+    "out/t.parquet": "4ce833f2e5aa046506256cf402215a26802a32d6cd3ccbe030d1846631be6ad9"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "email: string\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 203"
+    "out/t.parquet": "email: string\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 203"
    }
   },
   "empty_pq_to_csv_existing_target@2": {
    "exit": 0,
    "files": {
-    "t.csv": "693e683631f98291389663388093bbd2fa94c8c82ba5cccb036353bad7149446"
+    "out/t.csv": "693e683631f98291389663388093bbd2fa94c8c82ba5cccb036353bad7149446"
    },
+   "removed": [],
    "schemas": {}
   },
   "empty_pq_to_csv_existing_target@3": {
    "exit": 0,
    "files": {
-    "t.csv": "693e683631f98291389663388093bbd2fa94c8c82ba5cccb036353bad7149446"
+    "out/t.csv": "693e683631f98291389663388093bbd2fa94c8c82ba5cccb036353bad7149446"
    },
+   "removed": [],
    "schemas": {}
   },
   "empty_required_column_pq@2": {
@@ -176,6 +199,7 @@
    "files": {
     "t.parquet": "eb4d6a92f4c6e81ab521c442b1bc7c1e1d900ddbf979c67bd986f6ce96b7c028"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "req: int64 not null\nemail: string"
    }
@@ -185,6 +209,7 @@
    "files": {
     "t.parquet": "eb4d6a92f4c6e81ab521c442b1bc7c1e1d900ddbf979c67bd986f6ce96b7c028"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "req: int64 not null\nemail: string"
    }
@@ -192,174 +217,195 @@
   "fk_child_targetless_parent@2": {
    "exit": 0,
    "files": {
-    "b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
+    "out/b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
    },
+   "removed": [],
    "schemas": {}
   },
   "fk_child_targetless_parent@3": {
    "exit": 0,
    "files": {
-    "b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
+    "out/b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
    },
+   "removed": [],
    "schemas": {}
   },
   "fpe_join_group@2": {
    "exit": 0,
    "files": {
-    "t.csv": "e9c18353a56806c40ac3edb64eab4d60e1c0cc848925b78db8e3863669325e72"
+    "out/t.csv": "e9c18353a56806c40ac3edb64eab4d60e1c0cc848925b78db8e3863669325e72"
    },
+   "removed": [],
    "schemas": {}
   },
   "fpe_join_group@3": {
    "exit": 0,
    "files": {
-    "t.csv": "e9c18353a56806c40ac3edb64eab4d60e1c0cc848925b78db8e3863669325e72"
+    "out/t.csv": "e9c18353a56806c40ac3edb64eab4d60e1c0cc848925b78db8e3863669325e72"
    },
+   "removed": [],
    "schemas": {}
   },
   "large_string_passthrough@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "1d52d06850ee7b51cb80314bdaedb7dd1892560a4fb75de0f8f328435551d4d1"
+    "out/t.parquet": "1d52d06850ee7b51cb80314bdaedb7dd1892560a4fb75de0f8f328435551d4d1"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "note: string\nemail: string"
+    "out/t.parquet": "note: string\nemail: string"
    }
   },
   "large_string_passthrough@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "42bacd42024bf384ddfaef6f8d069e999cbb44bce3ddc7f656acb7724e854989"
+    "out/t.parquet": "42bacd42024bf384ddfaef6f8d069e999cbb44bce3ddc7f656acb7724e854989"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "note: string\nemail: string"
+    "out/t.parquet": "note: string\nemail: string"
    }
   },
   "nested_only@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "c7ecac88e7c8342abf9fbaeddf870b927ec5b4e7951e4739c1aa50bcbcf12962"
+    "nested_out.parquet": "c7ecac88e7c8342abf9fbaeddf870b927ec5b4e7951e4739c1aa50bcbcf12962"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "addr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
+    "nested_out.parquet": "addr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
    }
   },
   "nested_only@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "72a070cf3794f8bb6ef7d1b28c699a929395b4904a7e1136465c8ebad2c952d1"
+    "nested_out.parquet": "72a070cf3794f8bb6ef7d1b28c699a929395b4904a7e1136465c8ebad2c952d1"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "addr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
+    "nested_out.parquet": "addr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
    }
   },
   "nested_with_email@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "73cff39c0475bf0377b0fc50692cad6cb76f1b526b53961e29012e26afe8a3f4"
+    "nested_out.parquet": "73cff39c0475bf0377b0fc50692cad6cb76f1b526b53961e29012e26afe8a3f4"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "email: string\naddr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
+    "nested_out.parquet": "email: string\naddr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
    }
   },
   "nested_with_email@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "f3367ad25c6810fe077f3c028df48a3ee7a7dbfd3baec6e20a501abdd10da0e9"
+    "nested_out.parquet": "f3367ad25c6810fe077f3c028df48a3ee7a7dbfd3baec6e20a501abdd10da0e9"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "email: string\naddr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
+    "nested_out.parquet": "email: string\naddr: struct<city: string, zip: int32>\n  child 0, city: string\n  child 1, zip: int32\ntags: list<element: string>\n  child 0, element: string\nattrs: map<string, string ('attrs')>\n  child 0, attrs: struct<key: string not null, value: string> not null\n      child 0, key: string not null\n      child 1, value: string"
    }
   },
   "pq_empty_to_pq@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "2c1998ed1d0d58c3393630456351886ae142d59c8bb0981415f8e1985b19f698"
+    "out.parquet": "2c1998ed1d0d58c3393630456351886ae142d59c8bb0981415f8e1985b19f698"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: int64\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 418"
+    "out.parquet": "ssn: string\nemail: string\nvisits: int64\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 418"
    }
   },
   "pq_empty_to_pq@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "2c1998ed1d0d58c3393630456351886ae142d59c8bb0981415f8e1985b19f698"
+    "out.parquet": "2c1998ed1d0d58c3393630456351886ae142d59c8bb0981415f8e1985b19f698"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: int64\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 418"
+    "out.parquet": "ssn: string\nemail: string\nvisits: int64\n-- schema metadata --\npandas: '{\"index_columns\": [], \"column_indexes\": [], \"columns\": [{\"name\":' + 418"
    }
   },
   "pq_nulls@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "22564df8800390cb2bdb438c91bd2b24a3e216ad0b3aaea6cd53cb9b03aafe80"
+    "out.parquet": "22564df8800390cb2bdb438c91bd2b24a3e216ad0b3aaea6cd53cb9b03aafe80"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "pq_nulls@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "e2d14a5cb9e7f00602a14116bf7668983b5a10a82d2f1cf95ef0ac5114535141"
+    "out.parquet": "e2d14a5cb9e7f00602a14116bf7668983b5a10a82d2f1cf95ef0ac5114535141"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "pq_to_csv@2": {
    "exit": 0,
    "files": {
-    "t.csv": "1c0aeb9837be0f27fe29944eab0aaecd961a5edb3ac1dd6ef09fa24ae207982e"
+    "out.csv": "70f222478a4451299c0c9b8d6b111a3baa3248ba9bd5cbb4c4023f00074b8afb"
    },
+   "removed": [],
    "schemas": {}
   },
   "pq_to_csv@3": {
    "exit": 0,
    "files": {
-    "t.csv": "1c0aeb9837be0f27fe29944eab0aaecd961a5edb3ac1dd6ef09fa24ae207982e"
+    "out.csv": "70f222478a4451299c0c9b8d6b111a3baa3248ba9bd5cbb4c4023f00074b8afb"
    },
+   "removed": [],
    "schemas": {}
   },
   "pq_to_pq@2": {
    "exit": 0,
    "files": {
-    "t.parquet": "2674bf70c32a6f3c84a1856114156c16ff883828133ca843566b504e98cb33c0"
+    "out.parquet": "36073d9ae4e43c4c1dbd75e385aa225e3101fc30e7d03b186a4b6010db3bf92a"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "pq_to_pq@3": {
    "exit": 0,
    "files": {
-    "t.parquet": "fe21720c1f84c7367accd5eb0516daf1b84e2d290b9a4f2b942357e4556c0002"
+    "out.parquet": "fbfef25f96bcc7751e03207175f87ca37c364e7aa0a4dcedc2efabdeaede14b0"
    },
+   "removed": [],
    "schemas": {
-    "t.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "relationship_no_integrity@2": {
    "exit": 0,
    "files": {
-    "a.csv": "996f9194a31572a1feddc7e44177adeee67ed3b01ef126770333c48789248638",
-    "b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
+    "out/a.csv": "996f9194a31572a1feddc7e44177adeee67ed3b01ef126770333c48789248638",
+    "out/b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
    },
+   "removed": [],
    "schemas": {}
   },
   "relationship_no_integrity@3": {
    "exit": 0,
    "files": {
-    "a.csv": "996f9194a31572a1feddc7e44177adeee67ed3b01ef126770333c48789248638",
-    "b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
+    "out/a.csv": "996f9194a31572a1feddc7e44177adeee67ed3b01ef126770333c48789248638",
+    "out/b.csv": "f50cd3008dd7930f70e098bd7ec8a48bd026b1c0d3ff0af5fc593df1d8583b82"
    },
+   "removed": [],
    "schemas": {}
   },
   "targetless_table_late_bad_value@20000": {
    "exit": 0,
    "files": {
-    "good.csv": "d1343c87b80404707d5f5afcc8a2842684a412b0952f795acc431b8a3dbb11a5"
+    "out/good.csv": "d1343c87b80404707d5f5afcc8a2842684a412b0952f795acc431b8a3dbb11a5"
    },
+   "removed": [],
    "schemas": {}
   },
   "time64_ns_late_value@20000": {
@@ -367,6 +413,7 @@
    "files": {
     "t.parquet": "ad17ae0203859a0fd403bf63e269a2454a36c2047d1ec744d4803966506ea144"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "t: time64[ns]\nemail: string"
    }
@@ -376,6 +423,7 @@
    "files": {
     "t.parquet": "01c9c671d112130c5acefd854681f7cab1d1fd24bab6489b2237f9c5e65ca299"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "t: time64[ns]\nemail: string"
    }
@@ -385,6 +433,7 @@
    "files": {
     "t.parquet": "359ee7d42824ec1497f4b80b0340fde0adb3ef1f9192cfbdf027819805864b04"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "t: time64[ns]\nemail: string"
    }
@@ -392,21 +441,23 @@
   "two_tables@2": {
    "exit": 0,
    "files": {
-    "a.csv": "b127d1e9d7ee6279b73cccb271ddbb39c3fad80c576c07a007d593b2a12210a9",
-    "b.parquet": "0f6183c585866a2100c5d86d9b75b0002c48fcb24f0923bd5bcdebc65194d851"
+    "out/a.csv": "b127d1e9d7ee6279b73cccb271ddbb39c3fad80c576c07a007d593b2a12210a9",
+    "out/b.parquet": "0f6183c585866a2100c5d86d9b75b0002c48fcb24f0923bd5bcdebc65194d851"
    },
+   "removed": [],
    "schemas": {
-    "b.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out/b.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "two_tables@3": {
    "exit": 0,
    "files": {
-    "a.csv": "b127d1e9d7ee6279b73cccb271ddbb39c3fad80c576c07a007d593b2a12210a9",
-    "b.parquet": "487f55ef73379f4de9b3967763afcf4b5f0a7c96e95dbd3e68d3975fc6f1ef34"
+    "out/a.csv": "b127d1e9d7ee6279b73cccb271ddbb39c3fad80c576c07a007d593b2a12210a9",
+    "out/b.parquet": "487f55ef73379f4de9b3967763afcf4b5f0a7c96e95dbd3e68d3975fc6f1ef34"
    },
+   "removed": [],
    "schemas": {
-    "b.parquet": "ssn: string\nemail: string\nvisits: string"
+    "out/b.parquet": "ssn: string\nemail: string\nvisits: string"
    }
   },
   "typed_f_csv@2": {
@@ -414,6 +465,7 @@
    "files": {
     "t.csv": "78c6520a4e98520f4a023fca56df51abf011694cff8600bfc0a41e621a652a8e"
    },
+   "removed": [],
    "schemas": {}
   },
   "typed_f_csv@3": {
@@ -421,6 +473,7 @@
    "files": {
     "t.csv": "78c6520a4e98520f4a023fca56df51abf011694cff8600bfc0a41e621a652a8e"
    },
+   "removed": [],
    "schemas": {}
   },
   "typed_f_pq@2": {
@@ -428,6 +481,7 @@
    "files": {
     "t.parquet": "dbb536deefecea4f13f39a1938f718763b3388d248842d6f272ad0725240fd1a"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "id: int64\nn: int64\nu: uint64\nd: date32[day]\nemail: string"
    }
@@ -437,6 +491,7 @@
    "files": {
     "t.parquet": "ad279157b5dbf37b4c3ef84f112f2882341bb504b0ec9cc4397a9529baec8912"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "id: int64\nn: int64\nu: uint64\nd: date32[day]\nemail: string"
    }
@@ -446,6 +501,7 @@
    "files": {
     "t.parquet": "563a4608f5fdc4d54086ee3695bacb5f068d56eacfca6d1e74766fd70185bc3b"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "id: int64\nn: int64\nu: uint64\nd: date32[day]\nemail: string"
    }
@@ -455,6 +511,7 @@
    "files": {
     "t.parquet": "8f97081ae417a496d7a99b5d465d291ef31403adaf30cdeb3bc7f8218204c94f"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "id: int64\nn: int64\nu: uint64\nd: date32[day]\nemail: string"
    }
@@ -464,6 +521,7 @@
    "files": {
     "t.csv": "69c14901e56febfeb5716f85b9cf12a164aef5dbf5853cca014cd5fab2803de6"
    },
+   "removed": [],
    "schemas": {}
   },
   "typed_m_csv@3": {
@@ -471,6 +529,7 @@
    "files": {
     "t.csv": "69c14901e56febfeb5716f85b9cf12a164aef5dbf5853cca014cd5fab2803de6"
    },
+   "removed": [],
    "schemas": {}
   },
   "typed_m_pq@2": {
@@ -478,6 +537,7 @@
    "files": {
     "t.parquet": "00efb14660f70165cb7301ce29287fe50f3d67c6a03693ec0f0df148c2a76e79"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "i8: int8\nu16: uint16\nu64: uint64\nd128: decimal128(12, 2)\nd256: decimal256(40, 2)\ndic: dictionary<values=string, indices=int32, ordered=0>\nts: timestamp[us, tz=UTC]\nreq: int64 not null\nf: double\nemail: string"
    }
@@ -487,6 +547,7 @@
    "files": {
     "t.parquet": "ae8bc61c16c6b2c98bbf5f41c00408795c472f2f22544f57cbd77fc56e4bac2c"
    },
+   "removed": [],
    "schemas": {
     "t.parquet": "i8: int8\nu16: uint16\nu64: uint64\nd128: decimal128(12, 2)\nd256: decimal256(40, 2)\ndic: dictionary<values=string, indices=int32, ordered=0>\nts: timestamp[us, tz=UTC]\nreq: int64 not null\nf: double\nemail: string"
    }
@@ -494,11 +555,13 @@
   "zero_byte_csv@2": {
    "exit": 1,
    "files": {},
+   "removed": [],
    "schemas": {}
   },
   "zero_byte_csv@3": {
    "exit": 1,
    "files": {},
+   "removed": [],
    "schemas": {}
   }
  },
