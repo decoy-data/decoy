@@ -116,7 +116,7 @@ Why:
 
 What to do:
 
-- Always look at `--json` or `--report-out`, and read `warnings` and
+- Always look at `--json` or `--output`, and read `warnings` and
   `diagnostic`.
 - For number columns, also read `shape_fidelity`. It scored the outlier column
   0.102 where the main score said 0.940.
@@ -146,7 +146,7 @@ Without `--joint`, a file can score A with every cross-column link broken.
 
 ## The JSON report
 
-`--json` or `--report-out report.json` gives the full report. Useful fields:
+`--json` or `--output report.json` gives the full report. Useful fields:
 
 | Field | Content |
 |---|---|

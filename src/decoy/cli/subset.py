@@ -83,6 +83,7 @@ def subset(
     ),
     out: Path | None = typer.Option(
         None,
+        "--out-dir",
         "--output",
         "-o",
         help=(

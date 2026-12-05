@@ -58,7 +58,7 @@ Examples:
     Include a (state, tier) joint fidelity score; emit the full
     quality-report/v1 + policy JSON.
 
-  decoy report fidelity source.csv output.csv --report-out report.json
+  decoy report fidelity source.csv output.csv --output report.json
     Also write the full report + policy verdict to disk.
 
 Exit codes: 0 pass (or warn without --fail-on-warning); 4 EXIT_FINDINGS
@@ -170,6 +170,8 @@ def _fidelity(
     ),
     report_out: Path | None = typer.Option(
         None,
+        "--output",
+        "-o",
         "--report-out",
         help="Write the full quality-report/v1 + policy JSON to this path.",
     ),
