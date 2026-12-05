@@ -380,15 +380,18 @@ def returned_codes(source: str) -> list[str]:
         for t in n.targets
         if isinstance(t, ast.Name)
     }
-    out = []
+    out: list[str] = []
     for node in ast.walk(fn):
-        if isinstance(node, ast.Return) and node.value is not None:
-            v = node.value
-            if isinstance(v, ast.Constant) and v.value is None:
-                continue
-            out.append(consts.get(v.id, v.id) if isinstance(v, ast.Name) else ast.unparse(v))
-            if isinstance(v, ast.Constant):
-                out[-1] = str(v.value)
+        if not (isinstance(node, ast.Return) and node.value is not None):
+            continue
+        v = node.value
+        if isinstance(v, ast.Constant):
+            if v.value is not None:
+                out.append(str(v.value))
+        elif isinstance(v, ast.Name):
+            out.append(str(consts.get(v.id, v.id)))
+        else:
+            out.append(ast.unparse(v))
     return out
 
 

@@ -223,6 +223,31 @@ def test_at_s1f_the_large_text_run_delivers_the_schema_a_run_without_the_sink_de
     assert got.to_pylist() == want.to_pylist()
 
 
+def test_at_s1f_a_refusal_staging_the_quarantine_names_no_sink(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The engine got no sink, so the failure document must not say `used`."""
+    import decoy_engine
+
+    from decoy.cli.io import DeliverySink
+
+    calls: list[bool] = []
+    real_run = decoy_engine.run_pipeline
+    monkeypatch.setattr(
+        decoy_engine, "run_pipeline", lambda *a, **k: calls.append(True) or real_run(*a, **k)
+    )
+
+    def refuse(self: DeliverySink, config: object) -> object:
+        raise OSError("no slot")
+
+    monkeypatch.setattr(DeliverySink, "place_quarantine", refuse)
+    yml = _save(tmp_path, _csv_cfg(tmp_path))
+    result = run(yml)
+    assert result.exit_code != 0, result.output
+    assert calls == []
+    assert "sink" not in _route(result)
+
+
 def test_at_s1f_a_cloud_target_is_refused_before_the_run_and_names_no_sink(tmp_path: Path) -> None:
     cfg = _csv_cfg(tmp_path)
     cfg["targets"]["t"] = {

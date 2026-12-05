@@ -36,7 +36,9 @@ from tests.csv_sources import file_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
 
 pytestmark = [
-    pytest.mark.skipif(not os.environ.get("DECOY_RUN_STREAM_PERF"), reason="VM measurement cell"),
+    pytest.mark.skipif(
+        os.environ.get("DECOY_RUN_STREAM_PERF") != "1", reason="VM measurement cell"
+    ),
     pytest.mark.skipif(sys.platform != "linux", reason="peak RSS is read in KiB on Linux"),
     pytest.mark.timeout(3600),
     # A peak-memory reading is only valid on a quiet host (the gate's serial pass).

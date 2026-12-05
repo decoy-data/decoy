@@ -62,7 +62,7 @@ def main() -> None:
         return real_write(self, table, *args, **kwargs)
 
     decoy_engine.run_pipeline = run_pipeline
-    TargetSink.write_batches = write_batches  # type: ignore[method-assign]
+    TargetSink.write_batches = write_batches  # type: ignore[method-assign, assignment]
     if mode == "nosink":
         policy.sink_unused_reason = lambda ctx: NOSINK_CODE  # type: ignore[assignment]
     anon, stop = [0], threading.Event()
