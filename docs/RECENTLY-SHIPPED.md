@@ -11,6 +11,22 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-05 (shipped log catch-up): slices merged but not yet listed
+
+No row closed in this pass. Each PR was checked as merged.
+
+- 24zi PROP-FALLBACK C-F1b-2: CLI #498 (2026-12-04). A refused or failed `decoy run` or `decoy tokenize` no longer leaves quarantined rows in the output folder when output goes straight to the folder. The rows stay in a private stage until the tables are written.
+- 24zj PROP-SURFACE W2: engine #968 (2026-12-05). The 13 connector SDK names move off the `decoy_engine` root. They stay importable from the SDK module.
+- 24zj PROP-SURFACE C1: CLI #523 (2026-12-05). The CLI imports engine names from the `decoy_engine` root where the root exports them. Imports only, no behavior change.
+- 58 F25 G6-2: engine #969 (2026-12-05). Every scratch area is created through one entry point. A host with no protected scratch area refuses before it writes anything.
+- 74 REPIN-02811: CLI #519 (2026-12-05). The CLI pins engine 0.28.11. No CLI behavior change.
+- COMPANION-REQUIRED S1: CLI #515 (2026-12-05). A default `decoy run` or `decoy.mask()` refuses before any row is read when the native companion is missing or broken. It exits 2 with a `native_required_<reason>` code. `--no-native` or `native=False` runs on the Python path.
+- DATE-SHIFT-TYPED T2: engine #954 (2026-12-04). `date_shift` on a `date32` source column runs on the native kernel on the sequential route. Output matches the pandas path.
+- DATE-SHIFT-TYPED T3a: engine #970 (2026-12-05). The same native path now runs on the unified slice. A `date64` column or a `when:` predicate stays on pandas.
+- PERF-GUIDE S3c: CLI #517 (2026-12-05). The benchmark checks a subset run's output in DuckDB before it records a time, and adds the calibration entry for the 1k subset reference digest. Dev-only, not shipped.
+
+Already listed, no second entry: DATE-RANGE-SENTINEL S7 (#955) and TYPE-ROUNDTRIP S2 (#956), both in the batch 2 entry below.
+
 ## 2026-12-05 (roadmap close, batch 3): two generation rows closed
 
 Two rows closed (each leaves its group file). Every slice in each plan is merged. Each listed PR was checked as merged. PR numbers are engine unless marked CLI.
