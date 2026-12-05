@@ -487,7 +487,7 @@ How to read it:
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
 | 1.0 | (not 1.x) | INTL-IDS.3 lands with FAKER-MIGRATE, before the freeze. The V2-to-V1 cut adds 1.0 rows NESTED-FREEZE and FIT-CODES-TEXT | 4 | yes, the launch engine |
-| 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; NONFK-OOM part (b) if its plan is not small | 1 to 4 each | only if a fix is in the engine |
+| 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog | 1 to 4 each | only if a fix is in the engine |
 | 1.1 | Run in production pipelines | 64, 64b, 85, 41, BEHAVIOR-VERSION, SEAM-REASONS; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 30 | yes |
 | 1.2 | Generate completeness and identifiers | 24r, the Later part of 24n, 24qb, RUST-DATE-TEXT, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE, 79b; INTL-IDS.2, EDGE-CASES.1 | about 22 | yes |
 | 1.3 | More ways to install | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; CHUNK-PARALLEL; scope cut: 58b, 61b, 74b | about 18 | yes |
@@ -536,7 +536,7 @@ In order:
 1. A fix that a user reports and that breaks a function or loses data, in its own patch.
 2. Broken-today items from the inbox that miss 1.0, and row 24zr SETUP-NER-JSON ([release](groups/release.md)).
 3. The Maintenance rows and maintenance candidates in [health](groups/health.md).
-4. NONFK-OOM part (b) if its plan is not small. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
+4. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
    FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING, FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are
    1.0 rows (owner 2026-11-22, fast path), not 1.0.x. Output bytes must not change.
 5. The patch entries of the corrective backlog, by theme, when a builder is free.
