@@ -32,6 +32,14 @@ from typing import Any
 
 from packaging_tools import candidate as cand
 from scripts.bench import _attempt, _limits, _release, _supervise, fixtures, scenarios
+from scripts.bench._publish_checks import (
+    PREFLIGHT,
+    UNUSABLE,
+    Unqualified,
+    count,
+    safe_reason,
+    timed_set,
+)
 
 SCHEMA_VERSION = 1
 GENERATED_BY = "scripts/bench/publish.py"
@@ -46,50 +54,12 @@ REPEAT_TOLERANCE_PERCENT = 10  # the repeat median may differ from the MASK medi
 HEADLINE_SCENARIOS, HEADLINE_SIZES = ("MASK", "GENERATE"), ("1M", "10M")
 HEADLINE_CLASSES = ("Large", "Medium", "Laptop")
 EXIT_REFUSED, EXIT_USAGE = 1, 2
-UNUSABLE = "attempt record unusable"
-RUN_UNUSABLE = "timed run record unusable"
 DIFFERS = "fixture or pipeline differs from the manifest"
-PRE_SCAN_ABSENT = "pre-scan not in this release"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
-
-# --- reasons read from a record ----------------------------------------------------------------
-
-_IDS = sorted(
-    {n for names in scenarios.REQUIRED_CHECKS.values() for n in names} | {"guard", "facts"}
-)
-_ID = "(?:" + "|".join(_IDS) + ")"
-_CODE = "(?:" + "|".join(sorted(_limits.CLASS_FAILURE_CODES)) + ")"
-_REASON = re.compile(
-    "runtime error|result unusable|unknown exit|disk short|fixture differs from its pins"
-    r"|refused to start \(usage error\)|did not finish in 2 h"
-    r"|killed by signal \d{1,3} \(cause not confirmed\)"
-    f"|class check: {_CODE}(?:, {_CODE})*"
-    f"|guard failed: {_ID}|required check {_ID} missing"
-)
-_PRE_SCAN_MISSING = f"required check {scenarios.PRE_SCAN_CHECK_ID} missing"
-_PREFLIGHT = re.compile(
-    r"disk short|fixture differs from its pins|class check: .*"
-)  # shapes checked by _REASON
 
 
 class Refused(Exception):
     """A campaign-level fault. The text is fixed: no path, key or value."""
-
-
-class _Unqualified(Exception):
-    """One cell is not measured, with the reason to publish."""
-
-
-def safe_reason(text: object, scenario: str) -> str | None:
-    """`text` when it has a known shape, else None. A missing pre-scan check reads as absent."""
-    if not isinstance(text, str) or _REASON.fullmatch(text) is None:
-        return None
-    return PRE_SCAN_ABSENT if text == _PRE_SCAN_MISSING and scenario == "MASK-SCAN" else text
-
-
-def _count(value: object, *, minimum: int) -> int | None:
-    """An int that is not a bool and at least `minimum`, else None. NaN and floats are None."""
-    return value if type(value) is int and value >= minimum else None
 
 
 def _read_json(path: Path) -> dict | None:
@@ -139,97 +109,6 @@ class _Campaign:
     provisional: bool  # provisional mode: provisional attempts are accepted
 
 
-def _timed_run(run: object, scenario: str) -> dict:
-    """One timed invocation, validated: its figures, route, delivered table and checks."""
-    if not isinstance(run, dict):
-        raise _Unqualified(RUN_UNUSABLE)
-    if run.get("state") != "ok":
-        raise _Unqualified(safe_reason(run.get("reason"), scenario) or RUN_UNUSABLE)
-    wall, peak = _count(run.get("wall_ns"), minimum=1), _count(run.get("peak_rss_bytes"), minimum=1)
-    checks, delivered, route = run.get("checks"), run.get("delivered"), run.get("route")
-    tables = scenarios.SCENARIOS[scenario].delivered
-    if (
-        wall is None or peak is None or not isinstance(checks, dict)
-        or not isinstance(delivered, dict) or set(delivered) != set(tables)
-    ):  # fmt: skip
-        raise _Unqualified(RUN_UNUSABLE)
-    for name in scenarios.REQUIRED_CHECKS[scenario]:
-        if name not in checks:
-            raise _Unqualified(
-                safe_reason(f"required check {name} missing", scenario) or RUN_UNUSABLE
-            )
-        if checks[name] is not True:
-            raise _Unqualified(f"guard failed: {name}")
-    bad = next((n for n, passed in checks.items() if passed is not True), None)
-    if bad is not None:
-        raise _Unqualified(safe_reason(f"guard failed: {bad}", scenario) or RUN_UNUSABLE)
-    rows, sizes = {}, {}
-    for table in tables:
-        entry = delivered[table]
-        if not isinstance(entry, dict):
-            raise _Unqualified(RUN_UNUSABLE)
-        count, size = _count(entry.get("rows"), minimum=0), _count(entry.get("bytes"), minimum=1)
-        if count is None or size is None:
-            raise _Unqualified(RUN_UNUSABLE)
-        rows[table], sizes[table] = count, size
-    return {"wall": wall, "peak": peak, "route": _route_view(route), "rows": rows, "bytes": sizes}
-
-
-_EXECUTION_MODES = ("full_frame", "sequential", "out_of_core", "chunked", "other")
-_NATIVE_STATES = ("pandas", "native", "unified_slice")
-_SAFE_REF = re.compile(r"[a-z][a-z0-9_.]{0,63}")
-
-
-def _one_of(value: object, allowed: Sequence[str]) -> bool:
-    return value is None or (isinstance(value, str) and value in allowed)
-
-
-def _flag(value: object) -> bool:
-    return value is None or type(value) is bool
-
-
-def _route_view(route: object) -> dict | None:
-    """The public part of an observed route: the four fields the page shows, each checked.
-
-    A field the engine adds later is dropped, not copied and not refused. Raises `_Unqualified`
-    when a shown field has the wrong type. `None` stays `None` (no route observed).
-    """
-    if route is None:
-        return None
-    native = route.get("native") if isinstance(route, dict) else None
-    reason = route.get("route_reason") if isinstance(route, dict) else None
-    if (
-        not isinstance(route, dict)
-        or not _one_of(route.get("execution_mode"), _EXECUTION_MODES)
-        or not (reason is None or (isinstance(reason, str) and _SAFE_REF.fullmatch(reason)))
-        or not _flag(route.get("chunked"))
-        or not (native is None or isinstance(native, dict))
-        or (native is not None and not (_flag(native.get("applicable")) and _one_of(native.get("state"), _NATIVE_STATES)))
-    ):  # fmt: skip
-        raise _Unqualified(RUN_UNUSABLE)
-    view = {k: route.get(k) for k in ("execution_mode", "route_reason", "chunked")}
-    view["native"] = None if native is None else {k: native.get(k) for k in ("applicable", "state")}
-    return view
-
-
-def _timed_set(doc: Mapping[str, Any], scenario: str) -> list[dict]:
-    invocations = doc.get("invocations")
-    if not isinstance(invocations, list):
-        raise _Unqualified(UNUSABLE)
-    timed = [i for i in invocations if isinstance(i, dict) and i.get("kind") == "timed"]
-    if len(timed) != scenarios.TIMED_RUNS:  # a warmup is never one of them
-        raise _Unqualified("timed runs missing")
-    runs = [_timed_run(run, scenario) for run in timed]
-    ids = [i.get("invocation_id") for i in invocations if isinstance(i, dict)]
-    if any(not isinstance(n, str) or not n for n in ids) or len(set(ids)) != len(ids):
-        raise _Unqualified(RUN_UNUSABLE)  # a copied invocation is not another measurement
-    if len({json.dumps(r["route"], sort_keys=True) for r in runs}) != 1:
-        raise _Unqualified("route changed between runs")
-    if len({tuple(sorted(r["rows"].items())) for r in runs}) != 1:
-        raise _Unqualified("delivered rows changed between runs")
-    return runs
-
-
 def _inputs(doc: Mapping[str, Any], key: Sequence[str], c: _Campaign) -> tuple[dict, dict]:
     """Rows and bytes per source table, with the fixture digests checked against the manifest."""
     scenario, size = key[0], key[1]
@@ -237,31 +116,31 @@ def _inputs(doc: Mapping[str, Any], key: Sequence[str], c: _Campaign) -> tuple[d
     if not isinstance(entries, list) or doc.get("pipeline_sha256") != scenarios.pipeline_sha256(
         scenario
     ):
-        raise _Unqualified(DIFFERS if isinstance(entries, list) else UNUSABLE)
+        raise Unqualified(DIFFERS if isinstance(entries, list) else UNUSABLE)
     rows, sizes = {}, {}
     pinned = c.manifest.fixture_sha256.get(size, {})
     tables = scenarios.SCENARIOS[scenario].tables
     if not all(isinstance(e, dict) for e in entries) or sorted(
         str(e.get("table")) for e in entries
     ) != sorted(tables):
-        raise _Unqualified(UNUSABLE)
+        raise Unqualified(UNUSABLE)
     for table in tables:
         found = [e for e in entries if isinstance(e, dict) and e.get("table") == table]
         if len(found) != 1:
-            raise _Unqualified(UNUSABLE)
+            raise Unqualified(UNUSABLE)
         entry = found[0]
         rows[table], sizes[table] = (
-            _count(entry.get("rows"), minimum=0),
-            _count(entry.get("bytes"), minimum=0),
+            count(entry.get("rows"), minimum=0),
+            count(entry.get("bytes"), minimum=1),
         )
         if rows[table] is None or sizes[table] is None:
-            raise _Unqualified(UNUSABLE)
+            raise Unqualified(UNUSABLE)
         file = fixtures.table_file(table)
         digest = entry.get("sha256")
-        if not c.provisional and (
+        if not doc["provisional"] and (
             entry.get("file") != file or digest is None or digest != pinned.get(file)
         ):
-            raise _Unqualified(DIFFERS)
+            raise Unqualified(DIFFERS)
     return rows, sizes
 
 
@@ -272,7 +151,8 @@ def _measured(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Campai
         "host": host,
     }  # fmt: skip
     input_rows, input_bytes = _inputs(doc, key, c)
-    runs = _timed_set(doc, scenario)
+    identity = None if doc["provisional"] else _release._identity(c.manifest.candidate)
+    runs = timed_set(doc, scenario, identity)
     walls = [r["wall"] for r in runs]
     order = sorted(range(len(runs)), key=lambda n: (walls[n], n))
     median_run = runs[order[len(order) // 2]]
@@ -305,7 +185,7 @@ def _measured(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Campai
     }
     problem = coordinate_problem(cell)
     if problem is not None:
-        raise _Unqualified(problem)
+        raise Unqualified(problem)
     return cell
 
 
@@ -339,10 +219,10 @@ def _attempt_cell(doc: Mapping[str, Any], key: Sequence[str], base: dict, c: _Ca
         )
         return {**base, "state": "refused", "reason": text}
     known = safe_reason(reason, scenario)
-    ours = state == "refused" and isinstance(reason, str) and _PREFLIGHT.fullmatch(reason)
+    ours = state == "refused" and isinstance(reason, str) and PREFLIGHT.fullmatch(reason)
     if known is not None and (state in ("failed", "not_measured") or ours):
         return {**base, "state": "not_measured", "reason": known}
-    raise _Unqualified(UNUSABLE)
+    raise Unqualified(UNUSABLE)
 
 
 def _capacity_codes() -> frozenset[str]:
@@ -386,7 +266,7 @@ def _cell(key: tuple[str, str, str, str], c: _Campaign) -> tuple[dict, Mapping[s
     host_block = doc.get("host") if isinstance(doc.get("host"), dict) else None
     try:
         return _attempt_cell(doc, key, base, c), host_block
-    except _Unqualified as why:
+    except Unqualified as why:
         return {**stub, "reason": str(why)}, host_block
 
 
@@ -447,7 +327,7 @@ def _classes(
         key=lambda p: (list(scenarios.CLASSES).index(p[0]), p[1]),
     ):
         machine, block = scenarios.CLASSES[cls], hosts.get((cls, host)) or {}
-        memory, kind = _count(block.get("mem_bytes"), minimum=1), block.get("machine_type")
+        memory, kind = count(block.get("mem_bytes"), minimum=1), block.get("machine_type")
         out.append(
             {
                 "id": cls,
@@ -482,14 +362,18 @@ def _scenario_block(name: str) -> dict:
 
 
 def headline_holds(cells: Sequence[dict]) -> bool:
-    """MASK and GENERATE measured at 1M and 10M on Large, Medium and Laptop (plan 5.8)."""
-    measured = {
-        (x["scenario"], x["rows_per_table"], x["class"]) for x in cells if x["state"] == "measured"
-    }
-    return all(
-        (s, scenarios.SIZES[z], k) in measured
-        for s in HEADLINE_SCENARIOS for z in HEADLINE_SIZES for k in HEADLINE_CLASSES
-    )  # fmt: skip
+    """MASK and GENERATE measured at 1M and 10M on Large, Medium and Laptop, on every listed host."""
+    for s in HEADLINE_SCENARIOS:
+        for z in HEADLINE_SIZES:
+            for k in HEADLINE_CLASSES:
+                listed = [
+                    x for x in cells
+                    if (x["scenario"], x["rows_per_table"], x["class"]) == (s, scenarios.SIZES[z], k)
+                ]  # fmt: skip
+                # Every host the manifest lists for the coordinate, so one host cannot hide another.
+                if not listed or any(x["state"] != "measured" for x in listed):
+                    return False
+    return True
 
 
 # --- the file -----------------------------------------------------------------------------------
