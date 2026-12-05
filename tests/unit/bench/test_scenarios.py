@@ -183,6 +183,9 @@ def test_subset_parent_count_and_denominators():
     small, big = sc.disk_budget("SUBSET-MASK", 1_000_000), sc.disk_budget("SUBSET-MASK", 10_000_000)
     assert big["fixture"] == 10 * small["fixture"] and big["output"] == 10 * small["output"]
     assert sc.disk_budget("GENERATE", 1_000_000)["fixture"] == 0
+    # The checks' DuckDB spill folder gets at least the size of one delivered output.
+    assert small["check_temp"] >= small["output"] and big["check_temp"] == 10 * small["check_temp"]
+    assert sc.disk_budget("GENERATE", 1_000_000)["check_temp"] > 0
 
 
 # --- the installed dev CLI ------------------------------------------------------------------

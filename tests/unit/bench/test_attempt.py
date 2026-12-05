@@ -612,3 +612,48 @@ def test_the_real_guard_passes_a_real_run_and_refuses_a_reused_invocation_id(
     assert warmup["state"] == "ok" and set(warmup["checks"]) == set(sc.REQUIRED_CHECKS["MASK"])
     assert all(warmup["checks"].values()) and len(warmup["facts"]["config_sha256"]) == 64
     assert (timed["state"], timed["reason"]) == ("not_measured", "guard failed: result_doc")
+
+
+# --- the shared setup and the checks' temp budget (S3c) -----------------------------------------
+
+
+def test_the_checks_temp_folder_is_part_of_the_disk_check(tmp_path, fixture_dir, monkeypatch):
+    budget = dict(sc.disk_budget("MASK", ROWS))
+    needs = []
+    monkeypatch.setattr(at.fixtures, "check_disk", needs.extend)
+    assert at._preflight(KEY, fixture_dir, tmp_path / "s", ROWS, []) is None
+    assert sorted(n.bytes for n in needs) == sorted([budget["output"], budget["check_temp"]])
+    monkeypatch.undo()
+    monkeypatch.setattr(sc, "disk_budget", lambda *a: {**budget, "check_temp": 2**62})
+    assert at._preflight(KEY, fixture_dir, tmp_path / "s", ROWS, []) == "disk short"
+
+
+def test_the_setup_is_one_helper_and_run_attempt_uses_it(
+    tmp_path, canned, fixture_dir, monkeypatch
+):
+    (tmp_path / "scratch").mkdir()
+    calls = []
+    real = at.prepared_attempt
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs["scratch"])
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(at, "prepared_attempt", spy)
+    _attempt(tmp_path, canned, fixture_dir, _launcher(tmp_path, canned), timed_runs=1)
+    assert calls == [tmp_path / "scratch" / "attempt"]
+
+
+def test_the_setup_removes_its_scratch_on_every_exit(tmp_path, fixture_dir):
+    scratch = tmp_path / "scratch"
+    with at.prepared_attempt(
+        KEY, fixture_dir=fixture_dir, scratch=scratch, launcher=["x"], rows=ROWS
+    ) as ready:
+        assert ready.refusal is None and ready.pipeline.is_file() and scratch.is_dir()
+    assert not scratch.exists()
+    with pytest.raises(KeyError):
+        with at.prepared_attempt(
+            KEY, fixture_dir=fixture_dir, scratch=scratch, launcher=["x"], rows=ROWS
+        ):
+            raise KeyError
+    assert not scratch.exists()

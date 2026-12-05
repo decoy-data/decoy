@@ -16,6 +16,7 @@ The publisher and the site check refuse provisional records as release evidence.
 from __future__ import annotations
 
 import argparse
+import re
 import shlex
 import shutil
 import socket
@@ -29,7 +30,8 @@ from scripts.bench import _attempt, _guard, _limits, _release, fixtures, scenari
 DEFAULT_RECORDS = Path("docs/records/perf-guide")
 DEFAULT_FIXTURES = Path.home() / ".cache" / "decoy-bench" / "fixtures"
 RELEASE_ONLY = ("dist", "candidate", "pubkey", "target")
-PROVISIONAL_ONLY = ("decoy", "python", "campaign")
+PROVISIONAL_ONLY = ("decoy", "python", "campaign", "subset_reference")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
 def parse_cell(text: str) -> tuple[str, str]:
@@ -37,6 +39,12 @@ def parse_cell(text: str) -> tuple[str, str]:
     if scenario not in scenarios.SCENARIOS or size not in scenarios.SCENARIOS[scenario].sizes:
         raise argparse.ArgumentTypeError(f"unknown cell {text!r}")
     return scenario, size
+
+
+def _digest(text: str) -> str:
+    if _HEX64.fullmatch(text) is None:
+        raise argparse.ArgumentTypeError("expected 64 lowercase hex characters")
+    return text
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -55,6 +63,12 @@ def build_parser() -> argparse.ArgumentParser:
     prov.add_argument("--decoy", help="launcher command, split like a shell line")
     prov.add_argument("--python", help="the bundle's Python (default: this one)")
     prov.add_argument("--campaign", help="campaign id (default: provisional)")
+    prov.add_argument(
+        "--subset-reference",
+        dest="subset_reference",
+        type=_digest,
+        help="frozen parent-set digest from calibrate.py (required for SUBSET-MASK)",
+    )
     rel = parser.add_argument_group("release mode only")
     rel.add_argument("--dist", type=Path, help="the signed candidate's dist folder")
     rel.add_argument("--candidate", type=Path, help="candidate.json")
@@ -68,11 +82,19 @@ def _check_mode_arguments(parser: argparse.ArgumentParser, args: argparse.Namesp
     given = {name for name in (*RELEASE_ONLY, *PROVISIONAL_ONLY) if getattr(args, name) is not None}
     foreign = given & set(PROVISIONAL_ONLY if release else RELEASE_ONLY)
     if foreign:
-        parser.error("not allowed in this mode: " + ", ".join(f"--{n}" for n in sorted(foreign)))
+        parser.error(
+            "not allowed in this mode: "
+            + ", ".join(f"--{n}".replace("_", "-") for n in sorted(foreign))
+        )
     needed = RELEASE_ONLY if release else ("decoy",)
+    if not release and args.cell[0] == "SUBSET-MASK":
+        # Refused here, before `started.json`, so a missing reference spends no cell key.
+        needed = (*needed, "subset_reference")
     missing = [n for n in needed if getattr(args, n) is None]
     if missing:
-        parser.error("required in this mode: " + ", ".join(f"--{n}" for n in missing))
+        parser.error(
+            "required in this mode: " + ", ".join(f"--{n}".replace("_", "-") for n in missing)
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -121,7 +143,7 @@ def _run(args, key, machine, facts, failures, fixture, workdir) -> int:
             host_facts=host,
             class_failures=failures,
             resource_check=resource_check,
-            check=_guard.make_check(scenario_id),
+            check=_guard.make_check(scenario_id, subset_reference=args.subset_reference),
         )
     except _attempt.AttemptRefused as refusal:
         print(f"refused: {refusal}", file=sys.stderr)
