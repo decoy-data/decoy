@@ -1,0 +1,94 @@
+"""AT-S2a pin (RUN-STREAM S2-0): what base `decoy run --chunked` writes, as digests.
+
+Each case of `_chunked_cases.py` runs `--chunked --chunk-size N`. The exit code, the files left
+in the target directory, the sha256 of each and the Parquet schema (footer metadata included)
+are compared with `chunked_digests.json`. S2a moves `--chunked` onto the strict stream and keeps
+every entry equal; a change is a named exception in the S2a PR, never a re-record.
+
+The digests depend on the pinned pyarrow (row-group layout, `created_by`). Re-record on main
+after a pyarrow bump, with `python -m tests.e2e.run_stream.test_chunked_unified --record`.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from typer.testing import CliRunner
+
+from decoy import _native_gate as native_gate
+from decoy.__main__ import app
+from tests.e2e.run_stream._chunked_cases import CASES
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV
+
+pytestmark = pytest.mark.usefixtures("mask_secret")
+
+DIGESTS = Path(__file__).resolve().with_name("chunked_digests.json")
+KEYS = sorted(f"{c.name}@{n}" for c in CASES.values() for n in c.sizes)
+
+runner = CliRunner()
+
+
+def observe(root: Path, key: str) -> dict[str, Any]:
+    """Run one `name@size` key under `root` and describe what the run left behind."""
+    name, _, size = key.partition("@")
+    cfg = CASES[name].build(root)
+    result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size])
+    out = root / "out"
+    files = sorted(p for p in out.rglob("*") if p.is_file())
+    return {
+        "exit": result.exit_code,
+        "files": {
+            str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest() for p in files
+        },
+        "schemas": {
+            str(p.relative_to(out)): pq.read_schema(p).to_string(show_schema_metadata=True)
+            for p in files
+            if p.suffix == ".parquet"
+        },
+    }
+
+
+def _expected() -> dict[str, Any]:
+    return json.loads(DIGESTS.read_text(encoding="utf-8"))
+
+
+def test_digest_file_matches_the_pinned_pyarrow_and_the_case_set() -> None:
+    expected = _expected()
+    assert expected["pyarrow"] == pa.__version__, "pyarrow moved: re-record on main first"
+    assert sorted(expected["entries"]) == KEYS
+
+
+@pytest.mark.parametrize("key", KEYS)
+def test_chunked_digests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: str) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert observe(tmp_path / "run", key) == _expected()["entries"][key]
+
+
+def _record() -> None:
+    # The same two steps the pytest fixtures take: the test secret, and the companion waiver of
+    # `tests/conftest.py` (CI has no companion, so the digests are the oracle route's).
+    os.environ[TEST_MASK_SECRET_ENV] = TEST_MASK_SECRET
+    native_gate.require_companion = lambda **_: None
+    entries = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        os.chdir(tmp)
+        for i, key in enumerate(KEYS):
+            entries[key] = observe(Path(tmp) / f"run{i}", key)
+    text = json.dumps({"pyarrow": pa.__version__, "entries": entries}, indent=1, sort_keys=True)
+    DIGESTS.write_text(text + "\n", encoding="utf-8")
+    print("#BEGIN-DIGESTS", text, "#END-DIGESTS", sep="\n")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] != ["--record"]:
+        raise SystemExit("usage: python -m tests.e2e.run_stream.test_chunked_unified --record")
+    _record()
