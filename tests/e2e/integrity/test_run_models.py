@@ -158,7 +158,7 @@ def test_real_model_run_with_every_detector_needs_no_network(
 
     proc = run_cli(
         ner_python,
-        ["run", str(cfg), "--json"],
+        ["run", str(cfg), "--json", "--no-native"],
         tmp_path,
         child_env(),
         prelude=_NO_NETWORK.format(seen=str(seen)),

@@ -504,17 +504,13 @@ def mask(
             format, so a fixed-width target redirected to `m.dat` stays
             fixed width.
         native: Mirrors the CLI's `--native`/`--no-native` (Phase 3.1).
-            `None` (default): inherit the engine's native-on-when-present
-            behavior. `True`: require that a compiled native kernel actually
-            executed -- raises `decoy._native_gate.NativeGateError` up front
-            for a shape that could never route through the unified slice
-            (a generate/mixed config) or an absent/broken companion, or
-            AFTER the run, before anything is written or returned, if the
-            job finished with no compiled-kernel evidence. `False`: force
-            the legacy pandas adapter (the same rollback `--no-native`
-            gives the CLI). Routed through the SAME shared gate `decoy run`
-            uses, so this cannot silently write an ineligible-shape result
-            the CLI would refuse.
+            `None` (default): needs a healthy decoy-engine-native companion and
+            raises `NativeGateError` (code `native_required_<reason>`) up front
+            when it is absent or broken; pass `False` to run on the Python path.
+            `True`: require a compiled native kernel; raises up front for a
+            generate/mixed shape or a bad companion, and after the run (before
+            any write) if no compiled-kernel evidence exists. `False`: the
+            legacy pandas adapter (`--no-native`). Same shared gate as `decoy run`.
 
     Returns:
         The masked/generated table as a `pandas.DataFrame`, when the
@@ -543,7 +539,8 @@ def mask(
         UnsupportedCloudEndpointError: a source or target (after `data` / `out` are applied) is
             s3 or gcs. Same refusal as `decoy run`, raised by the shared I/O helper before the
             engine runs; cloud I/O is not wired into this path even with `[cloud]` installed.
-        decoy._native_gate.NativeGateError: `native=True` on a shape that
+        decoy._native_gate.NativeGateError: `native=None` (default) without a
+            healthy companion; `native=True` on a shape that
             cannot use the unified slice, on an absent/broken companion, or
             on a job that finished without compiled-kernel evidence.
 
@@ -563,6 +560,12 @@ def mask(
     tmp_paths: list[Path] = []
     sink: DeliverySink | None = None
     try:
+        # COMPANION-REQUIRED: refuse a default call before `data` is staged to temp files.
+        native_intent: _native_gate.NativeIntent = (
+            "require" if native is True else "disable" if native is False else "default"
+        )
+        _native_gate.require_companion(intent=native_intent, opt_out="native=False")
+
         # `data` must be staged into `sources` BEFORE PipelineConfig
         # validation: run_pipeline unconditionally profiles from the
         # config's declared `sources:` paths (see `_stage_source_entry`),
@@ -610,9 +613,6 @@ def mask(
         # has no `--vault` equivalent, so `vault_active` is always False.
         tables_list = config_dict.get("tables") or []
         any_generate = any(isinstance(t, dict) and t.get("generate_columns") for t in tables_list)
-        native_intent: _native_gate.NativeIntent = (
-            "require" if native is True else "disable" if native is False else "default"
-        )
         gate_result = _native_gate.pre_execution_gate(
             intent=native_intent,
             chunked=False,

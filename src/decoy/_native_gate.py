@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 if TYPE_CHECKING:
-    from decoy_engine import ExecutionResult
+    from decoy_engine import ExecutionResult, NativeCompanionStatus
 
 NativeIntent = Literal["default", "require", "disable"]
 
@@ -180,6 +180,37 @@ def _code_token(reason: str) -> str:
     return reason.replace("-", "_")
 
 
+def require_companion(
+    *, intent: NativeIntent, opt_out: str, status: NativeCompanionStatus | None = None
+) -> None:
+    """COMPANION-REQUIRED: a default-intent run needs a healthy companion.
+
+    Returns at once for `require` (Stage 1 checks it) and `disable` (the opt-out). For
+    `default`, probes once (or uses the injected `status`) and raises `NativeGateError`
+    with code `native_required_<reason>` unless `status.ok`. `opt_out` is the caller's own
+    spelling of the opt-out: "--no-native" for the CLI, "native=False" for mask().
+
+    The message holds fixed text and the engine's reason token only. It never carries
+    `status.cause`, `abi_actual` or a path: those come from the installed artifact."""
+    if intent != "default":
+        return
+    if status is None:
+        status = _probe_status()
+    if status.ok:
+        return
+    token = _code_token(status.reason)
+    if status.present:
+        problem = f"the installed one is not usable ({token}). Reinstall Decoy"
+    else:
+        problem = "it is not installed. Install Decoy"
+    raise NativeGateError(
+        f"decoy needs the decoy-engine-native companion, and {problem} from the signed "
+        "bundle, which includes it (see `decoy explain native`), or rerun with "
+        f"{opt_out} to run on the Python path.",
+        code=f"native_required_{token}",
+    )
+
+
 def pre_execution_gate(
     *,
     intent: NativeIntent,
@@ -192,8 +223,8 @@ def pre_execution_gate(
     """Resolve `intent` + the companion probe into what to pass
     `run_pipeline`, before it is ever called. May raise `NativeGateError`
     (Stage 0/1 of approach 2) and only under `--native`. A default run is
-    never refused here. `status` is accepted for test injection; omit it to
-    probe the real companion. `vault_active` is whether the CALLER actually
+    never refused here: `require_companion` makes that call earlier. `status` is
+    accepted for test injection; omit it to probe the real companion. `vault_active` is whether the CALLER actually
     built a vault writer for this run (`decoy run --vault`): admission
     declines a live vault writer regardless of config shape, so `--native`
     refuses it. `config_dict` is kept for the callers' signature; the gate
@@ -247,8 +278,8 @@ def pre_execution_gate(
 
     # intent == "default": inherit the engine's own default (unified slice
     # stays enabled; admission decides). The CLI keeps no copy of the native
-    # rules and never refuses a default run: a present but broken companion
-    # runs on Python and the engine's fallback notice reports it.
+    # rules. The companion requirement runs earlier, in `require_companion`; a default run
+    # that reaches this point has a healthy companion.
     return PreGateResult(unified_slice_enabled=True)
 
 
@@ -394,6 +425,7 @@ __all__ = [
     "is_unified_slice_candidate",
     "post_run_verify",
     "pre_execution_gate",
+    "require_companion",
     "run_pipeline_kwargs",
     "sanitize_abi",
     "source_is_materialized",

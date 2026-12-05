@@ -174,3 +174,13 @@ def release_pins(tmp_path, monkeypatch) -> ReleasePins:
 
         monkeypatch.setattr(key_rotation, "_STATEMENT_FILE", statement_file)
     return ReleasePins(*keys, main_file, backup_file, statement_file)
+
+
+@pytest.fixture(autouse=True)
+def _companion_requirement_waived(request, monkeypatch):
+    """CI and the vm-run venvs have no native companion (TEST-RUNBOOK). Tests that are not about
+    COMPANION-REQUIRED keep the old default: the requirement is waived and nothing else about the
+    companion changes (the engine still sees it absent). Tests marked `companion_requirement`
+    get the real check."""
+    if request.node.get_closest_marker("companion_requirement") is None:
+        monkeypatch.setattr("decoy._native_gate.require_companion", lambda **_: None)

@@ -224,7 +224,7 @@ def test_no_argument_uses_the_project_flag_and_the_environment(tmp_path, monkeyp
 def test_all_runs_each_pipeline_in_its_own_process_in_name_order(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["gamma", "alpha", "beta"])
     spy = _spy(monkeypatch)
-    result = _run_all(root)
+    result = _run_all(root, "--no-native")
     assert result.exit_code == 0, result.output
     assert len(spy.calls) == 3
     yamls = [Path(call[call.index("run") + 1]) for call in spy.calls]
@@ -247,7 +247,7 @@ def test_a_failing_middle_pipeline_does_not_stop_the_third(tmp_path, monkeypatch
     _pipeline(root, "beta", broken=True)
     _pipeline(root, "gamma")
     spy = _spy(monkeypatch)
-    result = _run_all(root, "--json")
+    result = _run_all(root, "--json", "--no-native")
     assert len(spy.calls) == 3
     assert spy.codes[0] == 0 and spy.codes[1] != 0 and spy.codes[2] == 0
     assert len(_runs(root, "gamma")) == 1
@@ -504,7 +504,7 @@ def test_a_master_key_reaches_children_by_environment_not_by_command_line(
 def test_json_stdout_is_one_document_even_with_child_output(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["alpha"])
     _spy(monkeypatch)
-    result = _run_all(root, "--json")
+    result = _run_all(root, "--json", "--no-native")
     assert result.exit_code == 0, result.output
     json.loads(result.stdout)
 
@@ -530,7 +530,7 @@ def test_a_file_in_the_project_never_replaces_the_installed_cli(
     first = {"unset": [], "dot": ["."], "project-root": [str(root)]}[path_mode]
     monkeypatch.setenv("PYTHONPATH", os.pathsep.join([*first, *others]))
     spy = _spy(monkeypatch)
-    result = runner.invoke(app, ["run", "--all"])
+    result = runner.invoke(app, ["run", "--all", "--no-native"])
     assert not marker.exists()
     assert result.exit_code == 0, result.output
     assert len(spy.calls) == 2

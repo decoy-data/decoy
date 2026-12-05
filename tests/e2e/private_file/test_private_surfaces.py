@@ -40,8 +40,11 @@ def _env() -> dict[str, str]:
 
 
 def _decoy(cwd: Path, *argv: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
+    # A `run` child takes the Python path: this venv has no native companion, and a default
+    # run refuses without one (COMPANION-REQUIRED). These tests are about file modes.
+    args = [*argv, "--no-native"] if argv[:1] == ("run",) else list(argv)
     proc = subprocess.run(
-        [sys.executable, "-c", _BOOT, *argv],
+        [sys.executable, "-c", _BOOT, *args],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -324,7 +327,7 @@ def test_mask_spool_is_private_while_it_exists(tmp_path: Path) -> None:
 
         pq.write_table = spy
         frame = pd.DataFrame({"id": [0, 1], "email": ["a@x.com", "b@y.com"]})
-        decoy.mask(frame, sys.argv[1])
+        decoy.mask(frame, sys.argv[1], native=False)
         print(seen[0])
         """
     )

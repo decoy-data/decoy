@@ -128,6 +128,7 @@ def test_notify_webhook_live_round_trip_over_a_real_socket(tmp_path: Path):
                 "-m",
                 "decoy",
                 "run",
+                "--no-native",
                 str(pipeline),
                 "--notify",
                 f"webhook:http://127.0.0.1:{port}/hook",

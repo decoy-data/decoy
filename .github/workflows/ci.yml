@@ -209,7 +209,8 @@ jobs:
           printf 'first_name,last_name,email,ssn,account_status\nAda,Lovelace,ada@example.com,000-00-0000,active\n' > smoke_run/input.csv
           .smoke/bin/decoy show template minimal --yaml > smoke_run/pipeline.yaml
           cd smoke_run
-          ../.smoke/bin/decoy run pipeline.yaml
+          # A pip wheel has no native companion until PIP-NATIVE-EXTRA, and a default run refuses without one.
+          ../.smoke/bin/decoy run --no-native pipeline.yaml
           test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"
 
       - name: decoy ci check against the installed wheel (smoke 4)
