@@ -23,13 +23,16 @@ def engine_logging_silenced() -> Iterator[None]:
     before = list(logger.handlers)
     saved = (logger.level, logger.propagate)
     import decoy_engine.internal.logging as engine_log
+    from decoy_engine.safe_output import SafeRecordFilter
 
     created = [h for h in logger.handlers if h not in before]
     try:
         prior_instance = getattr(engine_log, "_LOGGER_INSTANCE", None)
         engine_log._LOGGER_INSTANCE = None
         quiet = engine_log.get_logger({"file": None, "console": False, "level": "critical"})
-        quiet.addHandler(logging.NullHandler())
+        sink = logging.NullHandler()
+        sink.addFilter(SafeRecordFilter())
+        quiet.addHandler(sink)
         quiet.propagate = False  # root's last-resort handler would print WARNING+
         yield
     finally:
