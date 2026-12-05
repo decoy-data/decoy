@@ -152,13 +152,13 @@ def _read(cmd: LibraryCommand, opened: Any, record_id: str) -> Any:
 
 
 def _status(record: Any) -> str:
-    from decoy_engine import records
+    from decoy_engine import DecodedRecord, OpaqueRecord
 
-    if isinstance(record, records.DecodedRecord):
+    if isinstance(record, DecodedRecord):
         return "known"
     from decoy.cli.library import NEEDS_NEWER
 
-    return "opaque" if isinstance(record, records.OpaqueRecord) else NEEDS_NEWER.code
+    return "opaque" if isinstance(record, OpaqueRecord) else NEEDS_NEWER.code
 
 
 def show_command(

@@ -104,11 +104,10 @@ def _output(ctx: RunContext, path: Path) -> str | None:
 
 
 def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None = None) -> Any:
-    from decoy_engine.run_result import TableDelivery
+    from decoy_engine import TableDelivery
 
     if sink is not None and delivery_withheld(ctx):
-        from decoy_engine import reasons
-        from decoy_engine.reasons import ReasonRecord
+        from decoy_engine import ReasonRecord, reasons
 
         record = ReasonRecord.for_reason(reasons.decoy.DELIVERY_WITHHELD)
         return TableDelivery(
@@ -143,7 +142,7 @@ def _entry(ctx: RunContext, name: str, targets: dict, sink: DeliverySink | None 
 def delivery_facts(ctx: RunContext, config: dict, *, vault_failed: bool) -> Any:
     """The one provider of delivery facts. Before DELIV a table is delivered when the publication
     ledger holds its file, and not otherwise; a preview and a config with no target say nothing."""
-    from decoy_engine.config import classify_table_kinds
+    from decoy_engine import classify_table_kinds
     from decoy_engine.run_result import DeliveryFacts
 
     targets = config.get("targets")
@@ -178,9 +177,8 @@ def _config(ctx: RunContext) -> dict:
 
 
 def _config_ref(ctx: RunContext, config: dict) -> Any:
-    from decoy_engine import pipeline_config_hash
+    from decoy_engine import ConfigRef, pipeline_config_hash
     from decoy_engine.reasons import approve_name
-    from decoy_engine.run_result import ConfigRef
 
     from decoy.cli.evidence import hash_file
 
@@ -198,7 +196,7 @@ def _config_ref(ctx: RunContext, config: dict) -> Any:
 
 
 def _native(ctx: RunContext) -> Any:
-    from decoy_engine.run_result import NativeRoute
+    from decoy_engine import NativeRoute
 
     route = ctx._native_route
     if route is None:
@@ -243,13 +241,8 @@ def _build(
     early: bool,
     blocked: PostScanBlock | None = None,
 ) -> tuple[dict, int]:
-    from decoy_engine import route_summary
-    from decoy_engine.run_result import (
-        FailureInput,
-        Links,
-        build_run_result,
-        project_tables,
-    )
+    from decoy_engine import Links, route_summary
+    from decoy_engine.run_result import FailureInput, build_run_result, project_tables
 
     # A refusal before the run starts has read no config: it names none and holds no table.
     config = {} if early else _config(ctx)

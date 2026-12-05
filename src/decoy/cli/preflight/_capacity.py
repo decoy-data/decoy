@@ -120,9 +120,9 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         CapacityVerdict,
         ExecutionError,
         PipelineValidationError,
+        PlanCompileError,
         parse_pipeline_config,
     )
-    from decoy_engine.plan import PlanCompileError
 
     # Narrow catches only (R3): the estimator is the first read that parses a source, so a
     # corrupt file (`capacity_source_unprofilable`) or a column the config and file disagree on
@@ -162,7 +162,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
     except PlanCompileError as exc:
         # Own check name so CHUNKED's CAPACITY_CHECK downgrade cannot make it a warning.
         # Only the structured code and path are shown, never the engine's message text.
-        from decoy_engine.relationships import NamespaceConfigError
+        from decoy_engine import NamespaceConfigError
 
         hint = (
             "Run `decoy explain pipeline` for how namespaces are resolved."

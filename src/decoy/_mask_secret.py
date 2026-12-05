@@ -71,7 +71,7 @@ def mask_secret_ref_problem(raw: object) -> str | None:
         return INVALID
     # A pre-DE-02 engine has no `keyprovider`; the callers' own guard refuses that case.
     try:
-        from decoy_engine.keyprovider import MaskSecretError
+        from decoy_engine import MaskSecretError
 
         refusals: tuple[type[Exception], ...] = (MaskSecretError,)
     except ImportError:
@@ -120,14 +120,14 @@ _GROUP_OR_OTHER = 0o077
 
 
 def _refuse_unsafe() -> NoReturn:
-    from decoy_engine.keyprovider import MaskSecretError
+    from decoy_engine import MaskSecretError
 
     # Each surface prints the constant text registered for this code, never this message.
     raise MaskSecretError(code=UNSAFE_CODE, message="the mask secret file is not owner-only")
 
 
 def _refuse_missing() -> NoReturn:
-    from decoy_engine.keyprovider import MissingMaskSecret
+    from decoy_engine import MissingMaskSecret
 
     raise MissingMaskSecret("the referenced mask secret file could not be opened")
 
