@@ -11,6 +11,25 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-04: RUN-STREAM, TYPE-ROUNDTRIP, DATE-RANGE-SENTINEL, LARGE-STRING-CAST and the ENV-FREEZE, FLAG-NAMES and VAR-TOKEN-REFUSE slices
+
+No row closed in this pass. Rows that moved state are listed in the roadmap group files.
+
+Merged slices:
+- **CLI #508 (2026-12-04, `2eb474195`):** VAR-TOKEN-REFUSE S1: a `${...}` variable token in a pipeline file is refused with a coded reason, so it never runs as literal text. The row is added to the roadmap by docs PR #505, which is still open.
+- **CLI #509 (2026-12-04, `1f79e79c9`):** TYPE-ROUNDTRIP S3: an end-to-end CLI test proves the engine type round-trip fixes.
+- **CLI #510 (2026-12-04, `a36eabc41`):** DATE-RANGE-SENTINEL S8: `--preserve-date` on `fit` counts a placeholder date exactly.
+- **CLI #511 (2026-12-04, `87167e7ce`):** RUN-STREAM S1b-1: resident tables stream through the target sink.
+- **CLI #512 (2026-12-05, `49c3efe09`):** FLAG-NAMES C1: adds the `--out-dir`, `--output` and `-y` spellings. The plan keeps the old spellings as aliases. The row is added by docs PR #505, which is still open.
+- **CLI #513 (2026-12-04, `d8ada1254`):** ENV-FREEZE C1: a test freezes the public `DECOY_*` environment names the CLI reads.
+- **CLI #514 (2026-12-04, `b6d036ec8`):** RUN-STREAM S1b-2: tests for sink failures and fixed-folder runs.
+- **Engine #941 (2026-12-04, `e07459965`):** PER-COLUMN-ROUTING S1: mixed native and Python columns route per column on the chunked lane.
+- **Engine #961 (2026-12-04, `208be6bf1`):** LARGE-STRING-CAST S3a: targeted `large_string` columns run on the unified slice.
+- **Engine #962 (2026-12-04, `534b2833d`):** TYPE-ROUNDTRIP S3a: removes an unused `Given exact output` part of the work order.
+- **Engine #964 (2026-12-05, `82b31a6c5`):** TEXT-REDACT-RUST-SPLICE S1b: adds the checked Python boundary for the Rust splice in `text_redact`.
+- **Engine #965 (2026-12-05, `cc6c634ad`):** GEN-NONFAKER-DRAWS S1b: exact-string computed faker draws run natively on the chunked lane.
+- **Engine #966 (2026-12-04, `7e03036de`):** ENV-FREEZE E1: the engine freezes its `DECOY_*` names and drops two dead ones.
+
 ## 2026-12-03: 24q GEN-TYPES, CODE-SET-NATIVE, COLUMN-SHAPE-RULE and FIT-CODES-TEXT closed
 
 Four rows closed (each leaves its group file):
