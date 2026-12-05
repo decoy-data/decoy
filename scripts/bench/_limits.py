@@ -50,6 +50,16 @@ _GCP_MACHINE_TYPE = {
     "Medium": "n2-standard-8",
     "Large": "n2-standard-16",
 }
+GCP_MACHINE_TYPES = frozenset(_GCP_MACHINE_TYPE.values())
+# Every code `check_host`, `check_resources` and `class_check` can return, so the publisher can
+# tell a real class-check reason from text it must not copy into the site file.
+CLASS_FAILURE_CODES = frozenset(
+    {
+        "platform", "machine_type", "memory_total", "cpus", "cgroup_layout", "cgroup_root",
+        "cgroup_limit", "cpu_quota", "rlimit", "max_memory_bytes", "threads_bundle",
+        "threads_class", "max_memory_source", "threads_source", "bundle_values",
+    }
+)  # fmt: skip
 _METADATA_URL = "http://169.254.169.254/computeMetadata/v1/instance/machine-type"
 
 # MemTotal is the installed memory minus what the kernel reserves, so a Linux host sits just
