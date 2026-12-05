@@ -332,20 +332,17 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
-    try:
-        from decoy_engine.plan import PlanCompileError
+    from decoy_engine.plan import PlanCompileError
 
-        if isinstance(exc, PlanCompileError):
-            # Shared with run/validate/preflight/plan: a spaCy-missing NER
-            # failure must name decoy-cli's own [ner] extra, not the
-            # engine's decoy-engine[ner] install line.
-            from decoy.cli.extras import plan_compile_error_fields
+    if isinstance(exc, PlanCompileError):
+        # Shared with run/validate/preflight/plan: a spaCy-missing NER
+        # failure must name decoy-cli's own [ner] extra, not the
+        # engine's decoy-engine[ner] install line.
+        from decoy.cli.extras import plan_compile_error_fields
 
-            err_code, message = plan_compile_error_fields(exc)
-            msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
-        else:
-            msg = str(exc)
-    except ImportError:
+        err_code, message = plan_compile_error_fields(exc)
+        msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
+    else:
         msg = str(exc)
 
     from decoy.ui.output import OutputMode

@@ -85,6 +85,8 @@ PASSTHROUGH_COLUMNS: dict[str, tuple[str, ...]] = {
 }
 # Strategies the pipelines use, as `strategy_catalog()` names them.
 STRATEGIES = ("faker", "redact", "date_shift", "bucketize")
+# Generation methods the GENERATE pipeline uses, for the page's strategy list.
+GENERATE_STRATEGIES = ("sequence", "faker", "categorical")
 
 # The `redact` replacement is the engine default. A redacted column holds only this text (and
 # null where the source was null).

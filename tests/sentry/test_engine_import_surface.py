@@ -17,8 +17,10 @@ product scan already covers.
 from __future__ import annotations
 
 import ast
+import builtins
 import importlib
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -58,7 +60,11 @@ def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
     return parents
 
 
-def _is_guarded(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+def _is_guarded(
+    node: ast.AST,
+    parents: dict[ast.AST, ast.AST],
+    caught: Callable[[str], bool] = _GUARD_EXCEPTIONS.__contains__,
+) -> bool:
     cur = node
     while cur in parents:
         parent = parents[cur]
@@ -70,12 +76,46 @@ def _is_guarded(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
                     else list(handler.type.elts)
                 )
                 for t in names:
-                    if t is None or (isinstance(t, ast.Name) and t.id in _GUARD_EXCEPTIONS):
+                    if t is None or (isinstance(t, ast.Name) and caught(t.id)):
                         return True
-                    if isinstance(t, ast.Attribute) and t.attr in _GUARD_EXCEPTIONS:
+                    if isinstance(t, ast.Attribute) and caught(t.attr):
                         return True
         cur = parent
     return False
+
+
+def _names_an_import_error(name: str) -> bool:
+    """A handler for `ImportError` or a subclass (or a bare `except:`) probes for a missing module.
+
+    `except Exception` around an engine import swallows a runtime error from the call instead.
+    """
+    cls = getattr(builtins, name, None)
+    return isinstance(cls, type) and issubclass(cls, ImportError)
+
+
+def _is_import_guarded(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
+    return _is_guarded(node, parents, _names_an_import_error)
+
+
+def probed_engine_imports(root: Path) -> list[str]:
+    """Every `decoy_engine` import inside a `try` that catches `ImportError` (or bare `except`)."""
+    found: list[str] = []
+    for path in _iter_py(root):
+        rel = path.relative_to(root).as_posix()
+        tree = ast.parse(path.read_text(encoding="utf-8"), filename=rel)
+        parents = _parents(tree)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                module = node.module if node.level == 0 else None
+                names = [module] if module else []
+            elif isinstance(node, ast.Import):
+                names = [alias.name for alias in node.names]
+            else:
+                continue
+            if any(n == _ENGINE or n.startswith(_ENGINE + ".") for n in names if n):
+                if _is_import_guarded(node, parents):
+                    found.append(f"{rel}:{node.lineno}")
+    return found
 
 
 def collect_engine_refs(root: Path) -> list[EngineRef]:
@@ -359,6 +399,16 @@ def test_every_engine_import_resolves_against_the_pinned_engine() -> None:
     )
 
 
+def test_no_engine_import_is_probed_for_import_errors() -> None:
+    """The CLI pins one exact engine, so a `try/except ImportError` around a `decoy_engine`
+    import guards an engine the pin cannot install. Import the name plainly. No allowlist."""
+    probed = probed_engine_imports(_SRC)
+    assert not probed, (
+        "decoy_engine imports wrapped in a try that catches ImportError (import them plainly):"
+        "\n  - " + "\n  - ".join(probed)
+    )
+
+
 def test_every_run_pipeline_keyword_exists_on_the_pinned_engine() -> None:
     """Every keyword the CLI passes to `run_pipeline`, including those reaching
     it through a `**kwargs` dict, must be a parameter of the installed engine's
@@ -413,6 +463,24 @@ def test_sentry_does_not_excuse_a_guarded_missing_engine_name(tmp_path: Path) ->
         "try:\n    from decoy_engine import no_such_engine_symbol\nexcept ImportError:\n    pass\n",
     )
     assert len(missing_engine_refs(tmp_path)) == 1
+
+
+def test_import_probe_sentry_finds_an_import_error_guard(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "mod.py",
+        "try:\n    from decoy_engine.x import Y\nexcept ImportError:\n    pass\n",
+    )
+    assert probed_engine_imports(tmp_path) == ["mod.py:2"]
+
+
+def test_import_probe_sentry_ignores_an_except_exception_guard(tmp_path: Path) -> None:
+    _write(
+        tmp_path,
+        "mod.py",
+        "try:\n    from decoy_engine.x import Y\nexcept Exception:\n    pass\n",
+    )
+    assert probed_engine_imports(tmp_path) == []
 
 
 def test_sentry_flags_an_attribute_on_the_bare_engine_module(tmp_path: Path) -> None:
