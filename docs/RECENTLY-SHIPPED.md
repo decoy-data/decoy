@@ -11,6 +11,15 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-05 (roadmap close, batch 3): two generation rows closed
+
+Two rows closed (each leaves its group file). Every slice in each plan is merged. Each listed PR was checked as merged. PR numbers are engine unless marked CLI.
+
+- GEN-STREAM-ALL: S1a #813, S1b-A #865, S1b-B0 #869, S1b-B #878, S1b-C #971, S2a #870, S2b #877, S3a-1 #900, S3a-2 #917, S3b #918, S4a #950, S4b #960, GSA-TYPE-FIX #903 and S4-cli CLI #522. Every generate column type now runs on the streamed lane, so a generate job no longer drops to the slow path for a Faker, provider, lookup, statistical or inherit column. The run card shows a `Generation` fact, and `--json` has `generation_route`. S1b-C (#971, merged 2026-12-05) came after the 0.28.11 tag, so it ships in the next engine release.
+- GEN-VECTOR-STREAMS: S1 #848, S2-lite #952 and S3 #959. Sequence, constant, distribution, `reference` random and foreign key columns draw in batches, with the same output bytes. Revision 7 of the plan replaced S2 with S2-lite. It moved the Arrow parent-key copy, categorical and weighted replay and the lookup array path to V2 (plan section 17.4).
+
+The "rows block 1.0" count went from 44 (34 open) to 42 (32 open).
+
 ## 2026-12-05 (roadmap close, batch 2): eleven rows closed
 
 Eleven rows closed (each leaves its group file). A planner checked that every slice in each plan is merged. Each listed PR was checked as merged. PR numbers are engine unless marked CLI.
