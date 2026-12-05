@@ -274,8 +274,13 @@ DETECTOR_LOGGER = "decoy_engine.detectors"
 
 class _ErrConsoleHandler(logging.Handler):
     def __init__(self, state: OutputState) -> None:
+        # Lazy: output.py loads on every command, the engine import is costly.
+        from decoy_engine.safe_output import SafeRecordFilter
+
         super().__init__(logging.INFO)
         self._state = state
+        # The engine attaches this filter to its own handlers; this one is ours, so it needs it too.
+        self.addFilter(SafeRecordFilter())
 
     def emit(self, record: logging.LogRecord) -> None:
         self._state.err_console.print(record.getMessage(), markup=False, highlight=False)

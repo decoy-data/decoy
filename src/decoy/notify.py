@@ -55,11 +55,16 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
+from urllib.parse import urlsplit
+
+from decoy_engine.safe_output import SafeRecordFilter
 
 from decoy import _outbound
-from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
+# Records logged on this logger print no exception text or raw %-args; a handler-level filter
+# would miss them when a host program attaches its own handler.
+logger.addFilter(SafeRecordFilter())
 
 ChannelKind = Literal["webhook", "slack", "email"]
 RunStatus = Literal["success", "failure"]
@@ -457,8 +462,11 @@ def _host_only(url: str) -> str:
     """The bare host (or IPv6 literal in brackets), never the port, the full URL (which may
     carry an auth token in its path or query string, e.g. a Slack incoming-webhook URL) or
     `user:password@`."""
-    parts = safe_url_parts(url)
-    return parts.host if parts else "(unknown host)"
+    try:
+        # `hostname` never carries userinfo or the port, so a password in the URL cannot reach a log.
+        return urlsplit(url).hostname or "(unknown host)"
+    except ValueError:
+        return "(unknown host)"
 
 
 def _redact_email(addr: str) -> str:
