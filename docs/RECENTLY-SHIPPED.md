@@ -11,6 +11,16 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-05 (second batch): RATCHET-BURNDOWN BD-E3, RATCHET-GROWTH RG-C1a-1 and RG-C1a-2, GEN-VECTOR-STREAMS S2-lite
+
+No row closed in this pass.
+
+Merged slices:
+- **CLI #504 (2026-12-04, `005354419`):** RATCHET-GROWTH RG-C1a-2: the ratchet reads every baseline and allowlist through one strict loader. A bad entry, such as a string count, stops the gate with exit code 2 and a clear message instead of a traceback.
+- **Engine #957 (2026-12-04, `fb368dbd1`):** RATCHET-BURNDOWN BD-E3: engine modules that read a table's generated columns now call one helper, `generate_columns_of`. Behavior is the same.
+- **Engine #952 (2026-12-04, `922062605`):** GEN-VECTOR-STREAMS S2-lite: a `reference` column with `distribution: random` draws its key indices in chunks of up to 4096, so generation is faster. The output bytes are the same.
+- **CLI #503 (2026-12-04, `8aa8f24c0`):** RATCHET-GROWTH RG-C1a-1: the ratchet checker reports a bad sentry registry row, such as an unknown `kind`, or a rejected path as a named finding instead of a traceback.
+
 ## 2026-12-05: GEN-STREAM-ALL S4b, GEN-VECTOR-STREAMS S3 and NOTIFY-HOST-BARE S1
 
 No row closed in this pass.
