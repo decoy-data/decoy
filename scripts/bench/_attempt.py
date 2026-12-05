@@ -186,6 +186,10 @@ def _outcome(command: str, run: _supervise.Supervised) -> tuple[str, str | None]
         return NOT_MEASURED, f"killed by signal {run.signal} (cause not confirmed)"
     if kind == _supervise.RUNTIME:
         return NOT_MEASURED, "runtime error"
+    if (
+        run.returncode == _supervise.EXIT_USAGE
+    ):  # e.g. the CLI refuses to start without its native companion
+        return NOT_MEASURED, "refused to start (usage error)"
     return NOT_MEASURED, "unknown exit"
 
 

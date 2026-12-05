@@ -332,6 +332,7 @@ def test_an_interrupt_leaves_started_and_commands_but_no_attempt(
     [
         ("sys.exit(3)", "not_measured", "runtime error"),
         ("sys.exit(5)", "refused", sup.CODE_UNAVAILABLE),
+        ("sys.exit(1)", "not_measured", "refused to start (usage error)"),
         ("sys.exit(9)", "not_measured", "unknown exit"),
     ],
 )

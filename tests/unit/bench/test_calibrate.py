@@ -40,6 +40,12 @@ def one_k_cell(monkeypatch):
         "SUBSET-MASK",
         dataclasses.replace(sc.SCENARIOS["SUBSET-MASK"], sizes=("1k",)),
     )
+    # The bench itself keeps the product's default (native on, so a missing companion fails the
+    # run loudly). CI has no companion, so these real-CLI runs switch it off.
+    real_arguments = at.run_arguments
+    monkeypatch.setattr(
+        at, "run_arguments", lambda sid, pipeline: [*real_arguments(sid, pipeline), "--no-native"]
+    )
     monkeypatch.setattr(_limits, "check_host", lambda machine, facts: [])
     monkeypatch.setattr(_limits, "class_check", lambda *a, **k: ({}, lambda resources: []))
 

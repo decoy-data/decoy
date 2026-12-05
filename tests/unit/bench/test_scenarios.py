@@ -175,6 +175,7 @@ def test_subset_digest_definition():
         sc.subset_digest([])
 
 
+@pytest.mark.serial  # reads the free disk of the host through the budget helpers
 def test_subset_parent_count_and_denominators():
     assert [sc.subset_parent_count(n) for n in (1, 5, 1_000, 1_000_000)] == [1, 1, 100, 100_000]
     assert sc.denominator_rows("MASK", 1_000_000) == 1_000_000
