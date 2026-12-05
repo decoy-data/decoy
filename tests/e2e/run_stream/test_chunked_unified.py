@@ -26,7 +26,7 @@ from typer.testing import CliRunner
 
 from decoy import _native_gate as native_gate
 from decoy.__main__ import app
-from tests.e2e.run_stream._chunked_cases import CASES
+from tests.e2e.run_stream._chunked_cases import CASES, CORRUPT_SOURCES
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
@@ -86,7 +86,15 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     size = str(case.sizes[0])
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, flag])
     assert result.exit_code == _expected()["entries"][f"{name}@{size}"]["exit"], result.output
-    for marker in ("@x.com", "@example.com", "ArrowInvalid", "Snappy", "decompress"):
+    # The forbidden set is every non-null cell of the source table the builder wrote, not a
+    # hand-written list. Cells under 4 characters are skipped: a short number can appear in a
+    # run's output by chance, and the row-group fixture's ids start at 7,000,000 for that reason.
+    cells = {str(v) for col in CORRUPT_SOURCES[name]().columns for v in col.to_pylist()}
+    forbidden = {c for c in cells if len(c) >= 4}
+    assert forbidden, "the fixture has no value to look for"
+    leaked = [c for c in forbidden if c in result.output]
+    assert not leaked, f"{len(leaked)} source cell(s) in the output"
+    for marker in ("ArrowInvalid", "Snappy", "decompress"):
         assert marker not in result.output, marker
 
 
