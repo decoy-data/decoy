@@ -379,8 +379,9 @@ def _targetless_late(root: Path) -> Path:
 # --- C8: a Parquet decoder error ends the run with a coded refusal ----------------------
 
 
-# Every cell of both tables is a value no run's output holds by chance: numbers start at
-# 7,000,000, strings carry the digits or the `user` prefix.
+# Every cell of both tables is a value no run's output holds by chance. The output carries hex
+# digests, and a 7-digit id turned up inside one (1 run in 3), so numbers have 10 digits and
+# strings carry a unique prefix or digit run of 9 characters or more.
 
 
 def corrupt_footer_table() -> pa.Table:
@@ -389,7 +390,7 @@ def corrupt_footer_table() -> pa.Table:
         {
             "ssn": [f"7{i:08d}" for i in range(n)],
             "email": [f"user{i}@example.com" for i in range(n)],
-            "visits": [7_000_000 + i for i in range(n)],
+            "visits": [7_000_000_000 + i for i in range(n)],
         },
         schema=SOURCE_SCHEMA,
     )
@@ -398,7 +399,7 @@ def corrupt_footer_table() -> pa.Table:
 def corrupt_row_group_table() -> pa.Table:
     n = 150_000
     return pa.table(
-        {"id": [7_000_000 + i for i in range(n)], "email": [f"user{i}@x.com" for i in range(n)]}
+        {"id": [7_000_000_000 + i for i in range(n)], "email": [f"user{i}@x.com" for i in range(n)]}
     )
 
 

@@ -38,14 +38,14 @@ KEYS = sorted(f"{c.name}@{n}" for c in CASES.values() for n in c.sizes)
 runner = CliRunner()
 
 
-def _files_in(dirs: set[Path]) -> dict[Path, str]:
-    # The run's own `.decoy` folder (evidence and run records) differs on every run, so it is
-    # left out; any other file under a target directory, nested or not, counts.
+def _files_in(dirs: set[Path], run_state: Path) -> dict[Path, str]:
+    # `run_state` is the one folder the run owns (evidence and run records, different on every
+    # run). Any other file under a target directory, nested or not, counts, whatever its name.
     return {
         p: hashlib.sha256(p.read_bytes()).hexdigest()
         for d in dirs
         for p in sorted(d.rglob("*"))
-        if p.is_file() and ".decoy" not in p.relative_to(d).parts
+        if p.is_file() and not p.resolve().is_relative_to(run_state)
     }
 
 
@@ -59,9 +59,10 @@ def observe(root: Path, key: str) -> dict[str, Any]:
     cfg = CASES[name].build(root)
     targets = {Path(t["path"]) for t in yaml.safe_load(cfg.read_text())["targets"].values()}
     dirs = {t.parent for t in targets}
-    before = _files_in(dirs)
+    run_state = (root / ".decoy").resolve()
+    before = _files_in(dirs, run_state)
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size])
-    after = _files_in(dirs)
+    after = _files_in(dirs, run_state)
     left = {p: h for p, h in after.items() if p in targets or before.get(p) != h}
 
     def rel(p: Path) -> str:
@@ -116,7 +117,7 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     forbidden = {str(v) for col in table.columns for v in col.to_pylist() if v is not None}
     non_null = sum(len(col) - col.null_count for col in table.columns)
     assert len(forbidden) == non_null > 0, "a cell repeats or is too common to look for"
-    assert all(len(c) >= 7 for c in forbidden), "a cell is short enough to occur by chance"
+    assert all(len(c) >= 9 for c in forbidden), "a cell is short enough to occur by chance"
     leaked = [c for c in forbidden if c in result.output]
     assert not leaked, f"{len(leaked)} source cell(s) in the output"
     for marker in ("@example.com", "@x.com", "ArrowInvalid", "Snappy", "decompress"):
