@@ -11,6 +11,26 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-05 (roadmap close, batch 2): eleven rows closed
+
+Eleven rows closed (each leaves its group file). A planner checked that every slice in each plan is merged. Each listed PR was checked as merged. PR numbers are engine unless marked CLI.
+
+- LARGE-STRING-CAST and UF-DOMAIN: UF-S1 #770, UF-S2 #864 and S3a #961. They ship in engine 0.28.11 with CLI repin #519. The old S3b moved to 1.x (plan section 11).
+- TYPE-ROUNDTRIP: S0 #924, S1 #942, S2 #956, S3a #962 and S3b CLI #509. It ships in engine 0.28.11 with CLI repin #519.
+- DATE-RANGE-SENTINEL: S1 #882, S2 #921, S3 #933, S4 #837, S5a-1a #863, S5a-1b #887, S5a-1c #920, S5a-2 #929, S5b #842, S6 #945, S7 #955, S8 CLI #510 and ASSEMBLER-LABELS #939. Released in engine 0.28.10 with CLI repin #506. DEP-FLOOR is half built: the pandas 2.0 floor (#915) is in, but the pyarrow-14 import check and the CI floor legs are not. It is tracked as a separate, older issue.
+- 63 SAMPLE: SC0 CLI #225, SE1 #527, SE2 #547, SE3a #593, SE3b #595, SC1 CLI #365, SC2 CLI #449, SC3 CLI #450, SE4 #862 and the help-text unhide CLI #500.
+- 74 F26: E1 #638, E2a #641, E3a-1 #873, E3a-2 #892, E3b-1 #898 and E3b-2 #919, with CLI repin #519. E2b and the cleanup work are row 74b.
+- PRE-SCAN-RUN: C0 CLI #418, C1a CLI #457, C1 CLI #466, C1m CLI #484, C2 CLI #486 and engine #893.
+- CLI-SPLIT: report CLI #411, fit CLI #413 and preflight CLI #488.
+- 24p GEN-PROVIDERS: E1 #661, E2 #778 and E3 #866.
+- EXPECT-OFF-ROUTE: S1 #774, S2 #812, S3 #855, and S4 engine #946 with CLI #492.
+- FPE-CHECKSUM-NATIVE: S1 #803, S2a #815, S2b-core #859, S2b #867 and S3 #906. IBAN is a stated non-goal.
+- EXPERIMENTAL-TIER: X0 #697, S0 #832 and S1 CLI #441.
+
+The "rows block 1.0" count went from 55 (45 open) to 44 (34 open).
+
+Other text fixed: RATCHET-GROWTH no longer says NOT STARTED (RG-E1 to RG-E3 and RG-C1a are merged, RG-C1b is not). Row 24zi lists only C-F1a2 as left (E-F1 and E-F2 are merged). DECOY-LANG says S1 to S6 are merged and S8 is left.
+
 ## 2026-12-05 (roadmap close): GEN-NONFAKER-DRAWS and NONFK-OOM closed
 
 Two rows closed (each leaves its group file). Every listed PR was checked as merged.
