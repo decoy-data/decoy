@@ -17,8 +17,10 @@ product scan already covers.
 from __future__ import annotations
 
 import ast
+import builtins
 import importlib
 import inspect
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -27,9 +29,6 @@ _SRC = _ROOT / "src" / "decoy"
 _TESTS = _ROOT / "tests"
 _ENGINE = "decoy_engine"
 _GUARD_EXCEPTIONS = {"ImportError", "ModuleNotFoundError", "Exception", "BaseException"}
-# The narrow set: a handler for these (or a bare `except:`) is a probe for a missing module.
-# `except Exception` around an engine import swallows a runtime error from the call instead.
-_IMPORT_PROBE_EXCEPTIONS = {"ImportError", "ModuleNotFoundError"}
 
 
 @dataclass(frozen=True)
@@ -64,7 +63,7 @@ def _parents(tree: ast.AST) -> dict[ast.AST, ast.AST]:
 def _is_guarded(
     node: ast.AST,
     parents: dict[ast.AST, ast.AST],
-    caught: set[str] = _GUARD_EXCEPTIONS,
+    caught: Callable[[str], bool] = _GUARD_EXCEPTIONS.__contains__,
 ) -> bool:
     cur = node
     while cur in parents:
@@ -77,16 +76,25 @@ def _is_guarded(
                     else list(handler.type.elts)
                 )
                 for t in names:
-                    if t is None or (isinstance(t, ast.Name) and t.id in caught):
+                    if t is None or (isinstance(t, ast.Name) and caught(t.id)):
                         return True
-                    if isinstance(t, ast.Attribute) and t.attr in caught:
+                    if isinstance(t, ast.Attribute) and caught(t.attr):
                         return True
         cur = parent
     return False
 
 
+def _names_an_import_error(name: str) -> bool:
+    """A handler for `ImportError` or a subclass (or a bare `except:`) probes for a missing module.
+
+    `except Exception` around an engine import swallows a runtime error from the call instead.
+    """
+    cls = getattr(builtins, name, None)
+    return isinstance(cls, type) and issubclass(cls, ImportError)
+
+
 def _is_import_guarded(node: ast.AST, parents: dict[ast.AST, ast.AST]) -> bool:
-    return _is_guarded(node, parents, _IMPORT_PROBE_EXCEPTIONS)
+    return _is_guarded(node, parents, _names_an_import_error)
 
 
 def probed_engine_imports(root: Path) -> list[str]:
