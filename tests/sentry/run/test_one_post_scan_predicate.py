@@ -1,12 +1,13 @@
 """G-ONE-POST-SCAN-PREDICATE: whether the post-scan gate applies is the engine's one answer.
 
 The engine owns `post_scan_gate_applies(config)`: a relationship is declared or the integrity
-suite is on. The CLI asks it at three sites, and a site that inspects the config itself would
+suite is on. The CLI asks it at four sites, and a site that inspects the config itself would
 drift from the engine's gate (DELIV row 7, slice CR, plan section 7):
 
 * `_report_missing` in `cli/run/_deliver.py` (a gated run with no report delivers nothing),
 * `_refuse_chunked_integrity_requested` and `_note_chunked_key_check_skipped` in
-  `cli/run/_execute.py` (the chunked refusal and its relationship-only warning).
+  `cli/run/_execute.py` (the chunked refusal and its relationship-only warning),
+* `sink_unused_reason` in `cli/run/_sink_policy.py` (a gated run passes no sink).
 
 This walks `src/decoy/cli/run/` and fails when a site stops calling the predicate, when any
 code there reads `relationships` from a config itself, or when `post_scan_integrity_requested`
@@ -31,8 +32,9 @@ CALLERS = (
     ("_deliver.py", "_report_missing"),
     ("_execute.py", "_refuse_chunked_integrity_requested"),
     ("_execute.py", "_note_chunked_key_check_skipped"),
+    ("_sink_policy.py", "sink_unused_reason"),
 )
-PICKERS = frozenset(CALLERS[1:])
+PICKERS = frozenset(CALLERS[1:3])
 
 
 def _is_named(node: ast.AST, name: str) -> bool:

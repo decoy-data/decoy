@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **`decoy run` says whether it passed the engine a target sink (RUN-STREAM S1b-3).** The run card has a `Sink` fact after `Route`, and `--json` has `result.route.sink`: `used`, or one of `run.sink_unused.vault`, `.post_scan`, `.target_format` or `.large_text`. `used` means the CLI passed the sink, not that every table streamed. The field and the fact are left out when the run is refused before it starts and on `--chunked`. The `--json` shape snapshot lists `/result/route/sink`.
+
 - **`decoy run` shows how generation ran (GEN-STREAM-ALL S4).** The run card has a `Generation` fact after `Route`, and `--json` has a `generation_route` field with the route (`streamed`, `resident` or `legacy`) and, for `legacy`, one decline per column with its table, column and reason code. The field is left out when the engine reports nothing or when the report is not well formed, and when the sample is withheld.
 
 - **`decoy fit --preserve-date COLUMN=YYYY-MM-DD` counts a placeholder date exactly (DATE-RANGE-SENTINEL S8).** The option is repeatable and needs `--include-values` and a date column named in `--parse-dates`. The snapshot records the count of each declared date and keeps it out of the column's range and year bins; the generate column states the same dates in `preserve_values`. The declaration is split at the last `=`. A bad column or date is refused without printing the argument, and no snapshot is written. It is refused with `--epsilon`. A fit without the option is unchanged.
