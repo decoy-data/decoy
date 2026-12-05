@@ -326,9 +326,12 @@ def _chunked_route_label(evidence: list[Any] | None) -> str:
     return "chunked stream (pandas)"
 
 
-def _table_state(e: Any) -> str:
+def _table_state(e: object) -> str:
     """One table's state: `native`, `mixed` (native and Python columns) or `pandas`."""
-    if not (e.compiled_kernel_executed or e.pool_select_executed):
+    ran_native = getattr(e, "compiled_kernel_executed", False) or getattr(
+        e, "pool_select_executed", False
+    )
+    if not ran_native:
         return "pandas"
     python_columns = any(r.route == "oracle" for r in getattr(e, "node_routes", ()) or ())
     return "mixed" if python_columns else "native"
