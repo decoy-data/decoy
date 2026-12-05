@@ -186,11 +186,6 @@ def _apply_mask_secret(config_dict: dict, mask_secret: str | None) -> None:
             "mask_secret_ref from the config."
         ),
     )
-    if (config_dict.get("global_settings") or {}).get("mask_secret_ref") is not None:
-        try:
-            import decoy_engine.keyprovider  # noqa: F401
-        except ImportError as exc:
-            raise MaskSecretConfigError(_mask_secret_guidance.OLD_ENGINE_API) from exc
 
 
 def _build_generation_resolver(master_key: str | bytes | None, key_label: str | None):

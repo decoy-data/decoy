@@ -71,6 +71,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 - **The Python API is experimental (EXPERIMENTAL-TIER).** `decoy.mask`, `decoy.scan`, `MaskSecretConfigError`, `ConfigValidationError` and `UnsupportedCloudEndpointError` may change in a 1.x minor release. Their docstrings now start with `Experimental:`, and `docs/release/versioning.md` has a "Stability tiers" section. No behavior changes.
 
+### Removed
+
+- **The CLI no longer probes for an engine older than 0.4.0 before a keyed run, `decoy tokenize` or `decoy.mask()`.** The exact engine pin already rules that engine out, and such an engine cannot load. The "Upgrade decoy-engine to 0.4.0 or later" message is gone (24zk C-S1b).
+
 ### Documentation
 
 - **The frozen-surface map lists every `DECOY_*` environment variable as public or internal (ENV-FREEZE).** `versioning.md` makes the public names part of the 1.0 contract, and a new sentry fails when code reads a name the map does not list.

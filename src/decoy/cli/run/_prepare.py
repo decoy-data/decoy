@@ -8,7 +8,7 @@ from pathlib import Path
 import typer
 from rich.text import Text
 
-from decoy import _mask_secret, _mask_secret_guidance, _native_gate, _resources
+from decoy import _mask_secret, _native_gate, _resources
 from decoy._config_file import read_config_bytes
 from decoy.cli import gen
 from decoy.cli.gate import (
@@ -459,19 +459,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     # YAML can set; one source per run, presence-keyed, never echoed (the
     # flag has no env var, so None means "flag absent").
     _mask_secret.apply_mask_secret(ctx.config_dict, ctx.mask_secret, error=_MaskSecretUsageError)
-    if (ctx.config_dict.get("global_settings") or {}).get("mask_secret_ref") is not None:
-        # A mask_secret_ref is only honored by a DE-02 engine; a
-        # pre-DE-02 engine has no `keyprovider` module and would
-        # SILENTLY IGNORE the ref, emitting job-seed-keyed output
-        # (fail-open). The pyproject floor (decoy-engine>=0.4.0, DE-02's
-        # release marker) is the first line of defense; this runtime
-        # probe is defense-in-depth against a broken or forced install
-        # that satisfies the resolver but lacks keyprovider -- refuse
-        # the run rather than leak an unkeyed artifact.
-        try:
-            import decoy_engine.keyprovider  # noqa: F401
-        except ImportError as exc:
-            raise _MaskSecretUsageError(_mask_secret_guidance.OLD_ENGINE_RUN) from exc
 
     ctx._ev_config_dict = ctx.config_dict
     ctx._ev_engine_version = ctx.engine_version

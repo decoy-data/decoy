@@ -297,20 +297,10 @@ def tokenize(
             hint_text="decoy tokenize pipeline.yaml --vault tokens.db --mask-secret env:DECOY_MASK_SECRET",
         )
         raise typer.Exit(code=EXIT_USAGE)
-    # Defense-in-depth: a mask_secret_ref is only honored by a DE-02 engine; one
-    # without the keyprovider module would SILENTLY IGNORE the ref and emit
-    # job-seed-keyed (forgeable) tokens. The engine pin guarantees it; probe
-    # anyway and refuse rather than leak an unkeyed artifact on a broken install.
-    try:
-        # Importing the name doubles as the keyprovider presence probe (an
-        # ImportError means a pre-DE-02 engine) and binds MaskSecretError for
-        # the run_pipeline failure handler below, which maps a well-shaped but
-        # unresolvable secret (missing env var, unreadable/short file) to a
-        # clean coded usage error instead of the catch-all.
-        from decoy_engine.keyprovider import MaskSecretError
-    except ImportError as exc:
-        _emit_error(_mask_secret_guidance.OLD_ENGINE_TOKENIZE)
-        raise typer.Exit(code=EXIT_USAGE) from exc
+    # Binds MaskSecretError for the run_pipeline failure handler below, which maps a well-shaped
+    # but unresolvable secret (missing env var, unreadable/short file) to a clean coded usage
+    # error instead of the catch-all.
+    from decoy_engine.keyprovider import MaskSecretError
 
     # The gate's layout check, before any folder or source: the same one `run` makes. The vault
     # is a typed side file, so no target can replace it.
