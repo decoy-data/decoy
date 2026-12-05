@@ -507,16 +507,10 @@ def mask(
             `None` (default): needs a healthy decoy-engine-native companion and
             raises `NativeGateError` (code `native_required_<reason>`) up front
             when it is absent or broken; pass `False` to run on the Python path.
-            `True`: require that a compiled native kernel actually
-            executed -- raises `decoy._native_gate.NativeGateError` up front
-            for a shape that could never route through the unified slice
-            (a generate/mixed config) or an absent/broken companion, or
-            AFTER the run, before anything is written or returned, if the
-            job finished with no compiled-kernel evidence. `False`: force
-            the legacy pandas adapter (the same rollback `--no-native`
-            gives the CLI). Routed through the SAME shared gate `decoy run`
-            uses, so this cannot silently write an ineligible-shape result
-            the CLI would refuse.
+            `True`: require a compiled native kernel; raises up front for a
+            generate/mixed shape or a bad companion, and after the run (before
+            any write) if no compiled-kernel evidence exists. `False`: the
+            legacy pandas adapter (`--no-native`). Same shared gate as `decoy run`.
 
     Returns:
         The masked/generated table as a `pandas.DataFrame`, when the
