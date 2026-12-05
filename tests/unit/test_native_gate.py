@@ -127,7 +127,9 @@ def test_candidate_requires_non_chunked_and_mask_only():
 # ---------------------------------------------------------------------------
 
 
-def _evidence(*, ran: bool = False, pool: bool = False, admitted: bool = True, reason=None):
+def _evidence(
+    *, ran: bool = False, pool: bool = False, admitted: bool = True, reason=None, routes=()
+):
     from types import SimpleNamespace
 
     return SimpleNamespace(
@@ -135,6 +137,7 @@ def _evidence(*, ran: bool = False, pool: bool = False, admitted: bool = True, r
         reroute_reason=reason,
         compiled_kernel_executed=ran,
         pool_select_executed=pool,
+        node_routes=tuple(SimpleNamespace(route=r) for r in routes),
     )
 
 
@@ -167,6 +170,17 @@ def test_classify_route_chunked_mixed_reads_every_table():
     assert _chunked_label(pandas, native) == "chunked stream (mixed)"  # M-C9: not first only
     assert _chunked_label(native, native) == "chunked stream (native)"
     assert _chunked_label(pandas, pandas) == "chunked stream (pandas)"
+
+
+def test_classify_route_chunked_one_mixed_table_is_mixed():
+    # Engine 0.28.11 (#941): native columns and a `pandas_oracle` column in ONE table.
+    mixed = _evidence(ran=True, routes=("native_kernel", "oracle"))
+    assert _chunked_label(mixed) == "chunked stream (mixed)"
+    assert _chunked_label(mixed, _evidence(ran=True)) == "chunked stream (mixed)"
+    # A table whose only executed work is Python reads pandas, as before.
+    assert (
+        _chunked_label(_evidence(routes=("oracle",), admitted=False)) == "chunked stream (pandas)"
+    )
 
 
 def test_classify_route_chunked_leaves_empty_input_tables_out():
