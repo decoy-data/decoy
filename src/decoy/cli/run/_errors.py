@@ -215,8 +215,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     # The reason comes from the exception as raised, before the rewrites below.
     engine_exc = exc
     # Imported lazily to keep the engine import off the help path.
-    from decoy_engine import GenerationError, VaultError, reasons
-    from decoy_engine.verification.postmask import PostScanBlockedError
+    from decoy_engine import GenerationError, PostScanBlockedError, VaultError, reasons
 
     # CLI install DX (2026-09-25): a pipeline step that lazily imports an
     # optional dependency (boto3/google-cloud-storage for a cloud
@@ -245,7 +244,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     # real exception). `()` makes the isinstance check below a harmless
     # no-op when the class is unavailable.
     try:
-        from decoy_engine.keyprovider import MaskSecretError as _MaskSecretError
+        from decoy_engine import MaskSecretError as _MaskSecretError
 
         _mask_secret_error_types: tuple = (_MaskSecretError,)
     except ImportError:

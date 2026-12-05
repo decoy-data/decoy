@@ -182,12 +182,12 @@ def preflight(
 
     from decoy_engine import (
         ConfigError,
+        PipelineConfigError,
         PipelineValidationError,
+        PlanCompileError,
         parse_pipeline_config,
         run_config_only_checks,
     )
-    from decoy_engine.config import PipelineConfigError
-    from decoy_engine.plan import PlanCompileError
 
     # -- Step 1: YAML parse ---------------------------------------------------
     try:

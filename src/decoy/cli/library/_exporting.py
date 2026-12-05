@@ -118,12 +118,12 @@ def export_lines(
 ) -> ExportLines:
     """The codec's lines for these records (raw verified envelopes, in link order), closed:
     raises `export_not_closed` rather than return a set with external links."""
-    from decoy_engine import records
+    from decoy_engine import RecordNeedsNewer
 
     raws: list[Any] = []
     for rid in ids:
         found = library.get(rid)
-        if isinstance(found, records.RecordNeedsNewer) and not found.verified:
+        if isinstance(found, RecordNeedsNewer) and not found.verified:
             continue  # a later envelope major cannot be verified or rewritten by this version
         raws.append(found.raw)
     lines = _encode(raws, refs, keep_paths)

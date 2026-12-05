@@ -22,7 +22,7 @@ def lazy_sources(config_dict: dict[str, Any], base_dir: Path) -> dict[str, Any]:
     no `path` are left out, so the caller keeps today's resident read for them. Descriptors are
     resolved against `base_dir` first, so a relative path reads from the config's folder.
     """
-    from decoy_engine.config import classify_table_kinds
+    from decoy_engine import classify_table_kinds
     from decoy_engine.profile import build_lazy_source
 
     sources = config_dict.get("sources")

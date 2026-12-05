@@ -16,8 +16,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
-    from decoy_engine import PreparedDeclaredSources, PreScanConfig
-    from decoy_engine.profiling import ScanSet
+    from decoy_engine import PreparedDeclaredSources, PreScanConfig, ScanSet
 
 DEFAULT_SCAN_ROWS: Final = 10_000
 
