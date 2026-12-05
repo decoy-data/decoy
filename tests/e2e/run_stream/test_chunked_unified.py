@@ -86,7 +86,7 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     size = str(case.sizes[0])
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, flag])
     assert result.exit_code == _expected()["entries"][f"{name}@{size}"]["exit"], result.output
-    for marker in ("@x.com", "ArrowInvalid", "Snappy", "decompress"):
+    for marker in ("@x.com", "@example.com", "ArrowInvalid", "Snappy", "decompress"):
         assert marker not in result.output, marker
 
 
