@@ -41,9 +41,11 @@ from scripts.bench._publish_checks import (
     timed_set,
 )
 
+from decoy.distribution.release_identity import CLI_REPO
+
 SCHEMA_VERSION = 1
 GENERATED_BY = "scripts/bench/publish.py"
-REPOSITORY = "decoy-data/decoy"
+REPOSITORY = CLI_REPO
 RECORDS_PREFIX = "docs/records/perf-guide"
 MEMORY_LABEL = (
     f"highest sampled RSS of the process tree, 100 ms, highest of {scenarios.TIMED_RUNS} timed runs"
