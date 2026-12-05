@@ -286,7 +286,7 @@ def _target(descriptor: dict[str, Any], shown: str) -> dict[str, Any]:
 
 
 def _header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> str:
-    from decoy_engine import keyed_columns_for_config
+    from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [Path(p).name for p in shown]
     check_text(detectors)  # engine ids and versions; a pack file could hold anything
@@ -312,7 +312,7 @@ def _header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> str
 
 def _decoy_header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> list[str]:
     """The comment lines above a `.decoy` scaffold. Every name goes through `comment_text`."""
-    from decoy_engine import keyed_columns_for_config
+    from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [Path(p).name for p in shown]
     check_text(detectors)  # engine ids and versions; a pack file could hold anything
