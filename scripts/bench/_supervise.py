@@ -43,6 +43,7 @@ RUNTIME = "runtime"
 SIGNAL = "signal"
 OTHER = "other"
 
+EXIT_USAGE = 1  # decoy.cli.exit_codes.EXIT_USAGE: bad input, or a start the CLI refuses
 EXIT_RUNTIME = 3  # decoy.cli.exit_codes.EXIT_RUNTIME, bound by the real-CLI tests
 EXIT_CAPACITY = 5  # decoy.cli.exit_codes.EXIT_CAPACITY
 

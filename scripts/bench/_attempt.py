@@ -22,7 +22,8 @@ import re
 import secrets
 import shutil
 import subprocess
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -185,6 +186,10 @@ def _outcome(command: str, run: _supervise.Supervised) -> tuple[str, str | None]
         return NOT_MEASURED, f"killed by signal {run.signal} (cause not confirmed)"
     if kind == _supervise.RUNTIME:
         return NOT_MEASURED, "runtime error"
+    if (
+        run.returncode == _supervise.EXIT_USAGE
+    ):  # e.g. the CLI refuses to start without its native companion
+        return NOT_MEASURED, "refused to start (usage error)"
     return NOT_MEASURED, "unknown exit"
 
 
@@ -298,12 +303,88 @@ def _preflight(
                 expected_sha256=dict(expected_sha256) if expected_sha256 is not None else None,
             )
         budget = scenarios.disk_budget(key["scenario"], rows)
-        fixtures.check_disk([fixtures.DiskNeed(scratch, budget["output"])])
+        fixtures.check_disk(
+            [
+                fixtures.DiskNeed(scratch, budget["output"]),
+                fixtures.DiskNeed(scratch, budget["check_temp"]),  # the checks' DuckDB spill
+            ]
+        )
     except fixtures.DiskShort:
         return "disk short"
     except fixtures.FixtureError:
         return "fixture differs from its pins"
     return None
+
+
+@dataclass(frozen=True)
+class Prepared:
+    """A set-up attempt: the child env, the rendered pipeline and the two commands.
+
+    `refusal` is the fixed preflight reason, or None when the attempt may run.
+    """
+
+    scratch: Path
+    fixture_dir: Path
+    env: Mapping[str, str]
+    pipeline: Path
+    validate: list[str]
+    run: list[str]
+    refusal: str | None
+
+
+@contextmanager
+def prepared_attempt(
+    key: Mapping[str, str],
+    *,
+    fixture_dir: Path,
+    scratch: Path,
+    launcher: Sequence[str],
+    rows: int,
+    class_failures: Sequence[str] = (),
+    expected_sha256: Mapping[str, str] | None = None,
+    base_env: Mapping[str, str] | None = None,
+    mask_key: str | None = None,
+) -> Iterator[Prepared]:
+    """Fresh home, child env, per-run mask key, rendered pipeline and preflight, in one place.
+
+    `run_attempt` and `calibrate.py` both start here, so the lifecycle exists once. `scratch` must
+    not exist; only scratch this call made is removed, on every exit path, and a removal that
+    leaves something behind raises `CleanupFailed` (unless another exception is already leaving).
+    The mask key is made per call, lives in memory and reaches the child through one env var.
+    """
+    fixture_dir = fixture_dir.resolve()  # the child runs from scratch, so a relative path breaks
+    created = False
+    try:
+        home = _limits.fresh_home(scratch)
+        created = True
+        key_hex = mask_key or secrets.token_hex(scenarios.KEY_BYTES)
+        env = _limits.child_env(home, base=base_env, mask_key=key_hex)
+        pipeline = scratch / "pipeline.decoy"
+        text = scenarios.render_pipeline(key["scenario"], src=fixture_dir, out=Path("."), rows=rows)
+        pipeline.write_text(text)
+        refusal = _preflight(key, fixture_dir, scratch, rows, class_failures, expected_sha256)
+        yield Prepared(
+            scratch,
+            fixture_dir,
+            env,
+            pipeline,
+            [*launcher, "--no-update-check", "validate", str(pipeline), "--json"],
+            [*launcher, *run_arguments(key["scenario"], pipeline)],
+            refusal,
+        )
+    finally:
+        cleaned = _remove(scratch) if created else True
+    if not cleaned:
+        raise CleanupFailed("cleanup failed")
+
+
+def validate_pipeline(ready: Prepared, timeout_s: float) -> tuple[str, str | None]:
+    """Run `decoy validate` once. (OK, None) or (FAILED or another state, fixed reason)."""
+    checked = _supervise.supervise(
+        ready.validate, env=ready.env, cwd=ready.scratch, timeout_s=timeout_s
+    )
+    state, reason = _outcome("validate", checked)
+    return (FAILED if state == NOT_MEASURED else state), reason
 
 
 def run_attempt(
@@ -331,63 +412,54 @@ def run_attempt(
     """Run one cell key start to finish and write its records; returns the `attempt.json` data.
 
     `scratch` must not exist; it is removed on every exit path. `class_failures` come from the
-    class check (S2b): any of them refuses the attempt before timing. The mask key is made per
-    attempt, lives in memory and reaches the child through one env var only.
+    class check (S2b): any of them refuses the attempt before timing.
 
     Release mode (S3a-2) passes `identity` (checked per result by the guard), `release` (the
     candidate block written to the record) and `expected_sha256` (the campaign's digest per fixture
     file name, checked in preflight). Provisional mode leaves all three out.
     """
     scenario = scenarios.SCENARIOS[key["scenario"]]
-    fixture_dir = fixture_dir.resolve()  # the child runs from scratch, so a relative path breaks
     folder = start_attempt(root, key, commit=commit)
     invocations: list[dict] = []
     inputs: list[dict] = []
     state, reason = OK, None
-    created = False  # only scratch this attempt made is ever removed
-    try:
-        home = _limits.fresh_home(scratch)
-        created = True
-        key_hex = mask_key or secrets.token_hex(scenarios.KEY_BYTES)
-        env = _limits.child_env(home, base=base_env, mask_key=key_hex)
-        pipeline = scratch / "pipeline.decoy"
-        text = scenarios.render_pipeline(key["scenario"], src=fixture_dir, out=Path("."), rows=rows)
-        pipeline.write_text(text)
-        validate = [*launcher, "--no-update-check", "validate", str(pipeline), "--json"]
-        run = [*launcher, *run_arguments(key["scenario"], pipeline)]
-        reason = _preflight(key, fixture_dir, scratch, rows, class_failures, expected_sha256)
-        if reason is not None:
-            state = REFUSED
+    with prepared_attempt(
+        key,
+        fixture_dir=fixture_dir,
+        scratch=scratch,
+        launcher=launcher,
+        rows=rows,
+        class_failures=class_failures,
+        expected_sha256=expected_sha256,
+        base_env=base_env,
+        mask_key=mask_key,
+    ) as ready:
+        if ready.refusal is not None:
+            state, reason = REFUSED, ready.refusal
         else:
             if scenario.tables:
-                inputs = fixtures.describe_inputs(fixture_dir, scenario.tables)
-            lines = "\n".join(" ".join(c) for c in (validate, run)) + "\n"
+                inputs = fixtures.describe_inputs(ready.fixture_dir, scenario.tables)
+            lines = "\n".join(" ".join(c) for c in (ready.validate, ready.run)) + "\n"
             qa_io.publish_private_once(folder / COMMANDS, lines.encode())
-            checked = _supervise.supervise(validate, env=env, cwd=scratch, timeout_s=timeout_s)
-            state, reason = _outcome("validate", checked)
-            if state == NOT_MEASURED:
-                state = FAILED
+            state, reason = validate_pipeline(ready, timeout_s)
         for number, kind in enumerate(["warmup", *["timed"] * timed_runs]):
             if state != OK:
                 break
-            inv = scratch / f"inv-{number}"
+            inv = ready.scratch / f"inv-{number}"
             (inv / "out").mkdir(parents=True)
             seen = tuple(r["invocation_id"] for r in invocations if r.get("invocation_id"))
             context = AttemptContext(
-                key["scenario"], rows, fixture_dir, pipeline, seen_ids=seen, identity=identity
-            )
+                key["scenario"], rows, ready.fixture_dir, ready.pipeline,
+                seen_ids=seen, identity=identity,
+            )  # fmt: skip
             record = run_invocation(
-                kind, inv, run, env, scenario.delivered,
+                kind, inv, ready.run, ready.env, scenario.delivered,
                 timeout_s=timeout_s, resource_check=resource_check, check=check, context=context,
             )  # fmt: skip
             invocations.append(record)
             if not _remove(inv / "out"):  # the output is not evidence and must not stay
                 raise CleanupFailed("cleanup failed")
             state, reason = record["state"], record["reason"]
-    finally:
-        cleaned = _remove(scratch) if created else True
-    if not cleaned:
-        raise CleanupFailed("cleanup failed")
     doc = {
         "schema": RECORD_SCHEMA,
         "provisional": provisional,
