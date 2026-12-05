@@ -11,6 +11,20 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-05 (roadmap close): GEN-NONFAKER-DRAWS and NONFK-OOM closed
+
+Two rows closed (each leaves its group file). Every listed PR was checked as merged.
+
+- GEN-NONFAKER-DRAWS: engine #775 (2026-11-24, computed `uuid`, `random_int_range` and `random_choice` faker draws in mask), #797 (2026-11-27, computed faker draws on the sequential and out-of-core routes, `lorem_text` pooled) and #951 (2026-12-04, generated `uuid`, `int` and `choice` columns from one word stream). #951 is after the 0.28.9 tag, so it ships in the next engine release. Engine #965 (S1b, 2026-12-05) is logged in the batch below.
+- NONFK-OOM: engine #719 (S1, resident lower bound), #717 (S4a, route split in `decide_route`), #725 (S2, carried passthrough columns), #735 (S3, masked hash, redact and faker int, decimal and binary stay chunked), #767 (S4b, a no-FK job that cannot fit is refused before it runs), #777 (S4c, a no-FK job is priced before its lazy read, with the transform copy and mixed decline) and #816 (S5, route docs and bench hooks). CLI #421 (2026-12-02) names `nonfk_full_frame_capacity_exceeded` under exit 5. The board slice `S6-measure` is parked and is not in the plan.
+
+Closed with no roadmap row to remove:
+- 24q GEN-TYPES and CODE-SET-NATIVE: already closed on 2026-12-03 (see that entry). Engine #467, #477, #501, #490 and #808, #912 are all merged.
+- PREFLIGHT-ARROW-PROFILE: engine #796 (S1a, Arrow profiler moved to `profile.arrow`) and #805 (S1b, 2026-11-28, Arrow-backed sources profiled without pandas). The plan's S2 and S3 are covered by DATE-RANGE-SENTINEL: the engine now widens far dates and nanosecond times for every Parquet profile reader and removes the bounded recovery path (engine CHANGELOG, DATE-RANGE-SENTINEL). The roadmap has no row for it.
+- INIT-SCAN-SCAFFOLD: engine #830 (E1) and #831 (E2), CLI #462 (C12), #467, #468, #469 (C3a to C3c), #470 (C5a) and #471 (C5b). The work is counted under DECOY-LANG S6. The roadmap group files have no row for it.
+
+Other text fixed: the TEXT-REDACT-RUST-SPLICE, LARGE-STRING-CAST and F25 (row 58) states now list the merged slices and what is left. PARQUET-FIXEDLIST-NULL stays in the 2.0 list with its reason.
+
 ## 2026-12-05 (second batch): RATCHET-BURNDOWN BD-E3, RATCHET-GROWTH RG-C1a-1 and RG-C1a-2, GEN-VECTOR-STREAMS S2-lite
 
 No row closed in this pass.

@@ -48,7 +48,7 @@ Triage empties this page. Each item gets exactly one outcome:
   its order follows the string hash. en_US is stable. Likely blocks 1.0 (broken today: same-seed
   masking must be reproducible). Separately, unseeded module-level `random` makes `passport_*` and
   some es_ES, es_MX, uk_UA, sv_SE, th and el_GR providers non-reproducible in generation.
-- 2026-11-28, V2-LOG, FIXED-LIST-NULL (PARQUET-FIXEDLIST-NULL S1, planner probe): no CLI source (CSV, Parquet, fixed width, DuckDB, Postgres, cloud) can deliver a null fixed-size list to the CLI Parquet writers. DuckDB refuses the write. Not V1. The 1.0 row in run.md still needs to move here in the next roadmap PR.
+- 2026-11-28, V2-LOG, FIXED-LIST-NULL (PARQUET-FIXEDLIST-NULL S1, planner probe): no CLI source (CSV, Parquet, fixed width, DuckDB, Postgres, cloud) can deliver a null fixed-size list to the CLI Parquet writers. DuckDB refuses the write. Not V1. Moved to 2.0 by the owner on 2026-12-04: see [2.0-holding.md](2.0-holding.md).
 - 2026-11-28, V2-LOG, F25 G7-3 (Fable advisor review): target anchoring, a runtime audit hook (9.1 to 9.3), about 100 fault-matrix cells, and a rerun of mutations G47, G48, G50 to G55 and G14 to G33. Not V1: no caller changes the working directory mid-run, and the static scanner covers the current code.
 - 2026-11-28, V2-LOG, E1 r4: mutation witness notes (M4 R8 lone newline, M5, H2).
 - 2026-11-28, V2-LOG, E1 rev 5: percent-encoded URLs in name positions (X15, N1) pass `approve_name`. This is an edge case. The CLI d6 plan rows 57 to 60 need their example values edited before the repin.
