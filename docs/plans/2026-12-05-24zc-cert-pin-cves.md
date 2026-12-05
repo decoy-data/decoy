@@ -11,6 +11,9 @@ its file lists. The parent's guarantee, pre-check method, typer exception, failu
 follow-ups stay as written.
 Risk: R2 (supply-chain pins on the release path; the certified-row contract). Reviews: this
 amendment Dennis then Codex; code gate Codex and Dennis.
+Revision 3.1 (2026-12-05) folds Codex round 1 on E1: every stamp takes the base pins, the CLI
+version and the proof checkout from one CLI main commit; the proof wheel is built with its engine
+requirement set to `N`; the `uv pip check` result is read from its exit status and full output.
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md`, `proportionality.md`, `testing.md`,
 `config-secrets-and-supply-chain.md`, `release-and-rollback.md`; vault `TEST-RUNBOOK.md` for
@@ -82,20 +85,25 @@ unchanged 70 pins). This plan runs it with two. Nothing custom is added. The adv
   stamp time with the tree unchanged. The release ships without the candidate row and this row
   waits; the release is not blocked.
 - F3: the CLI version changes between the stamp and C1 (`src/decoy/_version.py:8`, 0.1.0 today).
-  `F` hashes `decoy-cli`, so `F` is wrong. The next engine release stamps again with the new
-  version. C1 does not change `_version.py`.
+  `F` hashes `decoy-cli`, so `F` is wrong. Each E1 run reads the version from CLI main at that
+  run (step E1.1), so the next engine release stamps `F` for the new version. C1 checks the
+  version it merges with against the one recorded for `F` (step C1.2). C1 does not change
+  `_version.py`.
 - F4: new advisories exist on 2026-12-05 for the four target versions or for another pin. The
   row fixes the four versions exactly. Step C0b runs `pip-audit` on the candidate first; any
   finding stops the slice and goes to the owner (section 11).
-- F5: `uv pip check` reports a conflict other than typer. The proof step fails and the candidate
-  is not stamped.
+- F5: `uv pip check` reports a conflict other than typer, reports none, or fails to run. The
+  proof step fails and the release is tagged without the candidate row (the stamp is run again
+  without `cand-24zc.txt`).
 - F6: C1 lands with the header fingerprint not matching the pins. AT-2 and the `certified-profile`
   CI job (`.github/workflows/ci.yml:297`) both fail.
 
 ## 6. Steps
 
-`N` is the first engine version released after C0b exists. `V` is the CLI version in
-`src/decoy/_version.py:8` at C0b.
+`N` is the engine version a release prep is stamping. `M` is the CLI `origin/main` commit read at
+that release prep. `V` is the CLI version at `M` (`src/decoy/_version.py:8`). `F` is the candidate
+fingerprint for (`N`, `V`). `M`, `V` and `F` are read again at every release prep; none is
+carried over from C0b or from an earlier release.
 
 **C0b (CLI, candidate commit, not merged on its own).** On a new branch
 `chore/certified-pin-cves-c0b` from current CLI main:
@@ -112,42 +120,63 @@ unchanged 70 pins). This plan runs it with two. Nothing custom is added. The adv
 5. One commit. Push. Open a draft PR that says "do not merge; C1 goes on top". Close CLI #345
    with a pointer to it.
 
-**E1 (engine, in the release prep of `N` and of every later release until C1 merges).** No source
-edit by hand.
+**E1 (engine, in the release prep of every release from the first one after C0b until C1
+merges).** No source edit by hand.
 
-1. Export two files from the CLI clone into a scratch folder:
-   `git show origin/main:requirements-certified.txt > base.txt` and
-   `git show <C0b sha>:requirements-certified.txt > cand-24zc.txt`.
-2. Check that the pin lines of `base.txt` equal the pin lines of
-   `git show <C0b sha>^:requirements-certified.txt` (compare `name==version` lines; header lines
-   may differ). If not, stop: F1.
+1. In the CLI clone, `git fetch` and record `M` (the `origin/main` commit) and `V` (the version
+   at `M`). Make a scratch checkout of the CLI at `M` (`git worktree add --detach <scratch>/cli M`
+   on the test node, or an export). Everything below uses this one commit.
+2. Write the two pin files from `M`: `base.txt` is `M:requirements-certified.txt`.
+   `cand-24zc.txt` is the same file with the four pin lines changed to the target versions. Check
+   two things on `name==version` lines only (header lines may differ): `base.txt` equals
+   `<C0b sha>^:requirements-certified.txt`, and `cand-24zc.txt` equals
+   `<C0b sha>:requirements-certified.txt`. If either differs, stop: F1.
 3. Run the usual stamp with one more flag: `python scripts/release/stamp_release.py --version N
    --cli-version V --cli-pins-base base.txt --cli-pins base.txt --cli-pins cand-24zc.txt`. No
    `--allow-delta`: the names are the same. The stamp writes the dev/CI row, the base CLI row and
    `F` into `src/decoy_engine/quality/dp_certified_stacks.py` (engine file).
-4. Proof before the tag, on a Linux x86-64 glibc node through `~/bin/vm-run`, never the devbox:
-   the parent's step 4 commands with the CLI checked out at C0b, the engine installed from the
-   release prep commit, `cand-24zc.txt` as the pin file, and the C0b copy's header edited to `F`
-   (not committed). `scripts/cert_smoke.py` must print `F` and complete the fit. Paste the node
-   name, `F` and the fit line in the release prep PR body.
-5. In the same PR, correct the stale count in
+4. Proof before the tag, on a Linux x86-64 glibc node through `~/bin/vm-run`, never the devbox.
+   In the scratch checkout at `M`, none of it committed:
+   - Set the engine requirement to `N`: the line `"decoy-engine==0.28.11",` at
+     `pyproject.toml:164` becomes `"decoy-engine==N",`. Without this the wheel requires the old
+     engine and the resolver check below reports a second conflict.
+   - Copy `cand-24zc.txt` over `requirements-certified.txt` and set its header fingerprint line
+     to `F`.
+   - Build the wheel and the venv with the parent's step 4 commands (pinned build frontend,
+     `uv venv --python 3.10.20 .venv-certified`, `uv pip install --no-deps` of the engine at the
+     release prep commit plus `dist/*.whl`, then `uv pip install -r requirements-certified.txt`).
+   - Check the installed engine version equals `N` and the installed `decoy-cli` version equals
+     `V`.
+   - Run `uv pip check --python .venv-certified/bin/python > check.txt 2>&1; echo $? > check.rc`.
+     The parent's negated `grep` pipeline is not used: it passes on empty output and on a checker
+     error. Pass only when all three hold: `check.rc` is 1; the summary line says exactly 1
+     incompatibility; the one conflict line names `typer`. Any other exit status, count or
+     package fails the proof. Paste `check.txt` whole into the PR body.
+   - Run `.venv-certified/bin/python scripts/cert_smoke.py`. It must print `F`, find it in the
+     installed engine's rows and complete the fit.
+   Paste the node name, `M`, `V`, `F` and the fit line in the release prep PR body. The CLI row
+   in the roadmap records the same four values, so C1 can find them.
+5. In the first such PR, correct the stale count in
    `docs/distribution-integrity/differential-privacy.md:182` (engine): "63 third-party pins; 67
    once the CLI repo adds the four classifier-stack lines" becomes "70 third-party pins".
-6. Add one line to the release check list used for the prep PR: "24zc candidate row stamped
-   (until CLI C1 merges)".
+6. Add one line to the release check list used for the prep PR: "24zc candidate row stamped from
+   CLI main at this prep (until CLI C1 merges)".
 
 **C1 (CLI, after the CLI pins engine `N` through its normal repin).** On the C0b branch:
 
 1. Plain-merge `origin/main` (no rebase). Resolve the header of `requirements-certified.txt` to
    main's text.
-2. Check step E1.2 again against the merged main.
+2. Check step E1.2 again against the merged main. Check also that the engine pin on the merged
+   head is the `N`, and `src/decoy/_version.py:8` the `V`, recorded for the `F` being written. If
+   either differs, wait for the next engine release, whose E1 run stamps the matching `F`.
 3. Write `F` into the header (`requirements-certified.txt:8`), add the previous fingerprint to the
    header's history sentence (`:10`), and change the comment at `pyproject.toml:159` to name `F`.
 4. Add one CHANGELOG line under `[Unreleased]`, in `### Changed` (`CHANGELOG.md:48`): the four
    moves and the advisories they close.
 5. Merge only when `certified-profile` is green on the exact head.
 
-If main pins a later engine `N+1` before C1 merges, C1 uses the `F` that E1 stamped for `N+1`.
+If main pins a later engine `N+1` before C1 merges, C1 uses the `F` that E1 stamped for `N+1`
+and its recorded `V`.
 
 ## 7. Acceptance tests (red first)
 
@@ -223,7 +252,7 @@ N/A: no relational handling changes; the change is four dependency versions and 
 | 4 | Route parity and silent fallback | Applies | The fit gate refuses any stack whose fingerprint is not a row; nothing falls back | AT-3 | Header digit change: AT-2 red |
 | 5 | Referential integrity | N/A: no keys or relations | | | |
 | 6 | Untrusted input | Applies | Pin files are parsed by `sbom_checks.pins` and by the stamp's pin rules; a marker or a duplicate is refused | AT-1, AT-2 | Fifth pin move: AT-1 red |
-| 7 | TOCTOU / check-then-use | Applies | The pin-line equality check runs at E1 and again at C1 on the merged main | Steps E1.2 and C1.2 | Fixture byte edit: AT-1 red |
+| 7 | TOCTOU / check-then-use | Applies | Each E1 run reads pins, version and proof checkout from one CLI commit `M`; the pin-line, engine and version checks run again at C1 on the merged main | Steps E1.2 and C1.2 | Fixture byte edit: AT-1 red |
 | 8 | Weak test | Applies | AT-2 is known red at C0b and is not offered as evidence there; AT-1 pins the fixture hash | Section 8 | All five |
 | 9 | Refactor drift | N/A: no code moves | | | |
 | 10 | Frozen contract | Applies | Rows are only added; old snapshots still compile | AT-4 | N/A: the stamp tool refuses a removal |
