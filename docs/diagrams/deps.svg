@@ -1093,7 +1093,7 @@
 <!-- decoy__mask_secret -->
 <g id="node10" class="node">
 <title>decoy__mask_secret</title><style>.edge>path:hover{stroke-width:8}</style>
-<ellipse fill="#df9e0b" stroke="black" cx="19291.42" cy="-3256.58" rx="59.04" ry="23.69"/>
+<ellipse fill="#e9a50c" stroke="black" cx="19291.42" cy="-3256.58" rx="59.04" ry="23.69"/>
 <text xml:space="preserve" text-anchor="middle" x="19291.42" y="-3259.83" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">decoy.</text>
 <text xml:space="preserve" text-anchor="middle" x="19291.42" y="-3247.08" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">_mask_secret</text>
 </g>
@@ -1101,13 +1101,13 @@
 <g id="edge81" class="edge">
 <title>decoy__mask_secret&#45;&gt;decoy_api</title><style>.edge>path:hover{stroke-width:8}</style>
 <path fill="none" stroke="black" d="M19235.27,-3248.77C19023.07,-3223.32 18249.6,-3133.41 17609.42,-3095.43 17440.12,-3085.38 16246.25,-3106.9 16083.42,-3059.43 16014.62,-3039.36 16013.48,-2998.47 15945.42,-2975.99 15783.92,-2922.64 15720.92,-3006.6 15564.42,-2939.99 15523.42,-2922.53 15528.63,-2893.81 15488.42,-2874.58 15408.52,-2836.36 15372.78,-2875.83 15292.42,-2838.58 15254.89,-2821.18 15254.73,-2802.7 15220.42,-2779.58 15192.71,-2760.91 15179.69,-2765.45 15154.42,-2743.58 15111.84,-2706.72 15100.84,-2693.84 15078.42,-2642.17 15013.4,-2492.27 15016.42,-2443.19 15016.42,-2279.79 15016.42,-2279.79 15016.42,-2279.79 15016.42,-2189.17 15016.42,-2058.92 14940.42,-2036.39 14940.42,-1906.14 14940.42,-1906.14 14940.42,-1906.14 14940.42,-1796.92 14940.42,-1689.37 14944.92,-1640.78 14867.42,-1566.2 14823.92,-1524.33 14786.47,-1563.98 14736.42,-1530.2 14709.09,-1511.75 14719.79,-1488.01 14691.42,-1471.2 14449.72,-1327.94 14345.4,-1409.58 14066.42,-1376.2 13884.36,-1354.41 13831.73,-1390.58 13655.42,-1340.2 13593.62,-1322.54 13584.6,-1302.13 13526.42,-1274.79 13490.03,-1257.69 13474.4,-1264.43 13443.42,-1238.79 13359.41,-1169.26 13370.55,-1123.38 13305.42,-1035.91 13236.62,-943.51 13148.53,-838.99 13107.85,-791.44"/>
-<polygon fill="#df9e0b" stroke="black" points="13110.52,-789.17 13101.36,-783.85 13105.21,-793.73 13110.52,-789.17"/>
+<polygon fill="#e9a50c" stroke="black" points="13110.52,-789.17 13101.36,-783.85 13105.21,-793.73 13110.52,-789.17"/>
 </g>
 <!-- decoy__mask_secret&#45;&gt;decoy_cli_reports__vault -->
 <g id="edge82" class="edge">
 <title>decoy__mask_secret&#45;&gt;decoy_cli_reports__vault</title><style>.edge>path:hover{stroke-width:8}</style>
 <path fill="none" stroke="black" d="M19233.42,-3251.57C19069.39,-3240.2 18588.15,-3206.83 18188.42,-3178.86 17661.3,-3141.99 17530.07,-3123.95 17002.42,-3095.43 16579.63,-3072.56 16472.86,-3088.22 16050.42,-3059.43 15673.47,-3033.73 15580.54,-3011.86 15204.42,-2975.99 14938.22,-2950.6 14617.63,-2921.61 14508.2,-2911.77"/>
-<polygon fill="#df9e0b" stroke="black" points="14508.58,-2908.29 14498.3,-2910.88 14507.95,-2915.26 14508.58,-2908.29"/>
+<polygon fill="#e9a50c" stroke="black" points="14508.58,-2908.29 14498.3,-2910.88 14507.95,-2915.26 14508.58,-2908.29"/>
 </g>
 <!-- decoy__mask_secret&#45;&gt;decoy_cli_run__prepare -->
 <g id="edge83" class="edge">
@@ -1119,7 +1119,7 @@
 <g id="edge84" class="edge">
 <title>decoy__mask_secret&#45;&gt;decoy_cli_tokenize</title><style>.edge>path:hover{stroke-width:8}</style>
 <path fill="none" stroke="black" d="M19294.42,-3136.14C19300.69,-3058.94 19454.55,-2537.42 19478.42,-2463.73 19581.98,-2144.14 19589.68,-2054.39 19744.42,-1756.2 19853.57,-1545.88 20027.26,-1319.73 20095.53,-1233.87"/>
-<polygon fill="#df9e0b" stroke="black" points="20098.12,-1236.23 20101.62,-1226.23 20092.65,-1231.87 20098.12,-1236.23"/>
+<polygon fill="#e9a50c" stroke="black" points="20098.12,-1236.23 20101.62,-1226.23 20092.65,-1231.87 20098.12,-1236.23"/>
 </g>
 <!-- decoy__mask_secret&#45;&gt;decoy_cli_unmask -->
 <g id="edge85" class="edge">
@@ -6172,7 +6172,7 @@
 <!-- decoy_cli_scanning__engine_call -->
 <g id="node180" class="node">
 <title>decoy_cli_scanning__engine_call</title><style>.edge>path:hover{stroke-width:8}</style>
-<ellipse fill="#c49731" stroke="black" cx="6169.42" cy="-1197.07" rx="54.27" ry="41.72"/>
+<ellipse fill="#cc9d33" stroke="black" cx="6169.42" cy="-1197.07" rx="54.27" ry="41.72"/>
 <text xml:space="preserve" text-anchor="middle" x="6169.42" y="-1213.07" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">decoy.</text>
 <text xml:space="preserve" text-anchor="middle" x="6169.42" y="-1200.32" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">cli.</text>
 <text xml:space="preserve" text-anchor="middle" x="6169.42" y="-1187.57" font-family="Helvetica,sans-Serif" font-size="10.00" fill="#000000">scanning.</text>
@@ -6187,7 +6187,7 @@
 <g id="edge740" class="edge">
 <title>decoy_cli_scanning__engine_call&#45;&gt;decoy_cli_scanning__multi</title><style>.edge>path:hover{stroke-width:8}</style>
 <path fill="none" stroke="black" d="M6224.15,-1195.6C6581.56,-1192.42 8587.42,-1172.37 9197.42,-1119.35 9279.48,-1112.22 9374.42,-1096.31 9427.95,-1086.62"/>
-<polygon fill="#c49731" stroke="black" points="9428.35,-1090.11 9437.56,-1084.87 9427.09,-1083.22 9428.35,-1090.11"/>
+<polygon fill="#cc9d33" stroke="black" points="9428.35,-1090.11 9437.56,-1084.87 9427.09,-1083.22 9428.35,-1090.11"/>
 </g>
 <!-- decoy_cli_scanning__help -->
 <g id="node181" class="node">
