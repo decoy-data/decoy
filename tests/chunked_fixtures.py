@@ -392,6 +392,16 @@ ALL_NULL_MASKED_SPECS = {
 }
 
 
+def all_null_masked_config(tmp_path: Path) -> Path:
+    """A typed config for `all_null_masked_table` with its column declarations replaced by
+    `ALL_NULL_MASKED_SPECS` (the typed builder only knows hash and passthrough)."""
+    cfg = typed_config(tmp_path, all_null_masked_table(), hashed=())
+    data = yaml.safe_load(cfg.read_text())
+    data["tables"][0]["columns"] = [{"name": k, **v} for k, v in ALL_NULL_MASKED_SPECS.items()]
+    cfg.write_text(yaml.safe_dump(data), encoding="utf-8")
+    return cfg
+
+
 def calendar_extremes_source() -> pa.Table:
     return pa.table(
         {

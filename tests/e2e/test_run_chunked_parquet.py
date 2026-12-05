@@ -24,11 +24,10 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from tests.chunked_fixtures import (
-    ALL_NULL_MASKED_SPECS,
     LATE,
     NESTED_ROWS,
     REFUSED_SOURCES,
-    all_null_masked_table,
+    all_null_masked_config,
     calendar_extremes_source,
     empty_required_table,
     far_date_source,
@@ -384,11 +383,7 @@ class TestChunkedKeepsSourceTypes:
         assert got["email"].tolist() == [("" if v is None else v) for v in plain]
 
     def test_at_c17_all_null_masked_chunks_stay_string(self, tmp_path: Path) -> None:
-        src = all_null_masked_table()
-        cfg = typed_config(tmp_path, src, hashed=())
-        data = yaml.safe_load(cfg.read_text())
-        data["tables"][0]["columns"] = [{"name": k, **v} for k, v in ALL_NULL_MASKED_SPECS.items()]
-        cfg.write_text(yaml.safe_dump(data), encoding="utf-8")
+        cfg = all_null_masked_config(tmp_path)
         result = _run_chunked(cfg, 2)
         assert result.exit_code == 0, result.output
         out = pq.read_table(_out(tmp_path, "parquet"))

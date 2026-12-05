@@ -26,7 +26,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from tests.e2e.run_stream._chunked_cases import CASES, CORRUPT_SOURCES
+from tests.e2e.run_stream._chunked_cases import CASES
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_ENV
 from tests.native_waiver import waive_companion_requirement
 
@@ -39,11 +39,13 @@ runner = CliRunner()
 
 
 def _files_in(dirs: set[Path]) -> dict[Path, str]:
+    # The run's own `.decoy` folder (evidence and run records) differs on every run, so it is
+    # left out; any other file under a target directory, nested or not, counts.
     return {
         p: hashlib.sha256(p.read_bytes()).hexdigest()
         for d in dirs
-        for p in sorted(d.iterdir())
-        if p.is_file()
+        for p in sorted(d.rglob("*"))
+        if p.is_file() and ".decoy" not in p.relative_to(d).parts
     }
 
 
@@ -94,7 +96,7 @@ def test_chunked_digests(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, key: s
 
 
 @pytest.mark.parametrize("flag", ["--json", "--verbose"])
-@pytest.mark.parametrize("name", ["corrupt_footer_pq", "corrupt_row_group_pq"])
+@pytest.mark.parametrize("name", [n for n, c in CASES.items() if c.source])
 def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str, flag: str
 ) -> None:
@@ -107,15 +109,17 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     size = str(case.sizes[0])
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, flag])
     assert result.exit_code == _expected()["entries"][f"{name}@{size}"]["exit"], result.output
-    # The forbidden set is every non-null cell of the source table the builder wrote, not a
-    # hand-written list. Cells under 4 characters are skipped: a short number can appear in a
-    # run's output by chance, and the row-group fixture's ids start at 7,000,000 for that reason.
-    cells = {str(v) for col in CORRUPT_SOURCES[name]().columns for v in col.to_pylist()}
-    forbidden = {c for c in cells if len(c) >= 4}
-    assert forbidden, "the fixture has no value to look for"
+    # The forbidden set is every non-null cell of the table the case wrote, not a hand-written
+    # list. Each cell is a value that cannot occur in a run's output by chance (see the fixture),
+    # so nothing is skipped; the count check fails if a fixture gains a short cell.
+    table = case.source()
+    forbidden = {str(v) for col in table.columns for v in col.to_pylist() if v is not None}
+    non_null = sum(len(col) - col.null_count for col in table.columns)
+    assert len(forbidden) == non_null > 0, "a cell repeats or is too common to look for"
+    assert all(len(c) >= 7 for c in forbidden), "a cell is short enough to occur by chance"
     leaked = [c for c in forbidden if c in result.output]
     assert not leaked, f"{len(leaked)} source cell(s) in the output"
-    for marker in ("ArrowInvalid", "Snappy", "decompress"):
+    for marker in ("@example.com", "@x.com", "ArrowInvalid", "Snappy", "decompress"):
         assert marker not in result.output, marker
 
 
@@ -131,7 +135,7 @@ def _record() -> None:
             entries[key] = observe(Path(tmp) / f"run{i}", key)
     text = json.dumps({"pyarrow": pa.__version__, "entries": entries}, indent=1, sort_keys=True)
     DIGESTS.write_text(text + "\n", encoding="utf-8")
-    print("#BEGIN-DIGESTS", text, "#END-DIGESTS", sep="\n")
+    sys.stdout.write(f"#BEGIN-DIGESTS\n{text}\n#END-DIGESTS\n")
 
 
 if __name__ == "__main__":

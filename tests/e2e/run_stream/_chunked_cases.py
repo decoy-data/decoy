@@ -20,14 +20,13 @@ import pyarrow.parquet as pq
 import yaml
 
 from tests.chunked_fixtures import (
-    ALL_NULL_MASKED_SPECS,
     FAKER_NO_POOL_COLUMNS,
     FAKER_POOL_COLUMNS,
     REFUSED_SOURCES,
     SAFE_COLUMNS,
     SOURCE_SCHEMA,
     THREE_COLUMNS,
-    all_null_masked_table,
+    all_null_masked_config,
     calendar_extremes_source,
     csv_pipeline,
     empty_required_table,
@@ -59,14 +58,24 @@ class Case:
     name: str
     build: Callable[[Path], Path]
     sizes: tuple[int, ...] = DEFAULT_SIZES
+    # Set for a case whose source table the C8 test must find no cell of in the output. The
+    # builder is handed the same table, so the writer and the assertion share one registration.
+    source: Callable[[], pa.Table] | None = None
 
 
 CASES: dict[str, Case] = {}
 
 
-def case(name: str, sizes: tuple[int, ...] = DEFAULT_SIZES) -> Callable[[Callable], Callable]:
-    def register(build: Callable[[Path], Path]) -> Callable[[Path], Path]:
-        CASES[name] = Case(name, build, sizes)
+def case(
+    name: str,
+    sizes: tuple[int, ...] = DEFAULT_SIZES,
+    source: Callable[[], pa.Table] | None = None,
+) -> Callable[[Callable], Callable]:
+    def register(build: Callable) -> Callable:
+        if source is None:
+            CASES[name] = Case(name, build, sizes)
+        else:
+            CASES[name] = Case(name, lambda root: build(root, source()), sizes, source)
         return build
 
     return register
@@ -163,11 +172,7 @@ def _typed_m_csv(root: Path) -> Path:
 
 @case("all_null_masked_chunks")
 def _all_null_masked(root: Path) -> Path:
-    cfg = typed_config(root, all_null_masked_table(), hashed=())
-    data = yaml.safe_load(cfg.read_text())
-    data["tables"][0]["columns"] = [{"name": k, **v} for k, v in ALL_NULL_MASKED_SPECS.items()]
-    cfg.write_text(yaml.safe_dump(data), encoding="utf-8")
-    return cfg
+    return all_null_masked_config(root)
 
 
 @case("empty_required_column_pq")
@@ -374,38 +379,43 @@ def _targetless_late(root: Path) -> Path:
 # --- C8: a Parquet decoder error ends the run with a coded refusal ----------------------
 
 
+# Every cell of both tables is a value no run's output holds by chance: numbers start at
+# 7,000,000, strings carry the digits or the `user` prefix.
+
+
 def corrupt_footer_table() -> pa.Table:
-    return pa.Table.from_pandas(frame(9), schema=SOURCE_SCHEMA, preserve_index=False)
+    n = 9
+    return pa.table(
+        {
+            "ssn": [f"7{i:08d}" for i in range(n)],
+            "email": [f"user{i}@example.com" for i in range(n)],
+            "visits": [7_000_000 + i for i in range(n)],
+        },
+        schema=SOURCE_SCHEMA,
+    )
 
 
 def corrupt_row_group_table() -> pa.Table:
-    """Ids start at 7,000,000 so no id string shows up in a run's output by chance."""
     n = 150_000
     return pa.table(
         {"id": [7_000_000 + i for i in range(n)], "email": [f"user{i}@x.com" for i in range(n)]}
     )
 
 
-CORRUPT_SOURCES = {
-    "corrupt_footer_pq": corrupt_footer_table,
-    "corrupt_row_group_pq": corrupt_row_group_table,
-}
-
-
-@case("corrupt_footer_pq")
-def _corrupt_footer(root: Path) -> Path:
+@case("corrupt_footer_pq", source=corrupt_footer_table)
+def _corrupt_footer(root: Path, table: pa.Table) -> Path:
     """The last row group is intact; the footer's metadata bytes are damaged."""
     src = _dirs(root)
-    pq.write_table(corrupt_footer_table(), src / "in.parquet")
+    pq.write_table(table, src / "in.parquet")
     raw = bytearray((src / "in.parquet").read_bytes())
     raw[-30:-8] = b"\xff" * 22
     (src / "in.parquet").write_bytes(bytes(raw))
     return _one_table(root, "in.parquet", "t.parquet", THREE_COLUMNS)
 
 
-@case("corrupt_row_group_pq", sizes=(CORRUPT_ROW_GROUP_SIZE,))
-def _corrupt_row_group(root: Path) -> Path:
+@case("corrupt_row_group_pq", sizes=(CORRUPT_ROW_GROUP_SIZE,), source=corrupt_row_group_table)
+def _corrupt_row_group(root: Path, table: pa.Table) -> Path:
     """The second of three Snappy row groups is damaged, so the read fails after rows flowed."""
-    write_corrupt_row_group(_dirs(root) / "in.parquet", corrupt_row_group_table())
+    write_corrupt_row_group(_dirs(root) / "in.parquet", table)
     columns = [{"name": "id", "strategy": "passthrough"}, HASH_EMAIL]
     return _one_table(root, "in.parquet", "t.parquet", columns)
