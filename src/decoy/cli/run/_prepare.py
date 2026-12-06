@@ -17,9 +17,9 @@ from decoy.cli.gate import (
     PreRunCheckError,
     check_before_run,
     check_static_before_acquire,
+    early_schema_findings,
     layout_findings,
     parse_pipeline_yaml,
-    shared_destination_findings,
 )
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -294,7 +294,7 @@ def _refuse_layout_faults(ctx: RunContext) -> None:
     code `decoy validate` reports for the same config. A config the layout check cannot read is
     left to the gate, which names the fault.
     """
-    shared = shared_destination_findings(ctx.raw)
+    shared = early_schema_findings(ctx.raw)
     if shared:
         raise PreRunCheckError.from_findings(shared)
     try:

@@ -183,9 +183,9 @@ def compile(
 
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
     # config that run and validate refuse would compile cleanly and could write `--output`.
-    from decoy.cli.gate import shared_destination_findings
+    from decoy.cli.gate import early_schema_findings
 
-    shared = shared_destination_findings(raw)
+    shared = early_schema_findings(raw)
     if shared:
         lines = "\n".join(f"{f.location}: {f.message} [{f.code}]" for f in shared)
         _simple_error(state, config_path, lines, code=shared[0].code)
