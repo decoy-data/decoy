@@ -5,7 +5,10 @@ under ``tests/sentry/baselines/``. ``scripts/dev/sentry_registry.toml`` binds ea
 exactly one baseline path. ``check`` compares the working tree with a base commit and returns
 findings; an empty list means the ratchet holds. An entry that carries a numeric ceiling
 (``max``, ``count`` or ``sites``, each on its own) may keep or lower it, never raise or drop it (see
-``max_raised``). Messages carry ids, paths and keys only. ``load_allowlist`` is the one reader a
+``max_raised``); one that carries a ``min`` may keep or raise it, never lower or drop it (see
+``min_lowered``). An owner-approved raise or lowering names the key in an ``approved_growth`` row
+that is new in the diff. The keys of a ``GUARD_KEYS`` baseline are guards: dropping one needs the
+same approval (see ``ratchet/_bounds.py``). Messages carry ids, paths and keys only. ``load_allowlist`` is the one reader a
 sentry uses for its allowlist: the registered baseline JSON, which is the only copy.
 
 Growth has one recorded path: a registry row may list ``approved_growth`` entries, each an exact
@@ -61,16 +64,21 @@ REGISTRY = "scripts/dev/sentry_registry.toml"
 BASELINE_DIR = "tests/sentry/baselines"
 # Numeric fields a baseline entry may carry as a count the ratchet lets only fall, each checked.
 CEILING_FIELDS = ("max", "count", "sites")
+# Numeric fields a baseline entry may carry as a floor the ratchet lets only rise.
+FLOOR_FIELDS = ("min",)
+# Baselines whose keys are guards (scalar caps and floors), not debts: a lost key loosens the
+# check, a new key tightens it. They flip the growth rule (``ratchet/_bounds.py``).
+GUARD_KEYS = frozenset({"sentry-limits"})
 
 
 _HELPERS: dict[Path, ModuleType] = {}
 
 
-def _integrity() -> ModuleType:
-    """``ratchet/_integrity.py``, loaded by path so an extracted checker uses its own copy."""
-    path = Path(__file__).resolve().parent / "ratchet" / "_integrity.py"
+def _helper(name: str) -> ModuleType:
+    """``ratchet/<name>.py``, loaded by path so an extracted checker uses its own copy."""
+    path = Path(__file__).resolve().parent / "ratchet" / f"{name}.py"
     if path not in _HELPERS:
-        spec = importlib.util.spec_from_file_location(f"_ratchet_integrity_{len(_HELPERS)}", path)
+        spec = importlib.util.spec_from_file_location(f"_ratchet{name}_{len(_HELPERS)}", path)
         if spec is None or spec.loader is None:
             raise ImportError(path.name)
         mod = importlib.util.module_from_spec(spec)
@@ -78,6 +86,14 @@ def _integrity() -> ModuleType:
         spec.loader.exec_module(mod)
         _HELPERS[path] = mod
     return _HELPERS[path]
+
+
+def _integrity() -> ModuleType:
+    return _helper("_integrity")
+
+
+def _bounds() -> ModuleType:
+    return _helper("_bounds")
 
 
 def _decision_ok(text: object) -> bool:
@@ -139,6 +155,30 @@ def parse_split_ids(text: str) -> frozenset[str]:
     )
 
 
+def _approval_rows(
+    sid: str, items: object, label: str, out: dict[str, dict[str, str]]
+) -> list[str]:
+    """Parse one id's ``{ key, decision }`` rows into ``out``: the one parser for both locations
+    (``approved_growth`` and ``[retired_growth]``). Returns findings for bad rows."""
+    findings: list[str] = []
+    for item in items if isinstance(items, list) else []:
+        key = item.get("key") if isinstance(item, dict) else None
+        decision = item.get("decision") if isinstance(item, dict) else None
+        if not isinstance(key, str) or not key:
+            findings.append(f"{sid}: {label} row has no key")
+        elif _GLOB_CHARS & set(key):
+            findings.append(f"{sid}: {label} key {key} is a pattern; list exact keys")
+        elif not _decision_ok(decision):
+            findings.append(
+                f"{sid}: {label} for {key} needs a decision 'owner YYYY-MM-DD <text of 10+ chars>'"
+            )
+        elif key in out.get(sid, {}):
+            findings.append(f"{sid}: {label} key {key} appears twice")
+        else:
+            out.setdefault(sid, {})[key] = str(decision)
+    return findings
+
+
 def parse_approvals(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
     """``{sentry id: {key: decision}}`` from ``approved_growth`` rows, and findings for bad rows.
 
@@ -148,21 +188,24 @@ def parse_approvals(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
     out: dict[str, dict[str, str]] = {}
     findings: list[str] = []
     for row in tomllib.loads(text).get("sentry", []):
-        sid = row.get("id", "")
-        for item in row.get("approved_growth", []):
-            key = item.get("key") if isinstance(item, dict) else None
-            decision = item.get("decision") if isinstance(item, dict) else None
-            if not isinstance(key, str) or not key:
-                findings.append(f"{sid}: approved_growth row has no key")
-            elif _GLOB_CHARS & set(key):
-                findings.append(f"{sid}: approved_growth key {key} is a pattern; list exact keys")
-            elif not _decision_ok(decision):
-                findings.append(
-                    f"{sid}: approved_growth for {key} needs a decision "
-                    "'owner YYYY-MM-DD <text of 10+ chars>'"
-                )
-            else:
-                out.setdefault(sid, {})[key] = decision
+        findings += _approval_rows(
+            row.get("id", ""), row.get("approved_growth", []), "approved_growth", out
+        )
+    return out, findings
+
+
+def parse_retired_growth(text: str) -> tuple[dict[str, dict[str, str]], list[str]]:
+    """``{old id: {key: decision}}`` from the ``[retired_growth]`` table, rows as in ``approved_growth``."""
+    table = tomllib.loads(text).get("retired_growth", {})
+    if not isinstance(table, dict):
+        return {}, ["registry: [retired_growth] must be a table of arrays of { key, decision }"]
+    out: dict[str, dict[str, str]] = {}
+    findings: list[str] = []
+    for sid, items in sorted(table.items()):
+        if not isinstance(items, list):
+            findings.append(f"{sid}: retired_growth must be an array of {{ key, decision }}")
+        else:
+            findings += _approval_rows(sid, items, "retired_growth", out)
     return out, findings
 
 
@@ -197,10 +240,10 @@ def _entry_ok(entry: object) -> bool:
     """One baseline entry: an object whose ceiling fields are integers and whose reason is text."""
     if not isinstance(entry, dict):
         return False
-    for field in CEILING_FIELDS:
+    for field in (*CEILING_FIELDS, *FLOOR_FIELDS):
         value = entry.get(field)
         # Only ``count`` may be a ``bool``: a ``true`` count is a type change ``move_findings``
-        # reports. A ``bool`` max or sites would slip past the ceiling comparison.
+        # reports. A ``bool`` max, min or sites would slip past the bound comparison.
         if field in entry and (
             not isinstance(value, int) or (isinstance(value, bool) and field != "count")
         ):
@@ -305,6 +348,20 @@ def max_raised(head: object, base: object) -> bool:
         if old is not None and (new is None or new > old):
             return True
     return False
+
+
+def min_lowered(head: object, base: object) -> bool:
+    """True when a ``min`` the base entry holds as an integer fell or was dropped at head."""
+    old = _int_field(base, "min") if isinstance(base, dict) else None
+    if old is None:
+        return False
+    new = _int_field(head, "min") if isinstance(head, dict) else None
+    return new is None or new < old
+
+
+def bound_loosened(head: object, base: object) -> bool:
+    """True when ``head`` loosens a ceiling or a floor its base entry carries."""
+    return max_raised(head, base) or min_lowered(head, base)
 
 
 def _same_json(a: object, b: object) -> bool:
@@ -544,16 +601,24 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     head, parse_findings = parse_registry(reg_text)
     findings += schema + parse_findings
     findings += helper.registry_present(len(base_doc.get("sentry", [])), len(doc.get("sentry", [])))
+    bounds = _bounds()
     approvals, approval_findings = parse_approvals(reg_text)
+    retired_growth, growth_findings = parse_retired_growth(reg_text)
     split_ids = parse_split_ids(reg_text)
-    findings += approval_findings
+    findings += approval_findings + growth_findings
     base_reg = parse_registry(base_text or "")[0]
     base_names = helper.table_names(base_doc)
     dec = helper.decisions(doc)
     retired = helper.fresh(dec["retired"], base_names["retired"], helper.decision_problem)
-    report: list[str] = helper.new_decisions(
-        dec, base_names, approvals, parse_approvals(base_text or "")[0]
+    base_all = bounds.merged(
+        parse_approvals(base_text or "")[0], parse_retired_growth(base_text or "")[0]
     )
+    report: list[str] = helper.new_decisions(dec, base_names, approvals, base_all)
+    report += [
+        f"decision retired_growth {sid} {key}: {text}"
+        for sid, rows in sorted(retired_growth.items())
+        for key, text in sorted(bounds.fresh(rows, base_all.get(sid, {})).items())
+    ]
 
     on_disk = {p.relative_to(root).as_posix() for p in (root / BASELINE_DIR).glob("*.json")}
     for path in sorted(on_disk - set(head.values())):
@@ -581,18 +646,30 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
             f"{path}: JSON key {key} is repeated inside one object"
             for key in head_doc.duplicate_keys
         ]
-        findings += [
-            f"{sid}: stale approved_growth, {key} is not in {path}"
-            for key in sorted(set(approvals.get(sid, {})) - head_doc.keys)
-        ]
+        if sid not in GUARD_KEYS:  # a guard's lost keys are judged by ``_bounds``
+            findings += [
+                f"{sid}: stale approved_growth, {key} is not in {path}"
+                for key in sorted(set(approvals.get(sid, {})) - head_doc.keys)
+            ]
 
     removed = set(base_reg) - set(head)
-    donors, donor_findings = _donor_entries(root, base_ref, base_reg, sorted(removed - retired))
-    findings += donor_findings
+    # A guard id is judged only by ``bounds.retired_guards_findings``; two transfer rules would
+    # disagree.
+    donors, donor_findings = _donor_entries(
+        root, base_ref, base_reg, sorted(removed - retired - GUARD_KEYS)
+    )
+    guard_olds, guard_old_findings = _donor_entries(
+        root, base_ref, base_reg, sorted(removed & GUARD_KEYS)
+    )
+    findings += donor_findings + guard_old_findings
     successors: dict[str, dict[str, object]] = {}
     for sid, head_doc in sorted(loaded.items()):
         path = head[sid]
         report.append(f"{sid}: {len(head_doc.keys)} key(s) in {path}")
+        if sid in GUARD_KEYS and sid not in base_reg:  # a fresh approval needs a key to guard
+            findings += bounds.guard_findings(
+                sid, path, (), head_doc.keys, approvals.get(sid, {}), {}
+            )[0]
         if sid in base_reg:
             if base_reg[sid] != path:
                 findings.append(f"{sid}: baseline moved from {base_reg[sid]} to {path}")
@@ -603,6 +680,18 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
                 findings.append(old_doc)
                 continue
             grown = head_doc.keys - (old_doc.keys if old_doc is not None else frozenset())
+            if sid in GUARD_KEYS:  # a new guard key tightens the check; it is not growth
+                grown = frozenset()
+                lost, lost_report = bounds.guard_findings(
+                    sid,
+                    path,
+                    old_doc.keys if old_doc is not None else (),
+                    head_doc.keys,
+                    approvals.get(sid, {}),
+                    base_all.get(sid, {}),
+                )
+                findings += lost
+                report += lost_report
             moved_f, admitted = move_findings(path, head_doc, old_doc, grown)
             findings += moved_f
             grown -= admitted
@@ -621,13 +710,19 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
                     f"{sid}: baseline gained key(s) not in the merge base: {_fmt(grown)}"
                 )
             old = old_doc.reasons if old_doc is not None else {}
-            raised = sorted(
-                k for k in head_doc.keys & old.keys() if max_raised(head_doc.reasons[k], old[k])
+            loose, approved_raises = bounds.loosened_findings(
+                sid,
+                head_doc.reasons,
+                old,
+                approvals.get(sid, {}),
+                base_all.get(sid, {}),
+                (max_raised, min_lowered),
             )
-            if raised:
-                findings.append(f"{sid}: max raised or dropped for key(s): {', '.join(raised)}")
+            findings += loose
+            report += approved_raises
         elif removed:
-            successors[sid] = head_doc.reasons
+            if sid not in GUARD_KEYS:
+                successors[sid] = head_doc.reasons
         else:
             # Newly registered in this diff: the one way a first inventory is admitted.
             report.append(f"{sid}: first inventory, {len(head_doc.keys)} key(s), review required")
@@ -635,5 +730,17 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
                 findings.append(
                     f"{sid}: created_in {head_doc.created_in!r} is not slice {slice_name!r}"
                 )
-    findings += helper.transfer_findings(donors, successors, max_raised, removed)
+    retired_guards = removed & GUARD_KEYS
+    guard_f, guard_report = bounds.retired_guards_findings(
+        helper.pair_keys,
+        retired_guards,
+        guard_olds,
+        [b.reasons for sid, b in loaded.items() if sid in GUARD_KEYS and sid not in base_reg],
+        (retired_growth, base_all),
+        retired,
+        bound_loosened,
+    )
+    findings += guard_f
+    report += guard_report
+    findings += helper.transfer_findings(donors, successors, bound_loosened, removed)
     return findings, report

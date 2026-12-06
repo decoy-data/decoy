@@ -33,7 +33,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-LIST_NAME = re.compile(r"ALLOW|EXEMPT|WAIVER|BASELINE|EXCEPTIONS|OMIT", re.IGNORECASE)
+LIST_NAME = re.compile(r"ALLOW|EXEMPT|WAIVER|BASELINE|EXCEPTIONS|OMIT|LIMITS", re.IGNORECASE)
 COLLECTION_CALLS = frozenset({"frozenset", "set", "tuple", "list", "dict"})
 DATA_LITERAL = re.compile(r"[\w.\-]+\.(?:json|toml)$")
 SENTRIES: tuple[str, ...] = bs.load_module(bs.SENTRY / "test_sentry_manifest.py").SENTRIES
@@ -81,6 +81,7 @@ CREATED_IN = {
     "init-exists-allow": "INIT-SCAN-SCAFFOLD-C3a",
     "strategy-literal-allow": "INIT-SCAN-SCAFFOLD-C3c",
     "fresh-dir-exempt": "CLI-REL-S0a2",
+    "sentry-limits": "RG-C1b",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")
@@ -133,9 +134,30 @@ def test_only_recomputed_sentries_have_a_reader() -> None:
 
 @pytest.mark.parametrize("sentry_id", sorted(bs.READERS))
 def test_recomputed_keys_match_the_registered_baseline(sentry_id: str) -> None:
-    live, recorded = bs.READERS[sentry_id](), set(_doc(sentry_id)["entries"])  # type: ignore[call-overload]
+    reader = bs.READERS[sentry_id]
+    live, recorded = reader(), set(_doc(sentry_id)["entries"])  # type: ignore[call-overload]
     assert live - recorded == set(), "live entries missing from the baseline"
     assert recorded - live == set(), "stale baseline entries (shrink the baseline)"
+    if isinstance(reader, bs.FromLimits):
+        entries = _doc(sentry_id)["entries"]
+        assert limit_problems(entries, reader.bounds()) == []  # type: ignore[arg-type]
+
+
+def limit_problems(
+    entries: dict[str, dict[str, object]], live: dict[str, tuple[str, int]]
+) -> list[str]:
+    """``sentry-limits`` entries against the live bounds: each key holds exactly the one field its
+    direction names (``max`` for a cap, ``min`` for a floor) with the live integer, never a bool."""
+    out = []
+    for key, (kind, value) in sorted(live.items()):
+        entry = entries.get(key, {})
+        got = {f: entry[f] for f in ("max", "min") if f in entry}
+        recorded = got.get(kind)
+        if set(got) != {kind}:
+            out.append(f"{key}: expected only a {kind} field, found {sorted(got) or 'none'}")
+        elif type(recorded) is not int or recorded != value:
+            out.append(f"{key}: recorded {kind} does not match the live constant")
+    return out
 
 
 def _is_collection(value: ast.expr | None) -> bool:
@@ -268,7 +290,8 @@ def test_the_scan_reaches_helper_modules_and_the_tests_unit_sentries() -> None:
 
 
 def test_no_sentry_holds_an_inline_allowlist() -> None:
-    assert inline_allowlists(_scanned_sources(), set(bs.NOT_A_LIST_CONSTS)) == []
+    closed = set(bs.NOT_A_LIST_CONSTS) | set(bs.READER_CONSTS)
+    assert inline_allowlists(_scanned_sources(), closed) == []
 
 
 def test_no_sentry_reads_an_unregistered_baseline() -> None:
@@ -436,3 +459,42 @@ def test_only_additive_rows_may_split() -> None:
     for row in registry_rows():
         if row["id"] not in ADDITIVE_SPLIT_ROWS:
             assert "split_from" not in _doc(row["id"])
+
+
+def test_limits_list_is_seen_by_the_reader_scan() -> None:
+    """A second ``LIMITS`` map outside the registered reader is an inline allowlist."""
+    seeded = {"tests/sentry/layout/_new.py": "LIMITS: dict[str, str] = {'a.py': 'max'}\n"}
+    assert inline_allowlists(seeded, set(bs.READER_CONSTS)) == [
+        "tests/sentry/layout/_new.py: constant LIMITS"
+    ]
+
+
+def test_live_limit_constants_match_recorded_bounds() -> None:
+    """The ``sentry-limits`` baseline records each live scalar bound, caps as ``max``, floors as
+    ``min``. It collects on main as a standalone check of the reader and its baseline."""
+    reader = bs.READERS["sentry-limits"]
+    assert isinstance(reader, bs.FromLimits)
+    assert limit_problems(_doc("sentry-limits")["entries"], reader.bounds()) == []  # type: ignore[arg-type]
+
+
+def test_a_mirror_names_a_constant_raised_or_lowered_without_its_baseline() -> None:
+    live = {"a.py::CAP": ("max", 10), "a.py::FLOOR": ("min", 5)}
+    ok = {"a.py::CAP": {"max": 10}, "a.py::FLOOR": {"min": 5}}
+    assert limit_problems(ok, live) == []
+    assert limit_problems({**ok, "a.py::CAP": {"max": 9}}, live) == [
+        "a.py::CAP: recorded max does not match the live constant"
+    ]
+    assert limit_problems({**ok, "a.py::FLOOR": {"min": 6}}, live) == [
+        "a.py::FLOOR: recorded min does not match the live constant"
+    ]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [{"max": True}, {"max": 10.0}, {"min": 10}, {"max": 10, "min": 5}, {}],
+)
+def test_a_mirror_rejects_a_wrong_direction_extra_or_non_integer_bound(
+    entry: dict[str, object],
+) -> None:
+    assert limit_problems({"a.py::CAP": entry}, {"a.py::CAP": ("max", 10)}) != []
+    assert limit_problems({}, {"a.py::CAP": ("max", 10)}) != []
