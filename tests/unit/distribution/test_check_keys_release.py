@@ -12,7 +12,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import make_version_document, sign_release
-from packaging_tools._verified_install import VerifiedInstall
+from packaging_tools.verified_install import VerifiedInstall
 from tests.conftest import ReleasePins, public_pem
 from tests.unit.distribution._helpers import INSTALL_SH, write_key
 
@@ -236,7 +236,7 @@ def test_the_smoke_installer_step_asks_installer_pin_matches(tmp_path, release_p
     step.installer_key()
     assert calls == [public_pem(release_pins.k2)]
     step.pub_pem = public_pem(release_pins.k1)
-    from packaging_tools._verified_install import StepFailed
+    from packaging_tools.verified_install import StepFailed
 
     with pytest.raises(StepFailed):
         step.installer_key()
