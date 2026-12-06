@@ -13,6 +13,7 @@ from typing import Any
 import pandas as pd
 import pytest
 import yaml
+from click.testing import Result
 from tests.csv_sources import csv_source
 from typer.testing import CliRunner
 
@@ -41,7 +42,7 @@ pipeline {
 """
 
 
-def _yaml(folder: Path, **top: Any) -> Path:
+def _yaml(folder: Path, **top: object) -> Path:
     path = folder / "pipeline.yaml"
     path.write_text(yaml.safe_dump({**_YAML, **top}), encoding="utf-8")
     return path
@@ -122,7 +123,7 @@ def test_at9_strict_still_runs_and_reports_strict_delivery(tmp_path: Path) -> No
     assert json.loads(result.output)["result"]["delivery"]["mode"] == "strict"
 
 
-def _compile(config: Path, *extra: str) -> Any:
+def _compile(config: Path, *extra: str) -> Result:
     return runner.invoke(
         app, ["validate", "compile", str(config), "--json", "--output", "plan.json", *extra]
     )
