@@ -8,7 +8,6 @@ statement signed by the new backup key B2 whose predecessor is proved with the o
 
 from __future__ import annotations
 
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -90,13 +89,13 @@ def shell(
 def _home_state(home: Path) -> dict[str, object]:
     """Everything a refused run must leave alone: the raw `current` target, the trust state, the
     settings and every file and link of every kept slot."""
-    seen: dict[str, object] = {"current": os.readlink(home / "current")}
+    seen: dict[str, object] = {"current": (home / "current").readlink()}
     for name in (trust_state.TRUST_STATE_FILE, "settings.json"):
         seen[name] = (home / name).read_bytes()
     for path in sorted((home / "versions").rglob("*")):
         rel = path.relative_to(home).as_posix()
         if path.is_symlink():
-            seen[rel] = ("link", os.readlink(path))
+            seen[rel] = ("link", path.readlink())
         elif path.is_file():
             seen[rel] = ("file", path.read_bytes())
         else:
