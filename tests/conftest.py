@@ -188,7 +188,7 @@ def _companion_requirement_waived(request, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _private_scratch_root(tmp_path_factory, monkeypatch):
+def private_scratch_root(tmp_path_factory, monkeypatch) -> Path:
     """Point the engine's scratch root at an empty private folder for every test.
 
     `decoy run` and `decoy doctor` look at the host's temp folder for scratch an interrupted run
@@ -201,3 +201,4 @@ def _private_scratch_root(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("TMPDIR", str(root))
     monkeypatch.delenv("TEMP", raising=False)
     monkeypatch.delenv("TMP", raising=False)
+    return root

@@ -56,13 +56,9 @@ _CHILD = textwrap.dedent(
 
 
 @pytest.fixture
-def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    scratch = tmp_path / "tmproot"
-    scratch.mkdir(mode=0o700)
-    monkeypatch.setenv("TMPDIR", str(scratch))
-    monkeypatch.delenv("TEMP", raising=False)
-    monkeypatch.delenv("TMP", raising=False)
-    return scratch
+def root(private_scratch_root: Path) -> Path:
+    """The folder the autouse fixture already made the engine's scratch root."""
+    return private_scratch_root
 
 
 def _child(root: Path, *args: str) -> subprocess.Popen[str]:
