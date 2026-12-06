@@ -2,8 +2,9 @@ Status: plan
 
 # UPGRADE-KEY: update-channel key rotation (roadmap row UPGRADE-KEY)
 
-Owner: Cam. Author: Opus planner. Date: 2026-11-19. Revision 3 (answers Dennis round 2,
-GO-WITH-FIXES with 0 BLOCKER, 3 HIGH, 6 MEDIUM, 5 LOW).
+Owner: Cam. Author: Opus planner (revisions 1 to 3), Fable planner (revision 4). Date: 2026-11-19.
+Revision 4, 2026-12-06 (answers the Codex review of UK2 and UK3: NO-GO with 4 V1, 1 DESIGN and
+V2-LOG notes). Revision 3 answered Dennis round 2.
 
 Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md`, `profiles/local-operations.md`, `workspace-and-vcs.md`, `reuse-first.md`,
@@ -17,7 +18,10 @@ standard, test depth T0 to T4, one test runner per box, no em-dashes.
 
 Bases: CLI `origin/main` at `ccc5540a`, read with `git show` from `wt-plan-upgrade-key`;
 `origin/plan/cli-rel` at `d46cb9c7`; and the `origin/plan/release-chain` and
-`origin/plan/win-feas` refs fetched on 2026-11-19. Notation: `C:` is CLI `src/decoy/`, `PT:` is CLI
+`origin/plan/win-feas` refs fetched on 2026-11-19. Revision 4 read the UK2 and UK3 inputs again on
+CLI `origin/main` at `3cdc4fcc` (UK1a to UK1d merged) and on engine `origin/main`
+(`.github/release-keys/README.md`, `native-companion-release.yml`); the line numbers in D10, 4.9 to
+4.11, 8.2 and 8.4 are from `3cdc4fcc`. Notation: `C:` is CLI `src/decoy/`, `PT:` is CLI
 `packaging_tools/`, `CT:` is CLI `tests/`.
 
 Plans this one builds on: `plan/cli-rel` (row 94, `release.yml`, S0 with its `publish`, `resign` and
@@ -34,38 +38,25 @@ must create the backup key and keep it offline."
 Risk: R2 overall (the install and upgrade trust path, a signing key, a frozen contract that a 1.0
 install reads forever). Review: Dennis, then Codex. One owner task (create the backup key). No spend.
 
-## Revision 3 changes
+## Revision 4 changes
 
-Every Dennis round 2 finding is adopted. The section column names the authoritative plan text and
-the acceptance row that prevents regression.
+UK1a to UK1d are merged. Codex reviewed UK2 and UK3 of revision 3 against `3cdc4fcc` (review
+output: `scratch/prs/codex-upgrade-key-uk2.out`). Every V1 and the DESIGN finding is fixed where
+the fault starts, and each fix has a red-first acceptance row with an exact input.
 
-| Finding | Bar | Resolved in | Revision 3 change |
+| Finding | Bar | Resolved in | Revision 4 change |
 |---|---|---|---|
-| R2-H1 | V1 | D5, D8, class 3, AT-UK1-28 (M41), slices | An epoch rise without a version document writes serial 0; the offline test now proves a later normal-serial K2 network document is accepted |
-| R2-H2 | V1 | 4.9, AT-XR-2 (M42), AT-XR-3 (M43), X5, X6, done-when | CLI-REL resolves a K1-signed live document across the K2 commit, gives resign and rollback their own output assertions, rotates the engine secret and re-signs or re-cuts the native companion |
-| R2-H3 | V1 | D1, D10, section 8 preamble, AT-UK1-31 (M44), UK1a, Q3 | One fixture patches both module pin paths and the committed-statement path; environment seams remain dev-only; the fixture and custody commands land before the owner task |
-| R2-M1 | V1 | D4, D7, Placement, UK1a, AT-UK1-32 (M45) | `InstallError` moves to acyclic leaf `distribution/errors.py` and remains re-exported from `installer` for existing callers |
-| R2-M2 | V1 | D2, UK1a | `fingerprint` moves beside `raw_public_bytes` in `signing.py`, so the UK1a state reader does not import UK1b |
-| R2-M3 | V1 | D11 step 2, AT-UK1-26 (M46) | The shell fingerprint path decodes and validates the 44-byte Ed25519 SPKI directly, hashes its last 32 bytes, validates the digest and searches only the `revoked_keys` array |
-| R2-M4 | V1 | AT-UK1-26 (M47) | The revoked installer cell asserts zero fetches and the exact out-of-date text |
-| R2-M5 | V1 | D10, AT-UK1-31, UK1a, UK2, OWNER-1, Q3 | `keygen --encrypt` and `backup-check` move to UK1a before the 2026-11-28 owner task |
-| R2-M6 | V2-LOG | AT-UK1-30 (M36), X1, X5 | The builder test now asserts that `build_document(**fields)` with `key_rotation` raises `TypeError`; signed-output protection stays at the CLI-REL modes |
-| R2-L1 | V1 | D7, AT-UK1-33 (M48) | `build_document` refuses canonical output over 32 KiB |
-| R2-L2 | V1 | D11 step 3, AT-UK1-21 (M49) | The shell fast serial check is skipped when the canonical document carries `"key_rotation":"` |
-| R2-L3 | V1 | D5, AT-UK1-18 (M50) | The trust-state writer asserts that the first `"serial":` in its output is the top-level serial |
-| R2-L4 | V2-LOG | Later L6 | The optional verification bypass in `verify_extracted.py:35` is logged as a follow-up outside this plan |
-| R2-L5 | V1 | D11, 4.8, F14, F15, AT-UK1-26 (M51, M52) | Replace without an existing home is a coded refusal pointing at normal install; corrupt trust state is reset only after the replacement verifies, while settings remain unchanged |
-| Additional exact-key check | V1 | AT-UK2-8 (M53) | The single-validator sentry matches exact string constants `epoch` and `revokes`, never substrings |
-| Self-review | DESIGN | D13, AT-UK1-16 (M54) | The seven new runtime reason codes now live in one closed registry in the acyclic error leaf, guarded against copies |
-| Self-review size | V2-LOG | Section 12 | The plan is 900 lines, within the 800 to 900 V2 cleanup band and not a merge blocker; implementation source caps remain below 800 |
+| C-V1-1 The signer can leave out the key being retired | V1 | D10, F16, AT-UK2-9 (M55, M56), AT-UK2-11 (M58), UK2a | `rotation` takes the outgoing key from the committed main pin and refuses a revoke list without it, on the first and on every later rotation. It carries the committed revocations forward itself, so no input can drop one. The epoch must be exactly one above the committed one. The rule is one function in `key_rotation.py` |
+| C-V1-2 `check-keys` passes an installer that pins K1 while the package and statement name K2 | V1 | D10, F17, AT-UK2-10 (M57), UK2b | `check-keys <install.sh>` compares the installer's pinned key with `release_key.pub.pem` through the one function the smoke step already uses (`PT:_verified_install.py:132`) |
+| C-V1-3 The ceremony cannot provision K2 and publishes before the companion is ready | V1 | 4.9, 4.10, F18, AT-UK3-2, AT-UK2-11, X6, X7, Q7 | A 14-step procedure: K2 is made on the release workstation, the offline machine takes public files in and gives public files out, both stores are set with a resume step for each stop, and publishing stays frozen until six checks pass under K2, the native companion and the retained releases (inner manifest, repacked tarball, new digest, tag document) among them |
+| C-V1-4 Lost backup key and an install already at epoch 2 | V1 | 4.11, D10 `--previous-backup-pub`, AT-UK3-3 (M59), AT-UK2-5, Q8, Q9 | Four lost-key cases. The recovery release always carries a statement signed by the new backup key, one epoch above the highest published, so `--replace` recovers a home at any stored epoch. A lost main key with B at hand uses the normal ceremony, which needs no private half of the old key |
+| C-DESIGN Sentry, shared loader, drill placement | DESIGN | D10, AT-UK2-8, section 11 | The sentry guards the existing path `make_version_document.py` to `vd.build_document` to `committed_statement()` and is seeded with a real duplicate field check in the signer. `rotation` and `backup-check` share one backup-key loader. The drill is in the new subpackage `CT:e2e/key_rotation/` |
+| C-V2 Red-first and shipped status | V2-LOG | 8.2, 8.4, OWNER-1, UK3 | AT-UK2-3 is marked a regression guard; shipped parts are named; the drill must use the real `rotation` output and the built version document; the readiness criterion goes into existing row 8; UK2a relaxes the custody test so the owner's real-pin commit stays one file |
 
-## Revision 2 changes
-
-Revision 2 adopted every Dennis round 1 finding. Its ids remain attached to the authoritative
-design and AT rows: R1-B1 to R1-B3, R1-H1 to R1-H2, R1-M1 to R1-M11 and R1-L1 to R1-L10.
-Mutations M1 to M40 retain those meanings. Revision 3 supersedes only the rows explicitly changed
-in the table above: R1-M9 custody commands now ship in UK1a, and the CLI-REL coverage expands from
-AT-XR-1 to AT-XR-3.
+Earlier revisions. Revision 3 adopted every Dennis round 2 finding (R2-H1 to R2-H3, R2-M1 to R2-M6,
+R2-L1 to R2-L5) and revision 2 every round 1 finding (R1-B1 to R1-B3, R1-H1 to R1-H2, R1-M1 to
+R1-M11, R1-L1 to R1-L10). Those ids stay on the design notes and AT rows they changed; the two
+change tables are in git at `6e3fa788`. Mutations M1 to M54 keep their meanings.
 
 ## 0. Summary for the owner
 
@@ -86,9 +77,10 @@ This plan adds what the owner chose and nothing more:
    (`upgrade_format_unknown`) that tells the user to download the latest installer and run it with
    `--replace`, which installs over the old runtime and keeps the user's settings.
 
-Six slices: UK1a to UK1d (CLI trust core, R2), UK2 (signing tools and the rotation drill, R2), UK3
-(runbook and contract docs, R1). About 3,230 lines with tests and docs. One owner task: create the
-backup key offline before the first signed 1.0 candidate (Q2, Q3).
+Eight slices: UK1a to UK1d (CLI trust core, R2, merged), UK2a to UK2c (signer, release check and
+the rotation drill, R2) and UK3 (runbook and contract docs, R1). About 1,440 lines remain, each
+slice under 400. One owner task: create the backup key offline before the first signed 1.0
+candidate (Q2, Q3).
 
 ## 1. FRAME
 
@@ -151,12 +143,15 @@ bundles already published (Q1); hardware tokens (Q2).
 | F7 | Two upgrades race; one records a rotation while the other acts on an older decision | The trust decision is taken again inside `installer._exclusive` |
 | F8 | Backup pin is the placeholder in a release build | `check-keys` fails whenever the main pin is real; at runtime a rotation in a placeholder build is refused, never silently skipped |
 | F9 | A future v2 document reaches a 1.0 install | Coded `upgrade_format_unknown` with the download page and `--replace` |
-| F10 | Backup key lost | Rotation becomes impossible; the runbook says so; Q2 asks for two encrypted copies and a restore test |
+| F10 | Backup key lost | Nothing breaks until the main key must change. Then the recovery release of 4.11 case 4: a new backup key, a statement signed by it, and every install runs the website installer with `--replace`. Q2 asks for two encrypted copies and a restore test |
 | F11 | Attacker with leaked K1 serves a document with serial 2^53 before the rotation | The serial floor belongs to an epoch; the verified epoch-2 statement resets it (D5) |
 | F12 | `install.sh` reads a nested field instead of the top-level one | `key_rotation` is one opaque base64 string; `install.sh` sees no nested JSON (D3) |
 | F13 | The recovery the message advertises cannot run on an existing install | `install.sh --replace` (D11) |
 | F14 | `--replace` is run against a home with no installed runtime | Coded pre-fetch refusal points at the normal install form (D11) |
 | F15 | Existing `trust_state.json` is corrupt during recovery | Replacement verification finishes before an atomic trust-state reset; settings and failed attempts remain unchanged (D11) |
+| F16 | The signer writes a statement that does not revoke the key being retired | The signer reads the outgoing key from the committed main pin and refuses a revoke list without it (D10, AT-UK2-9) |
+| F17 | The released installer pins one key while the package and the statement name another | `check-keys` compares the installer with the committed main pin (D10, AT-UK2-10) |
+| F18 | A rotation stops half way: one secret store holds K2, the other K1 | Each signer refuses a key that is not the committed pin, publishing stays frozen until the 4.9 step 12 checks pass, and each stop has a resume step (4.10, AT-UK3-2) |
 
 ## 2. Established solutions (survey)
 
@@ -389,28 +384,64 @@ own pin is revoked and verifies the slot; else, when `key_epoch > 1`, the refusa
 `decoy upgrade --force --version <v>` if it was re-published under the new key. `current` is not
 changed.
 
-D10. **Signer side (R1-H1, R1-M7, R1-M9).** All statement checks on the build host call
-`key_rotation.validate_statement` and `key_rotation.check_release_pins`; `PT:` holds no second copy.
-The custody prerequisites ship early: UK1a owns `keygen --encrypt` and `backup-check` so OWNER-1 can
-run by 2026-11-28. UK2 owns `rotation`, the expanded `check-keys` and the release drill.
+D10. **Signer side (R1-H1, R1-M7, R1-M9, C-V1-1, C-V1-2, C-DESIGN).** Every statement rule on the
+build host is in `C:distribution/key_rotation.py`. `PT:` holds no second copy and never spells a
+statement field name. Already shipped (UK1a, UK1b): `keygen --encrypt`, `backup-check` and
+`key_rotation.check_release_pins`. UK2 adds `rotation`, the `check-keys` command checks, the
+sentry and the drill.
 
-- `sign_release.py keygen` gains `--encrypt`: it asks for a passphrase twice through `getpass` and
-  writes `BestAvailableEncryption` PKCS8. Without `--encrypt` it behaves as today (CI and tests).
-- `sign_release.py rotation` reads the backup private key only from `--backup-key-file`, never from
-  `DECOY_RELEASE_KEY_PEM` or `DECOY_RELEASE_KEY_FILE`, so the CI secret path cannot reach it. It
-  refuses a file that is not encrypted PKCS8 (`-----BEGIN ENCRYPTED PRIVATE KEY-----`). It takes
-  `--new-main-pub`, `--epoch` and `--revoke-pub` (repeatable), refuses an epoch not above the
-  committed statement's and a revoke list that drops an entry of the committed one, builds the
-  statement, runs `validate_statement` on it, and writes `C:distribution/key_rotation.json`
-  atomically.
-- `sign_release.py backup-check --backup-key-file` decrypts the file and confirms its public half
-  equals the committed backup pin. It prints `signing.fingerprint` only. This is the restore test of
-  Q2.
-- `check-keys` (no new flag) adds, whenever `release_key.pub.pem` holds a real key:
-  `check_release_pins` requires the backup pin to be a real Ed25519 key, different from the main
-  key and not in the committed statement's `revokes`; when `key_rotation.json` exists, it must pass
-  `validate_statement` and its `main_key` must equal `release_key.pub.pem`. With a placeholder main
-  pin (a dev checkout), these checks are skipped and `check-keys` behaves as today.
+- **One backup-key loader.** The code at `PT:sign_release.py:293-303` moves into
+  `_load_backup_key(path)`: read the file, require the `-----BEGIN ENCRYPTED PRIVATE KEY-----`
+  header, decrypt with a `getpass` passphrase, require Ed25519, and require its fingerprint to equal
+  the committed backup pin. `backup-check` and `rotation` both call it. It never reads
+  `DECOY_RELEASE_KEY_PEM` or `DECOY_RELEASE_KEY_FILE`, so the CI secret path cannot reach it.
+- **The successor rule, one function.** New `key_rotation.next_statement(previous, outgoing_main_pem,
+  new_main_pem, epoch, revoke_pems, issued)` returns the payload or the fixed problem lines.
+  `previous` is the committed statement or `None`. The rules, in order:
+  1. The outgoing key is the committed main pin. A placeholder pin is refused.
+  2. When `previous` exists, its `main_key` must equal the outgoing key. If not, the checkout is
+     stale or half edited.
+  3. `epoch` must equal `previous.epoch + 1`, or 2 when there is no previous statement. This also
+     catches a stale offline checkout: the operator names the epoch they believe they are making.
+  4. The fingerprint of the outgoing key must be among the keys given by `--revoke-pub`, on the
+     first rotation and on every later one (C-V1-1).
+  5. The payload's `revokes` is the union of `previous.revokes` and the keys given. No input can
+     drop an earlier revocation.
+  6. The signed envelope must pass `validate_statement` against the pinned backup key. This refuses
+     a new main key equal to the backup key or to any revoked key, the outgoing key included.
+- **`sign_release.py rotation`** takes `--backup-key-file`, `--new-main-pub`, `--epoch`,
+  `--revoke-pub` (repeatable, at least one) and the recovery-only `--previous-backup-pub`. It reads
+  the pins and the committed statement through the `release_key` and `key_rotation` module paths
+  that the H3 fixture patches, never through `sign_release._PUBLIC_KEY_FILE`. It calls
+  `next_statement`, signs with the loaded backup key, and writes `C:distribution/key_rotation.json`
+  with the existing `_write_atomic`. A refusal writes nothing: an existing `key_rotation.json` stays
+  byte-identical. Exit 1 with one fixed line per problem, no key text:
+  `rotation: failed; the key file does not match the committed backup key`,
+  `rotation: the main key is still the placeholder`,
+  `rotation: the committed statement does not name the committed main key`,
+  `rotation: the epoch must be one above the committed statement`,
+  `rotation: the revoke list must include the current main key`,
+  `rotation: the new statement does not validate`,
+  `rotation: the committed statement is not signed by the pinned backup key`.
+- **`--previous-backup-pub`** is for the recovery release only (4.11 case 4), where the pinned
+  backup key is the new one and the committed statement was signed by the lost one. The committed
+  statement is then validated against the key given, and rules 1 to 6 apply unchanged. Without the
+  flag, a committed statement that the pinned backup key did not sign is refused with the last line
+  above.
+- **`check-keys <install.sh>`** keeps the two shell-format checks of `check_keys`
+  (`PT:sign_release.py:122`) and adds, only when `release_key.pub.pem` holds a real key:
+  1. The installer's pinned PEM body must equal the body of `release_key.pub.pem`. One function,
+     `installer_pin_matches(text, public_pem)` in `sign_release.py`, makes that comparison;
+     `_PEM_BLOCK` and `pem_body` move there from `PT:_verified_install.py:36-41`, and
+     `_verified_install.installer_key` (`:132`) and `smoke_install.py` call it. Failure line:
+     `check-keys: the installer pins another key than release_key.pub.pem` (C-V1-2).
+  2. One line for each problem that `key_rotation.check_release_pins` returns (backup placeholder,
+     not Ed25519, equal to the main key, revoked; statement invalid or naming another main key).
+  The new checks are in the command `_cmd_check_keys`, not in the function `check_keys`, because
+  `inject-keys` calls that function with a throwaway key in a dev checkout. With a placeholder main
+  pin the command behaves as today.
+- **`build_parser()`** returns the `argparse` parser that `main` builds today, so the docs sentry
+  (AT-UK3-1) can parse every signer command in the runbook.
 
 No new dependency: `cryptography` already reads and writes encrypted PKCS8.
 
@@ -537,18 +568,129 @@ and a failed verification changes neither file.
 
 ### 4.9 Owner rotation ceremony (UK3 runbook)
 
-1. On the offline machine: create K2 with `sign_release.py keygen --out K2.key --pub K2.pub`, run
-   `sign_release.py backup-check --backup-key-file <B>`, then run
-   `sign_release.py rotation --backup-key-file <B> --new-main-pub K2.pub --epoch 2 --revoke-pub K1.pub`.
-2. Carry `key_rotation.json` and `K2.pub` (public files only) back. Replace K1 with K2 in the
-   `native-release` Environment secret in both the CLI and engine repositories (X6).
-3. Commit `C:distribution/key_rotation.json` and the new `release_key.pub.pem`; `check-keys` passes.
-4. Cut a release. The version document carries the statement from now on.
-5. Re-publish the supported older bundles and their tag-run `version.json` under K2 if they must
-   stay installable by `--version` or reachable by CLI-REL `rollback` (Q1, X2); otherwise raise
-   `min_supported` to the first K2 release. Re-sign the pinned native companion release's
-   `SHA256SUMS.sig` under K2, or re-cut and pin the native companion release under K2, before
-   CLI-REL publishes the first post-rotation CLI release (X6).
+Names: the release workstation is online and can push and run `gh`; the offline machine holds the
+encrypted backup key file `B.enc` and is never on a network; the transfer stick carries public
+files only. K1 is the current main key, K2 the new one, E the committed epoch (1 when no statement
+is committed). The runbook ends with a rotation log table (date, epoch, last step done, key
+fingerprints) that the operator fills as each step passes.
+
+Prepare. No key changes yet; stop at any step.
+
+1. Freeze publishing: in both repositories, approve no `native-release` Environment deployment
+   until step 13. Check that the live version document expires at least 7 days from now; if not,
+   publish a fresh one under K1 first when K1 can still sign. Write the date and "frozen" in the
+   log.
+2. On the release workstation, create K2 in a directory only the owner can read (Q7):
+   `python -m packaging_tools.sign_release keygen --out K2.key --pub K2.pub`.
+3. Copy `K2.pub` and a `git bundle` of CLI `main` to the transfer stick. No private file.
+
+Offline. Public files in, public files out.
+
+4. On the offline machine, bring the checkout to that commit and run
+   `python -m packaging_tools.sign_release backup-check --backup-key-file B.enc`. The printed
+   fingerprint must equal the backup fingerprint in the log.
+5. Sign the statement:
+   `python -m packaging_tools.sign_release rotation --backup-key-file B.enc --new-main-pub K2.pub --epoch <E+1> --revoke-pub src/decoy/distribution/release_key.pub.pem`.
+   The command needs only the public half of K1, so it also works when K1's private half is lost.
+6. Copy `src/decoy/distribution/key_rotation.json` to the transfer stick. `B.enc` stays.
+
+Commit and stores. After step 8 the ceremony only goes forward.
+
+7. On the release workstation, make one CLI commit on a branch with `key_rotation.json` and the new
+   `release_key.pub.pem` (K2). Build an installer and check it:
+   `python -m packaging_tools.sign_release inject-keys --key K2.key --in packaging_tools/install/install.sh --out /tmp/install.sh`,
+   then `python -m packaging_tools.sign_release check-keys /tmp/install.sh` must print
+   `release keys ok`. Open the pull request. In the engine repository, open a pull request that puts
+   K2 in `.github/release-keys/decoy-release-key.pub.pem`. Merge neither yet.
+8. Set the CLI store: `gh secret set DECOY_RELEASE_KEY_PEM --env native-release --repo <CLI repo> < K2.key`.
+   Write "CLI store K2" in the log. A GitHub secret cannot be read back, so K1's private half may
+   now be gone.
+9. Set the engine store with the same command for the engine repository. Write "engine store K2".
+10. Merge both pull requests.
+
+Verify under K2. Publishing is still frozen. When a check fails, fix its input and repeat steps 11
+and 12.
+
+11. Build without publishing: run the CLI build-and-sign workflow in candidate mode (X7). In the
+    engine, cut the native companion release again under K2, or sign its wheels and `SHA256SUMS`
+    again under K2, and pin that companion in the CLI (X6).
+12. All six checks must pass:
+    a. Both signers hold K2: the CLI candidate job passed `sign --assert-published` and the engine
+       job passed `assert-key-matches`.
+    b. `check-keys <candidate install.sh>` prints `release keys ok` (installer, package pins,
+       statement and backup pin agree).
+    c. The verified-install smoke of the candidate passes with `--pubkey K2.pub` (installer key,
+       bundle signature, inner manifest).
+    d. The candidate `version.json` verifies under K2 and its `key_rotation` equals the committed
+       statement (`verify_release_set`, AT-XR-1).
+    e. The companion's `SHA256SUMS.sig` verifies under the committed K2 pin
+       (`native_release_checks.sh verify-signatures`) and it is the companion the CLI pins.
+    f. Retained releases: for each older version that must stay installable with `--version` or
+       reachable by CLI-REL `rollback`, build its bundle again with `build_bundle.finish_bundle`
+       (`PT:build_bundle.py:255`) under K2. That signs the inner manifest and packs the tarball
+       again, so the digest changes. Publish the tarball, its `.sha256`, its `.sig` and the tag
+       `version.json` built with the new digest and signed under K2. A new detached `.sig` alone is
+       not enough: `C:distribution/installer.py:566` verifies the inner manifest with the resolved
+       key. For versions not kept, raise `min_supported` to the first K2 release (Q1, X2).
+
+Publish.
+
+13. Approve the publish deployment. On a scratch install that pins K1, `decoy upgrade --check`
+    must exit 0 and report the new version.
+14. Delete `K2.key` from the workstation and fill the log: epoch, fingerprints of K1, K2 and B,
+    date.
+
+### 4.10 Stop and resume
+
+The state is read from the log and from what the signers refuse, not from memory. Setting a store
+twice is harmless, so when the log is unclear, run steps 8 and 9 again from `K2.key`.
+
+| Stopped | State | What still works | Resume |
+|---|---|---|---|
+| Before step 8 | No store changed | Everything, under K1 | Continue. Or give up: close the pull requests, delete `K2.key`, unfreeze. A statement that was never published uses no epoch number |
+| After 8, before 9 | CLI store K2, engine store K1, `main` pins K1 | Installs. Nothing publishes: the CLI signer refuses a key that is not the committed pin | Run step 9 |
+| After 9, before 10 | Both stores K2, `main` pins K1 | Installs. Both signers refuse | Run step 10 |
+| After 10, a step 12 check fails | Stores and pins K2, nothing published | Installs, until the live K1 document expires (step 1 keeps 7 days) | Fix the input, repeat 11 and 12. Do not publish a partial set |
+| `K2.key` lost before step 10 | A store may hold a key nobody else has | Installs | Start again at step 2 with a new key and the same epoch, then 3 to 9 |
+| `rotation` run twice on the offline checkout | The working tree statement names K2, the pin is still K1 | Nothing is written: `rotation: the committed statement does not name the committed main key` | `git restore src/decoy/distribution/key_rotation.json` (delete the file on a first rotation), then step 5 |
+
+### 4.11 Lost or leaked keys
+
+| Case | What happened | Effect | Action |
+|---|---|---|---|
+| 1 | Main private key lost, not leaked; B at hand | Publishing is blocked; installs are safe | The normal ceremony (4.9). It needs only the public half of the old key |
+| 2 | Main private key leaked; B at hand | The leaked key can sign for an install until that install sees the statement | The normal ceremony, now |
+| 3 | B lost; main key fine | Nothing breaks. No rotation is possible | Create B2 by the OWNER-1 steps. With no committed statement, commit B2 as the backup pin in the next release. With a committed statement, change nothing and keep B2 ready (Q9) |
+| 4 | B lost or leaked, and the main key must change; or B leaked | An old install cannot follow: its runtime pins the lost B | The recovery release below |
+
+Recovery release (case 4):
+
+1. Freeze publishing (4.9 step 1).
+2. On the offline machine create the new backup key twice-copied, as in OWNER-1:
+   `python -m packaging_tools.sign_release keygen --encrypt --out B2.enc --pub B2.pub`. On the
+   release workstation create the new main key K3 (4.9 step 2). Carry `K3.pub` and the `main`
+   bundle to the offline machine.
+3. In the offline checkout, save the old backup pin
+   (`git show HEAD:src/decoy/distribution/release_backup_key.pub.pem > B.pub`), then replace
+   `release_backup_key.pub.pem` with `B2.pub`.
+4. Sign with the new backup key, one epoch above the highest epoch ever published:
+   `python -m packaging_tools.sign_release rotation --backup-key-file B2.enc --new-main-pub K3.pub --epoch <E+1> --revoke-pub src/decoy/distribution/release_key.pub.pem --previous-backup-pub B.pub`.
+   Leave out `--previous-backup-pub` when no statement is committed. The statement revokes every
+   earlier main key.
+5. Commit the backup pin, the main pin and the statement in one commit, then follow 4.9 steps 7 to
+   12.
+6. Before publishing, run the recovery by hand on a scratch home at the newest earlier epoch: the
+   candidate installer with `--replace` must end at the new epoch with settings unchanged
+   (AT-UK3-3 is the same case in the suite).
+7. Publish. Say on the download page and in the release notes that every existing install must run
+   the latest installer with `--replace`; it keeps settings. `decoy upgrade` on an old install
+   refuses with `upgrade_rotation_invalid` (Q8 adds the installer hint to that line).
+
+Why the statement is required even with a fresh installer: a home at epoch 2 stores K2
+(`C:distribution/first_install.py:117` keeps that state) and `key_rotation.py:259` picks the stored
+K2 for a document with no statement. A plain K3 document is therefore refused in that home. A
+statement at epoch 3 signed by B2 is accepted, because the replacement runtime pins B2 and the
+epoch is above the stored one.
 
 ## 5. Later (1.x or 2.0)
 
@@ -587,8 +729,8 @@ and keep their own code:
 - `install.sh --replace`: a revoked pinned key exits 1 with the exact D11 out-of-date text and no
   fetch; no existing runtime exits 1 with `replace_no_existing_install`; corrupt trust state is
   reset only by verified `first_install` recovery.
-- Signer: `sign_release.py rotation`, `backup-check` and `check-keys` exit 1 with one line per
-  problem and print no key material.
+- Signer: `sign_release.py rotation`, `backup-check` and `check-keys` exit 1 with one fixed line
+  per problem (D10) and print no key material. A refused `rotation` writes nothing.
 
 ### 6.2 Routes
 
@@ -657,7 +799,7 @@ customer data.
 | 2 | cleanup | a refusal writes nothing: state is written once, after all checks; a refused rotation leaves the state bytes identical; replace mode deletes nothing | AT-UK1-3, AT-UK1-10, AT-UK1-26 | M10 record state on `--check` |
 | 3 | state | `trust_state.py` is the one reader and writer; `revoked_keys` grow-only, `key_epoch` max-only, the serial floor per epoch, a no-document epoch rise resets it to 0, unknown fields kept when the first-serial invariant holds | AT-UK1-12, AT-UK1-18, AT-UK1-20, AT-UK1-28, AT-UK1-29 | M12 write the document's revoked list in place of the union; M26 keep the floor across a document epoch change; M41 keep it across an offline epoch change; M50 omit the first-serial assertion |
 | 4 | route | every key choice goes through `key_rotation` (D8); network, pinned, force, up to date, check, local, offline, first install and replace routes enumerated in 6.2 | AT-UK1-14, AT-UK1-13, AT-UK1-23, AT-UK1-28 | M14 the guard scans only `distribution/`; M13 local activation without the revocation diagnosis |
-| 5 | referential | a statement names keys by fingerprint; the new main key must differ from the backup key and must not be revoked; `revokes` is cumulative; an equal epoch names the stored key | AT-UK1-5, AT-UK1-22, AT-UK2-5 | M5 drop the main-differs-from-backup check; M28 accept another key at the stored epoch |
+| 5 | referential | a statement names keys by fingerprint; the new main key must differ from the backup key and must not be revoked; `revokes` is cumulative and always holds the outgoing main key; an equal epoch names the stored key | AT-UK1-5, AT-UK1-22, AT-UK2-5, AT-UK2-9 | M5 drop the main-differs-from-backup check; M28 accept another key at the stored epoch; M55 drop the outgoing-key rule in the signer |
 | 6 | untrusted input | the pre-verify parse is capped at 64 KiB and only extracts the envelope; nothing is trusted until `verify_envelope` passes against the pinned backup key | AT-UK1-4, AT-UK1-15, AT-UK1-27 | M4 verify against the envelope's embedded key; M15 drop the size cap |
 | 7 | TOCTOU (check-then-use) | `install_version`, `record_trust`, `activate_local_version` and `first_install` resolve the trust decision inside the lock, after re-reading the state; no key parameter exists to pass a stale one | AT-UK1-11, AT-UK1-25 | M11 pass the pre-lock decision into `install_version` |
 | 8 | weak test | rotation tests use real Ed25519 keys, real signatures and the real `decoy upgrade` command; no verifier is mocked; the drill asserts the revoked set exactly | AT-UK2-5 | M23 make `revokes` hold only the last key |
@@ -674,9 +816,9 @@ creates ephemeral Ed25519 keys K1, K2, K3 and backup B, then monkeypatches the m
 `DECOY_RELEASE_PUBKEY_FILE` and `DECOY_RELEASE_BACKUP_PUBKEY_FILE` seams remain covered for
 placeholder dev builds only; no release-path test depends on them, so committing real pins cannot
 turn the suite red (R2-H3). A builder may add tests, never weaken these. Every mutation runs on the
-final head and the record names that head (recurring-defects class 9). 45 acceptance rows: 33 in UK1
-(AT-UK1-28 owned by whichever of UK1c and 88-O merges second), 8 in UK2, 3 in CLI-REL and 1 docs;
-mutations M1 to M40 are retained and new mutations continue M41 to M54.
+final head and the record names that head (recurring-defects class 9). 51 acceptance rows: 33 in UK1
+(AT-UK1-28 owned by whichever of UK1c and 88-O merges second), 12 in UK2, 3 in CLI-REL and 3 in UK3;
+mutations M1 to M54 are retained and revision 4 adds M55 to M61.
 
 Windows (R1-M11): AT-UK1-11 depends on a real install lock, which Windows lacks until WIN-FEAS CW1
 (`C:distribution/lock.py:50-52` yields with no lock); on Windows it is skipped with that reason until
@@ -722,18 +864,28 @@ rows run on both.
 | AT-UK1-32 | UK1a | R2-M1: importing `installer`, `version_document` and `key_rotation` in both fresh-process orders succeeds; `key_rotation.TrustRefusal` is an `errors.InstallError`; `installer.InstallError is errors.InstallError`; an import-graph assertion shows `errors.py` imports no distribution module | cycle appears when the planned imports are added without the leaf | M45 make `key_rotation` import `InstallError` from `installer` |
 | AT-UK1-33 | UK1b | R2-L1: `build_document` accepts canonical output of exactly 32 KiB and refuses 32 KiB plus 1 before signing or writing | no builder cap | M48 omit the 32 KiB bound |
 
-### 8.2 UK2 (signer tools and drill)
+### 8.2 UK2 (signer, release check and drill)
 
-| ID | Test | Red on base because | Mutation |
-|---|---|---|---|
-| AT-UK2-1 | `sign_release.py rotation --backup-key-file B.enc --new-main-pub K2.pub --epoch 2 --revoke-pub K1.pub` (passphrase through a patched `getpass`) writes `key_rotation.json` that `key_rotation.validate_statement` accepts against B's public key | subcommand does not exist | M20 load the key through `load_private_key()` (the CI environment path) |
-| AT-UK2-2 | `rotation` refuses: the key given only by `DECOY_RELEASE_KEY_PEM`, a new main key equal to B, an empty revoke list, an epoch not above the committed statement's, a revoke list missing an entry of the committed statement; stderr carries no key text | not built | M21 accept a new main key equal to the backup |
-| AT-UK2-3 | `make_version_document.py` output carries the committed statement through `build_document` (string-equal, R1-L6) and omits the field when none is committed | not built | M22 `make_version_document.py` strips `key_rotation` before writing |
-| AT-UK2-4 | `check-keys` fails on a committed statement whose `main_key` differs from `release_key.pub.pem` and on one that fails `validate_statement`; passes on a consistent set | checks `install.sh` only | M24 skip the statement cross-check |
-| AT-UK2-5 | Drill with real keys and the real `decoy upgrade` command over a file-backed fetch: client 1 (pins K1) goes epoch 1 to 2 to 3; client 2 (pins K1, never saw epoch 2) goes straight to epoch 3. Both then refuse a K1-signed and a K2-signed document. Client 2's `revoked_keys` equals exactly `{fp(K1), fp(K2)}`; client 2's retained K1-pinned runtime, asked to activate its K1-signed slot, refuses with `upgrade_key_revoked` (R1-M6) | not built | M23 make `revokes` hold only the last key |
-| AT-UK2-6 | R1-H1: with a real main pin and no flag, `check-keys` fails on a placeholder backup pin, a backup that is not Ed25519, a backup equal to the main key, and a backup listed in the committed `revokes`; with a placeholder main pin it behaves as today | no backup check | M37 run the backup checks only behind a flag |
-| AT-UK2-7 | R1-M9, Q2: `rotation` refuses an unencrypted backup file created by plain `keygen`; the encrypted generation and restore checks already shipped in AT-UK1-31 | not built | M38 accept an unencrypted backup file |
-| AT-UK2-8 | R1-M7: AST sentry: the exact string constants equal to `cli-key-rotation/v1`, `revokes` and `epoch` are read only in `C:distribution/key_rotation.py`; matching uses constant equality, never substring containment, so unrelated strings containing those words do not count. `sign_release.py` and `make_version_document.py` import `validate_statement` and `check_release_pins` from it | second copy exists | M39 add an exact `epoch` check in `sign_release.py`; M53 change the sentry to substring matching and seed an unrelated containing string |
+Status at `3cdc4fcc`: `keygen --encrypt`, `backup-check` and `check_release_pins` have shipped
+(AT-UK1-31). `rotation`, the `check-keys` command checks and the drill have not. Every signer row
+runs the real `sign_release.main([...])` with the `release_pins` fixture and a patched `getpass`.
+"Unchanged" means the bytes of `key_rotation.json` before and after are equal, or the file is still
+absent.
+
+| ID | Slice | Test: exact input and expected outcome | Red on base because | Mutation |
+|---|---|---|---|---|
+| AT-UK2-1 | UK2a | Pins K1 and B, no statement, `DECOY_RELEASE_KEY_PEM` and `DECOY_RELEASE_KEY_FILE` unset. `rotation --backup-key-file B.enc --new-main-pub K2.pub --epoch 2 --revoke-pub <main pin file>` exits 0. The file holds canonical bytes that `validate_statement` accepts against B: epoch 2, main K2, `revokes` exactly `{fp(K1)}`. Output has no PEM line | subcommand does not exist | M20 load the key through `load_private_key()` (the CI environment path) |
+| AT-UK2-2 | UK2a | Each refusal leaves the file unchanged and prints no key text. No `--backup-key-file`, key only in `DECOY_RELEASE_KEY_PEM`: exit 2 from the parser. `--new-main-pub B.pub`, or `--new-main-pub <main pin file>`: `rotation: the new statement does not validate`. Committed epoch 2 with `--epoch 2` or `--epoch 4`: `rotation: the epoch must be one above the committed statement`. Placeholder main pin: `rotation: the main key is still the placeholder` | not built | M21 accept a new main key equal to the backup |
+| AT-UK2-3 | UK2b | Regression guard (the builder behavior shipped in UK1b): `make_version_document.py` output carries the committed statement, string-equal (R1-L6), and omits the field when none is committed | guard | M22 `make_version_document.py` strips `key_rotation` before writing |
+| AT-UK2-4 | UK2b | At the command: `check-keys <install.sh pinning K2>` exits 1 and prints the `check_release_pins` line when (a) the pin is K2 and the statement names K3, (b) the statement is signed by a key other than B, (c) the pin is still K1 and the statement names K2 (a half commit). It prints `release keys ok` on a consistent set | the command reads only the installer | M24 skip the statement cross-check |
+| AT-UK2-5 | UK2c | Drill with real keys and the real `decoy upgrade` over a file-backed fetch. Each statement is the file written by the real `rotation` command, and each version document is built by `vd.build_document` and signed with `sign_bytes`; the drill never calls `_channel.statement_field`. Client 1 (pins K1) goes epoch 1 to 2 to 3. Client 2 (pins K1, never saw epoch 2) goes to epoch 3 directly. Both then refuse a K1-signed and a K2-signed document. Client 2's `revoked_keys` is exactly `{fp(K1), fp(K2)}`; its retained K1-pinned runtime, asked to activate its K1-signed slot, refuses `upgrade_key_revoked` (R1-M6). Lost main key (4.11 case 1): after the epoch-1 install the test deletes K1's private key and keeps both signing variables unset; the epoch-2 ceremony and upgrade still pass | not built | M23 make `revokes` hold only the last key; M61 the drill builds its statements with the test helper |
+| AT-UK2-6 | UK2b | R1-H1, at the command, with a real main pin and no flag: `check-keys <install.sh>` exits 1 on a placeholder backup pin, a backup that is not Ed25519, a backup equal to the main key, and a backup listed in the committed `revokes`. With a placeholder main pin and an installer made by `inject-keys` with a throwaway key it prints `release keys ok`, as today | no backup check at the command | M37 run the backup checks only behind a flag |
+| AT-UK2-7 | UK2a | R1-M9, Q2: `rotation --backup-key-file` with a file from plain `keygen`, and with an encrypted file whose public half is K3, each exit 1 with `rotation: failed; the key file does not match the committed backup key`, file unchanged. `backup-check` gives its two shipped lines for the same files (the shared loader) | not built | M38 accept an unencrypted backup file |
+| AT-UK2-8 | UK2b | R1-M7, C-DESIGN. AST sentry `CT:sentry/release/test_rotation_single_validator.py` over `C:` and `PT:`: string constants exactly equal to `cli-key-rotation/v1`, `revokes` or `epoch` appear only in `C:distribution/key_rotation.py` (constant equality, never substring). `make_version_document.py` calls `vd.build_document` and holds no `key_rotation` constant and no `key_rotation` import, so the statement can reach it only through `build_document` and `committed_statement()`. Seeded scratch copies must fail: `payload["epoch"] < 2` added to `sign_release.py`; `doc["key_rotation"] = ...` added to `make_version_document.py` | sentry does not exist | M39 add an exact `epoch` check in `sign_release.py`; M53 change the sentry to substring matching and seed an unrelated containing string |
+| AT-UK2-9 | UK2a | C-V1-1. (a) First rotation: pins K1 and B, `--epoch 2 --new-main-pub K2.pub --revoke-pub K3.pub` exits 1 with `rotation: the revoke list must include the current main key`; no file. (b) Later rotation: pin K2, committed epoch-2 statement (main K2, revokes K1), `--epoch 3 --new-main-pub K3.pub --revoke-pub K1.pub` exits 1 with the same line; file unchanged. (c) The same with `--revoke-pub <main pin file>` exits 0 and `revokes` is exactly `{fp(K1), fp(K2)}` | subcommand does not exist | M55 drop rule 4; M56 build `revokes` from the given keys only |
+| AT-UK2-10 | UK2b | C-V1-2. `release_key.pub.pem` is K2, backup B, statement epoch 2 naming K2 and revoking K1. An installer made by `inject-keys --key K1.key` (K1 in both shell forms): `check-keys <it>` exits 1 with `check-keys: the installer pins another key than release_key.pub.pem`. Made with `--key K2.key`: `release keys ok`. A spy shows `_verified_install.installer_key` calls `installer_pin_matches` | exits 0 on the mixed set today | M57 compare only the two shell forms with each other |
+| AT-UK2-11 | UK2a | C-V1-3 resume. After AT-UK2-1 on the same tree (file names K2, pin still K1), `rotation --new-main-pub K3.pub --epoch 2 --revoke-pub <main pin file>` exits 1 with `rotation: the committed statement does not name the committed main key`, file unchanged. After the file is deleted the same command exits 0 | subcommand does not exist | M58 drop rule 2 |
+| AT-UK2-12 | UK2b | Q8 (a). A K1-pinned client reads a document whose statement is signed by a key other than B: exit 3, code `upgrade_rotation_invalid`, and the human and `--json` hint equal the D6 installer hint; nothing written | the code has no hint (`C:cli/upgrade.py:70-78`) | M60 remove the hint. Dropped if the owner answers Q8 (b) |
 
 ### 8.3 Cross-plan (CLI-REL S0)
 
@@ -743,11 +895,17 @@ rows run on both.
 | AT-XR-2 | R2-H2, resign route: after K2 and its statement are committed, `sign-doc resign` reads a K1-signed live document at serial N through the X5 previous-epoch trust input, emits serial greater than N, carries `key_rotation` string-equal to `committed_statement()` and signs the output with K2. The assertion is on `sign-doc` output before `verify_release_set` | CLI-REL verifies the live document only with the committed K2 and has no rotation statement | M42 verify the live document only with K2 or copy its missing or stale statement into the output |
 | AT-XR-3 | R2-H2, rollback route: after K2 and its statement are committed, `sign-doc rollback --latest X` reads the K1-signed live serial and the permitted previous-epoch tag document through X5, emits a higher-serial K2-signed output whose `key_rotation` is string-equal to `committed_statement()` and whose rollback fields are correct. The assertion is on `sign-doc` output before `verify_release_set` | CLI-REL verifies both source documents only with the committed K2 and has no rotation statement | M43 verify a source only with K2 or omit the committed statement from rollback output |
 
-### 8.4 UK3 (docs)
+### 8.4 UK3 (runbook, contract docs and recovery outcomes)
 
-| ID | Test | Red on base because | Mutation |
-|---|---|---|---|
-| AT-UK3-1 | Docs check: `docs/distribution/key-rotation.md` exists with `Status: current` and the five ceremony steps of 4.9; `version-endpoint-contract.md` names `key_rotation` as an opaque base64 string, `cli-key-rotation/v1`, the unknown-format rule and the D12 rules; `docs/install.md` documents `--replace`; the frozen-surface row lists the field, the statement schema and the `trust_state.json` fields | docs do not exist | M25 drop `key_rotation` from the contract doc |
+Status at `3cdc4fcc`: the runbook is absent. The contract doc, the install guide and the
+frozen-surface map exist; the map already has the statement tag and its carrier field
+(`docs/release/frozen-surfaces.md:33`), and UK3 extends that row.
+
+| ID | Slice | Test: exact input and expected outcome | Red on base because | Mutation |
+|---|---|---|---|---|
+| AT-UK3-1 | UK3 | Docs sentry `CT:sentry/release/test_key_rotation_docs.py`. `docs/distribution/key-rotation.md` has `Status: current` and the sections Ceremony (14 numbered steps, the publish step after the six checks), Stop and resume (the six rows of 4.10), Lost or leaked keys (cases 1 to 4) and Recovery release. Every runbook line that starts with `python -m packaging_tools.sign_release` parses with `sign_release.build_parser()` (the runbook writes example values such as `--epoch 2`, not placeholders). `version-endpoint-contract.md` names `key_rotation` as an opaque base64 string, `cli-key-rotation/v1`, the unknown-format rule and the D12 rules. `docs/install.md` documents `--replace`. The frozen-surface row lists the field, the statement schema, the `trust_state.json` fields and the D12 rules. Readiness row 8 names `check-keys` on the candidate installer | runbook does not exist | M25 drop `key_rotation` from the contract doc; a runbook command with a flag the parser lacks must turn it red |
+| AT-UK3-2 | UK2c | C-V1-3, the interrupted states fail closed. Regression guard for the signer gate: with the committed pin K1 and the signing variable holding K2 (one store ahead), and with the pin K2 and the variable holding K1 (one store behind), `sign --assert-published f` exits 2 and writes no `f.sig`; with both K2 it exits 0 and `f.sig` verifies under K2. The installer-behind state is AT-UK2-10 and the half commit is AT-UK2-4 (c) | guard | none (guard); its red-first partners are AT-UK2-10 and AT-UK2-4 |
+| AT-UK3-3 | UK2c | C-V1-4, lost backup key, home already at epoch 2 (state: `key_epoch` 2, `main_key` K2, `revoked_keys` `[fp(K1)]`, plus `settings.json`). The replacement installer and runtime pin K3 and the new backup key B2. (a) Guard: `sh install.sh --replace` with a K3-signed document that has no statement fails with `first_install: refused (upgrade_signature_invalid)`; state, settings and `current` are byte-identical. (b) The document is built by `vd.build_document` over the file written by the real `rotation --backup-key-file B2.enc --new-main-pub K3.pub --epoch 3 --revoke-pub <K2 pin file> --previous-backup-pub B.pub`: the install succeeds, state holds `key_epoch` 3, `main_key` K3 and `revoked_keys` exactly `{fp(K1), fp(K2)}`, settings byte-identical. (c) The same `rotation` without `--previous-backup-pub` exits 1 with `rotation: the committed statement is not signed by the pinned backup key`. (d) The old runtime (pins K2 and B) running `decoy upgrade` on the (b) document refuses `upgrade_rotation_invalid` and writes nothing. POSIX-only | `rotation` does not exist | M59 validate the committed statement against the pinned backup key even when `--previous-backup-pub` is given |
 
 ## 9. Reuse inventory
 
@@ -799,36 +957,50 @@ rows run on both.
 | `release_backup_key.pub.pem` | `C:distribution/` | same row; shipped in the wheel like `release_key.pub.pem` | `release_key.pub.pem` |
 | `key_rotation.json` (after the first rotation only) | `C:distribution/` | same row; read by `vd.build_document`, which cannot import `PT:` | `release_backup_key.pub.pem` |
 | `.gitattributes` (new) | repo root | git attributes for byte-exact key files | none |
-| `test_key_rotation.py`, `test_trust_state.py`, `test_upgrade_rotation.py`, `test_sign_release_rotation.py`, `test_first_install_trust.py` | `CT:unit/distribution/` | CODEMAP: "new tests go in `tests/unit/distribution/`" | `test_sign_release_sshsig.py` |
-| `test_key_choke_point.py`, `test_rotation_single_validator.py`, `test_rotation_reason_codes.py` | `CT:sentry/release/` | CODEMAP sentry row: release-gate and release-path fitness functions live here | `test_frozen_surface_map.py` |
-| `test_rotation_drill.py`, `test_install_replace.py` | `CT:e2e/` | end-to-end command tests | `test_upgrade_error_text.py` |
+| `test_key_rotation.py`, `test_trust_state.py`, `test_upgrade_rotation.py`, `test_sign_release_rotation.py`, `test_check_keys_release.py`, `test_first_install_trust.py` | `CT:unit/distribution/` | CODEMAP: "new tests go in `tests/unit/distribution/`" | `test_sign_release_sshsig.py` |
+| `test_key_choke_point.py`, `test_rotation_single_validator.py`, `test_rotation_reason_codes.py`, `test_key_rotation_docs.py` | `CT:sentry/release/` | CODEMAP sentry row: release-gate and release-path fitness functions are placed here | `test_frozen_surface_map.py` |
+| `test_install_replace.py` (shipped in UK1d) | `CT:e2e/` | end-to-end command tests | `test_upgrade_error_text.py` |
+| `key_rotation/` with `__init__.py`, `conftest.py`, `test_rotation_drill.py`, `test_lost_key_recovery.py` | `CT:e2e/` | `CT:e2e/` already holds 108 direct Python files, so new end-to-end tests go in a named subpackage (C-DESIGN) | `release_freeze/` |
 | `key-rotation.md` | `docs/distribution/` | distribution docs | `version-endpoint-contract.md` |
 
 ## 12. Slices
 
-Sizes are production and test lines. Every slice is under 800 lines and 10 production files (R1-L1).
-Commits: Conventional Commits subject at most 72 characters, short or no body, final line `cam`,
-author `ckeep <decoy@trydecoy.com>`, no other trailers. Test depth: T0 per edit, T1 per commit, T2 at
-the gate on the exact head with the slice's mutations. UK1a moves code and touches the state
-contract, UK1c removes public parameters used by many tests, UK1d changes `install.sh`: each
-escalates to the full suite at the slice (testing.md triggers). UK1b and UK2 run T1 plus T2.
+Sizes are production and test lines. Every slice is under 800 lines and 10 production files (R1-L1);
+the four slices still to build are each under 400. Commits: Conventional Commits subject at most 72
+characters, short or no body, final line `cam`, author `ckeep <decoy@trydecoy.com>`, no other
+trailers. Test depth: T0 per edit, T1 per commit, T2 at the gate on the exact head with the slice's
+mutations. UK1a to UK1d each ran the full suite at the slice. None of UK2a, UK2b, UK2c or UK3 needs
+a full suite: none touches shared fixtures or test config, test tooling, a schema, the dependency
+lock or a version pin, and none moves or deletes a test (the reasons are in the second table).
 
 | Slice | Repo | Content | Prod / test | Risk | Depends on |
 |---|---|---|---|---|---|
-| UK1a | CLI | H3 fixture first; `errors.py` leaf and installer re-export; `trust_state.py` (moved reader and writer, three fields, no-document epoch reset, `serial` written first plus a check against the `install.sh` pattern, unknown fields kept intact); `release_key.pinned_backup_pem` and placeholder pem; `signing.raw_public_bytes` rename plus `fingerprint`; `sign_release.py keygen --encrypt` and `backup-check`; `.gitattributes`. AT-UK1-12, 17, 18, 29, 31, 32 | 225 / 390 | R2 | none (main). Rebase onto 47-B if it merges first |
-| UK1b | CLI | `key_rotation.py` (decode, `validate_statement`, `check_release_pins`, `resolve_main_key`, `local_key`, `committed_statement`, `TrustDecision`, `TrustRefusal`); `vd.UnknownFormat`, `DOWNLOAD_PAGE_URL`, `build_document` embed and 32 KiB cap. AT-UK1-4, 5, 6, 15, 27, 30, 33 | 235 / 380 | R2 | UK1a |
-| UK1c | CLI | `install_version`, `activate_local_version`, new `record_trust` resolve under the lock and lose `expected_public_pem`; `cli/upgrade.py` codes, `_refuse` hint, up-to-date recording; the choke-point guard; test call-site migration. AT-UK1-1 to 3, 7 to 11, 13, 14, 16, 20, 22, 23, 25 (and expanded AT-UK1-28 if 88-O is merged) | 155 / 560 | R2 | UK1b. If 88-O merges first, UK1c wires its key and AT-UK1-28; else 88-O does |
-| UK1d | CLI | `install.sh --replace`, portable SPKI fingerprint, exact revoked-array check, epoch-aware shell serial skip, no-home refusal; `first_install` resolver, recording, corrupt-state recovery and replace placement (the recovery message must say the state was reset and why, with no value from the file; carried from Dennis review of UK1a, where the reader gives one fixed "trust state unreadable" refusal). AT-UK1-19, 21, 24, 26 | 155 / 390 | R2 | UK1c |
-| UK2 | CLI | `sign_release.py rotation`; `check-keys` pin checks; `make_version_document.py` through the builder; the exact-constant single-validator sentry; the rotation drill. AT-UK2-1 to AT-UK2-8 | 120 / 330 | R2 (handles the backup private key) | UK1d |
-| UK3 | CLI | `docs/distribution/key-rotation.md` runbook including X6; contract doc with D12; frozen-surface row; `docs/install.md` replace modes and the unknown-format message; readiness item "backup key pinned" pointing at `check-keys`; roadmap row and shipped log. AT-UK3-1 | docs about 240 / 50 | R1 | UK2 |
-| OWNER-1 | owner | Order (owner decision): (1) create the key offline with UK1a's `keygen --encrypt` (Q2) and keep two copies; (2) carry only the public half out and commit it (a one-file change, R1); (3) pull the commit onto the offline machine; (4) run UK1a's `backup-check` on each copy against the committed pin. `backup-check` before the commit reports that no backup key is committed yet; there is no `--pub` mode | 3 | owner | UK1a and its H3 fixture; before 2026-11-28 and the first signed 1.0 candidate (CLI-REL S0) |
+| UK1a | CLI | Merged. H3 fixture, `errors.py` leaf, `trust_state.py`, backup pin, `signing.fingerprint`, `keygen --encrypt`, `backup-check`, `.gitattributes`. AT-UK1-12, 17, 18, 29, 31, 32 | 225 / 390 | R2 | none |
+| UK1b | CLI | Merged. `key_rotation.py`, `vd.UnknownFormat`, `DOWNLOAD_PAGE_URL`, `build_document` embed and 32 KiB cap. AT-UK1-4, 5, 6, 15, 27, 30, 33 | 235 / 380 | R2 | UK1a |
+| UK1c | CLI | Merged. Resolve under the lock, `record_trust`, upgrade codes, the choke-point guard. AT-UK1-1 to 3, 7 to 11, 13, 14, 16, 20, 22, 23, 25 | 155 / 560 | R2 | UK1b |
+| UK1d | CLI | Merged. `install.sh --replace`, `first_install` resolver and recovery. AT-UK1-19, 21, 24, 26 | 155 / 390 | R2 | UK1c |
+| UK2a | CLI | The signer: `key_rotation.next_statement`, the shared backup-key loader, `rotation`, `build_parser`. AT-UK2-1, 2, 7, 9, 11 | 130 / 240 | R2 (handles the backup private key) | UK1d |
+| UK2b | CLI | The release check: `check-keys` command checks, `installer_pin_matches`, the single-validator sentry, the Q8 hint. AT-UK2-3, 4, 6, 8, 10, 12 | 60 / 260 | R2 | UK2a |
+| UK2c | CLI | The drill subpackage: rotation drill, interrupted states, lost-key recovery. AT-UK2-5, AT-UK3-2, AT-UK3-3 | 0 / 380 | R2 (tests only) | UK2b |
+| UK3 | CLI | The runbook (4.9 to 4.11), contract doc with D12, frozen-surface row, `docs/install.md`, readiness row 8, roadmap row and shipped log. AT-UK3-1 | docs 296 / 70 | R1 | UK2b (the parser and the final command lines) |
+| OWNER-1 | owner | Order (owner decision): (1) create the key offline with `keygen --encrypt` (Q2) and keep two copies; (2) carry only the public half out and commit it (a one-file change, R1; UK2a first changes the custody test at `CT:unit/distribution/test_release_pins_and_custody.py:61`, which today requires the placeholder); (3) pull the commit onto the offline machine; (4) run `backup-check` on each copy against the committed pin. `backup-check` before the commit reports that no backup key is committed yet; there is no `--pub` mode | 3 | owner | Was due 2026-11-28; both pins are still placeholders at `3cdc4fcc`. Needed before the first signed 1.0 candidate (CLI-REL S0) |
 
-Totals: about 890 production lines, 2,100 test and docs-check lines and 240 doc lines; about 3,230
-lines. Largest slice UK1c at 715. Every implementation slice remains below 800 lines.
+Files and line estimates for the slices still to build:
 
-Dated targets: UK1a merged by 2026-11-23, UK1b by 2026-11-25, UK1c by 2026-11-27, UK1d by
-2026-11-29, UK2 by 2026-12-01, UK3 by 2026-12-02, all before REL-GATE G3 freezes the
-version-document contract. OWNER-1 by 2026-11-28 (Q3).
+| Slice | Files (lines added or changed) | Total | Full suite |
+|---|---|---|---|
+| UK2a | `C:distribution/key_rotation.py` +35 (344 today); `PT:sign_release.py` +95 (376 today); new `CT:unit/distribution/test_sign_release_rotation.py` 225; `CT:unit/distribution/test_release_pins_and_custody.py` 15 changed (accept the placeholder or a real Ed25519 key that `check_release_pins` passes) | 370 | No. T1 plus T2 with M20, M21, M38, M55, M56, M58. The signer is build-host tooling; the runtime change is one new function with no caller in `C:` |
+| UK2b | `PT:sign_release.py` +45; `PT:_verified_install.py` 10 changed; `PT:smoke_install.py` 2 changed; `C:cli/upgrade.py` +1 (Q8); new `CT:unit/distribution/test_check_keys_release.py` 150; new `CT:sentry/release/test_rotation_single_validator.py` 90; `CT:unit/distribution/test_upgrade_rotation.py` +20 | 318 | No. T1 must select the smoke-tool tests and `CT:e2e/test_upgrade_error_text.py`; T2 with M22, M24, M37, M39, M53, M57, M60 |
+| UK2c | new `CT:e2e/key_rotation/__init__.py` 1, `conftest.py` 60 (local harness over `tests.conftest.ReleasePins` and `CT:unit/distribution/_channel.py`; no edit to either), `test_rotation_drill.py` 170, `test_lost_key_recovery.py` 150 | 381 | No. Tests only, in a new subpackage. T2 with M23, M59, M61 against the UK2a and UK2b code |
+| UK3 | new `docs/distribution/key-rotation.md` 210; `docs/distribution/version-endpoint-contract.md` +40; `docs/install.md` +30; `docs/release/frozen-surfaces.md` 6 changed; `docs/release/release-readiness.md` 2 changed (row 8, so the fixed 18-row contract at `scripts/release/readiness_check.py:29` is unchanged); roadmap row and shipped log 8; new `CT:sentry/release/test_key_rotation_docs.py` 70 | 366 | No. Docs and one sentry. T1 runs `CT:sentry/release/` and `CT:unit/release/` (the frozen-surface map and readiness checks); M25 |
+
+Totals: UK1 shipped about 770 production and 1,720 test lines. Still to build: about 190
+production lines, 950 test lines and 296 doc lines, about 1,440 lines. Largest remaining slice
+UK2c at 381.
+
+Dated targets: UK1a to UK1d are merged. UK2a and UK2b by 2026-12-09, UK2c by 2026-12-10, UK3 by
+2026-12-11, all before REL-GATE G3 freezes the version-document contract. OWNER-1 is late (Q3) and
+blocks only the first signed candidate, not these slices: every test uses the fixture keys.
 
 Cross-plan lines (each needs a line in the other plan when that slice is built):
 
@@ -839,7 +1011,7 @@ Cross-plan lines (each needs a line in the other plan when that slice is built):
 - X2 CLI-REL rollback (R1-L10): `rollback --latest X` verifies `vX`'s tag-run `version.json` with the
   committed key (`origin/plan/cli-rel` plan line 317). After a rotation, a pre-rotation `vX`
   document was signed by a revoked key and fails. The CLI-REL plan must state that rollback across a
-  rotation needs `vX`'s document re-signed under the new key (runbook step 5) or is refused.
+  rotation needs `vX`'s document re-signed under the new key (4.9 step 12 f) or is refused.
 - X3 WIN-FEAS (R1-M11): CW3 depends on CW1, since the TOCTOU guarantees of this row and of CW3 need a
   Windows lock (`C:distribution/lock.py:50-52`). WIN-FEAS runs the non-POSIX-only rows of section 8
   on Windows (AT-CW3-4) after UK1c and CW1.
@@ -852,11 +1024,17 @@ Cross-plan lines (each needs a line in the other plan when that slice is built):
   newly committed K2. `resign` and `rollback` build through `vd.build_document`; AT-XR-2 (M42) and
   AT-XR-3 (M43) assert each mode's signed output directly, while AT-XR-1 remains the release-set
   verifier guard.
-- X6 CLI-REL and engine native release (required, R2-H2): rotation runbook step 2 replaces the
-  `native-release` signing secret in both repositories with K2. Step 5 re-signs the pinned native
-  companion release's `SHA256SUMS.sig` under K2, or re-cuts and pins the native companion release
-  under K2, before the first post-rotation CLI publish. CLI-REL's companion verification
-  then uses the K2 committed pin it already shares with the engine repository.
+- X6 CLI-REL and engine native release (required, R2-H2, C-V1-3): ceremony step 7 opens an engine
+  pull request that puts K2 in `.github/release-keys/decoy-release-key.pub.pem`; step 9 replaces
+  the `DECOY_RELEASE_KEY_PEM` secret of the engine `native-release` Environment. The engine job
+  already refuses a secret that is not the committed pin (`assert-key-matches`). Step 11 cuts or
+  signs the native companion again under K2 and pins it in the CLI before the first post-rotation
+  publish (step 12 e).
+- X7 CLI-REL S0 (required, C-V1-3): the build-and-sign workflow has a candidate mode that signs and
+  does not publish, signs through `sign --assert-published`, runs `check-keys` on the generated
+  installer, and runs under a `native-release` Environment whose deployments the owner approves.
+  Ceremony steps 1, 8, 11 and 12 depend on it. Until S0 merges, the runbook marks those CLI steps
+  "after CLI-REL S0".
 
 ## 13. Owner questions
 
@@ -867,7 +1045,10 @@ Recommended answer first in each. Dennis round 1 recommended (a) on all six.
 - **Q3 Deadline for the backup key.** (a) Recommended: 2026-11-28, after R2-M5 lands the H3 fixture then UK1a `keygen --encrypt` and `backup-check`, before the first signed 1.0 candidate. A real main pin with a placeholder backup fails `check-keys`, with no G0 exception. (b) Any date after UK1a and before CLI-REL S0.
 - **Q4 Download page.** (a) Recommended: `https://trydecoy.com/download`, the `DOWNLOAD_PAGE_URL` constant, with the `--replace` command. RW-C2b changes it if REL-WEB Q1 changes the domain. (b) Install docs.
 - **Q5 Unknown format with an unverifiable signature.** (a) Recommended: fixed `upgrade_format_unknown` text for any non-v1 `cli-version-document/` schema because it adds no capability beyond channel denial. (b) Always show signature invalid.
-- **Q6 Backup-key rotation.** (a) Recommended: later statement version in a new field per D12, while v1 remains until B is bad; loss or leak means website reinstall with `--replace`. (b) Add `backup_key` to v1 now, increasing frozen scope.
+- **Q6 Backup-key rotation.** (a) Recommended: later statement version in a new field per D12, while v1 remains until B is bad; loss or leak means the recovery release of 4.11 and a website reinstall with `--replace`. (b) Add `backup_key` to v1 now, increasing frozen scope.
+- **Q7 Where the new main key is created (4.9 step 2).** (a) Recommended: on the release workstation. Only its public file goes to the offline machine, so that machine takes public files in and gives public files out, and no stick ever carries a private key. The local file is deleted after step 14 and no copy is kept, because a lost main key is repaired by another rotation. (b) On the offline machine with `--encrypt`, carried out encrypted: one more private file in transit and a passphrase to manage.
+- **Q8 Installer hint on `upgrade_rotation_invalid`.** (a) Recommended: add the D6 installer hint to this code before 1.0. After a lost-backup recovery it is the only line an old install can show, and a 1.0 install can never learn a better one. UK2b builds it (AT-UK2-12). (b) No hint; rely on the download page and release notes. Then drop AT-UK2-12 and the one line.
+- **Q9 Backup key lost after a rotation (4.11 case 3).** (a) Recommended: change nothing, keep B2 ready, and use the recovery release only when the main key must change. Every install keeps upgrading as before. (b) Move to B2 at once with a recovery release, which sends every install through `--replace` now.
 
 ## 14. Pre-mortem
 
@@ -879,25 +1060,37 @@ Recommended answer first in each. Dennis round 1 recommended (a) on all six.
 - **Pre-verify parse abused.** The cap and extract-only behavior are covered by AT-UK1-15 and AT-UK1-27.
 - **Replace misused.** Existing-home, verification-before-reset and pre-fetch revoked-pin rules are covered by AT-UK1-26.
 - **Size or rebase drift.** Trust-state extraction keeps `installer.py` under 800; UK1c rebases if 47-B restructures it first.
-- **First real ceremony surprises.** AT-UK2-5 drills real keys through the real command first.
+- **First real ceremony surprises.** AT-UK2-5 drills real keys through the real `rotation` command and the real `decoy upgrade` first.
+- **Ceremony stops half way.** Signers refuse any key that is not the committed pin, publishing is frozen until the six checks pass, and 4.10 gives the resume step for each stop (AT-UK3-2, AT-UK2-10, AT-UK2-11).
+- **Live document expires during a stalled ceremony.** After step 8 nobody may hold K1, so the live K1 document cannot be signed again. Step 1 requires 7 days of validity before the stores change.
+- **Recovery release cannot reach rotated homes.** The recovery statement is one epoch above the highest published and signed by the new backup key; AT-UK3-3 proves it on a home at epoch 2.
 
 ## 15. Done when
 
-- [ ] UK1a to UK1d, UK2 and UK3 are merged with their acceptance tests and mutations recorded on the
-      exact merge heads.
+- [ ] UK1a to UK1d (merged), UK2a, UK2b, UK2c and UK3 are merged with their acceptance tests and
+      mutations recorded on the exact merge heads.
 - [ ] The frozen-surface map lists `key_rotation`, `cli-key-rotation/v1`, the D12 rules and the
       state fields before REL-GATE G3.
 - [ ] CLI-REL and the engine runbook carry cross-plan lines X1, X2, X5 and X6, with AT-XR-1,
       AT-XR-2 and AT-XR-3. Release-chain and WIN-FEAS carry X3 and X4 at their owning slices.
 - [ ] OWNER-1 is done: the real backup public key is committed and `check-keys` passes on the 1.0
       candidate.
-- [ ] The runbook is in `docs/distribution/key-rotation.md`.
+- [ ] The runbook is in `docs/distribution/key-rotation.md` with the ceremony, the stop-and-resume
+      table and the lost-key cases, and Q7 to Q9 are answered or built as recommended.
 - [ ] Roadmap row UPGRADE-KEY closed and the shipped log current.
 
 ## 16. Not verified by this plan
 
-- No code ran for this plan. Line numbers come from reading `origin/main` at `ccc5540a` and the plan
-  branches named in Bases.
+- No code ran for this plan. Line numbers for UK1 come from reading `origin/main` at `ccc5540a`;
+  those for UK2 and UK3 from `3cdc4fcc`; plus the plan branches named in Bases.
 - The size of a version document with a base64 statement (estimated under 4 KiB, far under the
   64 KiB cap).
-- That CLI-REL S0 adopts X1, X2, X5 and X6; this plan only records them.
+- That CLI-REL S0 adopts X1, X2, X5, X6 and X7; this plan only records them. No release workflow
+  is on CLI `main` yet, so ceremony steps 8, 11 and 12 for the CLI store cannot be rehearsed until
+  S0 merges.
+- The engine side was read, not run: `assert-key-matches` and `verify-signatures` are named in
+  `.github/release-keys/README.md` and `native-companion-release.yml` on engine `origin/main`.
+- The `gh secret set` form in steps 8 and 9, and whether `finish_bundle` can rebuild a retained
+  version from its published tarball or needs the original stage. UK3 checks both when it writes
+  the runbook.
+- The line estimates of section 12 are estimates.
