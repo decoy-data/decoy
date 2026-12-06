@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 
+import pytest
 from decoy_engine.quality.dp_provenance import compute_lock_fingerprint
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -38,10 +39,18 @@ sbom_checks = _load("sbom_checks", ROOT / "scripts" / "release" / "sbom_checks.p
 cert_smoke = _load("cert_smoke", ROOT / "scripts" / "cert_smoke.py")
 
 
+def _grammar_violations(text: str) -> list[int]:
+    """Line numbers the release scripts' own pin grammar refuses (empty = well formed)."""
+    return sbom_checks.pin_violations(text, require_hashes=False, allow_comments=True)
+
+
 def _parse(path: Path) -> dict[str, tuple[str, str]]:
     """canonical name -> (version, requirement text); names must be unique."""
+    text = path.read_text(encoding="utf-8")
+    # pins() skips lines outside `name==version`, so check the grammar before counting.
+    assert _grammar_violations(text) == [], f"{path.name} breaks the pin grammar"
     parsed: dict[str, tuple[str, str]] = {}
-    for name, version, req in sbom_checks.pins(path.read_text(encoding="utf-8")):
+    for name, version, req in sbom_checks.pins(text):
         key = sbom_checks.canonical_name(name)
         assert key not in parsed, f"duplicate pin for {key}"
         parsed[key] = (version, req)
@@ -63,6 +72,14 @@ def test_pin_delta_is_exactly_the_four_named_moves() -> None:
             assert after[name] == before[name], f"{name}: {before[name][1]} -> {after[name][1]}"
     moved = {n: (before[n][0], after[n][0]) for n in before if before[n][0] != after[n][0]}
     assert moved == DELTA
+
+
+def test_grammar_check_refuses_a_conflicting_extra_pin(tmp_path: Path) -> None:
+    copy = tmp_path / "requirements-certified.txt"
+    copy.write_text(LIVE.read_text(encoding="utf-8") + "numpy == 2.2.5\n", encoding="utf-8")
+    assert _grammar_violations(copy.read_text(encoding="utf-8")) != []
+    with pytest.raises(AssertionError, match="pin grammar"):
+        _parse(copy)
 
 
 def test_header_fingerprint_matches_pins_engine_and_cli() -> None:
