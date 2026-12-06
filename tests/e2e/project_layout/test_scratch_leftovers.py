@@ -16,10 +16,10 @@ import sys
 import textwrap
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
 
 import pytest
 import yaml
+from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -97,7 +97,7 @@ def _inodes(root: Path) -> dict[str, int]:
     return found
 
 
-def _doctor_scratch(args: list[str] | None = None) -> tuple[Any, dict[str, Any]]:
+def _doctor_scratch(args: list[str] | None = None) -> tuple[Result, dict[str, str]]:
     result = runner.invoke(app, ["doctor", "--json", *(args or [])])
     payload = json.loads(result.stdout)
     rows = [c for c in payload["checks"] if c["name"] == "scratch"]
@@ -132,7 +132,7 @@ def _pipeline(tmp_path: Path, name: str) -> Path:
 _VOLATILE = re.compile(r"(time|_at$|elapsed|duration|run_id|invocation|seconds|_ms$|started)")
 
 
-def _stable(node: Any) -> Any:
+def _stable(node: object) -> object:
     if isinstance(node, dict):
         return {k: _stable(v) for k, v in node.items() if not _VOLATILE.search(k)}
     if isinstance(node, list):
@@ -143,7 +143,7 @@ def _stable(node: Any) -> Any:
     return node
 
 
-def _envelope(result: Any, work: Path) -> Any:
+def _envelope(result: Result, work: Path) -> object:
     return _stable(json.loads(result.stdout.replace(str(work), "<work>")))
 
 
