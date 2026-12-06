@@ -152,3 +152,10 @@ def test_a_bad_on_findings_value_points_at_its_line_with_the_engine_code() -> No
     assert first.code == "lang.config"
     assert first.span.line == 6
     assert "[literal_error]" in first.message, first.message
+
+
+def test_best_effort_delivery_is_refused_on_its_own_line() -> None:
+    # DELIV BE0 AT-7: the engine problem reaches the `delivery` statement through the bridge.
+    first = _errors(_PIPELINE.replace("delivery(strict)", "delivery(best_effort)"))[0]
+    assert (first.code, first.span.line) == ("lang.config", 12)
+    assert first.message.endswith("[delivery_best_effort_unreleased]"), first.message

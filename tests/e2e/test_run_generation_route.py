@@ -86,14 +86,28 @@ def _inject(monkeypatch: pytest.MonkeyPatch, block: dict | None) -> None:
             {"route": "legacy", "declines": [_DECLINE, {**_DECLINE, "column": "d"}]},
             "legacy (t.c: gen_legacy_derived, +1 more)",
         ),
+        # Held columns keep the streamed or resident route, so the card says "mixed".
+        (
+            {"route": "streamed", "declines": [_DECLINE]},
+            "mixed: 1 whole-column (t.c: gen_legacy_derived)",
+        ),
+        (
+            {
+                "route": "resident",
+                "declines": [{**_DECLINE, "column": c} for c in "abcde"],
+            },
+            "mixed: 5 whole-column (t.a: gen_legacy_derived, t.b: gen_legacy_derived, "
+            "t.c: gen_legacy_derived, +2 more)",
+        ),
     ],
 )
 def test_card_shows_generation_fact(tmp_path, monkeypatch, block, fact) -> None:
     _inject(monkeypatch, block)
     result = runner.invoke(app, ["run", str(_config(tmp_path)), "--no-native"])
     assert result.exit_code == 0, result.output
-    line = next(ln for ln in result.output.splitlines() if "Generation" in ln)
-    assert fact in " ".join(line.split())
+    # A long fact wraps inside the card box, so compare the text with the box edges removed.
+    flat = " ".join(result.output.replace("│", " ").split())
+    assert fact in flat
 
 
 @pytest.mark.parametrize(
@@ -102,6 +116,8 @@ def test_card_shows_generation_fact(tmp_path, monkeypatch, block, fact) -> None:
         {"route": "streamed", "declines": []},
         {"route": "resident", "declines": []},
         {"route": "legacy", "declines": [_DECLINE]},
+        {"route": "streamed", "declines": [_DECLINE]},
+        {"route": "resident", "declines": [_DECLINE]},
     ],
 )
 def test_json_carries_generation_route(tmp_path, monkeypatch, block) -> None:
@@ -134,10 +150,19 @@ def test_malformed_block_shows_nothing(tmp_path, monkeypatch) -> None:
     [
         {"route": "legacy", "declines": [{**_DECLINE, "code": "jane@example.com"}]},
         {"route": "legacy", "declines": []},
-        {"route": "streamed", "declines": [_DECLINE]},
         {"route": "streamed", "declines": [], "extra": "x"},
+        {"route": "streamed", "declines": [{**_DECLINE, "code": "gen_legacy_unregistered"}]},
+        {"route": "streamed", "declines": [{**_DECLINE, "code": True}]},
+        {"route": "free text", "declines": [_DECLINE]},
     ],
-    ids=["free-text-code", "legacy-no-declines", "streamed-with-declines", "unknown-key"],
+    ids=[
+        "free-text-code",
+        "legacy-no-declines",
+        "unknown-key",
+        "unregistered-code",
+        "bool-code",
+        "free-text-route",
+    ],
 )
 def test_engine_refused_block_shows_nothing(tmp_path, monkeypatch, block) -> None:
     _inject(monkeypatch, block)
