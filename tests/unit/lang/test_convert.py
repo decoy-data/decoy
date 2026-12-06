@@ -11,6 +11,7 @@ from decoy_engine import parse_pipeline_config
 from tests.unit.lang._twins import TWINS, program_of
 
 from decoy.lang import ConvertError, compile_text, convert_config
+from decoy.lang._codes import CONVERT_INVALID
 from decoy.lang._convert import typed
 from decoy.templates import get_template, template_names
 
@@ -601,3 +602,18 @@ def test_an_unknown_subset_op_or_mode_is_refused_not_a_key_error(change) -> None
     change(subset)
     with pytest.raises(ConvertError):
         _subset(subset)
+
+
+def test_best_effort_delivery_is_refused_and_strict_converts() -> None:
+    # DELIV BE0 AT-8. The old delivery round-trip case was removed with the refusal: `strict`
+    # is the default and the serializer drops it, so no `delivery(...)` is ever printed in 1.0.
+    # Row 61b restores the round-trip case.
+    with pytest.raises(ConvertError) as caught:
+        convert_config(_config([dict(_ID)], delivery={"mode": "best_effort"}))
+    assert caught.value.code is CONVERT_INVALID
+
+    strict = _config([dict(_ID)], delivery={"mode": "strict"})
+    back = compile_text(convert_config(strict)).config
+    assert typed(parse_pipeline_config(back).model_dump()) == typed(
+        parse_pipeline_config(strict).model_dump()
+    )
