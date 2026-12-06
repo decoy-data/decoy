@@ -192,6 +192,16 @@ def _emit_load_error(state: OutputState, scan: str, exc: Exception, command_name
     malformed JSON. Each gets a tailored hint per CLI_UX_GUIDE section 9
     (cause line + verb-sentence hint).
     """
+    if is_uri(scan):
+        # A URL can carry `user:password@`; none of it is echoed, in the text or the fields.
+        emit_error(
+            state,
+            command_name,
+            _REMOTE_SCAN_MESSAGE,
+            hint="pass the path of a local JSON file produced by decoy scan --output scan.json",
+            context={"scan": _REMOTE_SCAN_LABEL},
+        )
+        return
     raw_data = _looks_like_raw_data(scan)
     if raw_data:
         label = Path(scan).name
@@ -227,11 +237,16 @@ def _emit_load_error(state: OutputState, scan: str, exc: Exception, command_name
 _TABLE_HELP = "Table to read when the saved scan holds more than one."
 
 
+_REMOTE_SCAN_LABEL = "the scan location"
+_REMOTE_SCAN_MESSAGE = "a saved scan must be a local file, not a remote location."
+
 _LOAD_ERRORS = (ScanSetFormatError, FileNotFoundError, _json.JSONDecodeError, OSError)
 
 
 def _read_table(scan: str, table: str | None) -> dict:
     """A saved scan's one table (raises one of `_LOAD_ERRORS`)."""
+    if is_uri(scan):  # refused before any lookup; the error text is fixed
+        raise ScanSetFormatError(_REMOTE_SCAN_MESSAGE)
     return select_table(load_scan_set(scan), table)
 
 

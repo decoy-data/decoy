@@ -78,3 +78,19 @@ def test_two_stdin_scans_have_no_scan_member(scans: Path) -> None:
 def test_no_scan_error_has_a_code(scans: Path) -> None:
     for argv in (["scan", "show", "raw.csv", "x"], ["scan", "show", "scan.json", "zzz"]):
         assert "code" not in _doc(argv)
+
+
+@pytest.mark.parametrize("sub", [["show", "{u}", "email"], ["fields", "{u}"]])
+@pytest.mark.parametrize("as_json", [False, True])
+def test_a_remote_scan_location_is_refused_without_echoing_credentials(
+    scans: Path, sub: list[str], as_json: bool
+) -> None:
+    url = "s3://user:DECOY_SECRET@host/scan.json"
+    argv = ["scan", *[a.replace("{u}", url) for a in sub], *(["--json"] if as_json else [])]
+    result = CliRunner().invoke(app, argv)
+
+    assert result.exit_code == EXIT_USAGE
+    assert "DECOY_SECRET" not in result.stdout
+    assert "DECOY_SECRET" not in result.stderr
+    if as_json:
+        assert json.loads(result.stdout.strip().splitlines()[0])["scan"] == "the scan location"
