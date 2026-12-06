@@ -11,7 +11,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
-- **`decoy doctor` and `decoy run` tell you about scratch folders an interrupted run left behind (F25 C-OR1).** `decoy doctor` has a `scratch` row: `pass` when there are none, `warn` with the count when Decoy can prove some are dead, and `warn` ("could not be checked") when the temp folder is unusable or a strict file access policy is set. `decoy run` prints the same count as one warning on stderr before it makes scratch; `--quiet` hides it, and stdout, the `--json` document and the exit code do not change. The folders may hold source data. Nothing is removed and the text gives no folder name or delete step.
+- **`decoy doctor` and `decoy run` tell you about scratch folders an interrupted run left behind (F25 C-OR1).** `decoy doctor` has a `scratch` row: `pass` when there are none, `warn` with the count when Decoy can prove some are dead, and `warn` ("could not be checked") when the temp folder is unusable or a strict file access policy is set. `decoy run` prints the same count as one warning on stderr before it makes scratch; `run --all` prints it once, not once per pipeline. `--quiet` and `--json` print no notice, and stdout, the `--json` document and the exit code do not change. The folders may hold source data. Nothing is removed and the text gives no folder name or delete step.
 
 - **`decoy validate compile` refuses a `targets:` key that names no table (PROP-FALLBACK C-F1a2).** The refusal is `config.target_table_unknown`, the same code `decoy run` and `decoy validate` give. It comes before `--output` writes a plan, so a typo in a target key no longer compiles cleanly. `decoy run` raises it before any source read or `--duckdb-source` staging.
 

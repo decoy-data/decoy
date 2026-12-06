@@ -117,6 +117,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     Outside the envelope: the parent binds no pipeline, and each child writes its own document.
     """
     refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
+    if not refused and not ctx.named:
+        _note_leftover_scratch(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
@@ -161,10 +163,12 @@ def execute(ctx: RunContext) -> None:
 def _note_leftover_scratch(ctx: RunContext) -> None:
     """Say once, before this run makes any scratch, that an earlier run left some behind.
 
-    Read-only and stderr only, and silent under `--quiet`, so stdout and the exit code are the
-    same with or without leftovers.
+    Read-only and stderr only, so stdout and the exit code are the same with or without
+    leftovers. Default mode only: `--quiet` asks for silence, and `--json` is how `run --all`
+    starts each child, so a child that printed it would repeat the notice once per pipeline (the
+    parent says it once in `_fan_out`).
     """
-    if ctx.state.mode is OutputMode.quiet:
+    if ctx.state.mode is not OutputMode.default:
         return
     line = scratch_run_line(leftover_scratch())
     if line is not None:

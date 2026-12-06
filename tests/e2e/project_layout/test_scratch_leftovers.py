@@ -242,12 +242,19 @@ def test_run_prints_one_line_and_changes_nothing_else(root: Path, tmp_path: Path
     dead_cfg = _pipeline(tmp_path, "dead")
     dead = runner.invoke(app, ["run", str(dead_cfg), "--json"])
     assert dead.exit_code == 0, dead.output
-    lines = _notice_lines(dead.stderr)
+    assert _envelope(dead, tmp_path / "dead") == _envelope(clean, tmp_path / "clean")
+    # `--json` is how `run --all` starts its children, so it carries no notice of its own.
+    assert _notice_lines(dead.stderr) == []
+
+    shown = runner.invoke(app, ["run", str(_pipeline(tmp_path, "shown"))])
+    assert shown.exit_code == 0, shown.output
+    lines = _notice_lines(shown.stderr)
     assert len(lines) == 1
     assert lines[0].startswith("warning:")
     assert "1 leftover scratch folder(s)" in lines[0]
     assert "decoy doctor" in lines[0]
-    assert _envelope(dead, tmp_path / "dead") == _envelope(clean, tmp_path / "clean")
+    clean_out = (tmp_path / "clean" / "out.csv").read_bytes()
+    assert (tmp_path / "shown" / "out.csv").read_bytes() == clean_out
 
 
 def test_run_quiet_prints_no_line(root: Path, tmp_path: Path):  # AT-R4 (quiet)
@@ -261,7 +268,7 @@ def test_notice_is_value_free(root: Path, tmp_path: Path):  # AT-R8
     _dead_arena(root)
     (arena,) = _arena_names(root)
     doctor = runner.invoke(app, ["doctor", "--json"])
-    run = runner.invoke(app, ["run", str(_pipeline(tmp_path, "v")), "--json"])
+    run = runner.invoke(app, ["run", str(_pipeline(tmp_path, "v"))])
     for text in (doctor.stdout, doctor.stderr, run.stdout, run.stderr):
         assert SENTINEL not in text
         assert arena not in text
@@ -310,3 +317,51 @@ def test_strict_policy_run_matches_base(
     assert _envelope(with_helper, tmp_path / "s") == _envelope(base, tmp_path / "s")
     assert _notice_lines(with_helper.stderr) == []
     assert "could not be checked" not in with_helper.stderr
+
+
+# --- run --all ------------------------------------------------------------------------------
+
+
+def _two_pipeline_project(tmp_path: Path) -> Path:
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    for name in ("one", "two"):
+        src = root / "data" / f"{name}.csv"
+        src.parent.mkdir(exist_ok=True)
+        src.write_text("email\na@example.com\nb@example.com\n", encoding="utf-8")
+        cfg = {
+            "version": 2,
+            "global_settings": {"seed": 3},
+            "sources": {"a": csv_source(src)},
+            "tables": [{"name": "a", "columns": [{"name": "email", "strategy": "redact"}]}],
+            "targets": {"a": {"type": "file", "format": "csv", "path": "masked.csv"}},
+        }
+        path = root / "pipelines" / name / "pipeline.yaml"
+        path.parent.mkdir(parents=True)
+        path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return root
+
+
+@pytest.mark.parametrize(("extra", "expected"), [([], 1), (["--quiet"], 0)])
+def test_run_all_notice_is_shown_at_most_once(
+    root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    extra: list[str],
+    expected: int,
+):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.delenv("DECOY_PROJECT", raising=False)
+    project = _two_pipeline_project(tmp_path)
+    _dead_arena(root)
+    capfd.readouterr()
+    result = runner.invoke(app, ["--project", str(project), "run", "--all", "--no-native", *extra])
+    assert result.exit_code == 0, (result.output, capfd.readouterr().err)
+    # The children are real processes: their stderr is the real one, the parent's is captured.
+    seen = capfd.readouterr().err + result.stderr
+    assert len(_notice_lines(seen)) == expected
