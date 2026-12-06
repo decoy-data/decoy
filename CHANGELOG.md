@@ -11,6 +11,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **`delivery: best_effort` is refused in 1.0 with `delivery_best_effort_unreleased` (DELIV BE0-C).** `decoy validate`, `decoy run`, `decoy.mask()` and `decoy convert` refuse it before any source is read, and `decoy validate compile` refuses it before the profile read and before `--output` writes a plan, with the code and `delivery` as the location. In a `.decoy` file the refusal sits on the `delivery(...)` line. `decoy validate preflight --json` now carries the engine code on each `schema.field` check. `strict` is unchanged. Row 61b lifts the refusal.
+
+- **`decoy validate compile` refuses a `targets:` key that names no table (PROP-FALLBACK C-F1a2).** The refusal is `config.target_table_unknown`, the same code `decoy run` and `decoy validate` give. It comes before `--output` writes a plan, so a typo in a target key no longer compiles cleanly. `decoy run` raises it before any source read or `--duckdb-source` staging.
+
 - **`decoy run` says whether it passed the engine a target sink (RUN-STREAM S1b-3).** The run card has a `Sink` fact after `Route`, and `--json` has `result.route.sink`: `used`, or one of `run.sink_unused.vault`, `.post_scan`, `.target_format` or `.large_text`. `used` means the CLI passed the sink, not that every table streamed. The field and the fact are left out when the run is refused before it starts and on `--chunked`. The `--json` shape snapshot lists `/result/route/sink`.
 
 - **`decoy run` shows how generation ran (GEN-STREAM-ALL S4).** The run card has a `Generation` fact after `Route`, and `--json` has a `generation_route` field with the route (`streamed`, `resident` or `legacy`) and, for `legacy`, one decline per column with its table, column and reason code. The field is left out when the engine reports nothing or when the report is not well formed, and when the sample is withheld.

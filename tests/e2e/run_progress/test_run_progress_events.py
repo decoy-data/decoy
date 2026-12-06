@@ -22,7 +22,8 @@ from typing import Any
 
 import pytest
 import yaml
-from decoy_engine import PhaseEvent, event_to_dict
+from decoy_engine import PhaseEvent
+from decoy_engine.progress import event_to_dict
 from rich.console import Console
 from typer.testing import CliRunner
 

@@ -56,10 +56,15 @@ from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
 
+from decoy_engine.safe_output import SafeRecordFilter
+
 from decoy import _outbound
 from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
+# Records logged on this logger print no exception text or raw %-args; a handler-level filter
+# would miss them when a host program attaches its own handler.
+logger.addFilter(SafeRecordFilter())
 
 ChannelKind = Literal["webhook", "slack", "email"]
 RunStatus = Literal["success", "failure"]
