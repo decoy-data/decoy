@@ -162,43 +162,44 @@ def test_contract_docs_carry_the_rotation_rules() -> None:
     assert "check-keys" in (ROOT / "docs/release/release-readiness.md").read_text("utf-8")
 
 
-def step_digests(text: str) -> dict[tuple[str, int], str]:
-    """sha256 of each step's text, whitespace collapsed, by (section, number)."""
-    found: dict[tuple[str, int], str] = {}
+def step_digests(text: str) -> list[tuple[str, int, str]]:
+    """(section, step number, sha256) in document order. Trailing blanks are ignored, but line
+    breaks are kept: two shell commands joined onto one line must change the digest."""
+    found: list[tuple[str, int, str]] = []
     for heading in ("Ceremony", "Recovery release"):
         for number, body in steps(section(text, heading)).items():
-            flat = " ".join(body.split())
-            found[(heading, number)] = hashlib.sha256(flat.encode("utf-8")).hexdigest()
+            flat = "\n".join(line.rstrip() for line in body.strip().splitlines())
+            found.append((heading, number, hashlib.sha256(flat.encode("utf-8")).hexdigest()))
     return found
 
 
 # A digest change is the review trigger: re-check AT-UK3-1 C2-V1, C3-V1 and C4-V1 (the freeze,
 # the pause and the queue check, the 11 a, 11 b, 11 c order, publish only in step 13, the resume
 # and the key cleanup) against the new text, then update the digest.
-STEP_DIGESTS: dict[tuple[str, int], str] = {
-    ("Ceremony", 1): ("f505a4444afa2fdf6973ea9403cbec8cfa442ca8c1f4f9153affc85d648bc992"),
-    ("Ceremony", 2): ("375870796c9e7bcb25e57bf49adff561663603b0f11881f5953c6f16683b31f6"),
-    ("Ceremony", 3): ("aef83c9e83d8573291cec999433cebb28c48636d9a1f1283cbcc38e461c5bede"),
-    ("Ceremony", 4): ("21f7d2c107bd89b59dcf1a1f063e31f79a7c031c4fc5b7ad5463de7fe538a362"),
-    ("Ceremony", 5): ("7ed37fc40d783f5cacb6d878df506d0be510def5e8aa39c39d76ea330e1e9994"),
-    ("Ceremony", 6): ("bf81f8c1390ae875ed677a017ad953d464202a52455165ccf2afb868e6e9de94"),
-    ("Ceremony", 7): ("c974b135e16cfd10c14fc302c0b5d4a754c7fb32d415d66211f4afb60b438a30"),
-    ("Ceremony", 8): ("ace34aafc041bb24cad0dab3b21b8ca1a88bea86405269d80474eb3f0bb57521"),
-    ("Ceremony", 9): ("6c2190721b737f3a478277cff27437e4297d871c855772ad08647f1603601b0e"),
-    ("Ceremony", 10): ("4929b640f7d9608fe581031f71c6818b5331ceb4704e8f8ee9b75e770103bb9c"),
-    ("Ceremony", 11): ("f9c3fe3c4d9c62ff65877d1810f9f699479af917871b062a71e9ebe659b721ba"),
-    ("Ceremony", 12): ("772e57be36b11e5d1b2dd38ae62859e261c18cf95d6b272993ea6baad0246a69"),
-    ("Ceremony", 13): ("dc47ee409d1390bcd1bbc8eb4ace5bf4fd7e41bb51481f6ebdfe9e4f8b879d6f"),
-    ("Ceremony", 14): ("792efaa6587e369663daec295f339768ab0be07f6eb2f81286bfcf99d3fadb92"),
-    ("Recovery release", 1): ("14d9613e0a2fc66b791d270e6e892f6c83b72dba6e9e03c577dbb98b6db0af75"),
-    ("Recovery release", 2): ("4a5d080db13485a1df788615418bb88ec3d826ad94fc493f309830fea322aca8"),
-    ("Recovery release", 3): ("bb5fd02cbc62d8b1fa7935f3fc4e40fe56c0d8fb7b55051efe76e1d0cfb06bc5"),
-    ("Recovery release", 4): ("334845e965ef5cacc572185bc6355cde747b27a14ebf8c6fb3eb45f3d83c04f3"),
-    ("Recovery release", 5): ("687a6d27012238e77a0f5e006769c4cc8d4c014c5c16f111365205e1708831a1"),
-    ("Recovery release", 6): ("2176ca0e822de26a9912b1280ff72b8b2a3b10416e9a5efbf68f8f44799ec3f6"),
-    ("Recovery release", 7): ("8269b6d4b3313407d7d80cbb92f000b580454d0193694a3e453fb109c2aa8977"),
-    ("Recovery release", 8): ("1a724572a6518d6aaf1bac71bb33ddb91da9aae11a656d33214f67c8e6e14dba"),
-}
+STEP_DIGESTS: list[tuple[str, int, str]] = [
+    ("Ceremony", 1, "f1e79a2b141f93500c4697f159973045180c0377453e4864bbc32635507cd9ab"),
+    ("Ceremony", 2, "0aa6d178a3d93e4603583524c9420c954a28b7f48e561a81d427f88191ea0eff"),
+    ("Ceremony", 3, "271424fb9e409b5a53750344cf819b66091f2a22bd88de6520addf18add5ad0c"),
+    ("Ceremony", 4, "16bd3451ecf008f605d029ad21252d03a1d9dcc8eee1a5fea7a7b45757a04422"),
+    ("Ceremony", 5, "5b462f113792613f8b167b170d8be56e3a47d7a620635eb5a2871b9d0e0e727e"),
+    ("Ceremony", 6, "676f36ada23737b270869b9b642ea0c82c00a57611d2d316d982e9814de4073a"),
+    ("Ceremony", 7, "0a48aaf265af382dffbd8fe56305b24c98121c21c7a32ec22eed61425ede7f9e"),
+    ("Ceremony", 8, "6537f880311a82357cb17b7bb1cfa84a2a04c62528b0a6cb4c7482109af9b5c4"),
+    ("Ceremony", 9, "d0f80f3fc437497369d7387e738b7829dbf65fd4b09388194482c8989842ff0f"),
+    ("Ceremony", 10, "a3601c3b8b1fa262e73dacfb636b23e6cddfce8589a12b49a2cb4c89675f545e"),
+    ("Ceremony", 11, "58a4122c42112083bb50dec6afe08462d597f2074909118aeb8ea9aec5767f90"),
+    ("Ceremony", 12, "0c1c8d30566183717431806a7ddda046b16c5299a43f9017a30cd8562188551a"),
+    ("Ceremony", 13, "73d66f8ecd1a3f49a4ec1a5d70dfaccef4296e7de286bba786fb9c878315028c"),
+    ("Ceremony", 14, "408e67ffec3cf1fa6c63e8f6ca5db11d7e8fb1a1c8f05f2eb949c44b4dc3ef68"),
+    ("Recovery release", 1, "14d9613e0a2fc66b791d270e6e892f6c83b72dba6e9e03c577dbb98b6db0af75"),
+    ("Recovery release", 2, "417f2699b832b20bfa88228482eac3605ca01e441d05a9c8835148acec555cdc"),
+    ("Recovery release", 3, "da357e704213ae223bb6327b2af2ea3b59b4f998d8cf4bb3c267223fb78271cc"),
+    ("Recovery release", 4, "a378e093da4bdbd71dd51954a91a79d3863612c5f532f0a98fb4f398f7150f62"),
+    ("Recovery release", 5, "f222ad62e8a65cd7f11955f8eeab558bbc4b6140ae8e631639b60047b79395e6"),
+    ("Recovery release", 6, "0a905ed32d1e4b2f04b69694718baa2a8cb33812f7d47a075db601423bb82ac2"),
+    ("Recovery release", 7, "a08b4531a704fd60930ae3292f97e5dfa98f7f6dd6b5bfbd4398c3122e8ba946"),
+    ("Recovery release", 8, "7d68b047f198ec714f74486aeac8da8162b21883198702d6cb091fc882b1833d"),
+]
 
 
 def test_step_text_matches_the_reviewed_digests(runbook: str) -> None:
@@ -214,6 +215,12 @@ def _swap(text: str, first: str, second: str) -> str:
     """Swap two exact passages."""
     assert first in text and second in text
     return text.replace(first, "\0", 1).replace(second, first, 1).replace("\0", second, 1)
+
+
+def _swap_steps(text: str, heading: str, first: int, second: int) -> str:
+    """Swap the bodies of two whole steps, keeping each step number in place."""
+    st = steps(section(text, heading))
+    return _swap(text, st[first], st[second])
 
 
 def _mutations(text: str) -> dict[str, str]:
@@ -244,6 +251,12 @@ def _mutations(text: str) -> dict[str, str]:
         "pause dropped": _replace_once(text, pause, ""),
         "step 14 resume dropped": _replace_once(text, delete14, ""),
         "K3.key delete dropped": _replace_once(text, k3_sentence, ""),
+        "recovery step 3 commands joined": _replace_once(
+            text,
+            "release_backup_key.pub.pem > ~/decoy-ceremony/B.pub\ncp ",
+            "release_backup_key.pub.pem > ~/decoy-ceremony/B.pub cp ",
+        ),
+        "recovery steps 6 and 7 swapped": _swap_steps(text, "Recovery release", 6, 7),
         "limit 50 without status": _replace_once(text, check, "--limit 50"),
     }
 
