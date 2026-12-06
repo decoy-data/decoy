@@ -96,11 +96,15 @@ canonical bytes, and a nested payload with its own `schema_version` would be rea
 
 How a client treats the field:
 
-- A client that has the backup key pinned verifies the statement, records the new main key, the
-  epoch and the revoked keys in `trust_state.json`, and then verifies the document with the new
-  key. A document with no statement is verified with the key the client has stored.
-- A statement whose epoch is not above the stored epoch is refused. `revokes` is cumulative, so
-  a client that missed an epoch still revokes every earlier key.
+- A client with the backup key pinned checks the statement against that key. It then picks the
+  main key from the statement and verifies the document with that key. Only after the document
+  verifies does it record the new main key, the epoch and the revoked keys in `trust_state.json`.
+  A document with no statement is verified with the key the client has stored.
+- A statement with an epoch below the stored epoch is refused as replayed. A statement with the
+  same epoch is accepted only when it names the main key the client already stores and that key
+  is not revoked, so a repeated document is harmless. A statement that names a revoked key is
+  refused. `revokes` is cumulative, so a client that missed an epoch still revokes every earlier
+  key.
 - A document whose `schema_version` is not `cli-version-document/v1`, or a statement whose tag
   is not `cli-key-rotation/v1`, is refused with `upgrade_format_unknown`. The message tells the
   user to download the latest installer and run it with `--replace`. No text from the document

@@ -180,8 +180,9 @@ reused. If step 12 cannot pass on the same day, stage check f first, then delete
     c. The verified-install smoke of the candidate passes with `--pubkey K2.pub`
        (`python -m packaging_tools.smoke_install`). It checks the installer key, the bundle
        signature and the inner manifest.
-    d. The candidate `version.json` verifies under K2, and its `key_rotation` equals the
-       committed statement byte for byte.
+    d. The candidate `version.json` verifies under K2. Its `key_rotation` value is base64 text.
+       Decode it, and the decoded bytes must equal the bytes of
+       `src/decoy/distribution/key_rotation.json` exactly.
     e. The companion `SHA256SUMS.sig` verifies under the committed K2 pin, and it is the
        companion the CLI pins.
     f. Retained releases. For each older version that must stay installable with `--version`
@@ -275,6 +276,10 @@ python -m packaging_tools.sign_release rotation --backup-key-file ~/decoy-ceremo
 7. Publish. Say on the download page and in the release notes that every existing install must
    run the latest installer with `--replace`. It keeps settings. `decoy upgrade` on an old
    install refuses with `upgrade_rotation_invalid` and prints the same installer hint.
+8. Lift the freeze and clean up, as in Ceremony step 14:
+   `gh variable delete RELEASE_RESIGN_PAUSED --repo <CLI repo>`. Delete
+   `~/decoy-ceremony/K3.key` from the workstation, if the verify steps did not already. Fill the
+   rotation log.
 
 Why the statement is required even with a fresh installer: a home at epoch 2 stores K2. A
 document with no statement is checked against that stored K2, so a plain K3 document is refused
