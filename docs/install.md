@@ -185,6 +185,16 @@ release. A temp folder that your system clears at boot clears these folders as w
 If the temp folder sits on a network file system without file locks, nothing can be proved dead,
 so nothing is counted.
 
+The count leaves these out. They sit in the same temp folder and can hold source data too:
+
+- The snapshot that `decoy run --duckdb-source` makes (`decoy-duckdb-...`).
+- The spool file that a `decoy.api` call makes for in-memory data (`decoy-mask-...`).
+- The engine job folders `decoy-scan-integrity-*` and `decoy-isolated-run-*`.
+- Anything on Windows.
+
+They are private to your user (folders 0700, files 0600). Decoy cannot prove them dead, so it
+neither counts nor removes them. Remove one only when no Decoy process of your user is running.
+
 ## Where things live
 
 ```

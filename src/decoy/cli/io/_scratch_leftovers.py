@@ -68,5 +68,6 @@ def run_start_line(found: LeftoverScratch) -> str | None:
     if found.unchecked or found.dead == 0:
         return None
     return (
-        f"{notice_text(found)}. Run decoy doctor to see the count; see the troubleshooting guide."
+        f"{notice_text(found)}. Run decoy doctor to see the count; "
+        "see 'Leftover scratch' in docs/install.md."
     )
