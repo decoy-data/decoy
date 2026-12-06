@@ -326,7 +326,8 @@ def _now_utc() -> str:
 def _read_pem(path: str) -> str | None:
     try:
         return Path(path).read_text(encoding="utf-8")
-    except OSError:
+    except (OSError, ValueError):
+        # ValueError includes UnicodeDecodeError, whose message would quote an input byte.
         return None
 
 

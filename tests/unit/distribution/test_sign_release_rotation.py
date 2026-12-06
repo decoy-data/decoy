@@ -345,6 +345,46 @@ def test_a_revoke_key_that_does_not_load_refuses_and_keeps_the_prior_bytes(
     assert release_pins.statement_file.read_bytes() == prior
 
 
+@pytest.mark.parametrize("role", ["new main", "revoke"])
+def test_a_binary_der_private_key_is_refused_without_echoing_a_byte(
+    tmp_path, release_pins, backup_file, capsys, role
+):
+    der = release_pins.k3.private_bytes(
+        serialization.Encoding.DER,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+    blob = tmp_path / "k.der"
+    blob.write_bytes(der)
+    k2 = _pub(tmp_path / "K2.pub", release_pins.k2)
+    if role == "new main":
+        code = _rotate(backup_file, blob, 2, release_pins.main_file)
+    else:
+        code = _rotate(backup_file, k2, 2, release_pins.main_file, blob)
+    _out, err = _check_no_key_text(capsys)
+    assert code == 1 and "Traceback" not in err
+    assert err.strip() in {
+        "rotation: the new statement does not validate",
+        "rotation: a revoke key could not be read",
+    }
+    assert "byte" not in err and "codec" not in err
+    assert not release_pins.statement_file.exists()
+
+
+@pytest.mark.parametrize("role", ["new main", "revoke"])
+def test_a_file_with_two_public_keys_is_refused(tmp_path, release_pins, backup_file, capsys, role):
+    two = tmp_path / "two.pub"
+    two.write_text(public_pem(release_pins.k2) + public_pem(release_pins.k3), encoding="utf-8")
+    if role == "new main":
+        code = _rotate(backup_file, two, 2, release_pins.main_file)
+    else:
+        k2 = _pub(tmp_path / "K2.pub", release_pins.k2)
+        code = _rotate(backup_file, k2, 2, release_pins.main_file, two)
+    assert code == 1
+    _check_no_key_text(capsys)
+    assert not release_pins.statement_file.exists()
+
+
 def test_the_dev_override_cannot_stand_in_for_a_placeholder_main_pin(
     tmp_path, release_pins, backup_file, capsys, monkeypatch
 ):
