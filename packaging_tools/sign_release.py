@@ -223,8 +223,48 @@ def _cmd_inject_keys(args: argparse.Namespace) -> int:
     return 0
 
 
+_PEM_BLOCK = re.compile(r"-----BEGIN PUBLIC KEY-----[^-]*-----END PUBLIC KEY-----")
+_INSTALLER_PIN_OTHER = "check-keys: the installer pins another key than release_key.pub.pem"
+
+
+def pem_body(pem: str) -> str:
+    return "".join(pem.replace("-----BEGIN PUBLIC KEY-----", "")
+                   .replace("-----END PUBLIC KEY-----", "").split())  # fmt: skip
+
+
+def installer_pin_matches(text: str, public_pem: str) -> bool:
+    """True when every public key block in the installer text is ``public_pem``, and there is at
+    least one. The one comparison behind `check-keys` and the smoke step."""
+    pinned = {pem_body(block) for block in _PEM_BLOCK.findall(text)}
+    return pinned == {pem_body(public_pem)}
+
+
 def _cmd_check_keys(args: argparse.Namespace) -> int:
-    check_keys(Path(args.installer).read_text(encoding="utf-8"))
+    """The shell-format checks of ``check_keys``, then, only when the committed main pin is a real
+    key, the installer against that pin and `key_rotation.check_release_pins` on the committed
+    pins and statement. These live here, not in ``check_keys``, because `inject-keys` calls that
+    function with a throwaway key in a dev checkout."""
+    from decoy.distribution import key_rotation, release_key
+
+    text = Path(args.installer).read_text(encoding="utf-8")
+    check_keys(text)
+    try:
+        main_pem = release_key.committed_main_pem()
+    except release_key.NoPinnedKeyError:
+        sys.stdout.write("release keys ok\n")
+        return 0
+    if not installer_pin_matches(text, main_pem):
+        sys.stderr.write(_INSTALLER_PIN_OTHER + "\n")
+        return 1
+    try:
+        backup_text = release_key.committed_backup_pem()
+    except release_key.NoPinnedKeyError:
+        backup_text = release_key.BACKUP_PLACEHOLDER_MARKER
+    statement = key_rotation.committed_statement_bytes()
+    problems = key_rotation.check_release_pins(main_pem, backup_text, statement)
+    if problems:
+        sys.stderr.write("\n".join(f"check-keys: {line}" for line in problems) + "\n")
+        return 1
     sys.stdout.write("release keys ok\n")
     return 0
 

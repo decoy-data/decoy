@@ -297,12 +297,20 @@ def statement_path() -> Path:
     return _STATEMENT_FILE
 
 
+def committed_statement_bytes() -> bytes | None:
+    """The committed statement file's raw bytes, or None when no rotation has happened. The one
+    place that decides a missing file means no statement."""
+    try:
+        return _STATEMENT_FILE.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
 def committed_previous(backup_pem: str) -> Statement | None:
     """The committed statement as a checked ``Statement`` against ``backup_pem``, or None when no
     rotation has happened. Raises ``TrustRefusal`` when the file does not validate."""
-    try:
-        raw = _STATEMENT_FILE.read_bytes()
-    except FileNotFoundError:
+    raw = committed_statement_bytes()
+    if raw is None:
         return None
     return validate_statement(_canonical_envelope(raw), backup_pem=backup_pem)
 
@@ -311,9 +319,8 @@ def committed_statement() -> str | None:
     """The statement committed beside the pins, as the base64 string a document carries, or None
     when no rotation has happened. Checked against the pinned backup key on every call, so a
     document is never built around a statement that clients would refuse."""
-    try:
-        raw = _STATEMENT_FILE.read_bytes()
-    except FileNotFoundError:
+    raw = committed_statement_bytes()
+    if raw is None:
         return None
     backup = _backup_or_none()
     if backup is None:
