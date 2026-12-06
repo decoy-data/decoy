@@ -499,6 +499,7 @@
       "/result/route/native/applicable": "boolean",
       "/result/route/native/state": "null",
       "/result/route/route_reason": "string",
+      "/result/route/sink": "string",
       "/result/schema": "string",
       "/result/status": "string",
       "/result/tables[]/delivery/dropped_because": "null",

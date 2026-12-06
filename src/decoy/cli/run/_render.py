@@ -236,6 +236,8 @@ def finish(ctx: RunContext) -> None:
     facts.extend(_library_facts(ctx.library_outcome))
     if ctx._native_route is not None:
         facts.append(("Route", ctx._native_route.label))
+    if ctx._sink_fact is not None:
+        facts.append(("Sink", ctx._sink_fact))
     if generation is not None:
         facts.append(("Generation", _generation_fact(generation)))
     if ctx.notify_channels:

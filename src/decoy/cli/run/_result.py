@@ -272,6 +272,7 @@ def _build(
         native=_native(ctx),
         chunked=ctx.chunked,
         route=None if execution is None else route_summary(execution.quality_metrics),
+        sink=ctx._sink_fact,
         pre_checks=ctx._pre_checks,
         links=Links(log=None, evidence=None, baseline=None),
         started_at=_stamp(ctx._run_started_at),
