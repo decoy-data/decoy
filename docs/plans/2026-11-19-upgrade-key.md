@@ -5,7 +5,9 @@ Status: plan
 Owner: Cam. Author: Opus planner (revisions 1 to 3), Fable planner (revision 4). Date: 2026-11-19.
 Revision 4, 2026-12-06 (answers the Codex review of UK2 and UK3: NO-GO with 4 V1, 1 DESIGN and
 V2-LOG notes). Revision 4.1, 2026-12-06, answers Dennis round 1 on revision 4 (NO-GO with 1 V1,
-1 DESIGN, 1 V2-LOG; the four Codex V1 findings confirmed closed). Revision 3 answered Dennis round 2.
+1 DESIGN, 1 V2-LOG; the four Codex V1 findings confirmed closed). Revision 4.2, 2026-12-06, is the
+advisor redesign for the one V1 left open by Codex round 2 on revision 4.1 (the review cap was
+reached). Revision 3 answered Dennis round 2.
 
 Rules consulted: `dev-rules/README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md`, `profiles/local-operations.md`, `workspace-and-vcs.md`, `reuse-first.md`,
@@ -61,6 +63,16 @@ Revision 4.1 (Dennis round 1 on revision 4):
 | D-V1 Private key files land in the CLI checkout | V1 | 4.9 names and steps 2, 7, 8, 14; 4.11 steps 2 to 4; AT-UK3-1; UK2a | Every private key file and every generated file is written under the ceremony directory `~/decoy-ceremony/`, outside any checkout, by absolute path. UK2a adds `*.key` and `*.enc` to the root `.gitignore`. The docs sentry refuses a runbook `--out`, `--pub`, `--key` or `--backup-key-file` path inside the repository and a `.gitignore` without both patterns |
 | D-DESIGN The signer reads the pins of the installed package | DESIGN | 4.9 names, steps 4 and 7; 4.11 step 3; AT-UK3-1 | The pin and statement paths come from the installed package's `__file__` (`C:distribution/release_key.py:28-29`, `key_rotation.py:48`). The runbook requires an editable install of the ceremony commit and a printed-path check before any signer command; the sentry checks both lines are there |
 | D-V2 Unencrypted `K2.key` on the online workstation; `keygen` docstring | V2-LOG | 4.9 steps 12 and 14, 4.10, UK2a | The file exists from step 2 to step 14, at most the 7 days of step 1. A failed step 12 that cannot pass the same day deletes it. UK2a updates the `_cmd_keygen` docstring (`PT:sign_release.py:246-249`) to match Q7 |
+
+Revision 4.2 (Codex round 2 on revision 4.1, output `scratch/prs/codex-uk-plan-r2.out`; advisor
+redesign at the review cap). Workflow facts were read again on CLI `origin/main` at `3cdc4fcc`
+(`.github/workflows/` holds only `ci.yml`, `regen-diagrams.yml` and `release-smoke.yml`, so no
+release workflow or approval gate exists there yet), on `origin/plan/cli-rel` at `d46cb9c7` and on
+engine `origin/main` at `82d80803`.
+
+| Finding | Bar | Resolved in | Revision 4.2 change |
+|---|---|---|---|
+| C2-V1 The publish freeze blocks the signing job needed to lift it | V1 | 4.9 steps 1, 7, 11, 12 and 13; 4.10; AT-UK3-1; X6, X7 | The freeze now covers only the jobs that publish. `release.yml` puts three jobs behind `native-release`: `sign` on the tag run, and `sign-doc` and `publish` on a dispatch or the weekly schedule (CLI-REL plan lines 229 to 240). The tag run has no public side effect (lines 448 to 450). Step 1 therefore freezes `sign-doc`, `publish` and the decoy-web merge, and leaves tag-run signing open. Step 11 has a fixed order: the K2 companion is cut first, the CLI pins it, and the CLI candidate is tagged on the commit that holds that pin. Step 12 f stages the retained artifacts and step 13 publishes them. AT-UK3-1 checks the freeze wording and the order, with two seeded failures |
 
 Earlier revisions. Revision 3 adopted every Dennis round 2 finding (R2-H1 to R2-H3, R2-M1 to R2-M6,
 R2-L1 to R2-L5) and revision 2 every round 1 finding (R1-B1 to R1-B3, R1-H1 to R1-H2, R1-M1 to
@@ -589,10 +601,14 @@ fingerprints) that the operator fills as each step passes.
 
 Prepare. No key changes yet; stop at any step.
 
-1. Freeze publishing: in both repositories, approve no `native-release` Environment deployment
-   until step 13. Check that the live version document expires at least 7 days from now; if not,
-   publish a fresh one under K1 first when K1 can still sign. Write the date and "frozen" in the
-   log.
+1. Freeze publishing until step 13: in the CLI repository, approve no `native-release` deployment
+   of the `sign-doc` or `publish` job (the `publish`, `resign` and `rollback` dispatches and the
+   weekly `resign` run), and merge no decoy-web version pull request. Signing is not frozen: the
+   `sign` job of a CLI `v*` tag run and the engine `sign-publish` job of a `native-v*` tag run
+   are approved in step 11. The approval page shows the ref of the run: during the freeze approve
+   a tag ref, never `main`. Check that the live version document expires at least 7 days from now;
+   if not, publish a fresh one under K1 first when K1 can still sign. Write the date and "frozen"
+   in the log.
 2. On the release workstation, create K2 in the ceremony directory (Q7):
    `python -m packaging_tools.sign_release keygen --out ~/decoy-ceremony/K2.key --pub ~/decoy-ceremony/K2.pub`.
    `K2.key` is not encrypted. It exists from this step to step 14, at most the 7 days of step 1.
@@ -620,7 +636,8 @@ Commit and stores. After step 8 the ceremony only goes forward.
    `python -m packaging_tools.sign_release inject-keys --key ~/decoy-ceremony/K2.key --in packaging_tools/install/install.sh --out ~/decoy-ceremony/install.sh`,
    then `python -m packaging_tools.sign_release check-keys ~/decoy-ceremony/install.sh` must print
    `release keys ok`. Open the pull request. In the engine repository, open a pull request that puts
-   K2 in `.github/release-keys/decoy-release-key.pub.pem`. Merge neither yet.
+   K2 in `.github/release-keys/decoy-release-key.pub.pem` and raises the companion version in
+   `decoy-engine-native/pyproject.toml` and `Cargo.toml` (step 11 a tags it). Merge neither yet.
 8. Set the CLI store: `gh secret set DECOY_RELEASE_KEY_PEM --env native-release --repo <CLI repo> < ~/decoy-ceremony/K2.key`.
    Write "CLI store K2" in the log. A GitHub secret cannot be read back, so K1's private half may
    now be gone.
@@ -628,15 +645,25 @@ Commit and stores. After step 8 the ceremony only goes forward.
 10. Merge both pull requests.
 
 Verify under K2. Publishing is still frozen. When a check fails, fix its input and repeat steps 11
-and 12. If step 12 cannot pass on the same day, delete `~/decoy-ceremony/K2.key` now: both stores
-already hold the key, and the checks need only `K2.pub`.
+and 12 from the failed part, with the next companion version or the next CLI patch tag (a tag is
+never reused). If step 12 cannot pass on the same day, stage check f first, then delete
+`~/decoy-ceremony/K2.key`: both stores already hold the key, and the other checks need only
+`K2.pub`.
 
-11. Build without publishing: run the CLI build-and-sign workflow in candidate mode (X7). In the
-    engine, cut the native companion release again under K2, or sign its wheels and `SHA256SUMS`
-    again under K2, and pin that companion in the CLI (X6).
+11. Sign the candidate set, companion first. These are CLI-REL steps R1 and R2. No install can
+    reach the result: the companion release is a build input that only a CLI bundle carries, and
+    the CLI tag run writes only the workflow artifact `release-set`.
+    a. Engine: push the tag `native-v<companion version>` at the step 10 merge commit and approve
+       its `sign-publish` deployment. That job passes `assert-key-matches` and
+       `verify-signatures` under the committed K2 pin before it creates the release.
+    b. CLI: merge a pull request that sets `native_tag` and `native_version` in
+       `packaging_tools/release_inputs.toml` to that companion (X6).
+    c. CLI: push the next `v*` tag at the 11 b merge commit and approve the `sign` deployment of
+       that tag run (X7). Never c before b: the companion pinned before 11 b is signed by K1, so
+       `fetch-inputs` refuses it under the committed K2 pin.
 12. All six checks must pass:
-    a. Both signers hold K2: the CLI candidate job passed `sign --assert-published` and the engine
-       job passed `assert-key-matches`.
+    a. Both signers hold K2: the `sign` job of the 11 c run passed `sign --assert-published` and
+       the engine `sign-publish` job of 11 a passed `assert-key-matches`.
     b. `check-keys <candidate install.sh>` prints `release keys ok` (installer, package pins,
        statement and backup pin agree).
     c. The verified-install smoke of the candidate passes with `--pubkey K2.pub` (installer key,
@@ -648,15 +675,19 @@ already hold the key, and the checks need only `K2.pub`.
     f. Retained releases: for each older version that must stay installable with `--version` or
        reachable by CLI-REL `rollback`, build its bundle again with `build_bundle.finish_bundle`
        (`PT:build_bundle.py:255`) under K2. That signs the inner manifest and packs the tarball
-       again, so the digest changes. Publish the tarball, its `.sha256`, its `.sig` and the tag
-       `version.json` built with the new digest and signed under K2. A new detached `.sig` alone is
+       again, so the digest changes. Stage the tarball, its `.sha256`, its `.sig` and the tag
+       `version.json` built with the new digest and signed under K2 in
+       `~/decoy-ceremony/retained/`, and verify each under `K2.pub`. Publish none of it before
+       step 13. This check signs on the workstation with `K2.key`. A new detached `.sig` alone is
        not enough: `C:distribution/installer.py:566` verifies the inner manifest with the resolved
        key. For versions not kept, raise `min_supported` to the first K2 release (Q1, X2).
 
 Publish.
 
-13. Approve the publish deployment. On a scratch install that pins K1, `decoy upgrade --check`
-    must exit 0 and report the new version.
+13. Lift the freeze (CLI-REL R4 to R6): dispatch `publish` with the version and run id of the
+    11 c run and approve its `sign-doc` and `publish` deployments, publish the retained set staged
+    in 12 f, and merge the decoy-web pull request after the published smoke. On a scratch install
+    that pins K1, `decoy upgrade --check` must exit 0 and report the new version.
 14. Delete `~/decoy-ceremony/K2.key` from the workstation (if step 12 did not already) and fill the log: epoch, fingerprints of K1, K2 and B,
     date.
 
@@ -670,7 +701,7 @@ twice is harmless, so when the log is unclear, run steps 8 and 9 again from `~/d
 | Before step 8 | No store changed | Everything, under K1 | Continue. Or give up: close the pull requests, delete `K2.key`, unfreeze. A statement that was never published uses no epoch number |
 | After 8, before 9 | CLI store K2, engine store K1, `main` pins K1 | Installs. Nothing publishes: the CLI signer refuses a key that is not the committed pin | Run step 9 |
 | After 9, before 10 | Both stores K2, `main` pins K1 | Installs. Both signers refuse | Run step 10 |
-| After 10, a step 12 check fails | Stores and pins K2, nothing published | Installs, until the live K1 document expires (step 1 keeps 7 days) | Delete `~/decoy-ceremony/K2.key` if the fix takes more than the day. Fix the input, repeat 11 and 12. Do not publish a partial set |
+| After 10, a step 12 check fails | Stores and pins K2. No CLI release is published; a K2 companion release may exist that no install reads | Installs, until the live K1 document expires (step 1 keeps 7 days) | Stage 12 f, then delete `~/decoy-ceremony/K2.key` if the fix takes more than the day. Fix the input, repeat 11 and 12 from the failed part with the next tag. Do not publish a partial set |
 | `K2.key` lost before step 10 | A store may hold a key nobody else has | Installs | Start again at step 2 with a new key and the same epoch, then 3 to 9 |
 | `rotation` run twice on the offline checkout | The working tree statement names K2, the pin is still K1 | Nothing is written: `rotation: the committed statement does not name the committed main key` | `git restore src/decoy/distribution/key_rotation.json` (delete the file on a first rotation), then step 5 |
 
@@ -923,7 +954,7 @@ frozen-surface map exist; the map already has the statement tag and its carrier 
 
 | ID | Slice | Test: exact input and expected outcome | Red on base because | Mutation |
 |---|---|---|---|---|
-| AT-UK3-1 | UK3 | Docs sentry `CT:sentry/release/test_key_rotation_docs.py`. `docs/distribution/key-rotation.md` has `Status: current` and the sections Ceremony (14 numbered steps, the publish step after the six checks), Stop and resume (the six rows of 4.10), Lost or leaked keys (cases 1 to 4) and Recovery release. Every runbook line that starts with `python -m packaging_tools.sign_release` parses with `sign_release.build_parser()` (the runbook writes example values such as `--epoch 2`, not placeholders). `version-endpoint-contract.md` names `key_rotation` as an opaque base64 string, `cli-key-rotation/v1`, the unknown-format rule and the D12 rules. `docs/install.md` documents `--replace`. The frozen-surface row lists the field, the statement schema, the `trust_state.json` fields and the D12 rules. Readiness row 8 names `check-keys` on the candidate installer. D-V1: in every runbook signer command, each `--out`, `--pub`, `--key` and `--backup-key-file` value, after `~` is expanded, is an absolute path outside the repository root; the root `.gitignore` holds the lines `*.key` and `*.enc`; a seeded runbook line `keygen --out K2.key` and a seeded `.gitignore` without `*.key` each turn it red. D-DESIGN: the Ceremony and Recovery release sections each hold the `pip install -e .` line and the `print(d.__file__)` check before their first signer command | runbook does not exist | M25 drop `key_rotation` from the contract doc; a runbook command with a flag the parser lacks must turn it red |
+| AT-UK3-1 | UK3 | Docs sentry `CT:sentry/release/test_key_rotation_docs.py`. `docs/distribution/key-rotation.md` has `Status: current` and the sections Ceremony (14 numbered steps, the publish step after the six checks; C2-V1 below), Stop and resume (the six rows of 4.10), Lost or leaked keys (cases 1 to 4) and Recovery release. Every runbook line that starts with `python -m packaging_tools.sign_release` parses with `sign_release.build_parser()` (the runbook writes example values such as `--epoch 2`, not placeholders). `version-endpoint-contract.md` names `key_rotation` as an opaque base64 string, `cli-key-rotation/v1`, the unknown-format rule and the D12 rules. `docs/install.md` documents `--replace`. The frozen-surface row lists the field, the statement schema, the `trust_state.json` fields and the D12 rules. Readiness row 8 names `check-keys` on the candidate installer. D-V1: in every runbook signer command, each `--out`, `--pub`, `--key` and `--backup-key-file` value, after `~` is expanded, is an absolute path outside the repository root; the root `.gitignore` holds the lines `*.key` and `*.enc`; a seeded runbook line `keygen --out K2.key` and a seeded `.gitignore` without `*.key` each turn it red. D-DESIGN: the Ceremony and Recovery release sections each hold the `pip install -e .` line and the `print(d.__file__)` check before their first signer command. C2-V1, on the Ceremony section: step 1 names `sign-doc` and `publish` as the frozen jobs and names the tag-run `sign` and `sign-publish` jobs as open; in step 11 the `native-v` tag line comes before the `release_inputs.toml` line, which comes before the CLI `v*` tag line; step 12 comes after step 11 and holds `retained/` with no line that starts a publish; the retained set and the `sign-doc` and `publish` approvals appear in step 13 only. A seeded step 1 that says to approve no `native-release` deployment at all, and a seeded step 11 with the CLI tag before the companion pin, each turn it red | runbook does not exist | M25 drop `key_rotation` from the contract doc; a runbook command with a flag the parser lacks must turn it red |
 | AT-UK3-2 | UK2c | C-V1-3, the interrupted states fail closed. Regression guard for the signer gate: with the committed pin K1 and the signing variable holding K2 (one store ahead), and with the pin K2 and the variable holding K1 (one store behind), `sign --assert-published f` exits 2 and writes no `f.sig`; with both K2 it exits 0 and `f.sig` verifies under K2. The installer-behind state is AT-UK2-10 and the half commit is AT-UK2-4 (c) | guard | none (guard); its red-first partners are AT-UK2-10 and AT-UK2-4 |
 | AT-UK3-3 | UK2c | C-V1-4, lost backup key, home already at epoch 2 (state: `key_epoch` 2, `main_key` K2, `revoked_keys` `[fp(K1)]`, plus `settings.json`). The replacement installer and runtime pin K3 and the new backup key B2. (a) Guard: `sh install.sh --replace` with a K3-signed document that has no statement fails with `first_install: refused (upgrade_signature_invalid)`; state, settings and `current` are byte-identical. (b) The document is built by `vd.build_document` over the file written by the real `rotation --backup-key-file B2.enc --new-main-pub K3.pub --epoch 3 --revoke-pub <K2 pin file> --previous-backup-pub B.pub`: the install succeeds, state holds `key_epoch` 3, `main_key` K3 and `revoked_keys` exactly `{fp(K1), fp(K2)}`, settings byte-identical. (c) The same `rotation` without `--previous-backup-pub` exits 1 with `rotation: the committed statement is not signed by the pinned backup key`. (d) The old runtime (pins K2 and B) running `decoy upgrade` on the (b) document refuses `upgrade_rotation_invalid` and writes nothing. POSIX-only | `rotation` does not exist | M59 validate the committed statement against the pinned backup key even when `--previous-backup-pub` is given |
 
@@ -1002,7 +1033,7 @@ lock or a version pin, and none moves or deletes a test (the reasons are in the 
 | UK2a | CLI | The signer: `key_rotation.next_statement`, the shared backup-key loader, `rotation`, `build_parser`; `*.key` and `*.enc` in the root `.gitignore`; the `_cmd_keygen` docstring says the main key is made on the release workstation (Q7). AT-UK2-1, 2, 7, 9, 11 | 130 / 240 | R2 (handles the backup private key) | UK1d |
 | UK2b | CLI | The release check: `check-keys` command checks, `installer_pin_matches`, the single-validator sentry, the Q8 hint. AT-UK2-3, 4, 6, 8, 10, 12 | 60 / 260 | R2 | UK2a |
 | UK2c | CLI | The drill subpackage: rotation drill, interrupted states, lost-key recovery. AT-UK2-5, AT-UK3-2, AT-UK3-3 | 0 / 380 | R2 (tests only) | UK2b |
-| UK3 | CLI | The runbook (4.9 to 4.11), contract doc with D12, frozen-surface row, `docs/install.md`, readiness row 8, roadmap row and shipped log. AT-UK3-1 | docs 296 / 70 | R1 | UK2b (the parser and the final command lines) |
+| UK3 | CLI | The runbook (4.9 to 4.11), contract doc with D12, frozen-surface row, `docs/install.md`, readiness row 8, roadmap row and shipped log. AT-UK3-1 | docs 306 / 85 | R1 | UK2b (the parser and the final command lines) |
 | OWNER-1 | owner | Order (owner decision): (1) create the key offline with `keygen --encrypt` (Q2) and keep two copies; (2) carry only the public half out and commit it (a one-file change, R1; UK2a first changes the custody test at `CT:unit/distribution/test_release_pins_and_custody.py:61`, which today requires the placeholder); (3) pull the commit onto the offline machine; (4) run `backup-check` on each copy against the committed pin. `backup-check` before the commit reports that no backup key is committed yet; there is no `--pub` mode | 3 | owner | Was due 2026-11-28; both pins are still placeholders at `3cdc4fcc`. Needed before the first signed 1.0 candidate (CLI-REL S0) |
 
 Files and line estimates for the slices still to build:
@@ -1012,11 +1043,11 @@ Files and line estimates for the slices still to build:
 | UK2a | `C:distribution/key_rotation.py` +35 (344 today); `PT:sign_release.py` +95 (376 today, the `_cmd_keygen` docstring at `:246-249` included); `.gitignore` +2 (`*.key`, `*.enc`; no tracked file matches either); new `CT:unit/distribution/test_sign_release_rotation.py` 225; `CT:unit/distribution/test_release_pins_and_custody.py` 15 changed (accept the placeholder or a real Ed25519 key that `check_release_pins` passes) | 372 | No. T1 plus T2 with M20, M21, M38, M55, M56, M58. The signer is build-host tooling; the runtime change is one new function with no caller in `C:` |
 | UK2b | `PT:sign_release.py` +45; `PT:_verified_install.py` 10 changed; `PT:smoke_install.py` 2 changed; `C:cli/upgrade.py` +1 (Q8); new `CT:unit/distribution/test_check_keys_release.py` 150; new `CT:sentry/release/test_rotation_single_validator.py` 90; `CT:unit/distribution/test_upgrade_rotation.py` +20 | 318 | No. T1 must select the smoke-tool tests and `CT:e2e/test_upgrade_error_text.py`; T2 with M22, M24, M37, M39, M53, M57, M60 |
 | UK2c | new `CT:e2e/key_rotation/__init__.py` 1, `conftest.py` 60 (local harness over `tests.conftest.ReleasePins` and `CT:unit/distribution/_channel.py`; no edit to either), `test_rotation_drill.py` 170, `test_lost_key_recovery.py` 150 | 381 | No. Tests only, in a new subpackage. T2 with M23, M59, M61 against the UK2a and UK2b code |
-| UK3 | new `docs/distribution/key-rotation.md` 210; `docs/distribution/version-endpoint-contract.md` +40; `docs/install.md` +30; `docs/release/frozen-surfaces.md` 6 changed; `docs/release/release-readiness.md` 2 changed (row 8, so the fixed 18-row contract at `scripts/release/readiness_check.py:29` is unchanged); roadmap row and shipped log 8; new `CT:sentry/release/test_key_rotation_docs.py` 70 | 366 | No. Docs and one sentry. T1 runs `CT:sentry/release/` and `CT:unit/release/` (the frozen-surface map and readiness checks); M25 |
+| UK3 | new `docs/distribution/key-rotation.md` 220; `docs/distribution/version-endpoint-contract.md` +40; `docs/install.md` +30; `docs/release/frozen-surfaces.md` 6 changed; `docs/release/release-readiness.md` 2 changed (row 8, so the fixed 18-row contract at `scripts/release/readiness_check.py:29` is unchanged); roadmap row and shipped log 8; new `CT:sentry/release/test_key_rotation_docs.py` 85 | 391 | No. Docs and one sentry. T1 runs `CT:sentry/release/` and `CT:unit/release/` (the frozen-surface map and readiness checks); M25 |
 
 Totals: UK1 shipped about 770 production and 1,720 test lines. Still to build: about 190
-production lines, 950 test lines and 296 doc lines, about 1,440 lines. Largest remaining slice
-UK2c at 381.
+production lines, 965 test lines and 306 doc lines, about 1,460 lines. Largest remaining slice
+UK3 at 391.
 
 Dated targets: UK1a to UK1d are merged. UK2a and UK2b by 2026-12-09, UK2c by 2026-12-10, UK3 by
 2026-12-11, all before REL-GATE G3 freezes the version-document contract. OWNER-1 is late (Q3) and
@@ -1047,14 +1078,23 @@ Cross-plan lines (each needs a line in the other plan when that slice is built):
 - X6 CLI-REL and engine native release (required, R2-H2, C-V1-3): ceremony step 7 opens an engine
   pull request that puts K2 in `.github/release-keys/decoy-release-key.pub.pem`; step 9 replaces
   the `DECOY_RELEASE_KEY_PEM` secret of the engine `native-release` Environment. The engine job
-  already refuses a secret that is not the committed pin (`assert-key-matches`). Step 11 cuts or
-  signs the native companion again under K2 and pins it in the CLI before the first post-rotation
-  publish (step 12 e).
-- X7 CLI-REL S0 (required, C-V1-3): the build-and-sign workflow has a candidate mode that signs and
-  does not publish, signs through `sign --assert-published`, runs `check-keys` on the generated
-  installer, and runs under a `native-release` Environment whose deployments the owner approves.
-  Ceremony steps 1, 8, 11 and 12 depend on it. Until S0 merges, the runbook marks those CLI steps
-  "after CLI-REL S0".
+  already refuses a secret that is not the committed pin (`assert-key-matches`). The step 7 pull
+  request also raises the companion version, because `check-version` requires tag, `pyproject.toml`
+  and `Cargo.toml` to agree (CLI-REL plan lines 107 to 110). Step 11 a cuts the companion again
+  under K2 on a new `native-v*` tag and 11 b pins it in the CLI before the candidate is tagged
+  (step 12 e). The engine has one keyed job, `sign-publish`, which signs, verifies and then
+  releases (`native-companion-release.yml:233-298` at `82d80803`: Environment at 237,
+  `assert-key-matches` at 272, `verify-signatures` at 277, draft at 281, un-draft at 298). It
+  cannot sign without releasing, so the freeze does not cover it: a companion release is a build
+  input (CLI-REL plan lines 289 to 291) and reaches an install only inside a published CLI bundle.
+- X7 CLI-REL S0 (required, C-V1-3, C2-V1): the candidate mode is the `v*` tag run of `release.yml`
+  (jobs `preflight`, `build`, `sign`), which signs and does not publish (CLI-REL plan lines 229 to
+  240 and 448 to 450). Its `sign` job signs through `sign --assert-published` and runs `check-keys`
+  on the generated installer. `sign`, `sign-doc` and `publish` each wait for their own
+  `native-release` approval (line 238; R2 and R4 at lines 426 and 428), so the owner can approve
+  `sign` while `sign-doc` and `publish` stay frozen. CLI-REL must keep that split: no publishing
+  step in the `sign` job, and no key-bearing step on a tag run outside it. Ceremony steps 1, 8, 11,
+  12 and 13 depend on it. Until S0 merges, the runbook marks those CLI steps "after CLI-REL S0".
 
 ## 13. Owner questions
 
@@ -1083,6 +1123,7 @@ Recommended answer first in each. Dennis round 1 recommended (a) on all six.
 - **A private key is committed by accident.** Key files are written only under `~/decoy-ceremony/` by absolute path, `.gitignore` covers `*.key` and `*.enc`, commits add paths by name, and AT-UK3-1 refuses a runbook path inside the repository.
 - **The signer edits another checkout's pins.** The pin paths come from the installed package; the runbook requires the editable install of the ceremony commit and prints the package path first (AT-UK3-1).
 - **First real ceremony surprises.** AT-UK2-5 drills real keys through the real `rotation` command and the real `decoy upgrade` first.
+- **The freeze blocks its own lift.** Step 1 freezes only `sign-doc`, `publish` and the decoy-web merge. Tag-run signing stays open, the companion is signed before the CLI candidate, and AT-UK3-1 fails a runbook that freezes every approval or tags the CLI first.
 - **Ceremony stops half way.** Signers refuse any key that is not the committed pin, publishing is frozen until the six checks pass, and 4.10 gives the resume step for each stop (AT-UK3-2, AT-UK2-10, AT-UK2-11).
 - **Live document expires during a stalled ceremony.** After step 8 nobody may hold K1, so the live K1 document cannot be signed again. Step 1 requires 7 days of validity before the stores change.
 - **Recovery release cannot reach rotated homes.** The recovery statement is one epoch above the highest published and signed by the new backup key; AT-UK3-3 proves it on a home at epoch 2.
@@ -1112,6 +1153,9 @@ Recommended answer first in each. Dennis round 1 recommended (a) on all six.
   S0 merges.
 - The engine side was read, not run: `assert-key-matches` and `verify-signatures` are named in
   `.github/release-keys/README.md` and `native-companion-release.yml` on engine `origin/main`.
+- That a GitHub Environment approval can be given to one job and withheld from another. Each job
+  that names the Environment waits for its own review, and the ceremony relies on that. The CLI
+  jobs exist only in the CLI-REL plan, so the first rehearsal after S0 confirms it.
 - The `gh secret set` form in steps 8 and 9, and whether `finish_bundle` can rebuild a retained
   version from its published tarball or needs the original stage. UK3 checks both when it writes
   the runbook.
