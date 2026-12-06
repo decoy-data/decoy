@@ -123,7 +123,9 @@ def _generation_route(metrics: dict) -> dict | None:
         ):
             return None
         clean.append({"table": d["table"], "column": d["column"], "code": d["code"]})
-    if (route == "legacy") != bool(clean):
+    # Held columns keep a streamed or resident route and still list their declines, so only
+    # `legacy` needs one.
+    if route == "legacy" and not clean:
         return None
     return {"route": route, "declines": clean}
 
@@ -133,6 +135,10 @@ def _generation_fact(block: dict) -> str:
     declines = block["declines"]
     if not declines:
         return block["route"]
+    if block["route"] != "legacy":
+        shown = ", ".join(f"{d['table']}.{d['column']}: {d['code']}" for d in declines[:3])
+        more = f", +{len(declines) - 3} more" if len(declines) > 3 else ""
+        return f"mixed: {len(declines)} whole-column ({shown}{more})"
     first = declines[0]
     more = f", +{len(declines) - 1} more" if len(declines) > 1 else ""
     return f"{block['route']} ({first['table']}.{first['column']}: {first['code']}{more})"

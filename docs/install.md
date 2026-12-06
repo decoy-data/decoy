@@ -168,6 +168,33 @@ sh install.sh uninstall     # or: sh uninstall.sh
 This removes `~/.decoy` and the `decoy` launcher. Remove the PATH line from your shell
 profile if you added one.
 
+## Leftover scratch after an interrupted run
+
+A run that is killed (a crash, `kill -9`, the machine losing power) can leave a private scratch
+folder in your temp folder. The folder may hold source data, so treat it like the source files.
+
+`decoy doctor` shows one `scratch` row. It counts the folders that Decoy can prove no running
+process holds. `decoy run` prints one warning with the same count before it starts. Both only
+count. Neither removes anything, and a run that is still working is never counted.
+
+The temp folder decides the place: the first of `TMPDIR`, `TEMP` and `TMP` that is set, or the
+system default. Only Decoy can tell a leftover folder from
+one that it keeps, so do not delete folders by name. Decoy does the removal itself in a later
+release. A temp folder that your system clears at boot clears these folders as well.
+
+If the temp folder sits on a network file system without file locks, nothing can be proved dead,
+so nothing is counted.
+
+The count leaves these out. They sit in the same temp folder and can hold source data too:
+
+- The snapshot that `decoy run --duckdb-source` makes (`decoy-duckdb-...`).
+- The spool file that a `decoy.api` call makes for in-memory data (`decoy-mask-...`).
+- The engine job folders `decoy-scan-integrity-*` and `decoy-isolated-run-*`.
+- Anything on Windows.
+
+They are private to your user (folders 0700, files 0600). Decoy cannot prove them dead, so it
+neither counts nor removes them. Remove one only when no Decoy process of your user is running.
+
 ## Where things live
 
 ```

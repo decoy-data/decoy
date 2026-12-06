@@ -292,13 +292,35 @@ def _wire_form(raw: bytes) -> str:
     return base64.b64encode(raw).decode("ascii")
 
 
+def statement_path() -> Path:
+    """Where the committed statement lives (the signer writes it, `committed_statement` reads it)."""
+    return _STATEMENT_FILE
+
+
+def committed_statement_bytes() -> bytes | None:
+    """The committed statement file's raw bytes, or None when no rotation has happened. The one
+    place that decides a missing file means no statement."""
+    try:
+        return _STATEMENT_FILE.read_bytes()
+    except FileNotFoundError:
+        return None
+
+
+def committed_previous(backup_pem: str) -> Statement | None:
+    """The committed statement as a checked ``Statement`` against ``backup_pem``, or None when no
+    rotation has happened. Raises ``TrustRefusal`` when the file does not validate."""
+    raw = committed_statement_bytes()
+    if raw is None:
+        return None
+    return validate_statement(_canonical_envelope(raw), backup_pem=backup_pem)
+
+
 def committed_statement() -> str | None:
     """The statement committed beside the pins, as the base64 string a document carries, or None
     when no rotation has happened. Checked against the pinned backup key on every call, so a
     document is never built around a statement that clients would refuse."""
-    try:
-        raw = _STATEMENT_FILE.read_bytes()
-    except FileNotFoundError:
+    raw = committed_statement_bytes()
+    if raw is None:
         return None
     backup = _backup_or_none()
     if backup is None:
@@ -342,3 +364,48 @@ def check_release_pins(main_text: str, backup_text: str, statement: bytes | None
             if signing.fingerprint(checked.main_key) != main_fp:
                 problems.append("the committed rotation statement names another main key")
     return problems + _pin_problems(main_fp, backup_text, revoked)
+
+
+# One fixed line per refusal of the signer. No key text ever reaches one.
+ROTATION_PLACEHOLDER = "rotation: the main key is still the placeholder"
+ROTATION_STALE = "rotation: the committed statement does not name the committed main key"
+ROTATION_EPOCH = "rotation: the epoch must be one above the committed statement"
+ROTATION_NO_OUTGOING = "rotation: the revoke list must include the current main key"
+ROTATION_INVALID = "rotation: the new statement does not validate"
+ROTATION_BAD_REVOKE = "rotation: a revoke key could not be read"
+ROTATION_NOT_BACKUP_SIGNED = (
+    "rotation: the committed statement is not signed by the pinned backup key"
+)
+
+
+def next_statement(
+    previous: Statement | None,
+    outgoing_main_pem: str,
+    new_main_pem: str,
+    epoch: int,
+    revoke_pems: list[str],
+    issued: str,
+) -> dict[str, Any] | list[str]:
+    """The one successor rule of the signer: the payload to sign, or the fixed problem lines.
+    ``previous`` is the committed statement or None. The caller signs the payload and runs
+    ``validate_statement`` on the result (the last rule: it refuses a new main key equal to the
+    backup key or to any revoked key)."""
+    outgoing = signing.fingerprint_or_none(outgoing_main_pem)
+    if outgoing is None or release_key.PLACEHOLDER_MARKER in outgoing_main_pem:
+        return [ROTATION_PLACEHOLDER]
+    if previous is not None and signing.fingerprint_or_none(previous.main_key) != outgoing:
+        return [ROTATION_STALE]
+    if epoch != (previous.epoch + 1 if previous is not None else 2):
+        return [ROTATION_EPOCH]
+    given = {signing.fingerprint_or_none(pem) for pem in revoke_pems}
+    if outgoing not in given:
+        return [ROTATION_NO_OUTGOING]
+    carried = previous.revokes if previous is not None else frozenset()
+    revokes = sorted(carried | {fp for fp in given if fp is not None})
+    return {
+        "schema_version": STATEMENT_SCHEMA,
+        "epoch": epoch,
+        "main_key": new_main_pem,
+        "revokes": revokes,
+        "issued": issued,
+    }
