@@ -34,8 +34,10 @@ import tarfile
 from pathlib import Path
 
 from decoy.distribution import manifest as manifest_mod
+from decoy.distribution import targets as targets_mod
 from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
+from packaging_tools.sign_release import child_env
 
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
 # toolchains use; any constant works as long as it is constant).
@@ -71,12 +73,6 @@ PYTHONDONTWRITEBYTECODE=1 exec "$here/python/bin/python3" -I -B -m decoy "$@"
 
 # pip must not pick up a config file, so no index or find-links source can appear in the install.
 PIP_ENV: dict[str, str] = {"PIP_CONFIG_FILE": os.devnull}
-
-
-def child_env(bin_dir: str | Path) -> dict[str, str]:
-    """The whole environment of a release child process. Built from an allowlist, never from
-    ``os.environ``, because one inherited variable (``PIP_PYTHON``, a config file) can change what pip does."""
-    return {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PATH": f"{bin_dir}:/usr/bin:/bin"}
 
 
 def _run(cmd: list[str], env: dict[str, str] | None = None) -> None:
@@ -262,7 +258,7 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
     man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
     man = json.loads(man_bytes)
     out_dir.mkdir(parents=True, exist_ok=True)
-    tarball = out_dir / f"decoy-{man['version']}-{man['target']}.tar.gz"
+    tarball = out_dir / targets_mod.bundle_name(man["version"], man["target"])
     # The signature lives only in the archive. A stage that kept one would put it into a later
     # unsigned archive, and an old detached .sig would sit beside the new tarball.
     stage_sig = stage / manifest_mod.MANIFEST_SIG_NAME
@@ -323,8 +319,6 @@ def main(argv: list[str] | None = None) -> int:
     # Only assemble targets in the advertised matrix. Windows is gated off this cycle
     # (POSIX-shaped runtime, lifecycle unverified); building one would produce an
     # unrunnable advertised path. See decoy.distribution.targets.
-    from decoy.distribution import targets as targets_mod
-
     if args.target not in targets_mod.SUPPORTED_TARGETS:
         supported = ", ".join(targets_mod.SUPPORTED_TARGETS)
         sys.stderr.write(

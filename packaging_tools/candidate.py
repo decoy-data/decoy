@@ -1,34 +1,52 @@
 """Write the release candidate record beside a signed bundle set (REL-GATE design note 6).
 
-`SHA256SUMS` lists every tarball, signature, installer and the version document in the dist
-directory, sorted by name, in `sha256sum` format. `candidate.json` names the release (CLI
-version and commit, engine tag and commit) and holds the SHA-256 of `SHA256SUMS`, so a smoke
-summary and the readiness instance can be tied to exactly these bytes.
+`SHA256SUMS` lists every primary file (bundle, installer, the version document, the SBOM) and
+each of its sidecars in the dist directory, sorted by name, in `sha256sum` format. `candidate.json`
+names the release (CLI version and commit, engine tag and commit) and holds the SHA-256 of
+`SHA256SUMS`, so a smoke summary and the readiness instance can be tied to exactly these bytes.
 
     python -m packaging_tools.candidate --dist DIR --cli-version 1.0.0 --cli-sha SHA \\
         --engine-tag v0.28.11 --engine-commit SHA
 
 `read_candidate` is the one strict reader the smoke and `scripts/release/record_smoke.py` use,
 and the smoke summary's schema and step names live here so both sides read the same ones.
+
+`verify_release_set` is the one verifier of a signed release set. It is an allowlist: the set is
+accepted only when its entries are exactly the names `expected_release_set` derives, and each file
+passes the one check its `Kind` has. A file made by code is checked by running that code again.
 """
 
 from __future__ import annotations
 
 import argparse
+import enum
 import hashlib
+import io
 import json
+import os
 import re
 import sys
+import tarfile
+import tempfile
+from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from decoy.distribution.manifest import sha256_file
+from decoy.distribution import installer, release_identity, release_key, signing, verify_extracted
+from decoy.distribution import key_rotation as key_rotation_mod
+from decoy.distribution import targets as targets_mod
+from decoy.distribution import version_document as vd
+from decoy.distribution.manifest import MANIFEST_NAME, sha256_file
 
 SCHEMA = "decoy-release-candidate/v1"
 SUMS_NAME = "SHA256SUMS"
 CANDIDATE_NAME = "candidate.json"
 INSTALLERS = ("install.sh", "install.ps1")
 VERSION_DOCUMENT = "version.json"
+# The one list of sidecar suffixes: a detached signature, an SSHSIG and a digest line.
+SIDECARS = (".sig", ".sshsig", ".sha256")
+_SIG, _SSHSIG, _SHA256 = SIDECARS
 # The smoke summary `smoke_install.py --from-dist` prints and `record_smoke.py` reads (6.4).
 SUMMARY_SCHEMA = "decoy-release-smoke/v1"
 # `cleanup` is last and set after the run: it passes only when the temp root (and the mask
@@ -43,7 +61,7 @@ GATED_TARGETS = {
 }
 FIELDS = ("cli_version", "cli_sha", "engine_tag", "engine_commit", "sha256sums_sha256")
 _PATTERNS = {
-    "cli_version": re.compile(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?"),
+    "cli_version": re.compile(r"\d+\.\d+\.\d+(?:rc\d+)?(?:[-+][0-9A-Za-z.-]+)?"),
     "cli_sha": re.compile(r"[0-9a-f]{40}"),
     "engine_tag": re.compile(r"v\d+\.\d+\.\d+"),
     "engine_commit": re.compile(r"[0-9a-f]{40}"),
@@ -52,8 +70,30 @@ _PATTERNS = {
 _SUMS_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._+-]*)")
 
 
+def sbom_name(version: str) -> str:
+    return f"decoy-{version}-sbom.cdx.json"
+
+
+def release_targets() -> frozenset[str]:
+    """The targets a release ships a bundle for: the supported ones the smoke does not gate."""
+    return frozenset(targets_mod.SUPPORTED_TARGETS) - frozenset(GATED_TARGETS)
+
+
+def _primary(name: str) -> bool:
+    return (
+        name.endswith((".tar.gz", "-sbom.cdx.json"))
+        or name in INSTALLERS
+        or name == VERSION_DOCUMENT
+    )
+
+
 def listed(name: str) -> bool:
-    return name.endswith((".tar.gz", ".sig")) or name in INSTALLERS or name == VERSION_DOCUMENT
+    """What `SHA256SUMS` lists: a primary file, or a primary file plus one sidecar suffix.
+    `candidate.json` is not a primary, so its signatures are not listed."""
+    for suffix in SIDECARS:
+        if name.endswith(suffix) and _primary(name.removesuffix(suffix)):
+            return True
+    return _primary(name)
 
 
 def sums_text(dist: Path) -> str:
@@ -66,12 +106,15 @@ def sums_text(dist: Path) -> str:
 def parse_sums(text: str) -> dict[str, str]:
     """Name to digest; a malformed line, a path or a repeated name is refused."""
     listing: dict[str, str] = {}
-    for line in text.splitlines():
+    if not text.endswith("\n"):
+        raise ValueError("sha256sums_malformed")
+    # Split on the line feed only: `splitlines` would also take CRLF and other separators.
+    for line in text[:-1].split("\n"):
         match = _SUMS_LINE.fullmatch(line)
         if match is None or match.group(2) in listing:
             raise ValueError("sha256sums_malformed")
         listing[match.group(2)] = match.group(1)
-    if not text.endswith("\n") or not listing:
+    if not listing:
         raise ValueError("sha256sums_malformed")
     return listing
 
@@ -117,10 +160,12 @@ def identity_matches(
     )
 
 
-def write(
+def render(
     dist: Path, *, cli_version: str, cli_sha: str, engine_tag: str, engine_commit: str
-) -> dict[str, str]:
-    text = sums_text(dist)
+) -> tuple[bytes, bytes]:
+    """The bytes of `SHA256SUMS` and `candidate.json` for the files now in ``dist``. `write` writes
+    them and the verifier compares them with the files it finds."""
+    sums = sums_text(dist).encode("utf-8")
     record = check_candidate(
         {
             "schema": SCHEMA,
@@ -128,14 +173,326 @@ def write(
             "cli_sha": cli_sha,
             "engine_tag": engine_tag,
             "engine_commit": engine_commit,
-            "sha256sums_sha256": hashlib.sha256(text.encode("utf-8")).hexdigest(),
+            "sha256sums_sha256": hashlib.sha256(sums).hexdigest(),
         }
     )
-    (dist / SUMS_NAME).write_text(text, encoding="utf-8")
-    (dist / CANDIDATE_NAME).write_text(
-        json.dumps(record, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+    return sums, (json.dumps(record, sort_keys=True, indent=2) + "\n").encode("utf-8")
+
+
+def write(
+    dist: Path, *, cli_version: str, cli_sha: str, engine_tag: str, engine_commit: str
+) -> dict[str, str]:
+    sums, record = render(
+        dist,
+        cli_version=cli_version,
+        cli_sha=cli_sha,
+        engine_tag=engine_tag,
+        engine_commit=engine_commit,
     )
-    return record
+    (dist / SUMS_NAME).write_bytes(sums)
+    (dist / CANDIDATE_NAME).write_bytes(record)
+    return check_candidate(json.loads(record))
+
+
+class Kind(enum.Enum):
+    """The closed list of file kinds in a release set, in the order their checks run. A kind with
+    no row in `_CHECKS` cannot exist: `verify_release_set` reads that table with no default."""
+
+    CANDIDATE = "candidate"
+    SUMS = "sums"
+    SHA256 = "sha256"
+    SIG = "sig"
+    SSHSIG = "sshsig"
+    BUNDLE = "bundle"
+    DOCUMENT = "document"
+    INSTALLER = "installer"
+    SBOM = "sbom"
+
+
+@dataclass(frozen=True)
+class Rule:
+    """The one check a file name gets. ``of`` is the primary a sidecar belongs to and ``target``
+    is a bundle's target."""
+
+    kind: Kind
+    of: str = ""
+    target: str = ""
+
+
+_SIDECAR_KIND = {_SIG: Kind.SIG, _SSHSIG: Kind.SSHSIG, _SHA256: Kind.SHA256}
+
+
+def expected_release_set(version: str, targets: frozenset[str]) -> dict[str, Rule]:
+    """Every file name a release set may hold, with its rule. Pure: no file is opened. The only
+    place a release file name is made."""
+    primaries = {targets_mod.bundle_name(version, t): Rule(Kind.BUNDLE, target=t) for t in targets}
+    primaries[VERSION_DOCUMENT] = Rule(Kind.DOCUMENT)
+    primaries[INSTALLERS[0]] = Rule(Kind.INSTALLER)
+    primaries[sbom_name(version)] = Rule(Kind.SBOM)
+    files = dict(primaries)
+    for name in primaries:
+        for suffix, kind in _SIDECAR_KIND.items():
+            files[name + suffix] = Rule(kind, of=name)
+    files[SUMS_NAME] = Rule(Kind.SUMS)
+    files[CANDIDATE_NAME] = Rule(Kind.CANDIDATE)
+    for suffix in (_SIG, _SSHSIG):
+        files[CANDIDATE_NAME + suffix] = Rule(_SIDECAR_KIND[suffix], of=CANDIDATE_NAME)
+    return files
+
+
+@dataclass(frozen=True)
+class CommittedPins:
+    """The committed main pin, backup pin (canonical PEM text) and rotation statement bytes."""
+
+    main_pem: str
+    backup_pem: str
+    statement: bytes | None
+
+
+def _pin_text(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        raise ValueError("candidate_rotation_mismatch") from None
+
+
+def committed_pins() -> CommittedPins:
+    """The committed pins, each equal to the canonical form of its own text, and the committed
+    statement, checked by `key_rotation.check_release_pins`. No argument: a set is only ever
+    checked against the pins of this checkout. No key is loaded."""
+    main_text = _pin_text(release_key._KEY_FILE)
+    if release_key.PLACEHOLDER_MARKER in main_text:
+        raise ValueError("preflight_placeholder_key")
+    backup_text = _pin_text(release_key._BACKUP_KEY_FILE)
+    try:
+        statement = key_rotation_mod.committed_statement_bytes()
+        main_pem = signing.canonical_public_pem(main_text)
+        backup_pem = signing.canonical_public_pem(backup_text)
+    except (OSError, ValueError):
+        raise ValueError("candidate_rotation_mismatch") from None
+    if (main_text, backup_text) != (main_pem, backup_pem):
+        raise ValueError("candidate_rotation_mismatch")
+    if key_rotation_mod.check_release_pins(main_text, backup_text, statement):
+        raise ValueError("candidate_rotation_mismatch")
+    return CommittedPins(main_pem, backup_pem, statement)
+
+
+def _pin_file_equals(root: Path, name: str, want: bytes | None) -> bool:
+    """True when the one ``**/site-packages/decoy/distribution/<name>`` under ``root`` holds
+    ``want`` byte for byte, or when there is none and ``want`` is None."""
+    found = list(root.glob(f"**/site-packages/decoy/distribution/{name}"))
+    if len(found) > 1 or any(p.is_symlink() or not p.is_file() for p in found):
+        return False
+    try:
+        return (found[0].read_bytes() if found else None) == want
+    except OSError:
+        return False
+
+
+def check_pin_files(root: Path, pins: CommittedPins) -> None:
+    """Refuse a stage directory or an extracted bundle whose pin files are not the committed
+    ones. Nothing is rewritten."""
+    if not _pin_file_equals(root, "release_key.pub.pem", pins.main_pem.encode("utf-8")):
+        raise ValueError("candidate_bundle_key")
+    if not _pin_file_equals(root, "release_backup_key.pub.pem", pins.backup_pem.encode("utf-8")):
+        raise ValueError("candidate_rotation_mismatch")
+    if not _pin_file_equals(root, "key_rotation.json", pins.statement):
+        raise ValueError("candidate_rotation_mismatch")
+
+
+@dataclass(frozen=True)
+class _Ctx:
+    dist: Path
+    version: str
+    pins: CommittedPins
+    artifact_base: str
+    record: dict[str, str]
+    rendered: dict[str, bytes]
+
+
+def _check_rendered(ctx: _Ctx, name: str, rule: Rule) -> None:
+    """`SHA256SUMS` and `candidate.json` equal what `render` makes again from the files here."""
+    if (ctx.dist / name).read_bytes() != ctx.rendered[name]:
+        raise ValueError("candidate_set_mismatch")
+
+
+def _check_sha256(ctx: _Ctx, name: str, rule: Rule) -> None:
+    if (ctx.dist / name).read_bytes() != f"{sha256_file(ctx.dist / rule.of)}  {rule.of}\n".encode():
+        raise ValueError("candidate_sidecar_invalid")
+
+
+def _require_sig(dist: Path, name: str, of: str, pem: str) -> None:
+    try:
+        signature = (dist / name).read_text(encoding="utf-8").strip()
+        data = (dist / of).read_bytes()
+    except (OSError, ValueError):
+        raise ValueError("candidate_sidecar_invalid") from None
+    if not signing.verify_detached(data, signature, expected_public_pem=pem):
+        raise ValueError("candidate_sidecar_invalid")
+
+
+def _require_sshsig(dist: Path, name: str, of: str, pem: str) -> None:
+    from packaging_tools.sign_release import sshsig_verify
+
+    if not sshsig_verify(dist / of, dist / name, pem):
+        raise ValueError("candidate_sidecar_invalid")
+
+
+def _check_sig(ctx: _Ctx, name: str, rule: Rule) -> None:
+    _require_sig(ctx.dist, name, rule.of, ctx.pins.main_pem)
+
+
+def _check_sshsig(ctx: _Ctx, name: str, rule: Rule) -> None:
+    _require_sshsig(ctx.dist, name, rule.of, ctx.pins.main_pem)
+
+
+def _manifest_says(root: Path, version: str, target: str) -> bool:
+    manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
+    return bool(manifest["version"] == version and manifest["target"] == target)
+
+
+def _check_bundle(ctx: _Ctx, name: str, rule: Rule) -> None:
+    """The installer's own extractor and `verify_extracted` accept the bundle, and the version and
+    target it declares are the ones its file name was built from."""
+    data = (ctx.dist / name).read_bytes()
+    with tempfile.TemporaryDirectory(prefix="decoy-verify-") as tmp:
+        try:
+            # Any failure of the installer's own checks is a refusal, never a pass.
+            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+                members = tar.getnames()
+            root = installer.extract_bundle(data, Path(tmp))
+            ok = (
+                len(members) == len(set(members))
+                and not verify_extracted.verify_extracted(
+                    root, expected_public_pem=ctx.pins.main_pem
+                )
+                and installer.bundle_declared_version(root) == ctx.version
+                and installer.bundle_declared_target(root) == rule.target
+                and _manifest_says(root, ctx.version, rule.target)
+            )
+        except Exception:
+            ok = False
+        if not ok:
+            raise ValueError("candidate_bundle_identity")
+        check_pin_files(root, ctx.pins)
+
+
+def _document_fields(payload: dict[str, Any]) -> dict[str, Any]:
+    yanked = payload["yanked"]
+    fields = {k: payload[k] for k in ("serial", "generated", "expires", "message")}
+    if not (
+        isinstance(yanked, list)
+        and all(isinstance(v, str) for v in yanked)
+        and all(isinstance(fields[k], str) for k in ("generated", "expires", "message"))
+    ):
+        raise TypeError("document field")
+    return {**fields, "yanked": yanked}
+
+
+def _check_document(ctx: _Ctx, name: str, rule: Rule) -> None:
+    """`version.json` equals what its writer makes again from the files here and its own five
+    free fields; the writer holds every other rule."""
+    from packaging_tools.make_version_document import release_document_bytes
+
+    try:
+        data = (ctx.dist / name).read_bytes()
+        free = _document_fields(vd.parse_document(data))
+        want = release_document_bytes(
+            ctx.dist, version=ctx.version, artifact_base=ctx.artifact_base, **free
+        )
+    except (ValueError, KeyError, TypeError, OSError):
+        raise ValueError("candidate_document_invalid") from None
+    if data != want:
+        raise ValueError("candidate_document_invalid")
+
+
+def _check_installer(ctx: _Ctx, name: str, rule: Rule) -> None:
+    from packaging_tools import sign_release
+
+    try:
+        text = (ctx.dist / name).read_text(encoding="utf-8")
+        sign_release.check_keys(text)
+    except (OSError, ValueError):
+        raise ValueError("candidate_installer_key") from None
+    if not sign_release.installer_pin_matches(text, ctx.pins.main_pem):
+        raise ValueError("candidate_installer_key")
+
+
+def _check_sbom(ctx: _Ctx, name: str, rule: Rule) -> None:
+    try:
+        document = strict_json((ctx.dist / name).read_bytes())
+    except (OSError, ValueError):
+        raise ValueError("candidate_sbom_invalid") from None
+    if not isinstance(document, dict) or document.get("bomFormat") != "CycloneDX":
+        raise ValueError("candidate_sbom_invalid")
+
+
+# One check per kind. `verify_release_set` reads this with no default.
+_CHECKS: dict[Kind, Callable[[_Ctx, str, Rule], None]] = {
+    Kind.CANDIDATE: _check_rendered,
+    Kind.SUMS: _check_rendered,
+    Kind.SHA256: _check_sha256,
+    Kind.SIG: _check_sig,
+    Kind.SSHSIG: _check_sshsig,
+    Kind.BUNDLE: _check_bundle,
+    Kind.DOCUMENT: _check_document,
+    Kind.INSTALLER: _check_installer,
+    Kind.SBOM: _check_sbom,
+}
+
+
+def _regular_entries(dist: Path) -> set[str]:
+    """The entry names of ``dist``, each a regular file. Nothing is opened, so a FIFO or a device
+    under any name cannot hang the check."""
+    try:
+        with os.scandir(dist) as entries:
+            found = {e.name: e.is_file(follow_symlinks=False) for e in entries}
+    except OSError:
+        raise ValueError("candidate_set_mismatch") from None
+    if not all(found.values()):
+        raise ValueError("candidate_set_mismatch")
+    return set(found)
+
+
+def _read_record(dist: Path) -> dict[str, str]:
+    try:
+        return read_candidate(dist / CANDIDATE_NAME)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("candidate_fields") from None
+
+
+def verify_release_set(dist: Path, *, artifact_base: str | None = None) -> frozenset[str]:
+    """Accept ``dist`` only when it is exactly a signed release set: the names
+    `expected_release_set` derives, each passing its rule, under the committed pins. Returns the
+    set of file names, or raises ``ValueError("<code>")``."""
+    dist = Path(dist)
+    names = _regular_entries(dist)
+    if not {CANDIDATE_NAME, CANDIDATE_NAME + _SIG, CANDIDATE_NAME + _SSHSIG, SUMS_NAME} <= names:
+        raise ValueError("candidate_set_mismatch")
+    base = release_identity.ARTIFACT_BASE if artifact_base is None else artifact_base
+    release_identity.check_artifact_origin(base, release_identity.ARTIFACT_HOST_EXCEPTION)
+    pins = committed_pins()
+    # Nothing in the record is read before both signatures over its bytes hold.
+    _require_sig(dist, CANDIDATE_NAME + _SIG, CANDIDATE_NAME, pins.main_pem)
+    _require_sshsig(dist, CANDIDATE_NAME + _SSHSIG, CANDIDATE_NAME, pins.main_pem)
+    record = _read_record(dist)
+    expected = expected_release_set(record["cli_version"], release_targets())
+    if names != set(expected):
+        raise ValueError("candidate_set_mismatch")
+    sums, text = render(
+        dist,
+        cli_version=record["cli_version"],
+        cli_sha=record["cli_sha"],
+        engine_tag=record["engine_tag"],
+        engine_commit=record["engine_commit"],
+    )
+    ctx = _Ctx(
+        dist, record["cli_version"], pins, base, record, {SUMS_NAME: sums, CANDIDATE_NAME: text}
+    )
+    for kind in Kind:
+        for name in sorted(n for n, rule in expected.items() if rule.kind is kind):
+            _CHECKS[kind](ctx, name, expected[name])
+    return frozenset(names)
 
 
 def main(argv: list[str] | None = None) -> int:

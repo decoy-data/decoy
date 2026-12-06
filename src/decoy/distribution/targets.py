@@ -31,6 +31,12 @@ SUPPORTED_TARGETS: dict[str, str] = {
     "macos-arm64": "macOS arm64 (Apple Silicon)",
 }
 
+
+def bundle_name(version: str, target: str) -> str:
+    """The one bundle file name: ``decoy-<version>-<target>.tar.gz``."""
+    return f"decoy-{version}-{target}.tar.gz"
+
+
 # machine() values that mean the same architecture, normalized to our ids.
 _ARCH_ALIASES = {
     "x86_64": "x86_64",
