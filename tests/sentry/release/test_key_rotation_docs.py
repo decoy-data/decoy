@@ -8,6 +8,7 @@ plan names must exist.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import shlex
 from pathlib import Path
@@ -62,7 +63,9 @@ def outside_repo(line: str) -> list[str]:
     ns = parse(line)
     if ns is None:
         return [line]
-    bad = []
+    # argparse takes `--out=~/x` literally, so the shell never expands the tilde and the file
+    # lands in a directory named `~` under the current one, which is the checkout.
+    bad = [tok for tok in shlex.split(line) if re.match(r"^--[a-z-]+=~", tok)]
     for dest in ("out", "pub", "key", "backup_key_file"):
         value = getattr(ns, dest, None)
         if value is None:
@@ -88,52 +91,6 @@ def steps(body: str) -> dict[int, str]:
     """The numbered top-level steps of a section, by number."""
     parts = re.split(r"^(\d+)\. ", body, flags=re.M)
     return {int(n): text for n, text in zip(parts[1::2], parts[2::2], strict=True)}
-
-
-OPEN_STATUSES = ("queued", "waiting", "pending", "requested", "in_progress")
-
-
-def ceremony_problems(text: str) -> list[str]:
-    """Ordering and freeze rules of the Ceremony and Recovery release sections."""
-    bad: list[str] = []
-    body = section(text, "Ceremony")
-    st = steps(body)
-    one, eleven, twelve, thirteen, fourteen = (st.get(n, "") for n in (1, 11, 12, 13, 14))
-    if "RELEASE_RESIGN_PAUSED --body true" not in one:
-        bad.append("step 1 does not pause resign")
-    if "--status" not in one or not all(x in one for x in OPEN_STATUSES):
-        bad.append("step 1 queue check lacks --status and the five open statuses")
-    if "--limit 50" in one:
-        bad.append("step 1 queue check reads only the newest runs")
-    if "sign-doc" not in one or "publish" not in one:
-        bad.append("step 1 does not freeze sign-doc and publish")
-    tag = eleven.find("native-v")
-    pin = eleven.find("release_inputs.toml")
-    cli = eleven.find("next `v*` tag")
-    if not (0 <= tag < pin < cli):
-        bad.append("step 11 order is not companion tag, pin, CLI tag")
-    if "step 1 d check" not in eleven or eleven.find("step 1 d check") > cli:
-        bad.append("step 11 c does not run the queue check before the CLI tag")
-    if "Dispatch `publish`" in "".join(st.get(n, "") for n in range(1, 13)):
-        bad.append("a publish dispatch comes before step 13")
-    if "Dispatch `publish`" not in thirteen or not twelve:
-        bad.append("publish is not in step 13 after step 12")
-    if "gh variable delete RELEASE_RESIGN_PAUSED" not in fourteen:
-        bad.append("step 14 does not resume resign")
-    if "gh variable delete" in "".join(st.get(n, "") for n in range(2, 14)).replace(
-        "delete `RELEASE_RESIGN_PAUSED`", ""
-    ):
-        bad.append("resign is resumed before step 14")
-    if "K2.key" not in fourteen or "Delete" not in fourteen:
-        bad.append("step 14 does not delete K2.key")
-    if "base64" not in st.get(12, "") or "Decode" not in st.get(12, ""):
-        bad.append("step 12 d does not decode key_rotation before the compare")
-    rec = section(text, "Recovery release")
-    if "gh variable delete RELEASE_RESIGN_PAUSED" not in rec or "K3.key" not in rec:
-        bad.append("recovery does not resume resign and delete K3.key")
-    if rec.find("Publish.") > rec.find("gh variable delete"):
-        bad.append("recovery resumes resign before publishing")
-    return bad
 
 
 @pytest.fixture(scope="module")
@@ -205,41 +162,107 @@ def test_contract_docs_carry_the_rotation_rules() -> None:
     assert "check-keys" in (ROOT / "docs/release/release-readiness.md").read_text("utf-8")
 
 
-def test_ceremony_order_and_freeze(runbook: str) -> None:
-    assert ceremony_problems(runbook) == []
+def step_digests(text: str) -> dict[tuple[str, int], str]:
+    """sha256 of each step's text, whitespace collapsed, by (section, number)."""
+    found: dict[tuple[str, int], str] = {}
+    for heading in ("Ceremony", "Recovery release"):
+        for number, body in steps(section(text, heading)).items():
+            flat = " ".join(body.split())
+            found[(heading, number)] = hashlib.sha256(flat.encode("utf-8")).hexdigest()
+    return found
 
 
-@pytest.mark.parametrize(
-    ("old", "new"),
-    [
-        ("gh variable set RELEASE_RESIGN_PAUSED --body true", "gh variable list"),
-        (
-            "gh variable delete RELEASE_RESIGN_PAUSED --repo <CLI repo>`.\n    Delete",
-            "true`.\n    Delete",
+# A digest change is the review trigger: re-check AT-UK3-1 C2-V1, C3-V1 and C4-V1 (the freeze,
+# the pause and the queue check, the 11 a, 11 b, 11 c order, publish only in step 13, the resume
+# and the key cleanup) against the new text, then update the digest.
+STEP_DIGESTS: dict[tuple[str, int], str] = {
+    ("Ceremony", 1): ("f505a4444afa2fdf6973ea9403cbec8cfa442ca8c1f4f9153affc85d648bc992"),
+    ("Ceremony", 2): ("375870796c9e7bcb25e57bf49adff561663603b0f11881f5953c6f16683b31f6"),
+    ("Ceremony", 3): ("aef83c9e83d8573291cec999433cebb28c48636d9a1f1283cbcc38e461c5bede"),
+    ("Ceremony", 4): ("21f7d2c107bd89b59dcf1a1f063e31f79a7c031c4fc5b7ad5463de7fe538a362"),
+    ("Ceremony", 5): ("7ed37fc40d783f5cacb6d878df506d0be510def5e8aa39c39d76ea330e1e9994"),
+    ("Ceremony", 6): ("bf81f8c1390ae875ed677a017ad953d464202a52455165ccf2afb868e6e9de94"),
+    ("Ceremony", 7): ("c974b135e16cfd10c14fc302c0b5d4a754c7fb32d415d66211f4afb60b438a30"),
+    ("Ceremony", 8): ("ace34aafc041bb24cad0dab3b21b8ca1a88bea86405269d80474eb3f0bb57521"),
+    ("Ceremony", 9): ("6c2190721b737f3a478277cff27437e4297d871c855772ad08647f1603601b0e"),
+    ("Ceremony", 10): ("4929b640f7d9608fe581031f71c6818b5331ceb4704e8f8ee9b75e770103bb9c"),
+    ("Ceremony", 11): ("f9c3fe3c4d9c62ff65877d1810f9f699479af917871b062a71e9ebe659b721ba"),
+    ("Ceremony", 12): ("772e57be36b11e5d1b2dd38ae62859e261c18cf95d6b272993ea6baad0246a69"),
+    ("Ceremony", 13): ("dc47ee409d1390bcd1bbc8eb4ace5bf4fd7e41bb51481f6ebdfe9e4f8b879d6f"),
+    ("Ceremony", 14): ("792efaa6587e369663daec295f339768ab0be07f6eb2f81286bfcf99d3fadb92"),
+    ("Recovery release", 1): ("14d9613e0a2fc66b791d270e6e892f6c83b72dba6e9e03c577dbb98b6db0af75"),
+    ("Recovery release", 2): ("4a5d080db13485a1df788615418bb88ec3d826ad94fc493f309830fea322aca8"),
+    ("Recovery release", 3): ("bb5fd02cbc62d8b1fa7935f3fc4e40fe56c0d8fb7b55051efe76e1d0cfb06bc5"),
+    ("Recovery release", 4): ("334845e965ef5cacc572185bc6355cde747b27a14ebf8c6fb3eb45f3d83c04f3"),
+    ("Recovery release", 5): ("687a6d27012238e77a0f5e006769c4cc8d4c014c5c16f111365205e1708831a1"),
+    ("Recovery release", 6): ("2176ca0e822de26a9912b1280ff72b8b2a3b10416e9a5efbf68f8f44799ec3f6"),
+    ("Recovery release", 7): ("8269b6d4b3313407d7d80cbb92f000b580454d0193694a3e453fb109c2aa8977"),
+    ("Recovery release", 8): ("1a724572a6518d6aaf1bac71bb33ddb91da9aae11a656d33214f67c8e6e14dba"),
+}
+
+
+def test_step_text_matches_the_reviewed_digests(runbook: str) -> None:
+    assert step_digests(runbook) == STEP_DIGESTS
+
+
+def _replace_once(text: str, old: str, new: str) -> str:
+    assert old in text, old
+    return text.replace(old, new, 1)
+
+
+def _swap(text: str, first: str, second: str) -> str:
+    """Swap two exact passages."""
+    assert first in text and second in text
+    return text.replace(first, "\0", 1).replace(second, first, 1).replace("\0", second, 1)
+
+
+def _mutations(text: str) -> dict[str, str]:
+    st = steps(section(text, "Ceremony"))
+    s11b = re.search(r"    b\. CLI: merge.*?(?=    c\. CLI:)", st[11], re.S)
+    s11c = re.search(r"    c\. CLI: run.*", st[11], re.S)
+    assert s11b and s11c
+    pause = "   a. Pause the schedule:\n      `gh variable set RELEASE_RESIGN_PAUSED --body true --repo <CLI repo>`\n"
+    delete14 = "    `gh variable delete RELEASE_RESIGN_PAUSED --repo <CLI repo>`.\n"
+    k3_sentence = "Delete\n   `~/decoy-ceremony/K3.key` from the workstation, if the verify steps did not already. "
+    check = "--status $s --limit 1000"
+    return {
+        "no approval at all": _replace_once(
+            text,
+            "approve no `native-release`\n   deployment of the `sign-doc` or `publish` job.",
+            "approve no `native-release` deployment at all.",
         ),
-        ("--status $s --limit 1000", "--limit 50"),
-        ("run the step 1 d check again", "run a check again"),
-        ("11. Sign the candidate set", "11. Dispatch `publish` first. Sign the candidate set"),
-        ("Decode it, and the decoded", "The"),
-    ],
-)
-def test_seeded_runbook_drift_turns_it_red(runbook: str, old: str, new: str) -> None:
-    assert old in runbook
-    assert ceremony_problems(runbook.replace(old, new, 1))
+        "11 b and 11 c swapped": _swap(text, s11b.group(0), s11c.group(0)),
+        "publish moved to step 12": _replace_once(
+            _replace_once(
+                text,
+                "13. Lift the freeze. Dispatch `publish`",
+                "13. Lift the freeze.",
+            ),
+            "12. All six checks must pass:",
+            "12. Dispatch `publish`, approve `sign-doc` and `publish` and publish the retained set. All six checks must pass:",
+        ),
+        "pause dropped": _replace_once(text, pause, ""),
+        "step 14 resume dropped": _replace_once(text, delete14, ""),
+        "K3.key delete dropped": _replace_once(text, k3_sentence, ""),
+        "limit 50 without status": _replace_once(text, check, "--limit 50"),
+    }
 
 
-def test_cli_tag_before_the_companion_pin_turns_it_red(runbook: str) -> None:
+def test_seeded_runbook_drift_changes_a_digest(runbook: str) -> None:
+    for name, mutated in _mutations(runbook).items():
+        assert mutated != runbook, name
+        assert step_digests(mutated) != STEP_DIGESTS, name
+
+
+def test_a_removed_or_renumbered_step_changes_the_digests(runbook: str) -> None:
     body = section(runbook, "Ceremony")
-    swapped = body.replace("release_inputs.toml", "XX", 1)
-    assert ceremony_problems(runbook.replace(body, swapped))
+    assert step_digests(runbook.replace(body, body.replace("\n14. Turn", "\n15. Turn"))) != (
+        STEP_DIGESTS
+    )
 
 
-def test_recovery_without_cleanup_turns_it_red(runbook: str) -> None:
-    rec = section(runbook, "Recovery release")
-    stripped = rec.replace("gh variable delete RELEASE_RESIGN_PAUSED", "gh variable list")
-    assert ceremony_problems(runbook.replace(rec, stripped))
-
-
-def test_equals_spelling_of_a_key_path_turns_it_red() -> None:
+def test_equals_tilde_spelling_of_a_key_path_turns_it_red() -> None:
+    assert outside_repo(SIGNER + "keygen --out=~/decoy-ceremony/K2.key")
     assert outside_repo(SIGNER + "keygen --out=K2.key")
-    assert not outside_repo(SIGNER + "keygen --out=~/decoy-ceremony/K2.key")
+    ok = SIGNER + "keygen --out ~/decoy-ceremony/K2.key --pub ~/decoy-ceremony/K2.pub"
+    assert not outside_repo(ok)
