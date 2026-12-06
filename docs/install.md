@@ -136,6 +136,33 @@ systems: a fresh directory is staged and `current` is flipped with one atomic re
 a killed process leaves either the old or the new runtime live. Power-loss durability
 (fsync ordering of the flip) is **not** claimed.
 
+### Recovery after a key change: `--replace`
+
+The installer normally refuses to touch an existing install. When the release key rotates
+and your install cannot follow, or when your install cannot read a newer update document,
+`decoy upgrade` exits 3 and tells you to download the latest installer and run it with
+`--replace`:
+
+```sh
+sh install.sh --replace
+```
+
+`--replace` installs a new runtime beside the old ones, flips the `current` pointer and
+rewrites the launcher. It keeps `settings.json`, `trust_state.json` and every retained
+version, and it deletes nothing. It checks the document and the bundle against the key the
+installer pins and against the trust state already in your home. Notes:
+
+- An installer whose pinned key is revoked in your home refuses before any download and says
+  to get the latest installer.
+- With no existing install, `--replace` refuses with `replace_no_existing_install`. Run the
+  installer without `--replace`.
+- If `trust_state.json` is unreadable, the verified replacement resets only that file, after
+  every check has passed. `settings.json` is never changed.
+- `--replace` cannot be combined with `uninstall`.
+
+The owner side of a key change is in
+[key-rotation.md](distribution/key-rotation.md).
+
 ## Update notice
 
 On an interactive start, Decoy checks the version endpoint at most once per day and prints
