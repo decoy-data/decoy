@@ -414,11 +414,12 @@ def _fields(
     `decoy scan show`.
     """
     state = setup_output(json_, quiet, verbose)
+    raw_scan, scan = scan, display_location(scan)  # only the reader sees the raw locator
 
     try:
-        data = _read_table(scan, table)
+        data = _read_table(raw_scan, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, scan, exc, "scan fields")
+        _emit_load_error(state, raw_scan, exc, "scan fields")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     fields = data.get("fields", [])
@@ -457,7 +458,7 @@ def _fields(
     if state.mode is OutputMode.quiet:
         return
 
-    label = Path(display_location(scan)).name if scan != "-" else "stdin"
+    label = Path(scan).name if scan != "-" else "stdin"
     if not rows:
         state.console.print(hint(f"No fields match in {label} (scanned {total})."))
         return
@@ -489,9 +490,7 @@ def _fields(
 
     if rows and scan != "-":
         first = rows[0]["name"]
-        state.console.print(
-            hint("Next:"), code(f"decoy scan show {display_location(scan)} {first}")
-        )
+        state.console.print(hint("Next:"), code(f"decoy scan show {scan} {first}"))
 
 
 # ---------------------------------------------------------------------------
@@ -520,11 +519,12 @@ def _show(
     values and sentinel values of a legacy scan are never printed.
     """
     state = setup_output(json_, quiet, verbose)
+    raw_scan, scan = scan, display_location(scan)  # only the reader sees the raw locator
 
     try:
-        data = _read_table(scan, table)
+        data = _read_table(raw_scan, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, scan, exc, "scan show")
+        _emit_load_error(state, raw_scan, exc, "scan show")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     fields = data.get("fields", [])
@@ -540,10 +540,10 @@ def _show(
             hint=(
                 f"did you mean {suggestion[0]}"
                 if suggestion
-                else f"list all fields with decoy scan fields {display_location(scan)}"
+                else f"list all fields with decoy scan fields {scan}"
             ),
             context={
-                "scan": display_location(scan),
+                "scan": scan,
                 "field": field,
                 "suggestion": suggestion[0] if suggestion else None,
             },
@@ -562,7 +562,7 @@ def _show(
             {
                 "command": "scan show",
                 "status": "ok",
-                "scan": display_location(scan),
+                "scan": scan,
                 "field": matched,
                 "basis": data["basis"],
                 "scanned_rows": data["scanned_rows"],
@@ -589,7 +589,7 @@ def _show(
 
     next_hint = None
     if scan != "-":
-        next_hint = f"decoy scan fields {display_location(scan)}"
+        next_hint = f"decoy scan fields {scan}"
 
     render_card(
         state,
@@ -632,6 +632,8 @@ def _diff(
     -- the scans are JSON; raw data never enters the CLI.
     """
     state = setup_output(json_, quiet, verbose)
+    raw_old, old = old, display_location(old)  # only the reader sees the raw locators
+    raw_new, new = new, display_location(new)
 
     if old == "-" and new == "-":
         emit_error(
@@ -643,14 +645,14 @@ def _diff(
         raise typer.Exit(code=EXIT_USAGE)
 
     try:
-        old_data = _read_table(old, table)
+        old_data = _read_table(raw_old, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, old, exc, "scan diff")
+        _emit_load_error(state, raw_old, exc, "scan diff")
         raise typer.Exit(code=EXIT_USAGE) from None
     try:
-        new_data = _read_table(new, table)
+        new_data = _read_table(raw_new, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, new, exc, "scan diff")
+        _emit_load_error(state, raw_new, exc, "scan diff")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     diff = diff_scan_sets(old_data, new_data)
@@ -665,8 +667,8 @@ def _diff(
             {
                 "command": "scan diff",
                 "status": "ok",
-                "old": display_location(old),
-                "new": display_location(new),
+                "old": old,
+                "new": new,
                 "summary": {
                     "added": len(added_rows),
                     "removed": len(removed_rows),
@@ -713,9 +715,9 @@ def _diff(
     status_token = "warn" if drift else "ok"
     next_hint = None
     if pii_increased and new != "-":
-        next_hint = f"decoy scan show {display_location(new)} {pii_increased[0]['name']}"
+        next_hint = f"decoy scan show {new} {pii_increased[0]['name']}"
     elif new_high_pii and new != "-":
-        next_hint = f"decoy scan show {display_location(new)} {new_high_pii[0]['name']}"
+        next_hint = f"decoy scan show {new} {new_high_pii[0]['name']}"
 
     render_card(
         state,

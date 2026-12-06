@@ -115,3 +115,34 @@ def test_a_local_scan_with_a_hash_in_its_name_is_read(scans: Path) -> None:
     for path in (str(odd), "//" + str(odd).lstrip("/")):
         result = CliRunner().invoke(app, ["scan", "show", path, "email"])
         assert result.exit_code == 0, result.output
+
+
+_LOCATORS = ["s3://user:DECOY_SECRET@host/{}", "s3:/user:DECOY_SECRET@host/{}"]
+_ARGV = {
+    "scan": lambda u, f: ["scan", u.format("x.csv"), "--has-header"],
+    "show": lambda u, f: ["scan", "show", u.format(f), "email"],
+    "fields": lambda u, f: ["scan", "fields", u.format(f)],
+    "diff": lambda u, f: ["scan", "diff", u.format(f), u.format(f)],
+}
+
+
+@pytest.mark.parametrize("exists", [False, True], ids=["error-path", "success-path"])
+@pytest.mark.parametrize("as_json", [False, True], ids=["human", "json"])
+@pytest.mark.parametrize("locator", _LOCATORS)
+@pytest.mark.parametrize("cmd", list(_ARGV))
+def test_no_scan_command_prints_a_locator_secret(
+    scans: Path, cmd: str, locator: str, as_json: bool, exists: bool
+) -> None:
+    """The guard: no print site of any scan subcommand may carry a locator's password."""
+    if exists:  # a real local file under a credential-shaped directory name
+        home = scans / "s3:" / "user:DECOY_SECRET@host"
+        home.mkdir(parents=True)
+        (home / "scan.json").write_text((scans / "scan.json").read_text(encoding="utf-8"))
+        (home / "x.csv").write_text((scans / "raw.csv").read_text(encoding="utf-8"))
+    argv = _ARGV[cmd](locator, "scan.json")
+    result = CliRunner().invoke(app, [*argv, *(["--json"] if as_json else [])])
+
+    assert "DECOY_SECRET" not in result.stdout
+    assert "DECOY_SECRET" not in result.stderr
+    if not exists:
+        assert result.exit_code != 0

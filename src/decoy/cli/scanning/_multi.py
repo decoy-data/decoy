@@ -37,6 +37,7 @@ from decoy.cli.scanning._engine_call import (
     scan_descriptors,
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
+from decoy.safe_url import display_location
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -313,10 +314,10 @@ def resolve_sources(
         name = table_name_from_path(p)
         if name in shown:
             raise ScanUsageError(
-                f"{shown[name]} and {p} both become the table {name!r}.",
+                f"{shown[name]} and {display_location(str(p))} both become the table {name!r}.",
                 "rename one file, or scan them in separate runs.",
             )
-        shown[name] = str(p)
+        shown[name] = display_location(str(p))
     kinds = [_kind(p, fmt) for p in paths]
     names = _split_names(column_names, spelling) if column_names is not None else None
     _check_header_flags(paths, kinds, has_header, names, spelling)
@@ -661,7 +662,7 @@ def run_scan(
     ner_model: str | None = None,
 ) -> None:
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
-    given = [str(p) for p in sources]
+    given = [display_location(str(p)) for p in sources]
     where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
     streamed = out is not None and str(out) == "-"
     gate_refusal: tuple[str, str | None] | None = None
@@ -731,7 +732,7 @@ def run_scan(
         emit_json_document(state, core, indent=None)
         return
 
-    saved = str(out_path) if out_path else None
+    saved = display_location(str(out_path)) if out_path else None
     members = _detectors.detector_members(core)
     line = _detectors.detectors_line(members)
     models = _detectors.has_models(members)
