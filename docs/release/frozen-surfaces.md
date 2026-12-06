@@ -30,7 +30,7 @@ The Decoy language (the grammar text, the `lang.*` codes and the supported versi
 | Bundled template set | versioning.md item 5 | `src/decoy/templates/` | `tests/e2e/test_release_smoke.py`, `tests/unit/test_bundled_templates.py` |
 | CI manifest | `docs/schemas/decoy-ci-v1.schema.json` | `src/decoy/ci/` | `tests/unit/test_ci_manifest.py` |
 | Version document and installer contract (tags `cli-version-document/v1`, `cli-bundle-manifest/v1`) | `src/decoy/distribution/` | `src/decoy/distribution/` | `tests/unit/test_distribution.py`, `tests/unit/test_distribution_acceptance.py`, `tests/unit/test_version_document_schema.py` |
-| `cli-key-rotation/v1` rotation statement tag, carried in the version document's `key_rotation` field | tag census | `src/decoy/distribution/key_rotation.py` | `tests/unit/distribution/test_key_rotation.py` |
+| `cli-key-rotation/v1` rotation statement tag, carried in the version document's `key_rotation` field (an opaque base64 string); the `trust_state.json` fields `serial`, `latest`, `key_epoch`, `main_key` and `revoked_keys`; the D12 rules for later versions (a new field per statement version, no nested `serial`) | tag census | `src/decoy/distribution/key_rotation.py`, `src/decoy/distribution/trust_state.py` | `tests/unit/distribution/test_key_rotation.py`, `tests/sentry/release/test_key_rotation_docs.py` |
 | `cli-local-1` evidence payload | the evidence writer | `src/decoy/cli/evidence.py` | `tests/unit/test_evidence.py` |
 | CLI version literal | `src/decoy/_version.py` | `src/decoy/_version.py` | `tests/unit/release/test_version_agreement.py` |
 | `decoy-ci/v1` CI manifest tag | tag census | `src/decoy/ci/contracts.py` | `tests/unit/test_ci_manifest.py` |
