@@ -23,6 +23,7 @@ import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TypeVar
 
 from scripts.bench import fixtures, scenarios
 
@@ -149,10 +150,13 @@ def build_line(
 
     `out_dir` is the folder the child ran in; the document's `output_dir` is resolved against it.
     """
-    has_result = isinstance(document, dict) and isinstance(document.get("result"), dict)
+    has_result = (
+        exit_code == 0 and isinstance(document, dict) and isinstance(document.get("result"), dict)
+    )
     env = read_envelope(document)
     if not has_result:
-        # A document with no `result` is never usable, so none of its fields is reported.
+        # A failed child or a document with no `result` is never usable, and a failed run's
+        # document must not feed the record, so none of its fields is reported.
         env = dict.fromkeys(ENVELOPE_PATHS)
     rows_out = None
     target_ok = False
@@ -169,6 +173,8 @@ def build_line(
         and env["delivery_state"] == "delivered"
         and target_ok
         and rows_out == args["rows"]
+        and wall_s is not None
+        and peak_rss_bytes is not None
     )
     label = env["route_label"] if isinstance(env["route_label"], str) else None
     return {
@@ -282,9 +288,25 @@ def real_probe() -> ProbeResult | None:
         [sys.executable, "-c", _PROBE_CODE], capture_output=True, text=True, check=False
     )
     parts = done.stdout.split()
-    if done.returncode != 0 or len(parts) != 3 or parts[0] not in ("ok", "no"):
+    if done.returncode != 0 or len(parts) != 3:
         return None
-    return ProbeResult(parts[0] == "ok", parts[1] == "1", parts[2])
+    verdict, present, reason = parts
+    if verdict not in ("ok", "no") or present not in ("0", "1"):
+        return None
+    if verdict == "ok" and present != "1":  # a healthy companion must be present
+        return None
+    return ProbeResult(verdict == "ok", present == "1", reason)
+
+
+_T = TypeVar("_T")
+
+
+def _try(parse: Callable[[str, str], _T], text: str) -> _T | None:
+    """One timing value, or None; the other value is kept when this one fails."""
+    try:
+        return parse(text, sys.platform)
+    except ValueError:
+        return None
 
 
 def _parse_document(text: str) -> object:
@@ -307,7 +329,8 @@ def run_cell(
     launcher: Launcher = real_launcher,
 ) -> dict[str, object]:
     """One `decoy run` in a fresh process; one JSON line. The key goes by one env var only."""
-    data = directory / fixtures.fixture_name(["customers"], rows)
+    # The child runs from a temp folder, so a relative fixture path would not resolve there.
+    data = directory.resolve() / fixtures.fixture_name(["customers"], rows)
     key = secrets.token_hex(scenarios.KEY_BYTES)
     with tempfile.TemporaryDirectory(prefix="m1-cell-") as scratch_name:
         scratch = Path(scratch_name)
@@ -329,11 +352,8 @@ def run_cell(
             argv += ["--threads", str(threads)]
         env = {**os.environ, KEY_ENV: key}
         result = launcher(Launch(tuple(argv), env, scratch))
-        try:
-            peak: int | None = parse_peak_rss(result.time_text, sys.platform)
-            wall: float | None = parse_wall_seconds(result.time_text, sys.platform)
-        except ValueError:
-            peak = wall = None
+        peak = _try(parse_peak_rss, result.time_text)
+        wall = _try(parse_wall_seconds, result.time_text)
         args: dict[str, object] = {
             "rows": rows,
             "source": source,

@@ -282,3 +282,89 @@ def test_unusable_preflight_stops_before_measured_cells(tmp_path):
 def test_sweep_has_no_argument_that_states_the_companion():
     with pytest.raises(SystemExit):
         m1.main(["sweep", "--dir", "d", "--out", "o", "--companion", "present"])
+
+
+def test_relative_fixture_dir_is_made_absolute(tmp_path, monkeypatch):
+    # The child runs from a temp folder, so a relative path in the pipeline would not resolve.
+    monkeypatch.chdir(tmp_path)
+    seen: list[str] = []
+
+    def launch(request: m1.Launch) -> m1.Launched:
+        seen.append((request.cwd / "pipeline.decoy").read_text())
+        return m1.Launched(0, TIME_V, "")
+
+    m1.run_cell(
+        rows=ROWS,
+        source="parquet",
+        mode="plain",
+        native_mode="no_native",
+        directory=Path("rel"),
+        launcher=launch,
+    )
+    assert f'parquet("{tmp_path / "rel"}' in seen[0]
+
+
+def test_each_timing_value_is_kept_and_a_missing_one_is_not_usable(tmp_path):
+    only_rss = "\tMaximum resident set size (kbytes): 10\n"
+    line = m1.run_cell(
+        rows=ROWS,
+        source="parquet",
+        mode="plain",
+        native_mode="no_native",
+        directory=tmp_path,
+        launcher=lambda _r: m1.Launched(0, only_rss, ""),
+    )
+    assert line["peak_rss_bytes"] == 10 * 1024
+    assert line["wall_s"] is None
+    document = _golden("plain")
+    _target(tmp_path, document)
+    args = {
+        "rows": ROWS,
+        "source": "parquet",
+        "mode": "plain",
+        "native_mode": "no_native",
+        "threads": None,
+        "round": 1,
+    }
+    for wall, peak in ((None, 1), (1.0, None)):
+        built = m1.build_line(
+            args=args,
+            exit_code=0,
+            wall_s=wall,
+            peak_rss_bytes=peak,
+            document=document,
+            out_dir=tmp_path,
+            companion=None,
+            host="h",
+            platform="p",
+        )
+        assert built["usable"] is False
+
+
+def test_a_failed_child_reports_no_document_fields(tmp_path):
+    document = _golden("plain")
+    _target(tmp_path, document)
+    line = _line(document, tmp_path, exit_code=3)
+    for field in (
+        "route_mode",
+        "sink",
+        "route_label",
+        "native",
+        "engine_version",
+        "decoy_version",
+        "rows_out",
+    ):
+        assert line[field] is None, field
+    assert line["usable"] is False
+
+
+@pytest.mark.parametrize(
+    "stdout",
+    ["no invalid absent", "ok 0 -", "ok 1", "maybe 1 -", "ok 1 - extra"],
+)
+def test_malformed_or_contradictory_probe_output_is_a_failed_probe(monkeypatch, stdout):
+    import subprocess
+
+    done = subprocess.CompletedProcess([], 0, stdout=stdout + "\n", stderr="")
+    monkeypatch.setattr(m1.subprocess, "run", lambda *a, **k: done)
+    assert m1.real_probe() is None
