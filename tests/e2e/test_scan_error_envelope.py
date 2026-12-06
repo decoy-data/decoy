@@ -117,32 +117,104 @@ def test_a_local_scan_with_a_hash_in_its_name_is_read(scans: Path) -> None:
         assert result.exit_code == 0, result.output
 
 
-_LOCATORS = ["s3://user:DECOY_SECRET@host/{}", "s3:/user:DECOY_SECRET@host/{}"]
-_ARGV = {
-    "scan": lambda u, f: ["scan", u.format("x.csv"), "--has-header"],
-    "show": lambda u, f: ["scan", "show", u.format(f), "email"],
-    "fields": lambda u, f: ["scan", "fields", u.format(f)],
-    "diff": lambda u, f: ["scan", "diff", u.format(f), u.format(f)],
-}
+_SECRET = "DECOY_SECRET"
+_ONE = "s3:/user:DECOY_SECRET@host/{}"  # also what Path() makes of the `s3://` form
+_TWO = "s3://user:DECOY_SECRET@host/{}"
+_DIR = "s3:/user:DECOY_SECRET@host"
 
 
-@pytest.mark.parametrize("exists", [False, True], ids=["error-path", "success-path"])
+def _plant(root: Path) -> None:
+    """Real local files under a credential-shaped directory name."""
+    home = root / "s3:" / "user:DECOY_SECRET@host"
+    home.mkdir(parents=True)
+    scan_text = (root / "scan.json").read_text(encoding="utf-8")
+    csv_text = (root / "raw.csv").read_text(encoding="utf-8")
+    (home / "scan.json").write_text(scan_text, encoding="utf-8")
+    (home / "x.csv").write_text(csv_text, encoding="utf-8")
+    (home / "f.fwf").write_text("abc\n", encoding="utf-8")
+
+
+# (id, argv builder, exists, expected exit). 2 is Click's usage error for a missing source.
+def _cases() -> list[tuple[str, list[str], bool, int]]:
+    out: list[tuple[str, list[str], bool, int]] = []
+    for form, tmpl in (("slash2", _TWO), ("slash1", _ONE)):
+        loc = tmpl.format("scan.json")
+        for exists in (False, True):
+            ok = 0 if exists else EXIT_USAGE
+            out += [
+                (f"show-{form}", ["scan", "show", loc, "email"], exists, ok),
+                (f"fields-{form}", ["scan", "fields", loc], exists, ok),
+                (f"diff-{form}", ["scan", "diff", loc, loc], exists, ok),
+            ]
+        src = tmpl.format("x.csv")
+        scan_exit = {  # (form, exists) -> exit
+            ("slash2", False): EXIT_USAGE,
+            ("slash2", True): EXIT_USAGE,
+            ("slash1", False): 2,
+            ("slash1", True): 0,
+        }
+        for exists in (False, True):
+            out.append(
+                (f"scan-{form}", ["scan", src, "--has-header"], exists, scan_exit[(form, exists)])
+            )
+    # (a) the scan source rules that name the file
+    csv1 = _ONE.format("x.csv")
+    out += [
+        ("scan-no-header", ["scan", csv1], True, EXIT_USAGE),
+        ("scan-no-layout", ["scan", _ONE.format("f.fwf")], True, EXIT_USAGE),
+        (
+            "scan-missing-layout",
+            ["scan", _ONE.format("f.fwf"), "--layout", _ONE.format("none.yaml")],
+            True,
+            EXIT_USAGE,
+        ),
+        (
+            "scan-output",
+            ["scan", csv1, "--has-header", "--output", _ONE.format("out.json")],
+            True,
+            0,
+        ),
+    ]
+    return out
+
+
 @pytest.mark.parametrize("as_json", [False, True], ids=["human", "json"])
-@pytest.mark.parametrize("locator", _LOCATORS)
-@pytest.mark.parametrize("cmd", list(_ARGV))
+@pytest.mark.parametrize(
+    ("argv", "exists", "code"), [c[1:] for c in _cases()], ids=[c[0] for c in _cases()]
+)
 def test_no_scan_command_prints_a_locator_secret(
-    scans: Path, cmd: str, locator: str, as_json: bool, exists: bool
+    scans: Path, argv: list[str], exists: bool, code: int, as_json: bool
 ) -> None:
-    """The guard: no print site of any scan subcommand may carry a locator's password."""
-    if exists:  # a real local file under a credential-shaped directory name
-        home = scans / "s3:" / "user:DECOY_SECRET@host"
-        home.mkdir(parents=True)
-        (home / "scan.json").write_text((scans / "scan.json").read_text(encoding="utf-8"))
-        (home / "x.csv").write_text((scans / "raw.csv").read_text(encoding="utf-8"))
-    argv = _ARGV[cmd](locator, "scan.json")
+    """The guard: no print site of any scan command may carry a locator's password."""
+    if exists:
+        _plant(scans)
     result = CliRunner().invoke(app, [*argv, *(["--json"] if as_json else [])])
 
-    assert "DECOY_SECRET" not in result.stdout
-    assert "DECOY_SECRET" not in result.stderr
-    if not exists:
-        assert result.exit_code != 0
+    assert result.exit_code == code, result.output
+    assert _SECRET not in result.stdout
+    assert _SECRET not in result.stderr
+    if as_json and code == 0:
+        assert json.loads(result.stdout.strip().splitlines()[0]).get("status", "ok") == "ok"
+
+
+@pytest.mark.parametrize("as_json", [False, True], ids=["human", "json"])
+def test_init_from_a_credential_shaped_path_keeps_the_real_source(
+    scans: Path, as_json: bool
+) -> None:
+    yaml = pytest.importorskip("yaml")
+    _plant(scans)
+    out = scans / "cfg" / "pipeline.yaml"
+    result = CliRunner().invoke(
+        app,
+        ["init", _ONE.format("x.csv"), "--has-header", "--output", str(out)]
+        + (["--json"] if as_json else []),
+    )
+
+    assert result.exit_code == 0, result.output
+    assert _SECRET not in result.stdout
+    assert _SECRET not in result.stderr
+    config = yaml.safe_load(out.read_text(encoding="utf-8"))
+    real = (scans / "s3:" / "user:DECOY_SECRET@host" / "x.csv").resolve()
+    paths = [entry["path"] for entry in config["sources"].values()]
+    assert paths
+    assert all((out.parent / p).resolve() == real for p in paths)

@@ -48,7 +48,7 @@ from decoy.cli.scanning import (
     pii_bucket,
     saved_field_facts,
 )
-from decoy.safe_url import display_location
+from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -162,16 +162,16 @@ def _is_quasi(name: str, qi_groups: list) -> bool:
     return any(name in g for g in qi_groups)
 
 
-def _looks_like_raw_data(scan_path: str) -> bool:
+def _looks_like_raw_data(scan_path: Locator) -> bool:
     """True when the path is almost certainly raw data, not a saved scan.
 
     Suffix check first (cheap + decisive); content sniff as a fallback for
     paths without a recognised suffix. Stays lenient -- only triggers the
     'scan it first' hint when we're confident.
     """
-    if scan_path == "-":
+    if scan_path.is_stdin:
         return False
-    p = Path(scan_path)
+    p = scan_path.path
     suffix = p.suffix.lower()
     if suffix in _RAW_DATA_SUFFIXES:
         return True
@@ -186,7 +186,7 @@ def _looks_like_raw_data(scan_path: str) -> bool:
     return bool(head) and head[0] != "{"
 
 
-def _emit_load_error(state: OutputState, scan: str, exc: Exception, command_name: str) -> None:
+def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_name: str) -> None:
     """Friendly error UX when a scan path won't load.
 
     Detects three cases: missing file, raw-data-mistaken-for-scan, and
@@ -194,9 +194,9 @@ def _emit_load_error(state: OutputState, scan: str, exc: Exception, command_name
     (cause line + verb-sentence hint).
     """
     raw_data = _looks_like_raw_data(scan)
-    shown = display_location(scan)
+    shown = str(scan)
     if raw_data:
-        label = Path(shown).name
+        label = scan.name
         message = f"{label} looks like raw data, not a saved scan JSON."
         scan_cmd = f"decoy scan {shown} --has-header --output scan.json"
     elif isinstance(exc, FileNotFoundError):
@@ -232,9 +232,9 @@ _TABLE_HELP = "Table to read when the saved scan holds more than one."
 _LOAD_ERRORS = (ScanSetFormatError, FileNotFoundError, _json.JSONDecodeError, OSError)
 
 
-def _read_table(scan: str, table: str | None) -> dict:
+def _read_table(scan: Locator, table: str | None) -> dict:
     """A saved scan's one table (raises one of `_LOAD_ERRORS`)."""
-    return select_table(load_scan_set(scan), table)
+    return select_table(load_scan_set(scan.raw), table)
 
 
 # ---------------------------------------------------------------------------
@@ -356,11 +356,11 @@ def _scan(
     for raw in sources:  # Click's own wording and usage line, now that no URL is left
         if not Path(raw).exists():
             raise typer.BadParameter(
-                f"File '{display_location(raw)}' does not exist.", param_hint="SOURCES..."
+                f"File '{Locator(raw)}' does not exist.", param_hint="SOURCES..."
             )
         if Path(raw).is_dir():
             raise typer.BadParameter(
-                f"File '{display_location(raw)}' is a directory.", param_hint="SOURCES..."
+                f"File '{Locator(raw)}' is a directory.", param_hint="SOURCES..."
             )
 
     run_scan(
@@ -414,12 +414,12 @@ def _fields(
     `decoy scan show`.
     """
     state = setup_output(json_, quiet, verbose)
-    raw_scan, scan = scan, display_location(scan)  # only the reader sees the raw locator
+    loc = Locator(scan)  # prints as the safe form; only `_read_table` takes `.raw`
 
     try:
-        data = _read_table(raw_scan, table)
+        data = _read_table(loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, raw_scan, exc, "scan fields")
+        _emit_load_error(state, loc, exc, "scan fields")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     fields = data.get("fields", [])
@@ -447,7 +447,7 @@ def _fields(
             {
                 "command": "scan fields",
                 "status": "ok",
-                "scan": scan,
+                "scan": str(loc),
                 "matched": len(rows),
                 "total": total,
                 "fields": rows,
@@ -458,7 +458,7 @@ def _fields(
     if state.mode is OutputMode.quiet:
         return
 
-    label = Path(scan).name if scan != "-" else "stdin"
+    label = loc.name if not loc.is_stdin else "stdin"
     if not rows:
         state.console.print(hint(f"No fields match in {label} (scanned {total})."))
         return
@@ -488,9 +488,9 @@ def _fields(
         )
     state.console.print(table)
 
-    if rows and scan != "-":
+    if rows and not loc.is_stdin:
         first = rows[0]["name"]
-        state.console.print(hint("Next:"), code(f"decoy scan show {scan} {first}"))
+        state.console.print(hint("Next:"), code(f"decoy scan show {loc} {first}"))
 
 
 # ---------------------------------------------------------------------------
@@ -519,12 +519,12 @@ def _show(
     values and sentinel values of a legacy scan are never printed.
     """
     state = setup_output(json_, quiet, verbose)
-    raw_scan, scan = scan, display_location(scan)  # only the reader sees the raw locator
+    loc = Locator(scan)  # prints as the safe form; only `_read_table` takes `.raw`
 
     try:
-        data = _read_table(raw_scan, table)
+        data = _read_table(loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, raw_scan, exc, "scan show")
+        _emit_load_error(state, loc, exc, "scan show")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     fields = data.get("fields", [])
@@ -540,10 +540,10 @@ def _show(
             hint=(
                 f"did you mean {suggestion[0]}"
                 if suggestion
-                else f"list all fields with decoy scan fields {scan}"
+                else f"list all fields with decoy scan fields {loc}"
             ),
             context={
-                "scan": scan,
+                "scan": str(loc),
                 "field": field,
                 "suggestion": suggestion[0] if suggestion else None,
             },
@@ -562,7 +562,7 @@ def _show(
             {
                 "command": "scan show",
                 "status": "ok",
-                "scan": scan,
+                "scan": str(loc),
                 "field": matched,
                 "basis": data["basis"],
                 "scanned_rows": data["scanned_rows"],
@@ -588,8 +588,8 @@ def _show(
         facts.append(("Quasi-identifier in", qi_str))
 
     next_hint = None
-    if scan != "-":
-        next_hint = f"decoy scan fields {scan}"
+    if not loc.is_stdin:
+        next_hint = f"decoy scan fields {loc}"
 
     render_card(
         state,
@@ -632,10 +632,12 @@ def _diff(
     -- the scans are JSON; raw data never enters the CLI.
     """
     state = setup_output(json_, quiet, verbose)
-    raw_old, old = old, display_location(old)  # only the reader sees the raw locators
-    raw_new, new = new, display_location(new)
+    old_loc, new_loc = (
+        Locator(old),
+        Locator(new),
+    )  # print as the safe form; only the reader takes `.raw`
 
-    if old == "-" and new == "-":
+    if old_loc.is_stdin and new_loc.is_stdin:
         emit_error(
             state,
             "scan diff",
@@ -645,14 +647,14 @@ def _diff(
         raise typer.Exit(code=EXIT_USAGE)
 
     try:
-        old_data = _read_table(raw_old, table)
+        old_data = _read_table(old_loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, raw_old, exc, "scan diff")
+        _emit_load_error(state, old_loc, exc, "scan diff")
         raise typer.Exit(code=EXIT_USAGE) from None
     try:
-        new_data = _read_table(raw_new, table)
+        new_data = _read_table(new_loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, raw_new, exc, "scan diff")
+        _emit_load_error(state, new_loc, exc, "scan diff")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     diff = diff_scan_sets(old_data, new_data)
@@ -667,8 +669,8 @@ def _diff(
             {
                 "command": "scan diff",
                 "status": "ok",
-                "old": old,
-                "new": new,
+                "old": str(old_loc),
+                "new": str(new_loc),
                 "summary": {
                     "added": len(added_rows),
                     "removed": len(removed_rows),
@@ -699,8 +701,8 @@ def _diff(
         return
 
     facts: list[tuple[str, str]] = [
-        ("Old", old if old != "-" else "stdin"),
-        ("New", new if new != "-" else "stdin"),
+        ("Old", str(old_loc) if not old_loc.is_stdin else "stdin"),
+        ("New", str(new_loc) if not new_loc.is_stdin else "stdin"),
         ("Fields added", str(len(added_rows))),
         ("Fields removed", str(len(removed_rows))),
         ("PII bucket increased", str(len(pii_increased))),
@@ -714,10 +716,10 @@ def _diff(
 
     status_token = "warn" if drift else "ok"
     next_hint = None
-    if pii_increased and new != "-":
-        next_hint = f"decoy scan show {new} {pii_increased[0]['name']}"
-    elif new_high_pii and new != "-":
-        next_hint = f"decoy scan show {new} {new_high_pii[0]['name']}"
+    if pii_increased and not new_loc.is_stdin:
+        next_hint = f"decoy scan show {new_loc} {pii_increased[0]['name']}"
+    elif new_high_pii and not new_loc.is_stdin:
+        next_hint = f"decoy scan show {new_loc} {new_high_pii[0]['name']}"
 
     render_card(
         state,
