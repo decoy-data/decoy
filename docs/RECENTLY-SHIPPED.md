@@ -11,6 +11,20 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-06 (row closes): PER-COLUMN-ROUTING, TEXT-REDACT-RUST-SPLICE, PROP-FALLBACK
+
+Rows closed in this pass: PER-COLUMN-ROUTING, TEXT-REDACT-RUST-SPLICE and 24zi PROP-FALLBACK. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+
+- TEXT-REDACT-RUST-SPLICE S2a: engine #995 (2026-12-06). `text_mask` spans are spliced in Rust on every route.
+- TEXT-REDACT-RUST-SPLICE S2b: engine #1004 (2026-12-06). The splice tests for spill and skew.
+- PER-COLUMN-ROUTING S3: CLI #519 (2026-12-05). The chunked-route test for one table with native and Python columns. S2 moved to 1.x (PER-COLUMN-ROUTING-S2).
+- UPGRADE-KEY UK2c: CLI #544 (2026-12-06). Drill tests for the key rotation and the interrupted states.
+- UPGRADE-KEY UK3: CLI #543 (2026-12-06). The owner runbook, the contract rules and the `--replace` guide. The real backup public key is still open.
+- 24zc CERT-PIN-CVES E1: engine #1000 (2026-12-06). One certified DP stack row for the CLI runtime profile. The CLI pin changes (C0b, C1) are not merged.
+- GEN-PER-COLUMN S0a: engine #990 (2026-12-06). The table stage moves to `stream/_table_stage`.
+- GEN-PER-COLUMN S0c: engine #988 (2026-12-06). IPC route digests recorded on main.
+- 24zk PROP-SHIMS S2a2: engine #993 (2026-12-06). Drops the adapter and fk-key shims.
+
 ## 2026-12-06 (shipped log catch-up, batch 4): slices merged but not yet listed
 
 No row closed in this pass. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.

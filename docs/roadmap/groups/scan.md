@@ -13,6 +13,7 @@ Blocks the 1.0 release.
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
 | 16 | NAME-REMOVAL E1 (engine part of the NAME-REMOVAL), registry 1.7.0 | engine | CLOSED (E1 MERGED: engine #610, 2026-11-17, removes the two retired route tombstones from the reason registry; engine plan dated 2026-11-16) | NAME-REMOVAL re-cut plan (an identifier kept in the pre-split snapshot) `dfe7cc6a` | SUB-STOP |
+| SCAN-SHOW-LEAK | `decoy scan show` prints its scan argument back in the JSON output, in the load-error context and in the next-step hint (`src/decoy/cli/scan.py:519`, `:538`, `:557`, `:584`). A URL with credentials in that argument is echoed. Found by Codex review (2026-12-06). Fix: keep URL credentials out of what `scan show` prints | CLI | OPEN. Fix on branch `fix/scan-show-locator`; no PR yet | none |
 
 ## Later (1.x)
 
