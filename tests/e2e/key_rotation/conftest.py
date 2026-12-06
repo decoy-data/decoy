@@ -52,6 +52,7 @@ class Client:
     channel: Channel
     main_pin: Path
     backup_pin: Path
+    bin_dir: Path
 
     def pin(self, key: Ed25519PrivateKey) -> None:
         """Ship a build that pins ``key`` as its main release key."""
@@ -128,14 +129,17 @@ class Rig:
         return document
 
     # ------------------------------------------------------------------ client side
-    def client(self, name: str, main: Ed25519PrivateKey) -> Client:
-        home = self.tmp / f"home-{name}"
-        home.mkdir()
+    def client(self, name: str, main: Ed25519PrivateKey, home: Path | None = None) -> Client:
+        """A runtime pinning ``main``, with its own home (or an existing ``home``) and its own
+        launcher folder, so one client's upgrade never rewrites another's launcher."""
+        if home is None:
+            home = self.tmp / f"home-{name}"
+            home.mkdir()
         backup_pin = self.tmp / f"backup-pin-{name}.pem"
         shutil.copyfile(self.pins.backup_file, backup_pin)
         main_pin = self.tmp / f"main-pin-{name}.pem"
         view = Channel(self.pins, self.tmp, home, served=self.publisher.served)
-        client = Client(view, main_pin, backup_pin)
+        client = Client(view, main_pin, backup_pin, self.tmp / f"bin-{name}")
         client.pin(main)
         return client
 
@@ -146,7 +150,7 @@ class Rig:
         main_pin = self.tmp / f"main-pin-{name}.pem"
         backup_pin = self.tmp / f"backup-pin-{name}.pem"
         backup_pin.write_text(public_pem(backup), encoding="utf-8")
-        runtime = Client(client.channel, main_pin, backup_pin)
+        runtime = Client(client.channel, main_pin, backup_pin, client.bin_dir)
         runtime.pin(main)
         return runtime
 
@@ -154,7 +158,7 @@ class Rig:
         """Make ``client`` the running runtime: its home, its pins, the shared channel."""
         home = client.channel.home
         self._mp.setenv("DECOY_HOME", str(home))
-        self._mp.setenv("DECOY_BIN_DIR", str(self.tmp / "bin"))
+        self._mp.setenv("DECOY_BIN_DIR", str(client.bin_dir))
         self._mp.setattr(upgrade_mod, "_managed_home", lambda: home)
         self._mp.setattr(upgrade_mod, "_fetch", client.channel.fetch)
         self._mp.setattr(release_key, "_KEY_FILE", client.main_pin)
