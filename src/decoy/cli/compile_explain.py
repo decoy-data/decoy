@@ -181,6 +181,18 @@ def compile(
         _simple_error(state, config_path, str(refusal["message"]), code=refusal["code"])
         raise typer.Exit(code=exit_code_for(exc))
 
+    # `compile_plan` takes the raw mapping and never runs the schema. Refuse best_effort delivery
+    # first: the profile read and the no-profile unique-column check below would otherwise win
+    # and report a different error for the same config.
+    from decoy_engine import PipelineValidationError
+    from decoy_engine.config import refuse_unreleased_delivery
+
+    try:
+        refuse_unreleased_delivery(raw)
+    except PipelineValidationError as exc:
+        _simple_error(state, config_path, str(exc), code=exc.code, location=exc.path)
+        raise typer.Exit(code=EXIT_USAGE)
+
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
     # config that run and validate refuse would compile cleanly and could write `--output`.
     from decoy.cli.gate import early_schema_findings
@@ -323,9 +335,14 @@ def compile(
         state.console.print(hint("Wrote plan artifact:"), code(str(out)))
 
 
-def _simple_error(state, config: Path, msg: str, *, code: str | None = None) -> None:
+def _simple_error(
+    state, config: Path, msg: str, *, code: str | None = None, location: str | None = None
+) -> None:
     """Render a usage error in the compile command's envelope / console style."""
-    emit_error(state, "validate compile", msg, code=code, context={"config": str(config)})
+    context = {"config": str(config)}
+    if location is not None:
+        context["location"] = location
+    emit_error(state, "validate compile", msg, code=code, context=context)
 
 
 def _compile_error(state, config: Path, exc: Exception) -> None:

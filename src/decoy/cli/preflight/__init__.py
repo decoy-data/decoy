@@ -210,6 +210,7 @@ def preflight(
                 name="schema.field",
                 message=problem.text,
                 location=problem.location or None,
+                code=problem.code,
             )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)
