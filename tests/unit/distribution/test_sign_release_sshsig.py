@@ -12,6 +12,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import sign_release
+from tests.conftest import public_pem
 from tests.unit.distribution._helpers import (
     INSTALL_SH,
     REPO_ROOT,
@@ -69,8 +70,11 @@ def _installer_with(pem_key, ssh_key) -> str:
     return text
 
 
-def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path):
+def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path, release_pins):
     a, b = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    # A real committed main pin that matches the injected key, so the passes below also hold once
+    # the owner commits the release key. The pin is patched in-process; a subprocess cannot be.
+    release_pins.main_file.write_text(public_pem(a), encoding="utf-8")
     good = _installer_with(a, a)
     cases = {
         "two different keys": _installer_with(a, b),
@@ -95,7 +99,7 @@ def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path):
         r = run_signer("check-keys", str(path))
         assert (r.returncode != 0, r.stderr.strip()) == (True, sign_release._KEYS_BAD), name
     path.write_text(good)
-    assert run_signer("check-keys", str(path)).returncode == 0
+    assert sign_release.main(["check-keys", str(path)]) == 0
     out = tmp_path / "injected.sh"
     args = (
         "--key",
@@ -106,7 +110,7 @@ def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path):
         str(out),
     )
     assert run_signer("inject-keys", *args).returncode == 0
-    assert run_signer("check-keys", str(out)).returncode == 0
+    assert sign_release.main(["check-keys", str(out)]) == 0
 
 
 @needs_ssh_keygen

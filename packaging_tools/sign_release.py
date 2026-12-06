@@ -260,10 +260,7 @@ def _cmd_check_keys(args: argparse.Namespace) -> int:
         backup_text = release_key.committed_backup_pem()
     except release_key.NoPinnedKeyError:
         backup_text = release_key.BACKUP_PLACEHOLDER_MARKER
-    try:
-        statement = key_rotation.statement_path().read_bytes()
-    except FileNotFoundError:
-        statement = None
+    statement = key_rotation.committed_statement_bytes()
     problems = key_rotation.check_release_pins(main_pem, backup_text, statement)
     if problems:
         sys.stderr.write("\n".join(f"check-keys: {line}" for line in problems) + "\n")

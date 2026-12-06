@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import make_version_document, sign_release
 from packaging_tools._verified_install import VerifiedInstall
 from tests.conftest import ReleasePins, public_pem
-from tests.unit.distribution._helpers import INSTALL_SH
+from tests.unit.distribution._helpers import INSTALL_SH, write_key
 
 from decoy.distribution import key_rotation, release_key, signing
 
@@ -29,20 +29,9 @@ BACKUP_IS_MAIN = "check-keys: the backup key equals the main key"
 BACKUP_REVOKED = "check-keys: the backup key is revoked by the committed statement"
 
 
-def _private(path: Path, key: Ed25519PrivateKey) -> Path:
-    path.write_bytes(
-        key.private_bytes(
-            serialization.Encoding.PEM,
-            serialization.PrivateFormat.PKCS8,
-            serialization.NoEncryption(),
-        )
-    )
-    return path
-
-
 def _installer(tmp_path: Path, key: Ed25519PrivateKey, name: str = "install.sh") -> Path:
     out = tmp_path / name
-    key_file = _private(tmp_path / f"{name}.key", key)
+    key_file = write_key(tmp_path / f"{name}.key", key)
     argv = ["inject-keys", "--key", str(key_file), "--in", str(INSTALL_SH), "--out", str(out)]
     assert sign_release.main(argv) == 0
     return out
