@@ -244,9 +244,10 @@ def _new_passphrase() -> bytes | None:
 
 def _cmd_keygen(args: argparse.Namespace) -> int:
     """Dev/bootstrap helper: generate a release keypair. Writes the private key 0600 and
-    prints the public key (to commit as release-key.pub.pem). The real launch key is
-    generated once in the secret store, not here. ``--encrypt`` asks for a passphrase and writes
-    encrypted PKCS8, for the offline backup key."""
+    prints the public key (to commit as release-key.pub.pem). The main key is made on the release
+    workstation, into the ceremony directory outside any checkout; it stays unencrypted until the
+    rotation ceremony ends and is then deleted. ``--encrypt`` asks for a passphrase and writes
+    encrypted PKCS8, for the offline backup key, which is made offline."""
     key = Ed25519PrivateKey.generate()
     protection: serialization.KeySerializationEncryption = serialization.NoEncryption()
     if args.encrypt:
@@ -276,6 +277,28 @@ _BACKUP_BAD = "backup-check: failed; the key file does not match the committed b
 _BACKUP_UNPINNED = "backup-check: no backup key is committed yet; commit the public half first"
 
 
+def _load_backup_key(path: str) -> Ed25519PrivateKey:
+    """The one loader of the offline backup key, for `backup-check` and `rotation`: the file must
+    be encrypted PKCS8, decrypt with a `getpass` passphrase, be Ed25519 and match the committed
+    backup pin. It never reads DECOY_RELEASE_KEY_PEM or DECOY_RELEASE_KEY_FILE. Raises
+    ``NoPinnedKeyError`` when no backup key is committed, ValueError on any other failure; no
+    message carries key text."""
+    from decoy.distribution import release_key, signing
+
+    pinned = signing.fingerprint(release_key.committed_backup_pem())
+    data = Path(path).read_bytes()
+    if not data.lstrip().startswith(b"-----BEGIN ENCRYPTED PRIVATE KEY-----"):
+        raise ValueError("not encrypted")
+    key = serialization.load_pem_private_key(
+        data, password=getpass.getpass("backup key passphrase: ").encode("utf-8")
+    )
+    if not isinstance(key, Ed25519PrivateKey):
+        raise ValueError("not Ed25519")
+    if signing.fingerprint(public_key_pem(key)) != pinned:
+        raise ValueError("pin mismatch")
+    return key
+
+
 def _cmd_backup_check(args: argparse.Namespace) -> int:
     """Restore test for the offline backup key: decrypt the file and confirm its public half is
     the committed backup pin. Prints the fingerprint only. One fixed line and exit 1 on any
@@ -283,29 +306,107 @@ def _cmd_backup_check(args: argparse.Namespace) -> int:
     from decoy.distribution import release_key, signing
 
     try:
-        pinned = signing.fingerprint(release_key.pinned_backup_pem())
+        key = _load_backup_key(args.backup_key_file)
     except release_key.NoPinnedKeyError:
         sys.stderr.write(_BACKUP_UNPINNED + "\n")
         return 1
     except Exception:
         sys.stderr.write(_BACKUP_BAD + "\n")
         return 1
-    try:
-        data = Path(args.backup_key_file).read_bytes()
-        if not data.lstrip().startswith(b"-----BEGIN ENCRYPTED PRIVATE KEY-----"):
-            raise ValueError("not encrypted")
-        key = serialization.load_pem_private_key(
-            data, password=getpass.getpass("backup key passphrase: ").encode("utf-8")
-        )
-        if not isinstance(key, Ed25519PrivateKey):
-            raise ValueError("not Ed25519")
-        if signing.fingerprint(public_key_pem(key)) != pinned:
-            raise ValueError("pin mismatch")
-    except Exception:
-        sys.stderr.write(_BACKUP_BAD + "\n")
-        return 1
-    sys.stdout.write(pinned + "\n")
+    sys.stdout.write(signing.fingerprint(public_key_pem(key)) + "\n")
     return 0
+
+
+def _now_utc() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _read_pem(path: str) -> str | None:
+    try:
+        return Path(path).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        # ValueError includes UnicodeDecodeError, whose message would quote an input byte.
+        return None
+
+
+def _read_public_pem(path: str) -> str | None:
+    """The canonical public PEM in a file, or None when the file is unreadable, holds a private
+    key block or is not one Ed25519 public key. Only this form is ever written to a statement."""
+    from decoy.distribution import signing
+
+    text = _read_pem(path)
+    try:
+        return None if text is None else signing.canonical_public_pem(text)
+    except ValueError:
+        return None
+
+
+def _rotation_refusal(lines: list[str]) -> int:
+    sys.stderr.write("\n".join(lines) + "\n")
+    return 1
+
+
+def _cmd_rotation(args: argparse.Namespace) -> int:
+    """Sign the statement that moves the main key. Reads the pins and the committed statement of
+    the installed package, builds the payload with `key_rotation.next_statement`, signs it with the
+    backup key file and writes `key_rotation.json`. A refusal writes nothing."""
+    from decoy.distribution import key_rotation, release_key, signing
+
+    try:
+        outgoing = release_key.committed_main_pem()
+    except release_key.NoPinnedKeyError:
+        return _rotation_refusal([key_rotation.ROTATION_PLACEHOLDER])
+    try:
+        backup_pem = release_key.committed_backup_pem()
+        checked_with = (
+            _read_pem(args.previous_backup_pub) if args.previous_backup_pub else backup_pem
+        )
+        if checked_with is None:
+            raise ValueError("unreadable")
+    except Exception:
+        return _rotation_refusal([_ROTATION_BAD_FILE])
+    try:
+        previous = key_rotation.committed_previous(checked_with)
+    except (key_rotation.TrustRefusal, ValueError):
+        return _rotation_refusal([key_rotation.ROTATION_NOT_BACKUP_SIGNED])
+    new_main = _read_public_pem(args.new_main_pub)
+    if new_main is None:
+        return _rotation_refusal([key_rotation.ROTATION_INVALID])
+    revoke_pems = [_read_public_pem(p) for p in args.revoke_pub]
+    if any(pem is None for pem in revoke_pems):
+        return _rotation_refusal([key_rotation.ROTATION_BAD_REVOKE])
+    payload = key_rotation.next_statement(
+        previous, outgoing, new_main, args.epoch, [p for p in revoke_pems if p], _now_utc()
+    )
+    if isinstance(payload, list):
+        return _rotation_refusal(payload)
+    try:
+        key = _load_backup_key(args.backup_key_file)
+    except Exception:
+        return _rotation_refusal([_ROTATION_BAD_FILE])
+    envelope = {
+        "alg": signing.SIGNATURE_ALG,
+        "payload": payload,
+        "signature": sign_bytes(signing.canonical_bytes(payload), key),
+        "public_key": public_key_pem(key),
+    }
+    try:
+        key_rotation.validate_statement(envelope, backup_pem=backup_pem)
+    except (key_rotation.TrustRefusal, ValueError):
+        return _rotation_refusal([key_rotation.ROTATION_INVALID])
+    wire = signing.canonical_bytes(envelope)
+    # The release check of the state after the commit: new main pin, committed backup pin, this
+    # statement. A statement it would refuse (a revoked backup key, say) is never written.
+    if key_rotation.check_release_pins(new_main, backup_pem, wire):
+        return _rotation_refusal([key_rotation.ROTATION_INVALID])
+    _write_atomic(key_rotation.statement_path(), wire.decode("utf-8"))
+    sys.stdout.write(f"rotation: wrote the statement for epoch {args.epoch}\n")
+    return 0
+
+
+_ROTATION_BAD_FILE = "rotation: failed; the key file does not match the committed backup key"
 
 
 def _cmd_sign(args: argparse.Namespace) -> int:
@@ -362,8 +463,20 @@ def main(argv: list[str] | None = None) -> int:
     bc = sub.add_parser("backup-check", help="confirm an encrypted backup key file matches the committed pin")
     bc.add_argument("--backup-key-file", required=True, help="encrypted PKCS8 backup private key")
     bc.set_defaults(func=_cmd_backup_check)
+    ro = sub.add_parser("rotation", help="sign the statement that moves the main release key")
+    ro.add_argument("--backup-key-file", required=True, help="encrypted PKCS8 backup private key")
+    ro.add_argument("--new-main-pub", required=True, help="public PEM of the new main key")
+    ro.add_argument("--epoch", required=True, type=int, help="one above the committed epoch")
+    ro.add_argument(
+        "--revoke-pub", required=True, action="append", help="public PEM to revoke (repeatable)"
+    )
+    ro.add_argument(
+        "--previous-backup-pub",
+        help="recovery release only: key that signed the committed statement",
+    )
+    ro.set_defaults(func=_cmd_rotation)
     args = ap.parse_args(argv)
-    if args.cmd in {"pubkeys", "inject-keys", "check-keys", "sshsig"}:
+    if args.cmd in {"pubkeys", "inject-keys", "check-keys", "sshsig", "rotation"}:
         try:
             return args.func(args)
         except Exception:

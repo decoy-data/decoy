@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **`sign_release.py rotation` signs the key-rotation statement (UPGRADE-KEY UK2a).** It takes `--backup-key-file`, `--new-main-pub`, `--epoch`, a repeatable `--revoke-pub` and, for a recovery release, `--previous-backup-pub`. The revoke list must include the current main key on the first and on every later rotation, earlier revocations carry forward, and the epoch must be one above the committed one. A refusal prints one fixed line and leaves `key_rotation.json` as it was. `backup-check` and `rotation` share one backup-key loader. The root `.gitignore` now ignores `*.key` and `*.enc`.
+
 - **`delivery: best_effort` is refused in 1.0 with `delivery_best_effort_unreleased` (DELIV BE0-C).** `decoy validate`, `decoy run`, `decoy.mask()` and `decoy convert` refuse it before any source is read, and `decoy validate compile` refuses it before the profile read and before `--output` writes a plan, with the code and `delivery` as the location. In a `.decoy` file the refusal sits on the `delivery(...)` line. `decoy validate preflight --json` now carries the engine code on each `schema.field` check. `strict` is unchanged. Row 61b lifts the refusal.
 
 - **`decoy validate compile` refuses a `targets:` key that names no table (PROP-FALLBACK C-F1a2).** The refusal is `config.target_table_unknown`, the same code `decoy run` and `decoy validate` give. It comes before `--output` writes a plan, so a typo in a target key no longer compiles cleanly. `decoy run` raises it before any source read or `--duckdb-source` staging.

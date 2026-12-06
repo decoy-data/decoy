@@ -72,6 +72,20 @@ def fingerprint(public_pem: str) -> str:
     return hashlib.sha256(raw_public_bytes(public_pem)).hexdigest()
 
 
+def canonical_public_pem(text: str) -> str:
+    """The canonical SubjectPublicKeyInfo PEM of the one Ed25519 public key in ``text``. Raises
+    ValueError for anything else, and for any text that holds a private-key block, so a key file
+    pasted by mistake is refused instead of copied. The message carries no key text."""
+    if "PRIVATE KEY" in text:
+        raise ValueError("input holds a private key block")
+    if text.count("-----BEGIN PUBLIC KEY-----") != 1:
+        raise ValueError("input must hold exactly one public key")
+    key = Ed25519PublicKey.from_public_bytes(raw_public_bytes(text))
+    return key.public_bytes(
+        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+    ).decode("ascii")
+
+
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 
 
