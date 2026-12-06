@@ -16,6 +16,13 @@ import pyarrow.parquet as pq
 import pytest
 from scripts.bench import run_stream_m1 as m1
 
+
+@pytest.fixture(autouse=True)
+def _gnu_time_format(monkeypatch):
+    """The fixtures below are GNU `time -v` text, so the host OS must not pick the parser."""
+    monkeypatch.setattr(m1, "_time_platform", lambda: "linux")
+
+
 GOLDEN = Path(__file__).parent / "golden"
 ROWS = 2000
 
@@ -368,3 +375,9 @@ def test_malformed_or_contradictory_probe_output_is_a_failed_probe(monkeypatch, 
     done = subprocess.CompletedProcess([], 0, stdout=stdout + "\n", stderr="")
     monkeypatch.setattr(m1.subprocess, "run", lambda *a, **k: done)
     assert m1.real_probe() is None
+
+
+def test_timing_values_are_read_in_the_bsd_format_on_darwin(monkeypatch):
+    monkeypatch.setattr(m1, "_time_platform", lambda: "darwin")
+    assert m1._try(m1.parse_peak_rss, TIME_L) == 123456 * 1024
+    assert m1._try(m1.parse_wall_seconds, TIME_L) == 62.5

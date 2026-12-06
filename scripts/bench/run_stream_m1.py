@@ -262,9 +262,14 @@ Launcher = Callable[[Launch], Launched]
 Probe = Callable[[], ProbeResult | None]
 
 
+def _time_platform() -> str:
+    """The platform whose `/usr/bin/time` text format the driver reads; tests pin it."""
+    return sys.platform
+
+
 def real_launcher(launch: Launch) -> Launched:
     """Run the child in a fresh process under `/usr/bin/time`."""
-    flag = "-l" if sys.platform == "darwin" else "-v"
+    flag = "-l" if _time_platform() == "darwin" else "-v"
     done = subprocess.run(
         ["/usr/bin/time", flag, *launch.argv],
         env=launch.env,
@@ -304,7 +309,7 @@ _T = TypeVar("_T")
 def _try(parse: Callable[[str, str], _T], text: str) -> _T | None:
     """One timing value, or None; the other value is kept when this one fails."""
     try:
-        return parse(text, sys.platform)
+        return parse(text, _time_platform())
     except ValueError:
         return None
 
