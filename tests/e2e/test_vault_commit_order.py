@@ -65,7 +65,12 @@ def _vault_failed_text() -> str:
 
 
 def _leftovers(directory: Path, vault_name: str) -> list[str]:
-    return sorted(p.name for p in directory.iterdir() if p.name.startswith(f".{vault_name}"))
+    # The engine's leaf lock beside a vault is a listed run output since C2b, not a temp file.
+    return sorted(
+        p.name
+        for p in directory.iterdir()
+        if p.name.startswith(f".{vault_name}") and not p.name.endswith("-lock")
+    )
 
 
 def _fail_vault_write(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -209,21 +214,28 @@ def test_run_writes_the_vault_durably_before_any_output(
     """The vault is published first, with owner-only mode and no stage left behind."""
     from decoy_engine.vault import VaultWriter
 
-    from decoy.cli.run import _execute as run_execute
+    from decoy.cli.io import _batch, _delivery
 
     events: list[str] = []
-    real_outputs, real_write = run_execute._write_mask_outputs, VaultWriter.write
+    real_outputs, real_write = _delivery.write_targets, VaultWriter.write
+    real_publish = _batch.publish_staged
     vault = tmp_path / "vault.bin"
 
     def _outputs(*a, **k):
         events.append("outputs")
         return real_outputs(*a, **k)
 
+    def _publish(*a, **k):
+        events.append("outputs")  # a fixed folder fills staged names; this is its publication
+        return real_publish(*a, **k)
+
     def _write(self, path):
         events.append("vault_write")
         return real_write(self, path)
 
-    monkeypatch.setattr(run_execute, "_write_mask_outputs", _outputs)
+    # The sink is the one writer of run outputs; its pass-through calls `write_targets`.
+    monkeypatch.setattr(_delivery, "write_targets", _outputs)
+    monkeypatch.setattr(_batch, "publish_staged", _publish)
     monkeypatch.setattr(VaultWriter, "write", _write)
     result = runner.invoke(app, ["run", str(_pipeline(tmp_path)), "--vault", str(vault)])
     assert result.exit_code == 0, result.output
@@ -237,10 +249,10 @@ def test_tokenize_commits_the_token_map_before_any_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from decoy.cli import _token_vault
-    from decoy.cli import run as run_mod
+    from decoy.cli.io import DeliverySink
 
     events: list[str] = []
-    real_outputs, real_commit = run_mod._write_mask_outputs, _token_vault.LocalTokenVault.commit
+    real_outputs, real_commit = DeliverySink.deliver_outputs, _token_vault.LocalTokenVault.commit
 
     def _outputs(*a, **k):
         events.append("outputs")
@@ -250,7 +262,7 @@ def test_tokenize_commits_the_token_map_before_any_output(
         events.append("commit")
         return real_commit(self)
 
-    monkeypatch.setattr(run_mod, "_write_mask_outputs", _outputs)
+    monkeypatch.setattr(DeliverySink, "deliver_outputs", _outputs)
     monkeypatch.setattr(_token_vault.LocalTokenVault, "commit", _commit)
     cfg = _pipeline(tmp_path, strategy="tokenize")
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "tokens.db")])

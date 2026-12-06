@@ -7,19 +7,18 @@ model (`classifier_status`, `ner_status`), never a load, so validating reads no 
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy.cli.gate._layers import GateFinding
 
-_LOCATION = "post_scan.detectors"
+if TYPE_CHECKING:
+    from decoy_engine import ModelStatus
 
 
 def post_scan_model_findings(config: dict[str, Any]) -> list[GateFinding]:
     """One preflight error per `post_scan` model that is not available, with its fix."""
     from decoy_engine import classifier_status, ner_status
     from decoy_engine.detection.ner import DEFAULT_NER_MODEL
-
-    from decoy.cli.models import hint
 
     post = config.get("post_scan") or {}
     detectors = post.get("detectors") or ()
@@ -28,25 +27,27 @@ def post_scan_model_findings(config: dict[str, Any]) -> list[GateFinding]:
         statuses.append(classifier_status())
     if "ner" in detectors:
         statuses.append(ner_status(post.get("ner_model") or DEFAULT_NER_MODEL))
-    findings = []
-    for status in statuses:
-        if status.available:
-            continue
-        reason = status.reason or ""
-        cause = f", cause: {status.cause}" if status.cause else ""
-        message = (
-            f"post_scan asks for the {status.source} model {status.model_id or '(invalid name)'}, "
-            f"which cannot run here ({reason}{cause}); {hint(status)}"
-        )
-        findings.append(
-            GateFinding(
-                "preflight",
-                "error",
-                reason.rpartition(".")[2],
-                message,
-                _LOCATION,
-                logical_path=_LOCATION,
-                extra="ner" if status.source == "ner" else None,
-            )
-        )
-    return findings
+    return [model_finding(status) for status in statuses if not status.available]
+
+
+def model_finding(status: ModelStatus, block: str = "post_scan") -> GateFinding:
+    """The preflight error for one `post_scan` (or, from `decoy run`, `pre_scan`) model that
+    cannot run, with its fix. `decoy run` builds the same finding when `load_detectors`
+    refuses a model the probe passed."""
+    from decoy.cli.models import hint
+
+    reason = status.reason or ""
+    cause = f", cause: {status.cause}" if status.cause else ""
+    message = (
+        f"{block} asks for the {status.source} model {status.model_id or '(invalid name)'}, "
+        f"which cannot run here ({reason}{cause}); {hint(status)}"
+    )
+    return GateFinding(
+        "preflight",
+        "error",
+        reason.rpartition(".")[2],
+        message,
+        f"{block}.detectors",
+        logical_path=f"{block}.detectors",
+        extra="ner" if status.source == "ner" else None,
+    )

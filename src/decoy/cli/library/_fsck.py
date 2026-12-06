@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from decoy_engine import records
+from decoy_engine import RecordError, RecordNeedsNewer, records
 
 from decoy.cli.library import _fsck_codes as C
 from decoy.cli.library import _index, _refs
@@ -208,7 +208,7 @@ class _Walk:
                 self.add(C.PAYLOAD_INVALID, path)
             elif code is not None:
                 self.add(C.OBJECT_CORRUPT, path, entry)
-            elif isinstance(decoded, records.RecordNeedsNewer):
+            elif isinstance(decoded, RecordNeedsNewer):
                 self.add(C.NEEDS_NEWER, path)
             else:
                 self.indexable.add(record_id)
@@ -287,7 +287,7 @@ class _Walk:
                 self.add(C.LOG_UNREADABLE, entry.path)
                 continue
             log = None
-            with contextlib.suppress(records.RecordError):
+            with contextlib.suppress(RecordError):
                 log = records.read_job_log(data)
             if log is None:
                 self.add(C.LOG_HEADER_INVALID, entry.path)
@@ -373,7 +373,7 @@ def _still_corrupt(root: Path, source: Path) -> bool | None:
         return True
     try:
         return bool(records.record_id(parsed) != expected)
-    except (records.RecordError, TypeError, ValueError):
+    except (RecordError, TypeError, ValueError):
         return True
 
 

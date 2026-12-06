@@ -336,3 +336,165 @@ def test_no_subset_over_the_capacity_limit_exits_5(
     result = runner.invoke(app, ["run", str(path), "--no-subset", "--json"])
     assert result.exit_code == 5, result.output
     assert _json.loads(result.stdout)["error_kind"] == "capacity"
+
+
+def test_no_subset_still_refuses_an_unacknowledged_downward_edge(tmp_path: Path) -> None:
+    """`--no-subset` skips the subset stage, not the check on the block: the engine refuses an
+    edge that turns upward traversal off without `allow_dangling` (engine 0.28.5 makes
+    `skip` check it too). The CLI reports the code, exits 1 and creates no target."""
+    path = _config(tmp_path)
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["subset"]["edge_directions"] = {"customers.id -> orders.customer_id": "downward"}
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    result = runner.invoke(app, ["run", str(path), "--no-subset", "--json"])
+    assert result.exit_code == 1, result.output
+    codes = [m["code"] for m in _json.loads(result.stdout)["messages"]]
+    assert codes == ["subset_dangling_not_acknowledged"]
+    for name in ("customers", "orders"):
+        assert not (tmp_path / f"out_{name}.parquet").exists()
+
+
+# -- VALIDATE-SUBSET-EDGES C1: the gate's config layer runs the subset split ----------------------
+
+_EDGE = "customers.id -> orders.customer_id"
+_DANGLING = "subset_dangling_not_acknowledged"
+
+_DECOY_DOWNWARD = """decoy 1
+
+pipeline {
+  seed 1
+
+  subset {
+    start customers sample 25% by id
+    follow customers.id -> orders.customer_id downward
+  }
+
+  namespace customer_identity for customers.id
+
+  mask customers from csv("customers.csv", header: true) to csv("out/customers.csv") {
+    id : hash in customer_identity
+  }
+
+  mask orders from csv("orders.csv", header: true) to csv("out/orders.csv") {
+    customer_id <- customers.id orphans preserve
+    keep id
+  }
+}
+"""
+
+
+def _validate_json(path: Path) -> tuple[int, list[dict[str, str]]]:
+    result = runner.invoke(app, ["validate", str(path), "--json"], env={"COLUMNS": "10000"})
+    return result.exit_code, _json.loads(result.stdout)["messages"]
+
+
+def _set_edges(path: Path, directions: dict[str, str], **block: object) -> None:
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["subset"]["edge_directions"] = directions
+    config["subset"].update(block)
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+
+
+def test_validate_refuses_a_dangling_edge_in_a_decoy_file_before_any_read(tmp_path: Path) -> None:
+    """AT-C1. No source file exists, so a pass proves no read. Exit 1 is a literal. Mutation:
+    remove the split call from `_run_config_base` (AT-C4 goes red)."""
+    path = tmp_path / "p.decoy"
+    path.write_text(_DECOY_DOWNWARD, encoding="utf-8")
+    code, messages = _validate_json(path)
+    assert code == 1
+    assert [m["code"] for m in messages] == [_DANGLING]
+    finding = messages[0]
+    assert finding["layer"] == "config"
+    assert finding["location"] == "subset.edge_directions"
+    assert "allow dangling" in finding["message"]
+    assert "allow_dangling: true" in finding["message"]
+    assert "hint" not in finding
+
+
+def test_validate_passes_the_same_decoy_file_with_allow_dangling(tmp_path: Path) -> None:
+    """AT-C2: real CSV sources for both tables; all three layers pass."""
+    pl.DataFrame({"id": list(range(1, 21))}).write_csv(tmp_path / "customers.csv")
+    pl.DataFrame(
+        {"id": list(range(1, 41)), "customer_id": [(i % 20) + 1 for i in range(40)]}
+    ).write_csv(tmp_path / "orders.csv")
+    path = tmp_path / "p.decoy"
+    path.write_text(
+        _DECOY_DOWNWARD.replace("downward\n", "downward\n    allow dangling\n"), encoding="utf-8"
+    )
+    code, messages = _validate_json(path)
+    assert code == 0, messages
+    assert [m for m in messages if m["severity"] == "error"] == []
+
+
+def test_validate_refuses_an_unknown_edge_in_yaml(tmp_path: Path) -> None:
+    """AT-C3."""
+    path = _config(tmp_path)
+    _set_edges(path, {"customers.id -> orders.nope": "both"})
+    code, messages = _validate_json(path)
+    assert code == 1
+    assert [m["code"] for m in messages] == ["subset_unknown_edge"]
+    assert messages[0]["layer"] == "config"
+
+
+def test_the_edge_refusal_holds_when_the_compile_layer_skips(tmp_path: Path) -> None:
+    """AT-C4: a `cardinality_mode: unique` column makes the compile layer skip, so only the
+    config layer can give this code. Mutation: remove the split call from `_run_config_base`."""
+    path = _config(tmp_path)
+    _set_edges(path, {_EDGE: "downward"})
+    config = yaml.safe_load(path.read_text(encoding="utf-8"))
+    config["tables"][0]["columns"].append(
+        {
+            "name": "ref",
+            "strategy": "faker",
+            "provider": "person_email",
+            "cardinality_mode": "unique",
+        }
+    )
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    code, messages = _validate_json(path)
+    assert code == 1
+    assert [m["code"] for m in messages if m["severity"] == "error"] == [_DANGLING]
+    assert all(m["layer"] != "compile" for m in messages)
+
+
+def test_validate_json_and_ci_check_carry_one_finding(tmp_path: Path) -> None:
+    """AT-C5 (F4): the compile layer and the capacity step do not report it a second time."""
+    from tests.ci_support import MANIFEST_NAME, ci_check, ci_manifest, make_repo, write
+
+    path = _config(tmp_path)
+    _set_edges(path, {_EDGE: "downward"})
+    _, messages = _validate_json(path)
+    assert [m["code"] for m in messages] == [_DANGLING]
+
+    repo = make_repo(tmp_path / "repo")
+    write(repo, "pipeline.yaml", path.read_text(encoding="utf-8"))
+    write(repo, MANIFEST_NAME, ci_manifest())
+    report = _json.loads(ci_check(repo, "--format", "json").stdout)
+    assert [f["rule_id"] for f in report["findings"]].count(f"validate.{_DANGLING}") == 1
+
+
+def test_run_refuses_a_dangling_edge_from_the_config_layer(tmp_path: Path) -> None:
+    """AT-C7: exit 1 (was 3). The source files do not exist, so a read would give a
+    `source_file.*` code. Config layer only, no compile or preflight message."""
+    path = _config(tmp_path)
+    _set_edges(path, {_EDGE: "downward"})
+    for name in ("customers", "orders"):
+        (tmp_path / f"{name}.parquet").unlink()
+    result = runner.invoke(app, ["run", str(path), "--json"])
+    assert result.exit_code == 1, result.output
+    messages = _json.loads(result.stdout)["messages"]
+    assert [m["code"] for m in messages] == [_DANGLING]
+    assert {m["layer"] for m in messages} == {"config"}
+
+
+def test_run_no_subset_refuses_the_same_config_the_same_way(tmp_path: Path) -> None:
+    """AT-C8 (Q1 option A, the open default)."""
+    path = _config(tmp_path)
+    _set_edges(path, {_EDGE: "downward"})
+    for name in ("customers", "orders"):
+        (tmp_path / f"{name}.parquet").unlink()
+    result = runner.invoke(app, ["run", str(path), "--no-subset", "--json"])
+    assert result.exit_code == 1, result.output
+    messages = _json.loads(result.stdout)["messages"]
+    assert [m["code"] for m in messages] == [_DANGLING]
+    assert {m["layer"] for m in messages} == {"config"}

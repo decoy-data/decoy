@@ -67,8 +67,20 @@ def _registry_codes() -> set[str]:
 
 # Engine errors whose first positional argument is not a code, so the scan skips it.
 # `ScanSourceError(table, cause_class)` names the table (`"relationships"` for the declared
-# relationships scan, engine #422); its wire code is the class's own.
-_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError"})
+# relationships scan, engine #422); its wire code is the class's own. `UnicodeDecodeError` is the
+# standard library's: its first argument is the encoding name (`"utf-8"`, engine 0.28.6).
+_FIRST_ARG_NOT_A_CODE = frozenset({"ScanSourceError", "UnicodeDecodeError"})
+
+
+# Engine tables whose keys are strategy names and whose values are row-error prose, not code
+# declarations: the key is a lookup argument and never reaches a report as a rule_id. Each
+# entry is (path under the engine package, assigned name); a test holds it to the engine source.
+_MESSAGE_TABLES = frozenset({("contracts/format_error_reasons.py", "_REASONS")})
+
+
+def _is_message_table(rel: str, node: ast.AST) -> bool:
+    targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+    return any(isinstance(t, ast.Name) and (rel, t.id) in _MESSAGE_TABLES for t in targets)
 
 
 def _engine_literal_codes() -> set[str]:
@@ -78,7 +90,10 @@ def _engine_literal_codes() -> set[str]:
     root = Path(decoy_engine.__file__).parent
     codes: set[str] = set()
     for path in root.rglob("*.py"):
+        rel = path.relative_to(root).as_posix()
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if _is_message_table(rel, node):
+                continue
             values: list[ast.AST] = []
             if isinstance(node, ast.Call):
                 values += [kw.value for kw in node.keywords if kw.arg in ("code", "reason")]
@@ -149,6 +164,17 @@ def _module_tree(module: object) -> ast.AST:
     return ast.parse(Path(module.__file__).read_text(encoding="utf-8"))  # type: ignore[attr-defined]
 
 
+def _preflight_function_defs() -> list[ast.FunctionDef]:
+    """Every function of every module file of the `decoy.cli.preflight` package."""
+    package_dir = Path(cli_preflight.__file__).parent  # type: ignore[arg-type]
+    return [
+        fn
+        for module in sorted(package_dir.glob("*.py"))
+        for fn in ast.walk(ast.parse(module.read_text(encoding="utf-8")))
+        if isinstance(fn, ast.FunctionDef)
+    ]
+
+
 def _cli_gate_codes() -> tuple[set[str], set[str]]:
     """Codes `run_gate` attaches itself, and the f-string preflight check names."""
     codes: set[str] = set()
@@ -168,9 +194,11 @@ def _cli_gate_codes() -> tuple[set[str], set[str]]:
         "_check_capacity",
         "_check_native",
     }
-    for fn in ast.walk(_module_tree(cli_preflight)):
-        if not (isinstance(fn, ast.FunctionDef) and fn.name in gate_checks):
+    found_checks: set[str] = set()
+    for fn in _preflight_function_defs():
+        if fn.name not in gate_checks:
             continue
+        found_checks.add(fn.name)
         for node in ast.walk(fn):
             if not isinstance(node, ast.Call):
                 continue
@@ -186,6 +214,8 @@ def _cli_gate_codes() -> tuple[set[str], set[str]]:
                     )
                 else:
                     codes.update(s for s in _literals(kw.value) if _CODE_TOKEN.match(s))
+    # A check moved to a module this scan does not read would empty the template set silently.
+    assert found_checks == gate_checks, gate_checks - found_checks
     from decoy.cli import extras
 
     for node in ast.walk(_module_tree(extras)):
@@ -226,6 +256,23 @@ def test_the_engine_code_set_is_not_vacuous() -> None:
     assert canary not in validation_codes() and not reasons.is_registered(canary)
     assert rule_code(canary, validation_codes()) == UNKNOWN_CODE
     assert _unlisted(codes | {canary}) == sorted({canary, *_unlisted(codes)})
+
+
+def test_a_strategy_to_message_table_key_is_not_a_code() -> None:
+    import decoy_engine
+
+    root = Path(decoy_engine.__file__).parent
+    for rel, name in _MESSAGE_TABLES:
+        tree = ast.parse((root / rel).read_text(encoding="utf-8"))
+        assert any(
+            _is_message_table(rel, n)
+            and isinstance(n, (ast.Assign, ast.AnnAssign))
+            and any(isinstance(c, ast.Dict) for c in ast.walk(n))
+            for n in ast.walk(tree)
+        ), f"{rel}:{name} is no longer a dict table; drop the entry or rescan"
+    assert "bucketize" not in _engine_literal_codes()
+    assert "bucketize" not in validation_codes()
+    assert rule_code("bucketize", validation_codes()) == UNKNOWN_CODE
 
 
 def test_every_engine_code_is_allowlisted() -> None:
@@ -308,6 +355,7 @@ def test_every_cli_gate_code_and_preflight_template_is_allowlisted() -> None:
     codes, templates = _cli_gate_codes()
     assert {"yaml.parse_error", "missing_extra", "compile.needs_profile"} <= codes
     assert {"yaml.not_utf8", "yaml.empty", "yaml.not_mapping"} <= codes
+    assert {"lang.not_utf8", "lang.empty"} <= codes
     assert sorted(codes - validation_codes()) == []
     assert templates, "the preflight scan found no templated check names"
     for template in templates:

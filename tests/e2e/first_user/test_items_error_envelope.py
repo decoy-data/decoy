@@ -23,6 +23,7 @@ SCHEMA = json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
 runner = CliRunner()
 
 BAD_YAML, BAD_CSV, BAD_JSON, GOOD_CSV = "bad.yaml", "bad.csv", "bad.json", "ok.csv"
+BAD_DECOY = "bad.decoy"
 
 # argv per command that fails on input the CLI accepts at parse time. `{}` paths are the files
 # written by the `files` fixture.
@@ -39,6 +40,7 @@ BAD_INPUT: dict[str, list[str]] = {
     "list": ["list", "nonsense"],
     "show": ["show", "nonsense"],
     "subset": ["subset", BAD_YAML],
+    "scan": ["scan", BAD_CSV],
     "validate config": ["validate", "config", BAD_YAML],
     "validate compile": ["validate", "compile", BAD_YAML],
     "project new": ["project", "new", GOOD_CSV],
@@ -61,8 +63,13 @@ BAD_INPUT: dict[str, list[str]] = {
     ],
     "report diff": ["report", "diff", BAD_JSON, BAD_JSON],
     "report vault": ["report", "vault", GOOD_CSV, "--config", BAD_YAML],
+    "library list": ["library", "list", "--since", "not-a-date"],
+    "library show": ["library", "show", "deadbeefdeadbeef"],
+    "library diff": ["library", "diff", "deadbeefdeadbeef", "feedfacefeedface"],
     "models install": ["models", "install", "ner", "--from", BAD_JSON, "--yes"],
     "models list": ["models", "list", "--model", "Not/A-Model"],
+    "fmt": ["fmt", BAD_DECOY],
+    "convert": ["convert", BAD_YAML, "-o", "out.decoy"],
 }
 
 # Commands with --json that have no bad input to give, or that fail outside this object today.
@@ -73,12 +80,14 @@ EXEMPT: dict[str, str] = {
     "project list": "lists folders and has no failing input",
     "demo": "its only inputs are range-checked by the parser",
     "validate preflight": "reports a failed check as status fail, a result not an error",
+    "validate": "reports config errors in its frozen validation-result document, not the envelope",
 }
 
 
 @pytest.fixture
 def files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     (tmp_path / BAD_YAML).write_text("a: [unclosed\n", encoding="utf-8")
+    (tmp_path / BAD_DECOY).write_text("decoy 1\npipeline {\n", encoding="utf-8")
     (tmp_path / BAD_CSV).write_text("", encoding="utf-8")
     (tmp_path / BAD_JSON).write_text("{nope", encoding="utf-8")
     (tmp_path / GOOD_CSV).write_text("a,b\n1,2\n", encoding="utf-8")
@@ -110,7 +119,7 @@ INIT_FAILURES: dict[str, list[str]] = {
     "unknown preset": ["init", "--preset", "nosuch", "-o", "p.yaml"],
     "preset to stdout under json": ["init", "--preset", "minimal", "-o", "-"],
     "missing input": ["init", "missing.csv"],
-    "overwrite refused": ["init", "--preset", "minimal", "-o", GOOD_CSV],
+    "overwrite refused": ["init", "--preset", "minimal", "-o", BAD_YAML],
     "scaffold overwrite refused": ["init", GOOD_CSV, "-o", GOOD_CSV],
 }
 
@@ -118,10 +127,10 @@ INIT_FAILURES: dict[str, list[str]] = {
 # The text each row must hit. Without `-o` the project check would pre-empt the intended refusal.
 INIT_FAILURE_TEXT = {
     "unknown preset": "unknown preset",
-    "preset to stdout under json": "-o - prints the YAML on stdout",
+    "preset to stdout under json": "-o - prints the pipeline on stdout",
     "missing input": "does not exist",
     "overwrite refused": "already exists",
-    "scaffold overwrite refused": "already exists",
+    "scaffold overwrite refused": "is one of the input files",
 }
 
 
@@ -198,6 +207,8 @@ QUIET_CASES: dict[str, list[str]] = {
     "subset": ["subset", BAD_YAML],
     "validate compile": ["validate", "compile", BAD_YAML],
     "scan multi": ["scan", GOOD_CSV, GOOD_CSV, "--output", "-"],
+    "scan show": ["scan", "show", GOOD_CSV, "field"],
+    "scan diff": ["scan", "diff", "-", "-"],
     "init scaffold": ["init", GOOD_CSV, "--preset", "generate", "-o", "-"],
     "report show": ["report", "show", BAD_JSON],
     "report verify": ["report", "verify", BAD_JSON],
@@ -205,11 +216,14 @@ QUIET_CASES: dict[str, list[str]] = {
     "report fidelity": ["report", "fidelity", BAD_CSV, GOOD_CSV],
     "report vault": ["report", "vault", GOOD_CSV, "--config", BAD_YAML],
     "models install": ["models", "install", "ner", "--from", BAD_JSON, "--yes"],
+    "fmt": ["fmt", BAD_DECOY],
+    "convert": ["convert", BAD_YAML],
 }
 # Converted commands that must have a quiet case above. A new emit_error caller adds its name.
 CONVERTED = {
     "unmask", "tokenize", "detokenize", "fit", "show", "subset", "validate compile",
-    "scan multi", "init scaffold", "report vault", "report fidelity",
+    "scan multi", "scan show", "scan diff", "init scaffold", "report vault",
+    "report fidelity", "fmt", "convert",
 }  # fmt: skip
 
 
@@ -239,7 +253,7 @@ def test_fidelity_read_failure_carries_no_input_bytes(files: Path, monkeypatch) 
     def _boom(*_args, **_kwargs):
         raise UnicodeDecodeError("utf-8", secret.encode(), 0, 1, secret)
 
-    monkeypatch.setattr("decoy.cli.report.read_report_source", _boom)
+    monkeypatch.setattr("decoy.cli.report._fidelity.read_report_source", _boom)
     for extra in ([], ["--json"], ["--quiet"]):
         result = runner.invoke(app, ["report", "fidelity", GOOD_CSV, GOOD_CSV, *extra])
 
@@ -287,3 +301,11 @@ def test_init_names_an_unsupported_extension_with_fixed_text(files: Path) -> Non
     assert json.loads(result.stdout)["error"] == (
         "unsupported file extension '.xlsx'; expected .csv, .tsv, or .parquet"
     )
+
+
+def test_scan_errors_print_one_hint_under_quiet(files: Path) -> None:
+    for name in ("scan show", "scan diff"):
+        result = runner.invoke(app, [*QUIET_CASES[name], "--quiet"])
+
+        assert result.exit_code == EXIT_USAGE
+        assert result.stderr.count("hint: ") == 1, result.stderr

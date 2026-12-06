@@ -31,10 +31,12 @@ reproduce this encoding.
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
+import re
 from typing import Any
 
-from cryptography.exceptions import InvalidSignature
+from cryptography.exceptions import InvalidSignature, UnsupportedAlgorithm
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
@@ -44,21 +46,43 @@ SIGNATURE_ALG = "ed25519"
 def canonical_bytes(payload: dict[str, Any]) -> bytes:
     """The single definition of 'what gets signed'. Signer and verifier MUST agree on
     these exact bytes, so this is the one place the encoding lives."""
-    return json.dumps(
-        payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")
-    ).encode("utf-8")
+    return json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode(
+        "utf-8"
+    )
 
 
-def _raw_public_bytes_from_pem(public_pem: str) -> bytes:
+def raw_public_bytes(public_pem: str) -> bytes:
     """Load an Ed25519 public key from PEM and return its 32 raw bytes.
 
     Raises ValueError if the PEM is not a loadable Ed25519 public key."""
-    pub = serialization.load_pem_public_key(public_pem.encode("utf-8"))
+    try:
+        pub = serialization.load_pem_public_key(public_pem.encode("utf-8"))
+    except UnsupportedAlgorithm:
+        pub = None  # an unknown-OID key: same refusal as any other non-Ed25519 key, raised below
     if not isinstance(pub, Ed25519PublicKey):
         raise ValueError("not an Ed25519 public key")
     return pub.public_bytes(
         encoding=serialization.Encoding.Raw, format=serialization.PublicFormat.Raw
     )
+
+
+def fingerprint(public_pem: str) -> str:
+    """The key id used for revocation: sha256 of the raw 32-byte Ed25519 key, lower-case hex.
+    Raises ValueError if the PEM is not a loadable Ed25519 public key."""
+    return hashlib.sha256(raw_public_bytes(public_pem)).hexdigest()
+
+
+FINGERPRINT = re.compile(r"[0-9a-f]{64}")
+
+
+def fingerprint_or_none(public_pem: object) -> str | None:
+    """The key's fingerprint, or None when ``public_pem`` is not a loadable Ed25519 public key."""
+    if not isinstance(public_pem, str):
+        return None
+    try:
+        return fingerprint(public_pem)
+    except ValueError:
+        return None
 
 
 def verify_detached(payload_bytes: bytes, signature_b64: str, *, expected_public_pem: str) -> bool:
@@ -68,11 +92,11 @@ def verify_detached(payload_bytes: bytes, signature_b64: str, *, expected_public
     the shell installer accepts is one `decoy upgrade` accepts. Returns False on any
     malformed, mismatched, or failing input (never raises)."""
     try:
-        pub = Ed25519PublicKey.from_public_bytes(_raw_public_bytes_from_pem(expected_public_pem))
+        pub = Ed25519PublicKey.from_public_bytes(raw_public_bytes(expected_public_pem))
         signature = base64.b64decode(signature_b64, validate=True)
         pub.verify(signature, payload_bytes)
         return True
-    except (ValueError, InvalidSignature, TypeError):
+    except (ValueError, InvalidSignature, TypeError, AttributeError):
         return False
 
 
@@ -88,8 +112,8 @@ def verify_envelope(
         payload = signed["payload"]
         if not isinstance(payload, dict) or payload.get("schema_version") != schema_version:
             return False
-        embedded_raw = _raw_public_bytes_from_pem(signed["public_key"])
-        if embedded_raw != _raw_public_bytes_from_pem(expected_public_pem):
+        embedded_raw = raw_public_bytes(signed["public_key"])
+        if embedded_raw != raw_public_bytes(expected_public_pem):
             return False
         pub = Ed25519PublicKey.from_public_bytes(embedded_raw)
         signature = base64.b64decode(signed["signature"], validate=True)

@@ -1,4 +1,13 @@
 {
+  "convert": {
+    "paths": {
+      "/command": "string",
+      "/from": "string",
+      "/output": "string",
+      "/status": "string",
+      "/to": "string"
+    }
+  },
   "demo": {
     "paths": {
       "/command": "string",
@@ -60,6 +69,14 @@
       "/warnings": "[]"
     }
   },
+  "fmt": {
+    "paths": {
+      "/changed": "boolean",
+      "/command": "string",
+      "/file": "string",
+      "/status": "string"
+    }
+  },
   "info": {
     "opaque_values": {
       "/native_companion": "null|object"
@@ -79,6 +96,67 @@
       "/out": "string",
       "/preset": "string",
       "/rule_count": "integer",
+      "/status": "string"
+    }
+  },
+  "library diff": {
+    "paths": {
+      "/a": "string",
+      "/b": "string",
+      "/command": "string",
+      "/diff/added": "[]",
+      "/diff/changed[]": "string",
+      "/diff/payload_digest/new": "string",
+      "/diff/payload_digest/old": "string",
+      "/diff/removed": "[]",
+      "/kind": "string",
+      "/rule": "string"
+    }
+  },
+  "library list": {
+    "paths": {
+      "/command": "string",
+      "/count": "integer",
+      "/records[]/created_at": "string",
+      "/records[]/id": "string",
+      "/records[]/invocation_id": "string",
+      "/records[]/kind": "string",
+      "/records[]/known": "boolean",
+      "/records[]/links": "[]",
+      "/records[]/payload_schema": "string",
+      "/records[]/pipeline": "null",
+      "/records[]/status": "null",
+      "/records[]/tables": "[]"
+    }
+  },
+  "library show": {
+    "dynamic_maps": [
+      "/record/payload/table_rows",
+      "/record/payload/subset_seed_counts"
+    ],
+    "paths": {
+      "/command": "string",
+      "/payload_schema": "string",
+      "/record/created_at": "string",
+      "/record/id": "string",
+      "/record/invocation_id": "string",
+      "/record/kind": "string",
+      "/record/labels": "{}",
+      "/record/links": "[]",
+      "/record/payload/approximate_columns": "[]",
+      "/record/payload/outputs": "[]",
+      "/record/payload/root_table": "string",
+      "/record/payload/sample_size": "integer",
+      "/record/payload/scratch_dir": "string",
+      "/record/payload/subset_seed_counts/*": "integer",
+      "/record/payload/table_rows/*": "integer",
+      "/record/payload/ttl_seconds": "integer",
+      "/record/payload_digest": "string",
+      "/record/payload_schema": "string",
+      "/record/producer/engine_version": "string",
+      "/record/producer/name": "string",
+      "/record/producer/version": "string",
+      "/record/record_schema": "string",
       "/status": "string"
     }
   },
@@ -223,6 +301,8 @@
       "/overall_score": "number",
       "/pairwise/joints": "[]",
       "/pairwise/score": "null",
+      "/policy/intended_columns": "[]",
+      "/policy/intended_joints": "[]",
       "/policy/mode": "string",
       "/policy/schema_version": "string",
       "/policy/verdict": "string",
@@ -287,6 +367,9 @@
       "/manifest/output_fingerprints",
       "/manifest/row_counts"
     ],
+    "optional_keys": [
+      "/manifest/warnings/detail/resident_source"
+    ],
     "paths": {
       "/command": "string",
       "/evidence_file": "string",
@@ -317,7 +400,7 @@
       "/manifest/warnings[]/code": "string",
       "/manifest/warnings[]/column": "null",
       "/manifest/warnings[]/detail/message": "string",
-      "/manifest/warnings[]/detail/shapes[]": "string",
+      "/manifest/warnings[]/detail/no_sink": "boolean",
       "/manifest/warnings[]/provider": "string",
       "/status": "string"
     }
@@ -325,11 +408,15 @@
   "report vault": {
     "paths": {
       "/ambiguous_dropped": "integer",
+      "/authenticated": "boolean",
       "/command": "string",
       "/entries": "integer",
+      "/format": "string",
+      "/key_version": "string",
       "/namespaces[]": "string",
       "/status": "string",
-      "/vault": "string"
+      "/vault": "string",
+      "/vault_id": "string"
     }
   },
   "report verify": {
@@ -343,18 +430,22 @@
   },
   "run": {
     "opaque_values": {
+      "/library": "object",
       "/warnings": "array"
     },
     "optional_keys": [
+      "/generation_route",
       "/native_route",
       "/notify",
       "/report",
-      "/subset"
+      "/subset",
+      "/validation"
     ],
     "paths": {
       "/command": "string",
       "/config": "string",
       "/elapsed_s": "number",
+      "/library": "object",
       "/mode": "string",
       "/output_dir": "string",
       "/outputs[]/path": "string",
@@ -362,6 +453,14 @@
       "/pipeline/given_as": "string",
       "/pipeline/name": "string",
       "/pipeline/yaml": "string",
+      "/post_scan/counts/error": "integer",
+      "/post_scan/counts/fail": "integer",
+      "/post_scan/counts/pass": "integer",
+      "/post_scan/counts/warning": "integer",
+      "/post_scan/detectors[]/model_id": "null",
+      "/post_scan/detectors[]/model_version": "null",
+      "/post_scan/detectors[]/source": "string",
+      "/post_scan/report": "string",
       "/project/implicit": "boolean",
       "/project/root": "string",
       "/project/skipped": "[]",
@@ -369,11 +468,92 @@
       "/resources/max_memory_source": "string",
       "/resources/threads": "integer",
       "/resources/threads_source": "string",
+      "/result/checks[]/blocking": "boolean",
+      "/result/checks[]/codes": "[]",
+      "/result/checks[]/counts/error": "integer",
+      "/result/checks[]/counts/fail": "integer",
+      "/result/checks[]/counts/pass": "integer",
+      "/result/checks[]/counts/warning": "integer",
+      "/result/checks[]/id": "string",
+      "/result/checks[]/status": "string",
+      "/result/command": "string",
+      "/result/config/file_sha256": "string",
+      "/result/config/name": "string",
+      "/result/config/semantic_hash": "string",
+      "/result/delivery/mode": "string",
+      "/result/delivery/outcome": "string",
+      "/result/delivery/vault": "string",
+      "/result/exit_code": "integer",
+      "/result/failure": "null",
+      "/result/invocation_id": "string",
+      "/result/links/baseline": "null",
+      "/result/links/evidence": "null",
+      "/result/links/log": "null",
+      "/result/pipeline_kind": "string",
+      "/result/producer/cli_version": "string",
+      "/result/producer/engine_version": "string",
+      "/result/producer/event_schema": "integer",
+      "/result/producer/registry_version": "string",
+      "/result/route/chunked": "boolean",
+      "/result/route/execution_mode": "string",
+      "/result/route/native/applicable": "boolean",
+      "/result/route/native/state": "null",
+      "/result/route/route_reason": "string",
+      "/result/schema": "string",
+      "/result/status": "string",
+      "/result/tables[]/delivery/dropped_because": "null",
+      "/result/tables[]/delivery/format": "string",
+      "/result/tables[]/delivery/output": "string",
+      "/result/tables[]/delivery/reason": "null",
+      "/result/tables[]/delivery/state": "string",
+      "/result/tables[]/elapsed_s": "number",
+      "/result/tables[]/index": "integer",
+      "/result/tables[]/kind": "string",
+      "/result/tables[]/name": "string",
+      "/result/tables[]/outcome": "string",
+      "/result/tables[]/reason": "null",
+      "/result/tables[]/row_errors": "integer",
+      "/result/tables[]/rows_out": "integer",
+      "/result/tables[]/rows_source": "string",
+      "/result/timings/elapsed_s": "number",
+      "/result/timings/finished_at": "string",
+      "/result/timings/phases[]/elapsed_s": "number",
+      "/result/timings/phases[]/name": "string",
+      "/result/timings/started_at": "string",
+      "/result/warnings[]/code": "string",
+      "/result/warnings[]/column": "null",
+      "/result/warnings[]/count": "integer",
+      "/result/warnings[]/table": "null",
+      "/result_status/code": "null",
+      "/result_status/document": "string",
+      "/result_status/file": "string",
       "/status": "string",
       "/tables[]/name": "string",
       "/tables[]/path": "string",
       "/tables[]/rows": "integer",
       "/warnings": "array"
+    }
+  },
+  "scan": {
+    "paths": {
+      "/basis": "string",
+      "/command": "string",
+      "/detectors[]/model_id": "null",
+      "/detectors[]/model_version": "null",
+      "/detectors[]/source": "string",
+      "/field_count": "integer",
+      "/model_hit_count": "integer",
+      "/pii_candidate_count": "integer",
+      "/pii_note": "string",
+      "/quasi_identifier_groups": "[]",
+      "/reid_risk_score": "number",
+      "/row_count": "integer",
+      "/row_count_exact": "boolean",
+      "/sample_strategy": "string",
+      "/saved": "null",
+      "/scanned_rows": "integer",
+      "/source": "string",
+      "/status": "string"
     }
   },
   "scan diff": {
@@ -413,6 +593,7 @@
   },
   "scan show": {
     "paths": {
+      "/basis": "string",
       "/command": "string",
       "/field/detector_hits": "[]",
       "/field/distinct_count": "integer",
@@ -427,6 +608,7 @@
       "/pii_bucket": "string",
       "/quasi_identifier_groups": "[]",
       "/scan": "string",
+      "/scanned_rows": "integer",
       "/status": "string"
     }
   },
@@ -503,6 +685,14 @@
   "upgrade": {
     "exempt": "manages a bundled install and refuses a pip or dev install"
   },
+  "validate": {
+    "paths": {
+      "/command": "string",
+      "/config": "string",
+      "/messages": "[]",
+      "/status": "string"
+    }
+  },
   "validate compile": {
     "paths": {
       "/command": "string",
@@ -516,6 +706,16 @@
     }
   },
   "validate config": {
+    "error_entry": {
+      "/code": "string",
+      "/hint": "string",
+      "/message": "string",
+      "/position/column": "integer",
+      "/position/end_column": "integer",
+      "/position/end_line": "integer",
+      "/position/line": "integer",
+      "/severity": "string"
+    },
     "paths": {
       "/checks_run[]": "string",
       "/command": "string",
@@ -539,9 +739,6 @@
       "/native_companion/code": "null",
       "/native_companion/message": "string",
       "/native_companion/status": "string",
-      "/native_eligibility/code": "null",
-      "/native_eligibility/message": "string",
-      "/native_eligibility/status": "string",
       "/pass_count": "integer",
       "/status": "string",
       "/warn_count": "integer"

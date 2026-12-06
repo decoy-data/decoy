@@ -90,7 +90,7 @@ def spies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     monkeypatch.setattr("decoy.cli.run._execute.read_source", _spy("read_source"))
     monkeypatch.setattr("decoy.cli.run._execute.iter_source_chunks", _spy("iter_source_chunks"))
     monkeypatch.setattr("decoy_engine.run_pipeline", _spy("run_pipeline"))
-    monkeypatch.setattr("decoy_engine.run_mask_pipeline_chunked", _spy("run_mask_pipeline_chunked"))
+    monkeypatch.setattr("decoy_engine.run_mask_chunked", _spy("run_mask_chunked"))
     return calls
 
 
@@ -113,6 +113,12 @@ def _yaml_empty(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
 
 def _yaml_list(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
     return _write(tmp_path, "- a\n- b\n")
+
+
+def _variable_token(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
+    cfg = _cfg(tmp_path)
+    cfg["targets"]["customers"]["path"] = str(tmp_path / "${env.RUN}.csv")
+    return _write(tmp_path, cfg)
 
 
 def _schema(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
@@ -169,6 +175,7 @@ _MATRIX: list[tuple[str, Callable[[Path, pytest.MonkeyPatch], Path], int, str | 
     ("yaml_syntax", _yaml_syntax, EXIT_USAGE, "yaml.parse_error"),
     ("yaml_empty", _yaml_empty, EXIT_USAGE, "yaml.empty"),
     ("yaml_list", _yaml_list, EXIT_USAGE, "yaml.not_mapping"),
+    ("variable_token", _variable_token, EXIT_USAGE, "config.variable_token"),
     ("schema", _schema, EXIT_USAGE, None),
     ("config_only", _config_only, EXIT_USAGE, "synthetic_config_check"),
     ("ner_absent", _ner_absent, EXIT_USAGE, "missing_extra"),
@@ -278,17 +285,22 @@ def test_a_long_path_in_an_engine_error_is_printed_whole(
 ) -> None:
     """The generic engine-error branch prints unfolded too, not only the pre-run check.
 
+    Plan CL4 5.2: the generic branch prints `run failed (<ExceptionType>).`, never the
+    exception text, so a long type name carries the no-fold check and the path must not show.
+
     Mutation: drop `soft_wrap=True` from `_make_console`.
     """
     monkeypatch.setenv("COLUMNS", "80")
     long_path = tmp_path / ("e" * 90) / "part.parquet"
     path = tmp_path / "pipeline.yaml"
     path.write_text(yaml.safe_dump(_cfg(tmp_path)), encoding="utf-8")
-    failure = RuntimeError(f"cannot open {long_path}")
+    long_type = type("Open" + "E" * 90 + "Error", (RuntimeError,), {})
+    failure = long_type(f"cannot open {long_path}")
     with mock.patch("decoy_engine.run_pipeline", side_effect=failure):
         result = runner.invoke(app, ["run", str(path)])
     assert result.exit_code == EXIT_RUNTIME, result.stderr
-    assert str(long_path) in result.stderr, result.stderr
+    assert f"run failed ({long_type.__name__})." in result.stderr, result.stderr
+    assert str(long_path) not in result.stderr, result.stderr
 
 
 def test_verbose_traceback_keeps_frame_locations_under_a_long_directory(

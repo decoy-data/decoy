@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from tests.sentry._ratchet import load_allowlist
 from tests.sentry.layout import SIZE_TERMS, loc, ratchet_verdict
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -19,12 +20,7 @@ LIMIT = 800
 TOPS = ("src", "scripts", "packaging_tools")
 
 # Legacy modules over the cap: exact line count at the build base; may only shrink.
-SIZE_ALLOWLIST: dict[str, int] = {
-    "src/decoy/cli/report.py": 2299,
-    "src/decoy/cli/scan.py": 1037,
-    "src/decoy/cli/preflight.py": 839,
-    "src/decoy/cli/fit.py": 818,
-}
+SIZE_ALLOWLIST: dict[str, int] = {key: e["max"] for key, e in load_allowlist("module-size").items()}
 
 
 def capped_files(root: Path = ROOT) -> list[Path]:
@@ -75,35 +71,37 @@ def test_the_walk_reaches_every_capped_folder() -> None:
 # --- meta-tests: seeded violations prove the guard sees them ------------------------------
 
 
-LEGACY = "src/decoy/cli/report.py"
+# The tree has no legacy module left, so the meta-tests plant one with its own allowlist.
+LEGACY = "src/decoy/legacy_big.py"
+LEGACY_SIZE = LIMIT + 11
 
 
-def _copy(root: Path, key: str, extra: str = "") -> None:
+def _legacy_allowlist() -> dict[str, int]:
+    return {LEGACY: LEGACY_SIZE}
+
+
+def _plant(root: Path, key: str, lines: int) -> None:
     dest = root / key
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.write_text((ROOT / key).read_text(encoding="utf-8") + extra, encoding="utf-8")
+    dest.write_text("x = 1\n" * lines, encoding="utf-8")
 
 
 def test_a_legacy_module_grown_by_one_line_is_red(tmp_path: Path) -> None:
-    _copy(tmp_path, LEGACY, "\n")
-    found = census(tmp_path, SIZE_ALLOWLIST)
+    _plant(tmp_path, LEGACY, LEGACY_SIZE + 1)
+    found = census(tmp_path, _legacy_allowlist())
     assert list(found) == [LEGACY] and "may only shrink" in found[LEGACY]
 
 
 def test_a_legacy_module_that_shrank_demands_a_ratchet_down(tmp_path: Path) -> None:
-    dest = tmp_path / LEGACY
-    dest.parent.mkdir(parents=True)
-    dest.write_text("x = 1\n" * (SIZE_ALLOWLIST[LEGACY] - 1), encoding="utf-8")
-    found = census(tmp_path, SIZE_ALLOWLIST)
+    _plant(tmp_path, LEGACY, LEGACY_SIZE - 1)
+    found = census(tmp_path, _legacy_allowlist())
     assert list(found) == [LEGACY] and "Ratchet the census down" in found[LEGACY]
 
 
 def test_a_legacy_module_removed_from_the_allowlist_is_red(tmp_path: Path) -> None:
-    key = "src/decoy/cli/scan.py"
-    _copy(tmp_path, key)
-    rest = {k: v for k, v in SIZE_ALLOWLIST.items() if k != key}
-    found = census(tmp_path, rest)
-    assert list(found) == [key] and f"over the {LIMIT}-LOC hard max" in found[key]
+    _plant(tmp_path, LEGACY, LEGACY_SIZE)
+    found = census(tmp_path, {})
+    assert list(found) == [LEGACY] and f"over the {LIMIT}-LOC hard max" in found[LEGACY]
 
 
 @pytest.mark.parametrize("top", TOPS)

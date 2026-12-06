@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests import loopback_tls
 from typer.testing import CliRunner
 
 from decoy import _update_check
@@ -59,18 +60,19 @@ class _Server:
 
 
 @pytest.fixture
-def key_pair():
+def key_pair(release_pins):
     key = Ed25519PrivateKey.generate()
     pub = (
         key.public_key()
         .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
         .decode()
     )
+    release_pins.main_file.write_text(pub, encoding="utf-8")  # the runtime pins this key
     return key, pub
 
 
 @pytest.fixture
-def served(request, key_pair):
+def served(request, key_pair, monkeypatch, tmp_path):
     key, _ = key_pair
     target = targets.detect_target() or "linux-x86_64"
     doc = vd.canonical_document_bytes(
@@ -89,6 +91,9 @@ def served(request, key_pair):
     )
     sig = base64.b64encode(key.sign(doc)).decode().encode()
     server = _Server({"/doc/version.json": doc, "/doc/version.json.sig": sig})
+    # `upgrade` opens only https and file, so the loopback server speaks https.
+    loopback_tls.secure(server._httpd, tmp_path, monkeypatch)
+    server.base = server.base.replace("http://", "https://", 1)
     request.addfinalizer(server.close)
     server.target = target
     return server
@@ -108,6 +113,8 @@ def test_at_c6_upgrade_pin_requests_the_release_asset_path(monkeypatch, tmp_path
     monkeypatch.setattr(upg, "_managed_home", lambda: tmp_path / "home")
     monkeypatch.setattr(upg.release_key, "pinned_public_pem", lambda: pub)
     bundles = _Server({})
+    loopback_tls.secure(bundles._httpd, tmp_path, monkeypatch)
+    bundles.base = bundles.base.replace("http://", "https://", 1)
     monkeypatch.setenv("DECOY_BUNDLE_BASE", bundles.base)
     CliRunner().invoke(
         app,
@@ -222,7 +229,7 @@ def test_install_ps1_pinned_path_uses_the_v_prefixed_release_layout():
 def _latest_install(key_pair, monkeypatch, *, base_env=None):
     """Run install_version for the document's own latest with a recording downloader. The
     bytes are junk, so the install stops at the checksum compare, after both fetches."""
-    key, pub = key_pair
+    key, _pub = key_pair
     for name in ("DECOY_BUNDLE_BASE",):
         monkeypatch.delenv(name, raising=False)
     if base_env:
@@ -253,7 +260,6 @@ def _latest_install(key_pair, monkeypatch, *, base_env=None):
         installer.install_version(
             version_doc_bytes=doc,
             version_doc_sig_b64=sig,
-            expected_public_pem=pub,
             target="linux-x86_64",
             download=download,
         )

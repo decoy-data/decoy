@@ -48,6 +48,7 @@ EXEMPT: dict[str, str] = {
 # `/`; arrays are walked without a segment.
 DYNAMIC: dict[str, list[str]] = {
     "fit": ["/columns", "/null_rates"],
+    "library show": ["/record/payload/table_rows", "/record/payload/subset_seed_counts"],
     "report show": [
         "/manifest/input_fingerprints",
         "/manifest/output_fingerprints",
@@ -64,12 +65,42 @@ OPAQUE: dict[str, dict[str, str]] = {
         "/models/cause": "null|string",
         "/models/hint": "null|string",
     },
-    "run": {"/warnings": "array"},
+    # `library` is always present; its members depend on the store outcome (plan 4.16, 4.17).
+    "run": {"/library": "object", "/warnings": "array"},
 }
 OPTIONAL: dict[str, list[str]] = {
     # `_render.py` adds each of these only when the run used the feature.
-    "run": ["/native_route", "/notify", "/report", "/subset"],
+    # `validation` is present only when the config has a `validators:` block.
+    "run": ["/generation_route", "/native_route", "/notify", "/report", "/subset", "/validation"],
+    # The engine's out-of-core residency warning sets `resident_source` only for a source passed
+    # resident; a plain run now passes a local source lazily, so the key depends on the path.
+    "report show": ["/manifest/warnings/detail/resident_source"],
 }
+
+# A command whose failing document also has a pinned shape: the first `messages` entry of a run
+# that exits 1 on a `.decoy` loader finding, which carries `position`. The success shape pins `messages` as `[]`, so a position field on an error entry
+# could vanish unseen. Each value is the pipeline file the step reads (written by the workspace).
+ERROR_STEPS: dict[str, str] = {"validate config": "bad.decoy"}
+ERROR_SUFFIX = " (error entry)"
+_BAD_DECOY = """decoy 1
+
+pipeline {
+  mask patients from csv("patients.csv", header: true) to csv("out/patients.csv") {
+    ssn : redact
+  }
+}
+"""
+
+_FMT_DECOY = """decoy 1
+
+pipeline {
+  seed 7
+
+  mask patients from csv("patients.csv", header: true) to csv("out/patients.csv") {
+    ssn : redact
+  }
+}
+"""
 
 _TYPES = {bool: "boolean", int: "integer", float: "number", str: "string", type(None): "null"}
 
@@ -215,6 +246,15 @@ relationships:
     namespace: patient_ids
 """.replace("MARKER_COL", MARKER_COL)
 
+# The `run` step's pipeline: post-scan integrity on, so `run --json` carries its `post_scan`
+# block. `full_name` is hashed because a redacted name column is a regex `fail` that blocks.
+_INTEGRITY = (
+    _PIPELINE.replace(
+        "{name: full_name, strategy: redact}", "{name: full_name, strategy: hash, namespace: names}"
+    )
+    + "post_scan: {integrity: true}\n"
+)
+
 _TOKENIZE = """version: 2
 global_settings: {seed: 7, mask_secret_ref: "env:SECRET_ENV"}
 sources:
@@ -279,6 +319,9 @@ def build_workspace(root: Path) -> None:
         "patient_id,diagnosis\n" + "".join(f"{i},flu\n" for i in range(1, 6)), encoding="utf-8"
     )
     (root / "pipeline.yaml").write_text(_PIPELINE, encoding="utf-8")
+    (root / "bad.decoy").write_text(_BAD_DECOY, encoding="utf-8")
+    (root / "fmt.decoy").write_text(_FMT_DECOY, encoding="utf-8")
+    (root / "integrity.yaml").write_text(_INTEGRITY, encoding="utf-8")
     (root / "tokenize.yaml").write_text(_TOKENIZE, encoding="utf-8")
     (root / "vaulted.yaml").write_text(_VAULTED, encoding="utf-8")
     (root / "subset.yaml").write_text(_SUBSET, encoding="utf-8")
@@ -358,10 +401,11 @@ def _steps() -> list[tuple[str, list[Any]]]:
     """Each `--json` leaf command once, in an order where earlier steps feed later ones."""
     mask = ["--mask-secret", f"env:{SECRET_ENV}"]
     return [
+        ("scan", ["scan", "patients.csv", "--has-header"]),
         ("scan fields", ["scan", "fields", "scan.json"]),
         ("scan show", ["scan", "show", "scan.json", "ssn"]),
         ("scan diff", ["scan", "diff", "scan.json", "scan2.json"]),
-        ("run", ["run", "pipeline.yaml", *mask, "--evidence-out", "ev1.json"]),
+        ("run", ["run", "integrity.yaml", "--no-native", *mask]),
         ("report show", ["report", "show", "ev1.json"]),
         ("report render", ["report", "render", "ev1.json", "-o", "report.html"]),
         ("report verify", ["report", "verify", "ev1.json"]),
@@ -376,22 +420,62 @@ def _steps() -> list[tuple[str, list[Any]]]:
             ["report", "integrity", Found("patients.csv"), "--source", "patients.csv"],
         ),
         ("subset", ["subset", "subset.yaml", "--dry-run"]),
+        ("validate", ["validate", "pipeline.yaml"]),
         ("validate config", ["validate", "config", "pipeline.yaml"]),
         ("validate compile", ["validate", "compile", "pipeline.yaml"]),
         ("validate preflight", ["validate", "preflight", "pipeline.yaml"]),
         ("explain", ["explain", "keys"]),
         ("list", ["list", "templates"]),
         ("show", ["show", "template", "minimal"]),
+        ("fmt", ["fmt", "fmt.decoy"]),
+        ("convert", ["convert", "pipeline.yaml", "-o", "converted.decoy"]),
         ("info", ["info"]),
         ("models list", ["models", "list"]),
         ("models install", ["models", "install", "ner", "--from", "wheels", "--yes"]),
         ("demo", ["demo"]),
         ("init", ["init", "--preset", "minimal", "-o", "minimal.yaml"]),
         ("fit", ["fit", "patients.csv"]),
+        ("library list", ["library", "list", "--library", "lib"]),
+        ("library show", ["library", "show", "sample-run/latest", "--library", "lib"]),
+        (
+            "library diff",
+            ["library", "diff", "sample-run/latest~1", "sample-run/latest", "--library", "lib"],
+        ),
         ("project new", ["project", "new", "proj"]),
         ("project list", ["project", "list", "."]),
         ("project show", ["project", "show"]),
     ]
+
+
+def _seed_library(root: Path) -> None:
+    """Two `sample-run` records, a day apart, for `library list`, `show` and `diff`."""
+    from datetime import datetime, timezone
+
+    from decoy_engine import records
+
+    from decoy.cli.library import open_library
+
+    library = open_library(root)
+    for n in (1, 2):
+        payload = {
+            "sample_size": n,
+            "root_table": MARKER_COL,
+            "table_rows": {MARKER_COL: n},
+            "subset_seed_counts": {MARKER_COL: n},
+            "approximate_columns": (),
+            "scratch_dir": "scratch/sample",
+            "outputs": (),
+            "ttl_seconds": 60,
+        }
+        library.put(
+            records.build(
+                "sample-run",
+                payload,
+                producer={"name": "decoy-cli", "version": "0.0.0", "engine_version": "0.0.0"},
+                invocation_id="0b6c9a3e-1d2f-4c5b-8a7e-9f0e1d2c3b4a",
+                created_at=datetime(2026, 11, n, tzinfo=timezone.utc),
+            )
+        )
 
 
 def capture(root: Path) -> dict[str, Any]:
@@ -413,20 +497,24 @@ def capture(root: Path) -> dict[str, Any]:
             if name == "scan fields":
                 for out in ("scan.json", "scan2.json"):
                     runner.invoke(app, ["scan", "patients.csv", "--has-header", "-o", out])
-            if name == "report diff":
+            if name in ("report show", "report diff"):
+                evidence = "ev1.json" if name == "report show" else "ev2.json"
                 runner.invoke(
                     app,
                     [
                         "run",
                         "pipeline.yaml",
+                        "--no-native",
                         "--mask-secret",
                         f"env:{SECRET_ENV}",
                         "--evidence-out",
-                        "ev2.json",
+                        evidence,
                     ],
                 )
             if name == "report vault":
-                runner.invoke(app, ["run", "vaulted.yaml", "--vault", "vault.bin"])
+                runner.invoke(app, ["run", "vaulted.yaml", "--no-native", "--vault", "vault.bin"])
+            if name == "library list":
+                _seed_library(root / "lib")
             if name == "project show":
                 os.chdir(root / "proj")
             if name == "models install":
@@ -434,7 +522,18 @@ def capture(root: Path) -> dict[str, Any]:
                     docs[name] = call(argv)
                 continue
             docs[name] = call(argv)
+        docs.update(_error_entries(runner, root))
     return docs
+
+
+def _error_entries(runner: CliRunner, root: Path) -> dict[str, Any]:
+    """The first `messages` entry of each failing step, keyed by command plus `ERROR_SUFFIX`."""
+    out: dict[str, Any] = {}
+    for name, source in ERROR_STEPS.items():
+        result = runner.invoke(app, [*name.split(), str(root / source), "--json"])
+        assert result.exit_code == 1, f"{name} exited {result.exit_code}: {result.stdout}"
+        out[name + ERROR_SUFFIX] = json.loads(result.stdout)["messages"][0]
+    return out
 
 
 def snapshot() -> dict[str, Any]:
@@ -442,7 +541,10 @@ def snapshot() -> dict[str, Any]:
     with tempfile.TemporaryDirectory() as tmp:
         docs = capture(Path(tmp))
     out: dict[str, Any] = {name: {"exempt": why} for name, why in EXEMPT.items()}
+    errors = {n.removesuffix(ERROR_SUFFIX): d for n, d in docs.items() if n.endswith(ERROR_SUFFIX)}
     for name, doc in docs.items():
+        if name.endswith(ERROR_SUFFIX):
+            continue
         dynamic, optional = DYNAMIC.get(name, []), OPTIONAL.get(name, [])
         opaque = OPAQUE.get(name, {})
         entry: dict[str, Any] = {"paths": flatten(shape_of(doc, dynamic, optional, opaque))}
@@ -452,6 +554,8 @@ def snapshot() -> dict[str, Any]:
             entry["opaque_values"] = opaque
         if optional:
             entry["optional_keys"] = optional
+        if name in errors:
+            entry["error_entry"] = flatten(shape_of(errors[name], [], []))
         out[name] = entry
     return dict(sorted(out.items()))
 

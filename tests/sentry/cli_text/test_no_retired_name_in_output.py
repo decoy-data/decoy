@@ -105,7 +105,9 @@ def test_init_scaffold_and_streams_hold_no_retired_name_or_cell_value(
     sentinel_csv: Path, tmp_path: Path, json_flag: list[str]
 ) -> None:
     out = tmp_path / "pipeline.yaml"
-    result = runner.invoke(app, ["init", str(sentinel_csv), "--output", str(out), *json_flag])
+    result = runner.invoke(
+        app, ["init", str(sentinel_csv), "--has-header", "--output", str(out), *json_flag]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     text = result.stdout + "\n" + result.stderr + "\n" + out.read_text(encoding="utf-8")
     assert "# REVIEW:" in text
@@ -124,11 +126,13 @@ def test_init_failure_line_holds_no_retired_name(
     def boom(*_a: object, **_k: object) -> object:
         raise RuntimeError(SENTINEL)
 
-    monkeypatch.setattr(decoy_engine, "profile_columns", boom)
-    result = runner.invoke(app, ["init", str(csv), "--output", str(tmp_path / "p.yaml")])
+    monkeypatch.setattr(decoy_engine, "scan_sources", boom)
+    result = runner.invoke(
+        app, ["init", str(csv), "--has-header", "--output", str(tmp_path / "p.yaml")]
+    )
     assert result.exit_code != 0
     text = result.stdout + "\n" + result.stderr
-    assert "Scan failed: RuntimeError." in text
+    assert "scan failed: RuntimeError" in text
     assert RETIRED_PATTERN.search(text) is None, text
     assert SENTINEL not in text
 

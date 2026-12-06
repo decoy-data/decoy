@@ -58,11 +58,13 @@ def test_init_scaffolds_yaml_with_review_comments(csv_with_pii: Path, tmp_path: 
     """The column-aware scaffold writes a YAML with `# REVIEW:` above
     every column entry and pins the provenance header at the top."""
     out = tmp_path / "pipeline.yaml"
-    result = runner.invoke(app, ["init", str(csv_with_pii), "--output", str(out), "--quiet"])
+    result = runner.invoke(
+        app, ["init", str(csv_with_pii), "--has-header", "--output", str(out), "--quiet"]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     body = out.read_text(encoding="utf-8")
     # Provenance + UX-critical text.
-    assert "decoy init customers.csv" in body
+    assert '`decoy init` from "customers.csv"' in body
     assert "# REVIEW:" in body
     # PII columns get their inference-table strategies.
     assert "strategy: faker" in body
@@ -76,13 +78,15 @@ def test_init_json_mode_reports_column_count(csv_with_pii: Path, tmp_path: Path)
     suitable for piping into another tool. column_count == number of fields
     the scan found in the CSV."""
     out = tmp_path / "pipeline.yaml"
-    result = runner.invoke(app, ["init", str(csv_with_pii), "--output", str(out), "--json"])
+    result = runner.invoke(
+        app, ["init", str(csv_with_pii), "--has-header", "--output", str(out), "--json"]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     payload = _json.loads(result.stdout)
     assert payload["command"] == "init"
     assert payload["status"] == "ok"
-    assert payload["mode"] == "scaffold-from-file"
-    assert payload["source"] == str(csv_with_pii)
+    assert payload["mode"] == "scaffold-from-sources"
+    assert payload["sources"] == [str(csv_with_pii)]
     assert payload["column_count"] == 3
 
 
@@ -90,7 +94,9 @@ def test_init_validate_then_run_smoke(csv_with_pii: Path, tmp_path: Path):
     """Roundtrip: scaffold a YAML, validate it, and read the body to
     confirm sources/tables/targets are present in the expected shape."""
     out = tmp_path / "pipeline.yaml"
-    init_result = runner.invoke(app, ["init", str(csv_with_pii), "--output", str(out), "--quiet"])
+    init_result = runner.invoke(
+        app, ["init", str(csv_with_pii), "--has-header", "--output", str(out), "--quiet"]
+    )
     assert init_result.exit_code == 0
 
     # Sources + tables + targets are present and reference the input file.
@@ -107,7 +113,9 @@ def test_init_validate_then_run_smoke(csv_with_pii: Path, tmp_path: Path):
 
 def test_init_stdout_with_dash(csv_with_pii: Path, tmp_path: Path):
     """`--output -` writes the YAML body to stdout instead of a file."""
-    result = runner.invoke(app, ["init", str(csv_with_pii), "--output", "-"])
+    result = runner.invoke(
+        app, ["init", str(csv_with_pii), "--has-header", "--output", "-", "--yaml"]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     assert "version: 2" in result.stdout
     assert "# REVIEW:" in result.stdout
@@ -149,7 +157,9 @@ def test_scaffold_review_lines_use_the_scan_wording_and_still_validate(
     """AT-C6: every `# REVIEW:` the scaffold writes says what the scan found, and the
     scaffold passes `validate`."""
     out = tmp_path / "pipeline.yaml"
-    result = runner.invoke(app, ["init", str(csv_with_pii), "--output", str(out), "--quiet"])
+    result = runner.invoke(
+        app, ["init", str(csv_with_pii), "--has-header", "--output", str(out), "--quiet"]
+    )
     assert result.exit_code == 0, result.stdout + result.stderr
     reviews = [
         ln
@@ -158,7 +168,7 @@ def test_scaffold_review_lines_use_the_scan_wording_and_still_validate(
     ]
     assert len(reviews) == 3
     assert all(
-        "# REVIEW: The scan found " in ln or "# REVIEW: The scan did not flag " in ln
+        "# REVIEW: The scan detected " in ln or "# REVIEW: The scan did not flag " in ln
         for ln in reviews
     ), reviews
     validate = runner.invoke(app, ["validate", "config", str(out), "--quiet"])

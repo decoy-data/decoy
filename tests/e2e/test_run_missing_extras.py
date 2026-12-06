@@ -4,7 +4,7 @@
 boto3/google-cloud-storage moved from decoy-engine hard dependencies to an
 opt-in `[cloud]` extra. The original acceptance criterion assumed installing
 `[cloud]` would make an s3/gcs job actually run; that's false -- `decoy run`'s own I/O helpers (`_load_sources_from_config` /
-`_write_mask_outputs` / `_run_chunked_mask`) only ever handle a `path`-typed
+the delivery sink / `_run_chunked_mask`) only ever handle a `path`-typed
 local source/target, so a cloud endpoint was silently skipped and the run
 reported `{"status": "ok"}`, exit 0, with the masked output dropped. There
 is no dependency on whether the SDK is installed: `decoy run` cannot execute
@@ -120,7 +120,7 @@ class TestCloudEndpointUnsupportedByRun:
     SDK is missing.
 
     Every test here also proves the refusal happens BEFORE the engine runs:
-    a typed error raised after `run_pipeline` / `run_mask_pipeline_chunked`
+    a typed error raised after `run_pipeline` / `run_mask_chunked`
     had already masked the data would still exit EXIT_USAGE, so the exit
     code alone cannot tell the two apart."""
 
@@ -136,9 +136,7 @@ class TestCloudEndpointUnsupportedByRun:
             return _called
 
         monkeypatch.setattr("decoy_engine.run_pipeline", _spy("run_pipeline"))
-        monkeypatch.setattr(
-            "decoy_engine.run_mask_pipeline_chunked", _spy("run_mask_pipeline_chunked")
-        )
+        monkeypatch.setattr("decoy_engine.run_mask_chunked", _spy("run_mask_chunked"))
         yield calls
         assert calls == [], f"engine entry points were invoked: {calls}"
 

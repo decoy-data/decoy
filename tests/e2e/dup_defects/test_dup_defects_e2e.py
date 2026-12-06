@@ -75,8 +75,9 @@ def test_c1_1_non_utf8_snapshot_is_unreadable_not_a_codec_error(tmp_path: Path, 
     plain = runner.invoke(app, [verb, str(cfg)])
     assert plain.exit_code == 1, plain.output
     # Plain output carries the closed message (the code name is in `--json`).
-    assert "snapshot_file 'snap.json' could not be read" in plain.output
-    assert "not valid UTF-8 JSON" in plain.output
+    # Engine 0.28.6 shows a fixed phrase: neither the file name nor the cause reaches the text.
+    assert "snapshot_file could not be read" in plain.output
+    assert "snap.json" not in plain.output
     _no_leak(plain.output)
 
     machine = runner.invoke(app, [verb, str(cfg), "--json"])
@@ -148,7 +149,9 @@ def test_c1_2_null_timestamp_feeding_derived_writes_an_empty_cell(tmp_path: Path
 
 
 # AT-C1-3 (A15): `--chunked` runs a `when:` over a `large_string` parquet source.
-def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(tmp_path: Path) -> None:
+def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     src = tmp_path / "in.parquet"
     pq.write_table(
         pa.table(
@@ -192,13 +195,33 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(tmp_path
     assert result.exit_code == 0, result.output
 
     chunked = tmp_path / "chunked.csv"
+    import decoy_engine
+
+    sinks: list = []
+    real = decoy_engine.run_mask_chunked
+    monkeypatch.setattr(
+        decoy_engine,
+        "run_mask_chunked",
+        lambda *a, **k: sinks.append(k.get("route_evidence_sink")) or real(*a, **k),
+    )
     result = runner.invoke(
         app, ["run", str(config(chunked)), "--chunked", "--chunk-size", "2", "--json"]
     )
     assert result.exit_code == 0, result.output
     # The chunked route really ran: a silent whole-frame fallback would make the parity vacuous.
     route = json.loads(result.stdout)["native_route"]
-    assert route["label"] == "pandas chunked stream"
+    assert route["label"] == "chunked stream (pandas)"
+    # Engine 0.28.11 routes per column: the table is admitted and only column `c` (a `when:`
+    # over a large_string source) is declined, by name, with the `when:` decline code. The
+    # passthrough column runs no kernel, so nothing native executed and the label stays pandas.
+    (sink,) = sinks
+    assert sink and len(sink) == 1
+    (evidence,) = sink
+    assert evidence.native_admitted is True
+    assert not (evidence.compiled_kernel_executed or evidence.pool_select_executed)
+    assert [(d.column, d.code, d.table_wide) for d in evidence.decline_records] == [
+        ("c", "when_predicate_not_native", False)
+    ]
     assert route["applicable"] is False
     assert chunked.read_bytes() == whole.read_bytes()
     # The `when:` really selected: rows where keep is B keep their source value.

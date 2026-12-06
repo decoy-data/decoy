@@ -106,9 +106,7 @@ def test_integrity_returns_report_shape(clean_pair: tuple[Path, Path]):
         "pass_failed_with",
         "generated_at",
     }
-    assert expected.issubset(set(report.keys())), (
-        f"missing keys: {expected - set(report.keys())}"
-    )
+    assert expected.issubset(set(report.keys())), f"missing keys: {expected - set(report.keys())}"
 
 
 def test_integrity_writes_out_file(clean_pair: tuple[Path, Path], tmp_path: Path):
@@ -175,9 +173,9 @@ class TestExitFourReachable:
         import pandas as pd
 
         src = tmp_path / "source.csv"
-        pd.DataFrame(
-            {"email": [f"user{i}@realmail.com" for i in range(50)]}
-        ).to_csv(src, index=False)
+        pd.DataFrame({"email": [f"user{i}@realmail.com" for i in range(50)]}).to_csv(
+            src, index=False
+        )
         masked = tmp_path / "masked.csv"
         masked.write_bytes(src.read_bytes())  # mask "ran" but changed nothing
 
@@ -193,15 +191,40 @@ class TestExitFourReachable:
         import pandas as pd
 
         src = tmp_path / "source.csv"
-        pd.DataFrame(
-            {"email": [f"user{i}@realmail.com" for i in range(50)]}
-        ).to_csv(src, index=False)
+        pd.DataFrame({"email": [f"user{i}@realmail.com" for i in range(50)]}).to_csv(
+            src, index=False
+        )
         masked = tmp_path / "masked.csv"
-        pd.DataFrame(
-            {"email": [f"fake{i}@masked.example" for i in range(50)]}
-        ).to_csv(masked, index=False)
+        pd.DataFrame({"email": [f"fake{i}@masked.example" for i in range(50)]}).to_csv(
+            masked, index=False
+        )
 
         result = runner.invoke(
             app, ["report", "integrity", str(masked), "--source", str(src), "--json"]
         )
         assert result.exit_code == 0, result.output
+
+
+def test_the_demo_walkthrough_ends_green(tmp_path: Path) -> None:
+    """REPORT-INTEGRITY-DEMO: `decoy demo` then `report integrity` on its own output exits 0.
+
+    The demo redacts `customer_id`, and a redacted value can look like an identifier to a
+    detector. The engine grades name-hint-only residual PII by source identity (engine 0.28.0),
+    so a value that is not the source value no longer fails the check.
+    """
+    out = tmp_path / "demo"
+    assert runner.invoke(app, ["demo", "--dir", str(out)]).exit_code == 0
+    args = [
+        "report",
+        "integrity",
+        str(out / "customers_masked.csv"),
+        "--source",
+        str(out / "customers.csv"),
+    ]
+    plain = runner.invoke(app, [*args, "--json"])
+    assert plain.exit_code == 0, plain.output
+    configured = runner.invoke(app, [*args, "--config", str(out / "pipeline.yaml"), "--json"])
+    assert configured.exit_code == 0, configured.output
+    report = _json.loads(configured.stdout)["report"]
+    assert report["fail_count"] == 0
+    assert report["error_count"] == 0

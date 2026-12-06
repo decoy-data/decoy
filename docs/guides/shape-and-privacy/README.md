@@ -7,10 +7,10 @@ the `decoy` CLI. "Shape" means things like how many customers are in each
 state, or how order amounts are spread out.
 
 Every command and output on these pages was run against decoy-cli 0.1.0 and
-decoy-engine 0.19.0 on a 500-row sample file. The CLI now pins engine 0.27.0.
+decoy-engine 0.19.0 on a 500-row sample file. The CLI now pins engine 0.28.11.
 
 Several faults found in testing were fixed after engine 0.19.0. These pages mark
-them "fixed after engine 0.19.0" with the engine PR number. Engine 0.27.0
+them "fixed after engine 0.19.0" with the engine PR number. Engine 0.28.6
 includes those fixes, so most 0.19.0 workarounds on these pages are no longer
 needed. A few fixes also need a CLI change, and the page says so.
 
@@ -64,8 +64,10 @@ The ones to know before you start:
 - The fidelity report gives good grades to wrong number columns, because it
   measures error against the source's full range. Still open. Blanks are
   scored after engine 0.19.0 (engine #438).
-- A plain snapshot can hold one person's value: a rare category, a column's
-  largest or smallest number, or a short note. `decoy fit` does not warn.
+- A plain snapshot keeps no text label, joint cell or year held by fewer than 10
+  rows (a true/false column is kept as it is), no exact largest or smallest
+  number, and no short note word for word. The labels it keeps are still real
+  values.
 - On engine 0.19.0, generated columns with identical settings come out
   identical unless each has its own `source_column`. Fixed after engine 0.19.0
   (engine #421).

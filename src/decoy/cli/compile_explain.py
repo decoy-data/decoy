@@ -42,7 +42,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
-from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.io import pipeline_argument, pipeline_source_facts, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -85,7 +85,9 @@ _RATIONALE_NONE = "no strategy declared"
 
 
 def compile(
-    config: str = pipeline_argument(help="Path or name of the pipeline YAML config to compile."),
+    config: str = pipeline_argument(
+        help="Path or name of the pipeline file (.yaml or .decoy) to compile."
+    ),
     explain: bool = typer.Option(
         False,
         "--explain",
@@ -179,11 +181,23 @@ def compile(
         _simple_error(state, config_path, str(refusal["message"]), code=refusal["code"])
         raise typer.Exit(code=exit_code_for(exc))
 
+    # `compile_plan` takes the raw mapping and never runs the schema. Refuse best_effort delivery
+    # first: the profile read and the no-profile unique-column check below would otherwise win
+    # and report a different error for the same config.
+    from decoy_engine import PipelineValidationError
+    from decoy_engine.config import refuse_unreleased_delivery
+
+    try:
+        refuse_unreleased_delivery(raw)
+    except PipelineValidationError as exc:
+        _simple_error(state, config_path, str(exc), code=exc.code, location=exc.path)
+        raise typer.Exit(code=EXIT_USAGE)
+
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
     # config that run and validate refuse would compile cleanly and could write `--output`.
-    from decoy.cli.gate import shared_destination_findings
+    from decoy.cli.gate import early_schema_findings
 
-    shared = shared_destination_findings(raw)
+    shared = early_schema_findings(raw)
     if shared:
         lines = "\n".join(f"{f.location}: {f.message} [{f.code}]" for f in shared)
         _simple_error(state, config_path, lines, code=shared[0].code)
@@ -248,6 +262,7 @@ def compile(
             decoy_engine_version=engine_version,
             no_profile=not use_profile,
             base_dir=config_path.parent,
+            sources=pipeline_source_facts(run_config, config_path.parent),
         )
     except Exception as exc:
         _compile_error(state, config_path, exc)
@@ -320,29 +335,31 @@ def compile(
         state.console.print(hint("Wrote plan artifact:"), code(str(out)))
 
 
-def _simple_error(state, config: Path, msg: str, *, code: str | None = None) -> None:
+def _simple_error(
+    state, config: Path, msg: str, *, code: str | None = None, location: str | None = None
+) -> None:
     """Render a usage error in the compile command's envelope / console style."""
-    emit_error(state, "validate compile", msg, code=code, context={"config": str(config)})
+    context = {"config": str(config)}
+    if location is not None:
+        context["location"] = location
+    emit_error(state, "validate compile", msg, code=code, context=context)
 
 
 def _compile_error(state, config: Path, exc: Exception) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
-    try:
-        from decoy_engine.plan import PlanCompileError
+    from decoy_engine.plan import PlanCompileError
 
-        if isinstance(exc, PlanCompileError):
-            # Shared with run/validate/preflight/plan: a spaCy-missing NER
-            # failure must name decoy-cli's own [ner] extra, not the
-            # engine's decoy-engine[ner] install line.
-            from decoy.cli.extras import plan_compile_error_fields
+    if isinstance(exc, PlanCompileError):
+        # Shared with run/validate/preflight/plan: a spaCy-missing NER
+        # failure must name decoy-cli's own [ner] extra, not the
+        # engine's decoy-engine[ner] install line.
+        from decoy.cli.extras import plan_compile_error_fields
 
-            err_code, message = plan_compile_error_fields(exc)
-            msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
-        else:
-            msg = str(exc)
-    except ImportError:
+        err_code, message = plan_compile_error_fields(exc)
+        msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
+    else:
         msg = str(exc)
 
     from decoy.ui.output import OutputMode

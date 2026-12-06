@@ -4,11 +4,12 @@ Covers the CLI half of the source-format dispatch plan
 (docs/plans/2026-09-30-cli-source-format-dispatch.md, A5b): fixed-width
 sources read through the engine's public reader, the declared format wins
 over the suffix in plain and chunked modes, `--chunked` refuses fixed-width,
-and native eligibility follows the declared format.
+and the CLI keeps no copy of the native rules.
 """
 
 from __future__ import annotations
 
+import io
 import json as _json
 from pathlib import Path
 from typing import Any
@@ -205,10 +206,13 @@ def test_csv_and_parquet_run_output_is_identical(tmp_path: Path):
         config = _config(d, d / name, fmt)
         assert runner.invoke(app, ["run", str(config)]).exit_code == 0
         outs.append((d / "out.csv").read_bytes())
-    # Same hash column over the same values: identical bytes regardless of
-    # which reader fed the engine (the age column is int64 vs str but
-    # serializes identically).
-    assert outs[0] == outs[1]
+    # Same hash column over the same values, whichever reader fed the engine. The age column is
+    # str from a csv source and int64 from Parquet, and the pyarrow CSV writer quotes strings
+    # (CSV-WRITE-FAST), so the bytes differ only by the quotes on `age`; every cell reads back equal.
+    assert outs[0].replace(b'"', b"") == outs[1].replace(b'"', b"")
+    csv_back = pd.read_csv(io.BytesIO(outs[0]), dtype=str)
+    pq_back = pd.read_csv(io.BytesIO(outs[1]), dtype=str)
+    pd.testing.assert_frame_equal(csv_back, pq_back)
 
 
 # --------------------------------------------------------------------------
@@ -367,7 +371,10 @@ def test_malformed_fixed_width_surfaces_engine_error(tmp_path: Path, bad_line: s
     result = runner.invoke(app, ["run", str(config), "--json"])
     assert result.exit_code != 0
     payload = _json.loads(result.stdout)
-    assert str(engine_err.value) in payload["error"]
+    # Plan CL4 5.2 (G5b): the reader's text quotes the path and column, so the run error is
+    # the fixed type-name form.
+    assert payload["error"] == f"run failed ({type(engine_err.value).__name__})."
+    assert str(engine_err.value) not in result.output
     assert not (tmp_path / "out.csv").exists()
 
 
@@ -390,49 +397,8 @@ def _broken_status():
     )
 
 
-def _native_config(fmt: str) -> dict:
-    return {
-        "sources": {
-            "people": {
-                "type": "file",
-                "format": fmt,
-                "path": "x.dat",
-                **({"layout": _LAYOUT} if fmt == "fixed_width" else {}),
-            }
-        },
-        "tables": [
-            {
-                "name": "people",
-                "columns": [
-                    {"name": "id", "strategy": "passthrough"},
-                    {"name": "name", "strategy": "hash", "namespace": "n"},
-                ],
-            }
-        ],
-    }
-
-
-@pytest.mark.parametrize("fmt", ["csv", "parquet", "fixed_width"])
-def test_static_native_eligibility_accepts_declared_formats(fmt: str):
-    from decoy._native_gate import static_native_eligibility
-
-    assert static_native_eligibility(_native_config(fmt)) is True
-
-
-def test_static_native_eligibility_ignores_suffix():
-    from decoy._native_gate import static_native_eligibility
-
-    config = _native_config("csv")
-    config["sources"]["people"]["path"] = "in.parquet"
-    assert static_native_eligibility(config) is True
-    config["sources"]["people"]["format"] = "xlsx"
-    assert static_native_eligibility(config) is False
-    del config["sources"]["people"]["format"]
-    assert static_native_eligibility(config) is False
-
-
 @pytest.mark.parametrize("fmt", ["csv", "fixed_width"])
-def test_broken_companion_fails_closed_for_csv_and_fixed_width(
+def test_broken_companion_runs_on_python_for_csv_and_fixed_width(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fmt: str
 ):
     if fmt == "csv":
@@ -443,9 +409,8 @@ def test_broken_companion_fails_closed_for_csv_and_fixed_width(
         config = _fixed_width_config(tmp_path)
     monkeypatch.setattr("decoy_engine.native_companion_status", _broken_status)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE
-    assert "kat-corrupt" in result.output
-    assert not (tmp_path / "out.csv").exists()
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out.csv").exists()
 
 
 def test_fixed_width_succeeds_under_no_native(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

@@ -72,12 +72,12 @@ def show_command(
         project = find_project(None, explicit_project(ctx))
         if project.implicit:
             raise PROJECT_NOT_FOUND.error(where="the current folder")
+        rows, warnings = _rows(project)
     except LayoutError as exc:
         failure = exc
     if failure is not None:
         refuse(state, {"command": "project show"}, failure.message, code=failure.code)
     assert project is not None
-    rows, warnings = _rows(project)
     if state.mode is OutputMode.json:
         emit_json(
             state,
@@ -97,7 +97,7 @@ def show_command(
     if not rows:
         state.console.print("No pipelines yet. Next: decoy init <name> --source <file>")
         return
-    table = Table("Name", "YAML", "Last run", "Last clean run", "Status")
+    table = Table("Name", "File", "Last run", "Last clean run", "Status")
     for row in rows:
         table.add_row(
             str(row["name"]),

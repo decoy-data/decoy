@@ -3,21 +3,30 @@
 The shell has no portable ``flock``, and the lock must be the SAME one ``decoy upgrade``
 takes (`decoy.distribution.lock`) so a bootstrap and an upgrade cannot interleave. So the
 shell does download + verification, then hands the mutation here: under the lock it
-re-checks that no runtime exists (the shell's early guard is only a fast refusal), renames
-the verified bundle into ``versions/<version>``, flips ``current`` atomically, and writes
-the PATH launcher.
+re-checks the runtime state, moves the verified bundle into ``versions/``, flips ``current``
+atomically, and writes the PATH launcher.
 
-Rollback freshness is checked HERE, under that lock: the shell's serial check is only a
-fast refusal, and the trust-state read-compare-write must not run outside the lock or two
-bootstraps can both pass against the same stored serial and the later write lowers it. The
-shell hands over its signature-verified version document; ``installer.check_document_freshness``
-re-validates expiry + serial and records the result, so Python alone writes the state.
+Trust is decided HERE, under that lock. The shell hands over its signature-verified version
+document and the signature. ``key_rotation.resolve_main_key`` picks the key (a rotation statement
+in the document can name a new one), ``installer.check_document_freshness`` checks expiry and the
+epoch-aware serial and records the result, so Python alone writes ``trust_state.json``. A fresh
+install of an installer that pins the new key therefore starts with the old key revoked.
+
+``--replace`` (the recovery ``decoy upgrade`` names) installs over an existing home. It needs a
+runtime to replace, places the bundle in a fresh slot (``installer._promote_staged``), flips
+``current`` and never removes a retained version. ``settings.json`` is never touched. An unreadable
+``trust_state.json`` is refused in a normal install; in replace mode it is reset from the verified
+document, only after the document passed the same checks, and the reset is announced.
 
 The bundle being moved holds the running interpreter; everything used after the rename is
 imported up front, so nothing is lazily resolved from the moved tree.
 
-Exit codes: 0 installed; 3 an existing runtime or concurrent install (nothing touched);
-4 could not place/activate (nothing installed); 5 stale/replayed/expired version document.
+Every refusal is one fixed line, ``first_install: refused (<reason>)``: a code from
+``errors.TrustCode`` or a fixed phrase, never text from the document or the state file.
+
+Exit codes: 0 installed; 2 usage; 3 an existing runtime, no runtime to replace, or a concurrent
+install (nothing touched); 4 could not place/activate (nothing installed); 5 the document was
+refused (trust, stale, expired or rejected).
 """
 
 from __future__ import annotations
@@ -25,13 +34,50 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
-from decoy.distribution import installer, layout, lock, version_document
+from decoy.distribution import (
+    installer,
+    key_rotation,
+    layout,
+    lock,
+    release_key,
+    trust_state,
+)
+from decoy.distribution import version_document as vd
+from decoy.distribution.errors import InstallError, UnknownFormat
 
 EXIT_REFUSED = 3
 EXIT_FAILED = 4
 EXIT_STALE = 5
+_USAGE = (
+    "usage: python -m decoy.distribution.first_install [--replace] "
+    "<bundle_root> <version> [<version_document> <signature_file>]"
+)
+OUT_OF_DATE = "decoy install: this installer is out of date; download the latest installer"
+_RESET_NOTICE = (
+    "first_install: trust_state.json was unreadable, so it was reset from the verified version "
+    "document; settings.json was not changed"
+)
+
+
+@dataclass(frozen=True)
+class Request:
+    replace: bool
+    bundle_root: Path
+    version: str
+    document: Path | None
+    signature: Path | None
+
+
+def _parse(argv: list[str]) -> Request | None:
+    replace = bool(argv) and argv[0] == "--replace"
+    rest = argv[1:] if replace else argv
+    if len(rest) not in (2, 4) or any(a.startswith("--") for a in rest):
+        return None
+    pair = (Path(rest[2]), Path(rest[3])) if len(rest) == 4 else (None, None)
+    return Request(replace, Path(rest[0]), rest[1], *pair)
 
 
 def _existing_runtime(home: Path) -> bool:
@@ -43,42 +89,152 @@ def _existing_runtime(home: Path) -> bool:
     )
 
 
-def main(argv: list[str] | None = None) -> int:
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if len(argv) not in (2, 3):
+def _say(text: str) -> None:
+    sys.stderr.write(f"{text}\n")
+
+
+def _refuse(reason: str) -> int:
+    print(f"first_install: refused ({reason})", file=sys.stderr)
+    return EXIT_STALE
+
+
+def _state_for(home: Path, replace: bool) -> tuple[trust_state.TrustState, bool] | None:
+    """The stored state and whether it is being recovered. None: unreadable and not recoverable."""
+    try:
+        return trust_state.read_trust_state(home), False
+    except InstallError:
+        pass
+    return (trust_state.TrustState(), True) if replace else None
+
+
+def _record_document(home: Path, document: Path, signature: Path, *, replace: bool) -> int:
+    """Resolve, check and record the verified document. 0, or the exit code of a refusal."""
+    try:
+        data = document.read_bytes()
+        sig = signature.read_text(encoding="ascii").strip()
+    except (OSError, ValueError):
+        return _refuse("document unreadable")
+    stored = _state_for(home, replace)
+    if stored is None:
+        return _refuse("trust state unreadable")
+    state, recovering = stored
+    try:
+        decision = key_rotation.resolve_for_state(data, sig, state)
+        doc = vd.parse_document(data)
+    except key_rotation.TrustRefusal as exc:
+        return _refuse(exc.code.value)
+    except UnknownFormat as exc:
+        return _refuse(exc.code.value)
+    except release_key.NoPinnedKeyError:
+        return _refuse("no pinned release key")
+    except (InstallError, ValueError):
+        return _refuse("document rejected")
+    try:
+        if recovering:
+            if not key_rotation.proved_without_state(data, decision):
+                return _refuse("trust state unreadable")
+            vd.check_fresh(doc)
+            trust_state.reset_trust_state(
+                home, decision, latest=doc.get("latest"), document_serial=doc["serial"]
+            )
+            _say(_RESET_NOTICE)
+        else:
+            installer.check_document_freshness(doc, home, decision)
+    except (InstallError, ValueError):
+        return _refuse("stale or expired document")
+    return 0
+
+
+def _place(request: Request, home: Path) -> None:
+    """Move the bundle into ``versions/`` and flip ``current``. Raises OSError or InstallError;
+    a slot this call created is removed again if the flip fails."""
+    if not request.replace:
+        dest = layout.version_dir(request.version, home)
+        try:
+            os.replace(request.bundle_root, dest)
+            layout.atomic_point_current_at(request.version, home)
+        except OSError:
+            shutil.rmtree(dest, ignore_errors=True)
+            raise
+        return
+    versions = layout.versions_dir(home)
+    versions.mkdir(parents=True, exist_ok=True)
+    slot = installer._promote_staged(request.bundle_root, request.version, versions)
+    try:
+        layout.atomic_point_current_at(slot.name, home)
+    except OSError:
+        shutil.rmtree(slot, ignore_errors=True)
+        raise
+
+
+def _pin_refusal(home: Path, *, has_document: bool) -> int | None:
+    """Replace mode: refuse before any placement when the pinned key is one this home revoked.
+    The shell checks first with a text match; this is the check that reads the file with the real
+    parser, and the only one on the offline path. An unreadable state is left to the recovery rule,
+    which needs a verified document: with none (an offline install) it is a refusal."""
+    try:
+        revoked = key_rotation.pin_is_revoked(trust_state.read_trust_state(home))
+    except InstallError:
+        return None if has_document else _refuse("trust state unreadable")
+    except release_key.NoPinnedKeyError:
+        return _refuse("no pinned release key")
+    if revoked:
+        _say(OUT_OF_DATE)
+        return EXIT_STALE
+    return None
+
+
+def _run(request: Request, home: Path) -> int:
+    if request.replace and not _existing_runtime(home):
+        _say("first_install: refused (replace_no_existing_install)")
+        return EXIT_REFUSED
+    if not request.replace and _existing_runtime(home):
         print(
-            "usage: python -m decoy.distribution.first_install <bundle_root> <version> [<version_document>]",
+            "an existing Decoy runtime is installed; refusing to overwrite it",
             file=sys.stderr,
         )
+        return EXIT_REFUSED
+    has_document = request.document is not None and request.signature is not None
+    if request.replace and (code := _pin_refusal(home, has_document=has_document)) is not None:
+        return code
+    if request.document is not None and request.signature is not None:
+        code = _record_document(home, request.document, request.signature, replace=request.replace)
+        if code:
+            return code
+    try:
+        _place(request, home)
+    except (OSError, InstallError) as exc:
+        print(
+            f"first_install: could not place or activate {request.version} "
+            f"({type(exc).__name__}) -- nothing installed",
+            file=sys.stderr,
+        )
+        return EXIT_FAILED
+    installer._write_launcher_shim(home)
+    return 0
+
+
+PROBE = "--probe"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = list(sys.argv[1:] if argv is None else argv)
+    if args == [PROBE]:
+        # install.sh asks the selected bundle's helper which call form it takes. A helper from
+        # before this form answers the same call with its usage error, so the shell picks the
+        # form from this answer and never retries a refused call in the other form.
+        return 0
+    request = _parse(args)
+    if request is None:
+        print(_USAGE, file=sys.stderr)
         return 2
-    bundle_root, version = Path(argv[0]), argv[1]
-    doc_path = Path(argv[2]) if len(argv) == 3 else None
     home = layout.decoy_home()
     try:
         with lock.exclusive(home):
-            if _existing_runtime(home):
-                print("an existing Decoy runtime is installed; refusing to overwrite it", file=sys.stderr)
-                return EXIT_REFUSED
-            if doc_path is not None:
-                try:
-                    doc = version_document.parse_document(doc_path.read_bytes())
-                    installer.check_document_freshness(doc, home)
-                except (OSError, ValueError, installer.InstallError) as exc:
-                    print(f"{exc}", file=sys.stderr)
-                    return EXIT_STALE
-            dest = layout.version_dir(version, home)
-            try:
-                os.replace(bundle_root, dest)
-                layout.atomic_point_current_at(version, home)
-            except OSError as exc:
-                shutil.rmtree(dest, ignore_errors=True)
-                print(f"could not place or activate {version}: {exc} -- nothing installed", file=sys.stderr)
-                return EXIT_FAILED
-            installer._write_launcher_shim(home)
+            return _run(request, home)
     except lock.InstallBusyError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_REFUSED
-    return 0
 
 
 if __name__ == "__main__":

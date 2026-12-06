@@ -17,16 +17,19 @@ Path shorthand: `E:` is the engine repo (`decoy-data/decoy-engine`), `C:` is thi
 ## 1. Goal
 
 **CLI V1** is the engine plus the CLI: a finished, downloadable Decoy application from the website,
-fit for production pipelines on Linux, macOS and Windows. Windows is in 1.0 (owner 2026-11-18): the CLI
-must download, install and run the demo on a Windows machine; WIN-FEAS reports any blocker to the owner. Owner:
+fit for production pipelines on Linux and macOS. Windows is not in 1.0 (owner 2026-12-04): it follows in 1.0.1,
+when the CLI must download, install and run the demo on a Windows machine; WIN-FEAS reports any blocker to the owner.
+There is no Windows code signing. Owner:
 "CLI V1 is going to be a finished, working Decoy application available for download on the website
-and use in production pipelines." On Windows: "would be ideal if possible."
+and use in production pipelines." On Windows (2026-11-18): "would be ideal if possible."
 
 **Platform V1** comes after. It is the paid self-hosted product and is PARKED until CLI V1 ships
 ([roadmap/platform-parked.md](roadmap/platform-parked.md)). Owner: "Platform is paid, so we don't need to release that at the same time as Decoy
 CLI."
 
 **1.0 scope is cut** (2026-11-18, [record](records/2026-11-18-1.0-scope-triage.md)). 1.0 is the rows in the 1.0 tables of the group files below and nothing else. This replaces the 2026-11-05 rule that every track row ships in 1.0. The additive rows move to 1.x.
+
+**Schedule and QA triage (owner 2026-11-21).** V1 build is done in early 2027 (owner 2026-12-02; the earlier target of 2026-12-15 at about 2 rows closed a day no longer applies). QA follows the build. Each QA finding is triaged by severity when it comes in: either V1 remediation (it blocks the release) or a 1.x row. Format, code-correctness and architecture findings are fixed first, in V1 or at the start of 1.x, before any new 1.x feature, so the code and the architecture are clean before new work is added. The known architecture findings are row ENGINE-ARCH ([health](roadmap/groups/health.md)).
 
 In the release gates ([roadmap/release-gates.md](roadmap/release-gates.md)), R1 is CLI V1 and R2 is Platform V1.
 
@@ -74,32 +77,36 @@ The reasons and the day-to-day steps are in the handoff
    the row. Rows carried from the old track are trimmed to this shape when they are next touched.
 5. **A finished row leaves.** When its last slice merges, add it to the shipped log and delete the
    row in the same change.
-6. **Three release buckets** (owner, 2026-11-18). v1 is the 1.0 tables. Anything that does not break
-   the contract is v1+: a 1.x release, planned as themed minors (one headline group from Later plus
-   what fits a fixed time budget). Anything that breaks the contract is v2 and waits in
+6. **Three release buckets** (owner, 2026-11-18). 1.0 is the 1.0 tables. Anything that does not break
+   the contract is 1.x, planned as themed minors (one headline group from Later plus what fits a fixed
+   time budget). Anything that breaks the contract is 2.0 and waits in
    [roadmap/2.0-holding.md](roadmap/2.0-holding.md). The contract and the tests that decide are in
-   [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md).
+   [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md). The labels "v1+" and "V2" are retired (owner
+   2026-11-22): built or planned branch work under them is 1.x, and
+   [roadmap/releases-1x.md](roadmap/releases-1x.md) gives each item its 1.x id, category and release.
 7. **Process rules are not here.** The dev loop, the choke-point rules and the sequencing rules are in
    [roadmap/working-rules.md](roadmap/working-rules.md).
 
 ## 4. Scope by feature group
 
-56 rows block 1.0, 27 are Later and 13 are Maintenance (2026-11-18). Each cell lists the row
-number and short name; the row itself is in the group file. Each group file also lists its v1+
-candidates that have no plan yet (88 in all), and the health file lists 32 maintenance candidates.
+42 rows block 1.0 (26 are open), 79 are Later and 13 are Maintenance (2026-12-06, after COMPANION-REQUIRED, ROUTE-LABEL-TRUTH, WHEN-READS-SOURCE and FAKER-MIGRATE closed; 2026-12-05, after DECOY-LANG and row 59 F22 closed and LARGE-STRING-DISPATCH and the DECOY-LANG S8 convert candidate added; 2026-12-05, after GEN-STREAM-ALL and GEN-VECTOR-STREAMS closed; 2026-12-05, after LARGE-STRING-CAST and UF-DOMAIN, TYPE-ROUNDTRIP, DATE-RANGE-SENTINEL, row 63 SAMPLE, row 74 F26, PRE-SCAN-RUN, CLI-SPLIT, row 24p GEN-PROVIDERS, EXPECT-OFF-ROUTE, FPE-CHECKSUM-NATIVE and EXPERIMENTAL-TIER closed; 2026-12-05, after GEN-NONFAKER-DRAWS and NONFK-OOM closed; 2026-12-04, after the owner moved Windows, rows 89 and 6, to 1.0.1 and PARQUET-FIXEDLIST-NULL to 2.0, and the Later count was reconciled with the tables; 2026-12-03, after 24q, CODE-SET-NATIVE, COLUMN-SHAPE-RULE and FIT-CODES-TEXT closed; 2026-12-02, after VALIDATE-SUBSET-EDGES and CHUNKED-STRUCT closed; 2026-12-02, after the 11 speed rows from the strategy and route matrix went to 1.x; 2026-12-02, after the owner added TYPE-ROUNDTRIP and COMPANION-REQUIRED to 1.0 and ARROW-MOVE, ORACLE-SPEC and EXPR-ENGINE to 1.x; 2026-11-30, after POSTMASK-FAIL-CLOSED closed; 2026-11-27, after the owner added RATCHET-BURNDOWN to 1.x; 2026-11-25, after the engine code-quality audit added STRUCTURE-REVIEW and eight TNR rows to 1.x; 2026-11-24, after the owner added F31-AUDIT, POSTMASK-FAIL-CLOSED and RATCHET-GROWTH to 1.0 and TOKEN-VAULT-MAC to 1.x from the 2026-11-24 health review; 2026-11-23, after the owner moved rows 29, 32c and 36 and parts of rows 24q, 58, 61, 74, 79 and DECOY-LANG to 1.x, PROMO-VIDEO to the website roadmap, and added NESTED-FREEZE and FIT-CODES-TEXT in the V2-to-V1 cut). Each cell lists the row
+number and short name; the row itself is in the group file. Each group file also lists its 1.x
+candidates that have no plan yet (92 in all), and the health file lists 31 maintenance candidates. The named 1.x slots (1.0.x to 1.3) are listed in [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md). The 1.x program (the old V1+ and V2 branch work) and the order of the 1.x releases are in [roadmap/releases-1x.md](roadmap/releases-1x.md). PROMO-VIDEO is on the website roadmap (`decoy-web-docs/docs-src/ROADMAP.md`).
 
 | Group | 1.0 (open) | Later (1.x) | Maintenance |
 |---|---|---|---|
-| [Scan and detection](roadmap/groups/scan.md) | 16 NAME-REMOVAL E1, PROFILE-SAMPLE-LABELS, 24zm PROFILE-UNFLAGGED-VALUES, 24zu REPORT-INTEGRITY-DEMO, 27 SCAN-MULTI S1c-cli, 29 SCAN-MULTI S3-cli, 32a SCAN-ML, 32c SCAN-ML-MD, 56 NAME-REMOVAL, CLI half | 30 SCAN-LIB, 31 DIST-INTEGRITY, 32 DRIFT, 80 F15 | none |
-| [Config, validation and the init wizard](roadmap/groups/config.md) | 24b QA-GATE, 24e CLI-QA1, 32b INIT-WIZARD | none | none |
-| [Masking, policy, vault and secrets](roadmap/groups/mask.md) | 24z FAKER-POOL-DISTINCT, 24zb DATE-SHIFT-UNKEYED, 79 F09, FAKER-MIGRATE | 24zt F16-PROHIBIT-DOC, 81 F16, 83 F13 external adapters | none |
-| [Fit and generate](roadmap/groups/generate.md) | 24f QA-FIT-REDACT, 24n GEN-REL, 24zp FIT-YEAR-CODING | 24p GEN-PROVIDERS, 24q GEN-TYPES, 24r GEN-INHERIT, 24s GEN-CATALOG | none |
-| [Run, publication and results](roadmap/groups/run.md) | 24zs F26-RESERVED-NAME, OUTPUT-METADATA-LEAK, 24zv REPORT-FIDELITY-PLACEHOLDERS, 24zw REPORT-VAULT-HELP, 58 F25, 59 F22, 61 CLI delivery, 62 RESULT, 63 SAMPLE CLI half, 63a RUN-STREAM, 66 F29 remainder, 74 F26 CLI local cleanup and engine part, FREEZE-OUTPUT | 84 F24 engine half, 85 F23 resume, CLI half | none |
-| [Local record library](roadmap/groups/library.md) | 34 L1b-cli, 36 L2-cli, 37 L3a-cli, 39 L4a-cli, 40 L4b-cli | 38 L3b-cli, 41 L5a-cli, 42 L5b-cli | none |
-| [Sources and targets](roadmap/groups/connect.md) | none | 64 CLI-CLOUD, 64b CLI-DB-SRC, 82 F07, 86 F01, 87 F02 | none |
-| [Quality and evidence](roadmap/groups/trust.md) | none | 68 F36, 69 F35, 70 F32 remainder, 72 F33 CLI verifier and engine signature, 78 F10 | none |
-| [Install, packaging and release](roadmap/groups/release.md) | 24zc CERT-PIN-CVES, 88 F44 CLI half, UPGRADE-KEY, 89 WIN-FEAS, 6 WIN-RUNNER, 90 REL-PKG, 91 REL-WEB, 92 REL-DOCS, 93 REL-GATE, 94 CLI-REL, EXPERIMENTAL-TIER | 90a REL-IMAGE | 24zr SETUP-NER-JSON |
-| [Codebase health and CI](roadmap/groups/health.md) | 3 CI-E2, 24zf DUP-FREEZE, 24zi PROP-FALLBACK, 24zj PROP-SURFACE, 24zk PROP-SHIMS, 24zo CI-SELECT-GAP, 24zx MAC-WHEEL-RUNNERS, FREEZE-SURFACE | none | 24ze DUP-GUARDS, 24zl PROP-GUARDS, 24zq NESTED-INIT-REG, 46 H-1 C0, 47 H-1 C1, 48 H-1 E1.1, 49 H-1 E6a, 50 H-1 E0r, 51 H-1 E1.2, then E1.3, 52 H-1 E2 and E4, 53 H-1 C3, 54 H-1 E7 |
+| [Scan and detection](roadmap/groups/scan.md) | 16 NAME-REMOVAL E1 | 29 SCAN-MULTI S3-cli (1.1), 30 SCAN-LIB, 31 DIST-INTEGRITY, 32 DRIFT, 32c SCAN-ML-MD opt-in (1.1), 80 F15 | none |
+| [Config, validation and the init wizard](roadmap/groups/config.md) | DECOY-LANG, VALIDATE-SUBSET-EDGES | LANG-SIDECAR (1.1) | none |
+| [Masking, policy, vault and secrets](roadmap/groups/mask.md) | FAKER-DEFAULT-POOL, DATE-SHIFT-TYPED, BUCKET-TOPCODE-NATIVE, TEXT-REDACT-RUST-SPLICE | 24zt F16-PROHIBIT-DOC, 79b F09 rotation and remap (1.2), 81 F16, 83 F13 external adapters, RUST-DATE-TEXT (1.2), INTL-IDS (1.1, 1.2), MASK-KEEP (1.7), DATE-ENTITY (1.7), TOKEN-VAULT-MAC (1.x), FK-FINAL-PARENT-READ, ARROW-MOVE, ORACLE-SPEC, EXPR-ENGINE, KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH, NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH | none |
+| [Fit and generate](roadmap/groups/generate.md) | 24n GEN-REL, GEN-WINDOWED-BATCH, GEN-PER-COLUMN | 24qb GEN-TYPES E1b distribution families (1.2), 24r GEN-INHERIT, EDGE-CASES (1.2), COPULA (1.6), GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE | none |
+| [Run, publication and results](roadmap/groups/run.md) | 58 F25 scratch and orphan recovery, 59 F22, 61 CLI delivery (strict), 63a RUN-STREAM, FREEZE-OUTPUT, CHUNKED-STRUCT, FIXED-LIST-NULL, PER-COLUMN-ROUTING, NATIVE-THREADS-DEFAULT | 58b F25 quotas (1.3), 61b DELIV best-effort (1.3), 74b F26 `decoy cleanup` (1.3), 85 F23 resume, CLI half, CHUNK-PARALLEL (1.3), OOC-QUARANTINE (1.x), OOC-DATE-BUCKET (1.x), FK-CHUNKED-HASH-CHILD (1.x), WHOLE-COLUMN-PREPASS (1.0.x), ROUTE-RULES, FF-NATIVE-SEAM, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE, OOC-NATIVE-GAPS, MIXED-ARROW-ECHO, ROUTE-LABEL-TRUTH-HARDEN | none |
+| [Local record library](roadmap/groups/library.md) | none | 36 L2-cli (1.1), 38 L3b-cli, 41 L5a-cli, 42 L5b-cli | none |
+| [Sources and targets](roadmap/groups/connect.md) | none | 64 CLI-CLOUD, 64b CLI-DB-SRC (1.1), 82 F07, 86 F01, 87 F02, AVRO-ORC (1.4), WAREHOUSE (1.5), CSV-TARGET-DIALECT | none |
+| [Quality and evidence](roadmap/groups/trust.md) | none | 68 F36, 69 F35, 70 F32 remainder, 72 F33 CLI verifier and engine signature, 78 F10, ANON (1.9) | none |
+| [Install, packaging and release](roadmap/groups/release.md) | 24zc CERT-PIN-CVES, 88 F44 CLI half, UPGRADE-KEY, 90 REL-PKG, 91 REL-WEB, 92 REL-DOCS, 93 REL-GATE, 94 CLI-REL, QA-BETA, PERF-GUIDE | 89 WIN-FEAS (1.0.1), 6 WIN-RUNNER (1.0.1), 90a REL-IMAGE, PIP-NATIVE-EXTRA (1.x) | 24zr SETUP-NER-JSON |
+| [Codebase health and CI](roadmap/groups/health.md) | 3 CI-E2, 24zi PROP-FALLBACK, 24zj PROP-SURFACE, 24zk PROP-SHIMS, 24zo CI-SELECT-GAP, SIGNATURE-SENTRY, F31-AUDIT, RATCHET-GROWTH | TNR-PLAN, TNR-ROUTES, TNR-DESCRIPTORS, TNR-REDACT-CATALOG, TNR-LIFECYCLE, TNR-TEST-SIZE, TNR-API-MANIFEST, TNR-REL-FALLBACK, RATCHET-BURNDOWN, STRUCTURE-REVIEW (last) | ENGINE-ARCH, 24ze DUP-GUARDS, 24zl PROP-GUARDS, 46 H-1 C0, 47 H-1 C1, 48 H-1 E1.1, 49 H-1 E6a, 50 H-1 E0r, 51 H-1 E1.2, then E1.3, 52 H-1 E2 and E4, 53 H-1 C3, 54 H-1 E7 |
+
+Engine fast-path gaps are due in early 2027 (owner 2026-11-22; the owner moved the date from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1. The named pandas exceptions in 1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the owner 2026-12-02); they show on the run card.
 
 Build order inside 1.0 follows each row's After column and the sequencing rules in
 [roadmap/working-rules.md](roadmap/working-rules.md). The release rows (90 to 94) come last.
@@ -114,8 +121,10 @@ Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/p
 | [roadmap/inbox.md](roadmap/inbox.md) | untriaged items and open owner questions |
 | [roadmap/working-rules.md](roadmap/working-rules.md) | how work moves, develop correctly, sequencing rules |
 | [roadmap/platform-parked.md](roadmap/platform-parked.md) | Platform V1, parked, with its rows for the restart |
-| [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md) | the compatibility rule: what breaks the contract (v2) and what does not (v1+) |
-| [roadmap/2.0-holding.md](roadmap/2.0-holding.md) | v2: accepted breaks, items that are v2 only if built the breaking way, and what is fixed for the life of 1.x |
+| [roadmap/post-1.0-plan.md](roadmap/post-1.0-plan.md) | the compatibility rule: what breaks the contract (2.0) and what does not (1.x) |
+| [roadmap/2.0-holding.md](roadmap/2.0-holding.md) | 2.0: accepted breaks, items that are 2.0 only if built the breaking way, and what is fixed for the life of 1.x |
+| [roadmap/releases-1x.md](roadmap/releases-1x.md) | the 1.x program: old V1+ and V2 branch work with 1.x ids, categories, landing steps and owner decisions; the order of releases 1.1 to 1.11 |
+| [roadmap/expr-engine.md](roadmap/expr-engine.md) | proposal for row EXPR-ENGINE: compile `formula`, `derived` and the group and window strategies to DuckDB SQL |
 | [roadmap/v2-v3-expansion-candidates.md](roadmap/v2-v3-expansion-candidates.md) | expansion candidates (formats, masks, generators, documents, media); a source for Later |
 | [roadmap/release-gates.md](roadmap/release-gates.md) | R1 (CLI V1) and R2 (Platform V1) completion gates |
 | [roadmap/row-detail.md](roadmap/row-detail.md) | detail, sources and FRAME findings for the track rows |

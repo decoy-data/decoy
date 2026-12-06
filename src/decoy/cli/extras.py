@@ -110,18 +110,22 @@ def require_extra(module_name: str, *, why: str) -> None:
 # Maps a pipeline source/target `type` discriminator (see
 # decoy_engine.config._sources / ._targets) to the module its lazy import
 # probes for. Only s3/gcs need this; local `file` sources need nothing.
-_CLOUD_ENDPOINT_MODULE: dict[str, str] = {
-    "s3": "boto3",
-    "gcs": "google.cloud.storage",
+# cloud type -> (SDK import name, target key field)
+_CLOUD_ENDPOINTS: dict[str, tuple[str, str]] = {
+    "s3": ("boto3", "key"),
+    "gcs": ("google.cloud.storage", "object"),
 }
+_CLOUD_ENDPOINT_MODULE: dict[str, str] = {t: module for t, (module, _) in _CLOUD_ENDPOINTS.items()}
+# The field of a cloud target that names the object, per type.
+CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINTS.items()}
 # The source and target `type` values that name a remote endpoint, from the one registry above.
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
 class UnsupportedCloudEndpointError(Exception):
-    """Neither `decoy run` nor `decoy.mask()` can read from or write to
+    """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
-    (`_load_sources_from_config` / `_write_mask_outputs` /
+    (`_load_sources_from_config` /
     `_run_chunked_mask` in run.py) only handle a `path`-typed source or
     target, and the engine's own S3/GCS connectors are never reached from
     either. Without this check a cloud source/target would be silently
@@ -195,15 +199,12 @@ def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
     (`ner_spacy_not_installed`); `ner_model_not_installed` means spaCy IS
     present and the fix is `spacy download <model>`, not an extra, so the
     engine's own message is left alone. Returns None for anything else
-    (including neither exception type, or an engine build old enough that
-    the class import itself fails), so the caller treats it as
+    (including neither exception type), so the caller treats it as
     unclassified rather than mislabeling it.
     """
-    try:
-        from decoy_engine.detection.ner import NerUnavailableError
-        from decoy_engine.plan import PlanCompileError
-    except ImportError:
-        return None
+    from decoy_engine.detection.ner import NerUnavailableError
+    from decoy_engine.plan import PlanCompileError
+
     if not isinstance(exc, (NerUnavailableError, PlanCompileError)):
         return None
     if getattr(exc, "code", None) != "ner_spacy_not_installed":

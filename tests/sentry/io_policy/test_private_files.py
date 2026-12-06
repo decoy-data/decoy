@@ -69,6 +69,9 @@ CHOKE_POINT = "_private_file.py"
 IMPLEMENTATION = frozenset({"_atomic.py", CHOKE_POINT})
 STAGED_FILE = "cli/io/_targets.py"
 DISPOSITIONS = frozenset({"public", "private", "staged", "read", "temp"})
+# A call to a private entry point or an added output primitive that G-ONE-OUTPUT-INVENTORY
+# registers (a row for `output_kind`); this sentry accepts and skips only such rows.
+ENTRY = "entry"
 
 PRIVATE_ENTRY = frozenset(
     {
@@ -87,11 +90,21 @@ _LEAF = frozenset(
         "write_text", "write_bytes", "to_csv", "to_parquet", "write_table", "ParquetWriter",
         "write_to_dataset", "write_dataset", "write_csv", "CSVWriter", "write_fixed_width",
         "extractall", "staged_local_target", "chmod", "lchmod",
+        "CompressedOutputStream", "GzipFile", "BZ2File", "LZMAFile", "ZipFile",
     }
 )  # fmt: skip
 # Raw sinks matched by the dotted name a bound import resolves to.
 _RESOLVED = frozenset({"os.open", "os.fdopen", "sqlite3.connect", "duckdb.connect"})
 _RESOLVED_PREFIX = ("tempfile.",)
+# The write primitives G-ONE-OUTPUT-INVENTORY adds to the scan. They are passed to `collect()` as a
+# parameter and are not part of `_LEAF` or `_RESOLVED`, so P1 does not ask for a row at every
+# `mkdir` in the repository.
+OUTPUT_PRIMITIVES = frozenset(
+    {
+        "replace_symlink", "publish_local_targets", "mkdir", "os.mkdir", "os.makedirs",
+        "os.symlink", "_commit_vault",
+    }
+)  # fmt: skip
 _COPY = ("shutil.copy", "shutil.copy2", "shutil.copyfile", "shutil.copytree", "shutil.move")
 _MODE_CALLS = frozenset({"os.chmod", "os.fchmod", "os.lchmod", "chmod", "lchmod"})
 _MODE_LITERAL = re.compile(r"^[rwxabt+]+(:[a-z]+)?$")
@@ -121,20 +134,26 @@ PRIVATE_CASES: dict[str, str] = {
     "api.py::_stage_source_entry::write_table::1": _SPOOL,
     "ci/debug.py::DebugSink.flush::write_local_target::1": _CI,
     "cli/ci.py::check::write_local_target::1": _CI,
+    "cli/io/_batch.py::write_journal_file::write_local_target::1": _UNIT
+    + "test_the_batch_journal_is_owner_only_under_umask_zero",
     "cli/compile_explain.py::compile::write_local_target::1": _E2E
     + "test_compile_output_is_private_and_its_bytes_are_the_rendered_plan",
-    "cli/fit.py::fit::write_local_target::1": _FIT_SCAN,
+    "cli/fit/_command.py::fit::write_local_target::1": _FIT_SCAN,
     "cli/scanning/_multi.py::run_scan::write_local_target::1": _FIT_SCAN,
-    "cli/report.py::_write_out::write_local_target::1": _REPORT,
-    "cli/report.py::_render::write_local_target::1": _REPORT,
-    "cli/run/_evidence.py::write_evidence::write_local_target::1": _E2E
+    "cli/report/_shared.py::_write_out::write_local_target::1": _REPORT,
+    "cli/report/_render.py::_render::write_local_target::1": _REPORT,
+    "cli/run/_evidence.py::_put::write_local_target::1": _E2E
     + "test_run_vault_and_evidence_are_private",
+    "cli/run/_result.py::_write_file::write_local_target::1": _E2E
+    + "test_run_result_file_is_private",
+    "cli/io/_integrity_report.py::_write::write_local_target::1": _E2E
+    + "test_run_post_scan_report_is_private",
     "cli/tokenize.py::detokenize::write_private_table::1": _RESTORED,
     "cli/unmask.py::unmask::write_private_table::1": _RESTORED,
     "cli/_token_vault.py::LocalTokenVault.__init__::open_private::1": _VAULT,
     "cli/_token_vault.py::LocalTokenVault.__init__::sqlite3.connect::1": _VAULT,
     "_resources.py::write_settings::write_atomic::1": _E2E + "test_setup_settings_file_is_private",
-    "distribution/installer.py::check_document_freshness::write_atomic::1": _UNIT
+    "distribution/trust_state.py::_store::write_atomic::1": _UNIT
     + "test_installer_trust_state_is_owner_only_under_umask_zero",
     "cli/io/_layout.py::create_run_folder::create_private_directory::1": _UNIT
     + "test_create_private_directory_is_0700_under_umask_000",
@@ -144,15 +163,17 @@ PRIVATE_CASES: dict[str, str] = {
     + "test_layout_files_are_owner_only_under_umask_zero",
     "cli/io/_layout.py::write_claim::write_atomic::1": _UNIT
     + "test_layout_files_are_owner_only_under_umask_zero",
-    "cli/io/_layout.py::RunLayout.commit_latest::write_atomic::1": _UNIT
-    + "test_layout_files_are_owner_only_under_umask_zero",
+    "cli/io/_pointer.py::_write_latest::write_atomic::1": _UNIT
+    + "test_latest_written_without_the_engine_lock_is_owner_only_under_umask_zero",
     "cli/io/_project.py::_create_once::write_local_target::1": _UNIT
     + "test_layout_files_are_owner_only_under_umask_zero",
     "cli/library/_fs.py::ensure_private_dir::create_private_directory::1": _LIBRARY,
     "cli/library/_fs.py::_write::write_atomic::1": _LIBRARY,
     "cli/library/_fs.py::open_database::open_private::1": _LIBRARY_LOCK,
     "cli/library/_fs.py::open_database::sqlite3.connect::1": _LIBRARY_LOCK,
-    "cli/library/_fs.py::write_dotfile_once::write_local_target::1": _LIBRARY,
+    "cli/library/_fs.py::_write_local::write_local_target::1": _LIBRARY,
+    "cli/lang/_shared.py::publish_text::write_local_target::1": _E2E
+    + "test_convert_new_output_is_private",
 }
 _CASE_MODULES = {
     "e2e:test_private_surfaces.py": ROOT / "tests/e2e/private_file/test_private_surfaces.py",
@@ -174,6 +195,7 @@ class Row:
     reason: str
     via: str = ""
     exit: str = ""
+    output_kind: str = ""
 
     @property
     def key(self) -> str:
@@ -186,8 +208,6 @@ def load_rows(text: str) -> list[Row]:
 
 ROWS = load_rows(ROWS_FILE.read_text(encoding="utf-8"))
 # The shrink-only baseline source (`tests/sentry/_baseline_sources.py`): rows that carry an exit.
-BASELINE_ROWS = tuple((r.key, r.reason) for r in ROWS if r.exit)
-
 
 # --- the scan -----------------------------------------------------------------------------
 
@@ -245,19 +265,20 @@ def _write_mode(call: ast.Call, *, builtin: bool) -> bool:
     )
 
 
-def classify(site: Site) -> str | None:
-    """The sink kind of a call, or None when the call is not watched."""
+def classify(site: Site, extra: frozenset[str] = frozenset()) -> str | None:
+    """The sink kind of a call, or None when the call is not watched. `extra` adds primitives
+    (dotted names for resolved imports, last names otherwise) to the watched set."""
     call = site.node
     if not isinstance(call, ast.Call):
         return None
     func = call.func
     resolved = site.name
     name = leaf(call, site.bound)  # the resolved member, so an import alias cannot hide a sink
-    if resolved and resolved in _MODE_CALLS | _RESOLVED:
+    if resolved and resolved in _MODE_CALLS | _RESOLVED | extra:
         return resolved
     if resolved and (resolved.startswith(_RESOLVED_PREFIX) or resolved in _COPY):
         return resolved
-    if name in PRIVATE_ENTRY or name in _LEAF:
+    if name in PRIVATE_ENTRY or name in _LEAF or name in extra:
         return name
     if name == "open":
         return "open" if _write_mode(call, builtin=isinstance(func, ast.Name)) else None
@@ -266,13 +287,14 @@ def classify(site: Site) -> str | None:
     return None
 
 
-def collect(files: Mapping[str, str]) -> list[Sink]:
-    """Every watched call in `files` (relative path to source), with one-based ordinals."""
+def collect(files: Mapping[str, str], extra: frozenset[str] = frozenset()) -> list[Sink]:
+    """Every watched call in `files` (relative path to source), with one-based ordinals.
+    `extra` adds primitives to the watched set without changing the module-level sets."""
     out: list[Sink] = []
     for rel in sorted(files):
         seen: dict[tuple[str, str], int] = {}
         for site in sites(ast.parse(files[rel]), with_calls=STAGE_CALLS):
-            kind = classify(site)
+            kind = classify(site, extra)
             if kind is None:
                 continue
             n = seen[(site.scope, kind)] = seen.get((site.scope, kind), 0) + 1
@@ -385,8 +407,20 @@ def _writes_stage_temp(sink: Sink) -> bool:
     return path is not None and is_staged_name(ast.Name(id=path), sink.site.with_names)
 
 
+def is_entry_row(row: Row) -> bool:
+    """A structurally valid `entry` row: its sink is a private entry point or an added output
+    primitive, and it has neither `via` nor `exit`. Its liveness is G-ONE-OUTPUT-INVENTORY's."""
+    return (
+        row.disposition == ENTRY
+        and row.sink in PRIVATE_ENTRY | OUTPUT_PRIMITIVES
+        and not row.via
+        and not row.exit
+    )
+
+
 def rule_p1(all_sinks: list[Sink], rows: list[Row]) -> list[str]:
     out: list[str] = []
+    rows = [r for r in rows if not is_entry_row(r)]
     live = _live(all_sinks)
     by_key: dict[str, Row] = {}
     for r in rows:
@@ -601,20 +635,19 @@ def test_the_live_tree_is_clean(files: dict[str, str]) -> None:
     assert run(files) == []
 
 
-def test_the_census_is_63_watched_sinks(files: dict[str, str]) -> None:
+def test_the_census_is_72_watched_sinks(files: dict[str, str]) -> None:
     sinks = watched(collect(files))
-    assert len(sinks) == 63
-    assert len([s for s in sinks if is_entry(s)]) == 26
+    assert len(sinks) == 72
+    assert len([s for s in sinks if is_entry(s)]) == 30
     counts: dict[str, int] = {}
     for r in ROWS:
-        counts[r.disposition] = counts.get(r.disposition, 0) + 1
-    assert counts == {"public": 23, "private": 4, "staged": 3, "temp": 2, "read": 5}
+        if r.disposition != ENTRY:
+            counts[r.disposition] = counts.get(r.disposition, 0) + 1
+    assert counts == {"public": 27, "private": 4, "staged": 3, "temp": 2, "read": 6}
 
 
 def test_the_baseline_has_two_rows_with_exits() -> None:
     doc = json.loads(BASELINE_FILE.read_text(encoding="utf-8"))
-    assert doc["sentry_id"] == "private-file-sinks"
-    assert doc["created_in"] == "X7c-S3"
     assert len(doc["entries"]) == 2
     assert all(e["exit"] for e in doc["entries"].values())
     assert doc["entries"] == baseline_entries(ROWS)

@@ -29,7 +29,7 @@ only -- kind, severity, timestamp, a human `detail` string, status, row
 count, timings, and the pipeline config path -- never source or output
 cell values, and never a secret (webhook URL, HMAC key, SMTP password).
 Log hygiene follows the same rule: `NotifyResult.target_host` is a
-host/domain only, never the full URL or address (see `_host_only` /
+host/domain only, no port, never the full URL or address (see `_host_only` /
 `_redact_email`).
 
 Best-effort, always: `dispatch()` never raises. A channel failure is
@@ -50,15 +50,21 @@ import logging
 import smtplib
 import time
 import urllib.error
-import urllib.request
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
-from urllib.parse import urlsplit
+
+from decoy_engine.safe_output import SafeRecordFilter
+
+from decoy import _outbound
+from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
+# Records logged on this logger print no exception text or raw %-args; a handler-level filter
+# would miss them when a host program attaches its own handler.
+logger.addFilter(SafeRecordFilter())
 
 ChannelKind = Literal["webhook", "slack", "email"]
 RunStatus = Literal["success", "failure"]
@@ -76,10 +82,16 @@ _WEBHOOK_MAX_BACKOFF_SECS: float = 16.0
 class NotifySpecError(ValueError):
     """A `--notify` spec string did not parse.
 
-    Raised for an unknown channel kind or a missing target. The caller
-    (`decoy run`) catches this BEFORE the pipeline runs and exits
-    EXIT_USAGE (D3): a bad spec is a usage error, never a run failure.
+    Raised for an unknown channel kind, a missing target or a URL scheme the channel does
+    not allow. The text is fixed: a spec can hold a webhook token, so it is never echoed.
+    `code` is the `--json` error code. The caller (`decoy run`) catches this BEFORE the
+    pipeline runs and exits EXIT_USAGE (D3): a bad spec is a usage error, never a run
+    failure.
     """
+
+    def __init__(self, message: str, code: str = "notify_spec_invalid") -> None:
+        super().__init__(message)
+        self.code = code
 
 
 @dataclass(frozen=True)
@@ -91,7 +103,7 @@ class NotifyChannel:
 @dataclass(frozen=True)
 class NotifyResult:
     kind: ChannelKind
-    target_host: str  # host/domain only -- never the full URL or address
+    target_host: str  # host/domain only, no port -- never the full URL or address
     delivered: bool
     detail: str | None = None  # short, non-secret diagnostic
 
@@ -110,6 +122,9 @@ class SmtpConfig:
     user: str | None = None
     password: str | None = None
     from_addr: str | None = None
+    # A value-free message when the env settings are unusable (a bad port). The email channel
+    # reports it and the other channels still send.
+    problem: str | None = None
 
     @property
     def configured(self) -> bool:
@@ -125,18 +140,27 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
     Raises NotifySpecError on an unknown kind or empty target.
     """
     if ":" not in spec:
-        raise NotifySpecError(
-            f"--notify expects 'kind:target' (kind in webhook, slack, email); got {spec!r}."
-        )
+        raise NotifySpecError("--notify expects 'kind:target' (kind in webhook, slack, email).")
     kind, target = spec.split(":", 1)
     kind = kind.strip().lower()
     target = target.strip()
     if kind not in _VALID_CHANNEL_KINDS:
-        raise NotifySpecError(
-            f"--notify kind must be one of webhook, slack, email; got {kind!r}."
-        )
+        raise NotifySpecError("--notify kind must be one of webhook, slack, email.")
     if not target:
         raise NotifySpecError(f"--notify {kind}: target is empty.")
+    if kind != "email":
+        purpose: _outbound.Purpose = "notify_webhook" if kind == "webhook" else "notify_slack"
+        try:
+            _outbound.check_scheme(target, purpose)
+            refused = False
+        except _outbound.OutboundRefused:
+            refused = True
+        if refused:
+            allowed = " or ".join(_outbound.allowed_schemes(purpose))
+            raise NotifySpecError(
+                f"--notify {kind}: the URL scheme is not allowed (use {allowed}).",
+                code="notify_url_scheme_refused",
+            )
     return NotifyChannel(kind=kind, target=target)  # type: ignore[arg-type]
 
 
@@ -247,11 +271,12 @@ def send_webhook(
     if signed:
         signature = hmac.new(secret_key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
         headers["X-Decoy-Signature"] = f"sha256={signature}"
-    req = urllib.request.Request(url, data=raw, method="POST", headers=headers)
 
     for attempt in range(_max_retries):
         try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
+            with _outbound.open_url(
+                url, purpose="notify_webhook", data=raw, method="POST", headers=headers, timeout=8
+            ) as resp:
                 status_code = resp.status
                 if 200 <= status_code < 300:
                     return True, (
@@ -273,13 +298,16 @@ def send_webhook(
                     attempt + 1,
                     _max_retries,
                 )
+        except _outbound.OutboundRefused as exc:
+            logger.warning("webhook %s refused: %s", _host_only(url), exc.code)
+            return False, exc.code
         except urllib.error.URLError as exc:
             logger.warning(
                 "webhook %s unreachable (attempt %d/%d): %s",
                 _host_only(url),
                 attempt + 1,
                 _max_retries,
-                exc,
+                type(exc).__name__,
             )
         if attempt < _max_retries - 1:
             delay = min(_WEBHOOK_BACKOFF_BASE_SECS * (2**attempt), _WEBHOOK_MAX_BACKOFF_SECS)
@@ -312,15 +340,22 @@ def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
             {"type": "section", "fields": fields},
         ]
     raw = json.dumps(body).encode("utf-8")
-    req = urllib.request.Request(
-        url, data=raw, method="POST", headers={"Content-Type": "application/json"}
-    )
     try:
-        with urllib.request.urlopen(req, timeout=10) as resp:
+        with _outbound.open_url(
+            url,
+            purpose="notify_slack",
+            data=raw,
+            method="POST",
+            headers={"Content-Type": "application/json"},
+            timeout=10,
+        ) as resp:
             delivered = 200 <= resp.status < 300
             return delivered, None if delivered else f"http {resp.status}"
+    except _outbound.OutboundRefused as exc:
+        logger.warning("slack webhook %s refused: %s", _host_only(url), exc.code)
+        return False, exc.code
     except urllib.error.URLError as exc:
-        logger.warning("slack webhook %s unreachable: %s", _host_only(url), exc)
+        logger.warning("slack webhook %s unreachable: %s", _host_only(url), type(exc).__name__)
         return False, "unreachable"
 
 
@@ -346,6 +381,8 @@ def send_email(
     Implicit-TLS (port 465) relays are out of scope for v1; use a
     STARTTLS-capable submission port (587) for encrypted delivery.
     """
+    if smtp is not None and smtp.problem is not None:
+        return False, smtp.problem
     if smtp is None or not smtp.configured:
         return False, "email not configured (set DECOY_NOTIFY_SMTP_HOST / DECOY_NOTIFY_SMTP_FROM)"
 
@@ -375,7 +412,7 @@ def send_email(
             server.send_message(msg)
         return True, None
     except Exception as exc:
-        logger.warning("SMTP send to %s failed: %s", _redact_email(to_addr), exc)
+        logger.warning("SMTP send to %s failed: %s", _redact_email(to_addr), type(exc).__name__)
         return False, "smtp send failed"
 
 
@@ -399,7 +436,9 @@ def dispatch(
     """
     results: list[NotifyResult] = []
     for ch in channels:
-        host = _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
+        host = (
+            _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
+        )
         try:
             if ch.kind == "webhook":
                 delivered, detail = send_webhook(ch.target, event, secret_key=webhook_secret)
@@ -408,9 +447,11 @@ def dispatch(
             else:
                 delivered, detail = send_email(ch.target, event, smtp=smtp)
         except Exception as exc:
-            logger.warning("notify channel %s failed: %s", ch.kind, exc)
+            logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
             delivered, detail = False, "unexpected error"
-        results.append(NotifyResult(kind=ch.kind, target_host=host, delivered=delivered, detail=detail))
+        results.append(
+            NotifyResult(kind=ch.kind, target_host=host, delivered=delivered, detail=detail)
+        )
     return results
 
 
@@ -418,13 +459,11 @@ def dispatch(
 
 
 def _host_only(url: str) -> str:
-    """Host/domain only, never the full URL (which may carry an auth token
-    in its path or query string, e.g. a Slack incoming-webhook URL)."""
-    try:
-        netloc = urlsplit(url).netloc
-        return netloc or "(unknown host)"
-    except Exception:
-        return "(unknown host)"
+    """The bare host (or IPv6 literal in brackets), never the port, the full URL (which may
+    carry an auth token in its path or query string, e.g. a Slack incoming-webhook URL) or
+    `user:password@`."""
+    parts = safe_url_parts(url)
+    return parts.host if parts else "(unknown host)"
 
 
 def _redact_email(addr: str) -> str:

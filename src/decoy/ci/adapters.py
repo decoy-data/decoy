@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from decoy._config_file import ConfigFileError, read_config_text
+from decoy._source_positions import Position
 from decoy.ci.contracts import (
     CheckOutcome,
     DriftCheck,
@@ -19,9 +19,9 @@ from decoy.ci.contracts import (
     PipelineRef,
     RegressionRef,
     SafeFinding,
+    SourceLocation,
 )
 from decoy.ci.debug import DebugSink
-from decoy.ci.locations import YamlSourceIndex
 from decoy.ci.manifest import LoadedManifest
 from decoy.ci.rule_codes import EVIDENCE_KINDS, rule_code, validation_codes
 from decoy.cli.exit_codes import (
@@ -32,6 +32,19 @@ from decoy.cli.exit_codes import (
     EXIT_USAGE,
     EXIT_WARNINGS,
 )
+
+
+def _source_location(rel: str, position: Position | None) -> SourceLocation | None:
+    """The report's location for a file-relative `Position`; a file-level one has no region."""
+    if position is None:
+        return None
+    return SourceLocation(
+        uri=rel,
+        start_line=position.line,
+        start_column=position.column,
+        end_line=position.end_line,
+        end_column=position.end_column,
+    )
 
 
 def failed(check_id: str, kind: str, sink: DebugSink) -> CheckOutcome:
@@ -82,27 +95,8 @@ def validation_outcome(
         rel = loaded.repo_relative(path)
         if rel is None or not path.is_file():
             return refused(check_id, "validation", "ci.input_missing")
-        try:
-            text = read_config_text(path)  # the one read; its text feeds the index and the gate
-        except ConfigFileError:
-            # Only the decode step can fail here: the loader's `yaml.not_utf8`, as `validate`.
-            finding = SafeFinding.create(
-                rule_id="validate.yaml.not_utf8",
-                level="error",
-                safe_message_id="ci.validation_failed",
-                check_id=check_id,
-                artifact_path=rel,
-            )
-            return CheckOutcome.create(
-                id=check_id,
-                kind="validation",
-                status="findings",
-                reason_code=None,
-                findings=[finding],
-                exit_code=EXIT_USAGE,
-            )
-        index = YamlSourceIndex.from_text(rel, text)
-        result = run_config_gate(path, text) if mode == "config" else run_gate(path, text)
+        # The gate loads the file once and gives each finding its own position.
+        result = run_config_gate(path) if mode == "config" else run_gate(path)
         findings: list[SafeFinding] = []
         for item in result.findings:
             logical = item.logical_path or item.location
@@ -116,7 +110,7 @@ def validation_outcome(
                         else "ci.validation_warning"
                     ),
                     check_id=check_id,
-                    location=index.locate(logical),
+                    location=_source_location(rel, item.position),
                     logical_path=logical,
                     artifact_path=rel,
                 )
@@ -141,7 +135,7 @@ def validation_outcome(
 
 
 # ---------------------------------------------------------------------------
-# Drift (saved STORM scans) over the existing categorizer
+# Drift (saved scans) over the existing categorizer
 # ---------------------------------------------------------------------------
 
 

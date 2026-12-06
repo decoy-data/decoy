@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from decoy.cli.extras import CLOUD_KEY_FIELD
 from decoy.cli.io._layout import new_run_id, quarantine_enabled, relative_outputs
 from decoy.cli.io._layout_errors import (
     CLOUD_TARGET_INVALID,
@@ -20,8 +21,8 @@ from decoy.cli.io._layout_errors import (
     LayoutError,
 )
 
-# Key field per cloud type. GCS stays refused until real-bucket evidence exists (AT-C40).
-_KEY_FIELD = {"s3": "key", "gcs": "object"}
+# Key field per cloud type comes from the endpoint registry in `cli/extras.py`. GCS stays refused until real-bucket evidence exists (AT-C40).
+_KEY_FIELD = CLOUD_KEY_FIELD
 _UNSUPPORTED_TYPES = frozenset({"gcs"})
 _RESERVED_BASENAME = "MANIFEST"
 # Fullmatch, never match: a trailing newline or a later bad segment must not pass.

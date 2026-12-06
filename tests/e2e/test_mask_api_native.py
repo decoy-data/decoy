@@ -112,7 +112,7 @@ def csv_config(tmp_path: Path) -> dict:
     }
 
 
-def test_mask_default_native_falls_back_silently(
+def test_mask_native_false_falls_back_silently(
     eligible_parquet_config: dict, tmp_path: Path, force_absent_companion: None
 ):
     """M4 regression (dennis round 2): the ordinary absent-companion case
@@ -124,7 +124,7 @@ def test_mask_default_native_falls_back_silently(
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        out = decoy.mask(config=eligible_parquet_config)
+        out = decoy.mask(config=eligible_parquet_config, native=False)
     assert isinstance(out, pd.DataFrame)
     assert (tmp_path / "out.csv").exists()
 
@@ -189,15 +189,18 @@ def test_mask_native_false_forces_legacy_pandas(eligible_parquet_config: dict, t
     assert (tmp_path / "out.csv").exists()
 
 
-def test_mask_default_broken_companion_fails_closed_no_return(
+@pytest.mark.companion_requirement
+def test_mask_default_broken_companion_refuses(
     eligible_parquet_config: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """Mirrors `decoy run`'s default-intent fail-closed-on-broken-companion
-    behavior: `mask()` returns no DataFrame and writes no output."""
+    """A default `mask()` with a broken companion raises before it reads anything, like
+    `decoy run`; `native=False` is the opt-out."""
     _patch(monkeypatch, _status("abi-mismatch", present=True, ok=False, abi_actual="v1"))
-    with pytest.raises(NativeGateError):
+    with pytest.raises(NativeGateError) as exc_info:
         decoy.mask(config=eligible_parquet_config)
+    assert exc_info.value.code == "native_required_abi_mismatch"
     assert not (tmp_path / "out.csv").exists()
+    assert len(decoy.mask(config=eligible_parquet_config, native=False)) > 0
 
 
 def test_mask_native_true_fails_closed_on_runtime_ineligible_candidate(

@@ -1,16 +1,15 @@
 """Unit tests for the S6 library one-liner API (`decoy.mask` / `decoy.scan`).
 
-`decoy.api` is a thin wrapper over `decoy_engine.run_pipeline` /
-`decoy_engine.profile_columns` -- the SAME entrypoints `decoy run` /
-`decoy scan` call. These tests prove:
+`decoy.mask` wraps `decoy_engine.run_pipeline`, the entrypoint `decoy run` calls; `decoy.scan`
+calls the shared scan function behind `decoy scan`. These tests prove:
 
   1. Basic mask/scan behavior (round-trip, keyed determinism, generate
      tables, multi-table dict data, error handling for malformed
      mask-secret / target / data shapes).
   2. Parity: `decoy.mask(...)` on a config produces byte-identical output
-     to `decoy run <same config>.yaml` (test_mask_parity_with_cli_run*),
-     and `decoy.scan(...)` on a file produces the identical ColumnProfile
-     to `decoy scan <same file>` (test_scan_parity_with_cli*).
+     to `decoy run <same config>.yaml` (test_mask_parity_with_cli_run*).
+     The matching `decoy.scan(...)` parity with `decoy scan --output` is in
+     `tests/unit/api_scan/`.
 
 See src/decoy/api.py for the design notes (why `data`/`out` need staged
 placeholder sources/targets before PipelineConfig validation).
@@ -396,25 +395,22 @@ def test_mask_parity_dataframe_matches_cli_csv_source(
 
 
 # --------------------------------------------------------------------------
-# decoy.scan -- basic behavior
+# decoy.scan -- basic behavior (the parity matrix and the input rules are in tests/unit/api_scan/)
 # --------------------------------------------------------------------------
 
 
-def test_scan_dataframe_returns_profile(sample_df: pd.DataFrame):
-    profile = decoy.scan(sample_df, source_label="customers")
+def test_scan_profile_keeps_a_rare_label_but_the_saved_document_floors_it():
+    """AT-C2 (row 24zm): the in-memory profile holds every value, as its docstring says, and
+    `profile_document` is what drops a label held by fewer than 10 rows before a save. It calls
+    the engine directly: `decoy.scan()` no longer returns the value-bearing profile."""
+    from decoy_engine import profile_columns, profile_document
 
-    assert profile.source_label == "customers"
-    assert profile.row_count == len(sample_df)
-    field_names = {f.name for f in profile.fields}
-    assert field_names == set(sample_df.columns)
-    ssn_field = next(f for f in profile.fields if f.name == "ssn")
-    assert ssn_field.pii_score > 0.5
-
-
-def test_scan_path_csv(sample_csv: Path):
-    profile = decoy.scan(sample_csv)
-    assert profile.source_label == sample_csv.name
-    assert profile.row_count == 3
+    df = pd.DataFrame({"tier": ["gold"] * 30 + ["silver"] * 29 + ["ZQRARELABEL"]})
+    profile = profile_columns(df, source_label="tiers", sample_strategy="head", sample_row_cap=None)
+    assert "ZQRARELABEL" in _json.dumps(profile.to_dict())
+    saved = _json.dumps(profile_document(profile))
+    assert "ZQRARELABEL" not in saved
+    assert "gold" in saved
 
 
 def test_scan_invalid_strategy_raises():
@@ -425,28 +421,6 @@ def test_scan_invalid_strategy_raises():
 def test_scan_invalid_data_type_raises():
     with pytest.raises(TypeError):
         decoy.scan(12345)
-
-
-# --------------------------------------------------------------------------
-# decoy.scan -- parity with `decoy scan`
-# --------------------------------------------------------------------------
-
-
-def test_scan_parity_with_cli_scan(sample_csv: Path, tmp_path: Path):
-    scan_out = tmp_path / "scan.json"
-    result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--output", str(scan_out)])
-    assert result.exit_code == 0, result.stdout
-    # --output holds the value-free scan-set/v1 core; its table is named from the file stem.
-    cli_profile = _json.loads(scan_out.read_text())["tables"][0]
-
-    lib_profile = decoy.scan(sample_csv).to_dict()
-
-    assert lib_profile["row_count"] == cli_profile["row_count"]
-    assert Path(lib_profile["source_label"]).stem == cli_profile["name"]
-    assert lib_profile["reid_risk_score"] == cli_profile["reid_risk_score"]
-    lib_fields = {f["name"]: f["pii_score"] for f in lib_profile["fields"]}
-    cli_fields = {f["name"]: f["pii_score"] for f in cli_profile["fields"]}
-    assert lib_fields == cli_fields
 
 
 # --------------------------------------------------------------------------
@@ -694,14 +668,20 @@ def test_mask_refuses_quarantine_through_a_link_to_a_hard_linked_target(
 
 
 def test_mask_refuses_equal_targets_no_table_writes(tmp_path: Path, nothing_runs: None):
-    # Every file target takes part, as in `decoy run` and `decoy validate`.
+    # Since engine 0.28.6 (b943fce90, PROP-FALLBACK A8a) a target key that names no table is
+    # refused at config validation (`target_table_unknown`), so the spare targets never reach
+    # the collision check; the engine's config error names each one and nothing is written.
     config = _two_tables(tmp_path, str(tmp_path / "a.csv"), str(tmp_path / "b.csv"))
     unused = {"type": "file", "format": "csv", "path": str(tmp_path / "unused.csv")}
     config["targets"]["ghost_a"] = unused
     config["targets"]["ghost_b"] = dict(unused)
-    with pytest.raises(Exception) as exc:
+    with pytest.raises(ConfigValidationError) as exc:
         decoy.mask(config=config)
-    _assert_collision(exc, "targets.ghost_a.path", "targets.ghost_b.path")
+    message = str(exc.value)
+    assert "target_table_unknown" in message
+    assert "targets.ghost_a" in message and "targets.ghost_b" in message
+    assert str(tmp_path) not in message
+    assert exc.value.__cause__ is None and exc.value.__context__ is None
     assert not (tmp_path / "unused.csv").exists()
 
 

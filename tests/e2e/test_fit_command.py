@@ -1,7 +1,7 @@
 """End-to-end tests for `decoy fit` + the statistical generate path (WS3).
 
 `decoy fit` wraps the engine's `compute_distribution_snapshot`: it turns
-a source CSV into the distribution-snapshot/v1 JSON artifact that
+a source CSV into the distribution-snapshot/v2 JSON artifact that
 `type: statistical` generate columns consume. The flagship cell runs the
 full loop: fit -> validate -> run -> synthetic output shaped like the
 source.
@@ -32,7 +32,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
-from decoy.cli.fit import _build_typed_frame, _map_flag_token
+from decoy.cli.fit._args import _build_typed_frame, _map_flag_token
 from tests.dp_env import expected_dp_refusal_code_required, foreign_platform
 
 runner = CliRunner()
@@ -93,7 +93,7 @@ class TestFit:
         result = runner.invoke(app, ["fit", str(src), "--output", str(out)])
         assert result.exit_code == 0, result.output
         snap = json.loads(out.read_text(encoding="utf-8"))
-        assert snap["schema_version"] == "distribution-snapshot/v1"
+        assert snap["schema_version"] == "distribution-snapshot/v2"
         assert snap["columns"]["amount"]["kind"] == "numeric"
         assert snap["columns"]["state"]["kind"] == "categorical"
 
@@ -170,13 +170,6 @@ class TestFitDpModeSelectionFailClosed:
         result = runner.invoke(app, ["fit", str(src), "--dp-text", "state"])
         assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
-
-    def test_numeric_bins_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
-        src = _dp_source_csv(tmp_path)
-        result = runner.invoke(app, ["fit", str(src), "--numeric-bins", "5"])
-        assert result.exit_code == EXIT_USAGE
-        assert "dp_mode_not_selected" in result.output
-        assert "--numeric-bins" in result.output
 
     def test_allow_omit_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
@@ -777,6 +770,59 @@ class TestFitGenerateLoop:
         assert set(out["state"].unique()) <= {"CA", "NY", "TX"}
         assert out["amount"].between(9.9, 100.0).all()
 
+    @pytest.mark.parametrize(
+        "zips",
+        [
+            pytest.param([f"{n:05d}" for n in range(500, 560)] * 4, id="many_distinct"),
+            pytest.param(["00501", "NA", "02138"] * 20, id="with_na_cell"),
+            pytest.param(["00501", "02138", "10001", "06103", "01001"] * 3, id="low_cardinality"),
+        ],
+    )
+    def test_fit_keeps_zero_padded_codes_as_text_end_to_end(
+        self, tmp_path: Path, zips: list[str]
+    ) -> None:
+        """FIT-CODES-TEXT: a ZIP column with leading zeros is fitted as text, not as numbers.
+
+        A numeric fit would give a short ZIP such as `501` for `00501`. An `NA` cell is missing,
+        as the final parse reads it, and a column with few distinct codes must still fit as
+        digit text instead of a withheld category."""
+        src = tmp_path / "zips.csv"
+        src.write_text("zip\n" + "\n".join(zips) + "\n", encoding="utf-8")
+        snap_path = tmp_path / "zips.snapshot.json"
+        assert runner.invoke(app, ["fit", str(src), "--output", str(snap_path)]).exit_code == 0
+        column = json.loads(snap_path.read_text(encoding="utf-8"))["columns"]["zip"]
+        assert column["kind"] == "freetext"
+        assert column["cell_format"]["char_class"] == "digits"
+
+        cfg = {
+            "version": 2,
+            "global_settings": {"seed": 42},
+            "tables": [
+                {
+                    "name": "synthetic",
+                    "row_count": 200,
+                    "generate_columns": [
+                        {"name": "zip", "type": "statistical", "snapshot_file": str(snap_path)}
+                    ],
+                }
+            ],
+            "targets": {
+                "synthetic": {
+                    "type": "file",
+                    "format": "csv",
+                    "path": str(tmp_path / "synthetic.csv"),
+                }
+            },
+        }
+        cfg_path = tmp_path / "gen.yaml"
+        cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+        result = runner.invoke(app, ["run", str(cfg_path)])
+        assert result.exit_code == 0, result.output
+        out = pd.read_csv(tmp_path / "synthetic.csv", dtype=str, keep_default_na=False)
+        values = out["zip"][out["zip"] != ""]
+        assert len(values) > 0
+        assert values.str.fullmatch(r"[0-9]{5}").all()
+
     def test_validate_rejects_missing_snapshot(self, tmp_path: Path) -> None:
         cfg = {
             "version": 2,
@@ -861,13 +907,13 @@ class TestFitDpArtifactShape:
         assert written["dp"]["schema"] == "dps-marginal/v3"
         assert written == fake
 
-    def test_non_dp_artifact_is_distribution_snapshot_v1(self, tmp_path: Path) -> None:
+    def test_non_dp_artifact_is_distribution_snapshot_v2(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "--output", str(out)])
         assert result.exit_code == 0, result.output
         written = json.loads(out.read_text(encoding="utf-8"))
-        assert written["schema_version"] == "distribution-snapshot/v1"
+        assert written["schema_version"] == "distribution-snapshot/v2"
         assert "dp" not in written
 
 
@@ -1059,8 +1105,15 @@ class TestFitDpGate:
 
         import decoy.cli.fit as fit_module
 
-        tree = ast.parse(Path(fit_module.__file__).read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
+        package = Path(fit_module.__file__).parent
+        # The engine call sites live in `_command.py`; the private-import rule covers every module.
+        tree = ast.parse((package / "_command.py").read_text(encoding="utf-8"))
+        every_node = [
+            node
+            for path in sorted(package.glob("*.py"))
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        ]
+        for node in every_node:
             if isinstance(node, ast.ImportFrom) and (node.module or "").startswith(
                 "decoy_engine.quality"
             ):

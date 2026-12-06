@@ -42,7 +42,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import hashlib
 import http.server
 import json
 import os
@@ -58,6 +57,22 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from packaging_tools._verified_install import (
+    StepFailed,
+    VerifiedInstall,
+    run_step,
+    verified_install,
+)
+from packaging_tools._verified_install import (
+    bundle_env as _bundle_env,
+)
+from packaging_tools._verified_install import (
+    err as _err,
+)
+from packaging_tools._verified_install import (
+    pem_body as _pem_body,
+)
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _CANDIDATE_FLAGS = ("--from-dist", "--candidate", "--pubkey", "--target")
@@ -93,7 +108,6 @@ def _build_cli_wheel(version: str, wheels: Path) -> None:
     Bumps BOTH version sources the CLI carries today: the pyproject dist version and
     the ``__version__`` literal in src/decoy/_version.py (what ``decoy --version`` and
     the update check read). A real release bumps both; this mirrors that."""
-    import re
 
     import tomllib
 
@@ -155,17 +169,6 @@ def _serve(directory: Path):
         httpd.shutdown()
 
 
-def _bundle_env(**extra: str) -> dict:
-    """Env for a subprocess that must run the INSTALLED BUNDLE, not the repo checkout.
-    Strips PYTHONPATH/PYTHONHOME so the bundle imports its own decoy/decoy_engine (the
-    whole point of the smoke); a leaked PYTHONPATH=src would silently test the checkout."""
-    env = dict(os.environ)
-    env.pop("PYTHONPATH", None)
-    env.pop("PYTHONHOME", None)
-    env.update(extra)
-    return env
-
-
 def _install(install_sh: Path, *, home: Path, bindir: Path, version_url: str, pub: Path,
              extra_env: dict | None = None) -> subprocess.CompletedProcess:
     env = _bundle_env(DECOY_HOME=str(home), DECOY_BIN_DIR=str(bindir),
@@ -209,13 +212,13 @@ def main(argv: list[str] | None = None) -> int:
     _run_build_bundle(python_src, wheels, dist, "0.1.0", priv)
     serve = work / "serve"
     (serve / "cli").mkdir(parents=True)
-    v1dir = serve / "0.1.0"
+    v1dir = serve / "v0.1.0"
     v1dir.mkdir()
     for f in dist.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
         shutil.copy(f, v1dir / f.name)
 
     with _serve(serve) as base:
-        _make_version_doc(dist, serve / "cli" / "version.json", f"{base}/0.1.0", "0.1.0", priv)
+        _make_version_doc(dist, serve / "cli" / "version.json", base, "0.1.0", priv)
         vurl = f"{base}/cli/version.json"
 
         # CASE 1: clean install + --version + run
@@ -260,11 +263,11 @@ def main(argv: list[str] | None = None) -> int:
         nonat = _make_no_native_bundle(work, dist, priv)
         nn_serve = work / "serve_nn"
         (nn_serve / "cli").mkdir(parents=True)
-        (nn_serve / "0.1.0").mkdir()
+        (nn_serve / "v0.1.0").mkdir()
         for f in nonat.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
-            shutil.copy(f, nn_serve / "0.1.0" / f.name)
+            shutil.copy(f, nn_serve / "v0.1.0" / f.name)
         with _serve(nn_serve) as nnbase:
-            _make_version_doc(nonat, nn_serve / "cli" / "version.json", f"{nnbase}/0.1.0", "0.1.0", priv)
+            _make_version_doc(nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv)
             h4 = work / "h4"
             r = _install(install_sh, home=h4, bindir=work / "b4",
                          version_url=f"{nnbase}/cli/version.json", pub=pub)
@@ -279,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             dist2 = work / "dist2"
             _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
-            v2dir = serve / "0.2.0"
+            v2dir = serve / "v0.2.0"
             v2dir.mkdir()
             for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
                 shutil.copy(f, v2dir / f.name)
@@ -288,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
             # earlier HTTP cases). It exercises the identical verify + swap + rollback
             # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
             up_doc = serve / "cli" / "version-upgrade.json"
-            _make_version_doc(dist2, up_doc, f"file://{v2dir}", "0.2.0", priv)
+            _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv)
             _run_upgrade_cases(bindir, f"file://{up_doc}", pub, check)
         finally:
             _build_cli_wheel("0.1.0", wheels)  # restore the wheels dir
@@ -349,24 +352,6 @@ def _run_upgrade_cases(bindir: Path, doc_url: str, pub: Path, check) -> None:
 # --- candidate mode (REL-GATE 5.4) ----------------------------------------------------------
 
 NATIVE_PIPELINE = REPO_ROOT / "packaging_tools" / "smoke" / "native.yaml"
-
-
-_PEM_BLOCK = re.compile(r"-----BEGIN PUBLIC KEY-----[^-]*-----END PUBLIC KEY-----")
-
-
-def _pem_body(pem: str) -> str:
-    return "".join(pem.replace("-----BEGIN PUBLIC KEY-----", "")
-                   .replace("-----END PUBLIC KEY-----", "").split())  # fmt: skip
-
-
-class StepFailed(Exception):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-def _err(msg: str) -> None:
-    print(f"smoke: {msg}", file=sys.stderr, flush=True)
 
 
 def _usage_problem(args: argparse.Namespace, host: str | None) -> str | None:
@@ -432,117 +417,20 @@ def run_outputs(stdout: str, work: Path) -> list[Path] | None:
     return paths
 
 
-class _Candidate:
-    """One candidate-mode run. Every path it writes is under ``root``, never under ``dist``."""
+class _Candidate(VerifiedInstall):
+    """One candidate-mode run: the verified install plus the steps that exercise it."""
 
     def __init__(self, args: argparse.Namespace, root: Path) -> None:
-        self.dist = Path(args.from_dist)
-        self.candidate_path = Path(args.candidate)
-        self.pubkey_path = Path(args.pubkey)
-        self.pub_pem = ""
-        self.target = args.target
-        self.root = root
-        self.copy = root / "dist"
-        self.record: dict[str, str] = {}
-        self.listing: dict[str, str] = {}
+        super().__init__(
+            dist=Path(args.from_dist),
+            candidate_path=Path(args.candidate),
+            pubkey_path=Path(args.pubkey),
+            target=args.target,
+            root=root,
+        )
         self.engine_version = ""
 
-    # One method per name in `candidate.SMOKE_STEPS`; the run stops at the first failure.
-    def candidate(self) -> None:
-        from packaging_tools import candidate as cand
-
-        try:
-            self.record = cand.read_candidate(self.candidate_path)
-            sums = (self.dist / cand.SUMS_NAME).read_bytes()
-            self.listing = cand.parse_sums(sums.decode("utf-8"))
-        except (OSError, ValueError):
-            raise StepFailed("smoke_candidate_mismatch")
-        if hashlib.sha256(sums).hexdigest() != self.record["sha256sums_sha256"]:
-            raise StepFailed("smoke_candidate_mismatch")
-        present = {p.name for p in self.dist.iterdir() if p.is_file() and cand.listed(p.name)}
-        if present != set(self.listing):
-            raise StepFailed("smoke_candidate_mismatch")
-        self.copy.mkdir()
-        for name, digest in self.listing.items():
-            shutil.copyfile(self.dist / name, self.copy / name)
-            if cand.sha256_file(self.copy / name) != digest:
-                raise StepFailed("smoke_candidate_mismatch")
-
-    def version_document(self) -> None:
-        from urllib.parse import urlparse
-
-        from decoy.distribution import version_document as vd
-        from packaging_tools.candidate import VERSION_DOCUMENT
-
-        try:
-            self.pub_pem = self.pubkey_path.read_text(encoding="utf-8")
-            data = (self.copy / VERSION_DOCUMENT).read_bytes()
-            signature = (self.copy / f"{VERSION_DOCUMENT}.sig").read_text(encoding="utf-8")
-            if not vd.verify_document(data, signature.strip(), expected_public_pem=self.pub_pem):
-                raise ValueError("signature")
-            payload = vd.parse_document(data)
-            # A local-bundle install skips the document, so this is the only check that a
-            # real install would not refuse it as expired.
-            vd.check_fresh(payload)
-        except (OSError, ValueError):
-            raise StepFailed("smoke_version_document_invalid")
-        version = self.record["cli_version"]
-        if vd.is_yanked(payload, version):
-            raise StepFailed("smoke_version_document_invalid")
-        artifacts = payload.get("artifacts")
-        tarballs = {n for n in self.listing if n.endswith(".tar.gz")}
-        if payload.get("latest") != version or not isinstance(artifacts, dict):
-            raise StepFailed("smoke_version_document_invalid")
-        named = set()
-        for target in artifacts:
-            entry = vd.select_artifact(payload, target)
-            name = f"decoy-{version}-{target}.tar.gz"
-            if (
-                entry is None
-                or entry["sha256"] != self.listing.get(name)
-                or Path(urlparse(entry["url"]).path).name != name
-                or Path(urlparse(entry["sig"]).path).name != f"{name}.sig"
-                or f"{name}.sig" not in self.listing
-            ):
-                raise StepFailed("smoke_version_document_invalid")
-            named.add(name)
-        if named != tarballs or self.target not in artifacts:
-            raise StepFailed("smoke_version_document_invalid")
-
-    def installer_key(self) -> None:
-        from decoy.distribution.release_key import PLACEHOLDER_MARKER
-        from packaging_tools.candidate import INSTALLERS
-
-        if "install.sh" not in self.listing:
-            raise StepFailed("smoke_candidate_mismatch")
-        # An installer pinning another key installs the local bundle signed with that key but
-        # refuses the version document every real install reads, so its key must be --pubkey.
-        want = {_pem_body(self.pub_pem)}
-        for name in INSTALLERS:
-            if name in self.listing:
-                text = (self.copy / name).read_text(encoding="utf-8")
-                pinned = {_pem_body(block) for block in _PEM_BLOCK.findall(text)}
-                if PLACEHOLDER_MARKER in text or pinned != want:
-                    raise StepFailed("smoke_placeholder_key")
-
-    def install(self) -> None:
-        name = f"decoy-{self.record['cli_version']}-{self.target}.tar.gz"
-        tarball = self.copy / name
-        # The sidecar carries the digest the candidate step verified, not a fresh one, so a
-        # tarball swapped after that step fails the installer's checksum.
-        tarball.with_name(f"{name}.sha256").write_text(f"{self.listing[name]}  {name}\n")
-        run = subprocess.run(
-            ["sh", str(self.copy / "install.sh"), "--version", self.record["cli_version"]],
-            cwd=self.root,
-            env=self._env(DECOY_LOCAL_BUNDLE=str(tarball)),
-            capture_output=True,
-            text=True,
-        )
-        if run.returncode != 0:
-            lines = run.stderr.strip().splitlines()
-            _err(f"installer: {lines[-1] if lines else 'no output'}")
-            raise StepFailed("smoke_install_failed")
-
+    # The rest of `candidate.SMOKE_STEPS` after `INSTALL_STEPS`; the run stops at the first failure.
     def bundle_key(self) -> None:
         pem = self._bundle_python(
             "import sys\n"
@@ -594,7 +482,7 @@ class _Candidate:
 
     def template(self) -> None:
         work = self._workdir("template")
-        shown = self._decoy("show", "template", "minimal")
+        shown = self._decoy("show", "template", "minimal", "--yaml")
         if shown.returncode != 0:
             raise StepFailed("smoke_template_failed")
         (work / "pipeline.yaml").write_text(shown.stdout, encoding="utf-8")
@@ -608,45 +496,14 @@ class _Candidate:
         if run.returncode != 0 or run_outputs(run.stdout, work) is None:
             raise StepFailed("smoke_template_failed")
 
-    def _env(self, **extra: str) -> dict:
-        # No DECOY_* or XDG_* setting of the caller's reaches the installed decoy: a library,
-        # project or telemetry endpoint would send its records outside the temp root.
-        env = {k: v for k, v in _bundle_env().items() if not k.startswith(("DECOY_", "XDG_"))}
-        env.update(
-            DECOY_HOME=str(self.root / "home"),
-            DECOY_BIN_DIR=str(self.root / "bin"),
-            HOME=str(self.root / "user"),
-            DECOY_NO_UPDATE_CHECK="1",
-            **extra,
-        )
-        return env
-
     def _workdir(self, name: str) -> Path:
         path = self.root / name
         path.mkdir()
         return path
 
-    def _decoy(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        launcher = self.root / "bin" / "decoy"
-        return subprocess.run(
-            [str(launcher), *args],
-            cwd=cwd or self.root,
-            env=self._env(),
-            capture_output=True,
-            text=True,
-        )
-
-    def _bundle_python(self, code: str) -> str | None:
-        python = self.root / "home" / "current" / "python" / "bin" / "python3"
-        run = subprocess.run(
-            [str(python), "-I", "-c", code], env=self._env(), capture_output=True, text=True
-        )
-        return run.stdout if run.returncode == 0 else None
-
-
 def candidate_main(argv: list[str]) -> int:
     from decoy.distribution.targets import detect_target
-    from packaging_tools.candidate import SMOKE_STEPS, SUMMARY_SCHEMA
+    from packaging_tools.candidate import INSTALL_STEPS, SMOKE_STEPS, SUMMARY_SCHEMA
 
     ap = argparse.ArgumentParser(prog="smoke_install (candidate mode)")
     ap.add_argument("--from-dist", help="the signed candidate set (read only)")
@@ -668,26 +525,11 @@ def candidate_main(argv: list[str]) -> int:
     steps: dict[str, str] = {}
     root = Path(tempfile.mkdtemp(prefix="decoy-smoke-"))
     run = _Candidate(args, root)
-    try:
-        for step in SMOKE_STEPS[:-1]:  # the last, cleanup, is decided after the finally
-            try:
-                getattr(run, step)()
-            except StepFailed as failure:
-                steps[step] = "fail"
-                _err(f"{step}: FAIL {failure.code}")
-                break
-            except Exception as exc:  # any other error is a red step, never a skipped summary
-                steps[step] = "fail"
-                _err(f"{step}: FAIL smoke_step_error ({type(exc).__name__})")
-                break
-            steps[step] = "pass"
-            _err(f"{step}: pass")
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
-    removed = not root.exists()
-    steps["cleanup"] = "pass" if removed else "fail"
-    if not removed:
-        _err("cleanup: FAIL smoke_temp_root_left (the temp root and its secret are still there)")
+    with verified_install(run, steps) as installed:
+        # The last step, cleanup, is decided after the root is removed.
+        rest = SMOKE_STEPS[len(INSTALL_STEPS) : -1]
+        if installed:
+            all(run_step(run, step, steps) for step in rest)
     summary = {
         "schema": SUMMARY_SCHEMA,
         "platform": args.target,

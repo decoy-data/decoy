@@ -23,11 +23,12 @@ adds it to the watch set. `csv.writer` and `write_text` are not table writers he
 from __future__ import annotations
 
 import ast
-import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from tests.sentry._ratchet import load_allowlist
 from tests.sentry.io_policy._calls import (
     call_contexts,
     call_sites,
@@ -39,15 +40,27 @@ from tests.sentry.io_policy._calls import (
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
 CHOKE_POINT = "cli/io/_targets.py"
-WRITERS = ("_write_table", "write_chunked_output", "_write_fixed_width")
+WRITERS = ("_write_table", "write_chunked_output", "_write_fixed_width", "_write_csv")
+# A feeder calls only `writer.write_batch` on a writer its caller built, so it has no watched
+# write site of its own. It is allowed by exact (path, name), and its callers are pinned below.
+FEEDERS = ("_write_csv",)
+FEEDER_CALLERS = {
+    ("cli/io/_targets.py", "_write_table"),
+    ("cli/io/_targets.py", "write_chunked_output"),
+}
 # These two stage their output: every path they write is the temp that `staged_local_target`
 # yields. `_write_fixed_width` is exempt: the engine's `write_fixed_width` stages and publishes
 # atomically by itself, so wrapping it would stage twice.
 STAGED_WRITERS = ("_write_table", "write_chunked_output")
 # `_write_table` receives its stager as `stage`; the callers below are checked to pass real ones.
-STAGE_CALLS = frozenset({"stage", "staged_local_target", "staged_private_target"})
+# `open_csv_sink(tmp, path)` yields a stream over the stager's temp, so a name it binds is a staged
+# name too; `test_open_csv_sink_wraps_only_the_stagers_temp` checks that its first argument is.
+# `_staged_chunked` is the chunked writer's staging wrapper; `test_staged_chunked_only_stages`
+# checks that it opens nothing but `staged_local_target`.
+STAGE_CALLS = frozenset(
+    {"stage", "staged_local_target", "staged_private_target", "open_csv_sink", "_staged_chunked"}
+)
 STAGERS = frozenset({"staged_local_target", "staged_private_target"})
-BASELINE = ROOT / "tests" / "sentry" / "baselines" / "target-writes-allow.json"
 
 _METHODS = frozenset({"to_csv", "to_parquet"})
 _PARQUET = {"write_table", "ParquetWriter", "write_to_dataset"}
@@ -63,14 +76,9 @@ class AllowedWrite:
     reason: str
 
 
-ALLOWLIST: tuple[AllowedWrite, ...] = (
-    AllowedWrite(
-        "api.py",
-        "_stage_source_entry",
-        1,
-        "Spools in-memory data= to a private temp Parquet read back as a source; "
-        "not a target write.",
-    ),
+ALLOWLIST: tuple[AllowedWrite, ...] = tuple(
+    AllowedWrite(*key.split("::"), e["sites"], e["reason"])
+    for key, e in load_allowlist("target-writes-allow").items()
 )
 
 
@@ -118,12 +126,6 @@ def test_allowlist_has_reasons_and_unique_identities() -> None:
     assert all(len(a.reason) >= 15 for a in ALLOWLIST)
 
 
-def test_baseline_json_records_the_same_entries_and_reasons() -> None:
-    entries = json.loads(BASELINE.read_text(encoding="utf-8"))["entries"]
-    expected = {f"{a.file}::{a.function}": {"reason": a.reason} for a in ALLOWLIST}
-    assert entries == expected
-
-
 def _outside_writers(source: str) -> list[str]:
     return sorted({scope for _l, scope in write_sites(source) if scope not in WRITERS})
 
@@ -132,7 +134,8 @@ def test_writer_module_writes_only_in_its_writers() -> None:
     source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
     scopes = {scope for _l, scope in write_sites(source)}
     assert _outside_writers(source) == []
-    assert set(WRITERS) <= scopes, f"writers with no write site: {sorted(set(WRITERS) - scopes)}"
+    missing = set(WRITERS) - set(FEEDERS) - scopes
+    assert not missing, f"writers with no write site: {sorted(missing)}"
     seeded = source + "\n\ndef sneaky(df, p):\n    df.to_csv(p)\n"
     assert _outside_writers(seeded) == ["sneaky"]
 
@@ -148,6 +151,8 @@ def test_writer_module_writes_only_in_its_writers() -> None:
         "import pyarrow.parquet as pq\ndef f(t, p):\n    pq.write_to_dataset(t, p)\n",
         "import pyarrow.csv\ndef f(t, p):\n    pyarrow.csv.write_csv(t, p)\n",
         "import pyarrow.csv as pc\ndef f(p, s):\n    pc.CSVWriter(p, s)\n",
+        "from pyarrow.csv import CSVWriter\ndef f(p, s):\n    CSVWriter(p, s)\n",
+        "import pyarrow.csv as pc\ndef f(t, p):\n    pc.write_csv(t, p)\n",
         "import pyarrow.parquet.core\ndef f(t, p):\n    pyarrow.parquet.core.write_table(t, p)\n",
         "import pyarrow.dataset as ds\ndef f(t, p):\n    ds.write_dataset(t, p)\n",
         "import pyarrow as pa\ndef f(t, p):\n    pa.parquet.write_table(t, p)\n",
@@ -252,6 +257,150 @@ def test_staged_writers_write_only_to_their_staged_temp() -> None:
     assert set(STAGED_WRITERS) <= covered, "a staged writer has no write call to check"
 
 
+# OUTPUT-METADATA-LEAK (CC-6): a Parquet target carries only the engine's allow-listed metadata.
+# Each Parquet sink in these writers takes a value the same function made with `output_table`
+# or `output_schema`, so source metadata cannot reach a published file.
+SANITIZED_WRITERS = ("_write_table", "write_chunked_output")
+_SANITIZERS = frozenset({"output_table", "output_schema"})
+# (positional index, keyword) of the value each Parquet sink call writes.
+_PARQUET_VALUE: dict[str, tuple[int, str] | None] = {
+    "write_table": (0, "table"),
+    "write_to_dataset": (0, "table"),
+    "ParquetWriter": (1, "schema"),
+    "to_parquet": None,  # the receiver is the data; never sanitized, always a finding
+}
+
+
+def _makes(expr: ast.AST) -> bool:
+    return any(
+        isinstance(n, ast.Call)
+        and (getattr(n.func, "id", None) or getattr(n.func, "attr", None)) in _SANITIZERS
+        for n in ast.walk(expr)
+    )
+
+
+def _sanitized_before(func: ast.AST, name: str, line: int) -> bool:
+    """The last assignment to `name` above `line` in `func` is made by a sanitizer call."""
+    last: tuple[int, bool] | None = None
+    for node in ast.walk(func):
+        value: ast.expr | None
+        if isinstance(node, ast.Assign):
+            targets = [t for t in node.targets if isinstance(t, ast.Name)]
+            value = node.value
+        elif isinstance(node, (ast.AnnAssign, ast.AugAssign)) and isinstance(node.target, ast.Name):
+            targets = [node.target]
+            value = node.value
+        else:
+            continue
+        if value is None or node.lineno >= line:
+            continue
+        if any(t.id == name for t in targets) and (last is None or node.lineno > last[0]):
+            last = (node.lineno, _makes(value))
+    return last is not None and last[1]
+
+
+def _is_sanitized(expr: ast.expr | None, func: ast.AST, line: int) -> bool:
+    if isinstance(expr, ast.Call):
+        return _makes(expr)
+    return isinstance(expr, ast.Name) and _sanitized_before(func, expr.id, line)
+
+
+def unsanitized_parquet_writes(source: str) -> list[tuple[int, str]]:
+    """(line, scope) for each Parquet sink in a sanitized writer fed a value it did not sanitize.
+
+    Also covers the per-chunk `writer.write_table(x)` method call: `x` must be sanitized too.
+    """
+    tree = ast.parse(source)
+    funcs = {
+        n.name: n
+        for n in tree.body
+        if isinstance(n, ast.FunctionDef) and n.name in SANITIZED_WRITERS
+    }
+    bad = []
+    for call, scope, _names in call_contexts(
+        source, qualified_match=_owns, method_names=_METHODS, with_calls=STAGE_CALLS
+    ):
+        if scope not in SANITIZED_WRITERS or scope not in funcs:
+            continue
+        func = call.func
+        member = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+        if member not in _PARQUET_VALUE:
+            continue
+        slot = _PARQUET_VALUE[member]
+        value = None
+        if slot is not None:
+            value = next((k.value for k in call.keywords if k.arg == slot[1]), None)
+            if value is None and len(call.args) > slot[0]:
+                value = call.args[slot[0]]
+        if slot is None or not _is_sanitized(value, funcs[scope], call.lineno):
+            bad.append((call.lineno, scope))
+    for scope, node in funcs.items():  # the chunk loop writes through a bound writer
+        for n in ast.walk(node):
+            if (
+                isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "write_table"
+                and getattr(n.func.value, "id", "") == "writer"
+                and not _is_sanitized(n.args[0] if n.args else None, node, n.lineno)
+            ):
+                bad.append((n.lineno, scope))
+    return bad
+
+
+def test_parquet_sinks_in_the_writers_take_sanitized_values() -> None:
+    source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
+    assert unsanitized_parquet_writes(source) == []
+
+
+_PQ_PRELUDE = "import pyarrow.parquet as pq\nfrom decoy_engine import output_schema, output_table\n"
+
+
+@pytest.mark.parametrize(
+    "scope, body",
+    [
+        ("_write_table", "    pq.write_table(data, path)\n"),
+        ("_write_table", "    data.to_parquet(path)\n"),
+        (
+            "_write_table",
+            "    table = output_table(data)\n    table = data\n    pq.write_table(table, p)\n",
+        ),
+        ("_write_table", "    pq.write_table(data)\n"),
+        ("write_chunked_output", "    pq.ParquetWriter(path, first.schema)\n"),
+        ("write_chunked_output", "    s = first.schema\n    pq.ParquetWriter(path, schema=s)\n"),
+        (
+            "write_chunked_output",
+            "    s = output_schema(first.schema)\n    with pq.ParquetWriter(p, s) as writer:\n"
+            "        writer.write_table(first)\n",
+        ),
+    ],
+)
+def test_the_sanitized_rule_is_red_on_seeds(scope: str, body: str) -> None:
+    source = _PQ_PRELUDE + f"def {scope}(data, path, first, p):\n" + body
+    assert unsanitized_parquet_writes(source) != []
+
+
+@pytest.mark.parametrize(
+    "scope, body",
+    [
+        ("_write_table", "    pq.write_table(output_table(data), path)\n"),
+        ("_write_table", "    table = output_table(data)\n    pq.write_table(table, path)\n"),
+        (
+            "write_chunked_output",
+            "    s = output_schema(first.schema)\n    pq.ParquetWriter(p, s)\n",
+        ),
+        (
+            "write_chunked_output",
+            "    s = output_schema(first.schema)\n    with pq.ParquetWriter(p, s) as writer:\n"
+            "        writer.write_table(output_table(first))\n",
+        ),
+        ("_write_fixed_width", "    pq.write_table(data, path)\n"),
+    ],
+)
+def test_the_sanitized_rule_is_green_on_sanitized_shapes(scope: str, body: str) -> None:
+    source = _PQ_PRELUDE + f"def {scope}(data, path, first, p):\n" + body
+    assert unsanitized_parquet_writes(source) == []
+
+
 _STAGED_PRELUDE = (
     "import pyarrow.parquet as pq\nfrom decoy_engine import write_fixed_width\n"
     "from decoy._atomic import staged_local_target, staged_private_target\n"
@@ -300,23 +449,141 @@ def test_staged_path_rule_only_covers_the_two_staged_writers() -> None:
     assert unstaged_writes(source) == []
 
 
-def _stagers_passed_to_write_table(source: str) -> list[str]:
-    """Names passed as the last argument of each `_write_table(...)` call in the module."""
-    names = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "_write_table":
-            last = node.args[-1] if node.args else None
-            names.append(last.id if isinstance(last, ast.Name) else "<other>")
-    return names
+def _write_table_descriptors(source: str) -> list[tuple[str, str]]:
+    """(enclosing function, last argument name) of every `_write_table(...)` call, sorted."""
+    found = []
+    for call, scope in _calls_named(source, {"_write_table"}):
+        last = call.args[-1] if call.args else None
+        found.append((scope, last.id if isinstance(last, ast.Name) else "<other>"))
+    return sorted(found)
+
+
+def _privacy_assignments(source: str) -> dict[str, tuple[str, str]]:
+    """Module-level `NAME = _TargetPrivacy(stage, mode)` as `NAME -> (stage, mode)` names."""
+    found = {}
+    for node in ast.parse(source).body:
+        call = node.value if isinstance(node, ast.Assign) else None
+        if not (isinstance(call, ast.Call) and getattr(call.func, "id", "") == "_TargetPrivacy"):
+            continue
+        args = [a.id if isinstance(a, ast.Name) else "<other>" for a in call.args]
+        found[node.targets[0].id] = (args[0], args[1])  # type: ignore[attr-defined]
+    return found
+
+
+_EXPECTED_DESCRIPTORS = {
+    "PUBLIC_TARGET": ("staged_local_target", "PUBLIC_MEMBER_MODE"),
+    "PRIVATE_TARGET": ("staged_private_target", "PRIVATE_MEMBER_MODE"),
+}
+# Every call, not the last per function: a branch may not pick another descriptor for one format.
+_EXPECTED_PASSED = [("write_private_table", "PRIVATE_TARGET"), ("write_table", "PUBLIC_TARGET")]
+
+
+def _stage_calls(source: str) -> list[tuple[str, str]]:
+    """(receiver, argument) of each `.stage(...)` call in `_write_table`, plus any direct stager call."""
+    found = []
+    for func in ast.parse(source).body:
+        if not (isinstance(func, ast.FunctionDef) and func.name == "_write_table"):
+            continue
+        for node in ast.walk(func):
+            if not isinstance(node, ast.Call):
+                continue
+            called = node.func.id if isinstance(node.func, ast.Name) else ""
+            if called in STAGERS or getattr(node.func, "attr", "") in STAGERS:
+                found.append(("<direct stager>", called))  # a branch bypassing `target.stage`
+            elif getattr(node.func, "attr", "") == "stage":
+                recv = getattr(node.func, "value", None)
+                arg = node.args[0] if len(node.args) == 1 and not node.keywords else None
+                found.append(
+                    (
+                        recv.id if isinstance(recv, ast.Name) else "<other>",
+                        arg.id if isinstance(arg, ast.Name) else "<other>",
+                    )
+                )
+    return found
+
+
+def descriptor_problems(source: str) -> list[str]:
+    problems = []
+    if _privacy_assignments(source) != _EXPECTED_DESCRIPTORS:
+        problems.append("descriptors do not pair the right stager and member mode")
+    if _write_table_descriptors(source) != _EXPECTED_PASSED:
+        problems.append("a writer passes the wrong or an inline descriptor to _write_table")
+    if _stage_calls(source) != [("target", "path")]:
+        problems.append("_write_table must stage with exactly `target.stage(path)`")
+    return problems
 
 
 def test_the_public_whole_table_writers_pass_a_real_stager() -> None:
     source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
-    passed = _stagers_passed_to_write_table(source)
-    assert sorted(passed) == ["staged_local_target", "staged_private_target"]
-    assert set(passed) <= STAGERS
-    seeded = source + "\ndef sneaky(d, f, p):\n    _write_table(d, f, p, None, open)\n"
-    assert "open" in _stagers_passed_to_write_table(seeded)
+    assert descriptor_problems(source) == []
+    assert {stage for stage, _mode in _privacy_assignments(source).values()} <= STAGERS
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda s: s.replace(
+            "PRIVATE_TARGET = _TargetPrivacy(staged_private_target",
+            "PRIVATE_TARGET = _TargetPrivacy(staged_local_target",
+        ),
+        lambda s: s.replace(
+            "_TargetPrivacy(staged_private_target, PRIVATE_MEMBER_MODE)",
+            "_TargetPrivacy(staged_private_target, PUBLIC_MEMBER_MODE)",
+        ),
+        lambda s: s.replace(
+            "_write_table(data, fmt, path, layout, PRIVATE_TARGET)",
+            "_write_table(data, fmt, path, layout, PUBLIC_TARGET)",
+        ),
+        lambda s: s.replace(
+            "_write_table(data, fmt, path, layout, PUBLIC_TARGET)",
+            "_write_table(data, fmt, path, layout, _TargetPrivacy(open, 0o644))",
+        ),
+        # Two same-depth branches: the wrong descriptor first, the right one last.
+        lambda s: s.replace(
+            "    _write_table(data, fmt, path, layout, PUBLIC_TARGET)\n",
+            "    if fmt == 'csv':\n"
+            "        _write_table(data, fmt, path, layout, PRIVATE_TARGET)\n"
+            "    else:\n"
+            "        _write_table(data, fmt, path, layout, PUBLIC_TARGET)\n",
+        ),
+        # A Parquet branch stages with the stager directly instead of `target.stage(path)`.
+        lambda s: s.replace(
+            "    frame = isinstance(data, pd.DataFrame)\n",
+            "    frame = isinstance(data, pd.DataFrame)\n"
+            "    if fmt == 'parquet':\n"
+            "        with staged_local_target(path):\n"
+            "            pass\n",
+        ),
+        lambda s: s.replace(
+            "    _write_table(data, fmt, path, layout, PRIVATE_TARGET)\n",
+            "    _write_table(data, fmt, path, layout, PUBLIC_TARGET if fmt == 'csv' else PRIVATE_TARGET)\n",
+        ),
+        lambda s: s.replace("target.stage(path)", "other.stage(path)"),
+    ],
+    ids=[
+        "swapped-stager",
+        "swapped-mode",
+        "swapped-writers",
+        "inline-descriptor",
+        "wrong-descriptor-first-branch",
+        "direct-stager-branch",
+        "format-conditional-descriptor",
+        "stage-on-other-name",
+    ],
+)
+def test_a_wrong_descriptor_is_detected(mutate: Callable[[str], str]) -> None:
+    source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
+    mutated = mutate(source)
+    assert mutated != source
+    assert descriptor_problems(mutated) != []
+
+
+def test_the_staged_path_rule_takes_the_descriptor_stage_and_not_other_calls() -> None:
+    head = _STAGED_PRELUDE + "def _write_table(data, path, target):\n"
+    ok = head + "    with target.stage(path) as tmp:\n        data.to_csv(tmp)\n"
+    bad = head + "    with target.open(path) as tmp:\n        data.to_csv(tmp)\n"
+    assert unstaged_writes(ok) == []
+    assert unstaged_writes(bad) != []
 
 
 # Restored original values must be written owner-only: these two commands may call only the
@@ -360,3 +627,142 @@ def test_the_private_only_rule_is_green_on_the_private_writer() -> None:
         "def f(t, p):\n    write_private_table(t, 'csv', p)\n"
     )
     assert public_writer_uses(source) == []
+
+
+def _feeder_callers(
+    root: Path, source_by_path: dict[str, str] | None = None
+) -> set[tuple[str, str]]:
+    """(path, enclosing function) of every call to a feeder anywhere under `root`."""
+    found: set[tuple[str, str]] = set()
+    for path in sorted(root.rglob("*.py")):
+        rel = path.relative_to(root).as_posix()
+        text = (source_by_path or {}).get(rel) or path.read_text(encoding="utf-8")
+        for _node, scope in _calls_named(text, set(FEEDERS)):
+            found.add((rel, scope))
+    return found
+
+
+def _calls_named(source: str, names: set[str]) -> list[tuple[ast.Call, str]]:
+    out: list[tuple[ast.Call, str]] = []
+
+    def walk(node: ast.AST, scope: str) -> None:
+        for child in ast.iter_child_nodes(node):
+            inner = scope
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                inner = f"{scope}.{child.name}" if scope else child.name
+            elif isinstance(child, ast.ClassDef):
+                inner = f"{scope}.{child.name}" if scope else child.name
+            if isinstance(child, ast.Call):
+                func = child.func
+                called = func.id if isinstance(func, ast.Name) else getattr(func, "attr", "")
+                if called in names:
+                    out.append((child, scope))
+            walk(child, inner)
+
+    walk(ast.parse(source), "")
+    return out
+
+
+def test_the_csv_feeder_is_called_only_by_the_two_writers() -> None:
+    assert _feeder_callers(SRC) == FEEDER_CALLERS
+
+
+def test_a_third_feeder_caller_is_red() -> None:
+    seeded = {
+        "cli/io/_targets.py": (SRC / CHOKE_POINT).read_text(encoding="utf-8")
+        + "\n\ndef sneaky(t, w):\n    _write_csv(t, w)\n"
+    }
+    assert ("cli/io/_targets.py", "sneaky") in _feeder_callers(SRC, seeded)
+    assert _feeder_callers(SRC, seeded) != FEEDER_CALLERS
+    other = {"cli/run/_execute.py": "def f(t, w):\n    _write_csv(t, w)\n"}
+    assert ("cli/run/_execute.py", "f") in _feeder_callers(SRC, other)
+
+
+def _sink_calls() -> list[tuple[str, str, ast.Call]]:
+    found = []
+    for path in sorted(SRC.rglob("*.py")):
+        rel = path.relative_to(SRC).as_posix()
+        found += [
+            (rel, scope, node)
+            for node, scope in _calls_named(path.read_text(encoding="utf-8"), {"open_csv_sink"})
+        ]
+    return found
+
+
+def test_open_csv_sink_wraps_only_the_stagers_temp() -> None:
+    calls = _sink_calls()
+    assert {(rel, scope) for rel, scope, _n in calls} == FEEDER_CALLERS
+    source = (SRC / CHOKE_POINT).read_text(encoding="utf-8")
+    stagers = frozenset(STAGE_CALLS - {"open_csv_sink"})
+    for _node, scope, names in call_contexts(
+        source,
+        qualified_match=lambda _m, n: n == "open_csv_sink",
+        with_calls=stagers,
+    ):
+        assert scope in STAGED_WRITERS
+        assert names, "open_csv_sink is called outside a stager block"
+    for _rel, _scope, node in calls:
+        first = node.args[0] if node.args else None
+        assert isinstance(first, ast.Name) and first.id == "tmp"
+
+
+def test_staged_chunked_only_stages() -> None:
+    """`_staged_chunked` yields only what `staged_local_target` made, and writes no file itself."""
+    tree = ast.parse((SRC / CHOKE_POINT).read_text(encoding="utf-8"))
+    func = next(
+        n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_staged_chunked"
+    )
+    calls = _calls_named(ast.unparse(func), {"staged_local_target", "open"})
+    called = {getattr(c.func, "id", getattr(c.func, "attr", "")) for c, _scope in calls}
+    assert "staged_local_target" in called
+    assert "open" not in called
+
+
+# AT-SENTRY (G-ONE-DELIVERY-SINK, chunked half): a chunked output reaches its destination through
+# `DeliverySink.write_chunked`. Outside `cli/io/_targets.py` no other function calls the writer,
+# however the name is spelled. C4 extends this rule to the other writers; it adds no second one.
+CHUNKED_WRITER = "write_chunked_output"
+CHUNKED_CALLER = ("cli/io/_delivery.py", "DeliverySink.write_chunked")
+
+
+def chunked_writer_sites(source: str) -> list[tuple[int, str]]:
+    return call_sites(
+        source,
+        qualified_match=lambda module, name: (
+            _under(module, "decoy.cli.io") and name == CHUNKED_WRITER
+        ),
+    )
+
+
+def test_only_the_sink_calls_the_chunked_writer() -> None:
+    found = tally(SRC, skip=CHOKE_POINT, finder=chunked_writer_sites)
+    assert set(found) == {CHUNKED_CALLER}, sorted(found)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "from decoy.cli.io import write_chunked_output\ndef f(s):\n    write_chunked_output(s)\n",
+        "from decoy.cli.io._targets import write_chunked_output\ndef f(s):\n    write_chunked_output(s)\n",
+        "import decoy.cli.io as io\ndef f(s):\n    io.write_chunked_output(s)\n",
+        "from decoy.cli import io\ndef f(s):\n    io.write_chunked_output(s)\n",
+        "from decoy.cli.io import write_chunked_output as w\ndef f(s):\n    w(s)\n",
+    ],
+)
+def test_chunked_writer_seeds_are_red(source: str) -> None:
+    assert [scope for _l, scope in chunked_writer_sites(source)] == ["f"]
+
+
+def test_a_chunked_writer_call_in_the_run_package_is_red(tmp_path: Path) -> None:
+    pkg = tmp_path / "cli" / "run"
+    pkg.mkdir(parents=True)
+    live = (SRC / "cli/run/_execute.py").read_text(encoding="utf-8")
+    seeded = live.replace(
+        "            published[name] = sink.write_chunked(",
+        "            published[name] = write_chunked_output(",
+        1,
+    ).replace("    table_records,\n", "    table_records,\n    write_chunked_output,\n", 1)
+    (pkg / "_execute.py").write_text(seeded, encoding="utf-8")
+    assert tally(tmp_path, skip=CHOKE_POINT, finder=chunked_writer_sites) == {
+        ("cli/run/_execute.py", "_run_chunked_mask"): 1
+    }

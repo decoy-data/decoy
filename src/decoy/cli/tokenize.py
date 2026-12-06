@@ -35,10 +35,13 @@ from decoy.cli._token_vault import LocalTokenVault, TokenVaultError, iter_tokeni
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.gate import PreRunCheckError, layout_findings
 from decoy.cli.io import (
+    DeliverySink,
     LayoutError,
+    NotDelivered,
     OutputPlacement,
     RunLayout,
     TargetFormatError,
+    TargetTableMissingError,
     check_output_path,
     format_for_path,
     input_format,
@@ -48,6 +51,8 @@ from decoy.cli.io import (
     out_dir_option,
     owning_pipeline,
     pipeline_argument,
+    quiet_hooks,
+    refuse_missing_targets,
     resolve_pipeline,
     side_file_default,
     write_private_table,
@@ -123,7 +128,7 @@ See also: decoy tokenize, decoy explain tokenize.
 
 def tokenize(
     config: str = pipeline_argument(
-        help="Path or name of the YAML pipeline config (with `strategy: tokenize` columns).",
+        help="Path or name of the pipeline file (.yaml or .decoy) with tokenize columns.",
     ),
     vault: Path = typer.Option(
         ...,
@@ -292,20 +297,10 @@ def tokenize(
             hint_text="decoy tokenize pipeline.yaml --vault tokens.db --mask-secret env:DECOY_MASK_SECRET",
         )
         raise typer.Exit(code=EXIT_USAGE)
-    # Defense-in-depth: a mask_secret_ref is only honored by a DE-02 engine; one
-    # without the keyprovider module would SILENTLY IGNORE the ref and emit
-    # job-seed-keyed (forgeable) tokens. The engine pin guarantees it; probe
-    # anyway and refuse rather than leak an unkeyed artifact on a broken install.
-    try:
-        # Importing the name doubles as the keyprovider presence probe (an
-        # ImportError means a pre-DE-02 engine) and binds MaskSecretError for
-        # the run_pipeline failure handler below, which maps a well-shaped but
-        # unresolvable secret (missing env var, unreadable/short file) to a
-        # clean coded usage error instead of the catch-all.
-        from decoy_engine.keyprovider import MaskSecretError
-    except ImportError as exc:
-        _emit_error(_mask_secret_guidance.OLD_ENGINE_TOKENIZE)
-        raise typer.Exit(code=EXIT_USAGE) from exc
+    # Binds MaskSecretError for the run_pipeline failure handler below, which maps a well-shaped
+    # but unresolvable secret (missing env var, unreadable/short file) to a clean coded usage
+    # error instead of the catch-all.
+    from decoy_engine.keyprovider import MaskSecretError
 
     # The gate's layout check, before any folder or source: the same one `run` makes. The vault
     # is a typed side file, so no target can replace it.
@@ -319,17 +314,27 @@ def tokenize(
     if findings:
         # The renderer `run` uses: the summary, the first code and every finding.
         refusal = PreRunCheckError.from_findings(findings)
-        members = {"config": config_str, **refusal.json_members()}
-        members.pop("code", None)
-        emit_error(state, "tokenize", str(refusal), code=findings[0].code, context=members)
+        emit_error(
+            state,
+            "tokenize",
+            str(refusal),
+            code=findings[0].code,
+            context={"config": config_str, **refusal.context_members()},
+        )
         raise typer.Exit(code=refusal.exit_code)
 
-    from decoy.cli.run import _load_sources_from_config, _write_mask_outputs
+    from decoy.cli.run import _load_sources_from_config
 
     token_vault: LocalTokenVault | None = None
     committed = False
     layout: RunLayout | None = None
+    sink: DeliverySink | None = None
     ok = False
+
+    def show_warning(item) -> None:
+        if state.mode is not OutputMode.quiet:
+            state.err_console.print(warn("warning:"), f"{item.code}: {item.message}", markup=False)
+
     try:
         with spinner(state, "Tokenizing..."):
             # The claim is checked before any source is read.
@@ -337,6 +342,9 @@ def tokenize(
                 layout = open_out_dir(out_dir)
             else:
                 layout = open_run_layout(config_path, config_dict, mint_invocation_id())
+            sink = DeliverySink.open(
+                layout, config_dict, quiet_hooks(show_warning), mint_invocation_id()
+            )
             sources = _load_sources_from_config(config_dict, config_path.parent)
             instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")
             # The CLI admits the secret (an owner-only `file:` is checked on its open
@@ -358,8 +366,10 @@ def tokenize(
                     token_vault_writer=token_vault,
                     key_provider=key_provider,
                     base_dir=config_path.parent,
-                    quarantine_path=layout.place_quarantine(config_dict),
+                    quarantine_path=sink.place_quarantine(config_dict),
                 )
+            # Before the mappings commit and before any output is published.
+            refuse_missing_targets(config_dict, result.outputs)
             vault_count = token_vault.count()
             row_count = sum(len(tbl) for tbl in result.outputs.values())
             # The mapping is durable BEFORE any output is published: tokenized output whose
@@ -368,7 +378,8 @@ def tokenize(
             # for the finally's cleanup.
             token_vault.commit()
             committed = True
-            _write_mask_outputs(config_dict, result, layout)
+            sink.settle_quarantine(result.quality_metrics)
+            sink.deliver_outputs(config_dict, result.outputs)
             ok = True
     except TokenVaultError as exc:
         _emit_error(f"{exc.code}: {exc.message}")
@@ -387,6 +398,12 @@ def tokenize(
     except AtomicWriteError as exc:
         _emit_error(f"could not write the output: {describe(exc)}")
         raise typer.Exit(code=EXIT_RUNTIME)
+    except NotDelivered as exc:
+        _emit_error(f"{exc}; the vault holds this run's mappings.")
+        raise typer.Exit(code=EXIT_RUNTIME)
+    except TargetTableMissingError as exc:
+        _emit_error(f"{exc.code}: {exc.message}", code=exc.code)
+        raise typer.Exit(code=exit_code_for(exc))
     except typer.Exit:
         raise
     except Exception as exc:  # unexpected runtime failure, not a usage problem
@@ -419,12 +436,9 @@ def tokenize(
         # `discard_unwritten` (above, under the writer lock) removes it only when THIS run
         # created it, holds the lock and never committed; a re-run's vault is kept.
 
-    if layout is not None:
-        for item in layout.commit_latest():
-            if state.mode is not OutputMode.quiet:
-                state.err_console.print(
-                    warn("warning:"), f"{item.code}: {item.message}", markup=False
-                )
+    if layout is not None and sink is not None and sink.mode == "in_place":
+        for item in layout.commit_latest():  # a strict delivery moved `LATEST` itself
+            show_warning(item)
     columns = [{"table": t, "column": c, "namespace": ns} for (t, c, ns) in tok_cols]
     if state.mode is OutputMode.json:
         emit_json(
@@ -462,7 +476,7 @@ def tokenize(
 
 def detokenize(
     config: str = pipeline_argument(
-        help="The pipeline config the tokenize run used (carries each column's namespace).",
+        help="The pipeline file (.yaml or .decoy) the tokenize run used; it carries each namespace.",
     ),
     tokenized: Path = typer.Argument(
         ...,

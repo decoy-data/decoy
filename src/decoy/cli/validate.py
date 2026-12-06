@@ -49,12 +49,19 @@ import typer
 from decoy._config_file import config_refusal
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_OK, exit_code_for
-from decoy.cli.gate import GateFinding, gate_exit_code, run_config_gate, run_gate
+from decoy.cli.gate import GateFinding, finding_message, gate_exit_code, run_config_gate, run_gate
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
 _VALIDATE_EPILOG = """\
+Options of `decoy validate CONFIG` (the whole gate; the subcommands below have
+their own):
+
+  --fail-on-warning            Exit non-zero when any advisory warning fires.
+  --json                       Emit one aggregate JSON envelope on stdout.
+  -q, --quiet / -v, --verbose  Less or more output.
+
 Examples:
 
   decoy validate pipeline.yaml
@@ -112,7 +119,9 @@ See also: decoy run, decoy report fidelity.
 
 
 def config(
-    config: str = pipeline_argument(help="Path or name of the YAML pipeline config to validate."),
+    config: str = pipeline_argument(
+        help="Path or name of the pipeline file (.yaml or .decoy) to validate."
+    ),
     json_: bool = typer.Option(
         False,
         "--json",
@@ -171,15 +180,7 @@ def _emit_result(
 ) -> None:
     """Render the config-layer result of `validate config` to the chosen output mode."""
     errors = [f for f in findings if f.severity == "error"]
-    messages = [
-        {
-            "severity": f.severity,
-            "code": f.code,
-            "message": f.message,
-            **({"location": f.location} if f.location is not None else {}),
-        }
-        for f in findings
-    ]
+    messages = [finding_message(f, config_only=True) for f in findings]
     if state.mode is OutputMode.json:
         if errors:
             # Backward-compat: keep top-level "error" for the first error message.
@@ -223,7 +224,10 @@ def _emit_result(
             markup=False,
         )
         state.err_console.print(
-            " ", hint("hint:"), "see `decoy validate config --help` for the expected schema."
+            " ",
+            hint("hint:"),
+            first_error.hint or "see `decoy validate config --help` for the expected schema.",
+            markup=False,
         )
         return
 
@@ -253,7 +257,7 @@ _GATE_LAYERS: tuple[tuple[str, str], ...] = (
 
 def _gate(
     config: str = pipeline_argument(
-        help="Path or name of the YAML pipeline config to run the whole pre-run gate against.",
+        help="Path or name of the pipeline file (.yaml or .decoy) to run the whole gate on.",
     ),
     json_: bool = typer.Option(
         False,
@@ -342,16 +346,7 @@ def _emit_gate(
             "command": "validate",
             "status": status,
             "config": config_str,
-            "messages": [
-                {
-                    "layer": f.layer,
-                    "severity": f.severity,
-                    "code": f.code,
-                    "message": f.message,
-                    "location": f.location,
-                }
-                for f in findings
-            ],
+            "messages": [finding_message(f) for f in findings],
         }
         emit_json(state, envelope)
         return
@@ -377,6 +372,8 @@ def _emit_gate(
         for f in errs:
             loc_hint = f" ({f.location})" if f.location else ""
             state.err_console.print(error("  fail:"), f.message + loc_hint, markup=False)
+            if f.hint:
+                state.err_console.print("   ", hint("hint:"), f.hint, markup=False)
         for f in warns:
             loc_hint = f" ({f.location})" if f.location else ""
             state.err_console.print(warn("  warning:"), f.message + loc_hint, markup=False)

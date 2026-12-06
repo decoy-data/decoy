@@ -7,10 +7,12 @@ and writes through the returned `OutputState`. See CLI_UX_GUIDE.md section 4.
 from __future__ import annotations
 
 import json as _json
+import logging
 import re
 import sys
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, TypeAlias
@@ -202,6 +204,13 @@ _FIXED_MEMBERS = frozenset({"command", "status", "error", "code", "hint"})
 # Same rule as `docs/schemas/decoy-error-v1.schema.json`. `fullmatch`, not `$`, so a trailing
 # newline cannot slip through.
 _CODE_RULE = re.compile(r"[a-z][a-z0-9_.]*")
+
+
+def is_reason_code(code: object) -> bool:
+    """Whether `code` is a spelling `emit_error` accepts. The one reason-code predicate."""
+    return isinstance(code, str) and _CODE_RULE.fullmatch(code) is not None
+
+
 _HINT_STYLE = hint
 
 
@@ -223,7 +232,7 @@ def emit_error(
     line. The caller builds `message` and `hint` without data values; this function only
     refuses a malformed call (a `ValueError` before anything is written).
     """
-    if code is not None and _CODE_RULE.fullmatch(code) is None:
+    if code is not None and not is_reason_code(code):
         raise ValueError("error code must match [a-z][a-z0-9_.]*")
     shadowed = _FIXED_MEMBERS.intersection(context or ())
     if shadowed:
@@ -257,3 +266,42 @@ def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -
         raise ValueError("emit_json_document writes only in default output mode.")
     sys.stdout.write(_json.dumps(doc, indent=indent) + "\n")
     sys.stdout.flush()
+
+
+# The engine logger whose records name the detectors that ran (SCAN-ML plan 4.8).
+DETECTOR_LOGGER = "decoy_engine.detectors"
+
+
+class _ErrConsoleHandler(logging.Handler):
+    def __init__(self, state: OutputState) -> None:
+        # Lazy: output.py loads on every command, the engine import is costly.
+        from decoy_engine.safe_output import SafeRecordFilter
+
+        super().__init__(logging.INFO)
+        self._state = state
+        # The engine attaches this filter to its own handlers; this one is ours, so it needs it too.
+        self.addFilter(SafeRecordFilter())
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self._state.err_console.print(record.getMessage(), markup=False, highlight=False)
+
+
+@contextmanager
+def detector_log(state: OutputState, on: bool) -> Iterator[None]:
+    """Under `-v`, print the engine's detector records on stderr for the command's duration.
+
+    The engine logger has no console handler, so `-v` alone would not show them. The records
+    hold ids, versions and counts only (`log_detector_run`). Off, this does nothing.
+    """
+    if not on:
+        yield
+        return
+    logger = logging.getLogger(DETECTOR_LOGGER)
+    handler, level = _ErrConsoleHandler(state), logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)

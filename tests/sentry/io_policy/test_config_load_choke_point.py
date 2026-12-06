@@ -6,20 +6,18 @@ the one path: bytes once, strict UTF-8, one code per failure. Every other YAML l
 `src/decoy` is a different kind of input and is named in `ALLOWLIST` with its kind, so a new
 `yaml.safe_load(path.read_text())` for a user config is a new key and fails here.
 
-`ALLOWLIST` is also the shrink-only baseline `baselines/config-load-allow.json`; the ratchet
+`ALLOWLIST` is read from the shrink-only baseline `baselines/config-load-allow.json`; the ratchet
 rejects an added key. Each entry must match a live site (rule 10: an allowed helper is still
 checked). The scan is `_yaml_load_sites.py`.
 """
 
 from __future__ import annotations
 
-import json
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
+from tests.sentry._ratchet import load_allowlist
+from tests.sentry.io_policy import _lang_imports as lang_imports
 from tests.sentry.io_policy import _yaml_load_sites as sites
-
-BASELINE = sites.ROOT / "tests" / "sentry" / "baselines" / "config-load-allow.json"
-REGISTRY = sites.ROOT / "scripts" / "dev" / "sentry_registry.toml"
 
 KINDS = frozenset(
     {
@@ -41,49 +39,14 @@ class Reader(NamedTuple):
     reason: str
 
 
-_WRITTEN = "re-parses text the CLI wrote itself, not a user's config"
-ALLOWLIST: tuple[Reader, ...] = (
-    Reader(
-        "ci/manifest.py",
-        "_parse",
-        1,
-        "CI manifest",
-        "strict loader with its own ci.manifest_invalid code and event check",
-    ),
-    Reader(
-        "ci/locations.py",
-        "YamlSourceIndex.from_text",
-        1,
-        "source index",
-        "yaml.compose of text the gate already loaded, for SARIF line marks",
-    ),
-    Reader(
-        "cli/report.py",
-        "_fidelity",
-        1,
-        "policy file",
-        "a different file kind where an empty file means no policy",
-    ),
-    Reader(
-        "cli/scan.py",
-        "_parse_layout",
-        1,
-        "fixed-width layout file",
-        "YAML with a JSON fallback, not a pipeline config; scan.py is a hot lane",
-    ),
-    Reader("cli/plan.py", "render_plan_artifact", 1, "CLI-written text", _WRITTEN),
-    Reader("cli/demo.py", "_run_v2_mask", 1, "CLI-written text", _WRITTEN),
-    Reader("cli/init.py", "_build_scaffold_yaml", 1, "CLI-written text", _WRITTEN),
-    Reader("cli/init.py", "_print_keyed_hint", 1, "CLI-written text", _WRITTEN),
-    Reader("cli/init.py", "_template_path", 1, "CLI-written text", _WRITTEN),
-    Reader("cli/init.py", "_validate_scaffold", 1, "CLI-written text", _WRITTEN),
-    Reader(
-        "cli/io/_project.py",
-        "_parse_marker",
-        1,
-        "user-editable project marker",
-        "its own trust class: bounded reader and a PROJECT_MARKER_INVALID refusal",
-    ),
+def _reader(key: str, entry: dict[str, Any]) -> Reader:
+    file, function, n = key.split("::")
+    kind, reason = entry["reason"].split(": ", 1)
+    return Reader(file, function, int(n), kind, reason)
+
+
+ALLOWLIST: tuple[Reader, ...] = tuple(
+    _reader(key, e) for key, e in load_allowlist("config-load-allow").items()
 )
 
 
@@ -99,14 +62,6 @@ def test_the_allowlist_equals_the_source_inventory() -> None:
     live = sites.inventory()
     assert live - _allowed() == set(), "a YAML load outside the loader (use load_config_mapping)"
     assert _allowed() - live == set(), "an allowlist entry no longer matches a real site"
-
-
-def test_the_baseline_is_registered_as_cl3() -> None:
-    doc = json.loads(BASELINE.read_text(encoding="utf-8"))
-    assert doc["sentry_id"] == "config-load-allow"
-    assert doc["created_in"] == "CL3"
-    assert set(doc["entries"]) == _allowed()
-    assert 'id = "config-load-allow"' in REGISTRY.read_text(encoding="utf-8")
 
 
 def test_no_function_reads_bytes_and_decodes_them_itself() -> None:
@@ -178,3 +133,162 @@ def test_a_hand_rolled_read_and_decode_is_seen() -> None:
 def test_reading_bytes_or_decoding_alone_is_not_a_bypass() -> None:
     assert sites.bypass_sites_in_source("def f(p):\n    return p.read_bytes()\n", "x.py") == set()
     assert sites.bypass_sites_in_source("def f(b):\n    return b.decode()\n", "x.py") == set()
+
+
+# --- the text of a pipeline file is read only by the loader (rule 1, test 1) --------------------
+
+# The CI manifest is a different kind of file from a pipeline, so it keeps its own read.
+_TEXT_READERS = {"ci/manifest.py::load_manifest"}
+
+
+def test_read_config_text_has_one_caller_and_it_is_not_a_pipeline_reader() -> None:
+    """A command that reads a pipeline file calls `load_pipeline`, so the text, the config and the
+    positions all come from one read. A caller that reads the text and hands it to the gate reads
+    the same path twice in all but name."""
+    assert sites.read_text_inventory() == _TEXT_READERS
+
+
+_TEXT_SEEDS = {
+    "from_import": "from decoy._config_file import read_config_text\ndef f(p):\n    return read_config_text(p)\n",
+    "alias": "from decoy._config_file import read_config_text as r\ndef f(p):\n    return r(p)\n",
+    "module": "from decoy import _config_file\ndef f(p):\n    return _config_file.read_config_text(p)\n",
+    "dotted": "import decoy._config_file\ndef f(p):\n    return decoy._config_file.read_config_text(p)\n",
+    "method": "from decoy._config_file import read_config_text\nclass C:\n    def m(self, p):\n        return read_config_text(p)\n",
+}
+
+
+def test_each_seeded_spelling_of_the_text_read_is_seen() -> None:
+    for name, source in _TEXT_SEEDS.items():
+        assert len(sites.read_text_calls_in_source(source, "x.py")) == 1, name
+    assert sites.read_text_calls_in_source(_TEXT_SEEDS["method"], "x.py") == {"x.py::C.m"}
+
+
+def test_the_seeded_adapter_read_is_the_bypass_the_guard_exists_for() -> None:
+    adapter = (
+        "from decoy._config_file import read_config_text\n"
+        "def validation_outcome(path):\n"
+        "    text = read_config_text(path)\n"
+        "    return text\n"
+    )
+    found = sites.read_text_calls_in_source(adapter, "ci/adapters.py")
+    assert found == {"ci/adapters.py::validation_outcome"}
+    assert found - _TEXT_READERS
+
+
+def test_loading_through_the_loader_is_not_a_text_read() -> None:
+    source = (
+        "from decoy._config_file import load_pipeline\ndef f(p):\n    return load_pipeline(p)\n"
+    )
+    assert sites.read_text_calls_in_source(source, "x.py") == set()
+
+
+# --- the language is reached only through the loader (rule 1, tests 2 and 3) --------------------
+
+
+def test_no_one_outside_the_loader_takes_a_private_name_of_it() -> None:
+    """`_parse_yaml_mapping(read_config_text(p))` is the bypass this closes: the YAML parser is
+    private, so a caller cannot read a pipeline file without the loader's checks."""
+    private = [v for v in lang_imports.violations() if "private loader name" in v]
+    assert private == []
+
+
+def test_the_language_is_imported_only_by_the_exact_allowed_pairs() -> None:
+    assert lang_imports.violations() == []
+
+
+_PAIR_SEEDS = [
+    ("decoy._config_file", "from decoy.lang import lower_text\n", "lower_text"),
+    ("decoy._config_file", "def f():\n    from decoy.lang import LangError\n", "LangError"),
+    ("decoy.cli.lang._fmt", "from decoy.lang import format_text, render\n", "format_text"),
+    ("decoy.cli.lang", "from decoy.lang import convert_config, emit_yaml\n", "emit_yaml"),
+    (
+        "decoy.ci.rule_codes",
+        "def validation_codes():\n    from decoy.lang import CODES\n",
+        "CODES",
+    ),
+]
+
+
+def _bad(importer: str, source: str) -> list[tuple[str, str, str]]:
+    return [
+        use
+        for use in sorted(lang_imports.uses_in_source(source))
+        if not lang_imports.is_allowed(importer, *use)
+    ]
+
+
+def test_each_allowed_pair_passes_its_own_seeded_check() -> None:
+    for importer, source, name in _PAIR_SEEDS:
+        assert {u[1] for u in lang_imports.uses_in_source(source)} >= {name}, source
+        assert _bad(importer, source) == [], (importer, source)
+
+
+def test_moving_the_codes_import_to_module_scope_is_red() -> None:
+    assert _bad("decoy.ci.rule_codes", "from decoy.lang import CODES\n")
+
+
+def test_one_more_name_for_an_allowed_importer_is_red() -> None:
+    assert _bad("decoy._config_file", "from decoy.lang import lower_text, compile_text\n")
+
+
+_SPELLINGS = {
+    "alias": "import decoy.lang as L\nL.lower_text(t)\n",
+    "from_import": "from decoy.lang import compile_text\n",
+    "attribute": "import decoy\ndecoy.lang.compile_text(t)\n",
+    "private_from": "from decoy.lang._lower import lower\n",
+    "package_binding": "from decoy import lang\n",
+    "star": "from decoy.lang import *\n",
+    "dunder_import": '__import__("decoy.lang")\n',
+    "import_module": 'import importlib\nimportlib.import_module("decoy.lang")\n',
+    "private_import_module": 'import importlib\nimportlib.import_module("decoy.lang._lower")\n',
+    "private_alias": "import decoy.lang._lower as x\n",
+}
+
+
+def test_each_seeded_spelling_is_red_for_a_cli_module() -> None:
+    for name, source in _SPELLINGS.items():
+        assert _bad("decoy.cli.validate", source), name
+
+
+def test_a_private_loader_name_is_seen_in_each_spelling() -> None:
+    bypass = "from decoy._config_file import _parse_yaml_mapping, read_config_text\n"
+    assert lang_imports.private_loader_imports(bypass) == {"_parse_yaml_mapping"}
+    assert lang_imports.private_loader_imports("from decoy._config_file import *\n") == {"*"}
+    assert lang_imports.private_loader_imports(
+        "from decoy import _config_file\n_config_file._parse_yaml_mapping(t)\n"
+    ) == {"_parse_yaml_mapping"}
+    assert (
+        lang_imports.private_loader_imports("from decoy._config_file import load_pipeline\n")
+        == set()
+    )
+
+
+# --- the one pipeline suffix table (F10) --------------------------------------------------------
+
+_CLI = sites.SRC / "cli"
+
+
+def yml_literals(source: str) -> list[int]:
+    """Lines of a string literal that is exactly `.yml`. The suffix table is
+    `decoy._config_file.PIPELINE_SUFFIXES`; no command module keeps a second one."""
+    import ast
+
+    return [
+        n.lineno
+        for n in ast.walk(ast.parse(source))
+        if isinstance(n, ast.Constant) and n.value == ".yml"
+    ]
+
+
+def test_no_cli_module_spells_a_pipeline_suffix() -> None:
+    found = {
+        p.relative_to(sites.SRC).as_posix(): yml_literals(p.read_text(encoding="utf-8"))
+        for p in sorted(_CLI.rglob("*.py"))
+    }
+    assert {k: v for k, v in found.items() if v} == {}
+
+
+def test_a_seeded_suffix_literal_is_seen() -> None:
+    assert yml_literals('SUFFIXES = (".yaml", ".yml")\n') == [1]
+    assert yml_literals('name.endswith((".yml", ".yaml"))\n') == [1]
+    assert yml_literals('"native-companion.yml CI"\n') == []

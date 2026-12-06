@@ -1,0 +1,136 @@
+"""The engine's `TransactionalSink` for a `decoy run`, as an adapter over the run's `DeliverySink`.
+
+The engine pushes each streamed table here as record batches. Every write goes through
+`DeliverySink.write_chunked`, which fills a reserved slot, a staged name or, on the
+pass-through, a staged name beside the final file. Nothing here stages, publishes or removes a file: `commit` and
+`abort` do no I/O, and `DeliverySink.deliver` stays the one publish.
+
+This module imports nothing from `decoy.cli.run`; the caller hands it plain arguments.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Iterator, Mapping
+from pathlib import Path
+from typing import TYPE_CHECKING, Literal
+
+import pyarrow as pa
+
+from decoy.cli.io._layout import RunLayout, declared_file_path
+from decoy.cli.io._published import Ledger
+from decoy.cli.io._targets import resolve_target_format
+
+if TYPE_CHECKING:
+    from decoy.cli.io._delivery import DeliverySink
+
+# Fixed texts: an error here never names a table or a value.
+_CLOSED = "the target sink no longer takes writes"
+_TWICE = "the target sink was asked to write one table twice"
+_NOT_OPEN = "the target sink was not open"
+_RESIDENT_AFTER_COMMIT = "the engine returned resident tables after it streamed to the sink"
+
+
+class TargetSink:
+    """States: `open`, then `committed` or `aborted`."""
+
+    # `write_chunked_output` pulls one chunk at a time and never concatenates, so the engine's
+    # marker for a sink that keeps its memory bounded is true here.
+    bounded_write_batches = True
+
+    def __init__(
+        self,
+        delivery: DeliverySink,
+        config_dict: dict,
+        layout: RunLayout,
+        ledger: Ledger,
+    ) -> None:
+        targets = config_dict.get("targets")
+        self._targets: dict = targets if isinstance(targets, dict) else {}
+        self._delivery = delivery
+        self._layout = layout
+        self._ledger = ledger
+        self._state: Literal["open", "committed", "aborted"] = "open"
+        self._seen: set[str] = set()
+        self._rows: dict[str, int] = {}
+
+    def write_batches(
+        self, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
+    ) -> None:
+        """Stream one table to its declared file target; count its rows. A table with no file
+        target is consumed and counted only."""
+        refusal = _CLOSED if self._state != "open" else _TWICE if table in self._seen else None
+        if refusal is not None:
+            raise RuntimeError(refusal)  # outside any handler: no cause, no context
+        self._seen.add(table)
+        entry = self._targets.get(table)
+        raw = declared_file_path(entry)
+        count = 0
+
+        def chunks(csv_header_only: bool) -> Iterator[pa.Table]:
+            nonlocal count
+            yielded = False
+            for batch in batches:
+                count += batch.num_rows
+                yielded = True
+                yield pa.Table.from_batches([batch], schema=schema)
+            if csv_header_only and not yielded:
+                yield schema.empty_table()  # a slot is reserved and the header is written
+
+        if raw is None:
+            for _ in chunks(False):
+                pass
+        else:
+            assert isinstance(entry, dict)  # `declared_file_path` found a path in it
+            fmt = resolve_target_format(table, entry)
+            self._delivery.write_chunked(
+                chunks(fmt == "csv"),
+                fmt,
+                raw,
+                table,
+                empty_schema=lambda: schema,
+                ledger=self._ledger,
+            )
+        self._rows[table] = count
+
+    def write(self, table: str, data: pa.Table) -> None:
+        self.write_batches(table, data.to_batches(), schema=data.schema)
+
+    def commit(self) -> None:
+        if self._state != "open":
+            raise RuntimeError(_NOT_OPEN)
+        self._state = "committed"
+
+    def abort(self) -> None:
+        """No I/O and never raises: the stage is aborted by the delivery sink."""
+        self._state = "aborted"
+
+    def stage_resident(self, outputs: Mapping[str, pa.Table]) -> None:
+        """Write the tables the engine returned resident, through the same seam.
+
+        A run that streamed into the sink commits and returns no outputs; a run that stayed
+        resident never commits. Resident tables after a commit mean that rule broke.
+        """
+        if self._state == "aborted":
+            raise RuntimeError(_CLOSED)
+        if self._state == "committed":
+            if outputs:
+                raise RuntimeError(_RESIDENT_AFTER_COMMIT)
+            return
+        for table, data in outputs.items():
+            if table not in self._seen:
+                self.write(table, data)
+
+    def rows_written(self) -> dict[str, int]:
+        """Rows per table the sink saw, targeted or not (a streamed table has no output)."""
+        return dict(self._rows)
+
+    @property
+    def spill_parent(self) -> Path:
+        """Where the engine may spill, by the stage kind. Never None."""
+        return self._delivery.spill_dir()
+
+    def committed_table_path(self, table: str) -> Path:
+        """The path the table is published to; a directory for a table with no file target, so
+        the engine's quarantine guard never reads a missing path."""
+        raw = declared_file_path(self._targets.get(table))
+        return self.spill_parent if raw is None else self._layout.place_target(raw)

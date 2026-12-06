@@ -257,18 +257,16 @@ def _broken_status():
     )
 
 
-def test_duckdb_source_fails_closed_on_broken_companion(
+def test_duckdb_source_runs_on_python_with_broken_companion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    # The rewritten source is parquet (a native-eligible format), so a broken
-    # native companion fails closed exactly as it would for a parquet source.
+    # A default run does not refuse a broken companion; it runs on Python.
     db = _make_duckdb(tmp_path / "in.duckdb")
     config = _config(tmp_path, {})
     monkeypatch.setattr("decoy_engine.native_companion_status", _broken_status)
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", f"people={db}"])
-    assert result.exit_code == EXIT_USAGE
-    assert "kat-corrupt" in result.output
-    assert not (tmp_path / "out.csv").exists()
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out.csv").exists()
 
 
 def test_duckdb_source_two_tables(tmp_path: Path):

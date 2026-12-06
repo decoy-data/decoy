@@ -47,7 +47,13 @@ def sample_csv(tmp_path: Path) -> Path:
         {
             "customer_id": ["C1", "C2", "C3", "C4", "C5"],
             "first_name": ["Alice", "Bob", "Carol", "Dave", "Eve"],
-            "email": ["a@example.com", "b@example.com", "c@example.com", "d@example.com", "e@example.com"],
+            "email": [
+                "a@example.com",
+                "b@example.com",
+                "c@example.com",
+                "d@example.com",
+                "e@example.com",
+            ],
             "ssn": [
                 "111-22-3333",
                 "222-33-4444",
@@ -149,9 +155,9 @@ def test_profile_show_fields_shows_dtype(sample_csv: Path) -> None:
     assert result.exit_code == 0, result.output
     # Some type information must be present
     lower = result.output.lower()
-    assert any(t in lower for t in ("string", "int", "float", "object", "text", "numeric", "str")), (
-        "Expected dtype info in --show-fields output"
-    )
+    assert any(
+        t in lower for t in ("string", "int", "float", "object", "text", "numeric", "str")
+    ), "Expected dtype info in --show-fields output"
 
 
 # ---------------------------------------------------------------------------
@@ -185,7 +191,9 @@ def test_profile_json_pii_framed_as_suggestion(sample_csv: Path) -> None:
 
     Must NOT have a field called 'pii_classification' or 'pii_detected' (authoritative).
     """
-    result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"])
+    result = runner.invoke(
+        app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"]
+    )
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
 
@@ -231,7 +239,9 @@ def test_profile_no_raw_cell_values_in_output(sentinel_csv: Path) -> None:
 
 def test_profile_json_no_raw_cell_values(sentinel_csv: Path) -> None:
     """--json output must also not contain raw cell values."""
-    result = runner.invoke(app, ["scan", str(sentinel_csv), "--has-header", "--show-fields", "--json"])
+    result = runner.invoke(
+        app, ["scan", str(sentinel_csv), "--has-header", "--show-fields", "--json"]
+    )
     assert result.exit_code == 0, result.output
     payload_str = result.stdout
     assert _SENTINEL_EMAIL not in payload_str, (
@@ -258,7 +268,9 @@ def test_profile_json_structure(sample_csv: Path) -> None:
 
 
 def test_profile_json_show_fields_structure(sample_csv: Path) -> None:
-    result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"])
+    result = runner.invoke(
+        app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"]
+    )
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     assert "fields" in payload
@@ -322,18 +334,19 @@ def large_csv(tmp_path: Path) -> Path:
 
 
 def test_profile_rows_limits_row_count_in_json(large_csv: Path) -> None:
-    """--rows N must result in a row_count of at most N in the profile output.
+    """--rows N must result in scanned_rows of at most N in the profile output.
 
     Proves --rows is REAL: a 200-row file profiled with --rows 50 must
-    report row_count ~50, not 200.
+    scan ~50 rows, not 200. `row_count` is the source row count (200).
     """
     result = runner.invoke(app, ["scan", str(large_csv), "--has-header", "--rows", "50", "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    assert payload["row_count"] <= 50, (
-        f"--rows 50 on a 200-row file reported row_count={payload['row_count']}. "
+    assert payload["scanned_rows"] <= 50, (
+        f"--rows 50 on a 200-row file scanned {payload['scanned_rows']} rows. "
         "--rows must bound the profile to at most N rows."
     )
+    assert payload["basis"] == "sample"
 
 
 def test_profile_rows_0_full_scan_in_json(large_csv: Path) -> None:
@@ -375,7 +388,9 @@ def test_profile_numeric_column_reports_numeric_type(sample_csv: Path) -> None:
     With proper dtype inference (no dtype=str override), the scan must report
     inferred_type as 'integer', NOT 'string'.
     """
-    result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"])
+    result = runner.invoke(
+        app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"]
+    )
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
 

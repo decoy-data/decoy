@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 
-from decoy_engine import records
+from decoy_engine import DecodedRecord, OpaqueRecord, RecordError, RecordNeedsNewer, records
 
 from decoy.cli.io import LayoutWarning, ensure_decoy_dir, write_decoy_gitignore
 from decoy.cli.library import _index
@@ -85,7 +85,7 @@ __all__ = ["Library", "PutResult", "open_library"]
 MAX_RECORD_BYTES = 16 * 1024 * 1024
 MAX_LAYOUT_BYTES = 4096
 
-Decoded = records.DecodedRecord | records.OpaqueRecord | records.RecordNeedsNewer
+Decoded = DecodedRecord | OpaqueRecord | RecordNeedsNewer
 Probe = Callable[[Path], "str | None"]
 REMOTE_FILESYSTEM = "remote_filesystem"
 LOCK_UNAVAILABLE = "lock_unavailable"
@@ -140,6 +140,15 @@ class Library:
         elif code is not None:
             self.stale = True
 
+    def object_path(self, record_id: str) -> Path | None:
+        """Where the object file for this full id lives (whether or not it exists)."""
+        digest = record_digest(record_id)
+        return None if digest is None else self._object(digest)
+
+    def index_row(self, record_id: str) -> IndexRow | None:
+        """The index row for a stored object, read from its file (see `_index_row`)."""
+        return self._index_row(record_id)
+
     def _sync_all(self, conn: sqlite3.Connection) -> None:
         _index.ensure_schema(conn)
         _index.sync(conn, _index.object_ids(self.root, self._objects), self._index_row)
@@ -157,14 +166,14 @@ class Library:
             decoded = self.get(record_id)
         except LibraryError:
             return None
-        if isinstance(decoded, records.RecordNeedsNewer) and not decoded.verified:
+        if isinstance(decoded, RecordNeedsNewer) and not decoded.verified:
             return None
         digest = record_digest(record_id) or ""
         found = entry_of(self.root, self._object(digest))
         if found is None or found.kind != "file":
             return None
         size = found.size
-        return _index.row_from(decoded.raw, size, isinstance(decoded, records.DecodedRecord))
+        return _index.row_from(decoded.raw, size, isinstance(decoded, DecodedRecord))
 
     def _index_put(self, row: IndexRow) -> None:
         if self.degraded is not None:
@@ -308,11 +317,11 @@ class Library:
         )
         if data is None:
             raise LibraryError(RECORD_NOT_FOUND)
-        failure: records.RecordError | None = None
+        failure: RecordError | None = None
         decoded: Decoded | None = None
         try:
             decoded = records.decode(data)
-        except records.RecordError as exc:
+        except RecordError as exc:
             failure = exc
         if failure is not None:
             raise library_error(failure.code, failure)
