@@ -46,8 +46,10 @@ _CHILD = textwrap.dedent(
     os.write(fd, b"{SENTINEL}")
     os.close(fd)
     print("ready", flush=True)
+    # Always wait here. A child that ran off the end would exit normally and clean its arena up
+    # itself, racing the SIGKILL the dead-arena helper sends.
+    sys.stdin.readline()
     if len(sys.argv) > 1 and sys.argv[1] == "pause":
-        sys.stdin.readline()
         fd = arena.create_file("second.dat")
         os.write(fd, b"later")
         os.close(fd)
