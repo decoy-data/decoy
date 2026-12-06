@@ -306,7 +306,7 @@ Today the CLI runs with `delivery_mode="in_place"` (`src/decoy/cli/exit_codes.py
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
 | DLV-01 | `mask-fk` in strict delivery, with the child table's delivery forced to fail | tbd | **Not built.** No target is published; staged files removed; non-zero exit | 61 | |
-| DLV-02 | `decoy validate` and `decoy run` on `mask-fk` with `delivery: best_effort`, in YAML and in `.decoy` | 1, 1 | **Not built.** V1: refused at validate with a coded error, before any read, in both file kinds. 1.x (row 61b): the parent is delivered and the child withheld; exit 6; the run result lists both | 61, 61b, 62 | |
+| DLV-02 | `decoy validate` and `decoy run` on `mask-fk` with `delivery: best_effort`, in YAML and in `.decoy` | 1, 1 | **Built for V1** (code `delivery_best_effort_unreleased`; the 1.x half is not built). V1: refused at validate with a coded error, before any read, in both file kinds. 1.x (row 61b): the parent is delivered and the child withheld; exit 6; the run result lists both | 61, 61b, 62 | |
 | DLV-03 | `decoy run --all` where one child exits 6 | tbd | **Not built.** **1.x.** The summary counts it as 6, not 3 (CLI #270 keeps a child's 6); a child that exits 6 needs row 61 | 24t, 61 | |
 | DLV-04 | `decoy run mask-fk` with targets under two different roots in one run | 1 | Refused under the local single-root rule | 61 | |
 | DLV-05 | `decoy run mask-basic --json`; read the run result document | tbd | **Not built.** `decoy-run-result/v1`: status, exit code, reason codes, tables; value-free; the shape matches the REL-GATE snapshot | 62, 66 | |

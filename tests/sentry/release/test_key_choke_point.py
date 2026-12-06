@@ -1,7 +1,7 @@
 """AT-UK1-14: every pick of a release key goes through `key_rotation`.
 
 The guard walks the syntax tree of every module under `src/decoy`. Outside `key_rotation.py` and
-`release_key.py` it refuses any reference to the two pin loaders (a call, a bare name or attribute,
+`release_key.py` it refuses any reference to the pin loaders (the two runtime ones and the two ceremony ones) (a call, a bare name or attribute,
 an import, an alias) and any string constant that holds a pin file name. No module is excepted:
 `__main__._key_unresolved` asks `key_rotation.require_pinned_key()`.
 
@@ -20,7 +20,9 @@ import decoy
 
 SRC = Path(decoy.__file__).resolve().parent
 OWNERS = frozenset({"distribution/key_rotation.py", "distribution/release_key.py"})
-LOADERS = frozenset({"pinned_public_pem", "pinned_backup_pem"})
+LOADERS = frozenset(
+    {"pinned_public_pem", "pinned_backup_pem", "committed_main_pem", "committed_backup_pem"}
+)
 FILE_NAMES = ("release_key.pub.pem", "release_backup_key.pub.pem", "key_rotation.json")
 
 
@@ -74,6 +76,14 @@ SEEDS = {
     ),
     "file name": ("distribution/layout.py", 'NAME = "release_backup_key.pub.pem"\n'),
     "statement file name": ("distribution/layout.py", 'NAME = "key_rotation.json"\n'),
+    "committed main loader": (
+        "cli/upgrade.py",
+        "from decoy.distribution import release_key\nrelease_key.committed_main_pem()\n",
+    ),
+    "committed backup loader": (
+        "distribution/installer.py",
+        "from decoy.distribution.release_key import committed_backup_pem\n",
+    ),
     "the entry module": (
         "__main__.py",
         "def _key_unresolved():\n    release_key.pinned_public_pem()\n",

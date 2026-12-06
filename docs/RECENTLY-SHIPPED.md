@@ -11,6 +11,55 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-06 (shipped log catch-up, batch 4): slices merged but not yet listed
+
+No row closed in this pass. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+
+- 24zi PROP-FALLBACK C-F1a2: CLI #533 (2026-12-06). An unknown `targets` table is refused before `decoy run` or `decoy compile` goes on.
+- 24zj PROP-SURFACE C2: CLI #530 (2026-12-05). `decoy init` imports engine helpers from their public modules, not from the package root.
+- 24zj PROP-SURFACE W3: engine #973 (2026-12-05). Moves engine names off the package root to their home modules, 57 names in all. Code that imports them from the root must switch to the home module.
+- 24zj PROP-SURFACE W4: engine #973 (2026-12-05). Stacked slice of the same PR as W3.
+- 24zj PROP-SURFACE W5: engine #973 (2026-12-05). Stacked slice of the same PR as W3.
+- 24zj PROP-SURFACE W6: engine #973 (2026-12-05). Stacked slice of the same PR as W3.
+- 24zk PROP-SHIMS C-S1b: CLI #528 (2026-12-05). The CLI reads its pinned engine names directly, with no probe step.
+- 58 F25 G6-3: engine #974 (2026-12-05). The schema hold-back spills into a protected scratch area.
+- 58 F25 G6-4: engine #981 (2026-12-05). The security docs record how each producer keeps scratch data at rest. A sentry check enforces the record.
+- 58 F25 G7-2: engine #980 (2026-12-05). SFTP reads are capped at 1 MiB per request. Every SFTP error now has fixed text and a fixed kind.
+- 58 F25 S2a-0: engine #977 (2026-12-06). Strict-mode memory failures in discovery now raise fixed text.
+- 58 F25 S2a-1c-ii-guard: engine #975 (2026-12-05). Test guard only. A sentry flags code that drains a scalar fetch.
+- 58 F25 S3a-read: engine #979 (2026-12-06). Eager Parquet reads in the isolated worker go through the file-access layer.
+- 61 DELIV BE0-C: CLI #535 (2026-12-06). `decoy compile` refuses `best_effort` delivery before its other checks run.
+- 63a RUN-STREAM E7: engine #982 (2026-12-05). The chunked lanes honor `native off`, so the Python path runs when asked for.
+- 63a RUN-STREAM S2-0: CLI #531 (2026-12-05). Test only. Pins today's `--chunked` output before the stream move.
+- CI COMPANION-COVER: engine #984 (2026-12-06). CI only. The companion lane runs the large_string slice tests.
+- DATE-RANGE-SENTINEL S7: engine #955 (2026-12-04). Fitted datetime columns can declare sentinel dates.
+- TYPE-ROUNDTRIP S2: engine #956 (2026-12-04). Typed columns stay typed through the pandas routes.
+- DOCS roadmap-1205c: CLI #529 (2026-12-05). Closes DECOY-LANG and refreshes five 1.0 rows in the roadmap.
+- DOCS roadmap-close-1205: CLI #521 (2026-12-05). Closes two finished rows and fixes stale row text in the roadmap.
+- DOCS roadmap-close-1205b: CLI #524 (2026-12-05). Closes eleven finished rows and fixes stale row text in the roadmap.
+- DOCS roadmap-close-1205c: CLI #525 (2026-12-05). Closes GEN-STREAM-ALL and GEN-VECTOR-STREAMS in the roadmap.
+- DOCS shipped-1205d: CLI #526 (2026-12-05). This log lists the 2026-12-05 merges that were missing.
+- DUTY-RELEASE 0.28.11: engine #967 (2026-12-05). Engine 0.28.11 is released.
+- DUTY-RELEASE CLI-REPIN-0.28.10: CLI #506 (2026-12-04). The CLI pins decoy-engine 0.28.10.
+- DUTY-RELEASE CLI-REPIN-0.28.9: CLI #501 (2026-12-04). The CLI pins decoy-engine 0.28.9.
+- F31-AUDIT AC2: CLI #532 (2026-12-05). Engine log records no longer reach CLI output.
+- F31-AUDIT AE1a2: engine #963 (2026-12-05). Engine names and paths in safe text are built only by listed callers.
+- F31-AUDIT AE1b1: engine #983 (2026-12-06). Safe texts, counts and clipped values are composed by one helper.
+- FIX tsr-released: engine #972 (2026-12-05). Test only. Splice-reason tests expect the released catalog version.
+- GEN-PER-COLUMN C1: CLI #538 (2026-12-06). The generation card shows which held columns were declined.
+- GEN-STREAM-ALL S1b-C: engine #971 (2026-12-05). Legacy Faker columns use a pool at any row count.
+- PERF-GUIDE S3-publish: CLI #527 (2026-12-05). Checked benchmark attempts are published for the performance site.
+- TEXT-REDACT-RUST-SPLICE S1c: engine #978 (2026-12-06). Text redaction splices spans in Rust on every route.
+
+## 2026-12-06: four 1.0 rows closed
+
+Rows closed: COMPANION-REQUIRED, ROUTE-LABEL-TRUTH, WHEN-READS-SOURCE and FAKER-MIGRATE.
+
+- COMPANION-REQUIRED: CLI #515 (2026-12-05). A default `decoy run` refuses before any row is read when the native companion is missing or broken. It exits 1 with a `native_required_<reason>` code. `--no-native` runs the Python path.
+- ROUTE-LABEL-TRUTH: the plan rev 6 slices are engine #884 (1b-i, 2026-12-01), engine #895 (1b-ii-a, 2026-12-01), engine #897 (1b-ii-b, 2026-12-02), CLI #479 (2-cli-a, 2026-12-02) and engine #936 (E-EV, 2026-12-03). Slices 1a, 1b-ii-d and 1c move to ROUTE-LABEL-TRUTH-HARDEN (1.x).
+- WHEN-READS-SOURCE: engine #769 (S1, 2026-11-23) and engine #783 (S2, 2026-11-29).
+- FAKER-MIGRATE: engine #926 (S2, the repin to Faker 40.54.0, shipped in engine 0.28.7) and CLI #490 (C1, the CLI repin, 2026-12-03). The CLI now pins decoy-engine 0.28.11 (CLI #519). Closed without INTL-IDS.3 by the owner decision of 2026-12-03 (vault `10_Projects/decoy/OWNER-QUESTIONS.md`, `FAKER-MIGRATE--C1`). INTL-IDS.3 moves to 1.x with INTL-IDS.
+
 ## 2026-12-05 (shipped log catch-up): slices merged but not yet listed
 
 No row closed in this pass. Each PR was checked as merged.
@@ -20,7 +69,7 @@ No row closed in this pass. Each PR was checked as merged.
 - 24zj PROP-SURFACE C1: CLI #523 (2026-12-05). The CLI imports engine names from the `decoy_engine` root where the root exports them. Imports only, no behavior change.
 - 58 F25 G6-2: engine #969 (2026-12-05). Every scratch area is created through one entry point. A host with no protected scratch area refuses before it writes anything.
 - 74 REPIN-02811: CLI #519 (2026-12-05). The CLI pins engine 0.28.11. No CLI behavior change.
-- COMPANION-REQUIRED S1: CLI #515 (2026-12-05). A default `decoy run` or `decoy.mask()` refuses before any row is read when the native companion is missing or broken. It exits 2 with a `native_required_<reason>` code. `--no-native` or `native=False` runs on the Python path.
+- COMPANION-REQUIRED S1: CLI #515 (2026-12-05). A default `decoy run` or `decoy.mask()` refuses before any row is read when the native companion is missing or broken. It exits 1 with a `native_required_<reason>` code. `--no-native` or `native=False` runs on the Python path.
 - DATE-SHIFT-TYPED T2: engine #954 (2026-12-04). `date_shift` on a `date32` source column runs on the native kernel on the sequential route. Output matches the pandas path.
 - DATE-SHIFT-TYPED T3a: engine #970 (2026-12-05). The same native path now runs on the unified slice. A `date64` column or a `when:` predicate stays on pandas.
 - PERF-GUIDE S3c: CLI #517 (2026-12-05). The benchmark checks a subset run's output in DuckDB before it records a time, and adds the calibration entry for the 1k subset reference digest. Dev-only, not shipped.

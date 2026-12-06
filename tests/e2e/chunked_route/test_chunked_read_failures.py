@@ -16,6 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from tests.chunked_fixtures import write_corrupt_row_group
 from tests.csv_sources import file_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -106,20 +107,10 @@ class TestAt3DecoderFailureIsValueFree:
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
     def test_corrupt_second_snappy_row_group(self, tmp_path: Path, flag: str) -> None:
-        import pyarrow.parquet as pq
-
         n = 150_000
         table = pa.table({"id": list(range(n)), "email": [f"user{i}@x.com" for i in range(n)]})
         src = tmp_path / "in.parquet"
-        pq.write_table(table, src, compression="snappy", row_group_size=50_000)
-        meta = pq.ParquetFile(src).metadata
-        assert meta.num_row_groups == 3
-        raw = bytearray(src.read_bytes())
-        col = meta.row_group(1).column(1)
-        start = col.dictionary_page_offset or col.data_page_offset
-        end = start + col.total_compressed_size
-        raw[start + 20 : end - 20] = b"\xff" * (end - start - 40)
-        src.write_bytes(bytes(raw))
+        write_corrupt_row_group(src, table)
         cfg = _source_config(tmp_path, src, "parquet")
         result = _run(cfg, flag)
         assert result.exit_code == 3, result.output

@@ -51,6 +51,7 @@ from tests._xdist_safe_reports import pytest_report_to_serializable  # noqa: F40
 
 # The shared keyed-strategy secret fixture (`mask_secret`); see tests/keyed_secret.py.
 from tests.keyed_secret import mask_secret  # noqa: F401
+from tests.native_waiver import waive_companion_requirement
 
 
 def _redirect_hypothesis_storage() -> "tempfile.TemporaryDirectory[str]":
@@ -183,4 +184,21 @@ def _companion_requirement_waived(request, monkeypatch):
     companion changes (the engine still sees it absent). Tests marked `companion_requirement`
     get the real check."""
     if request.node.get_closest_marker("companion_requirement") is None:
-        monkeypatch.setattr("decoy._native_gate.require_companion", lambda **_: None)
+        waive_companion_requirement(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def private_scratch_root(tmp_path_factory, monkeypatch) -> Path:
+    """Point the engine's scratch root at an empty private folder for every test.
+
+    `decoy run` and `decoy doctor` look at the host's temp folder for scratch an interrupted run
+    left behind. On a box that has some (a Mac or Dell that ran killed jobs), every human-mode
+    test would then see an extra warning on stderr. A test that checks the notice sets its own
+    TMPDIR over this one.
+    """
+    root = tmp_path_factory.mktemp("scratch-root")
+    root.chmod(0o700)
+    monkeypatch.setenv("TMPDIR", str(root))
+    monkeypatch.delenv("TEMP", raising=False)
+    monkeypatch.delenv("TMP", raising=False)
+    return root

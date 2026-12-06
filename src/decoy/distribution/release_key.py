@@ -105,3 +105,21 @@ def pinned_backup_pem() -> str:
         ),
         dev_override_ok=_is_placeholder(_KEY_FILE, PLACEHOLDER_MARKER),
     )
+
+
+def _committed(key_file: Path, marker: str, label: str) -> str:
+    text = key_file.read_text(encoding="utf-8")
+    if marker in text:
+        raise NoPinnedKeyError(f"this decoy build has no committed {label} key (placeholder)")
+    return text
+
+
+def committed_main_pem() -> str:
+    """The committed main pin only: no environment override, so a ceremony tool can never be
+    pointed at a dev key. Raises ``NoPinnedKeyError`` on a placeholder."""
+    return _committed(_KEY_FILE, PLACEHOLDER_MARKER, "release")
+
+
+def committed_backup_pem() -> str:
+    """The committed backup pin only, with the same rules as ``committed_main_pem``."""
+    return _committed(_BACKUP_KEY_FILE, BACKUP_PLACEHOLDER_MARKER, "backup")
