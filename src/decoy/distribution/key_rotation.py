@@ -365,6 +365,7 @@ ROTATION_STALE = "rotation: the committed statement does not name the committed 
 ROTATION_EPOCH = "rotation: the epoch must be one above the committed statement"
 ROTATION_NO_OUTGOING = "rotation: the revoke list must include the current main key"
 ROTATION_INVALID = "rotation: the new statement does not validate"
+ROTATION_BAD_REVOKE = "rotation: a revoke key could not be read"
 ROTATION_NOT_BACKUP_SIGNED = (
     "rotation: the committed statement is not signed by the pinned backup key"
 )

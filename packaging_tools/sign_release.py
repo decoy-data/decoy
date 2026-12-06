@@ -285,7 +285,7 @@ def _load_backup_key(path: str) -> Ed25519PrivateKey:
     message carries key text."""
     from decoy.distribution import release_key, signing
 
-    pinned = signing.fingerprint(release_key.pinned_backup_pem())
+    pinned = signing.fingerprint(release_key.committed_backup_pem())
     data = Path(path).read_bytes()
     if not data.lstrip().startswith(b"-----BEGIN ENCRYPTED PRIVATE KEY-----"):
         raise ValueError("not encrypted")
@@ -330,6 +330,18 @@ def _read_pem(path: str) -> str | None:
         return None
 
 
+def _read_public_pem(path: str) -> str | None:
+    """The canonical public PEM in a file, or None when the file is unreadable, holds a private
+    key block or is not one Ed25519 public key. Only this form is ever written to a statement."""
+    from decoy.distribution import signing
+
+    text = _read_pem(path)
+    try:
+        return None if text is None else signing.canonical_public_pem(text)
+    except ValueError:
+        return None
+
+
 def _rotation_refusal(lines: list[str]) -> int:
     sys.stderr.write("\n".join(lines) + "\n")
     return 1
@@ -342,11 +354,11 @@ def _cmd_rotation(args: argparse.Namespace) -> int:
     from decoy.distribution import key_rotation, release_key, signing
 
     try:
-        outgoing = release_key.pinned_public_pem()
+        outgoing = release_key.committed_main_pem()
     except release_key.NoPinnedKeyError:
         return _rotation_refusal([key_rotation.ROTATION_PLACEHOLDER])
     try:
-        backup_pem = release_key.pinned_backup_pem()
+        backup_pem = release_key.committed_backup_pem()
         checked_with = (
             _read_pem(args.previous_backup_pub) if args.previous_backup_pub else backup_pem
         )
@@ -358,12 +370,14 @@ def _cmd_rotation(args: argparse.Namespace) -> int:
         previous = key_rotation.committed_previous(checked_with)
     except (key_rotation.TrustRefusal, ValueError):
         return _rotation_refusal([key_rotation.ROTATION_NOT_BACKUP_SIGNED])
-    new_main = _read_pem(args.new_main_pub)
-    revoke_pems = [_read_pem(p) or "" for p in args.revoke_pub]
-    if new_main is None or signing.fingerprint_or_none(new_main) is None:
+    new_main = _read_public_pem(args.new_main_pub)
+    if new_main is None:
         return _rotation_refusal([key_rotation.ROTATION_INVALID])
+    revoke_pems = [_read_public_pem(p) for p in args.revoke_pub]
+    if any(pem is None for pem in revoke_pems):
+        return _rotation_refusal([key_rotation.ROTATION_BAD_REVOKE])
     payload = key_rotation.next_statement(
-        previous, outgoing, new_main, args.epoch, revoke_pems, _now_utc()
+        previous, outgoing, new_main, args.epoch, [p for p in revoke_pems if p], _now_utc()
     )
     if isinstance(payload, list):
         return _rotation_refusal(payload)
@@ -381,7 +395,12 @@ def _cmd_rotation(args: argparse.Namespace) -> int:
         key_rotation.validate_statement(envelope, backup_pem=backup_pem)
     except (key_rotation.TrustRefusal, ValueError):
         return _rotation_refusal([key_rotation.ROTATION_INVALID])
-    _write_atomic(key_rotation.statement_path(), signing.canonical_bytes(envelope).decode("utf-8"))
+    wire = signing.canonical_bytes(envelope)
+    # The release check of the state after the commit: new main pin, committed backup pin, this
+    # statement. A statement it would refuse (a revoked backup key, say) is never written.
+    if key_rotation.check_release_pins(new_main, backup_pem, wire):
+        return _rotation_refusal([key_rotation.ROTATION_INVALID])
+    _write_atomic(key_rotation.statement_path(), wire.decode("utf-8"))
     sys.stdout.write(f"rotation: wrote the statement for epoch {args.epoch}\n")
     return 0
 

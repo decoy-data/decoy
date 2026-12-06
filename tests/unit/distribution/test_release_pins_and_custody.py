@@ -262,7 +262,7 @@ def test_the_shared_backup_loader_reads_the_module_pin_not_the_installed_file(re
         n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_load_backup_key"
     )
     body = ast.get_source_segment(src, fn)
-    assert "pinned_backup_pem" in body and "release_backup_key.pub.pem" not in body
+    assert "committed_backup_pem" in body and "release_backup_key.pub.pem" not in body
 
 
 # ------------------------------------------------------- AT-UK1-32: the acyclic error leaf

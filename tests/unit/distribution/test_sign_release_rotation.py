@@ -120,13 +120,14 @@ def test_the_statement_is_signed_with_the_file_key_not_the_ci_environment_key(
 
 
 # ------------------------------------------------------------------------------- AT-UK2-2
-def test_a_missing_backup_key_file_is_a_parser_error(tmp_path, release_pins, monkeypatch):
+def test_a_missing_backup_key_file_is_a_parser_error(tmp_path, release_pins, monkeypatch, capsys):
     monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", "x")
     new = _pub(tmp_path / "K2.pub", release_pins.k2)
     argv = ["rotation", "--new-main-pub", str(new), "--epoch", "2", "--revoke-pub"]
     with pytest.raises(SystemExit) as info:
         sign_release.main([*argv, str(release_pins.main_file)])
     assert info.value.code == 2
+    assert "--backup-key-file" in capsys.readouterr().err
     assert not release_pins.statement_file.exists()
 
 
@@ -285,6 +286,105 @@ def test_a_committed_statement_the_pinned_backup_did_not_sign_is_refused_without
     statement = key_rotation.validate_statement(envelope, backup_pem=public_pem(release_pins.b))
     assert statement.epoch == 3
     assert statement.revokes == {_fp(release_pins.k1), _fp(release_pins.k2)}
+
+
+# ------------------------------------------------------------------ Codex R1 regressions
+def _private_pem(key: Ed25519PrivateKey) -> str:
+    return key.private_bytes(
+        serialization.Encoding.PEM,
+        serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    ).decode()
+
+
+@pytest.mark.parametrize("role", ["new main", "revoke"])
+def test_an_input_that_holds_a_private_key_block_never_reaches_the_statement(
+    tmp_path, release_pins, backup_file, capsys, role
+):
+    mixed = tmp_path / "mixed.pub"
+    mixed.write_text(public_pem(release_pins.k2) + _private_pem(release_pins.k2), encoding="utf-8")
+    if role == "new main":
+        code = _rotate(backup_file, mixed, 2, release_pins.main_file)
+    else:
+        code = _rotate(
+            backup_file,
+            _pub(tmp_path / "K2.pub", release_pins.k2),
+            2,
+            release_pins.main_file,
+            mixed,
+        )
+    out, err = _check_no_key_text(capsys)
+    assert code == 1 and "PRIVATE" not in out + err
+    assert not release_pins.statement_file.exists()
+
+
+def test_the_statement_holds_only_the_canonical_public_key(tmp_path, release_pins, backup_file):
+    padded = tmp_path / "K2.pub"
+    padded.write_text("junk before\n" + public_pem(release_pins.k2) + "junk after\n")
+    assert _rotate(backup_file, padded, 2, release_pins.main_file) == 0
+    assert _written(release_pins)["payload"]["main_key"] == public_pem(release_pins.k2)
+    assert b"PRIVATE" not in release_pins.statement_file.read_bytes()
+
+
+@pytest.mark.parametrize("bad", ["missing", "garbage", "private"])
+def test_a_revoke_key_that_does_not_load_refuses_and_keeps_the_prior_bytes(
+    tmp_path, release_pins, backup_file, capsys, bad
+):
+    k2, k3 = _pub(tmp_path / "K2.pub", release_pins.k2), _pub(tmp_path / "K3.pub", release_pins.k3)
+    assert _rotate(backup_file, k2, 2, release_pins.main_file) == 0
+    release_pins.main_file.write_text(public_pem(release_pins.k2), encoding="utf-8")
+    prior = release_pins.statement_file.read_bytes()
+    extra = tmp_path / "x.pub"
+    if bad == "garbage":
+        extra.write_text("not a key")
+    if bad == "private":
+        extra.write_text(_private_pem(release_pins.k3))
+    capsys.readouterr()
+    assert _rotate(backup_file, k3, 3, release_pins.main_file, extra) == 1
+    assert _check_no_key_text(capsys)[1].strip() == "rotation: a revoke key could not be read"
+    assert release_pins.statement_file.read_bytes() == prior
+
+
+def test_the_dev_override_cannot_stand_in_for_a_placeholder_main_pin(
+    tmp_path, release_pins, backup_file, capsys, monkeypatch
+):
+    from decoy.distribution import release_key
+
+    dev = _pub(tmp_path / "dev.pub", Ed25519PrivateKey.generate())
+    release_pins.main_file.write_text(
+        f"-----BEGIN PUBLIC KEY-----\n{release_key.PLACEHOLDER_MARKER}\n-----END PUBLIC KEY-----\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("DECOY_RELEASE_PUBKEY_FILE", str(dev))
+    new = _pub(tmp_path / "K2.pub", release_pins.k2)
+    assert _rotate(backup_file, new, 2, dev) == 1
+    assert _check_no_key_text(capsys)[1].strip() == PLACEHOLDER
+    assert not release_pins.statement_file.exists()
+
+
+def test_the_backup_override_cannot_replace_the_committed_backup_pin(
+    tmp_path, release_pins, capsys, monkeypatch
+):
+    other = Ed25519PrivateKey.generate()
+    monkeypatch.setenv("DECOY_RELEASE_BACKUP_PUBKEY_FILE", str(_pub(tmp_path / "o.pub", other)))
+    new = _pub(tmp_path / "K2.pub", release_pins.k2)
+    assert _rotate(_encrypted(tmp_path / "o.enc", other), new, 2, release_pins.main_file) == 1
+    assert _check_no_key_text(capsys)[1].strip() == BAD_FILE
+    assert not release_pins.statement_file.exists()
+
+
+def test_a_statement_the_release_check_would_refuse_is_never_written(
+    tmp_path, release_pins, backup_file, capsys
+):
+    # Revoking the backup key along with the outgoing key validates, but check_release_pins refuses it.
+    k2 = _pub(tmp_path / "K2.pub", release_pins.k2)
+    b_pub = _pub(tmp_path / "B.pub", release_pins.b)
+    release_pins.statement_file.write_bytes(b"prior bytes")
+    # The prior bytes are not a valid statement, so remove them for a first rotation attempt.
+    release_pins.statement_file.unlink()
+    assert _rotate(backup_file, k2, 2, release_pins.main_file, b_pub) == 1
+    assert _check_no_key_text(capsys)[1].strip() == NOT_VALID
+    assert not release_pins.statement_file.exists()
 
 
 # --------------------------------------------------------------------- the successor rule alone
