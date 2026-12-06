@@ -48,6 +48,7 @@ from decoy.cli.scanning import (
     pii_bucket,
     saved_field_facts,
 )
+from decoy.safe_url import display_location
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -192,33 +193,24 @@ def _emit_load_error(state: OutputState, scan: str, exc: Exception, command_name
     malformed JSON. Each gets a tailored hint per CLI_UX_GUIDE section 9
     (cause line + verb-sentence hint).
     """
-    if is_uri(scan):
-        # A URL can carry `user:password@`; none of it is echoed, in the text or the fields.
-        emit_error(
-            state,
-            command_name,
-            _REMOTE_SCAN_MESSAGE,
-            hint="pass the path of a local JSON file produced by decoy scan --output scan.json",
-            context={"scan": _REMOTE_SCAN_LABEL},
-        )
-        return
     raw_data = _looks_like_raw_data(scan)
+    shown = display_location(scan)
     if raw_data:
-        label = Path(scan).name
+        label = Path(shown).name
         message = f"{label} looks like raw data, not a saved scan JSON."
-        scan_cmd = f"decoy scan {scan} --has-header --output scan.json"
+        scan_cmd = f"decoy scan {shown} --has-header --output scan.json"
     elif isinstance(exc, FileNotFoundError):
-        message = f"could not open {scan}: file not found."
+        message = f"could not open {shown}: file not found."
         scan_cmd = None
     elif isinstance(exc, _json.JSONDecodeError):
-        message = f"could not parse {scan} as JSON ({exc.msg})."
+        message = f"could not parse {shown} as JSON ({exc.msg})."
         scan_cmd = None
     elif isinstance(exc, ScanSetFormatError):
         message = str(exc)  # fixed text: an exact version tag at most, else table names
         scan_cmd = None
     else:
         # An OSError text can quote file content; name the type only.
-        message = f"could not load {scan} ({type(exc).__name__})."
+        message = f"could not load {shown} ({type(exc).__name__})."
         scan_cmd = None
 
     emit_error(
@@ -230,23 +222,18 @@ def _emit_load_error(state: OutputState, scan: str, exc: Exception, command_name
             if scan_cmd is not None
             else "pass the JSON file produced by decoy scan --output scan.json"
         ),
-        context={"scan": scan},
+        context={"scan": shown},
     )
 
 
 _TABLE_HELP = "Table to read when the saved scan holds more than one."
 
 
-_REMOTE_SCAN_LABEL = "the scan location"
-_REMOTE_SCAN_MESSAGE = "a saved scan must be a local file, not a remote location."
-
 _LOAD_ERRORS = (ScanSetFormatError, FileNotFoundError, _json.JSONDecodeError, OSError)
 
 
 def _read_table(scan: str, table: str | None) -> dict:
     """A saved scan's one table (raises one of `_LOAD_ERRORS`)."""
-    if is_uri(scan):  # refused before any lookup; the error text is fixed
-        raise ScanSetFormatError(_REMOTE_SCAN_MESSAGE)
     return select_table(load_scan_set(scan), table)
 
 
@@ -368,9 +355,13 @@ def _scan(
             raise typer.Exit(code=EXIT_USAGE)
     for raw in sources:  # Click's own wording and usage line, now that no URL is left
         if not Path(raw).exists():
-            raise typer.BadParameter(f"File '{raw}' does not exist.", param_hint="SOURCES...")
+            raise typer.BadParameter(
+                f"File '{display_location(raw)}' does not exist.", param_hint="SOURCES..."
+            )
         if Path(raw).is_dir():
-            raise typer.BadParameter(f"File '{raw}' is a directory.", param_hint="SOURCES...")
+            raise typer.BadParameter(
+                f"File '{display_location(raw)}' is a directory.", param_hint="SOURCES..."
+            )
 
     run_scan(
         state,
@@ -466,7 +457,7 @@ def _fields(
     if state.mode is OutputMode.quiet:
         return
 
-    label = Path(scan).name if scan != "-" else "stdin"
+    label = Path(display_location(scan)).name if scan != "-" else "stdin"
     if not rows:
         state.console.print(hint(f"No fields match in {label} (scanned {total})."))
         return
@@ -498,7 +489,9 @@ def _fields(
 
     if rows and scan != "-":
         first = rows[0]["name"]
-        state.console.print(hint("Next:"), code(f"decoy scan show {scan} {first}"))
+        state.console.print(
+            hint("Next:"), code(f"decoy scan show {display_location(scan)} {first}")
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -547,10 +540,10 @@ def _show(
             hint=(
                 f"did you mean {suggestion[0]}"
                 if suggestion
-                else f"list all fields with decoy scan fields {scan}"
+                else f"list all fields with decoy scan fields {display_location(scan)}"
             ),
             context={
-                "scan": scan,
+                "scan": display_location(scan),
                 "field": field,
                 "suggestion": suggestion[0] if suggestion else None,
             },
@@ -569,7 +562,7 @@ def _show(
             {
                 "command": "scan show",
                 "status": "ok",
-                "scan": scan,
+                "scan": display_location(scan),
                 "field": matched,
                 "basis": data["basis"],
                 "scanned_rows": data["scanned_rows"],
@@ -596,7 +589,7 @@ def _show(
 
     next_hint = None
     if scan != "-":
-        next_hint = f"decoy scan fields {scan}"
+        next_hint = f"decoy scan fields {display_location(scan)}"
 
     render_card(
         state,
@@ -672,8 +665,8 @@ def _diff(
             {
                 "command": "scan diff",
                 "status": "ok",
-                "old": old,
-                "new": new,
+                "old": display_location(old),
+                "new": display_location(new),
                 "summary": {
                     "added": len(added_rows),
                     "removed": len(removed_rows),
@@ -720,9 +713,9 @@ def _diff(
     status_token = "warn" if drift else "ok"
     next_hint = None
     if pii_increased and new != "-":
-        next_hint = f"decoy scan show {new} {pii_increased[0]['name']}"
+        next_hint = f"decoy scan show {display_location(new)} {pii_increased[0]['name']}"
     elif new_high_pii and new != "-":
-        next_hint = f"decoy scan show {new} {new_high_pii[0]['name']}"
+        next_hint = f"decoy scan show {display_location(new)} {new_high_pii[0]['name']}"
 
     render_card(
         state,

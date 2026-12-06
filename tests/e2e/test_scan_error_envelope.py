@@ -80,17 +80,38 @@ def test_no_scan_error_has_a_code(scans: Path) -> None:
         assert "code" not in _doc(argv)
 
 
-@pytest.mark.parametrize("sub", [["show", "{u}", "email"], ["fields", "{u}"]])
+@pytest.mark.parametrize(
+    "url", ["s3://user:DECOY_SECRET@host/scan.json", "s3:/user:DECOY_SECRET@host/scan.json"]
+)
+@pytest.mark.parametrize(
+    "sub", [["show", "{u}", "email"], ["fields", "{u}"], ["diff", "{u}", "{u}"]]
+)
 @pytest.mark.parametrize("as_json", [False, True])
-def test_a_remote_scan_location_is_refused_without_echoing_credentials(
-    scans: Path, sub: list[str], as_json: bool
+def test_a_remote_scan_location_is_never_echoed(
+    scans: Path, url: str, sub: list[str], as_json: bool
 ) -> None:
-    url = "s3://user:DECOY_SECRET@host/scan.json"
     argv = ["scan", *[a.replace("{u}", url) for a in sub], *(["--json"] if as_json else [])]
     result = CliRunner().invoke(app, argv)
 
     assert result.exit_code == EXIT_USAGE
     assert "DECOY_SECRET" not in result.stdout
     assert "DECOY_SECRET" not in result.stderr
-    if as_json:
-        assert json.loads(result.stdout.strip().splitlines()[0])["scan"] == "the scan location"
+
+
+@pytest.mark.parametrize(
+    "url", ["s3://user:DECOY_SECRET@host/x.csv", "s3:/user:DECOY_SECRET@host/x.csv"]
+)
+def test_a_remote_scan_source_is_never_echoed(scans: Path, url: str) -> None:
+    result = CliRunner().invoke(app, ["scan", url, "--has-header"])
+
+    assert result.exit_code != 0
+    assert "DECOY_SECRET" not in result.stdout
+    assert "DECOY_SECRET" not in result.stderr
+
+
+def test_a_local_scan_with_a_hash_in_its_name_is_read(scans: Path) -> None:
+    odd = scans / "scan#1.json"
+    odd.write_text((scans / "scan.json").read_text(encoding="utf-8"), encoding="utf-8")
+    for path in (str(odd), "//" + str(odd).lstrip("/")):
+        result = CliRunner().invoke(app, ["scan", "show", path, "email"])
+        assert result.exit_code == 0, result.output
