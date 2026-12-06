@@ -218,9 +218,10 @@ def _swap(text: str, first: str, second: str) -> str:
 
 
 def _swap_steps(text: str, heading: str, first: int, second: int) -> str:
-    """Swap the bodies of two whole steps, keeping each step number in place."""
+    """Move whole steps, number included, so the order in the file changes but the set of
+    (number, text) pairs does not. An order-insensitive check would accept this."""
     st = steps(section(text, heading))
-    return _swap(text, st[first], st[second])
+    return _swap(text, f"{first}. {st[first]}", f"{second}. {st[second]}")
 
 
 def _mutations(text: str) -> dict[str, str]:
