@@ -236,6 +236,15 @@ def _litter(root: Path) -> list[Path]:
     ]
 
 
+def _assert_spilled_in_arena(seen: Spill, spilled_chunks: int) -> None:
+    """Every counted spilled chunk was a `.arrow` file inside the one arena made under the
+    expected folder, seen when the sink was first asked to write."""
+    assert seen.at_write and len(seen.at_write[0]) == spilled_chunks, (
+        seen.at_write,
+        spilled_chunks,
+    )
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_at_s1j_the_spill_lands_in_the_stage_folder_of_its_kind_and_is_removed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
@@ -252,6 +261,7 @@ def test_at_s1j_the_spill_lands_in_the_stage_folder_of_its_kind_and_is_removed(
     assert block["spilled_chunks"] > 0 and block["held_back_chunks"] == LATE_NULL_CHUNKS
     (stage,) = seen.stages
     assert not stage.exists()
+    _assert_spilled_in_arena(seen, block["spilled_chunks"])
     expected = {
         "strict": seen.stage_dirs[-1:] if seen.stage_dirs else [],
         "fixed": [(root / "fixed").resolve()],
@@ -263,7 +273,7 @@ def test_at_s1j_the_spill_lands_in_the_stage_folder_of_its_kind_and_is_removed(
     assert _litter(root) == []
     if kind == "strict":
         descriptor = (runs(root)[0] / "_decoy_publication.json").read_text(encoding="utf-8")
-        assert "hold" not in descriptor
+        assert "hold" not in descriptor and stage.name not in descriptor
 
 
 @pytest.mark.parametrize("kind", [pytest.param("fixed"), "pass_through"])
@@ -320,6 +330,7 @@ def test_at_s1l_absolute_targets_spill_into_their_own_folder(
     assert result.exit_code == 0, result.output
     assert seen.metrics and seen.metrics[0]["spilled_chunks"] > 0
     (stage,) = seen.stages
+    _assert_spilled_in_arena(seen, seen.metrics[0]["spilled_chunks"])
     assert seen.parents == [dest.resolve()] and not stage.exists()
     assert sorted(p.name for p in dest.iterdir()) == ["t.csv"]
     assert (dest / "t.csv").read_bytes() == expected_bytes

@@ -94,7 +94,13 @@ def open_target_sink(ctx: RunContext) -> TargetSink | None:
     if reason is not None:
         return None
     assert ctx.layout is not None
-    return TargetSink(ctx._sink, ctx.config_dict, ctx.layout, ctx._published)
+
+    def retained() -> None:
+        from decoy.cli.run._deliver import note_cleanup
+
+        note_cleanup(ctx)  # the spill arena could not be removed: the one cleanup warning
+
+    return TargetSink(ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained)
 
 
 def record_rows(ctx: RunContext, result: _Result, target: TargetSink | None) -> None:
