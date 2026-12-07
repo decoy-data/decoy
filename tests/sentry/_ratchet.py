@@ -726,10 +726,17 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
         else:
             # Newly registered in this diff: the one way a first inventory is admitted.
             report.append(f"{sid}: first inventory, {len(head_doc.keys)} key(s), review required")
-            if slice_name is not None and head_doc.created_in != slice_name:
-                findings.append(
-                    f"{sid}: created_in {head_doc.created_in!r} is not slice {slice_name!r}"
-                )
+    # Every new baseline names this slice, except one that inherited keys from a removed donor
+    # (a replacement or split keeps the donor's ``created_in``), whatever else the diff retires.
+    inherited = set(helper.pair_keys(donors, successors).spent.values())
+    findings += [
+        f"{sid}: created_in {doc_.created_in!r} is not slice {slice_name!r}"
+        for sid, doc_ in sorted(loaded.items())
+        if slice_name is not None
+        and sid not in base_reg
+        and sid not in inherited
+        and doc_.created_in != slice_name
+    ]
     retired_guards = removed & GUARD_KEYS
     guard_f, guard_report = bounds.retired_guards_findings(
         helper.pair_keys,

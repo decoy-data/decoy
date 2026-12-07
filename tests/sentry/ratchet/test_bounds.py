@@ -345,3 +345,26 @@ def test_cli_mirror_rejects_constant_only_loosening(limits: object) -> None:
     assert limit_problems(recorded, lowered) == [  # type: ignore[arg-type]
         f"{tags}: recorded min does not match the live constant"
     ]
+
+
+def test_new_guard_created_in_is_checked_when_the_diff_retires_another_sentry(repo: Path) -> None:
+    """A diff that retires an unrelated sentry and adds ``sentry-limits`` still checks its slice."""
+    _git(repo, "rm", "-q", "-f", _path(GUARD))
+    _setup(repo, {CAP: {"m.py": {"max": 632}}, "gone": {"g.py": {"max": 1}}})
+    _commit(repo)
+    # Diff: retire ``gone`` and register a new guard baseline with the wrong slice name.
+    _setup(
+        repo,
+        {CAP: {"m.py": {"max": 632}}, GUARD: {"t.py::GOAL": {"max": 600}}},
+        tables=_tables({"gone": OWNER}),
+    )
+    doc = json.loads((repo / _path(GUARD)).read_text(encoding="utf-8"))
+    doc["created_in"] = "WRONG"
+    _write(repo, _path(GUARD), json.dumps(doc))
+    res = subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(repo), "--base", "HEAD", "--slice", "RG-C1b"],
+        capture_output=True,
+        text=True,
+    )
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"{GUARD}: created_in 'WRONG' is not slice 'RG-C1b'" in res.stderr
