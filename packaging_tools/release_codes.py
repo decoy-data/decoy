@@ -21,6 +21,16 @@ class ReleaseCode(enum.Enum):
     candidate_fields = "candidate_fields"
     candidate_schema = "candidate_schema"
     candidate_field_type = "candidate_field_type"
+    # candidate.py: the release-set verifier.
+    preflight_placeholder_key = "preflight_placeholder_key"
+    candidate_set_mismatch = "candidate_set_mismatch"
+    candidate_sidecar_invalid = "candidate_sidecar_invalid"
+    candidate_document_invalid = "candidate_document_invalid"
+    candidate_installer_key = "candidate_installer_key"
+    candidate_rotation_mismatch = "candidate_rotation_mismatch"
+    candidate_bundle_key = "candidate_bundle_key"
+    candidate_bundle_identity = "candidate_bundle_identity"
+    candidate_sbom_invalid = "candidate_sbom_invalid"
     # smoke_install.py: the candidate smoke harness.
     smoke_candidate_mismatch = "smoke_candidate_mismatch"
     smoke_version_document_invalid = "smoke_version_document_invalid"

@@ -73,6 +73,8 @@ def load_private_key() -> Ed25519PrivateKey:
 _PEM_PLACEHOLDER = "__DECOY_RELEASE_PUBLIC_KEY__"
 _SSH_PLACEHOLDER = "__DECOY_RELEASE_SSH_PUBLIC_KEY__"
 _SSHSIG_NAMESPACE = "decoy-release"
+# The one name of the tool behind both SSHSIG calls; a test points it at a name that is not on PATH.
+SSH_KEYGEN = "ssh-keygen"
 _PEM_RE = re.compile(r"^PINNED_PUBKEY='-----BEGIN PUBLIC KEY-----\n(.*?)\n-----END PUBLIC KEY-----'", re.M | re.S)
 _SSH_RE = re.compile(r"^PINNED_SSH_PUBKEY='([^'\n]*)'", re.M)
 # One fixed line per failure: key material or tool output must never reach a CI log.
@@ -145,11 +147,25 @@ def check_keys(text: str) -> None:
         raise ValueError(_KEYS_BAD)
 
 
+def child_env(bin_dir: str | Path) -> dict[str, str]:
+    """The whole environment of a release child process. Built from an allowlist, never from
+    ``os.environ``, because one inherited variable (``PIP_PYTHON``, a config file) can change what pip does."""
+    return {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PATH": f"{bin_dir}:/usr/bin:/bin"}
+
+
+def _ssh_keygen() -> str | None:
+    """The tool found on the caller's PATH, so it is run by absolute path with a fixed PATH."""
+    return shutil.which(SSH_KEYGEN)
+
+
 def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> None:
     """Write the SSHSIG over ``path`` to ``out`` via ``ssh-keygen -Y sign`` (stdin form, so it
     never writes ``<path>.sig``). The output is a 0600 temp file beside ``out`` and is renamed
     over it only after a clean exit, so a failed run leaves an existing ``out`` untouched."""
     out = Path(out)
+    tool = _ssh_keygen()
+    if tool is None:
+        raise RuntimeError("ssh-keygen failed")
     keydir = Path(tempfile.mkdtemp(prefix="decoy-sshsig-"))
     tmpout: str | None = None
     try:
@@ -168,8 +184,10 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
             fd, tmpout = tempfile.mkstemp(dir=out.parent, prefix=out.name + ".", suffix=".tmp")
             with os.fdopen(fd, "wb") as fout:
                 r = subprocess.run(
-                    ["ssh-keygen", "-Y", "sign", "-f", str(keyfile), "-n", _SSHSIG_NAMESPACE],
+                    [tool, "-Y", "sign", "-f", str(keyfile), "-n", _SSHSIG_NAMESPACE],
                     stdin=fin, stdout=fout, stderr=subprocess.DEVNULL, check=False,
+                    # The caller's environment holds the release key in the sign job.
+                    env=child_env("/usr/bin"),
                 )
         if r.returncode != 0:
             raise RuntimeError("ssh-keygen failed")
@@ -181,6 +199,32 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
         shutil.rmtree(keydir, ignore_errors=True)
         if tmpout:
             Path(tmpout).unlink(missing_ok=True)
+
+
+def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bool:
+    """True when ``sig_path`` is an SSHSIG over the bytes of ``path`` made by the key
+    ``public_pem``. A tool that is missing, cannot start or exits non-zero is False, so a checking
+    host without ``ssh-keygen`` refuses and never accepts."""
+    from decoy.distribution import signing
+    tool = _ssh_keygen()
+    if tool is None:
+        return False
+    try:
+        pub = Ed25519PublicKey.from_public_bytes(signing.raw_public_bytes(public_pem))
+        blob = _public_forms(pub)[1]
+        with tempfile.TemporaryDirectory(prefix="decoy-sshsig-") as tmp:
+            allowed = Path(tmp) / "allowed_signers"
+            allowed.write_text(f"{_SSHSIG_NAMESPACE} ssh-ed25519 {blob}\n", encoding="utf-8")
+            argv = [tool, "-Y", "verify", "-f", str(allowed), "-I", _SSHSIG_NAMESPACE]
+            argv += ["-n", _SSHSIG_NAMESPACE, "-s", str(sig_path)]
+            with open(path, "rb") as fin:
+                run = subprocess.run(
+                    argv, stdin=fin, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    env=child_env("/usr/bin"), check=False,
+                )  # fmt: skip
+    except (OSError, ValueError):
+        return False
+    return run.returncode == 0
 
 
 def _write_atomic(out: str | Path, text: str) -> None:

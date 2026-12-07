@@ -18,6 +18,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
+from decoy.distribution import targets as targets_mod
 from packaging_tools.candidate import INSTALL_STEPS
 
 
@@ -107,7 +108,7 @@ class VerifiedInstall:
         named = set()
         for target in artifacts:
             entry = vd.select_artifact(payload, target)
-            name = f"decoy-{version}-{target}.tar.gz"
+            name = targets_mod.bundle_name(version, target)
             if (
                 entry is None
                 or entry["sha256"] != self.listing.get(name)
@@ -138,7 +139,7 @@ class VerifiedInstall:
                     raise StepFailed("smoke_placeholder_key")
 
     def install(self) -> None:
-        name = f"decoy-{self.record['cli_version']}-{self.target}.tar.gz"
+        name = targets_mod.bundle_name(self.record["cli_version"], self.target)
         tarball = self.copy / name
         # The sidecar carries the digest the candidate step verified, not a fresh one, so a
         # tarball swapped after that step fails the installer's checksum.
