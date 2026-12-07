@@ -300,8 +300,8 @@ def test_a_missing_tool_name_makes_sign_raise_and_verify_false(tmp_path, monkeyp
     monkeypatch.setattr(sign_release, "SSH_KEYGEN", "decoy-no-such-tool")
     data = tmp_path / "data"
     data.write_bytes(b"x")
-    before = sorted(os.listdir(tmp_path))
+    before = sorted(p.name for p in tmp_path.iterdir())
     with pytest.raises(RuntimeError, match="ssh-keygen failed"):
         sign_release.sshsig_file(data, tmp_path / "data.sshsig", Ed25519PrivateKey.generate())
-    assert sorted(os.listdir(tmp_path)) == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
     assert sign_release.sshsig_verify(data, data, public_pem(Ed25519PrivateKey.generate())) is False
