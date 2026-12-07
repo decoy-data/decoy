@@ -10,11 +10,15 @@ This module imports nothing from `decoy.cli.run`; the caller hands it plain argu
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+import contextlib
+import functools
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import pyarrow as pa
+from decoy_engine.fileaccess import ScratchArena, stage_scratch
 
 from decoy.cli.io._layout import RunLayout, declared_file_path
 from decoy.cli.io._published import Ledger
@@ -52,6 +56,13 @@ class TargetSink:
         self._state: Literal["open", "committed", "aborted"] = "open"
         self._seen: set[str] = set()
         self._rows: dict[str, int] = {}
+        # The hold-back's one arena, opened at the first spill and closed with the sink.
+        self._scratch = ExitStack()
+        self.open_spill_scratch: Callable[[], ScratchArena] = functools.cache(self._open_scratch)
+
+    def _open_scratch(self) -> ScratchArena:
+        """The engine's scratch arena, made in the stage kind's spill folder (`spill_parent`)."""
+        return self._scratch.enter_context(stage_scratch(under=self.spill_parent))
 
     def write_batches(
         self, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
@@ -99,10 +110,13 @@ class TargetSink:
         if self._state != "open":
             raise RuntimeError(_NOT_OPEN)
         self._state = "committed"
+        self._scratch.close()
 
     def abort(self) -> None:
-        """No I/O and never raises: the stage is aborted by the delivery sink."""
+        """Never raises; the delivery sink aborts the stage. Only the spill arena closes here."""
         self._state = "aborted"
+        with contextlib.suppress(Exception):
+            self._scratch.close()
 
     def stage_resident(self, outputs: Mapping[str, pa.Table]) -> None:
         """Write the tables the engine returned resident, through the same seam.

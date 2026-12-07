@@ -180,25 +180,26 @@ def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: SinkSpy) -> Spill:
     contents when the sink is first asked to write, i.e. after the spill writes completed.
     """
     import decoy_engine
-    from decoy_engine.fileaccess import _local
-    from decoy_engine.publication import DeliveryStage
+    from decoy_engine.fileaccess import ScratchArena
 
     monkeypatch.setattr("decoy_engine.execution._chunked_output_sink.ROW_GROUP_ROWS", 2 * CHUNK)
     seen = Spill()
-    real_stage: Callable[..., Any] = _local._make_stage_dir
+    real_fresh: Callable[..., ScratchArena] = ScratchArena.fresh
 
-    def make_stage(parent: Path, prefix: str, **kwargs: object) -> Path:
-        made = real_stage(parent, prefix, **kwargs)  # (stage path, held descriptor)
-        if prefix == "_decoy_hold_":
-            seen.stages.append(Path(made[0]))
-            seen.parents.append(Path(parent).resolve())
-        return made
+    def fresh(*, under: str | Path | None = None) -> ScratchArena:
+        before = set(Path(under).iterdir()) if under is not None and Path(under).is_dir() else set()
+        arena = real_fresh(under=under)
+        if under is not None:  # the sink's spill arena; the engine's own stage uses no `under`
+            (made,) = set(Path(under).iterdir()) - before
+            seen.stages.append(made)
+            seen.parents.append(Path(under).resolve())
+        return arena
 
-    monkeypatch.setattr(_local, "_make_stage_dir", make_stage)
+    monkeypatch.setattr(ScratchArena, "fresh", staticmethod(fresh))
     real_write: Callable[..., object] = TargetSink.write_batches
 
     def write(self: TargetSink, table: str, *args: object, **kwargs: object) -> object:
-        seen.at_write.append(sorted(c.name for s in seen.stages for c in s.iterdir()))
+        seen.at_write.append(sorted(f.name for s in seen.stages for f in s.rglob("*.arrow")))
         return real_write(self, table, *args, **kwargs)
 
     monkeypatch.setattr(TargetSink, "write_batches", write)
@@ -230,7 +231,9 @@ def _spilled(
 
 
 def _litter(root: Path) -> list[Path]:
-    return [p for p in root.rglob("*") if p.name.startswith(("_decoy_hold_", "._decoy"))]
+    return [
+        p for p in root.rglob("*") if p.name.startswith(("_decoy_hold_", "decoy-arena-", "._decoy"))
+    ]
 
 
 @pytest.mark.parametrize("kind", KINDS)
