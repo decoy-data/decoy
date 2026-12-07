@@ -14,6 +14,8 @@ Blocks the 1.0 release.
 |---|---|---|---|---|---|
 | 16 | NAME-REMOVAL E1 (engine part of the NAME-REMOVAL), registry 1.7.0 | engine | CLOSED (E1 MERGED: engine #610, 2026-11-17, removes the two retired route tombstones from the reason registry; engine plan dated 2026-11-16) | NAME-REMOVAL re-cut plan (an identifier kept in the pre-split snapshot) `dfe7cc6a` | SUB-STOP |
 
+QA pass 2026-12-07 (record `docs/records/qa-scan-2026-12-07.md` on CLI branch `qa/scan-2026-12-07`): CLI 9 of 17 pass, 8 are 1.x or not built. Engine 14 of 15 pass, 1 is 1.x. No finding filed. Mac only.
+
 ## Later (1.x)
 
 Additive. Not scheduled until a 1.x release picks it up.

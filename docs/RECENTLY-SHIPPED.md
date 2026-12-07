@@ -11,6 +11,24 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-07 (shipped log catch-up, batch 6): slices merged but not yet listed
+
+No row closed in this pass. Each PR was checked as merged on GitHub. All PR numbers are engine.
+
+- 58 F25 S2a-1c-iii-a0: #991 (2026-12-07). `decoy_engine.fileaccess` exports the `ScratchDir` and `ScratchScope` protocols. `ScratchArena` satisfies both, and `connect_duckdb`, `scratch_arena` and the Arrow writers accept any `ScratchDir` or a `Path`. The Windows stage stand-in is not a `ScratchDir` and is refused with `TypeError` before it touches the disk.
+- 58 F25 S2a-1c-ii-b: #1016 (2026-12-07). Multi-parent relation builds publish through the shared scratch step. The build writes an exclusive part file and renames it only after the whole build succeeds.
+- NATIVE-THREADS-DEFAULT S2a: #998 (2026-12-07). A Python reference for the positional PRF, with a known-answer file. No run calls it yet, so no masked or generated output changes.
+- 63a RUN-STREAM E7 follow-up: #1019 (2026-12-07). The release stamped `since` on the `native_off_requested` route reason, and a test still pinned the unreleased value. The test now checks only that `since` is set. Test only.
+- F31-AUDIT AE1b2: #1005 (2026-12-07). Closed text sources for reason summaries and error labels. Only two named callers can mint them.
+- RATCHET-BURNDOWN BD-E4: #1011 (2026-12-07). Public listings of mask strategies, checksum schemes and validators, so the CLI can stop importing private registries.
+- Engine release 0.28.12: #1015 (2026-12-07).
+- Testflight golden: #1014 (2026-12-07). The `c_hr_selfref` digests are re-recorded after the Faker pooling change. Test data only.
+- Native text splice tests: #1009 (2026-12-07). Wheel builds in the test helpers take turns, which fixes a race on the shared build folder.
+
+## 2026-12-07 (group QA passes): config, scan, mask, generate, trust
+
+Five group QA passes ran on 2026-12-07 (Mac, CLI 0.1.0, no signed bundle). Each has a record on a `qa/<group>-2026-12-07` branch of the CLI repo. The one-line results are in each group file under its 1.0 table. Findings are in the vault `qa-findings-v1.md`. None blocks V1.
+
 ## 2026-12-07 (row close): BUCKET-TOPCODE-NATIVE
 
 - BUCKET-TOPCODE-NATIVE: engine #1012 (A5b, 2026-12-07) after A1 #854, A2 #875, A3 #935 and A5a #999. `bucketize` and `top_code` run natively on the chunked route, and `bucketize` also on the mixed route.

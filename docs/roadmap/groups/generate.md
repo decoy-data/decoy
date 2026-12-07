@@ -22,6 +22,8 @@ Row 24n is split. 1.0 holds only the new failures (an empty parent under `orphan
 
 Rows 24p, 24q and 24s moved here from Later on 2026-11-19. The 2026-11-08 owner decision made generate providers, types and catalog V1; the Later placement was drift (owner 2026-11-19, Q5).
 
+QA pass 2026-12-07 (record `docs/records/qa-generate-2026-12-07.md` on CLI branch `qa/generate-2026-12-07`): CLI group 9 14 pass 1 fail 1 blocked, engine 12 GEN-01 to 14 13 pass, engine 13 FIT 10 pass 2 fail 1 blocked. Findings QA-GEN-1 to QA-GEN-4 are filed. Mac only, low priority pass.
+
 ## Later (1.x)
 
 Additive. Not scheduled until a 1.x release picks it up.
