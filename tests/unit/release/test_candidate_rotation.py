@@ -188,3 +188,26 @@ def test_check_pin_files_refuses_two_copies_of_a_pin(fx, tmp_path):
         (pin_dir / "release_backup_key.pub.pem").write_text(public_pem(fx.pins.b))
     with pytest.raises(ValueError, match=r"^candidate_bundle_key$"):
         cand.check_pin_files(root, cand.committed_pins())
+
+
+# ---------------------------------------------------------------- the trust anchors' own checkout
+def test_pins_from_a_decoy_package_of_another_checkout_are_refused(fx, tmp_path, monkeypatch):
+    other = tmp_path / "other-worktree" / "src" / "decoy" / "distribution"
+    other.mkdir(parents=True)
+    for module in (release_key, key_rotation):
+        monkeypatch.setattr(module, "__file__", str(other / "x.py"))
+    with pytest.raises(ValueError, match=r"^candidate_rotation_mismatch$"):
+        cand.committed_pins()
+    refuses(fx, "candidate_rotation_mismatch")
+
+
+# ---------------------------------------------------------------------- bytes, not translated text
+def test_a_crlf_checkout_pin_is_not_the_lf_bundle_pin(fx):
+    fx.pins.main_file.write_bytes(public_pem(fx.pins.k1).replace("\n", "\r\n").encode())
+    refuses(fx, "candidate_rotation_mismatch")
+
+
+def test_a_crlf_backup_pin_is_refused(release_pins):
+    release_pins.backup_file.write_bytes(public_pem(release_pins.b).replace("\n", "\r\n").encode())
+    with pytest.raises(ValueError, match=r"^candidate_rotation_mismatch$"):
+        cand.committed_pins()

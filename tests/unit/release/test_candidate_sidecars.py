@@ -695,6 +695,12 @@ def test_installer_key_mismatch_refused(fx):
     installer_cell(fx, installer_text(fx.key, other))
 
 
+def test_a_signed_crlf_installer_is_refused(fx):
+    text = installer_text(fx.key)
+    fx.replace("install.sh", text.replace("\n", "\r\n").encode())
+    refuses(fx, "candidate_installer_key")
+
+
 @pytest.mark.parametrize("which", ["same", "placeholder", "other", "two-blocks", "none"])
 def test_installer_pin_matches(fx, which):
     pem = fx.pins.main_file.read_text()

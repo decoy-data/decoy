@@ -249,9 +249,22 @@ class CommittedPins:
     statement: bytes | None
 
 
+# The checkout this file belongs to. The pins are the ones of the `decoy` package this checkout
+# ships, so a `decoy` imported from another worktree cannot supply them.
+_CHECKOUT_PACKAGE = Path(__file__).resolve().parents[1] / "src" / "decoy"
+
+
+def _own_package() -> bool:
+    return all(
+        Path(module.__file__ or "").resolve().is_relative_to(_CHECKOUT_PACKAGE)
+        for module in (release_key, key_rotation_mod)
+    )
+
+
 def _pin_text(path: Path) -> str:
+    """The file's text with no newline translation, so a CRLF pin is not read as an LF one."""
     try:
-        return path.read_text(encoding="utf-8")
+        return path.read_bytes().decode("utf-8")
     except (OSError, ValueError):
         raise ValueError("candidate_rotation_mismatch") from None
 
@@ -260,6 +273,8 @@ def committed_pins() -> CommittedPins:
     """The committed pins, each equal to the canonical form of its own text, and the committed
     statement, checked by `key_rotation.check_release_pins`. No argument: a set is only ever
     checked against the pins of this checkout. No key is loaded."""
+    if not _own_package():
+        raise ValueError("candidate_rotation_mismatch")
     main_text = _pin_text(release_key._KEY_FILE)
     if release_key.PLACEHOLDER_MARKER in main_text:
         raise ValueError("preflight_placeholder_key")
@@ -410,7 +425,11 @@ def _check_installer(ctx: _Ctx, name: str, rule: Rule) -> None:
     from packaging_tools import sign_release
 
     try:
-        text = (ctx.dist / name).read_text(encoding="utf-8")
+        raw = (ctx.dist / name).read_bytes()
+        # A carriage return fails under POSIX sh, and `read_text` would hide it.
+        if b"\r" in raw:
+            raise ValueError("candidate_installer_key")
+        text = raw.decode("utf-8")
         sign_release.check_keys(text)
     except (OSError, ValueError):
         raise ValueError("candidate_installer_key") from None
