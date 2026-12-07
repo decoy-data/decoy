@@ -292,6 +292,24 @@ def test_at_s1j_a_fault_after_a_spill_write_removes_the_stage(
     assert _visible(kind, yml) == [] and _litter(root) == []
 
 
+@pytest.mark.parametrize("flag", [None, "--json"], ids=["human", "json"])
+def test_at_s1j_a_retained_spill_arena_on_a_failed_run_is_warned_about(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str | None
+) -> None:
+    from decoy_engine.fileaccess import CleanupReport, ScratchArena
+    from decoy_engine.fileaccess._scratch_reports import Disposition
+
+    monkeypatch.setattr(
+        ScratchArena, "reclaim", lambda self: CleanupReport(disposition=Disposition.RETAINED)
+    )
+    yml = _late_project(tmp_path / "run", "t.csv")
+    spy, seen = _spilled(monkeypatch, fault_on=1)
+    result = _invoke("fixed", yml, monkeypatch, *([flag] if flag else []))
+    assert spy.fired and seen.at_write and seen.at_write[0], "a spill write completed first"
+    assert result.exit_code == 3, result.output
+    assert "delivery_cleanup_incomplete" in result.output or "cleaning up after it" in result.output
+
+
 @posix
 def test_at_s1j_a_fixed_folder_made_for_the_spill_is_private(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

@@ -74,15 +74,12 @@ class TargetSink:
             return
         try:
             retained = arena.reclaim().disposition.value != "removed"
-        except Exception:
+        except OSError:  # the arena's opener never raises anything else from `reclaim`
             retained = True
         if retained:
             self.scratch_retained = True
             if self._on_retained is not None:
-                try:
-                    self._on_retained()
-                except Exception:
-                    pass
+                self._on_retained()
 
     def write_batches(
         self, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
