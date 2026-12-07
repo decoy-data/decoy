@@ -156,7 +156,7 @@ dependencies = [
     # certifies that set from v0.28.8 (fingerprint 46dfd424).
     #
     # 0.28.8 to 0.28.12 change no dependency, so the 70 pins stay as they were on 0.28.7. The
-    # engine certifies the 0.28.11 set as fingerprint 1c3334f8.
+    # engine certifies the 0.28.12 set as fingerprint 913d2d01.
     #
     # Hard-pinned to one engine release. The platform is parked and stays on
     # 0.18.0, so the two pins differ for now. The engine is not on PyPI, so CI

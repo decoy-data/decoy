@@ -2,12 +2,12 @@
 #
 # This is not the dev/test lock (see pyproject.toml's `dev`/`lint`/`vault`
 # extras). It is the exact 70-package third-party set that, together with
-# decoy-engine 0.28.11 and decoy-cli on CPython 3.10.20 (Linux/x86-64/glibc),
+# decoy-engine 0.28.12 and decoy-cli on CPython 3.10.20 (Linux/x86-64/glibc),
 # reproduces proof-stack fingerprint:
 #
-#   1c3334f81322cb9d39175be1e668da2a4c0643a63e9389716ac489f0fcff10e9
+#   913d2d01f21524d3806694cc54d1380d60aee1723041bfd244218a427a10a9a8
 #
-# (Engine 0.28.7 to 0.28.11 require faker==40.54.0, so this file pins it. Was 96193b83... on engine 0.28.10, b086180c... on engine 0.28.9, 46dfd424... on engine 0.28.8, 1aa87845... on engine 0.28.6 (faker 40.23.0), 4a1765c9... on engine 0.28.5, a4aad6c7... on engine 0.28.4, 228ed71e... on engine 0.28.3, 44aaa90f... on engine 0.28.2, b61dcfd6... on engine 0.28.1, 00f45dee... on a 0.28.0 install that lacked pynacl, 701aa152... on engine 0.28.0 (69 pins), 789b1eae... on engine 0.27.0, dceac0cd... on engine 0.26.0, c80550ef... on engine 0.25.0, 620a48a5... on engine 0.24.0, 73acf493... on engine 0.23.0, d5898d1f... on engine 0.22.0, aa038ddd... on engine 0.21.0, 725f80a3... on engine 0.20.0, 795732eb... on engine 0.19.0, b643894d... on engine 0.18.0, a7b40d54... on engine 0.17.0,
+# (Engine 0.28.7 to 0.28.12 require faker==40.54.0, so this file pins it. Was 1c3334f8... on engine 0.28.11, 96193b83... on engine 0.28.10, b086180c... on engine 0.28.9, 46dfd424... on engine 0.28.8, 1aa87845... on engine 0.28.6 (faker 40.23.0), 4a1765c9... on engine 0.28.5, a4aad6c7... on engine 0.28.4, 228ed71e... on engine 0.28.3, 44aaa90f... on engine 0.28.2, b61dcfd6... on engine 0.28.1, 00f45dee... on a 0.28.0 install that lacked pynacl, 701aa152... on engine 0.28.0 (69 pins), 789b1eae... on engine 0.27.0, dceac0cd... on engine 0.26.0, c80550ef... on engine 0.25.0, 620a48a5... on engine 0.24.0, 73acf493... on engine 0.23.0, d5898d1f... on engine 0.22.0, aa038ddd... on engine 0.21.0, 725f80a3... on engine 0.20.0, 795732eb... on engine 0.19.0, b643894d... on engine 0.18.0, a7b40d54... on engine 0.17.0,
 # f2a5910f... on engine 0.7.0 and e75c87e9... on engine 0.6.0; only the decoy-engine version
 # differs, so the pins were unchanged (63 pins) until engine 0.23.0. SCAN-ML M2 made
 # scikit-learn, lightgbm, joblib and threadpoolctl base dependencies of the engine, so
@@ -22,7 +22,7 @@
 # decoy-cli, with NO dev tooling (no pytest, ruff, mypy, hypothesis, or
 # anything else CI needs but a shipped runtime never touches):
 #
-#   uv pip install decoy-engine==0.28.11 decoy-cli
+#   uv pip install decoy-engine==0.28.12 decoy-cli
 #   uv pip install -r requirements-certified.txt
 #
 # Adding, removing, or re-pinning ANY line here changes the fingerprint and
