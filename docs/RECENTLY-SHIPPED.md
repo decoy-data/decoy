@@ -11,6 +11,13 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-07 (row closes): 24zk PROP-SHIMS
+
+Row closed in this pass. Each PR was checked as merged on GitHub.
+
+- 24zk PROP-SHIMS: engine #992 (S2a1), #993 (S2a2), #1006 (S2b1) and #1007 (S2b2, 2026-12-07) move every importer to the real module and delete the re-export shims. The CLI half merged earlier (CLI #312, #313, #528).
+- BUCKET-TOPCODE-NATIVE A5a: engine #999 (2026-12-06). `top_code` runs on the chunked route. The row stays open for A5b.
+
 ## 2026-12-07 (row closes): SCAN-SHOW-LEAK
 
 Row closed in this pass. Its PR was checked as merged on GitHub.
