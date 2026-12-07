@@ -173,6 +173,11 @@ Examples:
     kernels; the Route line says chunked stream (native), (pandas) or (mixed).
     (See: decoy explain substrate.)
 
+  decoy run pipeline.yaml --json
+    The run card's Sink line and `result.route.sink` say whether the run passed
+    the engine a target sink (`used`) or why not (a `run.sink_unused.*` code).
+    `used` means the CLI passed the sink, not that every table streamed.
+
   decoy run pipeline.yaml --notify webhook:https://hooks.example.com/x
     Notify a webhook after the run reaches its terminal state. Repeatable;
     kind in webhook/slack/email. Best-effort: a channel failure never

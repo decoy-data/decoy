@@ -11,6 +11,42 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-07 (row closes): SCAN-SHOW-LEAK
+
+Row closed in this pass. Its PR was checked as merged on GitHub.
+
+- SCAN-SHOW-LEAK: CLI #547 (2026-12-07). `scan show`, `fields` and `diff` print a redacted location, never the raw connection URL. `decoy init` hides it too.
+
+## 2026-12-07 (shipped log catch-up, batch 5): slices merged but not yet listed
+
+No row closed in this pass. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+
+- 24zj PROP-SURFACE W7: engine #989 (2026-12-06). `register_secret_provider` and `ConnectorAuthError` leave the engine root. `register_secret_provider` is still importable from `decoy_engine.secret_providers`. `ConnectorAuthError` is removed.
+- 24zk PROP-SHIMS E-S2a1: engine #992 (2026-12-06). The out-of-core importers take `LazySource` from its public path. The private `_source.py` shim is gone.
+- 24zk PROP-SHIMS E-S2b1: engine #1006 (2026-12-06). Test-only re-exports leave the private execution modules. Callers import each name from the module that defines it.
+- 58 F25 C-OR1: CLI #537 (2026-12-06). Scratch left by an interrupted run is reported. `run --all` shows the notice once, and `doctor` counts the leftover scratch.
+- 58 F25 S2a-1c-ii-a: engine #994 (2026-12-06). Each out-of-core relation build spills into its own child folder, removed when the build ends. A failed rebuild keeps the earlier relation.
+- BUCKET-TOPCODE-NATIVE A5a: engine #999 (2026-12-06). `top_code` runs natively on the chunked routes for int8 to int64, uint8 to uint32 and float64 columns. Output matches the pandas path. Other types stay on pandas.
+- MAIN-RED companion-dispatcher: engine #773 (2026-11-23). Repairs the companion-only test reds on main. The companion tests now run on pushes to main. Also listed under 2026-11-23 above.
+- ORACLE-SINK-LEAK S1: engine #997 (2026-12-06). A chunk with row errors no longer hands its source values to the sink.
+- RUN-STREAM M1a: CLI #541 (2026-12-06). `decoy run` reports whether it gave the engine a target sink. The M1 measurement driver is added under `scripts/bench`. The same PR holds slice S1b-3.
+- UPGRADE-KEY UK2a: CLI #539 (2026-12-06). The release signer can sign a key rotation statement. It refuses private key text and writes only after the pin check passes.
+- UPGRADE-KEY UK2b: CLI #542 (2026-12-06). `sign_release.py check-keys` checks the release key pins before a release.
+
+## 2026-12-06 (row closes): PER-COLUMN-ROUTING, TEXT-REDACT-RUST-SPLICE, PROP-FALLBACK
+
+Rows closed in this pass: PER-COLUMN-ROUTING, TEXT-REDACT-RUST-SPLICE and 24zi PROP-FALLBACK. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+
+- TEXT-REDACT-RUST-SPLICE S2a: engine #995 (2026-12-06). `text_mask` spans are spliced in Rust on every route.
+- TEXT-REDACT-RUST-SPLICE S2b: engine #1004 (2026-12-06). The splice tests for spill and skew.
+- PER-COLUMN-ROUTING S3: CLI #519 (2026-12-05). The chunked-route test for one table with native and Python columns. S2 moved to 1.x (PER-COLUMN-ROUTING-S2).
+- UPGRADE-KEY UK2c: CLI #544 (2026-12-06). Drill tests for the key rotation and the interrupted states.
+- UPGRADE-KEY UK3: CLI #543 (2026-12-06). The owner runbook, the contract rules and the `--replace` guide. The real backup public key is still open.
+- 24zc CERT-PIN-CVES E1: engine #1000 (2026-12-06). One certified DP stack row for the CLI runtime profile. The CLI pin changes (C0b, C1) are not merged.
+- GEN-PER-COLUMN S0a: engine #990 (2026-12-06). The table stage moves to `stream/_table_stage`.
+- GEN-PER-COLUMN S0c: engine #988 (2026-12-06). IPC route digests recorded on main.
+- 24zk PROP-SHIMS S2a2: engine #993 (2026-12-06). Drops the adapter and fk-key shims.
+
 ## 2026-12-06 (shipped log catch-up, batch 4): slices merged but not yet listed
 
 No row closed in this pass. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
