@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
@@ -26,7 +27,7 @@ def test_it_does_not_pass_as_a_path_or_json() -> None:
     with pytest.raises(TypeError):
         Path(loc)  # type: ignore[call-overload]
     with pytest.raises(TypeError):
-        open(loc)  # type: ignore[call-overload]
+        io.open(loc)  # type: ignore[call-overload]
     with pytest.raises(TypeError):
         json.dumps(loc)
 

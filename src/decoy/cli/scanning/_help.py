@@ -57,3 +57,52 @@ include dtype, null_rate, distinct_count only.
 See also: decoy scan fields, decoy scan show, decoy scan diff,
   decoy explain scan, decoy validate.
 """
+
+
+FIELDS_EPILOG = """\
+Examples:
+
+  decoy scan fields scan.json
+    List every field with PII score, bucket, quasi-identifier flag.
+
+  decoy scan fields scan.json --pii high --quasi
+    Only fields that are high PII *and* part of a quasi-identifier group.
+
+  decoy scan fields scan.json --json | jq '.fields[].name'
+    Pipe just the matching field names somewhere else.
+
+See also: decoy scan, decoy scan show.
+"""
+
+
+SHOW_EPILOG = """\
+Examples:
+
+  decoy scan show scan.json ssn
+    Per-field detail card -- type, PII score, detectors, QI. No cell values.
+
+  decoy scan show scan.json email --json
+    Same data as a structured JSON envelope.
+
+  decoy scan data.csv --has-header --output - | decoy scan show - ssn
+    Pipe a fresh scan straight in.
+
+See also: decoy scan, decoy scan fields.
+"""
+
+
+DIFF_EPILOG = """\
+Examples:
+
+  decoy scan diff baseline.json new.json
+    Print field-, PII-, QI-, and risk-level differences between two scans.
+
+  decoy scan diff baseline.json new.json --strict
+    Same, but exit 4 on drift (PII bucket bumped up, new high-PII field, or
+    new quasi-identifier group). Wire this into CI.
+
+  decoy scan diff baseline.json new.json --json | jq '.drift'
+    Boolean drift flag for scripting.
+
+See also: decoy scan, decoy scan fields.
+"""

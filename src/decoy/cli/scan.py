@@ -48,6 +48,7 @@ from decoy.cli.scanning import (
     pii_bucket,
     saved_field_facts,
 )
+from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
@@ -93,55 +94,6 @@ class InputFormat(str, Enum):
 # Used by `_emit_load_error` to swap the generic JSON parse hint for a
 # specific "scan it first" suggestion.
 _RAW_DATA_SUFFIXES = {".csv", ".tsv", ".txt", ".parquet", ".json.gz", ".jsonl"}
-
-
-_FIELDS_EPILOG = """\
-Examples:
-
-  decoy scan fields scan.json
-    List every field with PII score, bucket, quasi-identifier flag.
-
-  decoy scan fields scan.json --pii high --quasi
-    Only fields that are high PII *and* part of a quasi-identifier group.
-
-  decoy scan fields scan.json --json | jq '.fields[].name'
-    Pipe just the matching field names somewhere else.
-
-See also: decoy scan, decoy scan show.
-"""
-
-
-_SHOW_EPILOG = """\
-Examples:
-
-  decoy scan show scan.json ssn
-    Per-field detail card -- type, PII score, detectors, QI. No cell values.
-
-  decoy scan show scan.json email --json
-    Same data as a structured JSON envelope.
-
-  decoy scan data.csv --has-header --output - | decoy scan show - ssn
-    Pipe a fresh scan straight in.
-
-See also: decoy scan, decoy scan fields.
-"""
-
-
-_DIFF_EPILOG = """\
-Examples:
-
-  decoy scan diff baseline.json new.json
-    Print field-, PII-, QI-, and risk-level differences between two scans.
-
-  decoy scan diff baseline.json new.json --strict
-    Same, but exit 4 on drift (PII bucket bumped up, new high-PII field, or
-    new quasi-identifier group). Wire this into CI.
-
-  decoy scan diff baseline.json new.json --json | jq '.drift'
-    Boolean drift flag for scripting.
-
-See also: decoy scan, decoy scan fields.
-"""
 
 
 scan_app = typer.Typer(
@@ -802,8 +754,8 @@ def _diff(
 # via the shared default-command group. Hidden so it stays out of help / the
 # generated reference / completion, while the group can still dispatch to it.
 scan_app.command(name="_scan", hidden=True, epilog=SCAN_EPILOG)(_scan)
-scan_app.command(name="fields", epilog=_FIELDS_EPILOG)(_fields)
-scan_app.command(name="show", epilog=_SHOW_EPILOG)(_show)
-scan_app.command(name="diff", epilog=_DIFF_EPILOG)(_diff)
+scan_app.command(name="fields", epilog=FIELDS_EPILOG)(_fields)
+scan_app.command(name="show", epilog=SHOW_EPILOG)(_show)
+scan_app.command(name="diff", epilog=DIFF_EPILOG)(_diff)
 
 __all__ = ["scan_app"]
