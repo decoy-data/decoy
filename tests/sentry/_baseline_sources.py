@@ -7,8 +7,8 @@ file, so ``READERS`` holds the one function that recomputes them for the registr
 After the first inventory the ratchet (``scripts/dev/ratchet_check.py``) lets a baseline only
 shrink.
 
-Named limit: the ratchet sees ``file::symbol`` keys and the numeric ceilings ``max``, ``count``
-and ``sites``; the sentry's exact-count check and review hold everything else.
+Named limit: the ratchet sees ``file::symbol`` keys, the numeric ceilings ``max``, ``count``
+and ``sites`` and the floor ``min``; the sentry's exact-count check and review hold everything else.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 if sys.version_info >= (3, 11):
@@ -77,6 +78,36 @@ class FromScan:
         return dict(mod.reasons())
 
 
+@dataclass(frozen=True)
+class FromLimits:
+    """Keys and live values of ``LIMITS`` in ``ratchet/_limit_constants.py``.
+
+    The ``sentry-limits`` baseline records each scalar bound as ``max`` (a cap) or ``min`` (a
+    floor). ``bounds`` reads every live value through the one ``read_int`` reader, so a constant
+    raised in its test file and not in the baseline fails the mirror test.
+    """
+
+    path: str = "tests/sentry/ratchet/_limit_constants.py"
+    constant: str = "LIMITS"
+
+    def _mod(self) -> ModuleType:
+        return load_module(ROOT / self.path)
+
+    def __call__(self) -> set[str]:
+        mod = self._mod()
+        return {mod.key_of(f, c) for f, c in mod.LIMITS}
+
+    def bounds(self) -> dict[str, tuple[str, int]]:
+        """``{key: (direction, live value)}``; a row with a bad direction or form raises."""
+        mod = self._mod()
+        if problems := mod.direction_problems(mod.LIMITS):
+            raise ValueError("; ".join(problems))
+        return {
+            mod.key_of(f, c): (kind, mod.read_int((SENTRY / f).read_text(encoding="utf-8"), c))
+            for (f, c), kind in sorted(mod.LIMITS.items())
+        }
+
+
 def import_layer_reasons(text: str) -> dict[str, str]:
     """``layers::<importer> -> <imported>`` for each ignore line of ``.importlinter``.
 
@@ -96,13 +127,20 @@ def sink_row_reasons(text: str) -> dict[str, str]:
 
 
 # Sentries whose keys are recomputed, by registry id. Every other sentry is kind ``json``.
-READERS: dict[str, FromFile | FromScan] = {
+READERS: dict[str, FromFile | FromScan | FromLimits] = {
     "one-error-emitter": FromScan("tests/sentry/cli_text/_error_sites.py"),
     "env-reads": FromScan("tests/sentry/io_policy/_env_read_sites.py"),
     "json-stdout-writes": FromScan("tests/sentry/cli_text/_stdout_sites.py"),
     "private-file-sinks": FromFile("tests/sentry/io_policy/file_sinks.toml", sink_row_reasons),
     "import-layers": FromFile(".importlinter", import_layer_reasons),
+    "sentry-limits": FromLimits(),
 }
+
+# Module constants a registered reader holds as its own source. They are the one copy of what the
+# reader recomputes, so the inline-allowlist scan skips them.
+READER_CONSTS: frozenset[tuple[str, str]] = frozenset(
+    (r.path, r.constant) for r in READERS.values() if isinstance(r, FromLimits)
+)
 
 # Committed data files a sentry reads besides its baseline. The snapshot goes with C-G2.
 DATA_FILES = frozenset(
