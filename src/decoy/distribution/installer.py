@@ -100,7 +100,7 @@ def _explicit_bundle_base(override: str | None = None) -> str:
 
 
 def _bundle_url(base: str, version: str, target: str) -> str:
-    return release_identity.artifact_url(version, f"decoy-{version}-{target}.tar.gz", base)
+    return release_identity.artifact_url(version, targets_mod.bundle_name(version, target), base)
 
 
 @contextlib.contextmanager
@@ -296,7 +296,7 @@ def _resolve_in_archive(rel: str, symlinks: dict[str, str]) -> str | None:
     return "/".join(done)
 
 
-def _extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
+def extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
     """Safely extract the .tar.gz into ``dest`` and return the single top-level dir.
 
     Rejects member names that are absolute or climb out with '..', members written through
@@ -366,7 +366,7 @@ def _try_download_sha(download: Downloader, url: str) -> str | None:
     return parts[0] if parts else None
 
 
-def _bundle_declared_version(bundle_root: Path) -> str | None:
+def bundle_declared_version(bundle_root: Path) -> str | None:
     """The version the extracted bundle declares (BUNDLE_INFO.json, falling back to the
     signed manifest). None if neither is readable, which the caller treats as a refusal."""
     import json
@@ -440,7 +440,7 @@ def activate_local_version(
         _write_launcher_shim(home)
         return InstallOutcome(
             version=version,
-            target=_bundle_declared_target(dest) or (targets_mod.detect_target() or "local"),
+            target=bundle_declared_target(dest) or (targets_mod.detect_target() or "local"),
             version_dir=dest,
             previous_version=previous,
             rolled_back=False,
@@ -456,7 +456,7 @@ def _retained_other(previous: str | None, version: str, home: Path) -> str | Non
     return previous if layout.resolve_slot(previous, home) is not None else None
 
 
-def _bundle_declared_target(bundle_root: Path) -> str | None:
+def bundle_declared_target(bundle_root: Path) -> str | None:
     """The target the extracted bundle declares (BUNDLE_INFO.json, falling back to the
     signed manifest). None if neither is readable, which the caller treats as a refusal."""
     import json
@@ -562,7 +562,7 @@ def install_version(
         if incoming.exists():
             shutil.rmtree(incoming)
         try:
-            bundle_root = _extract_bundle(tar_bytes, incoming)
+            bundle_root = extract_bundle(tar_bytes, incoming)
             problems = verify_extracted.verify_extracted(
                 bundle_root, expected_public_pem=decision.main_pem
             )
@@ -581,14 +581,14 @@ def install_version(
             # bundle served at a pinned URL) would be staged + flipped to as mislabeled bits.
             # Checked BEFORE the new bundle's interpreter runs (self-check) and BEFORE any staging, so a
             # mismatch never executes the bundle, creates a slot, or touches a retained runtime.
-            declared = _bundle_declared_version(bundle_root)
+            declared = bundle_declared_version(bundle_root)
             if declared != version:
                 raise InstallError(
                     f"refusing to install: the downloaded bundle declares version "
                     f"{declared!r} but {version!r} was requested (resolution mismatch); "
                     f"versions/{version} on disk is left untouched"
                 )
-            declared_target = _bundle_declared_target(bundle_root)
+            declared_target = bundle_declared_target(bundle_root)
             if declared_target != target:
                 raise InstallError(
                     f"refusing to install: the downloaded bundle declares target "
