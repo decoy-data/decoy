@@ -11,6 +11,10 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-07 (row close): BUCKET-TOPCODE-NATIVE
+
+- BUCKET-TOPCODE-NATIVE: engine #1012 (A5b, 2026-12-07) after A1 #854, A2 #875, A3 #935 and A5a #999. `bucketize` and `top_code` run natively on the chunked route, and `bucketize` also on the mixed route.
+
 ## 2026-12-07 (row closes): GEN-PER-COLUMN, RATCHET-GROWTH
 
 Rows closed in this pass. Each PR was checked as merged on GitHub.
