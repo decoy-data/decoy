@@ -15,6 +15,12 @@
 # (a module size `max`): one oversize exception must never become several.
 # A row takes only `id`, `baseline`, `kind`, `consumer`, `approved_growth` and `split`. The tables
 # at the end hold dated owner decisions (`"<id or path>" = "owner YYYY-MM-DD <15+ chars>"`).
+# `sentry-limits` records the scalar caps (`max`) and floors (`min`) the sentries compare against.
+# Its keys are guards: dropping one needs an `approved_growth` row, and retiring the id needs a
+# `[retired]` decision plus one `[retired_growth]` row per old key (`"<id>" = [{ key, decision }]`).
+# An approval row counts once: it passes in the PR that adds it, then sits on the merge base.
+# Raising a recorded `max` or lowering a recorded `min` of any baseline needs the same row, new in
+# the PR that changes the bound.
 
 [[sentry]]
 id = "engine-internal-allow"
@@ -247,6 +253,11 @@ id = "fresh-dir-exempt"
 baseline = "tests/sentry/baselines/fresh-dir-exempt.json"
 kind = "json"
 consumer = "tests/sentry/release/test_fresh_dir_choke_point.py"
+
+[[sentry]]
+id = "sentry-limits"
+baseline = "tests/sentry/baselines/sentry-limits.json"
+kind = "from_scan"
 
 [[sentry]]
 id = "lint-debt"
