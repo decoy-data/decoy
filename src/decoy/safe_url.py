@@ -212,6 +212,40 @@ def display_location(value: str) -> str:
     return "".join(p if i % 2 else _location_line(p) for i, p in enumerate(parts))
 
 
+@dataclass(frozen=True)
+class Locator:
+    """A scan locator that prints safely and is opened only through `.raw` or `.path`.
+
+    `str`, `repr` and f-strings show `display_location(raw)`. It is not a `str` and has no
+    `__fspath__`, so `open(loc)`, `Path(loc)` and `json.dumps(loc)` raise `TypeError`: a print
+    site cannot reach the raw text by accident, and a reader must say `.raw` or `.path`.
+    """
+
+    raw: str
+
+    @property
+    def path(self) -> Path:
+        return Path(self.raw)
+
+    @property
+    def name(self) -> str:
+        """The last part of the shown form, so a credential never rides in on it."""
+        return Path(str(self)).name
+
+    @property
+    def is_stdin(self) -> bool:
+        return self.raw == "-"
+
+    def __str__(self) -> str:
+        return display_location(self.raw)
+
+    def __repr__(self) -> str:
+        return display_location(self.raw)
+
+    def __format__(self, format_spec: str) -> str:
+        return format(display_location(self.raw), format_spec)
+
+
 def display_file_name(path: Path) -> str:
     """The name of `path` to show: its safe location when that differs, else its base name.
 
