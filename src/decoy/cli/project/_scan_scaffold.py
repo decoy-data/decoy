@@ -63,6 +63,7 @@ from decoy.cli.scanning import (
     scan_descriptors,
     scan_failure,
 )
+from decoy.safe_url import Locator
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code as code_style
 from decoy.ui.theme import hint, success
@@ -220,7 +221,7 @@ def report_scaffold(
                 "status": "ok",
                 "out": str(out),
                 "mode": "scaffold-from-sources",
-                "sources": [str(s) for s in sources],
+                "sources": [str(Locator(str(s))) for s in sources],
                 "table_count": scaffold.table_count,
                 "column_count": scaffold.column_count,
                 "suggestion_counts": scaffold.suggestion_counts,
@@ -239,7 +240,7 @@ def report_scaffold(
         "scaffolded",
         code_style(shown),
         "from",
-        code_style(", ".join(map(str, sources))),
+        code_style(", ".join(str(Locator(str(s))) for s in sources)),
     )
     if scaffold.kind == "decoy":
         state.console.print(
@@ -279,16 +280,16 @@ def classify_tokens(
     return preset is None and source is None and bool(given) and bool(flags or suffix)
 
 
-def _target(descriptor: dict[str, Any], shown: str) -> dict[str, Any]:
+def _target(descriptor: dict[str, Any], shown: Locator) -> dict[str, Any]:
     """A bare target named from the source; a Parquet source gets Parquet, anything else CSV."""
     file_format = "parquet" if descriptor["format"] == "parquet" else "csv"
-    return {"type": "file", "format": file_format, "path": target_text(Path(shown), file_format)}
+    return {"type": "file", "format": file_format, "path": target_text(shown.path, file_format)}
 
 
-def _header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> str:
+def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any]) -> str:
     from decoy_engine.secret_providers import keyed_columns_for_config
 
-    names = [Path(p).name for p in shown]
+    names = [p.path.name for p in shown]
     check_text(detectors)  # engine ids and versions; a pack file could hold anything
 
     lines = [
@@ -310,11 +311,11 @@ def _header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> str
     return text
 
 
-def _decoy_header(shown: Sequence[str], detectors: str, config: dict[str, Any]) -> list[str]:
+def _decoy_header(shown: Sequence[Locator], detectors: str, config: dict[str, Any]) -> list[str]:
     """The comment lines above a `.decoy` scaffold. Every name goes through `comment_text`."""
     from decoy_engine.secret_providers import keyed_columns_for_config
 
-    names = [Path(p).name for p in shown]
+    names = [p.path.name for p in shown]
     check_text(detectors)  # engine ids and versions; a pack file could hold anything
     lines = [
         "# Decoy pipeline scaffold (scan-driven).",
@@ -378,7 +379,7 @@ def build_scaffold(
     assert starter is not None
     config = starter.config
     for name, entry in config["sources"].items():
-        entry["path"] = source_text(Path(shown[name]), destination)
+        entry["path"] = source_text(shown[name].path, destination)
     members = detector_members(run.core)
     detectors = detectors_line(members)
     body = _render_or_refuse(
@@ -400,7 +401,7 @@ def _render_or_refuse(
     kind: ScaffoldKind,
     config: dict[str, Any],
     notes: Mapping[tuple[str, str], str],
-    shown: Sequence[str],
+    shown: Sequence[Locator],
     detectors: str,
     decoy_text: DecoyText | None,
 ) -> str:
@@ -432,7 +433,7 @@ def _render_or_refuse(
 
 
 def _starter(
-    result: ScanSet, descriptors: dict[str, dict[str, Any]], shown: dict[str, str]
+    result: ScanSet, descriptors: dict[str, dict[str, Any]], shown: dict[str, Locator]
 ) -> tuple[StarterConfig | None, tuple[str, str | None, int] | None]:
     """`starter_config` for the scan, or a `(message, code, exit)` refusal. Never the exception."""
     from decoy_engine import reasons

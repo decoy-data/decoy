@@ -1,0 +1,131 @@
+{
+  "command": "run",
+  "config": "p.decoy",
+  "elapsed_s": 2.492,
+  "library": {
+    "evidence": "sha256:aa50d1367da940aec6f6b1eaf0331f6da61c09ff2b2bc4dfc1df200198a0bd4a",
+    "result": "sha256:21b52b06f0d17d609d47be8ebb205a19f9f71652375530ffcf54bd902e3863bb",
+    "root": "./.decoy",
+    "status": "stored"
+  },
+  "mode": "mask",
+  "native_route": {
+    "applicable": true,
+    "label": "pandas (legacy adapter)",
+    "state": "pandas"
+  },
+  "output_dir": "./out/run_stream_m1/20261205T234114341008Z-ceff8270",
+  "outputs": [
+    {
+      "path": "./out/run_stream_m1/20261205T234114341008Z-ceff8270/out_parquet_plain/customers.parquet",
+      "table": "customers"
+    }
+  ],
+  "pipeline": {
+    "given_as": "path",
+    "name": "run_stream_m1",
+    "yaml": "./p.decoy"
+  },
+  "project": {
+    "implicit": true,
+    "root": ".",
+    "skipped": []
+  },
+  "resources": {
+    "max_memory_bytes": 11571163136,
+    "max_memory_source": "auto",
+    "threads": 26,
+    "threads_source": "auto"
+  },
+  "result": {
+    "checks": [],
+    "command": "run",
+    "config": {
+      "file_sha256": "sha256:1947e4ca0f019d5ce08a3fa3e0a199c73007d544a5baf0f8ab8b4fd73344a3bf",
+      "name": "p.decoy",
+      "semantic_hash": "a062821498dd7b7fdb71c98c201bab9652fc6581771b8bb2c53b90f3dbcc55bb"
+    },
+    "delivery": {
+      "mode": "strict",
+      "outcome": "delivered",
+      "vault": "not_used"
+    },
+    "exit_code": 0,
+    "failure": null,
+    "invocation_id": "ceff8270-0421-4ed3-bc28-7bab6d38dce7",
+    "links": {
+      "baseline": null,
+      "evidence": null,
+      "log": null
+    },
+    "pipeline_kind": "mask",
+    "producer": {
+      "cli_version": "0.1.0",
+      "engine_version": "0.28.11",
+      "event_schema": 1,
+      "registry_version": "1.40.0"
+    },
+    "route": {
+      "chunked": false,
+      "execution_mode": "full_frame",
+      "native": {
+        "applicable": true,
+        "state": "pandas"
+      },
+      "route_reason": "no_relationships",
+      "sink": "used"
+    },
+    "schema": "decoy-run-result/v1",
+    "status": "succeeded",
+    "tables": [
+      {
+        "delivery": {
+          "dropped_because": null,
+          "format": "parquet",
+          "output": "out_parquet_plain/customers.parquet",
+          "reason": null,
+          "state": "delivered"
+        },
+        "elapsed_s": null,
+        "index": 0,
+        "kind": "mask",
+        "name": "customers",
+        "outcome": "succeeded",
+        "reason": null,
+        "row_errors": 0,
+        "rows_out": 2000,
+        "rows_source": "outputs"
+      }
+    ],
+    "timings": {
+      "elapsed_s": 2.492342596175149,
+      "finished_at": "2026-12-05T23:41:14.689715Z",
+      "phases": [
+        {
+          "elapsed_s": 0.049922303995117545,
+          "name": "resolve"
+        },
+        {
+          "elapsed_s": 0.0706070049200207,
+          "name": "mask"
+        }
+      ],
+      "started_at": "2026-12-05T23:41:12.196835Z"
+    },
+    "warnings": []
+  },
+  "result_status": {
+    "code": null,
+    "document": "built",
+    "file": "not_requested"
+  },
+  "status": "ok",
+  "tables": [
+    {
+      "name": "customers",
+      "path": "./out/run_stream_m1/20261205T234114341008Z-ceff8270/out_parquet_plain/customers.parquet",
+      "rows": 2000
+    }
+  ],
+  "warnings": []
+}

@@ -487,7 +487,6 @@ def execute(ctx: RunContext) -> None:
         }
         ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
         with ExitStack():
-            target = open_target_sink(ctx)
             result = run_pipeline(
                 resolved_source_config(ctx.config_dict, ctx.config.parent),
                 ctx.sources,
@@ -504,7 +503,9 @@ def execute(ctx: RunContext) -> None:
                 # The config's `subset:` block stays as written; `--no-subset` only tells the
                 # engine to leave it unapplied.
                 subset_request=subset_request(ctx),
-                **({} if target is None else {"sink": target}),
+                # The decision is recorded here, after `place_quarantine` above: a refusal there
+                # means the engine got no sink, and the result must not say `used`.
+                **({} if (target := open_target_sink(ctx)) is None else {"sink": target}),
                 **_key_kwargs,
                 **_report_kwargs,
                 **_native_gate.run_pipeline_kwargs(ctx.gate_result),
