@@ -11,6 +11,14 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-07 (row closes): GEN-PER-COLUMN, RATCHET-GROWTH
+
+Rows closed in this pass. Each PR was checked as merged on GitHub.
+
+- GEN-PER-COLUMN: engine #1008 (S2a, 2026-12-07) after S0a #990, S0b, S0c #988, S1 and CLI C1 #538. Generation picks a route per column for the common shapes. S2b, S3, S4 and S5 moved to 1.x (owner GPC-SCOPE, 2026-12-06).
+- RATCHET-GROWTH: CLI #549 (RG-C1b, 2026-12-07) after RG-E1 #787, RG-E2 #801, RG-E3 #850 and RG-C1a (CLI #503, #504). A raised cap, a lowered floor or a dropped guard now counts as loosening and needs owner sign-off.
+- CLI-REL S0a3a: CLI #550 (2026-12-07). The release tooling verifies a signed release set against an allowlist. Row 94 stays open.
+
 ## 2026-12-07 (row closes): 24zk PROP-SHIMS, DATE-SHIFT-TYPED
 
 Rows closed in this pass. Each PR was checked as merged on GitHub.
