@@ -62,7 +62,7 @@ def write_tar(path: Path, members: list[Member]) -> None:
         for info, data in members:
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data) if info.isfile() else None)
-    with open(path, "wb") as fh, gzip.GzipFile(filename="", mode="wb", fileobj=fh, mtime=0) as gz:
+    with path.open("wb") as fh, gzip.GzipFile(filename="", mode="wb", fileobj=fh, mtime=0) as gz:
         gz.write(raw.getvalue())
 
 
