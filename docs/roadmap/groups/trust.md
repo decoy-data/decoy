@@ -14,6 +14,8 @@ Blocks the 1.0 release.
 |---|---|---|---|---|---|
 | POSTMASK-FAIL-CLOSED | G8: the post-mask leak check fails closed (owner 2026-11-24). In `E:verification/postmask/residual_pii.py:240-274`, `_source_identity` returns None on any exception, so a failed identity comparison gives no signal. Fix: report an explicit comparison-failed error finding, and add a test that forces the comparison to raise. The finding came from the F34 FRAME (row 67, closed); see [row-detail.md](../row-detail.md), F34 | engine | CLOSED (engine #784, `1adadf34d`, 2026-11-29): the run asks one writer query once, over its own edges and registry, and passes the answer to every post-scan gate call. A passthrough skips the source comparison only when the query proves no other writer owns its column. The query fails closed on an input it cannot read, and a relationship that raises while it is built fails the standalone check with an error finding | none | none |
 
+QA pass 2026-12-07 (record `docs/records/qa-trust-2026-12-07.md` on CLI branch `qa/trust-2026-12-07`): CLI group 10 8 pass 2 fail 3 1.x, engine 18 11 pass. Findings QA-TRUST-1 and QA-TRUST-2 are filed. Mac only, low priority pass.
+
 ## Later (1.x)
 
 Additive. Not scheduled until a 1.x release picks it up.

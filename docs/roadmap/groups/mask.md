@@ -23,6 +23,8 @@ Engine fast-path gaps are due in early 2027 (owner 2026-11-22; the owner moved t
 
 Row 79 is split (owner 2026-11-22). 1.0 holds only the authenticated, versioned vault header and the tamper refusal, because the vault format freezes at 1.0. The domain-version object, rotation and remap are row 79b in Later, slot 1.2.
 
+QA pass 2026-12-07 (record `docs/records/qa-mask-2026-12-07.md` on CLI branch `qa/mask-2026-12-07`): CLI groups 5, 7 and 8 plus engine sections 05 to 09, 16 and 17. Findings QA-MASK-1 to QA-MASK-4 are filed. Mac only, low priority pass.
+
 ## Later (1.x)
 
 Additive. Not scheduled until a 1.x release picks it up.
