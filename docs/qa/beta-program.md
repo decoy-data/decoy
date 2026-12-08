@@ -156,6 +156,7 @@ Mask matrix:
 | evidence | off, `--evidence-out` |
 | vault | off, `--vault` |
 | output | default run folder, `--out-dir` |
+| target format | fixed-width, csv, parquet |
 | `--json` | off, on |
 
 Generate matrix:
@@ -170,8 +171,8 @@ Generate matrix:
 | evidence | off, `--evidence-out` |
 | `--json` | off, on |
 
-`allpairspy` covers every pair of values that a constraint does not remove. That is 59
-mask runs and 9 generate runs per platform (the generator's output on 2026-11-20; a matrix edit
+`allpairspy` covers every pair of values that a constraint does not remove. That is 75
+mask runs and 9 generate runs per platform (the generator's output on 2026-12-08; a matrix edit
 changes it). Each QA pass writes its own run list. The run list
 is not committed.
 
@@ -180,7 +181,7 @@ is not committed.
 Each constraint cites the doc line that sets it. There are three kinds:
 
 - **Refused.** The run must exit with the documented code and a value-free reason. Examples:
-  `--chunked` with `--vault`, with a subset block (even with `--no-subset`), with fixed width,
+  `--chunked` with `--vault`, with a subset block (even with `--no-subset`), with a fixed-width target,
   with `--post-validate`, or with a strategy that is not value-keyed; `--duckdb-source` with
   `--evidence-out`; `--native` on a generate config; an unkeyed `date_shift`; `--rows` with any
   flag on its refusal list.

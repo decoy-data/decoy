@@ -126,7 +126,7 @@ class UnsupportedCloudEndpointError(Exception):
     """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
     (`_load_sources_from_config` /
-    `_run_chunked_mask` in run.py) only handle a `path`-typed source or
+    `_load_chunked_sources` in `cli/run/_execute.py`) only handle a `path`-typed source or
     target, and the engine's own S3/GCS connectors are never reached from
     either. Without this check a cloud source/target would be silently
     skipped: the run reports success with the masked output for that table

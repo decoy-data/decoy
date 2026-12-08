@@ -1,11 +1,11 @@
 """`decoy run` -- execute a masking or synthetic-generation pipeline.
 
 CLI.1 commit 3 (2026-06-01): rewired against the V2 engine spine.
-Non-chunked runs (the default) go through `run_pipeline`, the engine's
-unified entry point that profiles, compiles, and executes mask + generate
-tables in one call, using the engine's internal `PandasExecutionAdapter`.
-`--chunked` is a separate streaming path (`run_mask_chunked`), mask-only: compiled
-kernels when the whole table admits, the pandas oracle otherwise. `graph` and
+Every run goes through one `run_pipeline` call, the engine's unified entry point that
+profiles, compiles, and executes mask + generate tables, using the engine's internal
+`PandasExecutionAdapter`. `--chunked` is the strict stream of that same call, mask-only:
+compiled kernels when the whole table admits, the pandas oracle otherwise, and the run
+refuses when the engine cannot stream the config. `graph` and
 `convert` are V1-only and have no engine; the choke-point validator
 rejects them with a typed error before this module sees them.
 
@@ -337,8 +337,7 @@ def run(
             "result's execution_plan metrics. This is the route decision, NOT "
             "the per-column masking rationale -- for that, use "
             "`decoy validate compile --explain` (pre-run). Default off; "
-            "report-only, never changes the exit code. Not supported with "
-            "--chunked."
+            "report-only, never changes the exit code."
         ),
     ),
     fidelity: bool = typer.Option(

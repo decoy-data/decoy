@@ -319,9 +319,14 @@ _TOPICS: dict[str, _Topic] = {
             "form, and the column and every column it reads must hold text or null in\n"
             "every chunk. Anything that needs\n"
             "the whole column (e.g. shuffle) is rejected with a usage error.\n\n"
-            "Sources and targets use their declared format (csv or parquet), independently\n"
-            "of each other. fixed_width sources and targets, and CSV targets inside a\n"
-            "zip or tar archive, are not supported with --chunked."
+            "A --chunked run is the strict stream of the same pipeline call a plain run\n"
+            "makes. If the engine cannot stream a config, the run exits 1 and says why;\n"
+            "it never falls back to loading the source whole. --explain-plan works with\n"
+            "--chunked.\n\n"
+            "Sources and targets use their declared format, independently of each other.\n"
+            "csv, parquet and fixed_width sources stream. Targets are csv or parquet:\n"
+            "fixed_width targets, and CSV in a zip or tar archive (as a source or a\n"
+            "target), are not supported with --chunked."
         ),
         see_also=("decoy run --help", "decoy explain substrate"),
     ),
@@ -380,8 +385,8 @@ _TOPICS: dict[str, _Topic] = {
             "A plain run uses the engine's unified slice. It runs a compiled kernel\n"
             "only when the decoy-engine-native companion is healthy and the table's\n"
             "strategies have one; it can also run with no kernel, and otherwise falls\n"
-            "back to pandas (see decoy explain native). A --chunked run goes through\n"
-            "run_mask_chunked with the same rule. Being admitted is not running a\n"
+            "back to pandas (see decoy explain native). A --chunked run is the\n"
+            "strict stream of the same run, with the same rule. Being admitted is not running a\n"
             "kernel: the Route line reports what executed, `chunked stream (native)`,\n"
             "`(pandas)` or `(mixed)` for --chunked. --no-native forces pandas on both.\n"
             "There is nothing to select beyond that.\n\n"

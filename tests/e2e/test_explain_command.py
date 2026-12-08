@@ -220,5 +220,20 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     assert "A plain run uses the engine's unified slice" in substrate
     assert "it can also run with no kernel" in substrate
     assert "Being admitted is not running a kernel" in substrate
-    assert "A --chunked run goes through run_mask_chunked with the same rule" in substrate
+    assert "A --chunked run is the strict stream of the same run, with the same rule" in substrate
+    assert "run_mask_chunked" not in substrate
     assert "--no-native forces pandas on both" in substrate
+
+
+def test_chunked_text_matches_the_strict_stream_surface():
+    """RUN-STREAM S2b: `--chunked` is the strict stream of the one pipeline call. A fixed_width
+    SOURCE streams; a fixed_width TARGET and CSV inside a zip or tar archive are still refused."""
+    for argv in (("explain", "chunked"), ("run", "--help")):
+        text = _flat(*argv)
+        assert "run_mask_chunked" not in text, argv
+        assert "fixed_width sources and targets" not in text, argv
+    text = _flat("explain", "chunked")
+    assert "fixed_width sources stream" in text
+    assert "fixed_width targets" in text and "zip or tar archive" in text
+    assert "--explain-plan works with --chunked" in text
+    assert "never changes the exit code. Not supported with --chunked" not in _flat("run", "--help")

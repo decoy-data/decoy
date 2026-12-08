@@ -118,7 +118,7 @@ def test_the_real_matrices_are_covered_or_removed_exactly(name: str) -> None:
 
 
 def test_run_counts_are_in_the_planned_range() -> None:
-    assert len(mx.plan(MATRICES["mask"]).runs) == 59
+    assert len(mx.plan(MATRICES["mask"]).runs) == 75
     assert len(mx.plan(MATRICES["generate"]).runs) == 9
 
 
@@ -156,7 +156,8 @@ def test_every_constraint_cites_a_doc_line_that_says_what_it_claims() -> None:
 def test_the_matrix_parameters_are_the_planned_ones() -> None:
     assert list(MATRICES["mask"].parameters) == [
         "strategy_mix", "source", "size_tier", "mask_secret", "chunked", "native", "threads",
-        "memory_budget", "subset", "post_scan", "evidence", "vault", "output", "json",
+        "memory_budget", "subset", "post_scan", "evidence", "vault", "output", "target_format",
+        "json",
     ]  # fmt: skip
     assert list(MATRICES["generate"].parameters) == [
         "key", "rows", "tables", "output_format", "native", "evidence", "json",
@@ -188,8 +189,22 @@ def test_every_planned_refusal_example_is_a_constraint() -> None:
         "mask-chunked-ignores-threads",
         "mask-native-no-kernel-evidence",
     } <= ids
+    fixed = next(c for c in MATRICES["mask"].constraints if c.id == "mask-chunked-fixed-width")
+    # RUN-STREAM S2a: a fixed-width SOURCE streams under --chunked; a fixed-width TARGET is refused.
+    assert fixed.when == {"chunked": ("--chunked",), "target_format": ("fixed-width",)}
+    assert "source" not in fixed.when
     subset = next(c for c in MATRICES["mask"].constraints if c.id == "mask-chunked-subset")
     assert "--no-subset" in subset.when["subset"]  # refused even with --no-subset
+
+
+def test_chunked_with_a_fixed_width_source_is_a_planned_run() -> None:
+    result = mx.plan(MATRICES["mask"])
+    assert any(r["chunked"] == "--chunked" and r["source"] == "fixed-width" for r in result.runs), (
+        "the pair was removed by a refusal: a fixed-width source streams under --chunked"
+    )
+    assert not any(
+        r["chunked"] == "--chunked" and r["target_format"] == "fixed-width" for r in result.runs
+    )
 
 
 def test_ignored_constraints_tag_runs_and_never_remove_pairs() -> None:
