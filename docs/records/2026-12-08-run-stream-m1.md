@@ -133,7 +133,7 @@ Revision 6.5 measured on GCP `decoy-test-6` (8 vCPU, 32 GB), CLI `994bc7a`, Pyth
 | Cell (16M rows) | Rev 6.5 wall s / peak GB | Dell now | Mac now |
 |---|---|---|---|
 | Parquet plain | 240 / 5.30 (resident, legacy adapter) | 273 s / 3.20 GB (streamed) | 77 s / 3.70 GB (streamed) |
-| Parquet `--chunked` | 219 / 1.18 | 306 s / 3.08 GB | 78 s / 3.01 GB |
+| Parquet `--chunked` | 219 / 1.18 | 306 s / 3.08 GB | 78 s / 3.00 GB |
 | CSV plain | 279 / 7.14 (resident) | 630 s / 3.10 GB (streamed) | 143 s / 3.84 GB (streamed) |
 | CSV `--chunked` | 262 / 0.51 | 547 s / 2.82 GB | 147 s / 2.89 GB |
 
