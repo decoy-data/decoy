@@ -11,6 +11,16 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-08 (row close): 24zj PROP-SURFACE
+
+- 24zj PROP-SURFACE REPIN-02812: CLI #557 (2026-12-08), the last of 10 slices. The CLI pins decoy-engine 0.28.12, the release that carries W7 (engine #989).
+
+## 2026-12-08 (release): engine 0.28.13
+
+No row closed in this entry.
+
+- Engine release 0.28.13: #1024 (2026-12-08, tag `v0.28.13`).
+
 ## 2026-12-08 (row close): 58 F25 scratch and orphan recovery
 
 - 58 F25 S2c: engine #1023 (2026-12-08), the last of 23 slices. The subset stage stages its sources through the scratch arena. On the Windows stand-in, lazy subset inputs still refuse before any file is written.
