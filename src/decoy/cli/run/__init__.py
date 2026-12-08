@@ -214,8 +214,8 @@ def run(
             "null columns); the rows and values match a plain run, and a CSV target is "
             "byte-identical. A Parquet target writes each chunk separately, so "
             "its file bytes can differ with --chunk-size. "
-            "Sources and targets use their declared format (csv or parquet; fixed_width "
-            "and CSV in a zip or tar archive are not supported with --chunked). "
+            "Sources and targets use their declared format (csv, parquet or fixed_width; "
+            "CSV in a zip or tar archive is not supported with --chunked). "
             "See: decoy explain chunked."
         ),
     ),
