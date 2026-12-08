@@ -121,7 +121,9 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     assert all(len(c) >= 9 for c in forbidden), "a cell is short enough to occur by chance"
     # A cell counts only as a whole token. The --json result carries floats (elapsed_s) and hex
     # digests, and a 10-digit id can occur by chance inside one of those, which made this flaky.
-    leaked = [c for c in forbidden if _as_token(c).search(result.output)]
+    # JSON escapes (\n, \t, \") become spaces first, so an id on its own line still counts.
+    text = re.sub(r'\\(?:[nrtbf"/\\]|u[0-9a-fA-F]{4})', " ", result.output)
+    leaked = [c for c in forbidden if _as_token(c).search(text)]
     assert not leaked, f"{len(leaked)} source cell(s) in the output"
     for marker in ("@example.com", "@x.com", "ArrowInvalid", "Snappy", "decompress"):
         assert marker not in result.output, marker
