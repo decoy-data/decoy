@@ -11,6 +11,10 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-08 (row close): 58 F25 scratch and orphan recovery
+
+- 58 F25 S2c: engine #1023 (2026-12-08), the last of 23 slices. The subset stage stages its sources through the scratch arena. On the Windows stand-in, lazy subset inputs still refuse before any file is written.
+
 ## 2026-12-07 (shipped log catch-up, batch 6): slices merged but not yet listed
 
 No row closed in this pass. Each PR was checked as merged on GitHub. All PR numbers are engine.
