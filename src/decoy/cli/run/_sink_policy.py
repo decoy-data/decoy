@@ -100,7 +100,8 @@ def open_target_sink(ctx: RunContext) -> TargetSink | None:
 
         note_cleanup(ctx)  # the spill arena could not be removed: the one cleanup warning
 
-    return TargetSink(ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained)
+    ctx._target_sink = TargetSink(ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained)
+    return ctx._target_sink
 
 
 def record_rows(ctx: RunContext, result: _Result, target: TargetSink | None) -> None:

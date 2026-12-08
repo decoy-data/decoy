@@ -581,3 +581,19 @@ def test_a_spill_arena_that_is_not_removed_is_reported_and_never_raised(
     assert sink.scratch_retained is fails
     assert told == (["retained"] if fails else [])
     cell.delivery.abort()
+
+
+@posix
+@pytest.mark.parametrize("end", ["open", "committed"])
+def test_release_closes_an_open_sink_and_leaves_a_finished_one(make, end: str) -> None:
+    cell = make(_strict)
+    sink = cell.sink()
+    with cell.stack:
+        sink.open_spill_scratch()
+        if end == "committed":
+            sink.commit()
+        sink.release()
+        sink.release()  # idempotent
+    assert sink._state == ("aborted" if end == "open" else "committed")
+    assert sink._arena is None  # reclaimed once, by commit or by release
+    cell.delivery.abort()

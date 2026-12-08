@@ -134,6 +134,13 @@ class TargetSink:
         self._state = "aborted"
         self._reclaim_scratch()
 
+    def release(self) -> None:
+        """End a sink the engine left open. The engine aborts a failed run, but a route that
+        catches only `Exception` skips it on Ctrl-C, so the run's end calls this. A no-op once
+        the sink committed or aborted."""
+        if self._state == "open":
+            self.abort()
+
     def stage_resident(self, outputs: Mapping[str, pa.Table]) -> None:
         """Write the tables the engine returned resident, through the same seam.
 

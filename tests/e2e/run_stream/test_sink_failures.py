@@ -7,6 +7,7 @@ kind names and leaves nothing behind.
 
 from __future__ import annotations
 
+import json
 import stat
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ from decoy_engine.publication import DeliveryStage
 
 from decoy.cli.io import TargetSink
 from tests.csv_sources import file_source
-from tests.e2e.delivery_sink._support import latest, run, runs
+from tests.e2e.delivery_sink._support import latest, run, run_flags, runs
 from tests.e2e.run_stream._support import SinkSpy, install_probe, spy_sink
 from tests.e2e.run_stream.test_sink_wiring import (
     FORCE_OFF,
@@ -292,22 +293,73 @@ def test_at_s1j_a_fault_after_a_spill_write_removes_the_stage(
     assert _visible(kind, yml) == [] and _litter(root) == []
 
 
-@pytest.mark.parametrize("flag", [None, "--json"], ids=["human", "json"])
-def test_at_s1j_a_retained_spill_arena_on_a_failed_run_is_warned_about(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str | None
-) -> None:
+CLEANUP_LINE = "warning: delivery finished, but cleaning up after it did not"
+_ENDS = {
+    "success": 0,
+    "engine_failure": 3,
+    "ctrl_c": 130,
+    "delivery_refusal": 3,
+}
+
+
+def _retained_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str, flag: str | None, *, retained: bool
+):
+    """One spilled run to a fixed folder that ends as `end`; the spill arena is reported RETAINED
+    when `retained`, else removed as usual."""
     from decoy_engine.fileaccess import CleanupReport, ScratchArena
     from decoy_engine.fileaccess._scratch_reports import Disposition
 
-    monkeypatch.setattr(
-        ScratchArena, "reclaim", lambda self: CleanupReport(disposition=Disposition.RETAINED)
-    )
+    from decoy.cli.io import SideFileBusy
+    from decoy.cli.run import _deliver
+
+    if retained:
+        real_reclaim = ScratchArena.reclaim
+
+        def reclaim(self: ScratchArena) -> CleanupReport:
+            real_reclaim(self)  # the bytes go; only the report says they stayed
+            return CleanupReport(disposition=Disposition.RETAINED)
+
+        monkeypatch.setattr(ScratchArena, "reclaim", reclaim)
     yml = _late_project(tmp_path / "run", "t.csv")
-    spy, seen = _spilled(monkeypatch, fault_on=1)
-    result = _invoke("fixed", yml, monkeypatch, *([flag] if flag else []))
-    assert spy.fired and seen.at_write and seen.at_write[0], "a spill write completed first"
-    assert result.exit_code == 3, result.output
-    assert "delivery_cleanup_incomplete" in result.output or "cleaning up after it" in result.output
+    _, _ = _spilled(monkeypatch, fault_on=1 if end == "engine_failure" else None)
+    if end == "ctrl_c":
+
+        def interrupt(self: TargetSink, *a: object, **k: object) -> object:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(TargetSink, "write_batches", interrupt)
+    if end == "delivery_refusal":  # after the engine committed, before the delivery publishes
+
+        def busy(*_a: object, **_k: object) -> object:
+            raise SideFileBusy
+
+        monkeypatch.setattr(_deliver.DeliverySink, "deliver", busy)
+    flags = ["--out-dir", str(yml.parents[2] / "fixed"), *([flag] if flag else [])]
+    return run_flags(yml, *flags)  # no flag the caller did not ask for, `--json` included
+
+
+@pytest.mark.parametrize("end", _ENDS)
+@pytest.mark.parametrize("flag", [None, "--quiet", "--json"], ids=["human", "quiet", "json"])
+def test_at_s1j_a_retained_spill_arena_is_warned_about_once_however_the_run_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str, flag: str | None
+) -> None:
+    result = _retained_run(tmp_path, monkeypatch, end, flag, retained=True)
+    assert result.exit_code == _ENDS[end], (result.stdout, result.stderr)
+    lines = [ln for ln in result.stderr.splitlines() if ln.startswith(CLEANUP_LINE)]
+    if flag == "--json":
+        assert lines == [], result.stderr
+        records = [
+            w
+            for w in json.loads(result.stdout[result.stdout.index("{") :]).get("warnings", [])
+            if w["code"] == "delivery_cleanup_incomplete"
+        ]
+        assert len(records) == 1, result.stdout
+    else:
+        assert len(lines) == 1, result.stderr
+        assert CLEANUP_LINE not in result.stdout
+        if flag == "--quiet":
+            assert result.stdout == ""
 
 
 @posix

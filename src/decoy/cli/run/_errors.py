@@ -24,15 +24,12 @@ from decoy.cli.run._context import (
     RunContext,
     RunRefusal,
 )
-from decoy.cli.run._deliver import _CLEANUP_CODE
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
 from decoy.cli.run._value_free import is_out_of_memory
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.ui import checks as check_results
 from decoy.ui.output import OutputMode, is_reason_code, print_traceback
-from decoy.ui.summary import warning_records
-from decoy.ui.theme import warn
 
 # The engine's capacity-refusal codes come from its registry (`capacity_codes()`); see
 # docs/plans/2026-07-24-oom-checker-cli-v1.md R8 for why the match is narrow.
@@ -359,9 +356,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         code = None
 
     context: dict[str, Any] = {"config": ctx.config_str, "mode": ctx.yaml_mode}
-    # A failed run has no summary, so the one cleanup warning (a spill arena that stayed behind)
-    # rides on the error output instead.
-    cleanup = [w for w in ctx._cli_warnings if w["code"] == _CLEANUP_CODE]
     failed_checks = _failed_checks(ctx, engine_exc)
     if ctx.state.mode is OutputMode.json:
         # Only what the publication ledger holds: files a writer finished, and their folder.
@@ -385,8 +379,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
             context["validation"] = failed_checks
         if record is not None:
             context["reason"] = record.to_payload()
-        if cleanup:
-            context["warnings"] = warning_records([], cleanup)
         if ctx.notify_channels:
             context["notify"] = ctx.notify_results
     # The terminal reads `error: capacity: <text>`; the JSON `error` has no label. A refusal or a
@@ -396,11 +388,6 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         human_line = _result.HumanLine(f"capacity: {error_text}")
     elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
-    if cleanup and ctx.state.mode is not OutputMode.json and ctx.state.mode is not OutputMode.quiet:
-        for item in warning_records([], cleanup):
-            ctx.state.err_console.print(
-                warn("warning:"), item["message"], markup=False, highlight=False, soft_wrap=True
-            )
     _result.finish_error(
         ctx,
         document,

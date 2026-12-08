@@ -6,6 +6,7 @@ The sink lives in `cli/io`, which never imports `cli/run`; this module builds th
 
 from __future__ import annotations
 
+import contextlib
 from pathlib import Path
 
 from rich.text import Text
@@ -51,7 +52,7 @@ _ROLLED_BACK_TEXT = (
 )
 _REPORT_CODE = "post_scan_report_write_failed"
 _REPORT_TEXT = "the post-scan report could not be published."
-_CLEANUP_CODE = "delivery_cleanup_incomplete"
+CLEANUP_CODE = "delivery_cleanup_incomplete"
 _CLEANUP_TEXT = (
     "delivery finished, but cleaning up after it did not: a temporary file may remain beside "
     "the outputs."
@@ -163,8 +164,43 @@ def report_unpublished(ctx: RunContext, receipt_state: str) -> bool:
 
 def note_cleanup(ctx: RunContext) -> None:
     """Record the one `delivery_cleanup_incomplete` warning, however many steps failed."""
-    if not any(w["code"] == _CLEANUP_CODE for w in ctx._cli_warnings):
-        ctx.add_cli_warning(_CLEANUP_CODE, _CLEANUP_TEXT)
+    if not any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings):
+        ctx.add_cli_warning(CLEANUP_CODE, _CLEANUP_TEXT)
+
+
+def _cleanup_noted(ctx: RunContext) -> bool:
+    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def release_target(ctx: RunContext) -> None:
+    """Close the engine sink if the engine never did (Ctrl-C on a route that skips its abort)."""
+    target = ctx._target_sink
+    if target is not None:
+        with contextlib.suppress(Exception):
+            target.release()
+
+
+def show_cleanup(ctx: RunContext) -> None:
+    """The one stderr line for a cleanup that left something behind, whatever way the run ended.
+
+    Stderr only, so `--quiet` keeps an empty stdout; `--json` carries it as a record instead.
+    Never raises: it runs in a `finally`.
+    """
+    if ctx.state.mode is OutputMode.json or not _cleanup_noted(ctx):
+        return
+    with contextlib.suppress(Exception):
+        ctx.state.err_console.print(warn("warning:"), _CLEANUP_TEXT, markup=False, soft_wrap=True)
+
+
+def cleanup_member(ctx: RunContext) -> dict:
+    """The `warnings` member of an error envelope when a cleanup was left, else nothing."""
+    if not _cleanup_noted(ctx):
+        return {}
+    from decoy.ui.summary import warning_records
+
+    return {
+        "warnings": warning_records([], [w for w in ctx._cli_warnings if w["code"] == CLEANUP_CODE])
+    }
 
 
 def _report_missing(ctx: RunContext) -> bool:

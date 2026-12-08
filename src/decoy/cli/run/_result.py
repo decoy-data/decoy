@@ -538,6 +538,8 @@ def report_error(
     outputs are already written. `then` runs after the error is written (the `--verbose`
     traceback follows the error line). Does not end the run; `finish_error` does.
     """
+    from decoy.cli.run import _deliver
+
     document = _write_file(ctx, document)
     shown_text = text if human_line is None else human_line.text
     shown_code = code if human_line is None else human_line.code
@@ -557,7 +559,7 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context={**(context or {}), **members(document)},
+            context={**(context or {}), **_deliver.cleanup_member(ctx), **members(document)},
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)
