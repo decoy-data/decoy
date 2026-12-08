@@ -757,12 +757,9 @@ def test_a_chunked_writer_call_in_the_run_package_is_red(tmp_path: Path) -> None
     pkg = tmp_path / "cli" / "run"
     pkg.mkdir(parents=True)
     live = (SRC / "cli/run/_execute.py").read_text(encoding="utf-8")
-    seeded = live.replace(
-        "            published[name] = sink.write_chunked(",
-        "            published[name] = write_chunked_output(",
-        1,
-    ).replace("    table_records,\n", "    table_records,\n    write_chunked_output,\n", 1)
+    stray = "\n\nfrom decoy.cli.io import write_chunked_output\n\n\ndef _stray(masked):\n    return write_chunked_output(masked)\n"
+    seeded = live + stray
     (pkg / "_execute.py").write_text(seeded, encoding="utf-8")
     assert tally(tmp_path, skip=CHOKE_POINT, finder=chunked_writer_sites) == {
-        ("cli/run/_execute.py", "_run_chunked_mask"): 1
+        ("cli/run/_execute.py", "_stray"): 1
     }

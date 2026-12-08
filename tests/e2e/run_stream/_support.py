@@ -9,7 +9,7 @@ batch yields of a lazy Parquet read.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -347,3 +347,45 @@ def spy_sink(
     monkeypatch.setattr(TargetSink, "write_batches", write_batches)
     monkeypatch.setattr(decoy_engine, "run_pipeline", run_pipeline)
     return spy
+
+
+def empty_streams(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Make every streamed table reach the target sink with no batch, as an empty non-CSV source
+    does (an empty CSV still has its header row, which is written). Returns the tables hit, so
+    a test can check the hook fired."""
+    from decoy.cli.io import TargetSink
+
+    real = TargetSink.write_batches
+    fired: list[str] = []
+
+    def patched(
+        self: TargetSink, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
+    ) -> None:
+        fired.append(table)
+        real(self, table, iter(()), schema=schema)
+
+    monkeypatch.setattr(TargetSink, "write_batches", patched)
+    monkeypatch.setattr(TargetSink, "_header_for_empty", lambda self, table: False)
+    return fired
+
+
+def fail_after_first_batch(monkeypatch: pytest.MonkeyPatch, exc: BaseException) -> list[str]:
+    """Make each streamed table raise `exc` once the target sink has taken its first batch.
+    Returns the tables hit."""
+    from decoy.cli.io import TargetSink
+
+    real = TargetSink.write_batches
+    fired: list[str] = []
+
+    def patched(
+        self: TargetSink, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
+    ) -> None:
+        def gen() -> Iterator[pa.RecordBatch]:
+            fired.append(table)
+            yield next(iter(batches))
+            raise exc
+
+        real(self, table, gen(), schema=schema)
+
+    monkeypatch.setattr(TargetSink, "write_batches", patched)
+    return fired

@@ -17,8 +17,7 @@ for CLI-written files lives with their writer, in `cli/io/_targets.py`.
 
 from __future__ import annotations
 
-import itertools
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -499,70 +498,6 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
     raise _unknown_format(table_name, fmt)
 
 
-def iter_source_chunks(
-    table_name: str, src: dict[str, Any], base_dir: Path, chunk_size: int
-) -> Iterator[pa.Table]:
-    """Return an iterator of `pa.Table`s of at most `chunk_size` rows from a csv or parquet source.
-
-    This is a plain function, not a generator: the engine scans a headerless csv file when
-    this is called, so a misfit file raises here, before the first chunk exists.
-
-    Parquet batches can come back SHORTER than chunk_size at row-group
-    boundaries; that is fine and must stay fine, because chunked output is
-    chunking-invariant by the engine's parity contract. Nobody should
-    "fix" the short batches by re-buffering.
-
-    fixed_width is not streamable: the engine has no bounded fixed-width
-    iterator, so `decoy run` refuses it up front and this raises as a
-    backstop for any caller that skips that check.
-    """
-    fmt = src.get("format")
-    path = resolve_path(src["path"], base_dir)
-    if fmt == "parquet":
-        return _parquet_chunks(path, chunk_size)
-    if fmt == "csv":
-        frames = read_csv_frame(table_name, src, base_dir, dtype=str, chunk_size=chunk_size)
-        return (pa.Table.from_pandas(df, preserve_index=False) for df in frames)
-    if fmt == "fixed_width":
-        raise ValueError(
-            f"source {table_name!r}: format 'fixed_width' cannot be read in "
-            "chunks; run without --chunked"
-        )
-    raise _unknown_format(table_name, fmt)
-
-
-def source_schema_and_chunks(
-    table_name: str, src: dict[str, Any], base_dir: Path, chunks: Iterator[pa.Table]
-) -> tuple[pa.Schema, Iterator[pa.Table]]:
-    """The source schema for a `--chunked` table, and `chunks` with nothing consumed.
-
-    The engine checks the config against `source_schema` before it reads any chunk, and no
-    chunk may carry a column outside it. Parquet reports its footer schema without reading
-    rows. A csv source has no schema until it is read, so the first chunk is read to take it
-    and then put back at the head of the stream; a csv with no chunk at all takes the header of
-    its whole-file read, which is the empty frame. Every csv chunk is cast to one all-string
-    schema built from that header, so an all-empty column never changes type between chunks.
-    """
-    if src.get("format") == "parquet":
-        return parquet_schema(resolve_path(src["path"], base_dir)), chunks
-    first = next(chunks, None)
-    if first is None:
-        empty = read_csv_frame(table_name, src, base_dir, dtype=str)
-        return _all_string_schema(pa.Table.from_pandas(empty, preserve_index=False)), iter(())
-    schema = _all_string_schema(first)
-    return schema, (chunk.cast(schema) for chunk in itertools.chain([first], chunks))
-
-
-def _all_string_schema(table: pa.Table) -> pa.Schema:
-    """One explicit string field per column of `table`.
-
-    A csv read is all-text, but an all-empty column in one chunk still arrives as an Arrow
-    `null` field while another chunk gives `string`. The engine rejects non-string chunks for
-    text strategies, so the result would then depend on chunk size and row placement.
-    """
-    return pa.schema([pa.field(name, pa.string()) for name in table.column_names])
-
-
 def parquet_schema(path: Path) -> pa.Schema:
     """The Arrow schema of a Parquet file, without reading its rows.
 
@@ -571,11 +506,3 @@ def parquet_schema(path: Path) -> pa.Schema:
 
     with pq.ParquetFile(str(path)) as parquet_file:
         return parquet_file.schema_arrow
-
-
-def _parquet_chunks(path: Path, chunk_size: int) -> Iterator[pa.Table]:
-    import pyarrow.parquet as pq
-
-    parquet_file = pq.ParquetFile(str(path))
-    for batch in parquet_file.iter_batches(batch_size=chunk_size):
-        yield pa.Table.from_batches([batch])

@@ -304,21 +304,23 @@ def test_read_source_unknown_format_names_table_and_format(tmp_path: Path):
 
 
 # --------------------------------------------------------------------------
-# Acceptance 6: fixed_width + --chunked is a preflight usage error
+# Acceptance 6: fixed_width + --chunked streams (RUN-STREAM S2a lifted the refusal)
 # --------------------------------------------------------------------------
 
 
-def test_fixed_width_chunked_is_rejected_in_preflight(tmp_path: Path):
+def test_fixed_width_chunked_matches_the_plain_run(tmp_path: Path):
     config = _fixed_width_config(tmp_path)
+    plain = runner.invoke(app, ["run", str(config)])
+    assert plain.exit_code == 0, plain.output
+    expected = (tmp_path / "out.csv").read_bytes()
+    (tmp_path / "out.csv").unlink()
     result = runner.invoke(app, ["run", str(config), "--chunked"])
-    assert result.exit_code == EXIT_USAGE
-    assert "fixed_width" in result.output
-    assert not (tmp_path / "out.csv").exists()
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out.csv").read_bytes() == expected
 
 
-def test_fixed_width_chunked_writes_no_table_even_with_other_tables(tmp_path: Path):
-    """The refusal happens before ANY table is written, including an
-    earlier csv table in a multi-table config."""
+def test_fixed_width_chunked_writes_every_table_of_a_multi_table_config(tmp_path: Path):
+    """A csv table and a fixed_width table stream in one run and both publish."""
     csv_src = tmp_path / "a.csv"
     _frame().to_csv(csv_src, index=False)
     fw_src = tmp_path / "b.dat"
@@ -342,9 +344,9 @@ def test_fixed_width_chunked_writes_no_table_even_with_other_tables(tmp_path: Pa
     p = tmp_path / "multi.yaml"
     p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     result = runner.invoke(app, ["run", str(p), "--chunked"])
-    assert result.exit_code == EXIT_USAGE
-    assert not (tmp_path / "a_out.csv").exists()
-    assert not (tmp_path / "b_out.csv").exists()
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "a_out.csv").exists()
+    assert (tmp_path / "b_out.csv").exists()
 
 
 # --------------------------------------------------------------------------

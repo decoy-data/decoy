@@ -400,29 +400,6 @@ _ORACLE_CODE = {
 }
 
 
-def _direct(tmp_path: Path, cfg: Path, **kwargs: object) -> dict:
-    """Run the chunked coordinator without the CLI preflight, which profiles a source with
-    pandas and refuses these files before the engine is reached (see the S2 report).
-
-    The coordinator now writes into a sink's stage slots, so the helper opens a sink and
-    delivers, as the run does."""
-    from decoy_engine.publication import StageDecision
-
-    from decoy.cli.io import DeliveryHooks, DeliverySink, Ledger, RunLayout
-    from decoy.cli.run._execute import _run_chunked_mask
-
-    config_dict = yaml.safe_load(cfg.read_text())
-    hooks = DeliveryHooks(lambda staged: None, lambda: None, lambda: None, lambda item: None)
-    sink = DeliverySink.open(RunLayout.fixed(tmp_path), config_dict, hooks, "test")
-    try:
-        written = _run_chunked_mask(config_dict, cfg.parent, 2, sink, **kwargs)
-    except BaseException:
-        sink.abort()
-        raise
-    sink.deliver(StageDecision(True, frozenset(written)), Ledger())
-    return written
-
-
 class TestValuesPandasRefuses:
     @pytest.mark.parametrize("case", sorted(REFUSED_SOURCES))
     def test_at_c12_the_cli_preflight_no_longer_refuses_these_sources(
@@ -445,37 +422,33 @@ class TestValuesPandasRefuses:
             assert marker not in oracle.output, marker
         assert not _out(tmp_path, "parquet").exists()
 
+    @pytest.mark.parametrize("flag", ["--json", "--verbose"])
     @pytest.mark.parametrize("case", sorted(REFUSED_SOURCES))
-    def test_at_c12_default_runs_exact_and_no_native_fails(self, tmp_path: Path, case: str) -> None:
-        src = REFUSED_SOURCES[case]
-        cfg = typed_config(tmp_path, src)
-        _direct(tmp_path, cfg)
-        out = pq.read_table(_out(tmp_path, "parquet"))
-        assert out.column("t").equals(src.column("t"))
-        _out(tmp_path, "parquet").unlink()
-        # The oracle leg's raw pandas or pyarrow error is replaced at the CLI by a coded,
-        # value-free one with no cause (the raw text quotes the cell).
-        from decoy_engine import ExecutionError
+    def test_at_c12_no_native_fails_coded_and_value_free(
+        self, tmp_path: Path, case: str, flag: str
+    ) -> None:
+        # The oracle leg's raw pandas or pyarrow error is replaced by a coded, value-free one (the
+        # raw text quotes the cell); neither the output nor the run handler's seam holds a value.
+        cfg = typed_config(tmp_path, REFUSED_SOURCES[case])
+        result = _run_chunked(cfg, 2, "--no-native", flag)
+        assert result.exit_code == 3, result.output
+        assert _ORACLE_CODE[case] in result.output
+        for marker in ("987654321", "out of range", "nanoseconds", "-1000000"):
+            assert marker not in result.output, marker
+        assert not _out(tmp_path, "parquet").exists()
 
-        with pytest.raises(ExecutionError) as caught:
-            _direct(tmp_path, cfg, pandas_only=True)
-        assert caught.value.code == _ORACLE_CODE[case]
-        assert caught.value.__cause__ is None and caught.value.__context__ is None
-        assert not any(ch.isdigit() for ch in caught.value.message)
-
+    @pytest.mark.parametrize("flag", ["--json", "--verbose"])
     @pytest.mark.parametrize("case", sorted(REFUSED_SOURCES))
     def test_at_c14_a_read_refused_value_is_coded_and_value_free(
-        self, tmp_path: Path, case: str
+        self, tmp_path: Path, case: str, flag: str
     ) -> None:
-        from decoy_engine import ExecutionError
-
         cfg = typed_config(tmp_path, REFUSED_SOURCES[case], when={"email": "t != 'q'"})
-        with pytest.raises(ExecutionError) as caught:
-            _direct(tmp_path, cfg)
-        assert caught.value.code == "chunked_passthrough_value_unrepresentable"
-        text = str(caught.value)
+        result = _run_chunked(cfg, 2, flag)
+        assert result.exit_code == 3, result.output
+        assert "chunked_passthrough_value_unrepresentable" in result.output
         for marker in ("987654321", "out of range", "nanoseconds", "-1000000"):
-            assert marker not in text
+            assert marker not in result.output, marker
+        assert not _out(tmp_path, "parquet").exists()
 
 
 def _late_run(tmp_path: Path, case: str, *flags: str, when: bool = False):

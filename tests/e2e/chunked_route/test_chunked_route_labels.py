@@ -97,18 +97,20 @@ def test_native_with_chunked_says_the_chunked_text(tmp_path: Path):
     assert not (tmp_path / "out.csv").exists()
 
 
-def _capture_evidence(monkeypatch: pytest.MonkeyPatch) -> list:
+def _capture_metrics(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    """The `quality_metrics` of each `run_pipeline` call, in call order."""
     import decoy_engine
 
-    sinks: list = []
-    real = decoy_engine.run_mask_chunked
+    seen: list[dict] = []
+    real = decoy_engine.run_pipeline
 
-    def spy(*args, **kwargs):
-        sinks.append(kwargs.get("route_evidence_sink"))
-        return real(*args, **kwargs)
+    def spy(config, sources, **kwargs):
+        result = real(config, sources, **kwargs)
+        seen.append(result.quality_metrics)
+        return result
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", spy)
-    return sinks
+    monkeypatch.setattr(decoy_engine, "run_pipeline", spy)
+    return seen
 
 
 def test_no_native_chunked_runs_the_oracle_leg_and_matches_the_default_bytes(
@@ -116,23 +118,23 @@ def test_no_native_chunked_runs_the_oracle_leg_and_matches_the_default_bytes(
 ):
     """AT-C12 companion cell (M-C6): `--no-native` reroutes every table with a recorded
     reason, runs no kernel, and changes no output byte."""
+    from decoy_engine import reasons, route_summary
+
     config = _hash_eligible_config(tmp_path)
     out = tmp_path / "out.csv"
-    sinks = _capture_evidence(monkeypatch)
+    seen = _capture_metrics(monkeypatch)
     default = runner.invoke(app, ["run", str(config), "--chunked", "--json"])
     assert default.exit_code == 0, default.output
     default_bytes = out.read_bytes()
     out.unlink()
-    sinks.clear()
+    seen.clear()
     result = runner.invoke(app, ["run", str(config), "--chunked", "--no-native", "--json"])
     assert result.exit_code == 0, result.output
-    (sink,) = sinks
-    assert sink, "the engine recorded no route evidence"
-    for item in sink:
-        assert item.native_admitted is False
-        assert item.reroute_reason == "adapter_requested"
-        assert item.compiled_kernel_executed is False
-        assert item.pool_select_executed is False
+    (metrics,) = seen
+    block = metrics["chunked_route"]
+    assert block["native_admitted"] is False
+    assert block["reroute_reason"] == reasons.route.NATIVE_OFF_REQUESTED
+    assert route_summary(metrics).compiled_kernel_ran is False
     assert _json.loads(result.stdout)["native_route"]["label"] == "chunked stream (pandas)"
     assert out.read_bytes() == default_bytes
 

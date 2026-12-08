@@ -2,12 +2,7 @@
 
 1. `write_targets` runs `preflight_csv_targets` before its target loop, so no directory is
    made and no file is staged before every resident CSV schema passed `check_csv_types`.
-2. In the chunked coordinator, the four calls that build a source-to-masked stream sit in the one
-   factory `_masked_chunks`, which `_run_chunked_mask` calls once per table, and every target is
-   staged on one `ExitStack` (`write_chunked_output(..., defer=...)`), so none is published
-   before all are staged. A direct engine call, a `next(stream)` check, a second mask pass or a
-   write without `defer` fails here.
-3. `_write_csv` feeds `write_batch` only through `table.to_batches(max_chunksize=...)`.
+2. `_write_csv` feeds `write_batch` only through `table.to_batches(max_chunksize=...)`.
 """
 
 from __future__ import annotations
@@ -18,13 +13,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 SRC = ROOT / "src" / "decoy"
 TARGETS = SRC / "cli" / "io" / "_targets.py"
-EXECUTE = SRC / "cli" / "run" / "_execute.py"
-FACTORY_CALLS = {
-    "iter_source_chunks",
-    "source_schema_and_chunks",
-    "resolved_source_config",
-    "run_mask_chunked",
-}
 
 
 def _func(tree: ast.AST, name: str) -> ast.FunctionDef:
@@ -65,60 +53,6 @@ def test_moving_the_preflight_below_the_loop_is_red() -> None:
     )
     assert not preflight_before_loop(seeded)
     assert not preflight_before_loop("def write_targets(c, o):\n    for t in c:\n        pass\n")
-
-
-def chunked_findings(source: str) -> list[str]:
-    tree = ast.parse(source)
-    found: list[str] = []
-    outside = [
-        (name, line)
-        for func in ast.walk(tree)
-        if isinstance(func, ast.FunctionDef) and func.name == "_run_chunked_mask"
-        for name, line in _calls(func)
-        if name in FACTORY_CALLS
-    ]
-    for name, line in sorted(set(outside)):
-        found.append(f"{name} outside _masked_chunks at line {line}")
-    factory = {n for n, _l in _calls(_func(tree, "_masked_chunks"))}
-    for name in sorted(FACTORY_CALLS - factory):
-        found.append(f"_masked_chunks lacks {name}")
-    run = _func(tree, "_run_chunked_mask")
-    names = [n for n, _l in _calls(run)]
-    for needed in ("_masked_chunks", "write_chunked", "ExitStack"):
-        if needed not in names:
-            found.append(f"_run_chunked_mask lacks {needed}")
-    if "next" in names:
-        found.append("_run_chunked_mask reads a stream with next()")
-    # a second mask pass (a validation drain) is a second factory use
-    if names.count("_masked_chunks") != 1:
-        found.append("_run_chunked_mask builds a stream more than once")
-    return found
-
-
-def test_the_chunked_coordinator_has_one_factory_and_stages_every_target() -> None:
-    assert chunked_findings(EXECUTE.read_text(encoding="utf-8")) == []
-
-
-def test_chunked_seeds_are_red() -> None:
-    live = EXECUTE.read_text(encoding="utf-8")
-    direct = live.replace(
-        "            src_path = _resolve_path(",
-        "            run_mask_chunked(1)\n            src_path = _resolve_path(",
-        1,
-    )
-    assert any("outside _masked_chunks" in f for f in chunked_findings(direct))
-    nexted = live.replace(
-        "            src_path = _resolve_path(",
-        "            next(stream)\n            src_path = _resolve_path(",
-        1,
-    )
-    assert "_run_chunked_mask reads a stream with next()" in chunked_findings(nexted)
-    twice = live.replace(
-        "            src_path = _resolve_path(",
-        "            _masked_chunks(name, src_spec, config_dict, base_dir, chunk_size, key_provider)\n            src_path = _resolve_path(",
-        1,
-    )
-    assert "_run_chunked_mask builds a stream more than once" in chunked_findings(twice)
 
 
 def _write_csv_uses_bounded_batches(source: str) -> bool:

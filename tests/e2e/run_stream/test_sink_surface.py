@@ -276,11 +276,13 @@ def test_at_s1f_a_refusal_before_execute_keeps_todays_wire_form(tmp_path: Path) 
     assert not re.search(r"Sink\W", _card(yml, ()))
 
 
-def test_at_s1f_a_chunked_run_makes_no_sink_decision(tmp_path: Path) -> None:
+def test_at_s1f_a_chunked_run_says_used(tmp_path: Path) -> None:
+    """RUN-STREAM S2a: `--chunked` is the strict stream of the same call, so it passes the sink and
+    reports the decision like any run (it made none before)."""
     yml = _save(tmp_path, _csv_cfg(tmp_path))
     result = run(yml, "--chunked", "--chunk-size", "3")
     assert result.exit_code == 0, result.output
-    assert "sink" not in _route(result)
+    assert _route(result).get("sink") == "used"
 
 
 # AT-S1g: --native on a sink run ----------------------------------------------------------------

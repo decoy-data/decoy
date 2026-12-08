@@ -144,7 +144,6 @@ CALLER_NAMED: dict[tuple[str, str], str] = {
 
 REQUIRED: tuple[tuple[str, str], ...] = (
     ("cli/run/_execute.py", "_load_sources_from_config"),
-    ("cli/run/_execute.py", "_run_chunked_mask"),
     ("cli/run/_prepare.py", "prepare"),
     ("cli/demo.py", "_run_v2_mask"),
     ("cli/subset.py", "subset"),

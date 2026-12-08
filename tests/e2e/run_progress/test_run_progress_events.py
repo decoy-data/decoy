@@ -1,19 +1,15 @@
 """`decoy run` hands the engine one progress sink on every route it can take (L5a).
 
-Routes the CLI reaches in engine 0.22.0: the whole-table `run_pipeline` call (mask, generate,
-and mixed with a relationship; the engine picks its internal route, full-frame for these sizes)
-and the `--rows` preview. `--chunked` calls `run_mask_chunked`, which takes no progress
-sink in 0.22.0 (it gains one with the RESULT E3 release), so its case is skipped as blocked and
-`test_the_chunked_engine_api_still_takes_no_sink` flips when the engine adds the parameter. No
-`decoy run` flag forces the engine's sequential or out-of-core route, and the streaming route
-needs a transactional sink the CLI never passes.
+Routes the CLI reaches: the `run_pipeline` call (mask, generate, and mixed with a relationship;
+the engine picks its internal route, full-frame for these sizes), the same call as a strict stream
+under `--chunked`, and the `--rows` preview. No `decoy run` flag forces the engine's sequential
+or out-of-core route.
 
 A recording consumer joins the fan-out through `_progress.build`, as a log writer will (L5b).
 """
 
 from __future__ import annotations
 
-import inspect
 import io
 import json
 from collections.abc import Callable
@@ -176,23 +172,10 @@ def test_every_route_feeds_the_sink(
     assert len(recorder.fanouts) == 1  # one sink for the whole command
 
 
-@pytest.mark.skip(
-    reason="blocked by the engine release: run_mask_chunked in decoy-engine 0.22.0 "
-    "takes no progress sink (RESULT E3 adds it); nothing to pass and no event to test"
-)
 def test_the_chunked_route_feeds_the_sink(tmp_path: Path, recorder: Recorder) -> None:
     result = _run(tmp_path, _mask_config, "--chunked")
     assert result.exit_code == EXIT_OK, result.output
     assert "phase" in recorder.kinds()
-
-
-def test_the_chunked_engine_api_still_takes_no_sink() -> None:
-    """When this fails, the pinned engine can take a sink on the chunked route: pass it and
-    unskip `test_the_chunked_route_feeds_the_sink`."""
-    from decoy_engine import run_mask_chunked
-
-    params = inspect.signature(run_mask_chunked).parameters
-    assert "progress" not in params and "chunk_result_sink" in params  # non-vacuous: real API
 
 
 # -- L5a-order ---------------------------------------------------------------------------------

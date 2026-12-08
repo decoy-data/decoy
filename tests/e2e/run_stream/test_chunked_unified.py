@@ -49,7 +49,7 @@ def _files_in(dirs: set[Path], run_state: Path) -> dict[Path, str]:
     }
 
 
-def observe(root: Path, key: str) -> dict[str, Any]:
+def observe(root: Path, key: str, *flags: str) -> dict[str, Any]:
     """Run one `name@size` key under `root` and describe what the run left behind.
 
     The files are the declared targets plus any file the run created or changed beside them. A
@@ -61,7 +61,7 @@ def observe(root: Path, key: str) -> dict[str, Any]:
     dirs = {t.parent for t in targets}
     run_state = (root / ".decoy").resolve()
     before = _files_in(dirs, run_state)
-    result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size])
+    result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, *flags])
     after = _files_in(dirs, run_state)
     left = {p: h for p, h in after.items() if p in targets or before.get(p) != h}
 

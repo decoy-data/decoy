@@ -353,16 +353,9 @@ def test_a_run_writes_only_what_run_outputs_names(
         _old(out_dir, ["masked.csv"])
         _crash_at_commit(out_dir, "masked.csv", "stray.csv")  # a crashed batch's journal
     if spec.get("fail"):
-        import decoy_engine
+        from tests.e2e.run_stream._support import fail_after_first_batch
 
-        real = decoy_engine.run_mask_chunked
-
-        def one_chunk_then_fault(*a, **k):
-            chunks = real(*a, **k)
-            yield next(chunks)
-            raise RuntimeError("boom")
-
-        monkeypatch.setattr(decoy_engine, "run_mask_chunked", one_chunk_then_fault)
+        fail_after_first_batch(monkeypatch, RuntimeError("boom"))
     before = _lstat_tree(top, root / ".decoy")
     result = runner.invoke(app, ["run", str(config), *args])
     assert (result.exit_code != 0) is bool(spec.get("fail")), result.output

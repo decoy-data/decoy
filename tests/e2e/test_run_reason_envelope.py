@@ -204,7 +204,6 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
         ModelUnavailableError,
         PostScanRouteError,
         _execute._ChunkedGenerateError,
-        _execute._ChunkedFixedWidthError,
         _execute._ChunkedIntegrityError,
         _execute._ChunkedQuarantineError,
         TargetFormatError,
