@@ -35,7 +35,7 @@ TARGETS = ("linux-x86_64", "linux-aarch64", "macos-arm64")
 PIN_DIR = "python/lib/python3.12/site-packages/decoy/distribution"
 SHA = "a" * 40
 ENGINE_COMMIT = "b" * 40
-ENGINE_TAG = "v0.28.12"
+ENGINE_TAG = "v0.28.13"
 Member = tuple[tarfile.TarInfo, bytes]
 
 
