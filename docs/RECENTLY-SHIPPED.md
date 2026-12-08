@@ -11,6 +11,10 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-08 (row close): 24zj PROP-SURFACE
+
+- 24zj PROP-SURFACE REPIN-02812: CLI #557 (2026-12-08), the last of 10 slices. The CLI pins decoy-engine 0.28.12, the release that carries W7 (engine #989).
+
 ## 2026-12-08 (release): engine 0.28.13
 
 No row closed in this entry.
