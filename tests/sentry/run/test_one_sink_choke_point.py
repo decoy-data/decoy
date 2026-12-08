@@ -93,16 +93,15 @@ def _passes_sink(call: ast.Call) -> bool:
     )
 
 
-# Callees that take `run_pipeline` as a value and call it later: `partial(run_pipeline, ...)`,
-# `pool.submit(run_pipeline, ...)`. A helper that only inspects it (`run_pipeline_kwargs(run_pipeline)`)
-# is not a call.
-WRAPPERS = frozenset(
-    {"partial", "partialmethod", "submit", "run_in_executor", "to_thread", "apply_async"}
-)
+# A call that takes `run_pipeline` as a positional argument runs it later (`partial(run_pipeline)`,
+# `pool.submit(run_pipeline, ...)`, `copy_context().run(run_pipeline, ...)`). These helpers only
+# inspect it and are not calls.
+INSPECTORS = frozenset({"run_pipeline_kwargs"})
 
 
 def run_entry_calls(source: str) -> list[tuple[ast.Call, str]]:
-    """(call, scope) of each call that runs `run_pipeline`: direct, or through one of `WRAPPERS`.
+    """(call, scope) of each call that runs `run_pipeline`: direct, or any call that takes it as a
+    positional argument, bar the named `INSPECTORS`.
 
     The one recognizer for both the sink rule and the one-call-per-entry rule."""
     found = []
@@ -111,7 +110,7 @@ def run_entry_calls(source: str) -> list[tuple[ast.Call, str]]:
         if not isinstance(node, ast.Call):
             continue
         direct = leaf(node, s.bound) == RUN_ENTRY
-        wrapped = leaf(node, s.bound) in WRAPPERS and any(
+        wrapped = leaf(node, s.bound) not in INSPECTORS and any(
             isinstance(a, (ast.Name, ast.Attribute)) and leaf(a, s.bound) == RUN_ENTRY
             for a in node.args
         )
@@ -217,6 +216,16 @@ def test_seeded_splat_spellings_are_caught() -> None:
             f"def other(c, s, target, t):\n    return de.run_pipeline(c, s, {tail})\n"
         )
         assert violations(source, "src/decoy/cli/run/_x.py"), tail
+
+
+def test_seeded_copy_context_run_of_run_pipeline_is_caught() -> None:
+    source = (
+        "from contextvars import copy_context\n"
+        "from decoy_engine import run_pipeline\n"
+        "def other(cfg, sources, t):\n"
+        "    return copy_context().run(run_pipeline, cfg, sources, sink=t)\n"
+    )
+    assert violations(source, "src/decoy/cli/run/_x.py")
 
 
 def test_seeded_partial_of_run_pipeline_is_caught() -> None:
@@ -540,6 +549,21 @@ def test_seeded_partial_and_alias_of_run_pipeline_are_caught() -> None:
         assert pipeline_violations(source, "src/decoy/cli/run/_x.py"), source
 
 
+def test_seeded_copy_context_run_is_a_pipeline_call_and_an_inspector_is_not() -> None:
+    source = (
+        "from contextvars import copy_context\n"
+        "from decoy_engine import run_pipeline\n"
+        "def other(cfg, sources, t):\n"
+        "    return copy_context().run(run_pipeline, cfg, sources, sink=t)\n"
+    )
+    assert pipeline_violations(source, "src/decoy/cli/run/_x.py")
+    inspector = (
+        "from decoy_engine import run_pipeline\n"
+        "def execute(ctx):\n    return _progress.run_pipeline_kwargs(run_pipeline, ctx.p)\n"
+    )
+    assert pipeline_violations(inspector, EXECUTE) == []
+
+
 def test_the_old_chunked_entry_is_named_nowhere_under_src() -> None:
     found = [f"{rel}:{line}" for rel, source in _walk_src() for line in old_chunked_uses(source)]
     assert found == []
@@ -664,10 +688,12 @@ def test_the_collector_treats_skipif_true_and_xfail_norun_as_not_runnable(tmp_pa
         encoding="utf-8",
     )
     rows = _collect(str(mod))
-    assert twin_gaps(rows) == [
-        "test_twins.py::test_noxfail {}: missing ['plain']",
-        "test_twins.py::test_skipif {}: missing ['plain']",
+    # Node ids may carry a directory prefix (a --basetemp inside the checkout), so compare names.
+    assert sorted(g.split(" ", 1)[0].rpartition("::")[2] for g in twin_gaps(rows)) == [
+        "test_noxfail",
+        "test_skipif",
     ]
+    assert all(g.endswith("missing ['plain']") for g in twin_gaps(rows))
 
 
 def test_seeded_skipped_twin_empty_and_routeless_collections_are_caught() -> None:

@@ -236,7 +236,7 @@ def test_chunked_text_matches_the_strict_stream_surface():
     assert "fixed_width sources stream" in text
     assert "a fixed_width target, and a CSV target inside a zip or tar archive" in text
     assert "A plain run may keep an eligible source lazy" in text
-    assert "A CSV target is byte-identical" in text
+    assert "A CSV target is byte-identical, except that an empty Parquet source" in text
     assert "(one thread)" not in text and "one thread" not in text
     assert "--explain-plan works with --chunked" in text
     assert "never changes the exit code. Not supported with --chunked" not in _flat("run", "--help")
