@@ -155,13 +155,13 @@ dependencies = [
     # 0.28.7 keeps the 70 pins except faker, which moves to 40.54.0 with the engine. The engine
     # certifies that set from v0.28.8 (fingerprint 46dfd424).
     #
-    # 0.28.8 to 0.28.12 change no dependency, so the 70 pins stay as they were on 0.28.7. The
-    # engine certifies the 0.28.12 set as fingerprint 913d2d01.
+    # 0.28.8 to 0.28.13 change no dependency, so the 70 pins stay as they were on 0.28.7. The
+    # engine certifies the 0.28.11 set as fingerprint 1c3334f8.
     #
     # Hard-pinned to one engine release. The platform is parked and stays on
     # 0.18.0, so the two pins differ for now. The engine is not on PyPI, so CI
-    # and the smoke docs install the `v0.28.12` git tag.
-    "decoy-engine==0.28.12",
+    # and the smoke docs install the `v0.28.13` git tag.
+    "decoy-engine==0.28.13",
     # Pin the typer minor: `typer utils docs` metavar rendering differs across
     # typer minors (0.26.x emits `TEXT`/`FILE`; 0.27.x emits `<str>`/`<file>`),
     # and docs/cli-reference.md is committed and checked by the test_cli_surface
