@@ -24,6 +24,11 @@ No row closed in this pass. Each PR was checked as merged on GitHub. All PR numb
 - Engine release 0.28.12: #1015 (2026-12-07).
 - Testflight golden: #1014 (2026-12-07). The `c_hr_selfref` digests are re-recorded after the Faker pooling change. Test data only.
 - Native text splice tests: #1009 (2026-12-07). Wheel builds in the test helpers take turns, which fixes a race on the shared build folder.
+- 63a RUN-STREAM E8: #1003 (2026-12-07). A strict `stream` run refuses a job it cannot stream with `streaming_unavailable` before it reads any data. It now matches the base chunked run on string widths and on the `when` veto. New `stream_tables` option on `run_pipeline`.
+- NATIVE-THREADS-DEFAULT S2b: #1017 (2026-12-07). The native companion has a Rust positional PRF kernel. It matches the Python reference and the same known-answer file. No run calls it yet, so no output changes.
+- 58 F25 S2a-2: #1020 (2026-12-07). The batch FK joiners spill into their own child scratch folder, so a large FK join no longer shares the parent's spill space. Join errors name the key type only, never a data value.
+- 58 F25 S2a-1c-iii-a: #1021 (2026-12-07). Scan spill can use the Windows scratch stand-in, but only for a live folder the engine issued. Any other folder is refused before DuckDB opens.
+- F31 AC0a: #1022 (2026-12-07). `decoy_engine.safe_output` adds a public `strict_checks()` context manager and `strict_checks_enabled()`, so the CLI can turn on strict text checks in its tests. The mint registrar is renamed.
 
 ## 2026-12-07 (group QA passes): config, scan, mask, generate, trust
 
