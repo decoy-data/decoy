@@ -46,6 +46,25 @@ if TYPE_CHECKING:
     from decoy.cli.io import DeliverySink
 
 
+CLEANUP_CODE = "delivery_cleanup_incomplete"
+
+
+def cleanup_noted(ctx: RunContext) -> bool:
+    """Whether a delivery cleanup left something behind (the warning is on the context)."""
+    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def cleanup_member(ctx: RunContext) -> dict:
+    """The `warnings` member of an error envelope when a cleanup was left, else nothing."""
+    if not cleanup_noted(ctx):
+        return {}
+    from decoy.ui.summary import warning_records
+
+    return {
+        "warnings": warning_records([], [w for w in ctx._cli_warnings if w["code"] == CLEANUP_CODE])
+    }
+
+
 class _Blocking(Protocol):
     @property
     def blocking(self) -> bool: ...
@@ -538,8 +557,6 @@ def report_error(
     outputs are already written. `then` runs after the error is written (the `--verbose`
     traceback follows the error line). Does not end the run; `finish_error` does.
     """
-    from decoy.cli.run import _deliver
-
     document = _write_file(ctx, document)
     shown_text = text if human_line is None else human_line.text
     shown_code = code if human_line is None else human_line.code
@@ -559,7 +576,7 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context={**(context or {}), **_deliver.cleanup_member(ctx), **members(document)},
+            context={**(context or {}), **cleanup_member(ctx), **members(document)},
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)

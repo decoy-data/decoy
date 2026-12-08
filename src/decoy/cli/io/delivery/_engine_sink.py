@@ -16,13 +16,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import pyarrow as pa
-from decoy_engine.fileaccess import ScratchArena
 
 from decoy.cli.io._layout import RunLayout, declared_file_path
 from decoy.cli.io._published import Ledger
 from decoy.cli.io._targets import resolve_target_format
 
 if TYPE_CHECKING:
+    from decoy_engine.fileaccess import ScratchArena
+
     from decoy.cli.io._delivery import DeliverySink
 
 # Fixed texts: an error here never names a table or a value.
@@ -63,6 +64,9 @@ class TargetSink:
 
     def _open_scratch(self) -> ScratchArena:
         """The engine's scratch arena, made in the stage kind's spill folder (`spill_parent`)."""
+        # Imported here: the engine stays out of CLI startup (see the library and ci import tests).
+        from decoy_engine.fileaccess import ScratchArena
+
         self._arena = ScratchArena.fresh(under=self.spill_parent)
         return self._arena
 
