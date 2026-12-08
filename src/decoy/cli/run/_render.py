@@ -265,7 +265,8 @@ def finish(ctx: RunContext) -> None:
             for r in _deliver.shown_tables(ctx)
         ],
     )
-    render_warnings(ctx.state, _warnings)
+    # The cleanup record prints once, on stderr, from `execute`'s `finally`.
+    render_warnings(ctx.state, [w for w in _warnings if w["code"] != _result.CLEANUP_CODE])
     for line in () if checks is None else check_results.detail_lines(checks):
         ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
     print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))

@@ -7,6 +7,7 @@ kind names and leaves nothing behind.
 
 from __future__ import annotations
 
+import json
 import stat
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -22,7 +23,7 @@ from decoy_engine.publication import DeliveryStage
 
 from decoy.cli.io import TargetSink
 from tests.csv_sources import file_source
-from tests.e2e.delivery_sink._support import latest, run, runs
+from tests.e2e.delivery_sink._support import latest, run, run_flags, runs
 from tests.e2e.run_stream._support import SinkSpy, install_probe, spy_sink
 from tests.e2e.run_stream.test_sink_wiring import (
     FORCE_OFF,
@@ -180,25 +181,26 @@ def _force_spill(monkeypatch: pytest.MonkeyPatch, spy: SinkSpy) -> Spill:
     contents when the sink is first asked to write, i.e. after the spill writes completed.
     """
     import decoy_engine
-    from decoy_engine.fileaccess import _local
-    from decoy_engine.publication import DeliveryStage
+    from decoy_engine.fileaccess import ScratchArena
 
     monkeypatch.setattr("decoy_engine.execution._chunked_output_sink.ROW_GROUP_ROWS", 2 * CHUNK)
     seen = Spill()
-    real_stage: Callable[..., Any] = _local._make_stage_dir
+    real_fresh: Callable[..., ScratchArena] = ScratchArena.fresh
 
-    def make_stage(parent: Path, prefix: str, **kwargs: object) -> Path:
-        made = real_stage(parent, prefix, **kwargs)  # (stage path, held descriptor)
-        if prefix == "_decoy_hold_":
-            seen.stages.append(Path(made[0]))
-            seen.parents.append(Path(parent).resolve())
-        return made
+    def fresh(*, under: str | Path | None = None) -> ScratchArena:
+        before = set(Path(under).iterdir()) if under is not None and Path(under).is_dir() else set()
+        arena = real_fresh(under=under)
+        if under is not None:  # the sink's spill arena; the engine's own stage uses no `under`
+            (made,) = set(Path(under).iterdir()) - before
+            seen.stages.append(made)
+            seen.parents.append(Path(under).resolve())
+        return arena
 
-    monkeypatch.setattr(_local, "_make_stage_dir", make_stage)
+    monkeypatch.setattr(ScratchArena, "fresh", staticmethod(fresh))
     real_write: Callable[..., object] = TargetSink.write_batches
 
     def write(self: TargetSink, table: str, *args: object, **kwargs: object) -> object:
-        seen.at_write.append(sorted(c.name for s in seen.stages for c in s.iterdir()))
+        seen.at_write.append(sorted(f.name for s in seen.stages for f in s.rglob("*.arrow")))
         return real_write(self, table, *args, **kwargs)
 
     monkeypatch.setattr(TargetSink, "write_batches", write)
@@ -230,7 +232,18 @@ def _spilled(
 
 
 def _litter(root: Path) -> list[Path]:
-    return [p for p in root.rglob("*") if p.name.startswith(("_decoy_hold_", "._decoy"))]
+    return [
+        p for p in root.rglob("*") if p.name.startswith(("_decoy_hold_", "decoy-arena-", "._decoy"))
+    ]
+
+
+def _assert_spilled_in_arena(seen: Spill, spilled_chunks: int) -> None:
+    """Every counted spilled chunk was a `.arrow` file inside the one arena made under the
+    expected folder, seen when the sink was first asked to write."""
+    assert seen.at_write and len(seen.at_write[0]) == spilled_chunks, (
+        seen.at_write,
+        spilled_chunks,
+    )
 
 
 @pytest.mark.parametrize("kind", KINDS)
@@ -249,6 +262,7 @@ def test_at_s1j_the_spill_lands_in_the_stage_folder_of_its_kind_and_is_removed(
     assert block["spilled_chunks"] > 0 and block["held_back_chunks"] == LATE_NULL_CHUNKS
     (stage,) = seen.stages
     assert not stage.exists()
+    _assert_spilled_in_arena(seen, block["spilled_chunks"])
     expected = {
         "strict": seen.stage_dirs[-1:] if seen.stage_dirs else [],
         "fixed": [(root / "fixed").resolve()],
@@ -260,7 +274,7 @@ def test_at_s1j_the_spill_lands_in_the_stage_folder_of_its_kind_and_is_removed(
     assert _litter(root) == []
     if kind == "strict":
         descriptor = (runs(root)[0] / "_decoy_publication.json").read_text(encoding="utf-8")
-        assert "hold" not in descriptor
+        assert "hold" not in descriptor and stage.name not in descriptor
 
 
 @pytest.mark.parametrize("kind", [pytest.param("fixed"), "pass_through"])
@@ -277,6 +291,75 @@ def test_at_s1j_a_fault_after_a_spill_write_removes_the_stage(
     assert result.exit_code == 3, result.output
     assert not stage.exists()
     assert _visible(kind, yml) == [] and _litter(root) == []
+
+
+CLEANUP_LINE = "warning: delivery finished, but cleaning up after it did not"
+_ENDS = {
+    "success": 0,
+    "engine_failure": 3,
+    "ctrl_c": 130,
+    "delivery_refusal": 3,
+}
+
+
+def _retained_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str, flag: str | None, *, retained: bool
+):
+    """One spilled run to a fixed folder that ends as `end`; the spill arena is reported RETAINED
+    when `retained`, else removed as usual."""
+    from decoy_engine.fileaccess import CleanupReport, ScratchArena
+    from decoy_engine.fileaccess._scratch_reports import Disposition
+
+    from decoy.cli.io import SideFileBusy
+    from decoy.cli.run import _deliver
+
+    if retained:
+        real_reclaim = ScratchArena.reclaim
+
+        def reclaim(self: ScratchArena) -> CleanupReport:
+            real_reclaim(self)  # the bytes go; only the report says they stayed
+            return CleanupReport(disposition=Disposition.RETAINED)
+
+        monkeypatch.setattr(ScratchArena, "reclaim", reclaim)
+    yml = _late_project(tmp_path / "run", "t.csv")
+    _, _ = _spilled(monkeypatch, fault_on=1 if end == "engine_failure" else None)
+    if end == "ctrl_c":
+
+        def interrupt(self: TargetSink, *a: object, **k: object) -> object:
+            raise KeyboardInterrupt
+
+        monkeypatch.setattr(TargetSink, "write_batches", interrupt)
+    if end == "delivery_refusal":  # after the engine committed, before the delivery publishes
+
+        def busy(*_a: object, **_k: object) -> object:
+            raise SideFileBusy
+
+        monkeypatch.setattr(_deliver.DeliverySink, "deliver", busy)
+    flags = ["--out-dir", str(yml.parents[2] / "fixed"), *([flag] if flag else [])]
+    return run_flags(yml, *flags)  # no flag the caller did not ask for, `--json` included
+
+
+@pytest.mark.parametrize("end", _ENDS)
+@pytest.mark.parametrize("flag", [None, "--quiet", "--json"], ids=["human", "quiet", "json"])
+def test_at_s1j_a_retained_spill_arena_is_warned_about_once_however_the_run_ends(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, end: str, flag: str | None
+) -> None:
+    result = _retained_run(tmp_path, monkeypatch, end, flag, retained=True)
+    assert result.exit_code == _ENDS[end], (result.stdout, result.stderr)
+    lines = [ln for ln in result.stderr.splitlines() if ln.startswith(CLEANUP_LINE)]
+    if flag == "--json":
+        assert lines == [], result.stderr
+        records = [
+            w
+            for w in json.loads(result.stdout[result.stdout.index("{") :]).get("warnings", [])
+            if w["code"] == "delivery_cleanup_incomplete"
+        ]
+        assert len(records) == 1, result.stdout
+    else:
+        assert len(lines) == 1, result.stderr
+        assert CLEANUP_LINE not in result.stdout
+        if flag == "--quiet":
+            assert result.stdout == ""
 
 
 @posix
@@ -317,6 +400,7 @@ def test_at_s1l_absolute_targets_spill_into_their_own_folder(
     assert result.exit_code == 0, result.output
     assert seen.metrics and seen.metrics[0]["spilled_chunks"] > 0
     (stage,) = seen.stages
+    _assert_spilled_in_arena(seen, seen.metrics[0]["spilled_chunks"])
     assert seen.parents == [dest.resolve()] and not stage.exists()
     assert sorted(p.name for p in dest.iterdir()) == ["t.csv"]
     assert (dest / "t.csv").read_bytes() == expected_bytes

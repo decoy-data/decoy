@@ -158,6 +158,9 @@ def execute(ctx: RunContext) -> None:
     except KeyboardInterrupt:
         _errors.interrupted(ctx)
         raise
+    finally:
+        _deliver.release_target(ctx)
+        _deliver.show_cleanup(ctx)
 
 
 def _note_leftover_scratch(ctx: RunContext) -> None:

@@ -262,6 +262,8 @@ class RunContext:
     _resources_record: dict | None = field(init=False, default=None)
     # Warnings the CLI raises itself (`code`, `message`); they join the engine's in the summary.
     _cli_warnings: list[dict] = field(init=False, default_factory=list)
+    # The engine's sink, kept so the run's end can release it when the engine never aborted it.
+    _target_sink: Any = field(init=False, default=None)
     _report_quality_metrics: dict | None = field(init=False, default=None)
     # The engine's `quality_metrics["subset"]` block: counts and fingerprint when the config's
     # `subset:` was applied, `{"applied": False}` under `--no-subset`, None when it has none.
