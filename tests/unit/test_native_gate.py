@@ -127,24 +127,26 @@ def test_candidate_requires_non_chunked_and_mask_only():
 # ---------------------------------------------------------------------------
 
 
-def _evidence(
-    *, ran: bool = False, pool: bool = False, admitted: bool = True, reason=None, routes=()
-):
-    from types import SimpleNamespace
-
-    return SimpleNamespace(
-        native_admitted=admitted,
-        reroute_reason=reason,
-        compiled_kernel_executed=ran,
-        pool_select_executed=pool,
-        node_routes=tuple(SimpleNamespace(route=r) for r in routes),
-    )
+_KERNEL = "rust_companion"
+_ARROW = "arrow_python"
+_ORACLE = "pandas_oracle"
 
 
-def _chunked_label(*evidence) -> str:
-    route = classify_route(
-        chunked=True, any_generate=False, quality_metrics=None, chunked_evidence=list(evidence)
-    )
+def _table(*backends: str, reason: str | None = None) -> dict:
+    """One table's `chunked_route` block: a column per executed backend, as the engine writes it."""
+    return {
+        "native_admitted": _KERNEL in backends,
+        "reroute_reason": reason,
+        "columns": [
+            {"column": f"c{i}", "planned_backend": b, "executed_backend": b}
+            for i, b in enumerate(backends)
+        ],
+    }
+
+
+def _chunked_label(*tables: dict) -> str:
+    metrics = {"chunked_route_by_table": {f"t{i}": t for i, t in enumerate(tables)}}
+    route = classify_route(chunked=True, any_generate=False, quality_metrics=metrics)
     assert route.applicable is False
     assert route.state is None
     return route.label
@@ -156,16 +158,16 @@ def test_classify_route_chunked_without_evidence_is_pandas():
     assert route.label == "chunked stream (pandas)"
 
 
-def test_classify_route_chunked_reads_executed_flags_not_admission():
+def test_classify_route_chunked_reads_executed_backends_not_admission():
     # admitted but nothing executed is pandas (M-C5)
-    assert _chunked_label(_evidence(admitted=True)) == "chunked stream (pandas)"
-    assert _chunked_label(_evidence(ran=True)) == "chunked stream (native)"
-    assert _chunked_label(_evidence(pool=True)) == "chunked stream (native)"
+    assert _chunked_label(_table()) == "chunked stream (pandas)"
+    assert _chunked_label(_table(_KERNEL)) == "chunked stream (native)"
+    assert _chunked_label(_table(_KERNEL, _ARROW)) == "chunked stream (native)"
 
 
 def test_classify_route_chunked_mixed_reads_every_table():
-    native = _evidence(ran=True)
-    pandas = _evidence(admitted=False, reason="adapter_requested")
+    native = _table(_KERNEL)
+    pandas = _table(_ORACLE, reason="adapter_requested")
     assert _chunked_label(native, pandas) == "chunked stream (mixed)"
     assert _chunked_label(pandas, native) == "chunked stream (mixed)"  # M-C9: not first only
     assert _chunked_label(native, native) == "chunked stream (native)"
@@ -174,20 +176,43 @@ def test_classify_route_chunked_mixed_reads_every_table():
 
 def test_classify_route_chunked_one_mixed_table_is_mixed():
     # Engine 0.28.11 (#941): native columns and a `pandas_oracle` column in ONE table.
-    mixed = _evidence(ran=True, routes=("native_kernel", "oracle"))
+    mixed = _table(_KERNEL, _ORACLE)
     assert _chunked_label(mixed) == "chunked stream (mixed)"
-    assert _chunked_label(mixed, _evidence(ran=True)) == "chunked stream (mixed)"
+    assert _chunked_label(mixed, _table(_KERNEL)) == "chunked stream (mixed)"
     # A table whose only executed work is Python reads pandas, as before.
-    assert (
-        _chunked_label(_evidence(routes=("oracle",), admitted=False)) == "chunked stream (pandas)"
-    )
+    assert _chunked_label(_table(_ORACLE)) == "chunked stream (pandas)"
+
+
+def test_classify_route_chunked_an_arrow_plus_python_table_is_pandas():
+    # No compiled kernel ran, so the table is pandas whatever else it ran (Dennis R1, V2-LOG 6).
+    assert _chunked_label(_table(_ARROW, _ORACLE)) == "chunked stream (pandas)"
+    assert _chunked_label(_table(_ARROW)) == "chunked stream (pandas)"
 
 
 def test_classify_route_chunked_leaves_empty_input_tables_out():
-    empty = _evidence(admitted=False, reason="empty_input")
-    assert _chunked_label(empty, _evidence(ran=True)) == "chunked stream (native)"  # M-C12
+    empty = _table(reason="empty_input")
+    assert _chunked_label(empty, _table(_KERNEL)) == "chunked stream (native)"  # M-C12
     assert _chunked_label(empty) == "chunked stream (pandas)"
     assert _chunked_label(empty, empty) == "chunked stream (pandas)"
+
+
+def test_classify_route_chunked_reads_the_single_table_and_mixed_route_blocks():
+    one = classify_route(
+        chunked=True,
+        any_generate=False,
+        quality_metrics={"chunked_route": _table(_KERNEL)},
+    )
+    assert one.label == "chunked stream (native)"
+    mixed_route = {
+        "mixed_route": {
+            "mask_tables": {
+                "a": {"chunked_route": _table(_KERNEL)},
+                "b": {"chunked_route": _table(_ORACLE)},
+            }
+        }
+    }
+    got = classify_route(chunked=True, any_generate=False, quality_metrics=mixed_route)
+    assert got.label == "chunked stream (mixed)"
 
 
 def test_classify_route_generate_only_reports_execution_mode():

@@ -26,6 +26,7 @@ from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
 from decoy.cli.io import _delivery
 from tests.csv_sources import csv_source
+from tests.e2e.run_stream._support import empty_streams
 
 runner = CliRunner()
 WIDE = {"COLUMNS": "1000"}
@@ -91,16 +92,16 @@ def test_json_names_the_run_folder_outputs_project_and_pipeline(tmp_path: Path) 
 
 def test_an_empty_chunked_source_is_absent_from_outputs(tmp_path: Path, monkeypatch) -> None:
     # A source that yields no chunk at all: the chunked writer publishes nothing.
-    from decoy.cli.run import _execute
 
     root = _project(tmp_path)
     cfg = _pipeline(root)
-    monkeypatch.setattr(_execute, "iter_source_chunks", lambda *args, **kwargs: iter(()))
+    fired = empty_streams(monkeypatch)
     result = runner.invoke(app, ["run", str(cfg), "--chunked", "--json"])
     assert result.exit_code == EXIT_OK, result.output
     doc = _json(result)
     assert "outputs" not in doc
     assert "output_dir" not in doc
+    assert fired, "the empty-stream hook did not fire"
 
 
 def test_a_failure_before_any_write_names_no_removed_folder(tmp_path: Path, monkeypatch) -> None:
@@ -210,7 +211,6 @@ def test_json_location_fields_follow_publication(
     tmp_path: Path, monkeypatch, cell: str, host: str
 ) -> None:
     _host(monkeypatch, host)
-    from decoy.cli.run import _execute
 
     root = _project(tmp_path)
     build = tmp_path / "build"
@@ -244,7 +244,7 @@ def test_json_location_fields_follow_publication(
     elif cell == "empty_chunked_success":
         cfg = _pipeline(root)
         extra = ["--chunked"]
-        monkeypatch.setattr(_execute, "iter_source_chunks", lambda *a, **k: iter(()))
+        empty_streams(monkeypatch)
     else:
         cfg = _pipeline(root, str(tmp_path / "delivery.csv"))
     result = runner.invoke(app, ["run", str(cfg), "--json", *extra])
@@ -435,7 +435,7 @@ def test_an_invalid_out_dir_refuses_before_a_source_read(
         pytest.fail("source was read before --out-dir validation")
 
     monkeypatch.setattr(_execute, "read_source", unexpected)
-    monkeypatch.setattr(_execute, "iter_source_chunks", unexpected)
+    monkeypatch.setattr(_execute, "lazy_sources", unexpected)
     result = runner.invoke(app, ["run", str(cfg), "--out-dir", str(build)])
     assert result.exit_code == EXIT_USAGE, result.output
     assert "--out-dir" in result.output

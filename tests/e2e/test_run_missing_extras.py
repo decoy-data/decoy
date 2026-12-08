@@ -4,7 +4,7 @@
 boto3/google-cloud-storage moved from decoy-engine hard dependencies to an
 opt-in `[cloud]` extra. The original acceptance criterion assumed installing
 `[cloud]` would make an s3/gcs job actually run; that's false -- `decoy run`'s own I/O helpers (`_load_sources_from_config` /
-the delivery sink / `_run_chunked_mask`) only ever handle a `path`-typed
+the delivery sink / `_load_chunked_sources`) only ever handle a `path`-typed
 local source/target, so a cloud endpoint was silently skipped and the run
 reported `{"status": "ok"}`, exit 0, with the masked output dropped. There
 is no dependency on whether the SDK is installed: `decoy run` cannot execute
@@ -120,7 +120,7 @@ class TestCloudEndpointUnsupportedByRun:
     SDK is missing.
 
     Every test here also proves the refusal happens BEFORE the engine runs:
-    a typed error raised after `run_pipeline` / `run_mask_chunked`
+    a typed error raised after `run_pipeline`
     had already masked the data would still exit EXIT_USAGE, so the exit
     code alone cannot tell the two apart."""
 
@@ -136,7 +136,7 @@ class TestCloudEndpointUnsupportedByRun:
             return _called
 
         monkeypatch.setattr("decoy_engine.run_pipeline", _spy("run_pipeline"))
-        monkeypatch.setattr("decoy_engine.run_mask_chunked", _spy("run_mask_chunked"))
+        monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", _spy("lazy_sources"))
         yield calls
         assert calls == [], f"engine entry points were invoked: {calls}"
 
@@ -183,7 +183,7 @@ class TestCloudEndpointUnsupportedByRun:
 
     def test_chunked_run_fails_closed_too(self, tmp_path: Path) -> None:
         # The refusal lives in the shared I/O helpers, so the --chunked path needs its own
-        # proof: it goes through _run_chunked_mask, not _load_sources_from_config. A cloud
+        # proof: it goes through _load_chunked_sources, not _load_sources_from_config. A cloud
         # target with --chunked is a gate refusal, so the chunked cell uses a cloud source
         # with a file target to reach that route.
         cfg = _s3_source_pipeline(tmp_path)

@@ -108,7 +108,7 @@ def _refuse_reads(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("a source was read before the target refusal")
 
     monkeypatch.setattr(run_module, "read_source", boom)
-    monkeypatch.setattr(run_module, "iter_source_chunks", boom)
+    monkeypatch.setattr(run_module, "lazy_sources", boom)
 
 
 # ---------------------------------------------------------------------------

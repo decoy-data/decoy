@@ -52,7 +52,9 @@ def sink_unused_reason(ctx: RunContext) -> str | None:
         return POST_SCAN
     if any(i.code == _STREAMING_UNSUPPORTED for i in target_format_issues(config, chunked=True)):
         return TARGET_FORMAT
-    if _large_text_parquet(ctx):
+    # `--chunked` writes each chunk's own type, as it always did, so the large-text rule (which
+    # keeps a plain sink run's schema equal to its no-sink twin) has nothing to protect there.
+    if not ctx.chunked and _large_text_parquet(ctx):
         return LARGE_TEXT
     targets = config.get("targets")
     if isinstance(targets, dict) and any(
@@ -100,7 +102,9 @@ def open_target_sink(ctx: RunContext) -> TargetSink | None:
 
         note_cleanup(ctx)  # the spill arena could not be removed: the one cleanup warning
 
-    ctx._target_sink = TargetSink(ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained)
+    ctx._target_sink = TargetSink(
+        ctx._sink, ctx.config_dict, ctx.layout, ctx._published, retained, chunked=ctx.chunked
+    )
     return ctx._target_sink
 
 

@@ -410,6 +410,46 @@ def test_unknown_table_is_counted_not_written() -> None:
     assert sink.rows_written() == {"undeclared": 3}
 
 
+def test_a_refused_write_closes_the_stream_it_opened() -> None:
+    """A refusal part-way through a table must not leave the stream (and the engine's batches
+    behind it) open until the collector runs."""
+    delivery = mock.Mock()
+    seen: list[object] = []
+
+    def refuse(stream, *args, **kwargs):
+        seen.append(stream)
+        next(stream)
+        raise RuntimeError("refused")
+
+    delivery.write_chunked.side_effect = refuse
+    sink = TargetSink(delivery, _targets({"t1": "t1.csv"}), mock.Mock(), Ledger())
+    with pytest.raises(RuntimeError, match="refused"):
+        sink.write_batches("t1", _batches(["a", "b"], ["c"]), schema=SCHEMA)
+    import inspect
+
+    assert inspect.getgeneratorstate(seen[0]) == inspect.GEN_CLOSED  # type: ignore[arg-type]
+
+
+def test_a_chunked_sink_writes_no_header_for_an_empty_source_that_is_not_csv() -> None:
+    seen: list[list[object]] = []
+
+    def drain(stream, *args, **kwargs):
+        seen.append(list(stream))
+
+    for chunked, source_format, header in (
+        (True, "parquet", False),
+        (True, "csv", True),
+        (False, "parquet", True),
+    ):
+        seen.clear()
+        delivery = mock.Mock()
+        delivery.write_chunked.side_effect = drain
+        config = {**_targets({"t1": "t1.csv"}), "sources": {"t1": {"format": source_format}}}
+        sink = TargetSink(delivery, config, mock.Mock(), Ledger(), chunked=chunked)
+        sink.write_batches("t1", iter(()), schema=SCHEMA)
+        assert bool(seen[0]) is header, (chunked, source_format)
+
+
 # --- one reader of "which entries are local file targets" ------------------------------------
 
 ENTRIES = {

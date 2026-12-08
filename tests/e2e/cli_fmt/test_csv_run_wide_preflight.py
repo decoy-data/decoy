@@ -8,7 +8,7 @@ chunk of the second target, and record when each stream opens, yields and closes
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -115,26 +115,32 @@ Mutate = Callable[[str, int, pa.Table], pa.Table]
 
 
 def _instrument(monkeypatch: pytest.MonkeyPatch, mutate: Mutate) -> list[tuple]:
-    import decoy_engine
+    """Wrap the one call that writes a streamed table (`DeliverySink.write_chunked`, which the
+    target sink makes for every table) so each chunk can be changed on its way to the writer."""
+    from decoy.cli.io import DeliverySink
 
     events: list[tuple] = []
-    real = decoy_engine.run_mask_chunked
+    real = DeliverySink.write_chunked
 
-    def wrapped(*args: object, table: str, **kwargs: object) -> Iterator[pa.Table]:
-        stream = real(*args, table=table, **kwargs)
-
+    def wrapped(
+        self: DeliverySink, chunks: Iterator[pa.Table], fmt: str, raw: str, table: str, **kw: object
+    ):
         def gen() -> Iterator[pa.Table]:
             events.append(("open", table))
             try:
-                for index, chunk in enumerate(stream):
+                for index, chunk in enumerate(chunks):
                     events.append(("chunk", table, index))
                     yield mutate(table, index, chunk)
             finally:
                 events.append(("close", table))
 
-        return gen()
+        stream = gen()
+        try:
+            return real(self, stream, fmt, raw, table, **kw)
+        finally:
+            stream.close()  # the owner of a stream closes it, as the target sink does its own
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", wrapped)
+    monkeypatch.setattr(DeliverySink, "write_chunked", wrapped)
     return events
 
 
@@ -203,16 +209,18 @@ def test_a_published_target_does_not_appear_before_the_last_target_is_staged(
 ) -> None:
     out = tmp_path / "out"
     at_open_b: list[list[str]] = []
-    import decoy_engine
+    from decoy.cli.io import DeliverySink
 
-    real = decoy_engine.run_mask_chunked
+    real = DeliverySink.write_chunked
 
-    def wrapped(*args: object, table: str, **kwargs: object) -> Iterator[pa.Table]:
+    def wrapped(
+        self: DeliverySink, chunks: Iterable[pa.Table], fmt: str, raw: str, table: str, **kw: object
+    ):
         if table == "b":
             at_open_b.append(sorted(p.name for p in out.iterdir() if not p.name.startswith(".")))
-        return real(*args, table=table, **kwargs)
+        return real(self, chunks, fmt, raw, table, **kw)
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", wrapped)
+    monkeypatch.setattr(DeliverySink, "write_chunked", wrapped)
     result = _run(tmp_path)
     assert result.exit_code == 0, result.output
     assert at_open_b == [[]]  # a is staged, not yet published, when b starts

@@ -305,20 +305,46 @@ def fallback_notice(result: ExecutionResult, *, intent: NativeIntent) -> str | N
     return f"{spec.summary} {FALLBACK_HINT}"
 
 
-def _chunked_route_label(evidence: list[Any] | None) -> str:
-    """The label of a chunked run, from the engine's runtime evidence (one object per table).
+def _chunked_table_blocks(quality_metrics: dict[str, Any]) -> list[dict[str, Any]]:
+    """The per-table `chunked_route` evidence blocks of a streamed run, one per routed table.
 
-    A table counts as native when a compiled kernel or the pool selection executed; a table
-    the engine declined as `empty_input` ran nothing and is left out. The flags are read, not
-    `native_admitted`, because admission is intent and a run can finish with nothing executed.
-    An admitted table whose `node_routes` tag a column `oracle` is a mixed table (engine 0.28.11):
-    its Python columns ran on pandas beside the native ones, so it is neither native nor pandas.
+    The engine writes one block for a single table, one per table for a multi-table split
+    (`chunked_route_by_table`) and one per mask table for the mixed route. The same blocks
+    `route_summary` reads for its run-wide view.
     """
-    from decoy_engine import reasons
+    by_table = quality_metrics.get("chunked_route_by_table")
+    if isinstance(by_table, dict) and by_table:
+        found = list(by_table.values())
+    else:
+        mixed = (quality_metrics.get("mixed_route") or {}).get("mask_tables")
+        if isinstance(mixed, dict) and mixed:
+            found = [m.get("chunked_route") for m in mixed.values() if isinstance(m, dict)]
+        else:
+            found = [quality_metrics.get("chunked_route")]
+    return [b for b in found if isinstance(b, dict)]
 
-    empty = reasons.route.EMPTY_INPUT
-    ran = [e for e in evidence or [] if getattr(e, "reroute_reason", None) != empty]
-    states = [_table_state(e) for e in ran]
+
+def _chunked_route_label(quality_metrics: dict[str, Any]) -> str:
+    """The label of a `--chunked` run, from the engine's executed-backend evidence per table.
+
+    One table counts as native when a compiled kernel ran and nothing else did, as mixed when a
+    kernel ran beside Python or Arrow columns, and as pandas otherwise (an Arrow-plus-Python
+    table is pandas: no kernel ran). The evidence is what executed, not what was admitted, because
+    a run can finish with nothing executed. A table the engine declined as `empty_input` ran
+    nothing and is left out. The engine's `route_summary` answers each table, so the CLI keeps no
+    copy of the backend names.
+    """
+    from decoy_engine import reasons, route_summary
+
+    states: list[str] = []
+    for block in _chunked_table_blocks(quality_metrics):
+        if block.get("reroute_reason") == reasons.route.EMPTY_INPUT:
+            continue
+        summary = route_summary({"chunked_route": block})
+        if not summary.compiled_kernel_ran:
+            states.append("pandas")
+        else:
+            states.append("native" if summary.backend_mix == "compiled" else "mixed")
     if states and all(s == "native" for s in states):
         return "chunked stream (native)"
     if any(s != "pandas" for s in states):
@@ -326,39 +352,25 @@ def _chunked_route_label(evidence: list[Any] | None) -> str:
     return "chunked stream (pandas)"
 
 
-def _table_state(e: object) -> str:
-    """One table's state: `native`, `mixed` (native and Python columns) or `pandas`."""
-    ran_native = getattr(e, "compiled_kernel_executed", False) or getattr(
-        e, "pool_select_executed", False
-    )
-    if not ran_native:
-        return "pandas"
-    python_columns = any(r.route == "oracle" for r in getattr(e, "node_routes", ()) or ())
-    return "mixed" if python_columns else "native"
-
-
 def classify_route(
     *,
     chunked: bool,
     any_generate: bool,
     quality_metrics: dict[str, Any] | None,
-    chunked_evidence: list[Any] | None = None,
 ) -> RouteClassification:
     """The three-state native route indicator, scoped to candidacy (plan
     approach 4). Reads evidence (`unified_slice_activation` +
     `compiled_kernel_executed`), never the requested flag, so a rerouted job
     is never mislabeled.
 
-    `--chunked` runs have no `ExecutionResult` (the chunked path streams per chunk), so
-    `quality_metrics` is `None` for them. Their label comes from `chunked_evidence`, the
-    `NativeRouteEvidence` list the engine filled while the streams ran; read it only after
-    every stream is exhausted. A chunked run is never a unified-slice candidate, so
-    `applicable` is `False` and `state` is `None` whatever ran."""
+    A `--chunked` run is the strict stream of the same `run_pipeline` call, so its label comes
+    from the executed-backend evidence of each routed table in `quality_metrics`. It is never a
+    unified-slice candidate, so `applicable` is `False` and `state` is `None` whatever ran."""
     if chunked:
         return RouteClassification(
             applicable=False,
             state=None,
-            label=_chunked_route_label(chunked_evidence),
+            label=_chunked_route_label(quality_metrics or {}),
         )
 
     qm = quality_metrics or {}

@@ -34,9 +34,9 @@ from decoy.cli.io import (
 )
 from decoy.cli.run._context import RunContext, UsageRefusal, output_placement
 from decoy.cli.run._execute import (
-    _ChunkedFixedWidthError,
     _ChunkedGenerateError,
     _ChunkedReportFlagError,
+    _load_chunked_sources,
     _load_sources_from_config,
     _note_chunked_key_check_skipped,
     _refuse_chunked_integrity,
@@ -476,42 +476,25 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
             "Run without --chunked to execute a mixed or generate pipeline."
         )
 
-    # The report flags read the non-chunked run's ExecutionResult; a chunked run has none.
-    if ctx.chunked and ctx._report_flags:
+    # A streamed run never holds the masked output, so the two reports that read it are refused.
+    if ctx.chunked:
         _requested = [
             name
             for name, on in (
-                ("--explain-plan", ctx.explain_plan),
                 ("--fidelity", ctx.fidelity),
                 ("--post-validate", ctx.post_validate),
                 ("--post-validate-enforce", ctx.post_validate_enforce),
             )
             if on
         ]
-        raise _ChunkedReportFlagError(
-            f"--chunked cannot be combined with {', '.join(_requested)}: "
-            "the report flags surface fields of the non-chunked run's "
-            "ExecutionResult, which the streaming --chunked path does not "
-            "produce. Run without --chunked to use these flags."
-        )
+        if _requested:
+            raise _ChunkedReportFlagError(
+                f"--chunked cannot be combined with {', '.join(_requested)}: "
+                "these reports read the whole masked output, which a streamed run "
+                "does not keep. Run without --chunked to use them."
+            )
     if ctx.chunked and ctx.vault is not None:
         raise _ChunkedVaultError(_CHUNKED_VAULT_MESSAGE)
-
-    # The engine has no bounded fixed-width iterator, so a chunked
-    # run cannot stream one. Refuse before any table is written
-    # rather than part-way through a multi-table config.
-    if ctx.chunked:
-        _fw_tables = sorted(
-            str(_n)
-            for _n, _s in (ctx.config_dict.get("sources") or {}).items()
-            if isinstance(_s, dict) and _s.get("format") == "fixed_width"
-        )
-        if _fw_tables:
-            raise _ChunkedFixedWidthError(
-                "--chunked cannot read format: fixed_width sources "
-                f"({', '.join(_fw_tables)}); the engine has no streaming "
-                "fixed-width reader. Run without --chunked."
-            )
 
     # A cheap, no-secret-access check: whether --vault was passed
     # AND at least one column declares it. Computed before
@@ -568,6 +551,7 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     run_pre_scan(ctx)  # after every refusal that reads no row, before the source load and the key
     if ctx.chunked:
         _note_chunked_key_check_skipped(ctx)
+        ctx.sources = _load_chunked_sources(ctx.config_dict, ctx.config.parent, prepared)
     else:
         ctx.sources = _load_sources_from_config(
             ctx.config_dict, ctx.config.parent, lazy=True, prepared=prepared

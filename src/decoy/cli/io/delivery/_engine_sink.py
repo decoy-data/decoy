@@ -47,10 +47,17 @@ class TargetSink:
         layout: RunLayout,
         ledger: Ledger,
         on_scratch_retained: Callable[[], None] | None = None,
+        *,
+        chunked: bool = False,
     ) -> None:
         targets = config_dict.get("targets")
         self._targets: dict = targets if isinstance(targets, dict) else {}
+        sources = config_dict.get("sources")
+        self._sources: dict = sources if isinstance(sources, dict) else {}
         self._delivery = delivery
+        # A `--chunked` run publishes nothing for an empty source that is not a CSV, as that run
+        # always did; a plain run writes the header of the empty table it would have returned.
+        self._chunked = chunked
         self._layout = layout
         self._ledger = ledger
         self._state: Literal["open", "committed", "aborted"] = "open"
@@ -114,15 +121,28 @@ class TargetSink:
         else:
             assert isinstance(entry, dict)  # `declared_file_path` found a path in it
             fmt = resolve_target_format(table, entry)
-            self._delivery.write_chunked(
-                chunks(fmt == "csv"),
-                fmt,
-                raw,
-                table,
-                empty_schema=lambda: schema,
-                ledger=self._ledger,
-            )
+            stream = chunks(fmt == "csv" and self._header_for_empty(table))
+            try:
+                self._delivery.write_chunked(
+                    stream,
+                    fmt,
+                    raw,
+                    table,
+                    empty_schema=lambda: schema,
+                    ledger=self._ledger,
+                )
+            finally:
+                stream.close()  # a refusal part-way must not leave the engine's batches open
         self._rows[table] = count
+
+    def _header_for_empty(self, table: str) -> bool:
+        """Whether a CSV target of `table` gets its header when no batch arrives. A plain run
+        always does; a `--chunked` run only for a CSV source (a Parquet source with no row
+        publishes nothing and leaves the old file alone)."""
+        if not self._chunked:
+            return True
+        entry = self._sources.get(table)
+        return isinstance(entry, dict) and entry.get("format") == "csv"
 
     def write(self, table: str, data: pa.Table) -> None:
         self.write_batches(table, data.to_batches(), schema=data.schema)
