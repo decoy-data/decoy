@@ -12,6 +12,10 @@ Rules, from the RUN-STREAM plan (section 8):
 * `delivery/_engine_sink.py` does no I/O of its own: it names none of the writers, and
   `place_target` only inside `TargetSink.committed_table_path`.
 * Every code `sink_unused_reason` returns is a member of `SINK_UNUSED_CODES`.
+* G-ONE-PIPELINE (RUN-STREAM S2b): under `src/decoy/cli/run/` `run_pipeline` is called exactly
+  once in `execute` and once in `execute_preview`, and `run_mask_chunked` is named nowhere under
+  `src/decoy/`: `--chunked` is the strict stream of the one call, not a second path.
+* Every read-failure case of `decoy run --chunked` has a plain-run twin (AT-S2i).
 
 Covered shapes are the ones a person writes by habit. `eval`, `importlib.import_module` with a
 computed name and a `**kwargs` variable built elsewhere are deliberate evasion (V2-LOG).
@@ -20,9 +24,14 @@ computed name and a `**kwargs` variable built elsewhere are deliberate evasion (
 from __future__ import annotations
 
 import ast
+import json
+import subprocess
+import sys
+from collections import Counter
 from collections.abc import Iterator
 from pathlib import Path
 
+from tests.child_env import child_env
 from tests.sentry.io_policy._calls import leaf, sites
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -84,20 +93,35 @@ def _passes_sink(call: ast.Call) -> bool:
     )
 
 
-def sink_calls(source: str) -> list[tuple[int, str]]:
-    """(line, scope) of each call that hands `sink` to `run_pipeline`, directly or by `partial`."""
+# A call that takes `run_pipeline` as a positional argument runs it later (`partial(run_pipeline)`,
+# `pool.submit(run_pipeline, ...)`, `copy_context().run(run_pipeline, ...)`). These helpers only
+# inspect it and are not calls.
+INSPECTORS = frozenset({"run_pipeline_kwargs"})
+
+
+def run_entry_calls(source: str) -> list[tuple[ast.Call, str]]:
+    """(call, scope) of each call that runs `run_pipeline`: direct, or any call that takes it as a
+    positional argument, bar the named `INSPECTORS`.
+
+    The one recognizer for both the sink rule and the one-call-per-entry rule."""
     found = []
-    seen = sites(ast.parse(source))
-    runs = {id(s.node) for s in seen if leaf(s.node, s.bound) == RUN_ENTRY}
-    for s in seen:
+    for s in sites(ast.parse(source)):
         node = s.node
-        if not isinstance(node, ast.Call) or not _passes_sink(node):
+        if not isinstance(node, ast.Call):
             continue
-        direct = id(node) in runs
-        wrapped = any(id(a) in runs for a in node.args)  # functools.partial(run_pipeline, ...)
+        direct = leaf(node, s.bound) == RUN_ENTRY
+        wrapped = leaf(node, s.bound) not in INSPECTORS and any(
+            isinstance(a, (ast.Name, ast.Attribute)) and leaf(a, s.bound) == RUN_ENTRY
+            for a in node.args
+        )
         if direct or wrapped:
-            found.append((node.lineno, s.scope))
+            found.append((node, s.scope))
     return found
+
+
+def sink_calls(source: str) -> list[tuple[int, str]]:
+    """(line, scope) of each call that hands `sink` to `run_pipeline`, directly or wrapped."""
+    return [(c.lineno, scope) for c, scope in run_entry_calls(source) if _passes_sink(c)]
 
 
 def _walk_src() -> Iterator[tuple[str, str]]:
@@ -192,6 +216,16 @@ def test_seeded_splat_spellings_are_caught() -> None:
             f"def other(c, s, target, t):\n    return de.run_pipeline(c, s, {tail})\n"
         )
         assert violations(source, "src/decoy/cli/run/_x.py"), tail
+
+
+def test_seeded_copy_context_run_of_run_pipeline_is_caught() -> None:
+    source = (
+        "from contextvars import copy_context\n"
+        "from decoy_engine import run_pipeline\n"
+        "def other(cfg, sources, t):\n"
+        "    return copy_context().run(run_pipeline, cfg, sources, sink=t)\n"
+    )
+    assert violations(source, "src/decoy/cli/run/_x.py")
 
 
 def test_seeded_partial_of_run_pipeline_is_caught() -> None:
@@ -416,3 +450,253 @@ def test_every_code_but_cloud_has_a_surface_cell() -> None:
     from decoy.cli.run._sink_policy import CLOUD, SINK_UNUSED_CODES
 
     assert set(CODE_CELLS) == set(SINK_UNUSED_CODES) - {CLOUD}
+
+
+# --- G-ONE-PIPELINE: one `run_pipeline` call per run entry, no `run_mask_chunked` -----------------
+
+RUN_DIR = "src/decoy/cli/run/"
+EXECUTE = "src/decoy/cli/run/_execute.py"
+# Ratchet of two exact entries, each called once. A third call, or a second call in `execute`,
+# is a second execution path.
+PIPELINE_CALLS = {(EXECUTE, "execute"): 1, (EXECUTE, "execute_preview"): 1}
+OLD_CHUNKED = "run_mask_chunked"
+
+
+def pipeline_calls(source: str) -> list[tuple[int, str]]:
+    """(line, top-level function) of each call to `run_pipeline`, or `partial(run_pipeline, ...)`."""
+    return [(c.lineno, _qualify(scope)) for c, scope in run_entry_calls(source)]
+
+
+def pipeline_violations(source: str, rel: str) -> list[str]:
+    """Each `run_pipeline` call in a `cli/run` file at `rel` beyond the two allowed entries."""
+    counts = Counter(scope for _line, scope in pipeline_calls(source))
+    return sorted(
+        f"{rel}: {n} run_pipeline calls in {scope}, allowed {PIPELINE_CALLS.get((rel, scope), 0)}"
+        for scope, n in counts.items()
+        if n > PIPELINE_CALLS.get((rel, scope), 0)
+    )
+
+
+def old_chunked_uses(source: str) -> list[int]:
+    """Lines that name the deleted engine entry: a call, a reference, an import (aliased or not),
+    `de.run_mask_chunked`, or `getattr(x, "run_mask_chunked")` with a literal name."""
+    lines = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.ImportFrom) and any(a.name == OLD_CHUNKED for a in node.names):
+            lines.add(node.lineno)
+        elif isinstance(node, ast.Name) and node.id == OLD_CHUNKED:
+            lines.add(node.lineno)
+        elif isinstance(node, ast.Attribute) and node.attr == OLD_CHUNKED:
+            lines.add(node.lineno)
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in {"getattr", "hasattr"}
+            and len(node.args) >= 2
+            and isinstance(node.args[1], ast.Constant)
+            and node.args[1].value == OLD_CHUNKED
+        ):
+            lines.add(node.lineno)
+    return sorted(lines)
+
+
+def test_run_pipeline_is_called_once_per_run_entry() -> None:
+    counts: Counter[tuple[str, str]] = Counter()
+    bad: list[str] = []
+    for rel, source in _walk_src():
+        if not rel.startswith(RUN_DIR):
+            continue
+        bad.extend(pipeline_violations(source, rel))
+        counts.update((rel, scope) for _line, scope in pipeline_calls(source))
+    assert bad == []
+    assert dict(counts) == PIPELINE_CALLS  # an entry that lost its call is a moved scope
+
+
+def test_the_pipeline_allowlist_is_two_exact_entries() -> None:
+    assert len(PIPELINE_CALLS) == 2
+    assert set(PIPELINE_CALLS.values()) == {1}
+
+
+def test_seeded_third_pipeline_call_is_caught() -> None:
+    source = (
+        "from decoy_engine import run_pipeline\n"
+        "def execute(ctx):\n    return run_pipeline(ctx.a)\n"
+        "def _stream(ctx):\n    return run_pipeline(ctx.a, execution_mode='stream')\n"
+    )
+    assert pipeline_violations(source, EXECUTE) == [
+        f"{EXECUTE}: 1 run_pipeline calls in _stream, allowed 0"
+    ]
+
+
+def test_seeded_second_call_inside_execute_is_caught() -> None:
+    source = (
+        "import decoy_engine as de\n"
+        "def execute(ctx):\n"
+        "    if ctx.chunked:\n        return de.run_pipeline(ctx.a)\n"
+        "    return de.run_pipeline(ctx.a)\n"
+    )
+    assert pipeline_violations(source, EXECUTE) == [
+        f"{EXECUTE}: 2 run_pipeline calls in execute, allowed 1"
+    ]
+
+
+def test_seeded_partial_and_alias_of_run_pipeline_are_caught() -> None:
+    for source in (
+        "import functools\nfrom decoy_engine import run_pipeline\n"
+        "def other():\n    return functools.partial(run_pipeline, x=1)\n",
+        "from decoy_engine import run_pipeline as go\ndef other(c):\n    return go(c)\n",
+    ):
+        assert pipeline_violations(source, "src/decoy/cli/run/_x.py"), source
+
+
+def test_seeded_copy_context_run_is_a_pipeline_call_and_an_inspector_is_not() -> None:
+    source = (
+        "from contextvars import copy_context\n"
+        "from decoy_engine import run_pipeline\n"
+        "def other(cfg, sources, t):\n"
+        "    return copy_context().run(run_pipeline, cfg, sources, sink=t)\n"
+    )
+    assert pipeline_violations(source, "src/decoy/cli/run/_x.py")
+    inspector = (
+        "from decoy_engine import run_pipeline\n"
+        "def execute(ctx):\n    return _progress.run_pipeline_kwargs(run_pipeline, ctx.p)\n"
+    )
+    assert pipeline_violations(inspector, EXECUTE) == []
+
+
+def test_the_old_chunked_entry_is_named_nowhere_under_src() -> None:
+    found = [f"{rel}:{line}" for rel, source in _walk_src() for line in old_chunked_uses(source)]
+    assert found == []
+
+
+def test_seeded_old_chunked_shapes_are_all_caught() -> None:
+    shapes = [
+        "def f(c):\n    run_mask_chunked(c, [])\n",
+        "from decoy_engine import run_mask_chunked as go\n",
+        "import decoy_engine as de\ndef f(c):\n    de.run_mask_chunked(c, [])\n",
+        "import decoy_engine\ndef f():\n    return getattr(decoy_engine, 'run_mask_chunked')\n",
+    ]
+    for source in shapes:
+        assert old_chunked_uses(source), source
+    assert old_chunked_uses("def f(c):\n    return run_mask_chunked_other(c)\n") == []
+
+
+# --- AT-S2i: every chunked read-failure case has a plain-run twin --------------------------------
+
+READ_FAILURES = "tests/e2e/chunked_route/test_chunked_read_failures.py"
+ROUTES = frozenset({"chunked", "plain"})
+# The child prints one JSON row per collected case. `callspec.params` holds every parametrized
+# argument and fixture parameter, so the grouping does not depend on how pytest spells the id.
+_COLLECT = """
+import json, sys, pytest
+from _pytest.skipping import evaluate_skip_marks, evaluate_xfail_marks
+rows = []
+class Grab:
+    def pytest_collection_modifyitems(self, items):
+        for it in items:
+            spec = getattr(it, "callspec", None)
+            params = {k: repr(v) for k, v in (spec.params if spec else {}).items()}
+            rows.append({
+                "test": it.nodeid.split("[")[0],
+                "params": params,
+                # What pytest itself decides at setup: skip, skipif (evaluated) or xfail(run=False).
+                "skipped": evaluate_skip_marks(it) is not None
+                or getattr(evaluate_xfail_marks(it), "run", True) is False,
+            })
+code = pytest.main(
+    ["--collect-only", "-q", "-p", "no:cacheprovider", "-p", "no:xdist", "-p", "no:randomly",
+     "-o", "addopts=", sys.argv[1]],
+    plugins=[Grab()],
+)
+print("ROWS" + json.dumps(rows))
+sys.exit(int(code))
+"""
+
+
+def twin_gaps(rows: list[dict]) -> list[str]:
+    """Each case group (one test, all non-route params equal) that lacks a runnable plain or
+    chunked case. An empty collection is a gap: a guard over nothing guards nothing."""
+    if not rows:
+        return ["nothing was collected"]
+    groups: dict[tuple, set[str]] = {}
+    for row in rows:
+        rest = tuple(sorted((k, v) for k, v in row["params"].items() if k != "route"))
+        seen = groups.setdefault((row["test"], rest), set())
+        route = row["params"].get("route", "").strip("'\"")
+        if route in ROUTES and not row["skipped"]:
+            seen.add(route)
+    return sorted(
+        f"{test} {dict(rest)}: missing {sorted(ROUTES - seen)}"
+        for (test, rest), seen in groups.items()
+        if seen != ROUTES
+    )
+
+
+def _collect(path: str) -> list[dict]:
+    res = subprocess.run(
+        [sys.executable, "-c", _COLLECT, path],
+        cwd=ROOT,
+        env=child_env(drop_prefixes=("PYTEST_",)),
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert res.returncode == 0, "collection failed:\n" + (res.stdout + res.stderr)[-2000:]
+    line = next((x for x in res.stdout.splitlines() if x.startswith("ROWS")), None)
+    assert line is not None, "collector printed no rows:\n" + res.stdout[-2000:]
+    return json.loads(line[len("ROWS") :])
+
+
+def test_read_failure_cells_have_plain_twins() -> None:
+    rows = _collect(READ_FAILURES)
+    assert len(rows) >= 10, f"too few cases collected to mean anything: {len(rows)}"
+    assert twin_gaps(rows) == []
+
+
+def _row(test: str, route: str, flag: str, skipped: bool = False) -> dict:
+    return {
+        "test": test,
+        "params": {"route": repr(route), "flag": repr(flag)},
+        "skipped": skipped,
+    }
+
+
+def test_seeded_missing_plain_xz_case_is_caught() -> None:
+    full = [_row("t::xz", r, f) for r in ("chunked", "plain") for f in ("--json", "--verbose")]
+    assert twin_gaps(full) == []
+    assert twin_gaps(
+        [
+            x
+            for x in full
+            if not (x["params"]["route"] == "'plain'" and x["params"]["flag"] == "'--verbose'")
+        ]
+    ) == ["t::xz {'flag': \"'--verbose'\"}: missing ['plain']"]
+
+
+def test_the_collector_treats_skipif_true_and_xfail_norun_as_not_runnable(tmp_path: Path) -> None:
+    """A twin that is `skipif(True)` or `xfail(run=False)` never runs, so it is not a twin."""
+    mod = tmp_path / "test_twins.py"
+    mod.write_text(
+        "import pytest\n"
+        "@pytest.fixture(params=['chunked', 'plain'])\n"
+        "def route(request):\n    return request.param\n"
+        "def test_ok(route):\n    pass\n"
+        "@pytest.mark.parametrize('route', ['chunked', pytest.param('plain', marks=pytest.mark.skipif(True, reason='x'))])\n"
+        "def test_skipif(route):\n    pass\n"
+        "@pytest.mark.parametrize('route', ['chunked', pytest.param('plain', marks=pytest.mark.xfail(run=False))])\n"
+        "def test_noxfail(route):\n    pass\n",
+        encoding="utf-8",
+    )
+    rows = _collect(str(mod))
+    # Node ids may carry a directory prefix (a --basetemp inside the checkout, possibly with a
+    # space in it), so compare only what follows the last "::".
+    assert sorted(g.rpartition("::")[2] for g in twin_gaps(rows)) == [
+        "test_noxfail {}: missing ['plain']",
+        "test_skipif {}: missing ['plain']",
+    ]
+
+
+def test_seeded_skipped_twin_empty_and_routeless_collections_are_caught() -> None:
+    assert twin_gaps([_row("t::a", "chunked", "x"), _row("t::a", "plain", "x", skipped=True)])
+    assert twin_gaps([]) == ["nothing was collected"]
+    assert twin_gaps([{"test": "t::b", "params": {}, "skipped": False}])

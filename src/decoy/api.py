@@ -539,8 +539,8 @@ def mask(
             cannot use the unified slice, on an absent/broken companion, or
             on a job that finished without compiled-kernel evidence.
 
-    Does NOT support `--chunked` streaming (`run_mask_chunked`), which exists for datasets too
-    large to load into memory. Use the CLI directly for that.
+    Does NOT support `--chunked` streaming (the CLI's strict stream of `run_pipeline`), which
+    exists for datasets too large to load into memory. Use the CLI directly for that.
     """
     if config is None:
         raise TypeError("config is required (a pipeline YAML path or a config dict).")

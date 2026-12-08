@@ -82,7 +82,7 @@ THREADS_OPTION: Any = typer.Option(
     metavar="N",
     help=(
         "Worker threads for the native and out-of-core routes, or auto. Overrides "
-        f"{ENV_THREADS} and settings.json. Default auto: the usable CPUs. Ignored by --chunked."
+        f"{ENV_THREADS} and settings.json. Default auto: the usable CPUs. Also sets the native kernel threads of a --chunked run."
     ),
 )
 
