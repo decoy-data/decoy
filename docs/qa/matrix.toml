@@ -176,12 +176,12 @@ cites = ["--max-memory", "--chunked"]
 expect = "run succeeds; outputs equal the run without --max-memory (I3)"
 
 [[matrix.constraints]]
-id = "mask-chunked-ignores-threads"
+id = "mask-chunked-threads-output-equal"
 kind = "ignored"
 when = { chunked = "--chunked", threads = ["--threads 1", "--threads 4"] }
 doc = "docs/cli-reference.md:116"
 cites = ["--threads", "--chunked"]
-expect = "run succeeds; outputs equal the run without --threads (I3)"
+expect = "run succeeds; --threads sets the native kernel threads of a --chunked run, and outputs equal the run without --threads (I3)"
 
 # FK tables are a property of the corpus item, not a matrix value, so this refusal is its own
 # check: `--native` on a mask config with relationships refuses after the run.

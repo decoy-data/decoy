@@ -186,7 +186,7 @@ def test_every_planned_refusal_example_is_a_constraint() -> None:
         "mask-native-vault-column",
         "mask-native-subset",
         "mask-chunked-ignores-max-memory",
-        "mask-chunked-ignores-threads",
+        "mask-chunked-threads-output-equal",
         "mask-native-no-kernel-evidence",
     } <= ids
     fixed = next(c for c in MATRICES["mask"].constraints if c.id == "mask-chunked-fixed-width")

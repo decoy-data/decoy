@@ -295,15 +295,16 @@ _TOPICS: dict[str, _Topic] = {
         name="chunked",
         summary="Stream large inputs through `decoy run --chunked` without loading them whole.",
         body=(
-            "By default a run loads the whole source into memory. For inputs too\n"
-            "large to fit, stream them chunk-by-chunk:\n\n"
+            "A plain run may keep an eligible source lazy, but it does not promise to.\n"
+            "--chunked does: it streams the source chunk-by-chunk and refuses when the\n"
+            "engine cannot, so use it for inputs too large to fit in memory:\n\n"
             "  decoy run pipeline.yaml --chunked --chunk-size 100000\n\n"
             "A chunked run keeps one Arrow type per column for the whole run and writes\n"
-            "each passthrough column as the source holds it. Its output is identical to\n"
-            "a plain run for CSV sources, and equal in values and types for Parquet\n"
-            "sources.\n"
-            "--chunked can run compiled kernels (one thread) when the decoy-engine-native\n"
-            "companion is installed. The Route line says `chunked stream (native)`,\n"
+            "each passthrough column as the source holds it. Its rows and values match a\n"
+            "plain run. A CSV target is byte-identical; a Parquet target writes each chunk\n"
+            "separately, so its file bytes can differ with --chunk-size.\n"
+            "--chunked can run compiled kernels when the decoy-engine-native companion is\n"
+            "installed, on the thread count --threads or the resource settings give. The Route line says `chunked stream (native)`,\n"
             "`chunked stream (pandas)` or `chunked stream (mixed)`; see decoy explain\n"
             "native.\n\n"
             "Strategies that qualify are ones whose output does not depend on the rest of\n"
@@ -325,8 +326,8 @@ _TOPICS: dict[str, _Topic] = {
             "--chunked.\n\n"
             "Sources and targets use their declared format, independently of each other.\n"
             "csv, parquet and fixed_width sources stream. Targets are csv or parquet:\n"
-            "fixed_width targets, and CSV in a zip or tar archive (as a source or a\n"
-            "target), are not supported with --chunked."
+            "a fixed_width target, and a CSV target inside a zip or tar archive, are\n"
+            "refused with --chunked."
         ),
         see_also=("decoy run --help", "decoy explain substrate"),
     ),

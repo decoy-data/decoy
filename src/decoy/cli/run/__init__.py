@@ -115,8 +115,8 @@ Examples:
   decoy run pipeline.yaml --post-validate-enforce
     Like --post-validate, but exit 4 (findings) when any hard check fails.
     In a project run folder the masked output is withheld after a hard
-    failure; with a fixed output folder it is still written. (The report flags are not supported
-    with --chunked.)
+    failure; with a fixed output folder it is still written. (--fidelity, --post-validate and
+    --post-validate-enforce are refused with --chunked; --explain-plan is allowed.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
 """
@@ -215,8 +215,8 @@ def run(
             "byte-identical. A Parquet target writes each chunk separately, so "
             "its file bytes can differ with --chunk-size. "
             "Sources are read in their declared format (csv, parquet or fixed_width) and "
-            "targets are written as csv or parquet; CSV in a zip or tar archive is not "
-            "supported with --chunked. "
+            "targets are written as csv or parquet; a fixed_width target and a CSV target in a "
+            "zip or tar archive are refused with --chunked. "
             "See: decoy explain chunked."
         ),
     ),

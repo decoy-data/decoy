@@ -93,20 +93,36 @@ def _passes_sink(call: ast.Call) -> bool:
     )
 
 
-def sink_calls(source: str) -> list[tuple[int, str]]:
-    """(line, scope) of each call that hands `sink` to `run_pipeline`, directly or by `partial`."""
+# Callees that take `run_pipeline` as a value and call it later: `partial(run_pipeline, ...)`,
+# `pool.submit(run_pipeline, ...)`. A helper that only inspects it (`run_pipeline_kwargs(run_pipeline)`)
+# is not a call.
+WRAPPERS = frozenset(
+    {"partial", "partialmethod", "submit", "run_in_executor", "to_thread", "apply_async"}
+)
+
+
+def run_entry_calls(source: str) -> list[tuple[ast.Call, str]]:
+    """(call, scope) of each call that runs `run_pipeline`: direct, or through one of `WRAPPERS`.
+
+    The one recognizer for both the sink rule and the one-call-per-entry rule."""
     found = []
-    seen = sites(ast.parse(source))
-    runs = {id(s.node) for s in seen if leaf(s.node, s.bound) == RUN_ENTRY}
-    for s in seen:
+    for s in sites(ast.parse(source)):
         node = s.node
-        if not isinstance(node, ast.Call) or not _passes_sink(node):
+        if not isinstance(node, ast.Call):
             continue
-        direct = id(node) in runs
-        wrapped = any(id(a) in runs for a in node.args)  # functools.partial(run_pipeline, ...)
+        direct = leaf(node, s.bound) == RUN_ENTRY
+        wrapped = leaf(node, s.bound) in WRAPPERS and any(
+            isinstance(a, (ast.Name, ast.Attribute)) and leaf(a, s.bound) == RUN_ENTRY
+            for a in node.args
+        )
         if direct or wrapped:
-            found.append((node.lineno, s.scope))
+            found.append((node, s.scope))
     return found
+
+
+def sink_calls(source: str) -> list[tuple[int, str]]:
+    """(line, scope) of each call that hands `sink` to `run_pipeline`, directly or wrapped."""
+    return [(c.lineno, scope) for c, scope in run_entry_calls(source) if _passes_sink(c)]
 
 
 def _walk_src() -> Iterator[tuple[str, str]]:
@@ -439,20 +455,7 @@ OLD_CHUNKED = "run_mask_chunked"
 
 def pipeline_calls(source: str) -> list[tuple[int, str]]:
     """(line, top-level function) of each call to `run_pipeline`, or `partial(run_pipeline, ...)`."""
-    found = []
-    seen = sites(ast.parse(source))
-    for s in seen:
-        node = s.node
-        if not isinstance(node, ast.Call):
-            continue
-        direct = leaf(node, s.bound) == RUN_ENTRY
-        wrapped = leaf(node, s.bound) == "partial" and any(
-            isinstance(a, (ast.Name, ast.Attribute)) and leaf(a, s.bound) == RUN_ENTRY
-            for a in node.args
-        )
-        if direct or wrapped:
-            found.append((node.lineno, _qualify(s.scope)))
-    return found
+    return [(c.lineno, _qualify(scope)) for c, scope in run_entry_calls(source)]
 
 
 def pipeline_violations(source: str, rel: str) -> list[str]:
@@ -562,6 +565,7 @@ ROUTES = frozenset({"chunked", "plain"})
 # argument and fixture parameter, so the grouping does not depend on how pytest spells the id.
 _COLLECT = """
 import json, sys, pytest
+from _pytest.skipping import evaluate_skip_marks, evaluate_xfail_marks
 rows = []
 class Grab:
     def pytest_collection_modifyitems(self, items):
@@ -571,7 +575,9 @@ class Grab:
             rows.append({
                 "test": it.nodeid.split("[")[0],
                 "params": params,
-                "skipped": it.get_closest_marker("skip") is not None,
+                # What pytest itself decides at setup: skip, skipif (evaluated) or xfail(run=False).
+                "skipped": evaluate_skip_marks(it) is not None
+                or getattr(evaluate_xfail_marks(it), "run", True) is False,
             })
 code = pytest.main(
     ["--collect-only", "-q", "-p", "no:cacheprovider", "-p", "no:xdist", "-p", "no:randomly",
@@ -602,9 +608,9 @@ def twin_gaps(rows: list[dict]) -> list[str]:
     )
 
 
-def _collect_read_failures() -> list[dict]:
+def _collect(path: str) -> list[dict]:
     res = subprocess.run(
-        [sys.executable, "-c", _COLLECT, READ_FAILURES],
+        [sys.executable, "-c", _COLLECT, path],
         cwd=ROOT,
         env=child_env(drop_prefixes=("PYTEST_",)),
         capture_output=True,
@@ -618,7 +624,7 @@ def _collect_read_failures() -> list[dict]:
 
 
 def test_read_failure_cells_have_plain_twins() -> None:
-    rows = _collect_read_failures()
+    rows = _collect(READ_FAILURES)
     assert len(rows) >= 10, f"too few cases collected to mean anything: {len(rows)}"
     assert twin_gaps(rows) == []
 
@@ -641,6 +647,27 @@ def test_seeded_missing_plain_xz_case_is_caught() -> None:
             if not (x["params"]["route"] == "'plain'" and x["params"]["flag"] == "'--verbose'")
         ]
     ) == ["t::xz {'flag': \"'--verbose'\"}: missing ['plain']"]
+
+
+def test_the_collector_treats_skipif_true_and_xfail_norun_as_not_runnable(tmp_path: Path) -> None:
+    """A twin that is `skipif(True)` or `xfail(run=False)` never runs, so it is not a twin."""
+    mod = tmp_path / "test_twins.py"
+    mod.write_text(
+        "import pytest\n"
+        "@pytest.fixture(params=['chunked', 'plain'])\n"
+        "def route(request):\n    return request.param\n"
+        "def test_ok(route):\n    pass\n"
+        "@pytest.mark.parametrize('route', ['chunked', pytest.param('plain', marks=pytest.mark.skipif(True, reason='x'))])\n"
+        "def test_skipif(route):\n    pass\n"
+        "@pytest.mark.parametrize('route', ['chunked', pytest.param('plain', marks=pytest.mark.xfail(run=False))])\n"
+        "def test_noxfail(route):\n    pass\n",
+        encoding="utf-8",
+    )
+    rows = _collect(str(mod))
+    assert twin_gaps(rows) == [
+        "test_twins.py::test_noxfail {}: missing ['plain']",
+        "test_twins.py::test_skipif {}: missing ['plain']",
+    ]
 
 
 def test_seeded_skipped_twin_empty_and_routeless_collections_are_caught() -> None:

@@ -186,7 +186,7 @@ Each constraint cites the doc line that sets it. There are three kinds:
   `--evidence-out`; `--native` on a generate config; an unkeyed `date_shift`; `--rows` with any
   flag on its refusal list.
 - **Ignored.** The run must succeed, and its outputs must equal the run without the ignored flag
-  (I3). Examples: `--max-memory` and `--threads` under `--chunked`.
+  (I3). Example: `--max-memory` under `--chunked`. `--threads` under `--chunked` uses the same equality check, but the flag does apply (it sets native kernel threads); only the output is unchanged.
 - **Refused after the run starts.** `--native` on a table with no compiled-kernel evidence (FK
   tables, or only passthrough, redact and truncate) must refuse before any output is written.
 
