@@ -61,9 +61,9 @@ class Cell:
     stack: ExitStack | None = None
     ledger: Ledger | None = None
 
-    def sink(self) -> TargetSink:
+    def sink(self, on_retained: Callable[[], None] | None = None) -> TargetSink:
         self.stack, self.ledger = ExitStack(), Ledger()
-        return TargetSink(self.delivery, self.config, self.layout, self.ledger)
+        return TargetSink(self.delivery, self.config, self.layout, self.ledger, on_retained)
 
     def finish(self) -> None:
         """What `execute` does after the engine returns: the one publish, on the staged kinds."""
@@ -555,3 +555,45 @@ def test_an_interrupt_in_the_final_sync_still_records_the_committed_file(
         cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
     assert cell.finals["t1"].is_file()
     assert set(cell.ledger) == {"t1"}
+
+
+@posix
+@pytest.mark.parametrize("end", ["commit", "abort"])
+@pytest.mark.parametrize("fails", [False, True], ids=["removed", "retained"])
+def test_a_spill_arena_that_is_not_removed_is_reported_and_never_raised(
+    make, monkeypatch: pytest.MonkeyPatch, end: str, fails: bool
+) -> None:
+    from decoy_engine.fileaccess import CleanupReport, ScratchArena
+    from decoy_engine.fileaccess._scratch_reports import Disposition
+
+    if fails:
+        monkeypatch.setattr(
+            ScratchArena,
+            "reclaim",
+            lambda self: CleanupReport(disposition=Disposition.RETAINED),
+        )
+    told: list[str] = []
+    cell = make(_strict)
+    sink = cell.sink(lambda: told.append("retained"))
+    with cell.stack:
+        sink.open_spill_scratch()
+        getattr(sink, end)()
+    assert sink.scratch_retained is fails
+    assert told == (["retained"] if fails else [])
+    cell.delivery.abort()
+
+
+@posix
+@pytest.mark.parametrize("end", ["open", "committed"])
+def test_release_closes_an_open_sink_and_leaves_a_finished_one(make, end: str) -> None:
+    cell = make(_strict)
+    sink = cell.sink()
+    with cell.stack:
+        sink.open_spill_scratch()
+        if end == "committed":
+            sink.commit()
+        sink.release()
+        sink.release()  # idempotent
+    assert sink._state == ("aborted" if end == "open" else "committed")
+    assert sink._arena is None  # reclaimed once, by commit or by release
+    cell.delivery.abort()

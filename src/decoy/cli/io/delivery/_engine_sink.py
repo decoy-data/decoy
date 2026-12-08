@@ -10,7 +10,8 @@ This module imports nothing from `decoy.cli.run`; the caller hands it plain argu
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+import functools
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -21,6 +22,8 @@ from decoy.cli.io._published import Ledger
 from decoy.cli.io._targets import resolve_target_format
 
 if TYPE_CHECKING:
+    from decoy_engine.fileaccess import ScratchArena
+
     from decoy.cli.io._delivery import DeliverySink
 
 # Fixed texts: an error here never names a table or a value.
@@ -43,6 +46,7 @@ class TargetSink:
         config_dict: dict,
         layout: RunLayout,
         ledger: Ledger,
+        on_scratch_retained: Callable[[], None] | None = None,
     ) -> None:
         targets = config_dict.get("targets")
         self._targets: dict = targets if isinstance(targets, dict) else {}
@@ -52,6 +56,34 @@ class TargetSink:
         self._state: Literal["open", "committed", "aborted"] = "open"
         self._seen: set[str] = set()
         self._rows: dict[str, int] = {}
+        # The hold-back's one arena, opened at the first spill and reclaimed with the sink.
+        self._arena: ScratchArena | None = None
+        self._on_retained = on_scratch_retained
+        self.scratch_retained = False
+        self.open_spill_scratch: Callable[[], ScratchArena] = functools.cache(self._open_scratch)
+
+    def _open_scratch(self) -> ScratchArena:
+        """The engine's scratch arena, made in the stage kind's spill folder (`spill_parent`)."""
+        # Imported here: the engine stays out of CLI startup (see the library and ci import tests).
+        from decoy_engine.fileaccess import ScratchArena
+
+        self._arena = ScratchArena.fresh(under=self.spill_parent)
+        return self._arena
+
+    def _reclaim_scratch(self) -> None:
+        """Remove the arena. A failed removal is reported, never raised: the run's own error,
+        if any, must stay the one that surfaces. The report names no path and no size."""
+        arena, self._arena = self._arena, None
+        if arena is None:
+            return
+        try:
+            retained = arena.reclaim().disposition.value != "removed"
+        except OSError:  # the arena's opener never raises anything else from `reclaim`
+            retained = True
+        if retained:
+            self.scratch_retained = True
+            if self._on_retained is not None:
+                self._on_retained()
 
     def write_batches(
         self, table: str, batches: Iterable[pa.RecordBatch], *, schema: pa.Schema
@@ -99,10 +131,19 @@ class TargetSink:
         if self._state != "open":
             raise RuntimeError(_NOT_OPEN)
         self._state = "committed"
+        self._reclaim_scratch()
 
     def abort(self) -> None:
-        """No I/O and never raises: the stage is aborted by the delivery sink."""
+        """Never raises; the delivery sink aborts the stage. Only the spill arena closes here."""
         self._state = "aborted"
+        self._reclaim_scratch()
+
+    def release(self) -> None:
+        """End a sink the engine left open. The engine aborts a failed run, but a route that
+        catches only `Exception` skips it on Ctrl-C, so the run's end calls this. A no-op once
+        the sink committed or aborted."""
+        if self._state == "open":
+            self.abort()
 
     def stage_resident(self, outputs: Mapping[str, pa.Table]) -> None:
         """Write the tables the engine returned resident, through the same seam.
