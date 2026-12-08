@@ -688,12 +688,12 @@ def test_the_collector_treats_skipif_true_and_xfail_norun_as_not_runnable(tmp_pa
         encoding="utf-8",
     )
     rows = _collect(str(mod))
-    # Node ids may carry a directory prefix (a --basetemp inside the checkout), so compare names.
-    assert sorted(g.split(" ", 1)[0].rpartition("::")[2] for g in twin_gaps(rows)) == [
-        "test_noxfail",
-        "test_skipif",
+    # Node ids may carry a directory prefix (a --basetemp inside the checkout, possibly with a
+    # space in it), so compare only what follows the last "::".
+    assert sorted(g.rpartition("::")[2] for g in twin_gaps(rows)) == [
+        "test_noxfail {}: missing ['plain']",
+        "test_skipif {}: missing ['plain']",
     ]
-    assert all(g.endswith("missing ['plain']") for g in twin_gaps(rows))
 
 
 def test_seeded_skipped_twin_empty_and_routeless_collections_are_caught() -> None:
