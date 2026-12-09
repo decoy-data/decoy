@@ -37,6 +37,7 @@ from decoy.cli.scanning._engine_call import (
     scan_descriptors,
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
+from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -227,10 +228,10 @@ API_SPELLING = ScanSpelling(
 )
 
 
-def _kind(path: Path, fmt: str | None) -> str:
+def _kind(loc: Locator, fmt: str | None) -> str:
     if fmt is not None:
         return _FORMAT_FLAG[fmt]
-    suffix = path.suffix.lower()
+    suffix = loc.path.suffix.lower()
     if suffix in _PARQUET_EXTENSIONS:
         return "parquet"
     if suffix in _FIXED_WIDTH_EXTENSIONS:
@@ -255,7 +256,7 @@ def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
 
 
 def _check_header_flags(
-    paths: Sequence[Path],
+    paths: Sequence[Locator],
     kinds: Sequence[str],
     has_header: bool | None,
     names: list[str] | None,
@@ -280,11 +281,11 @@ def _check_header_flags(
         )
 
 
-def _check_files(paths: Sequence[Path]) -> None:
+def _check_files(paths: Sequence[Locator]) -> None:
     for p in paths:
-        if p.is_dir():
+        if p.path.is_dir():
             raise ScanUsageError(f"{p}: is a directory, not a file.")
-        if not p.exists():
+        if not p.path.exists():
             raise ScanUsageError(f"{p}: file not found.")
 
 
@@ -296,8 +297,8 @@ def resolve_sources(
     has_header: bool | None,
     column_names: str | Sequence[str] | None,
     spelling: ScanSpelling = CLI_SPELLING,
-) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    """Positional files to `(name -> source descriptor, name -> path as given)`, in order.
+) -> tuple[dict[str, dict[str, Any]], dict[str, Locator]]:
+    """Positional files to `(name -> source descriptor, name -> locator as given)`, in order.
 
     The one place that checks input rules, for `decoy scan` and for `decoy.scan()`.
     """
@@ -305,25 +306,27 @@ def resolve_sources(
         raise ScanUsageError(
             f"{spelling.format} must be one of {sorted(_FORMAT_FLAG)}, got {fmt!r}."
         )
-    _check_files(paths)
-    if len(paths) > 1 and (fmt is not None or layout is not None):
+    locs = [Locator(str(p)) for p in paths]
+    place = Locator(str(layout)) if isinstance(layout, Path) else layout
+    _check_files(locs)
+    if len(locs) > 1 and (fmt is not None or place is not None):
         raise ScanUsageError(f"{spelling.format} and {spelling.layout} apply to exactly one file.")
-    shown: dict[str, str] = {}
-    for p in paths:
-        name = table_name_from_path(p)
+    shown: dict[str, Locator] = {}
+    for p in locs:
+        name = table_name_from_path(p.path)
         if name in shown:
             raise ScanUsageError(
                 f"{shown[name]} and {p} both become the table {name!r}.",
                 "rename one file, or scan them in separate runs.",
             )
-        shown[name] = str(p)
-    kinds = [_kind(p, fmt) for p in paths]
+        shown[name] = p
+    kinds = [_kind(p, fmt) for p in locs]
     names = _split_names(column_names, spelling) if column_names is not None else None
-    _check_header_flags(paths, kinds, has_header, names, spelling)
-    layout_columns = _layout_columns(layout, spelling) if "fixed_width" in kinds else None
+    _check_header_flags(locs, kinds, has_header, names, spelling)
+    layout_columns = _layout_columns(place, spelling) if "fixed_width" in kinds else None
     sources: dict[str, dict[str, Any]] = {}
-    for name, p, kind in zip(shown, paths, kinds, strict=True):
-        absolute = p.resolve()
+    for name, p, kind in zip(shown, locs, kinds, strict=True):
+        absolute = p.path.resolve()
         if kind == "parquet":
             sources[name] = {"type": "file", "format": "parquet", "path": str(absolute)}
         elif kind == "fixed_width":
@@ -337,26 +340,26 @@ def resolve_sources(
             dialect: dict[str, Any] = {"has_header": bool(has_header)}
             if names is not None:
                 dialect["column_names"] = names
-            if p.suffix.lower() == ".tsv":
+            if p.path.suffix.lower() == ".tsv":
                 dialect["delimiter"] = "\t"
             sources[name] = csv_file_source(absolute, **dialect)
     return sources, shown
 
 
-def _layout_columns(layout: Path | list[dict] | None, spelling: ScanSpelling) -> list[dict]:
+def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling) -> list[dict]:
     if layout is None:
         raise ScanUsageError(
             f"Fixed-width input requires {spelling.layout}: column boundaries are ambiguous "
             "without an explicit layout spec.",
             spelling.layout_hint,
         )
-    if isinstance(layout, Path) and not layout.exists():
+    if isinstance(layout, Locator) and not layout.path.exists():
         raise ScanUsageError(f"Layout file not found: {layout}")
-    what = f"layout file {layout.name}" if isinstance(layout, Path) else "the layout list"
+    what = f"layout file {layout.name}" if isinstance(layout, Locator) else "the layout list"
     columns: list[dict] | None = None
     try:
-        if isinstance(layout, Path):
-            columns = _parse_layout(layout)
+        if isinstance(layout, Locator):
+            columns = _parse_layout(layout.path)
         else:
             columns = _check_layout_columns(layout)
     except Exception:
@@ -661,7 +664,7 @@ def run_scan(
     ner_model: str | None = None,
 ) -> None:
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
-    given = [str(p) for p in sources]
+    given = [str(Locator(str(p))) for p in sources]
     where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
     streamed = out is not None and str(out) == "-"
     gate_refusal: tuple[str, str | None] | None = None
@@ -731,7 +734,7 @@ def run_scan(
         emit_json_document(state, core, indent=None)
         return
 
-    saved = str(out_path) if out_path else None
+    saved = str(Locator(str(out_path))) if out_path else None
     members = _detectors.detector_members(core)
     line = _detectors.detectors_line(members)
     models = _detectors.has_models(members)
@@ -741,7 +744,7 @@ def run_scan(
         else None
     )
     tables = [
-        _table_summary(ct, st, paths[ct["name"]], show_fields)
+        _table_summary(ct, st, str(paths[ct["name"]]), show_fields)
         for ct, st in zip(core["tables"], run.result.tables, strict=True)
     ]
     single = len(tables) == 1

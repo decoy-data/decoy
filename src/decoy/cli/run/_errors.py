@@ -11,6 +11,7 @@ from decoy.cli import exit_codes as _exit_codes
 from decoy.cli import gen
 from decoy.cli.extras import (
     MissingExtraError,
+    secret_refusal_text,
     translate_missing_extra,
     translate_ner_unavailable,
 )
@@ -26,7 +27,7 @@ from decoy.cli.run._context import (
 )
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
-from decoy.cli.run._value_free import is_out_of_memory
+from decoy.cli.run._value_free import is_out_of_memory, value_free_error
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.ui import checks as check_results
 from decoy.ui.output import OutputMode, is_reason_code, print_traceback
@@ -212,10 +213,17 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     The exit is `exit_code_for(exc)` (through `run_category_for`) and the output is the one
     error emitter, `_result.finish_error`.
     """
-    # The reason comes from the exception as raised, before the rewrites below.
-    engine_exc = exc
     # Imported lazily to keep the engine import off the help path.
     from decoy_engine import GenerationError, PostScanBlockedError, VaultError, reasons
+
+    # A source-read failure can quote a cell or source bytes, in its text and in its cause chain.
+    # It is replaced before any traceback or envelope is built; the replacement is a fresh error
+    # of the same coded refusal, so its chain is empty and no traceback is printed for it.
+    replacement = value_free_error(exc)
+    if replacement is not None:
+        exc = replacement
+    # The reason comes from the exception as raised, before the rewrites below.
+    engine_exc = exc
 
     # CLI install DX (2026-09-25): a pipeline step that lazily imports an
     # optional dependency (boto3/google-cloud-storage for a cloud
@@ -293,7 +301,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     keyed_refusal = _mask_secret_guidance.is_keyed_secret_refusal(exc)
     if isinstance(exc, _mask_secret_error_types):
         # Constant text by code; the engine message never reaches the terminal or --json.
-        error_text = _mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.RUN)
+        error_text = secret_refusal_text(
+            exc, _mask_secret_guidance.RUN, getattr(ctx, "config_dict", None)
+        )
 
     # PII egress guard (dennis sprint-5 BLOCKER): the raw engine error
     # can quote source-row cell values verbatim (see the comment above),
@@ -396,7 +406,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         hint=hint,
         context=context,
         human_line=human_line,
-        then=(lambda: print_traceback(ctx.state)) if ctx.state.verbose else None,
+        then=(lambda: print_traceback(ctx.state))
+        if ctx.state.verbose and replacement is None
+        else None,
     )
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
 

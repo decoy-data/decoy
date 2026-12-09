@@ -82,6 +82,44 @@ refuses at target detection rather than installing an unrunnable path.
 | `yanked`        | Versions pulled post-release; never offered as an upgrade.              |
 | `message`       | Optional advisory shown on upgrade / notice.                            |
 | `generated`     | UTC timestamp the document was produced.                                |
+| `key_rotation`  | Optional. An opaque base64 string, never a nested object. See below.    |
+
+
+## Key rotation field
+
+A document may carry one extra top-level field, `key_rotation`. Its value is one string: standard
+base64 of a signed envelope. The envelope payload has the tag `cli-key-rotation/v1`. It holds the
+epoch, the new main key (`main_key`), the SHA-256 fingerprints of every revoked key (`revokes`)
+and an issue time. The offline backup key signs the envelope. The main key signs the document.
+The string is opaque on purpose: `install.sh` reads document fields with `grep` over the
+canonical bytes, and a nested payload with its own `schema_version` would be read first.
+
+How a client treats the field:
+
+- A client with the backup key pinned checks the statement against that key. It then picks the
+  main key from the statement and verifies the document with that key. Only after the document
+  verifies does it record the new main key, the epoch and the revoked keys in `trust_state.json`.
+  A document with no statement is verified with the key the client has stored.
+- A statement with an epoch below the stored epoch is refused as replayed. A statement with the
+  same epoch is accepted only when it names the main key the client already stores and that key
+  is not revoked, so a repeated document is harmless. A statement that names a revoked key is
+  refused. `revokes` is cumulative, so a client that missed an epoch still revokes every earlier
+  key.
+- A document whose `schema_version` is not `cli-version-document/v1`, or a statement whose tag
+  is not `cli-key-rotation/v1`, is refused with `upgrade_format_unknown`. The message tells the
+  user to download the latest installer and run it with `--replace`. No text from the document
+  reaches the message.
+
+Rules for later versions (D12):
+
+- A later statement version, such as `cli-key-rotation/v2`, rides in a new top-level field, for
+  example `key_rotation_v2`. Documents keep the v1 `key_rotation` field for as long as the v1
+  backup key is good, so existing installs keep rotating. A v2 payload placed in `key_rotation`
+  is refused with `upgrade_format_unknown`.
+- A later `trust_state.json` field never changes the meaning of an existing field and never
+  nests a key named `serial`. `install.sh` reads the first `"serial":` in the file.
+
+The owner steps are in [key-rotation.md](key-rotation.md).
 | `artifacts`     | One `{url, sha256, sig}` per supported target.                          |
 
 Version ordering is PEP 440 (`packaging.version`).

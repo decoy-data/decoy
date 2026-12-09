@@ -38,6 +38,7 @@ post_scan = ["off", "--post-validate", "--post-validate-enforce"]
 evidence = ["off", "--evidence-out"]
 vault = ["off", "--vault"]
 output = ["default run folder", "--out-dir"]
+target_format = ["fixed-width", "csv", "parquet"]
 json = ["off", "--json"]
 
 [[matrix.constraints]]
@@ -59,10 +60,10 @@ expect = "exit 1; a subset block is refused under --chunked even with --no-subse
 [[matrix.constraints]]
 id = "mask-chunked-fixed-width"
 kind = "refused"
-when = { chunked = "--chunked", source = "fixed-width" }
+when = { chunked = "--chunked", target_format = "fixed-width" }
 doc = "docs/cli-reference.md:113"
-cites = ["fixed_width", "--chunked"]
-expect = "exit 1, a reason that names the fixed-width source"
+cites = ["fixed_width", "--chunked", "csv or parquet"]
+expect = "exit 1 before any write, a reason that names the fixed_width target; a fixed-width source streams"
 
 [[matrix.constraints]]
 id = "mask-chunked-post-validate"
@@ -95,7 +96,7 @@ expect = "exit 1 before any run"
 # mixed in" means passthrough columns beside a hash column. `decoy run` rejects `strategy:
 # tokenize` itself (exit 3, `tokenize_requires_vault`; the `decoy tokenize` verb serves it), so
 # the "redact with vault column" mix is a `vault: true` column on `redact` with a namespace. Only
-# the `--vault` flag is refused under `--chunked` (src/decoy/cli/run/_prepare.py:511), not the
+# the `--vault` flag is refused under `--chunked` (src/decoy/cli/run/_prepare.py:506), not the
 # marker, so `--chunked` with this mix is a valid run.
 [[matrix.constraints]]
 id = "mask-keyed-needs-secret"
@@ -109,7 +110,7 @@ expect = "exit 1, code keyed_strategy_requires_secret, before any data is read"
 id = "mask-vault-flag-needs-vault-column"
 kind = "refused"
 when = { vault = "--vault", strategy_mix = ["hash only", "fpe and date_shift", "faker and categorical", "bucketize and truncate", "text_redact on free text", "passthrough mixed in"] }
-doc = "src/decoy/cli/run/_prepare.py:527"
+doc = "src/decoy/cli/run/_prepare.py:510"
 cites = ["vault_columns_declared"]
 expect = "exit 1, a reason that says no column declares vault: true"
 
@@ -125,7 +126,7 @@ expect = "exit 1 before any run, code native_require_vault_active"
 id = "mask-native-vault-column"
 kind = "refused_after_run"
 when = { native = "--native", strategy_mix = "redact with vault column" }
-doc = "src/decoy/_native_gate.py:416"
+doc = "src/decoy/_native_gate.py:428"
 cites = ["native_require_no_evidence"]
 expect = "refusal before any output is written: a vault: true column never shows compiled-kernel evidence"
 
@@ -152,7 +153,7 @@ expect = "refusal before any output is written, as for an FK table (unconfirmed 
 id = "mask-native-bucketize-no-evidence"
 kind = "refused_after_run"
 when = { native = "--native", strategy_mix = "bucketize and truncate" }
-doc = "src/decoy/_native_gate.py:416"
+doc = "src/decoy/_native_gate.py:428"
 cites = ["native_require_no_evidence"]
 expect = "refusal before any output is written; bucketize has no native operator"
 
@@ -175,12 +176,12 @@ cites = ["--max-memory", "--chunked"]
 expect = "run succeeds; outputs equal the run without --max-memory (I3)"
 
 [[matrix.constraints]]
-id = "mask-chunked-ignores-threads"
+id = "mask-chunked-threads-output-equal"
 kind = "ignored"
 when = { chunked = "--chunked", threads = ["--threads 1", "--threads 4"] }
 doc = "docs/cli-reference.md:116"
 cites = ["--threads", "--chunked"]
-expect = "run succeeds; outputs equal the run without --threads (I3)"
+expect = "run succeeds; --threads sets the native kernel threads of a --chunked run, and outputs equal the run without --threads (I3)"
 
 # FK tables are a property of the corpus item, not a matrix value, so this refusal is its own
 # check: `--native` on a mask config with relationships refuses after the run.

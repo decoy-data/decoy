@@ -36,7 +36,7 @@ from typing import Any
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy.cli._sources import refusal_message
+from decoy.cli._sources import refusal_message, resolved_source_config
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, print_traceback, setup_output
@@ -221,7 +221,9 @@ def subset(
     )
 
     try:
-        sources, relationships, seeds, policy = subset_inputs_from_config(config_dict)
+        sources, relationships, seeds, policy = subset_inputs_from_config(
+            resolved_source_config(config_dict, config_path.parent)
+        )
         job_seed = job_seed_for_config(config_dict)
     except SubsetConfigError as exc:
         _fail_usage(state, config_str, code_=exc.code, message=exc.message)

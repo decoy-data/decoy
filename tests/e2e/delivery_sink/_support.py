@@ -48,6 +48,11 @@ def run(yml: Path, *args: str):
     return runner.invoke(app, ["run", str(yml), "--json", *args])
 
 
+def run_flags(yml: Path, *args: str):
+    """`run` with exactly the caller's flags: no `--json` is added (see `run`)."""
+    return runner.invoke(app, ["run", str(yml), *args])
+
+
 def document(result) -> dict:
     """The run result document of a `--json` run, success or error."""
     try:

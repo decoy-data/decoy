@@ -192,6 +192,10 @@ def _treatment(column: dict[str, Any], path: str) -> nodes.Treatment:
     provider = rest.pop("provider", None)
     namespace = rest.pop("namespace", None)
     deterministic, vaulted = rest.pop("deterministic", False), rest.pop("vault", False)
+    # Only `faker` has a default to opt out of: elsewhere an explicit false is the default.
+    mode: bool | None = True if deterministic else None
+    if strategy == "faker" and column.get("deterministic") is False:
+        mode = False
     when = rest.pop("when", None)
     provider_config = rest.pop("provider_config", {})
     clash = sorted(set(provider_config) & (column_fields() | set(COLUMN_SYNTAX)))
@@ -203,7 +207,7 @@ def _treatment(column: dict[str, Any], path: str) -> nodes.Treatment:
     return nodes.Treatment(
         call,
         _name(namespace) if namespace is not None else None,
-        bool(deterministic),
+        mode,
         bool(vaulted),
         _expression(when, f"{path}.when") if when else None,
         NOWHERE,

@@ -13,7 +13,6 @@ import shutil
 from pathlib import Path
 from unittest import mock
 
-import decoy_engine
 import pytest
 import yaml
 from typer.testing import CliRunner
@@ -21,6 +20,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.cli.io import RunLayout, _targets
 from tests.csv_sources import csv_source
+from tests.e2e.run_stream._support import empty_streams
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from tests.run_outputs import latest_output
 
@@ -99,7 +99,7 @@ def test_run_json_lists_the_exact_tables(tmp_path: Path) -> None:
         assert Path(record["path"]).is_file()
 
 
-def test_chunked_run_reports_files_but_no_row_count(tmp_path: Path) -> None:
+def test_chunked_run_reports_files_and_counts_the_rows_it_streamed(tmp_path: Path) -> None:
     pipeline = _chunked_config(tmp_path, "full_name\nAda Example\nBen Example\n")
 
     human = runner.invoke(app, ["run", str(pipeline), "--chunked"])
@@ -112,7 +112,7 @@ def test_chunked_run_reports_files_but_no_row_count(tmp_path: Path) -> None:
     assert "Rows n/a (chunked)" in text
     record = json.loads(machine.stdout)["tables"][0]
     assert record["name"] == "patients"
-    assert record["rows"] is None
+    assert record["rows"] == 2  # the sink counts the rows it took (RUN-STREAM S2a)
     assert Path(record["path"]).resolve() == latest_output(tmp_path, "out.csv").resolve()
 
 
@@ -121,7 +121,7 @@ def test_chunked_run_that_publishes_nothing_counts_no_file(
 ) -> None:
     # The same stream-yields-nothing seam as AT-A9: the CSV writer publishes no file.
     pipeline = _chunked_config(tmp_path, "full_name\nAda Example\n")
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", lambda *a, **k: iter(()))
+    fired = empty_streams(monkeypatch)
 
     human = runner.invoke(app, ["run", str(pipeline), "--chunked"])
     machine = runner.invoke(app, ["run", str(pipeline), "--chunked", "--json"])
@@ -131,7 +131,8 @@ def test_chunked_run_that_publishes_nothing_counts_no_file(
     assert "Files 0" in _flat(human.stdout)
     record = json.loads(machine.stdout)["tables"][0]
     assert record["path"] is None
-    assert record["rows"] is None
+    assert record["rows"] == 0
+    assert fired, "the empty-stream hook did not fire"
 
 
 def test_whole_table_writer_returns_the_published_path(tmp_path: Path) -> None:

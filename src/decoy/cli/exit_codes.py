@@ -215,8 +215,8 @@ def exit_code_for(exc: BaseException) -> int:
     `unique` generate column the data cannot satisfy are 1; `fit`'s differential-privacy
     errors are 3 for a provenance refusal and a budget schedule mismatch and 1 for the rest;
     a blocking post-scan finding (`PostScanBlockedError`) is 4 and an existing vault (`vault_exists`) is 1;
-    a model that cannot load (`ModelUnavailableError`) and a route that refuses a model post-scan
-    (`PostScanRouteError`) are 1;
+    a model that cannot load (`ModelUnavailableError`), a route that refuses a model post-scan
+    (`PostScanRouteError`) and a stream the job cannot take (`runtime.streaming_unavailable`) are 1;
     Ctrl-C is 130; everything else, an `OSError` on a config read included, is 3.
 
     The engine and CLI exception types are imported here, not at module level: the CI modules
@@ -287,6 +287,10 @@ def exit_code_for(exc: BaseException) -> int:
         return EXIT_RUNTIME
     if isinstance(exc, VaultError) and exc.code in _vault_input_codes():
         return EXIT_USAGE
+    # A strict stream the job cannot take (`--chunked` with declared casting, a strategy the
+    # chunked lane declines): the request is wrong, not the run, whichever layer raised it.
+    if getattr(exc, "code", None) == reasons_runtime.STREAMING_UNAVAILABLE:
+        return EXIT_USAGE
     if isinstance(exc, usage_error_types()):
         return EXIT_USAGE
     # `EnvFlagError` ships in engine 0.24.0; the lookup is by name so 0.23.0 just has none.
@@ -327,7 +331,6 @@ def usage_error_types() -> tuple[type, ...]:
     from decoy.cli.run._context import UsageRefusal
     from decoy.cli.run._errors import OutDirUsageError
     from decoy.cli.run._execute import (
-        _ChunkedFixedWidthError,
         _ChunkedGenerateError,
         _ChunkedIntegrityError,
         _ChunkedQuarantineError,
@@ -346,7 +349,6 @@ def usage_error_types() -> tuple[type, ...]:
         ModelUnavailableError,
         PostScanRouteError,
         _ChunkedGenerateError,
-        _ChunkedFixedWidthError,
         _ChunkedIntegrityError,
         _ChunkedQuarantineError,
         TargetFormatError,

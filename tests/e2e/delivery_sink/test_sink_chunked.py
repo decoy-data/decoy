@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 from unittest import mock
 
-import decoy_engine
 import pandas as pd
 import pyarrow.parquet as pq
 import pytest
@@ -27,10 +26,9 @@ import yaml
 from decoy import _atomic, _private_file
 from decoy._atomic import AtomicWriteError
 from decoy.cli.evidence import hash_file
-from decoy.cli.io import RunLayout, _batch, _delivery, _pointer, write_chunked_output
+from decoy.cli.io import RunLayout, TargetSink, _batch, _delivery, _pointer, write_chunked_output
 from decoy.cli.io._batch import JOURNAL_NAME, FolderJournal
 from decoy.cli.io._targets import STREAMING_UNSUPPORTED, TargetFormatError
-from decoy.cli.run import _execute
 from tests.e2e.delivery_sink._support import document, latest, litter, project, run, runs
 from tests.e2e.delivery_sink.test_sink_batch import _fail_batch_replace
 from tests.e2e.delivery_sink.test_sink_batch_round2 import _crash_at_commit, _old
@@ -59,42 +57,63 @@ def _chunked(yml: Path, *args: str):
 
 def _stream(
     monkeypatch: pytest.MonkeyPatch,
+    request: pytest.FixtureRequest,
     *,
     fail: str | None = None,
     after: int = 2,
     empty: tuple[str, ...] = (),
     exc: BaseException | None = None,
 ) -> None:
-    """Patch the engine's chunk stream: `fail` raises after `after` chunks, `empty` yields none."""
-    real = decoy_engine.run_mask_chunked
+    """Patch what the engine hands the target sink: `fail` raises after `after` batches, `empty`
+    hands over none."""
+    real = TargetSink.write_batches
+    fired: list[str] = []
 
-    def patched(*args, **kwargs):
-        table = kwargs.get("table")
+    def patched(self, table, batches, *, schema):
         if table in empty:
-            return iter(())
-        chunks = real(*args, **kwargs)
+            fired.append(table)
+            return real(self, table, iter(()), schema=schema)
         if table != fail:
-            return chunks
+            return real(self, table, batches, schema=schema)
 
         def gen():
+            fired.append(table)
             for _ in range(after):
-                yield next(chunks)
+                yield next(batches)
             raise exc or RuntimeError("boom")
 
-        return gen()
+        return real(self, table, gen(), schema=schema)
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", patched)
+    monkeypatch.setattr(TargetSink, "write_batches", patched)
+    # A real source with no row and no header cell is a Parquet file (an empty CSV still has its
+    # header, which is written), and it publishes nothing for a CSV target.
+    real_header = TargetSink._header_for_empty
+    monkeypatch.setattr(
+        TargetSink,
+        "_header_for_empty",
+        lambda self, table: False if table in empty else real_header(self, table),
+    )
+    request.addfinalizer(lambda: _assert_fired(fired, fail, empty))
+
+
+def _assert_fired(fired: list[str], fail: str | None, empty: tuple[str, ...]) -> None:
+    """The hook ran for every table it was set on: a hook that never fires proves nothing."""
+    assert set(fired) >= ({fail} if fail else set()) | set(empty)
 
 
 def _count_reads(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """One entry per data read the lazy CSV reader starts. Building the reader reads no row."""
+    from decoy_engine.profile._lazy_csv import CsvLazySource
+
     reads: list[str] = []
-    real = _execute.iter_source_chunks
+    for name in ("open_batches", "iter_batches"):
+        real = getattr(CsvLazySource, name)
 
-    def counting(name, *args, **kwargs):
-        reads.append(name)
-        return real(name, *args, **kwargs)
+        def counting(self, *args, _real=real, _name=name, **kwargs):
+            reads.append(_name)
+            return _real(self, *args, **kwargs)
 
-    monkeypatch.setattr(_execute, "iter_source_chunks", counting)
+        monkeypatch.setattr(CsvLazySource, name, counting)
     return reads
 
 
@@ -136,13 +155,13 @@ def test_at14c_a_chunked_project_run_makes_both_tables_current_together(tmp_path
 
 @posix
 def test_at15_a_failed_second_table_leaves_the_previous_run_current(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     root, yml = _proj(tmp_path, tables=3)
     assert _chunked(yml).exit_code == 0
     (first,) = runs(root)
     link = (root / "out" / "orders" / "current").resolve()
-    _stream(monkeypatch, fail="t2", after=1)
+    _stream(monkeypatch, request, fail="t2", after=1)
     result = _chunked(yml)
     assert result.exit_code == 3, result.output[-400:]
     assert latest(root) == first.name
@@ -153,7 +172,7 @@ def test_at15_a_failed_second_table_leaves_the_previous_run_current(
 
 @posix
 def test_at76_an_empty_csv_table_beside_a_good_one_reserves_no_member(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     root, yml = _proj(tmp_path)
     placed: list[str] = []
@@ -164,7 +183,7 @@ def test_at76_an_empty_csv_table_beside_a_good_one_reserves_no_member(
         return real(self, table, raw)
 
     monkeypatch.setattr(_delivery._Reserved, "place", spy)
-    _stream(monkeypatch, empty=("t1",))
+    _stream(monkeypatch, request, empty=("t1",))
     result = _chunked(yml)
     doc = document(result)
     assert placed == ["t2"]
@@ -179,10 +198,10 @@ def test_at76_an_empty_csv_table_beside_a_good_one_reserves_no_member(
 
 @posix
 def test_at76_every_csv_source_empty_delivers_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
-    _stream(monkeypatch, empty=("t1", "t2"))
+    _stream(monkeypatch, request, empty=("t1", "t2"))
     result = _chunked(yml)
     doc = document(result)
     assert doc["delivery"]["outcome"] == "nothing"
@@ -245,13 +264,13 @@ def test_at76c_the_writer_refuses_an_archive_csv_before_it_reads_or_reserves(
 
 @posix
 def test_at87a_a_late_stream_fault_keeps_every_old_file_in_a_fixed_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
     out = tmp_path / "o"
     _old(out, ["t1.csv", "t2.csv"])
     with monkeypatch.context() as bad:
-        _stream(bad, fail="t2", after=3)
+        _stream(bad, request, fail="t2", after=3)
         result = _chunked(yml, "--out-dir", str(out))
     assert result.exit_code == 3, result.output[-400:]
     assert (out / "t1.csv").read_bytes() == b"old-t1.csv"
@@ -264,12 +283,12 @@ def test_at87a_a_late_stream_fault_keeps_every_old_file_in_a_fixed_folder(
 
 @posix
 def test_at87b_a_host_without_the_pointer_keeps_the_deferred_run_folder(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     root, yml = _proj(tmp_path)
     monkeypatch.setattr(_pointer, "_pointer_supported", lambda: False)
     with monkeypatch.context() as bad:
-        _stream(bad, fail="t2", after=3)
+        _stream(bad, request, fail="t2", after=3)
         failed = _chunked(yml)
     assert failed.exit_code == 3, failed.output[-400:]
     assert latest(root) is None
@@ -313,14 +332,14 @@ def test_ck02_a_leftover_journal_is_rolled_back_before_the_first_chunk(
     _old(out, ["t1.csv"])
     _crash_at_commit(out, "t1.csv", "t2.csv")
     state: list[tuple[bytes, bool, bool]] = []
-    real = decoy_engine.run_mask_chunked
+    real = TargetSink.write_batches
 
-    def first_chunk_sees(*args, **kwargs):
+    def first_write_sees(self, *args, **kwargs):
         if not state:
             state.append(((out / "t1.csv").read_bytes(), (out / "t2.csv").exists(), _journal(out)))
-        return real(*args, **kwargs)
+        return real(self, *args, **kwargs)
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", first_chunk_sees)
+    monkeypatch.setattr(TargetSink, "write_batches", first_write_sees)
     result = _chunked(yml, "--out-dir", str(out))
     assert result.exit_code == 0, result.output[-400:]
     assert state == [(b"old-t1.csv", False, False)]
@@ -468,7 +487,7 @@ def test_ck08_a_chunked_target_nine_folders_deep_is_refused_at_the_gate(
 @posix
 @pytest.mark.parametrize("shape", ["run_folder", "fixed"])
 def test_ck09_json_human_and_evidence_agree_on_what_was_delivered(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, shape: str, request: pytest.FixtureRequest
 ) -> None:
     from typer.testing import CliRunner
 
@@ -494,7 +513,7 @@ def test_ck09_json_human_and_evidence_agree_on_what_was_delivered(
     assert "t1.csv" in human.output and "t2.csv" in human.output
     # A failed table: no path anywhere, and the old evidence file is untouched.
     evidence.write_text('{"old": true}\n', encoding="utf-8")
-    _stream(monkeypatch, fail="t2", after=1)
+    _stream(monkeypatch, request, fail="t2", after=1)
     failed = _chunked(yml, *where, "--evidence-out", str(evidence))
     assert failed.exit_code == 3, failed.output[-400:]
     assert json.loads(evidence.read_text(encoding="utf-8")) == {"old": True}
@@ -525,14 +544,14 @@ def test_ck10_an_uncertain_final_sync_still_delivers_and_shows_no_path(
 @posix
 @pytest.mark.parametrize("fault", ["stream", "replace", "journal", "busy"])
 def test_ck11_no_failure_text_carries_a_cell_value_or_a_staged_name(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fault: str, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path, cell=SENTINEL)
     out = tmp_path / "o"
     _old(out, ["t1.csv", "t2.csv"])
     args: list[str] = ["--out-dir", str(out)]
     if fault == "stream":
-        _stream(monkeypatch, fail="t2", after=1, exc=RuntimeError(f"bad {SENTINEL}"))
+        _stream(monkeypatch, request, fail="t2", after=1, exc=RuntimeError(f"bad {SENTINEL}"))
         result = _chunked(yml, *args)
     elif fault == "replace":
         with _fail_batch_replace(2):
@@ -579,14 +598,14 @@ def test_ck12_pin_a_non_posix_run_keeps_the_first_file_when_the_second_rename_fa
 
 @posix
 def test_ck13_pin_an_all_empty_fixed_run_keeps_the_old_files_and_shows_no_path(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
     out = tmp_path / "o"
     _old(out, ["t1.csv", "t2.csv"])
     before = {"t1": hash_file(out / "t1.csv"), "t2": hash_file(out / "t2.csv")}
     evidence = tmp_path / "e.json"
-    _stream(monkeypatch, empty=("t1", "t2"))
+    _stream(monkeypatch, request, empty=("t1", "t2"))
     result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
     assert (out / "t1.csv").read_bytes() == b"old-t1.csv"
     assert (out / "t2.csv").read_bytes() == b"old-t2.csv"
@@ -598,7 +617,7 @@ def test_ck13_pin_an_all_empty_fixed_run_keeps_the_old_files_and_shows_no_path(
 
 @posix
 def test_ck14_an_unappliable_journal_stops_a_run_whose_sources_are_all_empty(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
     out = tmp_path / "o"
@@ -610,7 +629,7 @@ def test_ck14_an_unappliable_journal_stops_a_run_whose_sources_are_all_empty(
         raise AtomicWriteError(_atomic.ATOMIC_ROLLBACK_INCOMPLETE)
 
     monkeypatch.setattr(FolderJournal, "recover", stuck)
-    _stream(monkeypatch, empty=("t1", "t2"))
+    _stream(monkeypatch, request, empty=("t1", "t2"))
     result = _chunked(yml, "--out-dir", str(out))
     assert result.exit_code == 3, result.output[-400:]
     assert "publication_failed" in result.output
@@ -620,7 +639,7 @@ def test_ck14_an_unappliable_journal_stops_a_run_whose_sources_are_all_empty(
 
 @posix
 def test_ck15_evidence_fingerprints_the_files_a_recovery_retry_restored(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
     out = tmp_path / "o"
@@ -636,7 +655,7 @@ def test_ck15_evidence_fingerprints_the_files_a_recovery_retry_restored(
         real(self, hold)
 
     monkeypatch.setattr(FolderJournal, "recover", fail_once)
-    _stream(monkeypatch, empty=("t1", "t2"))
+    _stream(monkeypatch, request, empty=("t1", "t2"))
     evidence = tmp_path / "e.json"
     result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
     assert result.exit_code == 0, result.output[-400:]
@@ -725,7 +744,7 @@ def test_ck18_a_chunked_target_in_a_new_subfolder_is_delivered(tmp_path: Path) -
 
 @posix
 def test_ck15b_a_retry_with_a_slot_still_fingerprints_the_restored_files(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
     out = tmp_path / "o"
@@ -741,7 +760,7 @@ def test_ck15b_a_retry_with_a_slot_still_fingerprints_the_restored_files(
         real(self, hold)
 
     monkeypatch.setattr(FolderJournal, "recover", fail_once)
-    _stream(monkeypatch, empty=("t1",))  # t2 has a slot
+    _stream(monkeypatch, request, empty=("t1",))  # t2 has a slot
     evidence = tmp_path / "e.json"
     result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
     assert result.exit_code == 0, result.output[-400:]
@@ -752,7 +771,7 @@ def test_ck15b_a_retry_with_a_slot_still_fingerprints_the_restored_files(
 
 @posix
 def test_ck14b_an_unappliable_journal_stops_a_run_that_has_a_slot_and_leaves_no_stage(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
 ) -> None:
     _root, yml = _proj(tmp_path)
     out = tmp_path / "o"
@@ -764,7 +783,7 @@ def test_ck14b_an_unappliable_journal_stops_a_run_that_has_a_slot_and_leaves_no_
         raise AtomicWriteError(_atomic.ATOMIC_ROLLBACK_INCOMPLETE)
 
     monkeypatch.setattr(FolderJournal, "recover", stuck)
-    _stream(monkeypatch, empty=("t1",))  # t2 has a slot
+    _stream(monkeypatch, request, empty=("t1",))  # t2 has a slot
     evidence = tmp_path / "e.json"
     result = _chunked(yml, "--out-dir", str(out), "--evidence-out", str(evidence))
     assert result.exit_code == 3, result.output[-400:]

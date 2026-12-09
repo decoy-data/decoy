@@ -13,7 +13,6 @@ import stat
 from pathlib import Path
 from typing import Any
 
-import decoy_engine
 import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as pacsv
@@ -26,6 +25,7 @@ import decoy
 from decoy.__main__ import app
 from decoy.cli.io import _targets
 from tests.csv_sources import file_source
+from tests.e2e.run_stream._support import empty_streams, fail_after_first_batch
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
@@ -110,18 +110,8 @@ def _sha(path: Path) -> str:
 
 
 def _fail_after_first_chunk(monkeypatch: pytest.MonkeyPatch, exc: BaseException) -> None:
-    real = decoy_engine.run_mask_chunked
-
-    def patched(*args: Any, **kwargs: Any) -> Any:
-        chunks = real(*args, **kwargs)
-
-        def gen() -> Any:
-            yield next(chunks)
-            raise exc
-
-        return gen()
-
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", patched)
+    # The failing run each caller asserts on is the proof that the hook fired.
+    fail_after_first_batch(monkeypatch, exc)
 
 
 # -- AT-A1, AT-A2: chunked writers ---------------------------------------------------------
@@ -212,8 +202,9 @@ def test_a_chunked_source_that_yields_nothing_leaves_the_prior_output_alone(
     cfg = _config(tmp_path)
     target = tmp_path / "out.csv"
     target.write_bytes(_PRIOR)
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", lambda *a, **k: iter(()))
+    fired = empty_streams(monkeypatch)
     result = _chunked(cfg)
+    assert fired, "the empty-stream hook did not fire"
     assert result.exit_code == 0, result.output
     assert target.read_bytes() == _PRIOR
     assert _temps(tmp_path) == []

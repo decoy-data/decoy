@@ -61,9 +61,9 @@ class Cell:
     stack: ExitStack | None = None
     ledger: Ledger | None = None
 
-    def sink(self) -> TargetSink:
+    def sink(self, on_retained: Callable[[], None] | None = None) -> TargetSink:
         self.stack, self.ledger = ExitStack(), Ledger()
-        return TargetSink(self.delivery, self.config, self.layout, self.ledger)
+        return TargetSink(self.delivery, self.config, self.layout, self.ledger, on_retained)
 
     def finish(self) -> None:
         """What `execute` does after the engine returns: the one publish, on the staged kinds."""
@@ -410,6 +410,46 @@ def test_unknown_table_is_counted_not_written() -> None:
     assert sink.rows_written() == {"undeclared": 3}
 
 
+def test_a_refused_write_closes_the_stream_it_opened() -> None:
+    """A refusal part-way through a table must not leave the stream (and the engine's batches
+    behind it) open until the collector runs."""
+    delivery = mock.Mock()
+    seen: list[object] = []
+
+    def refuse(stream, *args, **kwargs):
+        seen.append(stream)
+        next(stream)
+        raise RuntimeError("refused")
+
+    delivery.write_chunked.side_effect = refuse
+    sink = TargetSink(delivery, _targets({"t1": "t1.csv"}), mock.Mock(), Ledger())
+    with pytest.raises(RuntimeError, match="refused"):
+        sink.write_batches("t1", _batches(["a", "b"], ["c"]), schema=SCHEMA)
+    import inspect
+
+    assert inspect.getgeneratorstate(seen[0]) == inspect.GEN_CLOSED  # type: ignore[arg-type]
+
+
+def test_a_chunked_sink_writes_no_header_for_an_empty_source_that_is_not_csv() -> None:
+    seen: list[list[object]] = []
+
+    def drain(stream, *args, **kwargs):
+        seen.append(list(stream))
+
+    for chunked, source_format, header in (
+        (True, "parquet", False),
+        (True, "csv", True),
+        (False, "parquet", True),
+    ):
+        seen.clear()
+        delivery = mock.Mock()
+        delivery.write_chunked.side_effect = drain
+        config = {**_targets({"t1": "t1.csv"}), "sources": {"t1": {"format": source_format}}}
+        sink = TargetSink(delivery, config, mock.Mock(), Ledger(), chunked=chunked)
+        sink.write_batches("t1", iter(()), schema=SCHEMA)
+        assert bool(seen[0]) is header, (chunked, source_format)
+
+
 # --- one reader of "which entries are local file targets" ------------------------------------
 
 ENTRIES = {
@@ -555,3 +595,45 @@ def test_an_interrupt_in_the_final_sync_still_records_the_committed_file(
         cell.delivery.publish_tables(cell.ledger, ["t1", "t2"])
     assert cell.finals["t1"].is_file()
     assert set(cell.ledger) == {"t1"}
+
+
+@posix
+@pytest.mark.parametrize("end", ["commit", "abort"])
+@pytest.mark.parametrize("fails", [False, True], ids=["removed", "retained"])
+def test_a_spill_arena_that_is_not_removed_is_reported_and_never_raised(
+    make, monkeypatch: pytest.MonkeyPatch, end: str, fails: bool
+) -> None:
+    from decoy_engine.fileaccess import CleanupReport, ScratchArena
+    from decoy_engine.fileaccess._scratch_reports import Disposition
+
+    if fails:
+        monkeypatch.setattr(
+            ScratchArena,
+            "reclaim",
+            lambda self: CleanupReport(disposition=Disposition.RETAINED),
+        )
+    told: list[str] = []
+    cell = make(_strict)
+    sink = cell.sink(lambda: told.append("retained"))
+    with cell.stack:
+        sink.open_spill_scratch()
+        getattr(sink, end)()
+    assert sink.scratch_retained is fails
+    assert told == (["retained"] if fails else [])
+    cell.delivery.abort()
+
+
+@posix
+@pytest.mark.parametrize("end", ["open", "committed"])
+def test_release_closes_an_open_sink_and_leaves_a_finished_one(make, end: str) -> None:
+    cell = make(_strict)
+    sink = cell.sink()
+    with cell.stack:
+        sink.open_spill_scratch()
+        if end == "committed":
+            sink.commit()
+        sink.release()
+        sink.release()  # idempotent
+    assert sink._state == ("aborted" if end == "open" else "committed")
+    assert sink._arena is None  # reclaimed once, by commit or by release
+    cell.delivery.abort()

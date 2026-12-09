@@ -32,6 +32,7 @@ They come in this order, each optional.
 |---|---|
 | `in <namespace>` | Columns in the same namespace turn equal inputs into equal outputs. Use one name across tables for values that must still match. `hash`, `fpe` and `tokenize` need one; the engine checks this when it plans the run. |
 | `deterministic` | For `faker`, `categorical` and `shuffle`: equal inputs give equal outputs. Without it the value depends on the row's position. |
+| `positional` | For `faker` only: the value depends on the row's position, not on the input. Use it for a column where equal inputs do not need equal outputs. It takes the place of `deterministic`; the two cannot be written together. It is the same as `deterministic: false` in YAML. |
 | `vaulted` | Records the mapping in the token vault so it can be reversed later. |
 | `when <condition>` | Masks only the rows where the condition holds. |
 

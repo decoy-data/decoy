@@ -39,6 +39,18 @@ _AS = "AS.2: /as(?![A-Za-z0-9_])(?=BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BL
     "BLANK", _BLANK
 ).replace("NAME_PATTERN_HERE", NAME_PATTERN)
 
+# `positional` is the mode word only where no statement can start with it. A column may be called
+# `positional`, so the word does not match when what follows reads as the rest of a column
+# statement: `:`, `,`, `=`, `<-`, or an `as` shape. (`deterministic` is a plain keyword.)
+_POSITIONAL = (
+    (
+        "POSITIONAL.2: /positional(?![A-Za-z0-9_])(?!BLANK*(?::|,|=|<-))"
+        "(?!BLANK+as(?![A-Za-z0-9_])BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BLANK*[(:])/"
+    )
+    .replace("BLANK", _BLANK)
+    .replace("NAME_PATTERN_HERE", NAME_PATTERN)
+)
+
 GRAMMAR = (
     r"""
 start: DECOY NUMBER pipeline
@@ -119,7 +131,9 @@ limit: LIMIT NUMBER
 dedupe: DEDUPE [ON names]
 drop: DROP names
 
-treatment: call [namespace] [DETERMINISTIC] [VAULTED] [condition]
+treatment: call [namespace] [mode] [VAULTED] [condition]
+// One word picks how a `faker` draw is keyed; both together are a syntax error.
+mode: DETERMINISTIC | POSITIONAL
 namespace: IN name
 condition: WHEN expression
 
@@ -176,6 +190,8 @@ COMMENT: /COMMENT_PATTERN_HERE/
     + "\n".join(f"{word.upper()}.2: /{word}(?![A-Za-z0-9_])/" for word in _KEYWORDS)
     + "\n"
     + _AS
+    + "\n"
+    + _POSITIONAL
 )
 
 KEYWORD_TERMINALS = frozenset(word.upper() for word in _KEYWORDS)
@@ -201,6 +217,7 @@ DISPLAY = {
     "ARROW": "`<-`",
     "ARROW_RIGHT": "`->`",
     "AS": "`as`",
+    "POSITIONAL": "`positional`",
     "REVIEW_MARK": "`?`",
     "PERCENT_SIGN": "`%`",
     "DOT": "`.`",

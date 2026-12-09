@@ -9,6 +9,7 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import sign_release
@@ -238,3 +239,69 @@ def test_at_k2_inject_keys_refuses_a_bad_template_and_writes_nothing(tmp_path):
         r = run_signer("inject-keys", "--key", str(key), "--in", str(src), "--out", str(out))
         assert r.returncode == 1 and r.stderr.strip() == "inject-keys: failed", name
         assert not out.exists() and not list(tmp_path.glob("out.sh.*")), name
+
+
+# ---- AT-SV of the S0a3 plan: `sshsig_verify`, the tool name and the child environment
+CHILD_ENV = {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PATH": "/usr/bin:/usr/bin:/bin"}
+
+
+def _record_runs(monkeypatch):
+    """Record the argv and env of each child `sign_release` starts, and run it for real."""
+    calls: list[dict] = []
+    real = sign_release.subprocess.run
+
+    def run(argv, **kwargs):
+        calls.append({"argv": list(argv), "env": kwargs.get("env")})
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(sign_release.subprocess, "run", run)
+    return calls
+
+
+@needs_ssh_keygen
+def test_sshsig_verify_accepts_its_own_signature_and_nothing_else(tmp_path, monkeypatch):
+    import shutil
+    import tempfile
+
+    key, other = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    data, sig = tmp_path / "data", tmp_path / "data.sshsig"
+    data.write_bytes(b"release bytes")
+    sign_release.sshsig_file(data, sig, key)
+    pem = public_pem(key)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    calls = _record_runs(monkeypatch)
+    assert sign_release.sshsig_verify(data, sig, pem) is True
+    assert calls[0]["argv"][0] == shutil.which("ssh-keygen")
+    assert calls[0]["env"] == CHILD_ENV
+    assert list(scratch.iterdir()) == []  # the allowed-signers file is gone
+    assert sign_release.sshsig_verify(data, sig, public_pem(other)) is False
+    changed = tmp_path / "changed"
+    changed.write_bytes(b"release byteS")
+    assert sign_release.sshsig_verify(changed, sig, pem) is False
+    assert sign_release.sshsig_verify(data, tmp_path / "missing.sshsig", pem) is False
+    assert sign_release.sshsig_verify(tmp_path / "missing", sig, pem) is False
+
+
+@needs_ssh_keygen
+def test_the_signing_child_gets_the_fixed_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", "caller secret")
+    monkeypatch.setenv("DECOY_SEED_SECRET", "caller seed")
+    data = tmp_path / "data"
+    data.write_bytes(b"x")
+    calls = _record_runs(monkeypatch)
+    sign_release.sshsig_file(data, tmp_path / "data.sshsig", Ed25519PrivateKey.generate())
+    sign = [c for c in calls if "sign" in c["argv"]]
+    assert [c["env"] for c in sign] == [CHILD_ENV]
+
+
+def test_a_missing_tool_name_makes_sign_raise_and_verify_false(tmp_path, monkeypatch):
+    monkeypatch.setattr(sign_release, "SSH_KEYGEN", "decoy-no-such-tool")
+    data = tmp_path / "data"
+    data.write_bytes(b"x")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    with pytest.raises(RuntimeError, match="ssh-keygen failed"):
+        sign_release.sshsig_file(data, tmp_path / "data.sshsig", Ed25519PrivateKey.generate())
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+    assert sign_release.sshsig_verify(data, data, public_pem(Ed25519PrivateKey.generate())) is False

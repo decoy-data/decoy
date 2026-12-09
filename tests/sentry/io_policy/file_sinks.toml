@@ -301,7 +301,7 @@ reason = "The PipelineConfig JSON schema, published as is."
 
 [[row]]
 file = "distribution/installer.py"
-function = "_extract_bundle"
+function = "extract_bundle"
 sink = "extractall"
 ordinal = 1
 disposition = "public"

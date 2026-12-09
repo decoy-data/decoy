@@ -43,6 +43,7 @@ def _classifier_exit(exc: Exception) -> int:
         layout=None,
         result=None,
         _run_started_at=datetime.now(timezone.utc),
+        _cli_warnings=[],
     )
     with pytest.raises(typer.Exit) as info:
         _errors.fail(ctx, exc)  # type: ignore[arg-type]
@@ -68,7 +69,7 @@ def _pre_run(exit_code: int) -> PreRunCheckError:
 
 
 def _run_categories() -> dict[str, Any]:
-    from decoy_engine import GenerationError
+    from decoy_engine import GenerationError, reasons
     from decoy_engine.errors import DecoyError
     from decoy_engine.execution import ExecutionError
 
@@ -84,6 +85,9 @@ def _run_categories() -> dict[str, Any]:
         ),
         "other generation error": GenerationError(code="dtype_unsafe", message="x"),
         "native gate": _bare(_native_gate.NativeGateError),
+        "streaming unavailable": ExecutionError(
+            code=reasons.runtime.STREAMING_UNAVAILABLE, message="x"
+        ),
         "runtime error": RuntimeError("boom"),
         "os error": OSError("disk"),
         "value error": ValueError("bad"),
@@ -105,6 +109,7 @@ _BASE_TABLE: dict[str, tuple[str, int]] = {
     "other generation error": ("runtime", 3),
     "pre-run capacity": ("capacity", 5),
     "pre-run usage": ("usage", 1),
+    "streaming unavailable": ("usage", 1),
     "runtime error": ("runtime", 3),
     "uniqueness impossible": ("usage", 1),
     "value error": ("runtime", 3),
@@ -124,7 +129,6 @@ _BASE_TABLE: dict[str, tuple[str, int]] = {
     "usage type TargetFormatError": ("usage", 1),
     "usage type UnsupportedCloudEndpointError": ("usage", 1),
     "usage type UsageRefusal": ("usage", 1),
-    "usage type _ChunkedFixedWidthError": ("usage", 1),
     "usage type _ChunkedGenerateError": ("usage", 1),
     "usage type _ChunkedIntegrityError": ("usage", 1),
     "usage type _ChunkedQuarantineError": ("usage", 1),

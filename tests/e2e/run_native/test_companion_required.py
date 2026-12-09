@@ -243,7 +243,7 @@ def test_at8_chunked_default_run_refuses(
 ):
     config = _hash_eligible_config(tmp_path)
     calls = _Calls()
-    calls.watch(monkeypatch, "decoy.cli.run._execute._run_chunked_mask")
+    calls.watch(monkeypatch, "decoy.cli.run._execute.lazy_sources")
     result = runner.invoke(app, ["run", str(config), "--chunked", "--json"])
     assert result.exit_code == EXIT_USAGE, result.output
     assert _doc(result)["code"] == "native_required_absent"

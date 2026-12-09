@@ -28,15 +28,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from packaging_tools.candidate import (  # noqa: E402
-    GATED_TARGETS,
     SMOKE_STEPS,
     SUMMARY_SCHEMA,
     identity_matches,
     read_candidate,
+    release_targets,
     strict_json,
 )
-
-from decoy.distribution.targets import SUPPORTED_TARGETS  # noqa: E402
 
 LOG = ROOT / "docs" / "release" / "smoke-log.md"
 CANONICAL_HEADING = "## Release candidate smoke"
@@ -56,7 +54,7 @@ _URL = re.compile(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~%/-]*)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # The log is public and a summary is untrusted input: a platform cell is a supported,
 # ungated target tag, never a host or user name.
-PLATFORMS = frozenset(SUPPORTED_TARGETS) - frozenset(GATED_TARGETS)
+PLATFORMS = release_targets()
 
 
 class Refused(Exception):

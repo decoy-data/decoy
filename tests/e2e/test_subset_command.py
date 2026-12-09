@@ -486,3 +486,29 @@ def test_dry_run_out_combo_warns_but_does_not_write(tmp_path: Path):
     result = runner.invoke(app, ["subset", str(p), "--dry-run", "--output", str(out_dir)])
     assert result.exit_code == 0, result.output
     assert not out_dir.exists()
+
+
+def test_relative_source_paths_resolve_against_the_pipeline_folder(tmp_path: Path, monkeypatch):
+    """`decoy init` writes `../../data/<t>.parquet`; subset must read it like `run` does."""
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_customers_orders(data)
+    pipe_dir = tmp_path / "proj" / "pipelines"
+    pipe_dir.mkdir(parents=True)
+    config = _base_config(
+        tmp_path, Path("../../data/customers.parquet"), Path("../../data/orders.parquet")
+    )
+    config["subset"] = {
+        "seeds": [{"table": "customers", "mode": "sample", "key_columns": ["id"], "fraction": 0.25}]
+    }
+    p = _write_config(pipe_dir, config)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    for cwd in (tmp_path / "proj", other):
+        monkeypatch.chdir(cwd)
+        dry = runner.invoke(app, ["subset", str(p), "--dry-run"])
+        assert dry.exit_code == 0, dry.output
+        out_dir = cwd / "subset_out"
+        real = runner.invoke(app, ["subset", str(p), "-o", str(out_dir)])
+        assert real.exit_code == 0, real.output
+        assert (out_dir / "subset-manifest.json").exists()

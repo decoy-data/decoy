@@ -149,6 +149,8 @@ _VAULT_REF_LITERALS = {
 }
 _VAULT_SURFACES = ["run", "tokenize", "unmask", "report vault", "decoy.mask()"]
 _API_VAULT_REFUSAL = "secret_provider_unknown: The referenced secret provider is not registered."
+# What a scheme the CLI registers no provider for (`nope:x`, `ftp:x`) prints, in text and --json.
+UNKNOWN_PROVIDER = guidance.SECRET_REMEDIES["secret_provider_unknown"]
 
 
 def _vault_cfg(d: Path, ref: str, strategy: str = "hash") -> Path:
@@ -314,7 +316,7 @@ def _upper(ref: str) -> str:
         ("file:/tmp/secret", None),
         ("FILE:/tmp/secret", None),
         (VAULT_REF, None),  # parses; the engine refuses it as secret_provider_unknown
-        ("nope:x", "INVALID"),
+        ("nope:x", "UNKNOWN"),
         ("", "INVALID"),
         ("env:", "INVALID"),
         ("not a ref", "INVALID"),
@@ -326,7 +328,7 @@ def _upper(ref: str) -> str:
 def test_the_one_shape_rule(ref: object, problem: str | None) -> None:
     from decoy import _mask_secret
 
-    expected = _mask_secret.INVALID if problem else None
+    expected = {None: None, "INVALID": _mask_secret.INVALID, "UNKNOWN": UNKNOWN_PROVIDER}[problem]
     assert _mask_secret.mask_secret_ref_problem(ref) == expected
 
 
@@ -380,15 +382,13 @@ def test_an_upper_case_scheme_flag_is_accepted_by_run_tokenize_and_the_api(
 
 @pytest.mark.parametrize("surface", ["run", "tokenize", "decoy.mask()"])
 def test_an_unknown_scheme_gives_the_one_text_everywhere(tmp_path: Path, surface: str) -> None:
-    from decoy import _mask_secret
-
     cfg = _plain_cfg(tmp_path)
     if surface == "decoy.mask()":
         from decoy.api import MaskSecretConfigError, mask
 
         with pytest.raises(MaskSecretConfigError) as info:
             mask(config=cfg, mask_secret="nope:x")
-        assert str(info.value) == _mask_secret.INVALID
+        assert str(info.value) == UNKNOWN_PROVIDER
         return
     argv = {
         "run": ["run", str(cfg)],
@@ -397,14 +397,13 @@ def test_an_unknown_scheme_gives_the_one_text_everywhere(tmp_path: Path, surface
     result = runner.invoke(app, [*argv, "--mask-secret", "nope:x", "--json"])
 
     assert result.exit_code == EXIT_USAGE, result.output
-    assert json.loads(result.stdout)["error"] == _mask_secret.INVALID
+    assert json.loads(result.stdout)["error"] == UNKNOWN_PROVIDER
 
 
 @pytest.mark.parametrize("surface", ["run", "tokenize", "decoy.mask()"])
 def test_a_yaml_ref_with_an_unknown_scheme_gives_the_same_text(
     tmp_path: Path, surface: str
 ) -> None:
-    from decoy import _mask_secret
 
     cfg = _config(tmp_path, {"seed": 42, "mask_secret_ref": "nope:x"})
     if surface == "decoy.mask()":
@@ -412,10 +411,10 @@ def test_a_yaml_ref_with_an_unknown_scheme_gives_the_same_text(
 
         with pytest.raises(MaskSecretConfigError) as info:
             mask(config=cfg)
-        assert str(info.value) == _mask_secret.INVALID
+        assert str(info.value) == UNKNOWN_PROVIDER
         return
     argv = _argv(surface, cfg, tmp_path)
     result = runner.invoke(app, [*argv, "--json"])
 
     assert result.exit_code == EXIT_USAGE, result.output
-    assert json.loads(result.stdout)["error"] == _mask_secret.INVALID
+    assert json.loads(result.stdout)["error"] == UNKNOWN_PROVIDER

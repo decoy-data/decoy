@@ -409,12 +409,14 @@ def test_file_changed_after_gate_is_refused_by_engine(
 # AT-9
 
 
-def test_multi_table_chunked_still_refused_until_c1d(tmp_path: Path) -> None:
+def test_multi_table_chunked_runs_the_shape_rule_on_the_stream(tmp_path: Path) -> None:
+    """Pinned as refused until `--chunked` took the strict stream (RUN-STREAM S2a): the engine now
+    shapes each table before its first batch, so the run publishes both tables."""
     cfg = _two_table_config(tmp_path)
     assert runner.invoke(app, ["run", str(cfg), "--json"]).exit_code == 0
     chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--json"])
-    assert chunked.exit_code == 1, chunked.output
-    assert REQUIRED in chunked.output
+    assert chunked.exit_code == 0, chunked.output
+    assert REQUIRED not in chunked.output
 
 
 # AT-10
@@ -461,7 +463,8 @@ def test_bucketize_on_zero_row_float_parquet(tmp_path: Path) -> None:
     out = _out(tmp_path)
     assert out.num_rows == 0
     assert out.column_names == ["id", "balance"]
-    # Pinned until C1d: the engine's chunked compile has no first batch to take a type from.
+    # Pinned as refused until `--chunked` took the strict stream (RUN-STREAM S2a): the stream is
+    # handed the source schema, so a zero-row table needs no first batch to take a type from.
     chunked = runner.invoke(app, ["run", str(cfg), "--chunked", "--json"])
-    assert chunked.exit_code == 1, chunked.output
-    assert REQUIRED in chunked.output
+    assert chunked.exit_code == 0, chunked.output
+    assert out.num_rows == 0
