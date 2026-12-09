@@ -281,8 +281,8 @@ def _config_with_undeclared_column() -> dict:
                 "name": "customers",
                 "columns": [
                     {"name": "email", "strategy": "faker", "provider": "person_email"},
-                    # no strategy declared -- rationale must say so
-                    {"name": "internal_id"},
+                    # `none` is the strategy for "nothing declared"; the schema requires the key
+                    {"name": "internal_id", "strategy": "none"},
                 ],
             }
         ],
@@ -341,3 +341,41 @@ def test_compile_non_utf8_config_errors_cleanly(tmp_path: Path) -> None:
     # The config loader's one refusal: its code and fixed text, no decoded byte, no traceback.
     assert payload["code"] == "yaml.not_utf8"
     assert payload["error"] == "Pipeline YAML is not UTF-8 text."
+
+
+def test_compile_refuses_a_schema_invalid_config_and_writes_no_artifact(tmp_path: Path) -> None:
+    """KEY-ONE C2b: compile runs the schema first, so a config `decoy run` refuses writes nothing."""
+    cfg = tmp_path / "invalid.yaml"
+    # No `version`, no `sources` and no `targets`: the schema refuses it; the raw compile did not.
+    _write_yaml(
+        cfg,
+        {
+            "global_settings": {"seed": 7},
+            "tables": [{"name": "t", "columns": [{"name": "id", "strategy": "passthrough"}]}],
+        },
+    )
+    fresh = tmp_path / "fresh.plan.json"
+    kept = tmp_path / "kept.plan.json"
+    kept.write_text("PRIOR", encoding="utf-8")
+
+    for artifact in (fresh, kept):
+        result = runner.invoke(
+            app, ["validate", "compile", str(cfg), "--output", str(artifact), "--json"]
+        )
+        assert result.exit_code == 1, result.output
+        assert _json.loads(result.stdout)["status"] == "error"
+    assert not fresh.exists()
+    assert kept.read_text(encoding="utf-8") == "PRIOR"
+
+
+def test_compile_hash_is_the_validated_dump_hash_the_run_records(tmp_path: Path) -> None:
+    """KEY-ONE C2b: the compile hash covers the validated dump, as `decoy run` records it."""
+    from decoy_engine import parse_pipeline_config, pipeline_config_hash
+
+    config = _minimal_config()
+    cfg = tmp_path / "pipeline.yaml"
+    _write_yaml(cfg, config)
+    result = runner.invoke(app, ["validate", "compile", str(cfg), "--no-profile", "--json"])
+    assert result.exit_code == 0, result.output
+    dump = parse_pipeline_config(config).model_dump()
+    assert _json.loads(result.stdout)["pipeline_config_hash"] == pipeline_config_hash(dump)
