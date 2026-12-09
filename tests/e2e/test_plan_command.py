@@ -18,6 +18,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from tests.csv_sources import csv_source
 
 runner = CliRunner()
 
@@ -26,9 +27,16 @@ def _write_yaml(path: Path, data: dict) -> None:
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
 
 
+# `compile` runs the schema first (KEY-ONE C2b), so every fixture is a valid version 2 pipeline.
+_SOURCES = {"customers": csv_source("in.csv")}
+_TARGETS = {"customers": {"type": "file", "format": "csv", "path": "out.csv"}}
+
+
 def _good_config() -> dict:
     """Minimal config that compiles cleanly when --no-profile is used."""
     return {
+        "version": 2,
+        "sources": _SOURCES,
         "global_settings": {"seed": 7},
         "tables": [
             {
@@ -45,6 +53,7 @@ def _good_config() -> dict:
                 ],
             }
         ],
+        "targets": _TARGETS,
     }
 
 
@@ -187,6 +196,8 @@ def test_no_profile_rejects_unique_cardinality_mode(tmp_path: Path) -> None:
     cardinality_mode: unique because the pool-capacity pre-flight check
     cannot run without profile data; the runtime failure mode is severe."""
     config = {
+        "version": 2,
+        "sources": _SOURCES,
         "global_settings": {"seed": 1},
         "tables": [
             {
@@ -203,6 +214,7 @@ def test_no_profile_rejects_unique_cardinality_mode(tmp_path: Path) -> None:
                 ],
             }
         ],
+        "targets": _TARGETS,
     }
     config_path = tmp_path / "pipeline.yaml"
     _write_yaml(config_path, config)
