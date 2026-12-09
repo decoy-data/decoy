@@ -211,6 +211,16 @@ SPELLING_SEEDS = {
         "    return str(saved)\n",
         "audit",
     ),
+    "parameter reassigned from an exception": (
+        "def f(cmd, failure=None):\n    try:\n        pass\n    except ValueError as exc:\n"
+        "        failure = exc\n    cmd.fail(str(failure))\n",
+        "audit",
+    ),
+    "tuple alias pairs by position": (
+        "def f():\n    try:\n        pass\n    except ValueError as exc:\n"
+        "        saved, code = exc, 2\n    return str(saved)\n",
+        "audit",
+    ),
     "module alias traceback": (
         "import traceback as tb\ntry:\n    pass\nexcept ValueError:\n    x = tb.format_exc()\n",
         "audit",
@@ -254,6 +264,23 @@ def test_a_copy_is_found_whatever_its_spelling(name: str) -> None:
 
 def test_a_name_assigned_from_a_plain_value_is_not_an_exception_alias() -> None:
     assert scan_source("def f(items):\n    last = items\n    return str(last)\n") == []
+
+
+def test_tuple_alias_marks_only_the_paired_target() -> None:
+    src = (
+        "def f():\n    try:\n        pass\n    except ValueError as exc:\n"
+        "        saved, code = exc, 2\n        return str(code)\n"
+    )
+    assert scan_source(src) == []
+
+
+@pytest.mark.parametrize("assign", ["a, b = exc", "*a, b = exc, 2", "a, *b = exc, 2"])
+def test_an_unpaired_tuple_target_marks_every_name(assign: str) -> None:
+    src = (
+        "def f():\n    try:\n        pass\n    except ValueError as exc:\n"
+        f"        {assign}\n    return str(b)\n"
+    )
+    assert len(scan_source(src)) == 1
 
 
 def test_a_string_annotation_that_is_not_python_is_not_an_exception_name() -> None:

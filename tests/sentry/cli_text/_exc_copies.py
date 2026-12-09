@@ -260,6 +260,20 @@ def _target_names(node: ast.AST) -> set[str]:
     return set()
 
 
+def _pair(target: ast.expr, value: ast.expr) -> list[tuple[set[str], ast.expr]]:
+    """Pair a target with its value. A tuple or list target against a literal of the same
+    length, with no star on either side, pairs by position (``saved, code = exc, 2`` marks
+    ``saved`` only). Any other shape (``a, b = exc``, a starred target) marks every target."""
+    if (
+        isinstance(target, (ast.Tuple, ast.List))
+        and isinstance(value, (ast.Tuple, ast.List))
+        and len(target.elts) == len(value.elts)
+        and not any(isinstance(e, ast.Starred) for e in [*target.elts, *value.elts])
+    ):
+        return [p for t, v in zip(target.elts, value.elts, strict=True) for p in _pair(t, v)]
+    return [(_target_names(target), value)]
+
+
 def _bindings(scope: ast.AST, only: set[str] | None = None) -> list[tuple[set[str], ast.expr]]:
     """``(target names, value)`` of every plain, annotated and walrus assignment in the scope.
 
@@ -270,11 +284,12 @@ def _bindings(scope: ast.AST, only: set[str] | None = None) -> list[tuple[set[st
     for node in _own_nodes(scope):
         pairs: list[tuple[set[str], ast.expr]] = []
         if isinstance(node, ast.Assign):
-            pairs.append((set().union(*(_target_names(x) for x in node.targets)), node.value))
+            for target in node.targets:
+                pairs.extend(_pair(target, node.value))
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
-            pairs.append((_target_names(node.target), node.value))
+            pairs.extend(_pair(node.target, node.value))
         elif isinstance(node, ast.NamedExpr):
-            pairs.append((_target_names(node.target), node.value))
+            pairs.extend(_pair(node.target, node.value))
         for names, value in pairs:
             names = names if only is None else names & only
             if names:
@@ -299,7 +314,6 @@ def _holds_exception(value: ast.expr, known: set[str]) -> bool:
 def _alias_bound(
     scope: ast.AST,
     bound: dict[str, str],
-    excluded: set[str] = frozenset(),  # type: ignore[assignment]
 ) -> dict[str, str]:
     """Names that hold an exception by assignment: ``failure = exc``, ``b = a``, ``x, y = exc, 1``.
 
@@ -317,7 +331,7 @@ def _alias_bound(
         changed = False
         for names, value in pairs:
             if _holds_exception(value, known):
-                for name in names - known - excluded:
+                for name in names - known:
                     known.add(name)
                     found[name] = ALIAS_BINDING
                     changed = True
@@ -341,8 +355,7 @@ def _visit(
             else:
                 bound.pop(arg.arg, None)
         if not isinstance(node, ast.Lambda):
-            own_args = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs]}
-            bound = {**_alias_bound(node, bound, own_args - set(bound)), **bound}
+            bound = {**_alias_bound(node, bound), **bound}
         name = getattr(node, "name", "<lambda>")
         func = name if func == "<module>" else f"{func}.{name}"
     elif isinstance(node, ast.ClassDef):
