@@ -901,3 +901,7 @@ Both have a recommended answer, and the plan is written to it. Neither blocks E1
    "What the pin carries" applies.
 4. Brief C1. Check D9 first: name the CLI commit that is the first pin past E1, and put part P
    and AT-C9 in that brief. Close the row when AT-C8 has no new failing id on the merge head.
+
+## Build notes (E1, 2026-12-09)
+
+- A column from a fixed-width source never joins a shared-key group: its scanned shape is not the stored type, and a 64-character hash does not fit the copied layout (Codex R1 on E1). Those columns keep the pre-E1 suggestion.
