@@ -193,15 +193,17 @@ def _call(tree: Tree[Any]) -> nodes.Call:
 
 
 def _treatment(tree: Tree[Any]) -> nodes.Treatment:
-    call, namespace, deterministic, vaulted, condition = tree.children
+    call, namespace, mode, vaulted, condition = tree.children
     when = None
     if condition is not None:
         expression = condition.children[1]
         when = nodes.Expression(expression_text(expression), span_of(expression))
+    word = mode.children[0] if mode is not None else None
+    kind = word.type if isinstance(word, Token) else None
     return nodes.Treatment(
         _call(call),
         _name(namespace.children[1]) if namespace is not None else None,
-        deterministic is not None,
+        None if kind is None else kind == "DETERMINISTIC",
         vaulted is not None,
         when,
         span_of(tree),
