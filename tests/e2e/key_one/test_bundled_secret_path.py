@@ -87,3 +87,26 @@ def test_missing_secret_remedy_shows_the_export_line() -> None:
     text = SECRET_REMEDIES["missing_mask_secret"]
     assert f"export {ENV}=$(openssl rand -hex 32)" in text
     assert "decoy explain keys" in text
+
+
+def _indented(block: str) -> str:
+    return "".join(f"  {line}\n" for line in block.splitlines())
+
+
+def test_the_shipped_copies_match_the_guidance_constants() -> None:
+    """Each shipped declared-reference comment is its constant, so the wording cannot drift."""
+    from decoy import _mask_secret_guidance as g
+
+    example = (ROOT / BY_HAND[0]).read_text(encoding="utf-8")
+    minimal_yaml = (ROOT / BY_HAND[1]).read_text(encoding="utf-8")
+    minimal_decoy = (ROOT / TWIN).read_text(encoding="utf-8")
+    assert _indented(g.YAML_COMMENT_DECLARED) in example
+    assert _indented(g.YAML_COMMENT_DECLARED) in minimal_yaml
+    assert minimal_decoy.startswith(g.DECOY_COMMENT_DECLARED)
+
+
+def test_the_example_header_does_not_pair_the_flag_with_the_declared_ref() -> None:
+    """The CLI refuses `--mask-secret` and a declared ref together, so the header must say so."""
+    header = (ROOT / BY_HAND[0]).read_text(encoding="utf-8").split("version: 2")[0]
+    assert "remove the ref" in header
+    assert "or pass the\n# equivalent" not in header

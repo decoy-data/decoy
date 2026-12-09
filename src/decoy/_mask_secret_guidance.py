@@ -89,12 +89,6 @@ DECOY_COMMENT_DECLARED = (
     "See `decoy explain keys`.\n"
 )
 
-# The one line `decoy demo` prints when it made its own key (the key itself is never shown).
-DEMO_NOTICE = (
-    "DECOY_MASK_SECRET is not set, so this demo used a one-time key held in memory. "
-    "To keep your own: export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
-)
-
 # Every other secret refusal: fixed text by registered code. The engine's own message is never
 # printed, so nothing a provider, a ref or a path put in it can reach the terminal or --json.
 SECRET_REMEDIES = {

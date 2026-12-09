@@ -7,9 +7,11 @@
 #   decoy run examples/mask_example.yaml
 #
 # Keyed deterministic masking (recommended for portable, re-identification-
-# safe output across runs and machines): point `global_settings.mask_secret_ref`
-# below at a >=32-byte secret via `env:NAME` or `file:/PATH`, or pass the
-# equivalent `--mask-secret env:NAME` flag on the CLI. This is the MASKING key.
+# safe output across runs and machines): this file declares
+# `global_settings.mask_secret_ref` below, so set the variable it names
+# (DECOY_MASK_SECRET, a >=32-byte secret) or point the ref at `file:/PATH`.
+# To use the `--mask-secret env:NAME` flag instead, remove the ref from this
+# file first: the CLI refuses both at once. This is the MASKING key.
 # (`--master-key` / `--key-label` are a SEPARATE, generation-only mechanism for
 # generate_columns: pipelines; they do not affect masking. See
 # `decoy explain keys`.)
