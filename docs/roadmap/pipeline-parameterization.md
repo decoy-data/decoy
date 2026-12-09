@@ -6,13 +6,15 @@ The [config roadmap](groups/config.md) combines PIPE-PARAMS and RUN-PARAMS into 
 
 ## Step 1 · repeatable CLI parameters
 
-Accept repeatable `--param NAME=VALUE` on `run`, `scan`, `validate`, and `plan` where they load a pipeline. Parse the pipeline to find declarations and references. Bind values and defaults, check types and constraints, then compile and validate the concrete pipeline before reading sources or writing targets. YAML and `.decoy` use the same resolver. Parameter references occupy value positions and a path passed on the command line is literal.
+Accept repeatable `--param NAME=VALUE` on `run`, `scan`, `validate`, and `plan` where they load a pipeline. Parse the pipeline to find declarations and references. Bind values and defaults, check them against the fields that use them, then compile and validate the concrete pipeline before reading sources or writing targets. YAML and `.decoy` use the same resolver. In `.decoy`, `let name = value` provides an inline default and `let name = param()` declares a required input. Use `$name` in a supported value position. The receiving field supplies the type and validation rules. Report incompatible uses of the same variable with the variable name and affected fields. A path passed on the command line is literal.
 
-Reject undeclared assignments, missing required values, unused declarations, duplicate assignments, and invalid values with coded diagnostics. Accept source and target locations and masking secret references in this scope.
+Reject undeclared assignments, missing required values, unused declarations, duplicate assignments within the CLI layer, and invalid values with coded diagnostics. Accept source and target locations and masking secret references in this scope.
 
 ## Step 2 · one values file per invocation
 
-Add `--param-file PATH`. Read one YAML mapping of parameter names to values and feed it into the same resolver before compilation. An optional pipeline name must match the named pipeline when supplied. A full file can supply every required value. A partial file can use declaration defaults or inline bindings for other names. Reject duplicate keys within the file and duplicate assignments across the file and CLI. An explicit assignment fills a parameter in preference to its declaration default.
+Add `--param-file PATH`. Read one UTF-8 `name=value` assignment per line, ignoring blank lines and whole-line comments beginning with `#`. Split at the first `=` so values can contain `=`. Feed the assignments into the same resolver before compilation.
+
+Resolve each input from CLI `--param`, then the parameter file, then the inline `let` default. Assignments across layers are overrides. Reject duplicate names within a single file or within the CLI layer. A required input must get a value from the CLI or the file.
 
 ## Complete retail example
 
@@ -22,11 +24,9 @@ Save this as `retail.decoy`. The declaration and reference spelling illustrates 
 decoy 1
 
 pipeline retail_qa {
-  params {
-    customers_path: {type: string, default: "inputs/customers.csv"}
-    orders_path: {type: string}
-    qa_orders_path: {type: string, default: "qa_orders.csv"}
-  }
+  let customers_path = "inputs/customers.csv"
+  let orders_path = param()
+  let qa_orders_path = "qa_orders.csv"
 
   seed 42
   secret ref("env:DECOY_MASK_KEY")
@@ -63,20 +63,24 @@ pipeline retail_qa {
 }
 ```
 
-Save these values as `retail-nightly.params.yaml`. Supply the masking key through `DECOY_MASK_KEY`.
+Save these values as `retail-nightly.params`. Supply the masking key through `DECOY_MASK_KEY`.
 
-```yaml
-pipeline: retail_qa
-parameters:
-  customers_path: inputs/customers.csv
-  orders_path: inputs/orders-2026-12-09.csv
-  qa_orders_path: qa_orders_2026_12_09.csv
+```text
+orders_path=inputs/orders-2026-12-09.csv
+qa_orders_path=qa_orders_2026_12_09.csv
 ```
 
 After step 2, run the pipeline with the values file.
 
 ```sh
-decoy run retail.decoy --param-file retail-nightly.params.yaml
+decoy run retail.decoy --param-file retail-nightly.params
+```
+
+This uses the inline default for `customers_path`, fills the required `orders_path`, and overrides the inline `qa_orders_path`. For a one-off replay, override the file's orders path on the command line.
+
+```sh
+decoy run retail.decoy --param-file retail-nightly.params \
+  --param orders_path=inputs/orders-replay.csv
 ```
 
 Step 1 can express the same invocation directly.
