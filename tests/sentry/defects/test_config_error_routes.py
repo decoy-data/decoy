@@ -448,8 +448,6 @@ CELLS: dict[str, Callable[[str, str, str], list[str]]] = {
 # Cells whose command never validates the config schema (it stops on an earlier refusal or runs
 # another layer), so only "no marker in the output" holds. The reason is the value.
 MARKER_ONLY: dict[str, str] = {
-    "validate compile": "runs the compile layer only; schema errors come from `validate config`",
-    "validate compile --json": "same",
     "unmask": "smoke only: reads strategies from the raw YAML and never runs the schema",
     "report vault --config": "smoke only: reads the seed from the raw YAML and never runs the schema",
 }
@@ -457,8 +455,6 @@ MARKER_ONLY: dict[str, str] = {
 # after the config was read and parsed. A reader that cannot open the `.decoy` file stops earlier
 # with a different exit code or text.
 AFTER_READ: dict[str, tuple[int, str]] = {
-    "validate compile": (0, "Compile OK"),
-    "validate compile --json": (0, '"status": "ok"'),
     "unmask": (1, "unmask_columns_missing"),
     "report vault --config": (1, "keyed_strategy_requires_secret"),
 }
@@ -646,17 +642,6 @@ def test_decoy_route_is_value_free_and_matches_its_yaml_twin(label: str, tmp_pat
         assert want in d_codes, f"{label}: .decoy run lists {d_codes}"
         assert want in (y_codes or []), f"{label}: twin run lists {y_codes}"
     assert d_codes == y_codes
-    if label == "validate compile --json":
-        # The hash covers the parsed config, so equal hashes mean both kinds were read alike.
-        assert _json_field(d_result.stdout, "pipeline_config_hash") == _json_field(
-            y_result.stdout, "pipeline_config_hash"
-        )
-
-
-def _json_field(stdout: str, key: str) -> object:
-    value = json.loads(stdout)[key]
-    assert value
-    return value
 
 
 _LOWERING_LABELS = ["validate _gate", "validate _gate --json", "validate config", "run"]

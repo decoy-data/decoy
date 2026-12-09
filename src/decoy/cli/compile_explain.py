@@ -42,7 +42,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
-from decoy.cli.io import pipeline_argument, pipeline_source_facts, resolve_pipeline
+from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -204,10 +204,9 @@ def compile(
         raise typer.Exit(code=EXIT_USAGE)
 
     from decoy_engine import __version__ as engine_version
-    from decoy_engine import parse_pipeline_config
-    from decoy_engine.plan import compile_plan
     from decoy_engine.profile import profile_from_json
-    from decoy_engine.subset import split_subset_config
+
+    from decoy.cli.gate import compile_plan, validated_dump
 
     # Resolve the profile. --profile loads a pre-computed Profile and runs the
     # full check set; otherwise no-profile mode (the default) uses the empty
@@ -250,19 +249,16 @@ def compile(
         if profile is None:
             # Inside the try: an unequal composite relationship raises here.
             profile = empty_profile_for_no_profile(raw, engine_version)
-        # `compile_plan` refuses a `subset:` block; the run applies it, so compile what it runs.
-        # The split reads a validated dump, so a block is validated first; a schema or subset
-        # error is shown through `_compile_error` like any other compile error.
-        run_config = raw
-        if raw.get("subset") is not None:
-            run_config = split_subset_config(parse_pipeline_config(raw).model_dump()).run_config
+        # The wrapper validates the config, splits off a `subset:` block (the run applies it)
+        # and compiles the validated dump, so a schema error is shown like any compile error.
+        validated = validated_dump(raw)
         plan = compile_plan(
-            run_config,
+            raw,
             profile,
             decoy_engine_version=engine_version,
             no_profile=not use_profile,
             base_dir=config_path.parent,
-            sources=pipeline_source_facts(run_config, config_path.parent),
+            validated=validated,
         )
     except Exception as exc:
         _compile_error(state, config_path, exc)
@@ -280,9 +276,9 @@ def compile(
             _simple_error(state, config_path, f"could not write the plan artifact: {describe(exc)}")
             raise typer.Exit(code=EXIT_RUNTIME)
 
-    # Extract per-column info from the config (strategies come from the user's
-    # explicit declarations; compile_plan verifies them but does not change them).
-    tables_info = _extract_tables_info(raw)
+    # Extract per-column info from the validated dump, so values show as the engine
+    # read them (a `vault: "false"` string is Boolean false), not as the raw YAML had them.
+    tables_info = _extract_tables_info(validated)
     generation = gen.generation_info(raw)
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)

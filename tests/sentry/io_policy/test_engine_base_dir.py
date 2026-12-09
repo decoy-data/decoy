@@ -100,17 +100,16 @@ def test_every_engine_entry_call_passes_base_dir() -> None:
 
 
 def test_the_walk_sees_the_known_call_sites() -> None:
-    # Non-vacuity: the nine sites the plan lists, plus tokenize and the preflight pair.
+    # Non-vacuity: the sites that call an engine entry. The compile, explain, demo, preflight and
+    # gate callers reach `compile_plan` and `run_config_only_checks` through the one validated
+    # entry (KEY-ONE C2b), so `cli/gate/_validated.py` holds those calls now.
     files = {f for f, _ln, _sc, _ok in _walk(SRC)}
     assert {
         "api.py",
         "cli/run/_execute.py",
         "cli/tokenize.py",
-        "cli/demo.py",
-        "cli/compile_explain.py",
-        "cli/preflight/__init__.py",
+        "cli/gate/_validated.py",
         "cli/preflight/_capacity.py",
-        "cli/gate/_layers.py",
     }.issubset(files)
 
 
