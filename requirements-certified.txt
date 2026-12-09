@@ -5,9 +5,9 @@
 # decoy-engine 0.28.13 and decoy-cli on CPython 3.10.20 (Linux/x86-64/glibc),
 # reproduces proof-stack fingerprint:
 #
-#   a43e8b218ac949759aac1c1a33756c0e723428b4516e99965e560a2c57db23af
+#   a616d5545e429500dd0307af0816054dc6b865eb01df1ba45bb07ccc5077fdfd
 #
-# (Engine 0.28.7 to 0.28.13 require faker==40.54.0, so this file pins it. Was 913d2d01... on engine 0.28.12, 1c3334f8... on engine 0.28.11, 96193b83... on engine 0.28.10, b086180c... on engine 0.28.9, 46dfd424... on engine 0.28.8, 1aa87845... on engine 0.28.6 (faker 40.23.0), 4a1765c9... on engine 0.28.5, a4aad6c7... on engine 0.28.4, 228ed71e... on engine 0.28.3, 44aaa90f... on engine 0.28.2, b61dcfd6... on engine 0.28.1, 00f45dee... on a 0.28.0 install that lacked pynacl, 701aa152... on engine 0.28.0 (69 pins), 789b1eae... on engine 0.27.0, dceac0cd... on engine 0.26.0, c80550ef... on engine 0.25.0, 620a48a5... on engine 0.24.0, 73acf493... on engine 0.23.0, d5898d1f... on engine 0.22.0, aa038ddd... on engine 0.21.0, 725f80a3... on engine 0.20.0, 795732eb... on engine 0.19.0, b643894d... on engine 0.18.0, a7b40d54... on engine 0.17.0,
+# (Engine 0.28.7 to 0.28.13 require faker==40.54.0, so this file pins it. Was a43e8b21... on engine 0.28.13 before certifi, cryptography, pyasn1 and urllib3 moved past advisories, 913d2d01... on engine 0.28.12, 1c3334f8... on engine 0.28.11, 96193b83... on engine 0.28.10, b086180c... on engine 0.28.9, 46dfd424... on engine 0.28.8, 1aa87845... on engine 0.28.6 (faker 40.23.0), 4a1765c9... on engine 0.28.5, a4aad6c7... on engine 0.28.4, 228ed71e... on engine 0.28.3, 44aaa90f... on engine 0.28.2, b61dcfd6... on engine 0.28.1, 00f45dee... on a 0.28.0 install that lacked pynacl, 701aa152... on engine 0.28.0 (69 pins), 789b1eae... on engine 0.27.0, dceac0cd... on engine 0.26.0, c80550ef... on engine 0.25.0, 620a48a5... on engine 0.24.0, 73acf493... on engine 0.23.0, d5898d1f... on engine 0.22.0, aa038ddd... on engine 0.21.0, 725f80a3... on engine 0.20.0, 795732eb... on engine 0.19.0, b643894d... on engine 0.18.0, a7b40d54... on engine 0.17.0,
 # f2a5910f... on engine 0.7.0 and e75c87e9... on engine 0.6.0; only the decoy-engine version
 # differs, so the pins were unchanged (63 pins) until engine 0.23.0. SCAN-ML M2 made
 # scikit-learn, lightgbm, joblib and threadpoolctl base dependencies of the engine, so
