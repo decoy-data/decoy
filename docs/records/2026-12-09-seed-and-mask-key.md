@@ -223,7 +223,8 @@ use the seed (`E:src/decoy_engine/execution/_strategies/_faker.py:178-197`, `209
   map the sorted distinct source values to pool values chosen from the seed
   (`E:src/decoy_engine/generation/pool/_sampler.py:448-470`). A reader who knows the seed can
   learn something about where each source value falls in that sorted list. The information is
-  partial: with `scale` below 1 the pool values repeat in turn, so with four distinct values and
+  partial: when the rounded target is smaller than the number of distinct source values, the pool
+  values repeat in turn, so with four distinct values and
   `scale: 0.5` the output is A, B, A, B and ranks 1 and 3 look the same. For those two modes, the claim that the mask
   key adds no protection is not shown.
 - It would be a second output change before the freeze, and it would make a pipeline of only
@@ -239,7 +240,8 @@ the seed too. The seed builds the value pool, and the mask key and namespace pic
 changes the fake value for the same source value, mask key and namespace. With P1, a user who
 omits the seed gets the fixed default, so the output repeats. What builds the pool when the seed is
 omitted is a design point for the plan. A computed provider such as `uuid` builds no pool, so its
-deterministic draw uses only the mask key and namespace (`_faker.py:109-140`).
+deterministic draw depends on the source value, mask key and namespace, and not on the job
+seed (`_faker.py:109-140`).
 
 ### 4. Keep the spelling `deterministic` in V1
 
