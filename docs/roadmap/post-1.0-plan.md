@@ -58,23 +58,21 @@ Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b),
 
 Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 1.0. Engine fast-path gaps are due in early 2027 (owner 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
 
-Owner 2026-12-09: code cleanup comes first, then the desired features, with database and cloud input first among them. The cleanup rows build as one ordered wave of 1.0.x patches before any 1.1 feature, and the databases release moves from 1.5 to 1.2, so the slots that were 1.2 and 1.3 below are now 1.3 and 1.4. The order and the wave are in [releases-1x.md](releases-1x.md).
-
 | Release | Slot | Group |
 |---|---|---|
 | 1.0.1 | 89 WIN-FEAS and 6 WIN-RUNNER: Windows support, no code signing (owner 2026-12-04) | [release](groups/release.md) |
 | 1.1 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) |
 | 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled-YAML sidecar) | [config](groups/config.md) |
 | 1.1 | 32c SCAN-ML-MD as an opt-in model (the small model stays the default) | [scan](groups/scan.md) |
-| 1.3 | RUST-DATE-TEXT | [mask](groups/mask.md) |
-| 1.3 | 79b F09 rotation and remap | [mask](groups/mask.md) |
-| 1.3 | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
-| 1.4 | CHUNK-PARALLEL | [run](groups/run.md) |
-| 1.4 | 58b F25 quotas, opt-in with no default quota | [run](groups/run.md) |
-| 1.4 | 74b F26 `decoy cleanup` and stage reclaim | [run](groups/run.md) |
-| 1.0.x, the cleanup wave (owner 2026-12-09; was 1.x, any minor) | TNR-TEST-SIZE, TNR-REL-FALLBACK and TNR-PLAN (none needs another first); after TNR-PLAN, TNR-ROUTES, TNR-DESCRIPTORS, TNR-REDACT-CATALOG, TNR-LIFECYCLE; TNR-API-MANIFEST after 1.0 (engine audit 2026-11-25) | [health](groups/health.md) |
-| 1.0.x, the cleanup wave, first and last step (owner 2026-12-09; was 1.x, last) | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25) | [health](groups/health.md) |
-| 1.4 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
+| 1.2 | RUST-DATE-TEXT | [mask](groups/mask.md) |
+| 1.2 | 79b F09 rotation and remap | [mask](groups/mask.md) |
+| 1.2 | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
+| 1.3 | CHUNK-PARALLEL | [run](groups/run.md) |
+| 1.3 | 58b F25 quotas, opt-in with no default quota | [run](groups/run.md) |
+| 1.3 | 74b F26 `decoy cleanup` and stage reclaim | [run](groups/run.md) |
+| 1.x, any minor | TNR-TEST-SIZE, TNR-REL-FALLBACK and TNR-PLAN (none needs another first); after TNR-PLAN, TNR-ROUTES, TNR-DESCRIPTORS, TNR-REDACT-CATALOG, TNR-LIFECYCLE; TNR-API-MANIFEST after 1.0 (engine audit 2026-11-25) | [health](groups/health.md) |
+| 1.x, last | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25) | [health](groups/health.md) |
+| 1.3 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
 | 1.x | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
 | 1.x, on demand | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |

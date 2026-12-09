@@ -25,13 +25,9 @@ Blocks the 1.0 release.
 
 Additive. Not scheduled until a 1.x release picks it up.
 
-Owner 2026-12-09: the rows of this table and of the Maintenance table below are the cleanup wave. They
-build as 1.0.x patches, in the step order of [releases-1x.md](../releases-1x.md#the-cleanup-wave-before-any-11-feature),
-before any 1.1 feature. The "After" column still gives each row's own dependency.
-
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
-| STRUCTURE-REVIEW | One strict maintainability review of the engine and CLI at the end of 1.x (owner 2026-11-20; was open CLI #361). It looks for restructurings that delete whole branches or layers, conditionals added to unrelated flows, refactors that move complexity without removing it, thin wrappers, silent fallbacks that hide an invariant, and logic in the wrong layer. It folds in the H-1 Wave B structure review. Output is a ranked backlog of 1.x patch and 2.0 items, not direct PRs. No behavior change | engine, CLI | PARTLY: the engine pass ran early on 2026-11-25 (findings TNR-01 to TNR-11, the TNR rows below; engine #820). The CLI pass is still to do | record [`E:docs/records/2026-11-25-thermo-nuclear-code-quality-review.md`](https://github.com/decoy-data/decoy-engine/blob/docs/tnr-audit-records/docs/records/2026-11-25-thermo-nuclear-code-quality-review.md) (engine PR #820, open) | the CLI pass is step 1 of the cleanup wave and a short closing pass is step 7 (owner 2026-12-09; it was after every other 1.x slot) |
+| STRUCTURE-REVIEW | One strict maintainability review of the engine and CLI at the end of 1.x (owner 2026-11-20; was open CLI #361). It looks for restructurings that delete whole branches or layers, conditionals added to unrelated flows, refactors that move complexity without removing it, thin wrappers, silent fallbacks that hide an invariant, and logic in the wrong layer. It folds in the H-1 Wave B structure review. Output is a ranked backlog of 1.x patch and 2.0 items, not direct PRs. No behavior change | engine, CLI | PARTLY: the engine pass ran early on 2026-11-25 (findings TNR-01 to TNR-11, the TNR rows below; engine #820). The CLI pass is still to do | record [`E:docs/records/2026-11-25-thermo-nuclear-code-quality-review.md`](https://github.com/decoy-data/decoy-engine/blob/docs/tnr-audit-records/docs/records/2026-11-25-thermo-nuclear-code-quality-review.md) (engine PR #820, open) | every other 1.x slot in `post-1.0-plan.md` |
 | TNR-PLAN | Engine audit effort 1 (TNR-01, TNR-02). Route choice has several deciders plus a later diversion, and `run_pipeline` takes 47 parameters. Compile one immutable execution plan (route, sub-lane, resource policy, output mode) that one dispatcher runs, record runtime changes as typed transitions, and give each route a narrow input. Prove parity with today's router on a finite route matrix. No new route, no output change. Overlaps ENGINE-ARCH finding 4 | engine | NOT STARTED (R2) | [`E:docs/records/2026-11-25-thermo-nuclear-remediation.md`](https://github.com/decoy-data/decoy-engine/blob/docs/tnr-audit-records/docs/records/2026-11-25-thermo-nuclear-remediation.md) (engine PR #820, open) | none; before TNR-ROUTES |
 | TNR-ROUTES | Engine audit effort 2 (TNR-03). `execution/` has 103 direct modules plus forwarding modules and private re-exports. Move whole route clusters into the packages `CODEMAP.md` names, point internal imports at the new owners, delete the shims. Execution root fan-out goes down | engine | NOT STARTED (R2) | [`E:docs/records/2026-11-25-thermo-nuclear-remediation.md`](https://github.com/decoy-data/decoy-engine/blob/docs/tnr-audit-records/docs/records/2026-11-25-thermo-nuclear-remediation.md) (engine PR #820, open) | TNR-PLAN |
 | TNR-DESCRIPTORS | Engine audit effort 3 (TNR-04). Static strategy and native operator facts sit in many tables. One typed descriptor per strategy or operator, catalogs generated from it, and a guard that fails on a copied table. Same as ENGINE-ARCH finding 2; build them as one | engine | NOT STARTED (R2) | [`E:docs/records/2026-11-25-thermo-nuclear-remediation.md`](https://github.com/decoy-data/decoy-engine/blob/docs/tnr-audit-records/docs/records/2026-11-25-thermo-nuclear-remediation.md) (engine PR #820, open) | TNR-PLAN |
@@ -44,8 +40,7 @@ before any 1.1 feature. The "After" column still gives each row's own dependency
 
 ## Maintenance
 
-No user-visible change. Never gates a release. Since 2026-12-09 these rows are ordered by the cleanup
-wave (see Later above) and gate the start of 1.1 feature work.
+No user-visible change. Merges at any time and never gates a release.
 
 | # | Item | Repo | State | Branch, plan or handoff | After |
 |---|---|---|---|---|---|
@@ -96,7 +91,7 @@ Fixes and cleanups with no user-visible change, from the audits and the old V2 l
 | VALUE-FREE-ERRORS B3, FU-5 and FU-6 | ROADMAP row 24a | In the vault backlog, tagged there. |
 | 10 Width-aware reorder ceiling | platform V2 plan | Guard counts bytes, not keys; same results. |
 | D5 certification coverage; flaky cgroup-launcher tests that hang | platform V2 plan | Tests. |
-| Secondary: Joinable-CDR telco demo config. (The `text_redact` full-Unicode Rust path is now in RUST-DATE-TEXT, [mask](mask.md), 1.3.) | platform V2 plan | Demo with the same output. |
+| Secondary: Joinable-CDR telco demo config. (The `text_redact` full-Unicode Rust path is now in RUST-DATE-TEXT, [mask](mask.md), 1.2.) | platform V2 plan | Demo with the same output. |
 | Phase F: 200M generation and masking scale proofs (one pre-release run); GAP9 thread-count-versus-memory policy | platform V2 plan | Validation and a speed policy. |
 | F2 follow-up: cross-chunk warning aggregation; kernel-ABI backend-witness harness | platform V2 plan | Makes the chunked warning match the oracle's single warning; a test harness. |
 
