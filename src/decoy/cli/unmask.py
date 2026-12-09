@@ -22,6 +22,7 @@ from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy.cli._sources import read_file
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.extras import secret_refusal_text
 from decoy.cli.io import (
     TargetFormatError,
     check_output_path,
@@ -235,7 +236,7 @@ def unmask(
             )
     except MaskSecretError as exc:
         # Before the class branches: a secret refusal gets its remedy whatever else it is.
-        _emit_error(_mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.UNMASK))
+        _emit_error(secret_refusal_text(exc, _mask_secret_guidance.UNMASK, raw))
         raise typer.Exit(code=EXIT_USAGE)
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields

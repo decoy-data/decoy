@@ -11,6 +11,7 @@ from decoy.cli import exit_codes as _exit_codes
 from decoy.cli import gen
 from decoy.cli.extras import (
     MissingExtraError,
+    secret_refusal_text,
     translate_missing_extra,
     translate_ner_unavailable,
 )
@@ -300,7 +301,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     keyed_refusal = _mask_secret_guidance.is_keyed_secret_refusal(exc)
     if isinstance(exc, _mask_secret_error_types):
         # Constant text by code; the engine message never reaches the terminal or --json.
-        error_text = _mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.RUN)
+        error_text = secret_refusal_text(
+            exc, _mask_secret_guidance.RUN, getattr(ctx, "config_dict", None)
+        )
 
     # PII egress guard (dennis sprint-5 BLOCKER): the raw engine error
     # can quote source-row cell values verbatim (see the comment above),
