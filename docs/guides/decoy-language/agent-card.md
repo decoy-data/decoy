@@ -51,6 +51,7 @@ A rule is `columns : strategy(...)` followed by optional words, in this order:
 |---|---|
 | `in <namespace>` | Columns in one namespace mask equal inputs to equal outputs. `hash`, `fpe` and `tokenize` need one (the engine checks this when it plans the run). |
 | `deterministic` | For `faker`, `categorical`, `shuffle`: equal inputs give equal outputs. |
+| `positional` | For `faker`: the value depends on the row's position (`deterministic: false`). Not with `deterministic`. |
 | `vaulted` | Record the mapping in the token vault so it can be reversed. |
 | `when <condition>` | Mask only the rows where it holds: `when country == 'US' and age >= 18`. |
 

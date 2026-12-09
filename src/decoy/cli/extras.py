@@ -19,6 +19,10 @@ import failure there is always a defect, never a missing-extra fix.
 
 from __future__ import annotations
 
+import re
+
+from decoy import _mask_secret_guidance
+
 # Maps the underlying import name (as ImportError.name reports it, or a
 # leading dotted prefix of it) to the decoy-cli extra that installs it.
 # Only these names get the friendly "add it with" treatment; any other
@@ -264,3 +268,28 @@ def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
         f"Add it with:  {install_line(extra)}",
         extra=extra,
     )
+
+
+# The short-secret refusal also names the reference the user typed (QA-MASK-3), so they know
+# which secret to replace. Only a plain `env:NAME` reference is named: a variable name, never
+# what it holds. A `file:` reference is left out: a path is not a name, and the sibling
+# sentries pin that none prints. Nothing read from the secret or the exception is added.
+# Short enough that a pasted secret (64 hex characters or more) never fits.
+_ECHOABLE_ENV_REF = re.compile(r"^[Ee][Nn][Vv]:[A-Za-z_][A-Za-z0-9_]{0,47}\Z")
+
+
+def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: object) -> str:
+    """The fixed text for a `MaskSecretError`, plus the `env:NAME` ref when the secret is short."""
+    # Imported here: command registration loads this module, and `decoy upgrade --force` must
+    # start even when the engine cannot load.
+    from decoy_engine.reasons.runtime import WEAK_MASK_SECRET
+
+    text = _mask_secret_guidance.secret_error_text(exc, keyed_remedy)
+    code = getattr(exc, "code", None)
+    if not isinstance(code, str) or str.__str__(code) != WEAK_MASK_SECRET:
+        return text
+    settings = config_dict.get("global_settings") if isinstance(config_dict, dict) else None
+    ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
+    if isinstance(ref, str) and _ECHOABLE_ENV_REF.match(ref):
+        return f"{text} Reference: {ref}."
+    return text

@@ -115,8 +115,8 @@ def _treatment(treatment: nodes.Treatment) -> str:
     parts = [_call(treatment.call)]
     if treatment.namespace is not None:
         parts.append(f"in {name(treatment.namespace.text)}")
-    if treatment.deterministic:
-        parts.append("deterministic")
+    if treatment.deterministic is not None:
+        parts.append("deterministic" if treatment.deterministic else "positional")
     if treatment.vaulted:
         parts.append("vaulted")
     if treatment.when is not None:

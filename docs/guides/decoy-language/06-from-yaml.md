@@ -84,7 +84,7 @@ pipeline {
 | `tables[].columns[]` | `column : strategy(...)` |
 | `strategy: passthrough` | `keep column` |
 | `provider`, `provider_config` | The first value and the options of the call |
-| `namespace`, `deterministic`, `vault`, `when` | `in`, `deterministic`, `vaulted`, `when` after the call |
+| `namespace`, `deterministic`, `vault`, `when` | `in`, `deterministic`, `vaulted`, `when` after the call; `deterministic: false` on a `faker` rule is `positional` |
 | `coherent_with` | `{a, b} : rule` |
 | `tables[].transforms[]` | `where`, `name = ...`, `sort by`, `limit`, `dedupe`, `drop` |
 | `relationships` and `strategy: from_parent` | `child <- table.key orphans <policy>` |
