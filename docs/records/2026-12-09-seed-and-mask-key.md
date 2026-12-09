@@ -108,10 +108,13 @@ Three consequences of P2 need a decision in the plan, not here:
 - **A value-keyed `faker` is not unique, and the cardinality modes change.** Two source values can
   draw the same fake value, and equal source values always collide, which is the point. Today the
   sampler refuses `deterministic: true` with `cardinality_mode: unique`
-  (`E:src/decoy_engine/generation/pool/_sampler.py:293-303`). With `match_source_cardinality` or
-  `scale_source_cardinality` the deterministic path returns `reuse` semantics, because it goes to
-  the deterministic draw before it reads the mode (`_sampler.py:270-275` and `280-304`). So after
-  P2 a valid `faker` rule with `unique` and no `deterministic` would be refused, and a rule with
+  (`E:src/decoy_engine/generation/pool/_sampler.py:293-303`). For a pooled provider with
+  `match_source_cardinality` or `scale_source_cardinality`, the deterministic path returns `reuse`
+  semantics, because it goes to the deterministic draw before it reads the mode
+  (`_sampler.py:270-275` and `280-304`). A computed provider (`uuid`, `random_int_range`,
+  `random_choice`) refuses any mode other than `reuse` at compile, in both modes, with
+  `computed_draw_mode_unsupported` (`E:src/decoy_engine/plan/checks/_computed_draw.py:61-67`). So after P2 a valid pooled
+  `faker` rule with `unique` and no `deterministic` would be refused, and a pooled rule with
   `match` or `scale` would lose its cardinality with no error. The plan states what each mode
   means under the new default.
 
@@ -219,7 +222,9 @@ use the seed (`E:src/decoy_engine/execution/_strategies/_faker.py:178-197`, `209
   nothing about the source. `match_source_cardinality` and `scale_source_cardinality` do not: they
   map the sorted distinct source values to pool values chosen from the seed
   (`E:src/decoy_engine/generation/pool/_sampler.py:448-470`). A reader who knows the seed can
-  tell where each output falls in that sorted list. For those two modes, the claim that the mask
+  learn something about where each source value falls in that sorted list. The information is
+  partial: with `scale` below 1 the pool values repeat in turn, so with four distinct values and
+  `scale: 0.5` the output is A, B, A, B and ranks 1 and 3 look the same. For those two modes, the claim that the mask
   key adds no protection is not shown.
 - It would be a second output change before the freeze, and it would make a pipeline of only
   `categorical` or redaction rules need a secret, a new refusal with no gain for the user.
@@ -228,12 +233,13 @@ The one-sentence model is therefore: **the mask key controls every value that is
 source value, namespaces control which columns agree, and random draws repeat without the user
 choosing anything.**
 
-One fact the sentence leaves out: a value-keyed `faker` value depends on the seed too. The seed
-builds the value pool, and the mask key and namespace pick an index into it
+One fact the sentence leaves out: a value-keyed `faker` value from a pooled provider depends on
+the seed too. The seed builds the value pool, and the mask key and namespace pick an index into it
 (`E:src/decoy_engine/execution/_strategies/_faker.py:178-197`, `225-238`). Changing the seed
 changes the fake value for the same source value, mask key and namespace. With P1, a user who
 omits the seed gets the fixed default, so the output repeats. What builds the pool when the seed is
-omitted is a design point for the plan.
+omitted is a design point for the plan. A computed provider such as `uuid` builds no pool, so its
+deterministic draw uses only the mask key and namespace (`_faker.py:109-140`).
 
 ### 4. Keep the spelling `deterministic` in V1
 
@@ -248,8 +254,10 @@ changes: an omitted `deterministic` on a `faker` rule means `true`.
 
 The engine defines `deterministic` and `cardinality_mode` as two separate fields
 (`E:src/decoy_engine/config/_tables.py:87-90`), but not every combination works today.
-Deterministic with `unique` is refused, and deterministic with `match_source_cardinality` or
-`scale_source_cardinality` runs as `reuse` (`E:src/decoy_engine/generation/pool/_sampler.py:270-304`).
+Deterministic with `unique` is refused. For a pooled provider, deterministic with
+`match_source_cardinality` or `scale_source_cardinality` runs as `reuse`
+(`E:src/decoy_engine/generation/pool/_sampler.py:270-304`). A computed provider refuses every mode
+but `reuse` at compile (`E:src/decoy_engine/plan/checks/_computed_draw.py:61-67`).
 So the cardinality modes need a design call under the new `faker` default. See P2's consequences
 above.
 
@@ -258,7 +266,7 @@ above.
 | Part | In V1 | What it is |
 |---|---|---|
 | P1 | yes | `seed` optional, with a fixed documented default; `decoy init` stops writing one; the `.decoy` language stops refusing its absence |
-| P2 | yes, `faker` only | an omitted `deterministic` on a masking `faker` rule means `true`; no secret means the existing refusal. Open design points: what an omitted `namespace` means (the compiler requires one for deterministic rules today); what `unique`, `match_source_cardinality` and `scale_source_cardinality` mean under the new default (today deterministic `unique` is refused and deterministic `match` and `scale` run as `reuse`); and what builds the `faker` pool when the seed is omitted |
+| P2 | yes, `faker` only | an omitted `deterministic` on a masking `faker` rule means `true`; no secret means the existing refusal. Open design points: what an omitted `namespace` means (the compiler requires one for deterministic rules today); what `unique`, `match_source_cardinality` and `scale_source_cardinality` mean under the new default (today deterministic `unique` is refused; for a pooled provider deterministic `match` and `scale` run as `reuse`, and a computed provider refuses every mode but `reuse` at compile); and what builds the pool of a pooled `faker` provider when the seed is omitted |
 | P3 | no | closed, see answer 3 |
 | P4 | yes | examples, templates, starter config, `decoy demo`, guides, `decoy explain keys`, the strategy reference and the run card |
 
@@ -278,17 +286,19 @@ reason given for an answer. The answers are unchanged until the owner says other
    with few values can be read back by counting.
 2. **Answer 3 (P3 closed).** The record said the remaining random draws stay on the seed and ignore
    the source value. In the code, default `categorical` already uses the mask key when a secret is
-   given, and the `match` and `scale` cardinality modes map sorted source values, so the seed tells
-   a reader where each source value ranks. The answer still holds on the other reasons (nobody has
+   given, and the `match` and `scale` cardinality modes map sorted source values, so the seed can
+   reveal partial rank information about the source values. The answer still holds on the other reasons (nobody has
    to choose a seed, and a second output change before the freeze), but the "no protection lost"
    reason does not hold for those two modes. The decision entry's words "stay on the seed" are kept
    as the owner wrote them.
 3. **The one-sentence model (with answer 3).** The record said the mask key controls every value
-   masked by its source value. For value-keyed `faker` the seed also counts, because it builds the
-   value pool. The model holds when the seed is left at its default; a user who changes the seed
+   masked by its source value. For value-keyed `faker` with a pooled provider the seed also counts,
+   because it builds the value pool. A computed provider such as `uuid` builds no pool and does
+   not depend on the seed. The model holds when the seed is left at its default; a user who changes the seed
    gets different fake values.
 4. **Answer 4 (keep `deterministic`), cardinality note.** The record said every combination of
    `deterministic` and `cardinality_mode` already has a meaning. In the code, deterministic `unique`
-   is refused and deterministic `match` and `scale` run as `reuse`. The answer about the name still
+   is refused. For a pooled provider deterministic `match` and `scale` run as `reuse`; for a
+   computed provider (`uuid`, `random_int_range`, `random_choice`) they are refused at compile. The answer about the name still
    holds; the cardinality behavior under the new `faker` default is a new design point for the
    plan.
