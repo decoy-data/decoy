@@ -379,3 +379,32 @@ def test_compile_hash_is_the_validated_dump_hash_the_run_records(tmp_path: Path)
     assert result.exit_code == 0, result.output
     dump = parse_pipeline_config(config).model_dump()
     assert _json.loads(result.stdout)["pipeline_config_hash"] == pipeline_config_hash(dump)
+
+
+def _vault_string_false_config() -> dict:
+    config = _minimal_config()
+    config["tables"][0]["columns"].append(
+        {"name": "note", "strategy": "passthrough", "vault": "false"}
+    )
+    return config
+
+
+def test_compile_explain_json_reads_validated_vault(tmp_path: Path) -> None:
+    """A `vault: "false"` string is Boolean false in the validated config, so explain shows false."""
+    config_path = tmp_path / "pipeline.yaml"
+    _write_yaml(config_path, _vault_string_false_config())
+    result = runner.invoke(app, ["validate", "compile", str(config_path), "--explain", "--json"])
+    assert result.exit_code == 0, result.output
+    cols = _json.loads(result.stdout)["tables"][0]["columns"]
+    note = next(c for c in cols if c["name"] == "note")
+    assert note["vault"] is False
+
+
+def test_compile_explain_terminal_reads_validated_vault(tmp_path: Path) -> None:
+    config_path = tmp_path / "pipeline.yaml"
+    _write_yaml(config_path, _vault_string_false_config())
+    result = runner.invoke(app, ["validate", "compile", str(config_path), "--explain"])
+    assert result.exit_code == 0, result.output
+    note_line = next(ln for ln in result.output.splitlines() if "note" in ln)
+    assert "no" in note_line
+    assert "yes" not in note_line

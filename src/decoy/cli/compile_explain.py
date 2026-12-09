@@ -251,13 +251,14 @@ def compile(
             profile = empty_profile_for_no_profile(raw, engine_version)
         # The wrapper validates the config, splits off a `subset:` block (the run applies it)
         # and compiles the validated dump, so a schema error is shown like any compile error.
+        validated = validated_dump(raw)
         plan = compile_plan(
             raw,
             profile,
             decoy_engine_version=engine_version,
             no_profile=not use_profile,
             base_dir=config_path.parent,
-            validated=validated_dump(raw),
+            validated=validated,
         )
     except Exception as exc:
         _compile_error(state, config_path, exc)
@@ -275,9 +276,9 @@ def compile(
             _simple_error(state, config_path, f"could not write the plan artifact: {describe(exc)}")
             raise typer.Exit(code=EXIT_RUNTIME)
 
-    # Extract per-column info from the config (strategies come from the user's
-    # explicit declarations; compile_plan verifies them but does not change them).
-    tables_info = _extract_tables_info(raw)
+    # Extract per-column info from the validated dump, so values show as the engine
+    # read them (a `vault: "false"` string is Boolean false), not as the raw YAML had them.
+    tables_info = _extract_tables_info(validated)
     generation = gen.generation_info(raw)
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
