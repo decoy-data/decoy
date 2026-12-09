@@ -72,6 +72,7 @@ class Treatment:
     vaulted: bool
     when: Expression | None
     span: Span
+    positional: bool = False  # `positional` after the call: lowers to `deterministic: false`
 
 
 @dataclass(frozen=True)

@@ -193,7 +193,7 @@ def _call(tree: Tree[Any]) -> nodes.Call:
 
 
 def _treatment(tree: Tree[Any]) -> nodes.Treatment:
-    call, namespace, deterministic, vaulted, condition = tree.children
+    call, namespace, mode, vaulted, condition = tree.children
     when = None
     if condition is not None:
         expression = condition.children[1]
@@ -201,10 +201,11 @@ def _treatment(tree: Tree[Any]) -> nodes.Treatment:
     return nodes.Treatment(
         _call(call),
         _name(namespace.children[1]) if namespace is not None else None,
-        deterministic is not None,
+        mode is not None and mode.children[0].type == "DETERMINISTIC",
         vaulted is not None,
         when,
         span_of(tree),
+        positional=mode is not None and mode.children[0].type == "POSITIONAL",
     )
 
 
