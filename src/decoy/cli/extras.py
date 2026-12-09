@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import re
 
-from decoy_engine.reasons.runtime import WEAK_MASK_SECRET
-
 from decoy import _mask_secret_guidance
 
 # Maps the underlying import name (as ImportError.name reports it, or a
@@ -282,6 +280,10 @@ _ECHOABLE_ENV_REF = re.compile(r"^[Ee][Nn][Vv]:[A-Za-z_][A-Za-z0-9_]{0,47}\Z")
 
 def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: object) -> str:
     """The fixed text for a `MaskSecretError`, plus the `env:NAME` ref when the secret is short."""
+    # Imported here: command registration loads this module, and `decoy upgrade --force` must
+    # start even when the engine cannot load.
+    from decoy_engine.reasons.runtime import WEAK_MASK_SECRET
+
     text = _mask_secret_guidance.secret_error_text(exc, keyed_remedy)
     code = getattr(exc, "code", None)
     if not isinstance(code, str) or str.__str__(code) != WEAK_MASK_SECRET:
