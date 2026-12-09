@@ -83,7 +83,7 @@ decoy run retail.decoy --param-file retail-nightly.params \
   --param orders_path=inputs/orders-replay.csv
 ```
 
-Step 1 can express the same invocation directly.
+Step 1 can express the nightly file-only invocation directly.
 
 ```sh
 decoy run retail.decoy \
@@ -102,7 +102,7 @@ There is a difference between a cap and a masking policy. A reviewed cap can dec
 
 Parameter binding works with exact locations. A scheduled job can list S3 keys under a known prefix, filter their basenames, and pass a selected object key as a parameter. This can feed Decoy from CSV or Parquet exports when the upstream database has no direct connector. Direct reads from S3 depend on CLI-CLOUD. A job that downloads its selected object can bind the local copy with the same parameter mechanism.
 
-Native discovery belongs with [SRC-PREFIX](groups/connect.md) and can use the same parameter mechanism once a selector is available. A source selector can list a bounded prefix and apply a regex to each basename. For example, use `^acme_member_elig_2026_09_20(_[0-9]{6})?[.]csv$` for September 20, 2026, with an optional six-digit time suffix. Use `^acme_member_elig_[0-9]{4}_[0-9]{2}_[0-9]{2}(_[0-9]{6})?[.]csv$` to match that filename shape across dates. Adjust the extension and timestamp format to the exporter. A regex matches the filename shape. Calendar validation and a requested date or time range belong in the selection logic.
+Native discovery belongs with [SRC-PREFIX](groups/connect.md) and can use the same parameter mechanism once a selector is available. A source selector can list a bounded prefix and apply a regex to each basename as a full match, so `$` cannot match before a trailing newline. For example, use `^acme_member_elig_2026_09_20(_[0-9]{6})?[.]csv$` for September 20, 2026, with an optional six-digit time suffix. Use `^acme_member_elig_[0-9]{4}_[0-9]{2}_[0-9]{2}(_[0-9]{6})?[.]csv$` to match that filename shape across dates. Adjust the extension and timestamp format to the exporter. A regex matches the filename shape. Calendar validation and a requested date or time range belong in the selection logic.
 
 A selector needs an explicit match policy. For a single-file input, report zero matches and reject multiple matches unless the caller specifies how to select one. A job that selects the latest should define whether latest comes from the filename timestamp or object metadata, plus a tie rule. A multi-part table may deliberately read every match under SRC-PREFIX. Daily change files need an explicit order and ingestion state for replay or incremental processing. Record the exact keys read in run evidence.
 
