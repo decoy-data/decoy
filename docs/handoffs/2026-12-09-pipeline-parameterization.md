@@ -1,5 +1,7 @@
 # Pipeline parameterization handoff
 
+Status: plan
+
 The `docs/pipeline-parameterization` branch records the Dec 9 decision for PIPE-PARAMS and RUN-PARAMS. It is a documentation branch for 1.x implementation planning. The goal is to reuse one reviewed pipeline across scheduled jobs and clients by binding each run's inputs before compilation.
 
 The [parameterization plan](../roadmap/pipeline-parameterization.md) includes a complete retail pipeline, its values file, and CLI-only, file-only, and override commands. The [config roadmap](../roadmap/groups/config.md) records the two steps.

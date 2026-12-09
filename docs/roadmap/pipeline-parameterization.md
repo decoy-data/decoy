@@ -96,7 +96,7 @@ decoy run retail.decoy \
 
 A reference resolves to a typed value inside the parsed configuration. A future extension can expose fields such as `budget(max_total_rows: $row_cap)` with a declared range, or pass lists and maps to fields that accept them. Table names, strategy names, expressions, and whole rules remain part of the pipeline definition.
 
-There is a difference between a cap and a masking policy. A reviewed cap can declare a permitted range such as 1 to 100,000. A caller-supplied date-shift window changes the policy that was reviewed. I would allow such fields only through explicit, typed declarations with reviewed ranges or allowed values, and keep that extension outside the existing roadmap scope until its review and evidence semantics are decided. The same reasoning applies to settings that control whether a validation finding stops the run.
+There is a difference between a cap and a masking policy. A reviewed cap can declare a permitted range such as 1 to 100,000. A caller-supplied date-shift window changes the policy that was reviewed. Such fields need explicit, typed declarations with reviewed ranges or allowed values. That extension stays outside the existing roadmap scope until its review and evidence semantics are decided. The same reasoning applies to settings that control whether a validation finding stops the run.
 
 ## Dated files and filename matching
 
