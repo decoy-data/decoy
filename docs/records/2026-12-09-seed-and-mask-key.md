@@ -6,7 +6,9 @@ Owner, 2026-12-09: a user who masks data should not have to choose both a seed n
 key, and the same person should get the same fake name on every run. This must be addressed in V1.
 This record states the problem, what the code does today, the proposed change and what is not yet
 known. It is the input for the plan of row KEY-ONE ([mask](../roadmap/groups/mask.md)). No code
-was changed.
+was changed. The four calls it first left open are answered in
+[The four questions, answered](#the-four-questions-answered), and the scope table after them is the
+one to build from.
 
 Read at engine `main` as cloned on 2026-12-09 and CLI `c1fcb89`. `E:` is the engine repo.
 
@@ -131,13 +133,87 @@ already set the flag.
   making it the default under an environment key. The plan must survey them and cite the pattern
   it follows, per the established-methodology rule in both repos' `CLAUDE.md`.
 
-## Open owner calls
+## The four questions, answered
 
-1. P2's default with no mask secret: refuse and ask for a secret (recommended), or one of the two
-   alternatives above.
-2. The spelling of the position mode once it is no longer the default: keep
-   `deterministic: false`, or a named mode that says what it does.
-3. Whether P3 is in scope, or P1, P2 and P4 are enough.
-4. Whether `categorical` moves with `faker`. It keeps the column's value mix in the position mode;
-   keyed by value it maps each source category to one output category, which changes the mix. It
-   may need to stay as it is, with only the documentation changed.
+The first version of this record left four calls open. The owner asked for them to be reviewed and
+answered on 2026-12-09. The answers below set the scope of row KEY-ONE. Where an answer changes the
+proposal table above, the answer wins.
+
+### 1. A pipeline with value-keyed `faker` and no mask secret: refuse
+
+The run refuses with `keyed_strategy_requires_secret` before any source is read, as every keyed
+strategy does today. There is no fallback to the seed.
+
+- Keying by value from the seed would bring back the DE-02 finding: the seed sits in the config, so
+  anyone who reads the config can rebuild the mapping from source value to fake value.
+- Keeping the position mode as the default only when no secret is set would give one rule two
+  defaults, which is the confusion this record is about.
+- The refusal already has a tested remedy on every surface (`src/decoy/_mask_secret_guidance.py`):
+  the run error, the `decoy init` hint and the comment block a keyed scaffold carries all name the
+  one-line fix (`export DECOY_MASK_SECRET=$(openssl rand -hex 32)`). After P2 a scaffold with a
+  `faker` rule counts as keyed, so `decoy init` writes that comment and
+  `mask_secret_ref: "env:DECOY_MASK_SECRET"` for it.
+
+Work this adds to the row: `decoy demo` and every bundled example and template with a `faker` rule
+must run from a fresh install, so each needs a secret path. How `decoy demo` supplies one today was
+not checked.
+
+### 2. `categorical` does not move
+
+`categorical` keeps its position mode as the default. Only `faker` changes.
+
+- Its purpose is to write a configured mix: `categories` with `weights`, or the profiled
+  distribution (`from_profile`). Keyed by value, every row with source value A gets the same output
+  category, so the output mix is the source mix under new labels and the configured weights are
+  ignored.
+- On a low-cardinality column a value-keyed map is a fixed substitution. Counting how often each
+  output appears recovers the source category. The position mode breaks that link.
+- A user who wants the join-preserving form sets `deterministic: true`, as today.
+
+So the default differs by strategy, on purpose: `faker` stands in for an identity (a name, an
+email), where "the same person, the same value" is the expectation; `categorical` stands in for a
+distribution. P4 states this in the strategy reference and on the run card. `shuffle` is not
+touched: both of its modes already draw from the mask key.
+
+### 3. P3 is out of scope
+
+The random draws that remain after P2 (default `categorical`, `faker` in the explicit position
+mode, the whole-column cardinality modes) stay on the seed.
+
+- P1 already removes the user's burden: nobody has to choose a seed.
+- Those draws ignore the source value, so rebuilding them from a public seed reveals nothing about
+  the source. Moving them to the mask key adds no protection.
+- It would be a second output change before the freeze, and it would make a pipeline of only
+  `categorical` or redaction rules need a secret, a new refusal with no gain for the user.
+
+The one-sentence model is therefore: **the mask key controls every value that is masked by its
+source value, namespaces control which columns agree, and random draws repeat without the user
+choosing anything.**
+
+### 4. Keep the spelling `deterministic` in V1
+
+The field keeps its name and both explicit values keep their meaning. Only the `faker` default
+changes: an omitted `deterministic` on a `faker` rule means `true`.
+
+- The name is imprecise (both modes repeat), but a rename before the freeze touches the same
+  several hundred files as P2 for no change in behavior, on a build that is already late.
+- A clearer spelling can be added in 1.x as a new key beside the old one, which the contract
+  allows. Removing `deterministic` would be 2.0, and nothing needs that.
+- P4 carries the clarity: the docs and the run card say "by value" and "by position" in words.
+
+The cardinality modes need no new design. The engine already defines `deterministic` and
+`cardinality_mode` as two independent fields (`E:src/decoy_engine/config/_tables.py:87`), so every
+combination has a meaning today; the plan only confirms each one on each route.
+
+## Scope of row KEY-ONE after the answers
+
+| Part | In V1 | What it is |
+|---|---|---|
+| P1 | yes | `seed` optional, with a fixed documented default; `decoy init` stops writing one; the `.decoy` language stops refusing its absence |
+| P2 | yes, `faker` only | an omitted `deterministic` on a masking `faker` rule means `true`; no secret means the existing refusal |
+| P3 | no | closed, see answer 3 |
+| P4 | yes | examples, templates, starter config, `decoy demo`, guides, `decoy explain keys`, the strategy reference and the run card |
+
+Still to measure before the plan is written, from "Not verified" above: the tests and committed
+fingerprints that change, the routes that admit value-keyed `faker`, the speed of the keyed draw,
+the platform repo's use of the default, and the survey of established tools.
