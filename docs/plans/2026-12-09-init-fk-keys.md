@@ -905,3 +905,13 @@ Both have a recommended answer, and the plan is written to it. Neither blocks E1
 ## Build notes (E1, 2026-12-09)
 
 - A column from a fixed-width source never joins a shared-key group: its scanned shape is not the stored type, and a 64-character hash does not fit the copied layout (Codex R1 on E1). Those columns keep the pre-E1 suggestion.
+
+### Build note 2026-12-09: allowlisted group members (E1 review round 2, Fable advisor)
+
+Codex round 2 found three more cases of one class: a member that cannot produce identical tokens joins a group (fixed-width target, mixed text and integer, a review edit that drops the namespace). The design changes to an allowlist.
+
+- A member is eligible only when its source format and its resolved target format are both `csv` or `parquet`, and its shape is TEXT or INTEGER. A missing target format (database target) is not eligible.
+- A group forms only when eligible members span 2 or more tables and all share one shape. Otherwise every column keeps the single-table result.
+- `starter_config` resolves targets before key inference.
+- D8's "any other mix" row is removed. Unconfirmed groups, `SharedKey.confirmed`, AT-E11's mixed cases, `link_candidate_unconfirmed_count` and the second summary line are removed. C1's AT-C11 becomes "no group, run exits 0".
+- Review: a `hash` edit with no namespace on a grouped member keeps the group namespace. After the edits, `shared_keys` is rebuilt from the final config, and a group left with fewer than 2 tables disappears.
