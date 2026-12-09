@@ -6,7 +6,10 @@ Owner: Cam. Author: Fable (Architect). Date: 2026-12-09. Risk: R2 (data handling
 suggestion for key columns changes; a public engine type grows).
 Row INIT-FK-KEYS in [config](../roadmap/groups/config.md). Decision entry 2026-12-09 in
 [decisions](../roadmap/decisions.md).
-Base: CLI `origin/main` `2cb242bc`, engine `origin/main` `d5804602` (0.28.13, the CLI pin).
+Base: CLI `origin/main` `2cb242bc`, engine `origin/main` `d5804602`. The CLI pin is the tag
+`v0.28.13`. Engine `main` is four commits past that tag (section 8, "What the pin carries").
+Revision 1 (2026-12-09): plan review round 1, three fixes (placement in a sub-package, the
+pin's masked-output changes, the classifier path of the unique key rule).
 
 Rules consulted: `/home/cam/dev-rules/README.md` (routing table), `00-universal.md`,
 `risk-and-exceptions.md`, `development-loop.md` (PLAN), `testing.md` (rules, Test depth, merge
@@ -28,8 +31,17 @@ Notation: `E:` engine repo, `C:` this repo. Engine code was read with
   and `decoy init` never reaches it.
 - A likely-unique integer with no detector match gets `hash` with `namespace: <column name>`
   (`E:src/decoy_engine/profiling/_starter_inference.py:206`). A text key gets no such rule.
-- So `customers.customer_id` (`C001`, an ICD-10 match) gets `truncate(length: 3)`, and
-  `orders.customer_id` gets `redact`. The join is lost and nothing warns.
+- So `customers.customer_id` (`C001`, an ICD-10 match) gets `truncate(length: 3)`. The row says
+  `orders.customer_id` gets `redact`. The same values match `_ICD10_RE`
+  (`E:src/decoy_engine/detection/_patterns.py:69`) in both files, so `orders` likely gets
+  `truncate` too. Either way the join is lost and nothing warns.
+- A high-band classifier hit returns from `_decide` before the regex and fallback path
+  (`E:src/decoy_engine/profiling/_starter_config.py:276-308`). `ColumnSuggestion` refuses a
+  live suggestion whose source is not `regex`, and `decided_by` tests the classifier source
+  first (lines 127-141).
+- `profiling/` holds 25 direct modules, the cap of
+  `E:tests/sentry/layout/test_package_fanout.py:27`. It is not in `FANOUT_ALLOWLIST`, so a
+  26th module fails the sentry.
 - The `.decoy` form of a namespaced hash exists already: `customer_id : hash in customer_id ?`
   (`C:tests/fixtures/init_scaffold/three-sources.decoy`).
 - The engine has one label per strategy for what it does to a column's values
@@ -140,8 +152,9 @@ a second convention. A declared relationship with its own namespace still wins (
 ### D4. Where the rule lives: the engine, in `starter_config`
 
 `starter_config` is the one builder of a starter column entry. The rule goes there, in a new
-module `E:src/decoy_engine/profiling/_starter_keys.py` that `_starter_config.py` calls once per
-scan. The CLI adds no rule. It reads the result.
+module `E:src/decoy_engine/profiling/starter/_keys.py` that `_starter_config.py` calls once per
+scan. `profiling/` is at its 25-module cap, so the module goes in a new sub-package,
+`profiling/starter/`, the home for new starter rule modules (Placement, section 7). The CLI adds no rule. It reads the result.
 
 Reasons: the CLI rule says data behavior goes in the engine. A CLI-side rewrite of the config
 after `starter_config` would be a second place that decides a strategy, and the suggestion
@@ -179,6 +192,12 @@ one. No language file changes.
 4. The unique key rule (new) replaces the result of step 3 only when the column is key-named,
    looks unique, and the chosen strategy is labeled `coarsens` or `collapses`.
 
+Step 3 has two return paths in `_decide`: the early return for a high-band classifier hit, and
+the regex and fallback return. Step 4 wraps both. `_decide` computes the step 3 suggestion from
+either path, then passes it through one function of `starter/_keys.py` before it returns. A
+classifier hit whose starter is `truncate` or `redact` (or the `redact` that a date hit with no
+format gets) is replaced the same way as a regex choice.
+
 The "makes keys equal" test reads `distribution_behavior_for`. It is not a list kept in the new
 module, so a new strategy is covered when it gets its label.
 
@@ -187,7 +206,15 @@ module, so a new strategy is covered when it gets its label.
 `ColumnSuggestion` gets one field, `inferred_key: Literal["shared", "unique"] | None = None`.
 `decided_by` returns `shared_key` or `unique_key` for it. `StarterConfig` gets
 `shared_keys: tuple[SharedKey, ...] = ()`, one item per group (`namespace`, `columns`). Both are
-additive. `live` stays true: a fixed rule decided.
+additive.
+
+A shared key or unique key suggestion is always a regex-source, live suggestion: `source` is
+`regex`, `live` is true, and `model`, `band`, `detector_id` and `confidence_bucket` are
+cleared. This holds also when the replaced suggestion came from a classifier. A fixed rule
+decided, and `ColumnSuggestion.__post_init__` refuses a live suggestion with any other source.
+`decided_by` tests `inferred_key` right after `is_key` and before the classifier source, so the
+result is `unique_key` or `shared_key`, never `classifier`. The model hit still shows in the
+note's "Model evidence" sentence.
 
 Consumers: the CLI reads `decided_by` for `suggestion_counts` and `shared_keys` for
 `link_candidate_count` and the summary line (slice C1). `link_candidate_count` is always 0 today,
@@ -218,7 +245,8 @@ Unique key:
 > different keys equal. Replace with passthrough if the key is not sensitive.
 
 Model evidence, the placeholder note and the leading-zero note are appended as today.
-Table and column names in a note pass through the module's control-character fold. The CLI still
+`_starter_config.py` applies its existing `_CONTROL` fold to the note text it gets from
+`starter/_keys.py`, so a table or column name cannot break the line. The fold stays in one place. The CLI still
 refuses a name with a control character before it writes anything.
 
 ### CLI
@@ -260,7 +288,7 @@ Fixtures, written by the tests into `tmp_path` (no checked-in data files):
   `order_id` (40 distinct orders), `total`.
 - `accounts.csv`, 30 rows: `CustomerID` (`C001` to `C030`), `tier`.
 
-### Engine, in `E:tests/unit/profiling/test_starter_keys.py` (new)
+### Engine, in `E:tests/unit/profiling/starter/test_keys.py` (new)
 
 | Test | Input | Expected |
 |---|---|---|
@@ -279,7 +307,8 @@ Fixtures, written by the tests into `tmp_path` (no checked-in data files):
 | AT-E13 `test_notes_and_config_are_value_free` | customers, orders with a canary in every cell | no canary in the config, the notes or `shared_keys` |
 | AT-E14 `test_review_keeps_shared_keys` (`E:tests/unit/validation/test_starter_review.py`) | `apply_review` that confirms every column | the returned `StarterConfig` has the same `shared_keys` |
 | AT-E15 `test_a_control_character_in_a_name_is_folded_in_the_note` | a shared key whose table name holds a tab | the note has a space in its place and is one line |
-| G1 `test_no_key_candidate_gets_a_key_destroying_strategy` | for each detector id in `DETECTOR_DESCRIPTORS` and for the fallback: a key-named unique column, and a key-named shared column, with that detector confident | the entry's strategy label is never `coarsens` or `collapses` |
+| AT-E16 `test_unique_key_rule_covers_the_classifier_path` | a key-named, likely-unique column with no confident regex match and a high-band classifier hit whose starter is `truncate` or `redact`, built with the `_classifier` helper of `test_starter_model_hits.py`; one case for each such detector in `DETECTOR_DESCRIPTORS` | the entry is `hash` in `<column>`; `decided_by == "unique_key"`; `live` is true; `source == "regex"`; `model` and `band` are `None`; the note holds the model evidence sentence |
+| G1 `test_no_key_candidate_gets_a_key_destroying_strategy` | for each detector id in `DETECTOR_DESCRIPTORS` and for the fallback: a key-named unique column, and a key-named shared column, with that detector confident as a regex match, and again as a high-band classifier hit with no regex match | the entry's strategy label is never `coarsens` or `collapses` |
 
 ### CLI, in `C:tests/e2e/init_scan/test_shared_keys.py` (new)
 
@@ -305,10 +334,11 @@ and `unique_key`. Line 106 stays `link_candidate_count == 0` (its fixture has no
 ### Fail-before proof
 
 AT-E1, E6, C1, C2 and C8 run red on the base commits. Expected red for AT-C1: the `customers`
-line is `customer_id : truncate(length: 3) ?` and the `orders` line is `customer_id : redact ?`.
-AT-C8 red: every masked customer key is `C00` and every order key is `REDACTED`. The builder
-records the red output in the slice report. If the `orders` suggestion on the base is not
-`redact`, the builder records what it is. The expected text after the change does not depend on
+line is `customer_id : truncate(length: 3) ?`. The `orders` line is `customer_id : redact ?` by
+the row, or `customer_id : truncate(length: 3) ?` if the ICD-10 match is confident there too
+(likely, section 0). AT-C8 red: every masked customer key is `C00`, and every order key is
+`REDACTED` or `C00`. The builder records the red output in the slice report, with the actual
+`orders` suggestion on the base. The expected text after the change does not depend on
 it, except the `{suggested}` word in the orders note.
 
 ### Mutations
@@ -317,6 +347,7 @@ it, except the `{suggested}` word in the orders note.
 |---|---|
 | Remove the shared key step in `_decide` | AT-E1, G1 |
 | Remove the unique key step | AT-E6, G1 |
+| Apply step 4 only after the fallthrough (leave the classifier early return as it is) | AT-E16, G1 (classifier half) |
 | Give each table its own namespace (`<table>.<column>`) | AT-E1, AT-C8 |
 | Drop the generic-name exclusion | AT-E5 |
 | Make the key-name test `name.endswith("id")` | AT-E4 (the `paid` column) |
@@ -349,8 +380,8 @@ The ten defect classes of the plan contract, and what closes each one here.
   scan (`declared_key_namespaces`), read per column in `_decide`. The new lookup has the same
   form.
 - **One place per fact.** The key words and the generic names are two constants in
-  `_starter_keys.py`. The "makes keys equal" test is `distribution_behavior_for`. The note text is
-  in `_starter_keys.py`. The namespace rule is one function.
+  `starter/_keys.py`. The "makes keys equal" test is `distribution_behavior_for`. The note text is
+  in `starter/_keys.py`. The namespace rule is one function.
 - **Choke point.** `starter_config` is the only function that builds a starter column entry
   (`build_entry` is the one writer of its form). Every caller gets the rule by calling it. There
   is no helper a caller must remember.
@@ -365,16 +396,40 @@ The ten defect classes of the plan contract, and what closes each one here.
 
 | New file | Directory | CODEMAP line | Beside |
 |---|---|---|---|
-| `E:src/decoy_engine/profiling/_starter_keys.py` | `profiling/` | engine CODEMAP row for `profiling/_starter_config.py` (the row gains the new file) | `_starter_targets.py`, `_starter_inference.py` |
-| `E:tests/unit/profiling/test_starter_keys.py` | `tests/unit/profiling/` | same row's tests | `test_starter_config.py` |
+| `E:src/decoy_engine/profiling/starter/__init__.py` (a docstring only) | `profiling/starter/` (new sub-package) | a new "Where Things Go" row, added in E1 (text below) | the sub-packages `profiling/pre_scan/`, `profiling/features/` |
+| `E:src/decoy_engine/profiling/starter/_keys.py` | `profiling/starter/` | the same new row | - |
+| `E:tests/unit/profiling/starter/test_keys.py` (with `__init__.py`) | `tests/unit/profiling/starter/` | the same new row's Tests cell | `tests/unit/profiling/test_starter_config.py` |
 | `E:changelog.d/init-fk-keys.md` | `changelog.d/` | `changelog.d/README.md` | other fragments |
 | `C:tests/e2e/init_scan/test_shared_keys.py` | `tests/e2e/init_scan/` | the folder of the init scan tests | `test_init_decoy.py` |
 
 Consumer pairs (a slice that merges before its consumer): `StarterConfig.shared_keys` and the
 two `decided_by` values are added in E1 and first read in C1. C1 lands before the row closes.
 
-`_starter_config.py` is 538 lines. The hook adds about 45, under the 600 line aim. If it would
-pass 600, the note assembly stays in `_starter_keys.py`.
+Why a sub-package. `profiling/` has 25 direct modules, and the cap of
+`E:tests/sentry/layout/test_package_fanout.py` is 25. `profiling` is not in `FANOUT_ALLOWLIST`,
+so a 26th module turns the sentry red. The allowlist is not touched. The name `starter` fits the
+three existing modules (`_starter_config.py`, `_starter_inference.py`, `_starter_targets.py`).
+They do not move in this row: a move is a refactor with its own importers and a parity fixture.
+
+The map change, stated here because the map does not place the new folder today. E1 adds one
+row to the "Where Things Go" table of `E:CODEMAP.md`:
+
+> | Starter config rules (which strategy a scanned column gets) | `src/decoy_engine/profiling/starter/` for new rule modules; `profiling/` is at its fan-out cap. Today's exceptions: `src/decoy_engine/profiling/_starter_config.py`, `src/decoy_engine/profiling/_starter_inference.py`, `src/decoy_engine/profiling/_starter_targets.py` | `src/decoy_engine/profiling/starter/_<rule>.py`: `src/decoy_engine/profiling/starter/_keys.py` | `tests/unit/profiling/starter/`, `tests/unit/profiling/test_starter_config.py` | `tests/sentry/layout/test_package_fanout.py` |
+
+Every path in the row exists on the E1 head, so `tests/sentry/test_package_map_paths.py` passes.
+E1 also adds the file to the directory map row of `_starter_config.py` and to
+`src/decoy_engine/_MAP.md` if that file lists `profiling` modules.
+
+Imports. `starter/_keys.py` imports `contracts.distribution_behavior` and the scan types only.
+It does not import `_starter_config.py`, so there is no cycle. `_starter_config.py` imports it.
+`SharedKey` is defined in `starter/_keys.py` and exported from `profiling/__init__.py`.
+
+Size of `_starter_config.py`. It is 538 lines, and the aim of `tests/sentry/test_module_size.py`
+is 600. The hook is at most 45 lines: the two dataclass fields, the `decided_by` branch, the
+lookup call, and the wrap of the two return paths. The grouping, the name test, the guard
+function and all note text are in `starter/_keys.py`. `_starter_config.py` must end at 600
+lines or fewer, with no new size-census entry. If the builder cannot keep it there, the builder
+stops and reports. Growth of a ceiling needs the owner.
 
 ### Size
 
@@ -429,7 +484,8 @@ field `ColumnSuggestion.inferred_key`, two `decided_by` values. Nothing else.
 - The scaffold header: the existing keyed block appears when a key column becomes `hash`.
 - `decoy init --json`: `suggestion_counts` (two keys), `link_candidate_count`.
 - The human summary: one count line.
-- Masked output files: no change for a config that exists today.
+- Masked output files: no change from this row. The pin can change them (section 8, "What the
+  pin carries").
 
 ## 7b. Reuse inventory
 
@@ -450,9 +506,9 @@ field `ColumnSuggestion.inferred_key`, two `decided_by` values. Nothing else.
 
 | # | Repo | What | Files | Size | Depends on | Masked bytes | Full suite |
 |---|---|---|---|---|---|---|---|
-| E1 | engine | The two rules, the notes, the new fields, AT-E1 to E15, G1, the fragment, the CODEMAP row, a dated pre-GA entry in the compatibility contract | `src/decoy_engine/profiling/_starter_keys.py` (new), `_starter_config.py`, `profiling/__init__.py`, `validation/starter_review.py` (only if `apply_review` builds its result field by field), `tests/unit/profiling/test_starter_keys.py` (new), `tests/unit/profiling/test_starter_config.py` and `tests/unit/validation/test_starter_review.py` (fallout and AT-E14), `changelog.d/init-fk-keys.md`, `CODEMAP.md`, `docs/compatibility-contract.md` | ~380 | none | none | yes: a public type grows and the compatibility contract gets an entry (frozen contract surface) |
+| E1 | engine | The two rules, the notes, the new fields, AT-E1 to E16, G1, the fragment, the CODEMAP row, a dated pre-GA entry in the compatibility contract | `src/decoy_engine/profiling/starter/__init__.py` and `starter/_keys.py` (new), `_starter_config.py`, `profiling/__init__.py`, `validation/starter_review.py` (only if `apply_review` builds its result field by field), `tests/unit/profiling/starter/test_keys.py` (new), `tests/unit/profiling/test_starter_config.py` and `tests/unit/validation/test_starter_review.py` (fallout and AT-E14), `changelog.d/init-fk-keys.md`, `CODEMAP.md` (the new "Where Things Go" row), `docs/compatibility-contract.md` | ~400 | none | none | yes: a public type grows and the compatibility contract gets an entry (frozen contract surface) |
 | - | engine | Release and repin by the engine repin checklist | - | - | E1 | - | - |
-| C1 | CLI | The pin; the two `suggestion_counts` keys, `link_candidate_count`, the summary line; AT-C1 to C10; `CHANGELOG.md`; the `decoy init` section of `docs/cli-reference.md`; the roadmap row | `pyproject.toml` and the pin files, `src/decoy/cli/project/_scan_scaffold.py`, `tests/e2e/init_scan/test_shared_keys.py` (new), `tests/e2e/init_scan/test_scaffold_sources.py`, `CHANGELOG.md`, `docs/cli-reference.md`, `docs/roadmap/groups/config.md` | ~330 | the engine release | none for a config that exists today | yes: version pin |
+| C1 | CLI | The pin; the two `suggestion_counts` keys, `link_candidate_count`, the summary line; AT-C1 to C10; `CHANGELOG.md`; the `decoy init` section of `docs/cli-reference.md`; the roadmap row | `pyproject.toml` and the pin files, `src/decoy/cli/project/_scan_scaffold.py`, `tests/e2e/init_scan/test_shared_keys.py` (new), `tests/e2e/init_scan/test_scaffold_sources.py`, `CHANGELOG.md`, `docs/cli-reference.md`, `docs/roadmap/groups/config.md` | ~330 | the engine release | **none from this row. The pin carries what engine `main` holds at the cut (below)** | yes: version pin |
 
 Order: E1, release, C1. Two slices, because the row is small and each slice has a fixed cost.
 
@@ -461,8 +517,43 @@ a slice E1b that merges right after E1, before the release. If the fallout in ex
 tests passes about 40 lines, the builder stops and reports: it would mean more tests build two
 tables with a shared `*_id` name than this plan found.
 
-Masked output: no strategy changes what it writes. Only the suggestion for some columns changes.
-A config that exists today gives the same bytes.
+Masked output from this row: none. No strategy changes what it writes. Only the suggestion for
+some columns changes.
+
+### What the pin carries
+
+The plan does not assume that masked bytes stay the same through the pin. An engine release is
+cut from engine `main`, so the pin of C1 carries every engine change between the old pin and the
+new one. On `d5804602`, engine `main` already holds these unreleased changes after `v0.28.13`
+(`5c93d5a20`):
+
+| Engine change | Fragment | Effect on CLI output |
+|---|---|---|
+| #1027 NATIVE-THREADS-DEFAULT S2d | `changelog.d/ntd-s2d-prf-switch-faker.md` (`Breaking:`) | positional `faker`, `random_int_range` and `random_choice` columns get new masked values for every seed; the testflight fingerprints moved |
+| #1026 QA-MASK-2 | `changelog.d/qa-mask-2-street-span.md` | `text_redact` now redacts a street address that partly overlaps a phone number or SSN |
+| #1025 F31 AE1b3 | `changelog.d/f31-ae1b3-render.md` | new `safe_output` names; no output change |
+
+More can land before the cut. Other engine releases may also be cut first (for example the
+AC0b release after AE1c2 merges).
+
+Rules for C1:
+
+- **If a separate CLI repin lands first (recommended when one is planned),** C1 bumps the pin
+  only across the INIT-FK-KEYS release. The earlier repin owns the output changes above and
+  their `Breaking:` line. C1 then says "Output does not change" for the pin, if the fragments
+  between the two pins say so.
+- **If C1 is the first repin past `v0.28.13`,** C1 is a full repin by the engine repin
+  checklist. Its `CHANGELOG.md` entry lists each engine change the pin carries, with a
+  `Breaking:` line for #1027 (positional `faker`, `random_int_range`, `random_choice` values
+  change; re-mask stored output) and a line for #1026, plus any later one. Test fallout from
+  those changes is part of the repin, and it does not count against the 330 lines of this
+  row. If that fallout passes about 150 lines, the pin moves to its own slice C0 that merges
+  first, and C1 keeps only this row's work.
+- **Stop rule.** The builder reads every `changelog.d` fragment between the old pin tag and
+  the new one. Only an output, golden or test expectation that one of those fragments explains
+  may move. Anything else that moves is a stop and a report, before review.
+- The C1 brief names the old tag, the new tag and the list of fragments between them. The
+  orchestrator fills this in at the cut, because the list above can grow.
 
 ### Test scope for the briefs
 
@@ -471,10 +562,11 @@ Every brief carries the test scope block of `testing.md`, the commit rules, and 
 
 ```text
 E1  Tiers: T0, T1, T3 because frozen contract surface
-    Named tests: tests/unit/profiling/test_starter_keys.py, test_starter_config.py,
+    Named tests: tests/unit/profiling/starter/test_keys.py, tests/unit/profiling/test_starter_config.py,
                  test_starter_inference.py, test_starter_model_hits.py, test_starter_shape.py,
                  tests/unit/validation/test_starter_review.py, test_post_scaffolding.py
-    Guards: tests/sentry/test_module_size.py, tests/sentry/release/test_public_signatures.py,
+    Guards: tests/sentry/layout/test_package_fanout.py, tests/sentry/test_package_map_paths.py,
+            tests/sentry/test_module_size.py, tests/sentry/release/test_public_signatures.py,
             tests/sentry/test_public_import_boundary.py, the import-layer test
     Mutations: section 6 table
 C1  Tiers: T0, T1, T3 because version pin
@@ -503,7 +595,9 @@ Its slices E1 (no `seed` in a starter config) and C3 (the pin, the scaffold gold
 Everything else is disjoint. This plan touches no language file, no `demo.py`, no template, no
 `_mask_secret_guidance.py`, no gate file.
 
-Order rule. This row goes first: E1 can start now, and no KEY-ONE engine slice has merged.
+Order rule. This row goes before KEY-ONE: E1 can start now, and no KEY-ONE engine slice has
+merged. Other rows' engine changes are already on `main` and ride the same release (section 8,
+"What the pin carries").
 The engine release for this row is cut only while no KEY-ONE engine slice is on engine `main`.
 If one is already there when E1 is ready, there is no separate release: C1 merges right after
 KEY-ONE C3, on the KEY-ONE pin, and loses its pin part (then this row does not trigger a full
@@ -514,7 +608,7 @@ KEY-ONE does not move them.
 
 | Surface | Moves? |
 |---|---|
-| Masked output bytes, determinism goldens, testflight fingerprints | no |
+| Masked output bytes, determinism goldens, testflight fingerprints | not by this row's code. Through the pin: the positional `faker` family and `text_redact` on overlapping spans change if C1 is the first repin past `v0.28.13` (section 8, "What the pin carries"); the engine fingerprints already moved in #1027 |
 | The config schema and the frozen schema snapshot | no |
 | `E:` public signatures: `ColumnSuggestion` and `StarterConfig` get one defaulted field each; `SharedKey` is new | additive. No `Breaking:` line. The fragment names the two new `decided_by` values so a consumer with a closed list can add them |
 | `E:docs/compatibility-contract.md` | one dated pre-GA entry: the starter now suggests `hash` for shared and unique key-named columns |
@@ -537,6 +631,8 @@ KEY-ONE does not move them.
 | R6 | Existing engine tests build two tables with a shared `*_id` name and expect `redact` | medium | The 40 line stop rule in section 8 |
 | R7 | The rule hides a PII type the scan found on a key column | low | The note names the scan's suggestion. `hash` is keyed and one-way |
 | R8 | KEY-ONE lands on engine `main` first and the release order changes | medium | The order rule in section 9 |
+| R9 | The pin carries engine output changes that are not this row's (#1027, #1026, later ones) and they are read as this row's regressions, or go out with no `Breaking:` line | high if C1 is the first repin | Section 8, "What the pin carries": the list, the CHANGELOG rule and the stop rule |
+| R10 | A classifier hit on a key column skips the unique key rule | closed by design | Step 4 wraps both return paths; AT-E16 and the classifier half of G1 |
 
 ### Pre-mortem
 
@@ -577,5 +673,7 @@ Both have a recommended answer, and the plan is written to it. Neither blocks E1
    plan rates itself R2 with data handling (the suggested strategy of a key column changes), so
    the default is the two-reviewer path for E1 and one reviewer for C1.
 2. Brief E1 with sections 3 to 8 and the test scope block. Red tests first.
-3. Engine release and repin, unless the order rule of section 9 says to wait for KEY-ONE.
+3. Engine release and repin, unless the order rule of section 9 says to wait for KEY-ONE. At
+   the cut, list the fragments between the old and the new pin tag and decide which case of
+   "What the pin carries" applies.
 4. Brief C1. Close the row when AT-C8 has no new failing id on the merge head.
