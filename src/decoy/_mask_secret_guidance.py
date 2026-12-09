@@ -12,7 +12,8 @@ from __future__ import annotations
 CODE = "keyed_strategy_requires_secret"
 
 _FORMS = "an env:NAME or file:/PATH reference to a secret of at least 32 bytes (hex or base64)"
-_LOCAL = "For local development: export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
+_EXPORT = "export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
+_LOCAL = f"For local development: {_EXPORT}"
 
 RUN = (
     f"{CODE}: this pipeline uses a keyed masking strategy and no mask secret was supplied. "
@@ -72,6 +73,15 @@ DECOY_COMMENT = (
     "# See `decoy explain keys`.\n"
 )
 
+# The comment block of the bundled example that declares the reference. On the current engine pin
+# its faker rules draw from the seed, but its `hash` column is keyed and a declared reference is
+# always read first, so the run needs the variable set.
+YAML_COMMENT_DECLARED = (
+    "# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable\n"
+    "# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:\n"
+    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+    '# or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.\n'
+)
 
 # Every other secret refusal: fixed text by registered code. The engine's own message is never
 # printed, so nothing a provider, a ref or a path put in it can reach the terminal or --json.
@@ -82,7 +92,10 @@ SECRET_REMEDIES = {
     ),
     "missing_mask_secret": (
         "missing_mask_secret: the referenced mask secret is not set (an unset env: variable or "
-        "a missing or empty file: path). Check the reference. See `decoy explain keys`."
+        "a missing or empty file: path). Check the reference. To reverse or read earlier "
+        "output, set the same secret the mask run used: a new secret cannot read it. "
+        f"For a new key only: {_EXPORT}. "
+        "See `decoy explain keys`."
     ),
     "bad_secret_ref": (
         f"bad_secret_ref: the mask secret reference is malformed; use {_FORMS}. "
