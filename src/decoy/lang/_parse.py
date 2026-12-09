@@ -198,14 +198,16 @@ def _treatment(tree: Tree[Any]) -> nodes.Treatment:
     if condition is not None:
         expression = condition.children[1]
         when = nodes.Expression(expression_text(expression), span_of(expression))
+    word = mode.children[0] if mode is not None else None
+    kind = word.type if isinstance(word, Token) else None
     return nodes.Treatment(
         _call(call),
         _name(namespace.children[1]) if namespace is not None else None,
-        mode is not None and mode.children[0].type == "DETERMINISTIC",
+        kind == "DETERMINISTIC",
         vaulted is not None,
         when,
         span_of(tree),
-        positional=mode is not None and mode.children[0].type == "POSITIONAL",
+        positional=kind == "POSITIONAL",
     )
 
 
