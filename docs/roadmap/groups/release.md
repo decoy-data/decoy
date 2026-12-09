@@ -79,7 +79,7 @@ Source: `C:docs/plans/2026-10-22-cli-distribution-and-packaging-spec.md`.
 - Native companion wheels through the engine native-release workflow and the B-2 owner tasks.
 - Versioning freeze at V1: exit codes (including 6), the result document schema, the YAML schema, the
   reason registry. Exit 6 is reserved in the freeze but no 1.0 run returns it: best-effort delivery
-  (row 61b, 1.3) returns `EXIT_PARTIAL = 6`, and 1.0 refuses `delivery: best_effort` at validate.
+  (row 61b, 1.4) returns `EXIT_PARTIAL = 6`, and 1.0 refuses `delivery: best_effort` at validate.
 - CLI `--version` (literal `0.1.0` today, G2), CLI NOTICE and SBOM, security contact, release notes.
 - Public docs, download page, install and upgrade docs.
 - License: FSL-1.1-ALv2 for the engine, native companion and CLI (owner decision 2026-11-10,

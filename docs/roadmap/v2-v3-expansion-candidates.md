@@ -57,14 +57,14 @@ column-level strategy set.
 
 | ID | Feature | Area | Difficulty | Placement | Related | 1.x program |
 |---|---|---|---|---|---|---|
-| X-01 | Avro and ORC files | I/O | S | Near | none | AVRO-ORC (1.4) |
+| X-01 | Avro and ORC files | I/O | S | Near | none | AVRO-ORC (1.5) |
 | X-02 | JSON and JSONL with nested path masking | I/O | L | Mid | F07, F03 | 82-E3b (1.1), NESTED-FREEZE (1.0), NESTED-NATIVE (1.11) |
 | X-03 | Excel workbooks | I/O | M | Mid | none | none |
 | X-04 | XML with path masking | I/O | M | Mid | X-02 | none |
 | X-05 | Delta Lake and Apache Iceberg tables | I/O | M | Mid | F22 | none |
-| X-06 | More databases (MySQL, SQL Server, Snowflake, BigQuery; MongoDB later) | I/O | L each | Mid (MongoDB Far) | F01, row 64b | WAREHOUSE (1.5), 86-E0 (1.11) |
+| X-06 | More databases (MySQL, SQL Server, Snowflake, BigQuery; MongoDB later) | I/O | L each | Mid (MongoDB Far) | F01, row 64b | WAREHOUSE (1.2), 86-E0 (1.11) |
 | X-07 | Streaming and change-data-capture masking | I/O | XL | Far | F42 | none |
-| X-08 | International identifiers, generators and region disguises | Mask | M | Near (detectors), Mid (disguises) | F47, DETECT-PROFILES | INTL-IDS (1.1, 1.2) |
+| X-08 | International identifiers, generators and region disguises | Mask | M | Near (detectors), Mid (disguises) | F47, DETECT-PROFILES | INTL-IDS (1.1, 1.3) |
 | X-09 | Secrets detection | Mask | S | Near | none | none |
 | X-10 | Meaning-preserving masks | Mask | S each | Near | none | MASK-KEEP (1.7) |
 | X-11 | Better free-text detection | Mask | L | Mid | F08, DETECT-PROFILES | none |
@@ -73,7 +73,7 @@ column-level strategy set.
 | X-14 | Joint-distribution synthesis (Gaussian copula) | Generate | L | Mid | F48, DPS | COPULA (1.6) |
 | X-15 | Multi-table synthesis | Generate | XL | late Mid | F48, X-14 | none |
 | X-16 | Generate from a schema | Generate | M | Mid | none | none |
-| X-17 | Edge-case test data | Generate | M | Mid | F46 | EDGE-CASES (1.2) |
+| X-17 | Edge-case test data | Generate | M | Mid | F46 | EDGE-CASES (1.3) |
 | X-18 | Sequential and event data synthesis | Generate | XL | Far | X-14 | none |
 | X-19 | File metadata scrubbing | Documents | S | Mid | F38 | none |
 | X-20 | Document redaction (PDF, DOCX, email) | Documents | L | Far (DOCX and email may move to Mid) | X-11 | none |
@@ -92,7 +92,7 @@ features depend on it.
 
 ### X-01 Avro and ORC files
 
-**1.x program.** The engine half is built (AVRO-ORC.1, release 1.4); the CLI half is not. See [releases-1x.md](releases-1x.md).
+**1.x program.** The engine half is built (AVRO-ORC.1, release 1.5); the CLI half is not. See [releases-1x.md](releases-1x.md).
 
 **What.** Read and write Avro and ORC as file sources and targets, beside CSV, Parquet and fixed
 width.
@@ -198,7 +198,7 @@ production analytical data now lives.
 
 ### X-06 More databases
 
-**1.x program.** A DuckDB attach and catalog source is built on an old branch (WAREHOUSE, release 1.5 with one more database and Snowflake, needs a fresh plan). The F01 Postgres write spike is 86-E0. See [releases-1x.md](releases-1x.md).
+**1.x program.** A DuckDB attach and catalog source is built on an old branch (WAREHOUSE, release 1.2 with one more database and Snowflake, needs a fresh plan). The F01 Postgres write spike is 86-E0. See [releases-1x.md](releases-1x.md).
 
 **What.** Database sources and application-ready targets beyond Postgres: MySQL and MariaDB, SQL
 Server, Snowflake and BigQuery; MongoDB later.
@@ -245,7 +245,7 @@ a strategy subset whose limits must be checked at plan time.
 
 ### X-08 International identifiers, generators and region disguises
 
-**1.x program.** Check digits, national-id generators and Faker locale rows are built (INTL-IDS.1 to .3, releases 1.1 and 1.2). Region disguises are not. See [releases-1x.md](releases-1x.md).
+**1.x program.** Check digits, national-id generators and Faker locale rows are built (INTL-IDS.1 to .3, releases 1.1 and 1.3). Region disguises are not. See [releases-1x.md](releases-1x.md).
 
 **What.** Detectors, checksum-valid generators and FPE-safe formats for non-US identifiers: UK
 NINO and NHS number, Canadian SIN, Indian Aadhaar and PAN, Australian TFN and Medicare, EU national
@@ -457,7 +457,7 @@ growth lever.
 
 ### X-17 Edge-case test data
 
-**1.x program.** The providers are built (EDGE-CASES.1, release 1.2). See [releases-1x.md](releases-1x.md).
+**1.x program.** The providers are built (EDGE-CASES.1, release 1.3). See [releases-1x.md](releases-1x.md).
 
 **What.** Generate deliberately awkward values to find bugs: boundary numbers, empty and maximum
 length strings, Unicode (combining marks, emoji, right-to-left, zero-width), SQL and HTML special
