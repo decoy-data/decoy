@@ -11,6 +11,22 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-09 (row closes): QA-MASK-1, QA-MASK-2, QA-MASK-5
+
+Rows closed in this pass: QA-MASK-1, QA-MASK-2 and QA-MASK-5. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+
+- QA-MASK-1: CLI #564 (2026-12-08). `decoy subset` resolves relative source paths from the pipeline folder, as `decoy run` does.
+- QA-MASK-2: engine #1026 (2026-12-09). A street address that overlaps a phone or SSN span keeps its span.
+- QA-MASK-5: engine #1029 (2026-12-09). `text_mask` gives a street address the same overlap fix.
+
+## 2026-12-09 (slices): KEY-ONE C2, NATIVE-THREADS-DEFAULT S2e, QA-MASK-3 and 4
+
+No row closed in this pass.
+
+- KEY-ONE C2: CLI #570 (2026-12-09). Adds the positional word for the faker position draw.
+- NATIVE-THREADS-DEFAULT S2e: engine #1030 (2026-12-09). Positional categorical draws go through the PRF. Masked values change for those columns.
+- QA-MASK-3 and QA-MASK-4 (findings, not rows): CLI #571 (2026-12-09). Secret refusal messages name the env ref and the provider code.
+
 ## 2026-12-08 (row close): 24zj PROP-SURFACE
 
 - 24zj PROP-SURFACE REPIN-02812: CLI #557 (2026-12-08), the last of 10 slices. The CLI pins decoy-engine 0.28.12, the release that carries W7 (engine #989).
