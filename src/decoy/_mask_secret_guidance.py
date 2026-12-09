@@ -12,7 +12,8 @@ from __future__ import annotations
 CODE = "keyed_strategy_requires_secret"
 
 _FORMS = "an env:NAME or file:/PATH reference to a secret of at least 32 bytes (hex or base64)"
-_LOCAL = "For local development: export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
+_EXPORT = "export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
+_LOCAL = f"For local development: {_EXPORT}"
 
 RUN = (
     f"{CODE}: this pipeline uses a keyed masking strategy and no mask secret was supplied. "
@@ -91,7 +92,9 @@ SECRET_REMEDIES = {
     ),
     "missing_mask_secret": (
         "missing_mask_secret: the referenced mask secret is not set (an unset env: variable or "
-        f"a missing or empty file: path). Check the reference. {_LOCAL}. "
+        "a missing or empty file: path). Check the reference. To reverse or read earlier "
+        "output, set the same secret the mask run used: a new secret cannot read it. "
+        f"For a new key only: {_EXPORT}. "
         "See `decoy explain keys`."
     ),
     "bad_secret_ref": (

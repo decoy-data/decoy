@@ -86,6 +86,14 @@ def test_missing_secret_remedy_shows_the_export_line() -> None:
     assert "decoy explain keys" in text
 
 
+def test_missing_secret_remedy_keeps_the_original_key_for_reversal() -> None:
+    """`unmask` and vault reports show this text too: a fresh key there reverses to wrong plaintext."""
+    text = SECRET_REMEDIES["missing_mask_secret"]
+    assert "same secret the mask run used" in text
+    assert text.index("same secret the mask run used") < text.index("export ")
+    assert "For a new key only" in text
+
+
 def _indented(block: str) -> str:
     return "".join(f"  {line}\n" for line in block.splitlines())
 
