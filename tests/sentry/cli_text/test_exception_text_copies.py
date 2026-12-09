@@ -160,6 +160,30 @@ AUDIT_SEEDS = {
     "exc.message": _EXC.format(body="x = exc.message"),
     "traceback": "import traceback\ntry:\n    pass\nexcept ValueError:\n    x = traceback.format_exc()\n",
 }
+SPELLING_SEEDS = {
+    "quoted annotation": ('def render(failure: "LangError"):\n    return f"{failure}"\n', "audit"),
+    "fatal with exc_info": (
+        _LOG + "log.fatal('failed', exc_info=True)\n",
+        "extra",
+    ),
+    "receiver not spelled log": (
+        "import logging\naudit = logging.getLogger('x')\naudit.warning('x', exc_info=True)\n",
+        "extra",
+    ),
+    "bare imported exception": (
+        "from logging import exception\n" + _EXC.format(body="exception('failed')"),
+        "extra",
+    ),
+    "aliased traceback import": (
+        "from traceback import format_exc as format_failure\n"
+        "try:\n    pass\nexcept ValueError:\n    x = format_failure()\n",
+        "audit",
+    ),
+    "module alias traceback": (
+        "import traceback as tb\ntry:\n    pass\nexcept ValueError:\n    x = tb.format_exc()\n",
+        "audit",
+    ),
+}
 EXTRA_SEEDS = {
     "logger.exception": _LOG + _EXC.format(body="log.exception('failed')"),
     "exc_info": _LOG + _EXC.format(body="log.warning('failed', exc_info=True)"),
@@ -187,6 +211,17 @@ def test_each_audit_shape_is_found_once(name: str) -> None:
     (copy,) = scan_source(AUDIT_SEEDS[name])
     assert copy.bucket == "audit"
     assert copy.form.startswith(name.split("!")[0])
+
+
+@pytest.mark.parametrize("name", sorted(SPELLING_SEEDS))
+def test_a_copy_is_found_whatever_its_spelling(name: str) -> None:
+    source, bucket = SPELLING_SEEDS[name]
+    (copy,) = scan_source(source)
+    assert copy.bucket == bucket
+
+
+def test_a_string_annotation_that_is_not_python_is_not_an_exception_name() -> None:
+    assert scan_source('def f(x: "not valid ("):\n    return str(x)\n') == []
 
 
 @pytest.mark.parametrize("name", sorted(EXTRA_SEEDS))
@@ -252,13 +287,25 @@ def _git(repo: Path, *args: str) -> None:
     )
 
 
+# X4 uses its own fixed entries (counts 1 and 2), so it still works when the live baseline is
+# down to counts of 1 or is empty.
+SCRATCH_REASON = "legacy copy of exception text recorded for the scratch ratchet"
+SCRATCH_ENTRIES = {
+    "cli/a.py::f::str(exc)::raise": {"reason": SCRATCH_REASON, "max": 1},
+    "cli/b.py::g::str(exc)::return": {"reason": SCRATCH_REASON, "max": 2},
+}
+TWO_KEY = "cli/b.py::g::str(exc)::return"
+ONE_KEY = "cli/a.py::f::str(exc)::raise"
+
+
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
     _git(tmp_path, "init", "-q", "-b", "main")
     (tmp_path / "tests/sentry/baselines").mkdir(parents=True)
     (tmp_path / "scripts/dev").mkdir(parents=True)
     (tmp_path / REGISTRY_REL).write_text(REGISTRY_ROW, encoding="utf-8")
-    (tmp_path / BASELINE_REL).write_text((ROOT / BASELINE_REL).read_text(encoding="utf-8"))
+    doc = {"sentry_id": SENTRY_ID, "created_in": "F31-AC3a", "entries": SCRATCH_ENTRIES}
+    (tmp_path / BASELINE_REL).write_text(json.dumps(doc), encoding="utf-8")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-q", "-m", "base")
     return tmp_path
@@ -280,10 +327,6 @@ def _write(repo: Path, doc: dict) -> None:
     (repo / BASELINE_REL).write_text(json.dumps(doc), encoding="utf-8")
 
 
-def _two_count_key(doc: dict) -> str:
-    return next(k for k, e in sorted(doc["entries"].items()) if e["max"] >= 2)
-
-
 def test_the_unchanged_baseline_passes(repo: Path) -> None:
     res = _check(repo)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -292,7 +335,7 @@ def test_the_unchanged_baseline_passes(repo: Path) -> None:
 def test_a_new_key_is_rejected(repo: Path) -> None:
     doc = _head(repo)
     key = "cli/new.py::g::str(exc)::raise"
-    doc["entries"][key] = {"reason": next(iter(doc["entries"].values()))["reason"], "max": 1}
+    doc["entries"][key] = {"reason": SCRATCH_REASON, "max": 1}
     _write(repo, doc)
     res = _check(repo)
     assert res.returncode == 1
@@ -301,7 +344,7 @@ def test_a_new_key_is_rejected(repo: Path) -> None:
 
 def test_a_raised_max_is_rejected(repo: Path) -> None:
     doc = _head(repo)
-    key = next(iter(sorted(doc["entries"])))
+    key = ONE_KEY
     doc["entries"][key]["max"] += 1
     _write(repo, doc)
     res = _check(repo)
@@ -311,7 +354,7 @@ def test_a_raised_max_is_rejected(repo: Path) -> None:
 
 def test_one_key_swapped_for_another_is_rejected_though_the_total_holds(repo: Path) -> None:
     doc = _head(repo)
-    old = sorted(doc["entries"])[0]
+    old = ONE_KEY
     entry = doc["entries"].pop(old)
     new = "cli/swapped.py::g::str(exc)::raise"
     doc["entries"][new] = entry
@@ -323,7 +366,7 @@ def test_one_key_swapped_for_another_is_rejected_though_the_total_holds(repo: Pa
 
 def test_a_lowered_max_passes(repo: Path) -> None:
     doc = _head(repo)
-    doc["entries"][_two_count_key(doc)]["max"] -= 1
+    doc["entries"][TWO_KEY]["max"] -= 1
     _write(repo, doc)
     res = _check(repo)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -331,7 +374,7 @@ def test_a_lowered_max_passes(repo: Path) -> None:
 
 def test_a_deleted_key_passes(repo: Path) -> None:
     doc = _head(repo)
-    doc["entries"].pop(sorted(doc["entries"])[0])
+    doc["entries"].pop(ONE_KEY)
     _write(repo, doc)
     res = _check(repo)
     assert res.returncode == 0, res.stdout + res.stderr

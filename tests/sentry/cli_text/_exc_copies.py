@@ -72,7 +72,9 @@ TERMINAL = frozenset(
         "print_warning",
     }
 )
-LOG = frozenset({"debug", "info", "warning", "warn", "error", "exception", "critical", "log"})
+LOG = frozenset(
+    {"debug", "info", "warning", "warn", "error", "exception", "critical", "fatal", "log"}
+)
 TRACEBACK = frozenset(
     {"format_exc", "format_exception", "print_exc", "format_exception_only", "print_exception"}
 )
@@ -106,6 +108,12 @@ class Copy(NamedTuple):
 def _exc_annotation(node: ast.expr | None) -> bool:
     if node is None:
         return False
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        # A quoted annotation: parse the string, so the quotes never hide the type name.
+        try:
+            return _exc_annotation(ast.parse(node.value.strip(), mode="eval").body)
+        except SyntaxError:
+            return False
     text = ast.unparse(node)
     return any(
         part.endswith(("Error", "Exception")) or part == "BaseException"
@@ -139,16 +147,41 @@ def _sink(stack: list[ast.AST]) -> str:
     return "other"
 
 
+def import_aliases(tree: ast.AST) -> dict[str, str]:
+    """Local name to the dotted name it imports: ``tb`` to ``traceback``, ``ff`` to
+    ``traceback.format_exc``. Every import in the module counts, wherever it sits."""
+    found: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                found[a.asname or a.name.split(".")[0]] = (
+                    a.name if a.asname else a.name.split(".")[0]
+                )
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            for a in node.names:
+                found[a.asname or a.name] = f"{node.module}.{a.name}"
+    return found
+
+
+def _resolve(func: str, aliases: dict[str, str]) -> str:
+    """The callee text with its first name replaced by what it imports."""
+    head, _, rest = func.partition(".")
+    full = aliases.get(head)
+    if full is None:
+        return func
+    return f"{full}.{rest}" if rest else full
+
+
 def _is_bound(node: ast.AST, bound: dict[str, str]) -> bool:
     return isinstance(node, ast.Name) and node.id in bound
 
 
-def _form(node: ast.AST, bound: dict[str, str]) -> tuple[str, str] | None:
+def _form(node: ast.AST, bound: dict[str, str], aliases: dict[str, str]) -> tuple[str, str] | None:
     if isinstance(node, ast.Call):
         func = ast.unparse(node.func)
         if func in FORMATTERS and node.args and _is_bound(node.args[0], bound):
             return f"{func}(exc)", bound[node.args[0].id]  # type: ignore[attr-defined]
-        if func.split(".")[-1] in TRACEBACK:
+        if _resolve(func, aliases).split(".")[-1] in TRACEBACK:
             return "traceback", "except"
     if isinstance(node, ast.FormattedValue) and _is_bound(node.value, bound):
         return "f{exc}", bound[node.value.id]  # type: ignore[attr-defined]
@@ -177,13 +210,23 @@ def _falsey(value: ast.expr) -> bool:
     return isinstance(value, ast.Constant) and not value.value
 
 
+def _final_name(func: ast.expr) -> str:
+    if isinstance(func, ast.Name):
+        return func.id
+    return func.attr if isinstance(func, ast.Attribute) else ""
+
+
 def _log_forms(node: ast.AST, stack: list[ast.AST]) -> list[str]:
-    """The ``extra`` forms of one log call: a traceback or stack put into a log record."""
-    if not _is_log_call(node):
+    """The ``extra`` forms of one call that puts a traceback or stack into a record.
+
+    The rule does not depend on the receiver or the method name: any call with a truthy
+    ``exc_info=`` or ``stack_info=True``, and any call whose final name is ``exception`` inside
+    a handler.
+    """
+    if not isinstance(node, ast.Call):
         return []
-    assert isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
     forms = []
-    if node.func.attr == "exception" and _in_handler(stack):
+    if _final_name(node.func) == "exception" and _in_handler(stack):
         forms.append("logger.exception")
     for kw in node.keywords:
         if kw.arg == "exc_info" and not _falsey(kw.value):
@@ -194,7 +237,12 @@ def _log_forms(node: ast.AST, stack: list[ast.AST]) -> list[str]:
 
 
 def _visit(
-    node: ast.AST, bound: dict[str, str], stack: list[ast.AST], rel: str, func: str = "<module>"
+    node: ast.AST,
+    bound: dict[str, str],
+    stack: list[ast.AST],
+    rel: str,
+    aliases: dict[str, str],
+    func: str = "<module>",
 ) -> Iterator[Copy]:
     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
         bound = dict(bound)
@@ -211,18 +259,19 @@ def _visit(
     if isinstance(node, ast.ExceptHandler) and node.name:
         bound = {**bound, node.name: "except"}
     line = getattr(node, "lineno", 0)
-    hit = _form(node, bound)
+    hit = _form(node, bound, aliases)
     if hit:
         yield Copy(rel, line, hit[0], hit[1], _sink(stack), func)
     for form in _log_forms(node, stack):
         yield Copy(rel, line, form, LOG_BINDING, "log", func)
     for child in ast.iter_child_nodes(node):
-        yield from _visit(child, bound, [*stack, node], rel, func)
+        yield from _visit(child, bound, [*stack, node], rel, aliases, func)
 
 
 def scan_source(source: str, rel: str = "<memory>") -> list[Copy]:
     """Every exception-text copy in one module's source."""
-    return list(_visit(ast.parse(source), {}, [], rel))
+    tree = ast.parse(source)
+    return list(_visit(tree, {}, [], rel, import_aliases(tree)))
 
 
 def scan_tree(root: Path = SRC) -> list[Copy]:
