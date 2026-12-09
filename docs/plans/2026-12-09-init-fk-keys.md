@@ -185,11 +185,17 @@ namespace: the config would not validate and `decoy init` would exit 3. For an i
 (shared or unique) the namespace is then `key-<column name>`.
 
 One allocator in `starter/_keys.py` gives the namespace of every inferred key, once per scan.
-It first reserves every namespace already in use: each declared relationship namespace and
-every column name of the scan (a column name can be a namespace by today's rule). A fallback
-that is already reserved gets `-2`, `-3` and so on until it is free, and is then reserved too.
-So the groups `decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id` in
-one scan get two namespaces: `key-decoy-set-namespace-customer_id-2` and
+Every inferred namespace goes through it, the ordinary column-name candidate included. It
+first reserves each declared relationship namespace. A candidate that is already taken, by a
+declared relationship or by an earlier inferred group, gets `-2`, `-3` and so on until it is
+free, and is then reserved too. So a declared relationship on `account_id` with the namespace
+`customer_id`, plus a `customer_id` column in two other tables, gives the inferred group
+`customer_id-2`: unrelated equal values do not get the same token.
+
+A fallback candidate (`key-<column name>`) is also checked against every column name of the
+scan, because a column name can be a namespace by today's rule. So the groups
+`decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id` in one scan get
+two namespaces: `key-decoy-set-namespace-customer_id-2` and
 `key-decoy-set-namespace-customer_id`. The allocator reads `NAMESPACE_PLACEHOLDER_PREFIX` from
 `config`. Columns that are not inferred keys keep today's rule (section 12 lists the same gap
 for them).
@@ -460,7 +466,7 @@ Fixtures, written by the tests into `tmp_path` (no checked-in data files):
 | AT-E16 `test_unique_key_rule_covers_the_classifier_path` | a key-named, likely-unique column with no confident regex match and a high-band classifier hit whose starter is `truncate` or `redact`, built with the `_classifier` helper of `test_starter_model_hits.py`; one case for each such detector in `DETECTOR_DESCRIPTORS` | the entry is `hash` in `<column>`; `decided_by == "unique_key"`; `live` is true; `source == "regex"`; `model` and `band` are `None`; the note holds the model evidence sentence |
 | AT-E17 `test_a_not_hashable_key_never_gets_hash` | parametrized over `float` and `timestamp_naive`: two tables with a shared key-named column of that shape; one table with a unique key-named column; a key-named column with a high-band `mrn` classifier hit (starter `hash`, the `_classifier` helper); a likely-unique integer-typed profile with that shape (the integer-key rule) | no entry is `hash`; the `mrn` and integer-key cases are `redact`; each note holds `hash cannot read that type`; no `shared_keys` item. With three tables where one member is float: the other two form the group and the float column is left out with its sentence |
 | AT-E18 `test_the_shape_lists_match_the_canonicalizer` | every member of `ColumnShape`, with one sample value of that shape passed to `_canonicalize_source` | the not-hashable set is exactly the shapes whose value raises (`float`, `timestamp_naive`); the confirmed families are exactly `text` and `integer`; an int32 and an int64 of one value give the same bytes |
-| AT-E19 `test_reserved_prefix_names_get_valid_and_distinct_namespaces` | one scan with two shared key groups, named `decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id`; then a unique key with the reserved name | the two groups get two different namespaces, neither with the reserved prefix (`key-decoy-set-namespace-customer_id-2` and `key-decoy-set-namespace-customer_id`); `parse_pipeline_config` accepts the config as written (no placeholder swap) |
+| AT-E19 `test_reserved_prefix_names_get_valid_and_distinct_namespaces` | one scan with two shared key groups, named `decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id`; then a unique key with the reserved name; then a declared relationship on `account_id` with the namespace `customer_id`, in a scan where two other tables share a `customer_id` column | the two groups get two different namespaces, neither with the reserved prefix (`key-decoy-set-namespace-customer_id-2` and `key-decoy-set-namespace-customer_id`); `parse_pipeline_config` accepts the config as written (no placeholder swap). In the declared case the `account_id` keys are `hash` in `customer_id` and the inferred `customer_id` group is `hash` in `customer_id-2` |
 | AT-E20 `test_inferred_key_evidence_does_not_say_regex_kept` | a key-named unique column with a confident `icd10` regex match and a classifier hit for another detector (the `_classifier` helper); the same for a shared key | the entry is `hash`; the note holds `regex says icd10` and does not hold `regex kept`. A column that is not a key keeps `regex kept`, as today |
 | AT-E21 `test_decided_by_values_are_published_once` | `profiling.DECIDED_BY` | it equals the `Literal` values of `ColumnSuggestion.decided_by`, in the order of D7; every suggestion of AT-E2 has a value from it |
 | AT-E22 `test_names_with_a_dot_or_slash_join_no_group` | `a.customer_id` and `a/customer_id` in two tables each | no group, and the unique rule does not fire on them |
@@ -515,6 +521,7 @@ it, except the `{suggested}` word in the orders note.
 | Add `decimal` to the confirmed families | AT-E11, AT-E18 |
 | Skip the final-strategy check for a classifier `hash` | AT-E17 (`mrn` case) |
 | Give the fallback namespace with no reservation | AT-E19, AT-C13 |
+| Check reservations only for a fallback, not for the ordinary candidate | AT-E19 (declared case) |
 | Give `hash` to a float key | AT-E17, AT-C12 (the run fails) |
 | Use the column name as the namespace with no prefix check | AT-E19, AT-C13 |
 | Keep "regex kept" for an inferred key | AT-E20 |
