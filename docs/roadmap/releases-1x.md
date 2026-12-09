@@ -734,6 +734,7 @@ rows, or it is cheap next to work in flight.
 
 | Theme | Candidates | Groups |
 |---|---|---|
+| Multi-client database refresh (owner 2026-12-09) | New rows PIPE-PARAMS, OPTIONAL-TABLES, CLIENT-KEYS, SRC-PREFIX, CLOUD-CHUNKED, DRIFT-LIGHT and DELTA-RUNS. The scenario also uses rows that have a release: 64 and 64b (1.1), 85 (1.1), 29 (1.1), 87 (1.4), DB-NEXT (1.5, SQL Server is the database this scenario needs), 83 (1.7), 79b (1.2), 30, 32 and 80 (1.8), 90a and CHUNK-PARALLEL (1.3). SRC-PREFIX and CLOUD-CHUNKED fit 1.4 beside row 87; PIPE-PARAMS and CLIENT-KEYS fit 1.7 beside row 83; none is slotted yet | [config](groups/config.md), [mask](groups/mask.md), [connect](groups/connect.md), [scan](groups/scan.md), [run](groups/run.md) |
 | Larger-than-memory runs | VAULT-STREAM, TOKENIZE-CHUNKED, OOC-QUARANTINE, OOC-DATE-BUCKET, FK-CHUNKED-HASH-CHILD, route-coverage phase 2, chunk-level resume, multi-hop FK chains, FK cycles, bounded reorder, nested relationships out of core, the mixed-job deferrals, F05, F42 | [mask](groups/mask.md), [run](groups/run.md), [connect](groups/connect.md) |
 | File formats | X-02 to X-05, F03 | [connect](groups/connect.md) |
 | Streams | X-07 | [run](groups/run.md) |
