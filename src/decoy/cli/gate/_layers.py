@@ -25,6 +25,7 @@ from decoy._config_file import (
 )
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 if TYPE_CHECKING:
     from decoy_engine.config import PipelineConfigError
@@ -284,14 +285,13 @@ def _run_config_base(
     Returns `(config, checks_run, findings)`; `config` is None when the layer failed, so the
     caller short-circuits (compile and preflight both need a valid config).
     """
-    import decoy_engine
-    from decoy_engine import ConfigError, PipelineValidationError, parse_pipeline_config
+    from decoy_engine import ConfigError, PipelineValidationError
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
     from decoy_engine.subset import SubsetError, split_subset_config
 
     try:
-        validated = parse_pipeline_config(raw).model_dump()
+        validated = validated_dump(raw)
     except PipelineConfigError as exc:
         return None, (), _schema_findings(exc)
     except (PipelineValidationError, ConfigError) as exc:
@@ -309,10 +309,8 @@ def _run_config_base(
             ],
         )
 
-    # Looked up on the module (not a `from ... import` binding) so a test can
-    # spy the single call via `decoy_engine.run_config_only_checks`.
     try:
-        checks_run = decoy_engine.run_config_only_checks(raw, base_dir=config_path.parent)
+        checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc)
         finding = GateFinding(
@@ -393,10 +391,9 @@ def _run_compile_layer(
     so a typed column needs no declaration. A table in `staged` is a placeholder and gets none.
     """
     from decoy_engine import __version__ as engine_version
-    from decoy_engine.plan import PlanCompileError, compile_plan
-    from decoy_engine.subset import SubsetError, split_subset_config
+    from decoy_engine.plan import PlanCompileError
+    from decoy_engine.subset import SubsetError
 
-    from decoy.cli.io import pipeline_source_facts
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
         find_first_unique_column_path,
@@ -426,16 +423,15 @@ def _run_compile_layer(
     try:
         # Inside the try: an unequal composite relationship raises `ValueError` here.
         profile = empty_profile_for_no_profile(raw, engine_version)
-        # `compile_plan` refuses a `subset:` block; the run applies it, so compile what it runs.
-        # The split reads a validated dump (the config layer's), never the raw YAML.
-        run_config = split_subset_config(validated).run_config
+        # The compile reads the config layer's validated dump, never the raw YAML.
         plan = compile_plan(
-            run_config,
+            raw,
             profile,
             decoy_engine_version=engine_version,
             no_profile=True,
             base_dir=config_dir,
-            sources=pipeline_source_facts(run_config, config_dir, staged=staged),
+            staged=staged,
+            validated=validated,
         )
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc)

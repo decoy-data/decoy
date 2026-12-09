@@ -3,11 +3,11 @@
 Walks the syntax tree of every module under `src/decoy/` and resolves each call through the
 module's import table to a dotted target (`import x as y`, `import x.y`, `from x import y as z`,
 attribute calls on module aliases, module-level functions, and one-step `f = g` aliases), never
-by bare name. Targets that only the gate may call, outside `decoy/cli/gate/`:
+by bare name. Targets that only the validated entry, `decoy/cli/gate/_validated.py`, may call
+(the rest of the gate included, KEY-ONE C2b):
 
 - `run_config_only_checks`, called on anything under `decoy_engine`;
-- `compile_plan(..., no_profile=<not False>)` or with `**kwargs` (which can carry it), called on
-  anything under `decoy_engine`;
+- `compile_plan`, profiled or not, called on anything under `decoy_engine`;
 - the preflight layer checks `_check_source_files`, `_check_target_overwrite`, `_check_capacity`
   and `_check_native`, whatever module defines or imports them (so a copy of one is red too);
 - any `yaml.*load*` call (`safe_load`, `load`, `full_load`, `load_all`, ...) and
@@ -33,10 +33,10 @@ from tests.sentry._ratchet import load_allowlist
 
 ROOT = Path(__file__).resolve().parents[2]
 SRC = ROOT / "src" / "decoy"
-GATE_DIR = "cli/gate"
+VALIDATED_ENTRY = "cli/gate/_validated.py"
 
 RULE_CONFIG_ONLY = "run_config_only_checks"
-RULE_COMPILE = "compile_plan_no_profile"
+RULE_COMPILE = "compile_plan"
 RULE_PREFLIGHT = "preflight_check"
 RULE_YAML = "yaml_safe_load"
 RULE_MODEL = "pipeline_model_validate"
@@ -121,12 +121,11 @@ def _rules(target: str, call: ast.Call, rel: str) -> list[str]:
     if engine and last == "run_config_only_checks":
         out.append(RULE_CONFIG_ONLY)
     if engine and last == "compile_plan":
-        for kw in call.keywords:
-            if kw.arg is None or (
-                kw.arg == "no_profile"
-                and not (isinstance(kw.value, ast.Constant) and kw.value.value is False)
-            ):
-                out.append(RULE_COMPILE)
+        out.append(RULE_COMPILE)
+    # The gate owns the preflight layer checks and the yaml loads; only the two engine calls
+    # above are barred inside it.
+    if rel.startswith("cli/gate/"):
+        return out
     if last in _PREFLIGHT_CHECKS:
         out.append(RULE_PREFLIGHT)
     if rel in _YAML_MODEL_FILES or rel.startswith("cli/run/"):
@@ -166,7 +165,7 @@ def scan(root: Path) -> dict[str, list[tuple[int, str, str, str]]]:
     out: dict[str, list[tuple[int, str, str, str]]] = {}
     for path in sorted(root.rglob("*.py")):
         rel = path.relative_to(root).as_posix()
-        if rel.startswith(GATE_DIR + "/"):
+        if rel == VALIDATED_ENTRY:
             continue
         sites = call_sites(path.read_text(encoding="utf-8"), rel)
         if sites:
@@ -182,7 +181,9 @@ def findings(found: dict[str, list[tuple[int, str, str, str]]]) -> list[str]:
         for line, module, function, rule in sites:
             seen.add((module, function, rule))
             if (module, function, rule) not in allowed:
-                out.append(f"{rel}:{line}: {rule} called in {function} outside decoy.cli.gate")
+                out.append(
+                    f"{rel}:{line}: {rule} called in {function} outside decoy.cli.gate._validated"
+                )
     out += [
         f"{m}::{f}::{r}: allowlisted but has no matching call (remove the entry)"
         for m, f, r in sorted(allowed - seen)
@@ -195,13 +196,16 @@ def test_no_pre_run_check_outside_the_gate() -> None:
 
 
 def test_allowlist_has_reasons_and_unique_identities() -> None:
-    assert len({(e.module, e.function, e.rule) for e in ALLOWLIST}) == len(ALLOWLIST) == 3
+    assert len({(e.module, e.function, e.rule) for e in ALLOWLIST}) == len(ALLOWLIST) == 1
     assert all(len(e.reason.strip()) >= 15 for e in ALLOWLIST)
 
 
-def test_choke_point_package_exists_and_is_excluded() -> None:
+def test_validated_entry_exists_and_is_the_only_excluded_module() -> None:
+    assert (SRC / VALIDATED_ENTRY).is_file()
+    assert VALIDATED_ENTRY not in scan(SRC)
+    # The gate's own layers are scanned like any other module: they call the entry, not the engine.
     assert (SRC / "cli" / "gate" / "_layers.py").is_file()
-    assert not any(rel.startswith(GATE_DIR) for rel in scan(SRC))
+    assert not any(rel.startswith("cli/gate/") for rel in scan(SRC))
 
 
 # -- seeded bypasses: each spelling must be seen ------------------------------------------------
@@ -316,9 +320,26 @@ _SEEDS = [
         [("decoy.scratch", "f", RULE_COMPILE)],
     ),
     (
-        "cli/gate/inner.py",
+        "cli/gate/_layers.py",
         "import decoy_engine\ndef f(x):\n    decoy_engine.run_config_only_checks(x)\n",
-        [],  # excluded by scan(); call_sites alone still sees it, see below
+        [("decoy.cli.gate._layers", "f", RULE_CONFIG_ONLY)],
+    ),
+    (
+        "cli/preflight/__init__.py",
+        "import decoy_engine\ndef preflight(raw, d):\n"
+        "    decoy_engine.run_config_only_checks(raw, base_dir=d)\n",
+        [("decoy.cli.preflight", "preflight", RULE_CONFIG_ONLY)],
+    ),
+    (
+        "cli/compile_explain.py",
+        "from decoy_engine.plan import compile_plan\ndef compile(r, p):\n"
+        "    compile_plan(r, p, no_profile=False)\n",
+        [("decoy.cli.compile_explain", "compile", RULE_COMPILE)],
+    ),
+    (
+        "cli/demo.py",
+        "from decoy_engine.plan import compile_plan\ndef run(r, p):\n    compile_plan(r, p)\n",
+        [("decoy.cli.demo", "run", RULE_COMPILE)],
     ),
 ]
 
@@ -328,18 +349,13 @@ def test_walk_sees_each_spelling(
     rel: str, source: str, expected: list[tuple[str, str, str]]
 ) -> None:
     got = [(m, f, r) for _, m, f, r in call_sites(source, rel)]
-    if rel.startswith(GATE_DIR):
-        assert got == [("decoy.cli.gate.inner", "f", RULE_CONFIG_ONLY)]
-    else:
-        assert got == expected
+    assert got == expected
 
 
 @pytest.mark.parametrize(
     "source",
     [
-        "from decoy_engine.plan import compile_plan\ndef f(r, p):\n    compile_plan(r, p)\n",
-        "from decoy_engine.plan import compile_plan\ndef f(r, p):\n"
-        "    compile_plan(r, p, no_profile=False)\n",
+        "from decoy.cli.gate import compile_plan\ndef f(r, p):\n    compile_plan(r, p)\n",
         "import yaml\ndef f(t):\n    return yaml.safe_load(t)\n",  # outside run.py / validate.py
         "def _check_native(a):\n    pass\n",  # a definition is not a call
     ],
@@ -357,7 +373,9 @@ def test_seeded_bypass_outside_the_allowlist_is_red(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     got = findings(scan(tmp_path))
-    assert got[0] == "cli/run.py:3: preflight_check called in main outside decoy.cli.gate"
+    assert (
+        got[0] == "cli/run.py:3: preflight_check called in main outside decoy.cli.gate._validated"
+    )
 
 
 def test_seeded_extra_rule_in_an_exempt_function_is_red() -> None:
@@ -367,7 +385,10 @@ def test_seeded_extra_rule_in_an_exempt_function_is_red() -> None:
         "cli/validate.py": [(5, "decoy.cli.validate", "config", RULE_YAML)],
     }
     out = findings(seeded)
-    assert "cli/validate.py:5: yaml_safe_load called in config outside decoy.cli.gate" in out
+    assert (
+        "cli/validate.py:5: yaml_safe_load called in config outside decoy.cli.gate._validated"
+        in out
+    )
     assert not any(line.startswith("cli/preflight.py") for line in out)
 
 

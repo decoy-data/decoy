@@ -185,9 +185,9 @@ def preflight(
         PipelineConfigError,
         PipelineValidationError,
         PlanCompileError,
-        parse_pipeline_config,
-        run_config_only_checks,
     )
+
+    from decoy.cli.gate import run_config_only_checks, validated_dump
 
     # -- Step 1: YAML parse ---------------------------------------------------
     try:
@@ -202,7 +202,7 @@ def preflight(
 
     # -- Step 2: Schema validation --------------------------------------------
     try:
-        parse_pipeline_config(raw)
+        validated = validated_dump(raw)
         acc.add_pass(name="schema.valid", message="Pipeline schema is valid.")
     except PipelineConfigError as exc:
         for problem in exc.problems:
@@ -221,7 +221,7 @@ def preflight(
 
     # -- Step 3: Profile-free plan-compile checks ----------------------------
     try:
-        run_config_only_checks(raw, base_dir=config_path.parent)
+        run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
         acc.add_pass(name="config.plan_checks", message="Profile-free plan-compile checks passed.")
     except PlanCompileError as exc:
         # Rewrite ner_spacy_not_installed to decoy-cli's own [ner] extra;
