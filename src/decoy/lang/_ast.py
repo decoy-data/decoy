@@ -68,11 +68,10 @@ class Treatment:
 
     call: Call
     namespace: Name | None
-    deterministic: bool
+    deterministic: bool | None  # None: no word; True: `deterministic`; False: `positional`
     vaulted: bool
     when: Expression | None
     span: Span
-    positional: bool = False  # `positional` after the call: lowers to `deterministic: false`
 
 
 @dataclass(frozen=True)

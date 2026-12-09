@@ -203,11 +203,10 @@ def _treatment(tree: Tree[Any]) -> nodes.Treatment:
     return nodes.Treatment(
         _call(call),
         _name(namespace.children[1]) if namespace is not None else None,
-        kind == "DETERMINISTIC",
+        None if kind is None else kind == "DETERMINISTIC",
         vaulted is not None,
         when,
         span_of(tree),
-        positional=kind == "POSITIONAL",
     )
 
 

@@ -1,5 +1,5 @@
 {
- "grammar_sha256": "d383c6aa00f6c0c20a2344be0af14d7e51c908bb5f99280913f632fa7cfd61b2",
+ "grammar_sha256": "d302d40f70d807a0081f6fd69be6b107fa52d9120a5bd53ec1aabde23d2b5d99",
  "codes": [
   "lang.block_arguments",
   "lang.block_repeated",

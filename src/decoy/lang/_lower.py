@@ -320,8 +320,7 @@ def _resolve(used: nodes.Treatment, lets: dict[str, nodes.Treatment]) -> nodes.T
         if (
             used.call.has_parens
             or used.namespace
-            or used.deterministic
-            or used.positional
+            or used.deterministic is not None
             or used.vaulted
             or used.when
         ):
@@ -382,10 +381,8 @@ def _treated(
     if treatment.namespace is not None:
         out["namespace"] = treatment.namespace.text
         spans[(*path, "namespace")] = treatment.namespace.span
-    if treatment.deterministic:
-        out["deterministic"] = True
-    elif treatment.positional:
-        out["deterministic"] = False
+    if treatment.deterministic is not None:
+        out["deterministic"] = treatment.deterministic
     if treatment.vaulted:
         out["vault"] = True
     if treatment.when is not None:

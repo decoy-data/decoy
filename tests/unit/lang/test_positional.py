@@ -104,6 +104,35 @@ def test_fmt_round_trips_the_word() -> None:
     assert compile_text(once).config == compile_text(text).config
 
 
-def test_a_column_may_still_be_called_positional_when_quoted_or_first() -> None:
+def test_a_column_may_still_be_called_positional_when_quoted() -> None:
     config = compile_text(_rule("'positional' : redact")).config
     assert config["tables"][0]["columns"][0]["name"] == "positional"
+
+
+def _names(*rules: str) -> list[str]:
+    config = compile_text(_rule("\n    ".join(rules))).config
+    return [column["name"] for column in config["tables"][0]["columns"]]
+
+
+@pytest.mark.parametrize(
+    "rules",
+    [
+        ("keep a, b", "positional : redact"),
+        ("a : redact", "positional : redact"),
+        ("a : faker(person_name)", "positional : redact"),
+        ("a : faker(person_name) in n", "positional : redact"),
+        ("a : faker(person_name) in n deterministic", "positional : redact"),
+        ("a : faker(person_name) positional", "positional : redact"),
+        ("keep a", "positional, b : redact"),
+        ("a : faker(person_name)", "positional as integer : top_code(upper: 89)"),
+        ("a : faker(person_name)", "{positional, b} : faker(composite_name_email)"),
+    ],
+)
+def test_an_unquoted_column_named_positional_still_starts_a_statement(
+    rules: tuple[str, ...],
+) -> None:
+    assert "positional" in _names(*rules)
+
+
+def test_the_word_after_a_call_is_not_taken_for_a_column_name() -> None:
+    assert _names("a : faker(person_name) positional", "b : redact") == ["a", "b"]

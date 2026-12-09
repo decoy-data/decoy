@@ -4,7 +4,7 @@ Block structure follows HCL (named blocks in braces); calls take `key: value` op
 and Kotlin. Keywords are contextual: a column may be called `seed` or `mask`, because the lexer
 only offers a keyword where the parser can accept one. Inside a table that leaves the words
 that start or continue a statement there (`keep`, `where`, `sort`, `limit`, `dedupe`, `drop`, `in`,
-`deterministic`, `positional`, `vaulted`, `when`, `orphans`, `on`, `asc`, `desc`, and inside an expression `and`,
+`deterministic`, `vaulted`, `when`, `orphans`, `on`, `asc`, `desc`, and inside an expression `and`,
 `or`, `not`, `if`, `else`); a column with one of those names, or with a space in it, is written in
 single quotes. Text in single quotes is taken as written, except that `''` is one quote; text in double quotes takes the JSON
 escapes.
@@ -17,7 +17,7 @@ from __future__ import annotations
 # A keyword must not match the front of a longer word (`in` inside `input`).
 _KEYWORDS = (
     "decoy pipeline seed secret ref unconfigured columns let mask from to keep in "
-    "deterministic positional vaulted when and or not if else true false "
+    "deterministic vaulted when and or not if else true false "
     "where sort by asc desc limit dedupe on drop orphans generate rows unique "
     "settings options scan before after expect quarantine baseline delivery namespace for "
     "subset start sample keys follow budget allow dangling is null"
@@ -38,6 +38,18 @@ _BLANK = rf"(?:\s|{_COMMENT}(?![^\r\n]))"
 _AS = "AS.2: /as(?![A-Za-z0-9_])(?=BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BLANK*[(:])/".replace(
     "BLANK", _BLANK
 ).replace("NAME_PATTERN_HERE", NAME_PATTERN)
+
+# `positional` is the mode word only where no statement can start with it. A column may be called
+# `positional`, so the word does not match when what follows reads as the rest of a column
+# statement: `:`, `,`, `=`, `<-`, or an `as` shape. (`deterministic` is a plain keyword.)
+_POSITIONAL = (
+    (
+        "POSITIONAL.2: /positional(?![A-Za-z0-9_])(?!BLANK*(?::|,|=|<-))"
+        "(?!BLANK+as(?![A-Za-z0-9_])BLANK+(?:NAME_PATTERN_HERE|'([^'\\n]|'')*')BLANK*[(:])/"
+    )
+    .replace("BLANK", _BLANK)
+    .replace("NAME_PATTERN_HERE", NAME_PATTERN)
+)
 
 GRAMMAR = (
     r"""
@@ -178,6 +190,8 @@ COMMENT: /COMMENT_PATTERN_HERE/
     + "\n".join(f"{word.upper()}.2: /{word}(?![A-Za-z0-9_])/" for word in _KEYWORDS)
     + "\n"
     + _AS
+    + "\n"
+    + _POSITIONAL
 )
 
 KEYWORD_TERMINALS = frozenset(word.upper() for word in _KEYWORDS)
@@ -203,6 +217,7 @@ DISPLAY = {
     "ARROW": "`<-`",
     "ARROW_RIGHT": "`->`",
     "AS": "`as`",
+    "POSITIONAL": "`positional`",
     "REVIEW_MARK": "`?`",
     "PERCENT_SIGN": "`%`",
     "DOT": "`.`",
