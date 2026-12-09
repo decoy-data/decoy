@@ -89,9 +89,8 @@ _VAULTED = [
 
 def test_compile_output_is_private_and_its_bytes_are_the_rendered_plan(tmp_path: Path) -> None:
     from decoy_engine import __version__ as engine_version
-    from decoy_engine.contracts.column_shape import NO_SOURCES
-    from decoy_engine.plan import compile_plan
 
+    from decoy.cli.gate import compile_plan
     from decoy.cli.plan import empty_profile_for_no_profile, render_plan_artifact
 
     cfg = _config(tmp_path, _HASH)
@@ -99,14 +98,15 @@ def test_compile_output_is_private_and_its_bytes_are_the_rendered_plan(tmp_path:
     _decoy(tmp_path, "validate", "compile", str(cfg), "--no-profile", "--output", str(plan_path))
     assert _mode(plan_path) == 0o600
     # The old writer was `Path.write_text(render_plan_artifact(...))`, so the golden is the
-    # same render of the same config; only the writer changed.
+    # same render of the same config; only the writer changed. The compile reads the validated
+    # config (KEY-ONE C2b), so the golden compiles it through the same single entry.
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     plan = compile_plan(
         raw,
         empty_profile_for_no_profile(raw, engine_version),
         decoy_engine_version=engine_version,
         no_profile=True,
-        sources=NO_SOURCES,
+        base_dir=cfg.parent,
     )
     assert plan_path.read_bytes() == render_plan_artifact(plan, "yaml").encode("utf-8")
 

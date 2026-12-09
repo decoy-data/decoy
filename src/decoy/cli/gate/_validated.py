@@ -10,9 +10,13 @@ calls in this module only.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from decoy_engine.plan import Plan
+    from decoy_engine.profile import Profile
 
 
 def validated_dump(raw: Mapping[str, Any]) -> dict[str, Any]:
@@ -27,7 +31,7 @@ def run_config_only_checks(
     *,
     base_dir: Path,
     validated: dict[str, Any] | None = None,
-) -> Any:
+) -> Sequence[str]:
     """The profile-free plan-compile checks, run on the validated dump."""
     import decoy_engine
 
@@ -38,14 +42,14 @@ def run_config_only_checks(
 
 def compile_plan(
     raw: Mapping[str, Any],
-    profile: Any,
+    profile: Profile,
     *,
     decoy_engine_version: str,
     base_dir: Path,
     no_profile: bool = False,
     staged: Collection[str] = (),
     validated: dict[str, Any] | None = None,
-) -> Any:
+) -> Plan:
     """Compile the config the run would execute: the validated dump with any `subset:` split off.
 
     The engine compile refuses a `subset:` block, so the split runs here. A schema or subset
