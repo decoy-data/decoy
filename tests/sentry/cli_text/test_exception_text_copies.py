@@ -30,8 +30,8 @@ SENTRY_ID = "cli-exception-text-copies"
 BASELINE_REL = f"tests/sentry/baselines/{SENTRY_ID}.json"
 REGISTRY_REL = "scripts/dev/sentry_registry.toml"
 SCRIPT = ROOT / "scripts" / "dev" / "ratchet_check.py"
-# The first inventory. The baseline may only fall from here.
-FIRST_INVENTORY = 90
+# The first inventory: 90 plain copies plus 19 through an alias (R2). It may only fall from here.
+FIRST_INVENTORY = 109
 CANARY = "DECOY_CANARY_F31_7Q4Z"
 
 
@@ -179,6 +179,38 @@ SPELLING_SEEDS = {
         "try:\n    pass\nexcept ValueError:\n    x = format_failure()\n",
         "audit",
     ),
+    "alias used after the handler": (
+        "def f(cmd):\n    failure = None\n    try:\n        pass\n"
+        "    except LayoutError as exc:\n        failure = exc\n"
+        "    cmd.fail(str(failure), code=2)\n",
+        "audit",
+    ),
+    "alias chain": (
+        "def f(cmd):\n    try:\n        pass\n    except LayoutError as exc:\n"
+        "        a = exc\n    b = a\n    cmd.fail(f'{b}')\n",
+        "audit",
+    ),
+    "annotated alias": (
+        "def f():\n    try:\n        pass\n    except ValueError as exc:\n"
+        "        saved: Exception = exc\n    return str(saved)\n",
+        "audit",
+    ),
+    "tuple alias": (
+        "def f():\n    try:\n        pass\n    except ValueError as exc:\n"
+        "        code, saved = 1, exc\n    return str(saved)\n",
+        "audit",
+    ),
+    "walrus alias": (
+        "def f():\n    try:\n        pass\n    except ValueError as exc:\n"
+        "        if (saved := exc):\n            pass\n    return str(saved)\n",
+        "audit",
+    ),
+    "nonlocal alias": (
+        "def f():\n    saved = None\n    def inner():\n        nonlocal saved\n"
+        "        try:\n            pass\n        except ValueError as exc:\n            saved = exc\n"
+        "    return str(saved)\n",
+        "audit",
+    ),
     "module alias traceback": (
         "import traceback as tb\ntry:\n    pass\nexcept ValueError:\n    x = tb.format_exc()\n",
         "audit",
@@ -218,6 +250,10 @@ def test_a_copy_is_found_whatever_its_spelling(name: str) -> None:
     source, bucket = SPELLING_SEEDS[name]
     (copy,) = scan_source(source)
     assert copy.bucket == bucket
+
+
+def test_a_name_assigned_from_a_plain_value_is_not_an_exception_alias() -> None:
+    assert scan_source("def f(items):\n    last = items\n    return str(last)\n") == []
 
 
 def test_a_string_annotation_that_is_not_python_is_not_an_exception_name() -> None:

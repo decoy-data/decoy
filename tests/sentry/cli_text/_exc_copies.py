@@ -236,6 +236,94 @@ def _log_forms(node: ast.AST, stack: list[ast.AST]) -> list[str]:
     return forms
 
 
+ALIAS_BINDING = "alias"
+_SCOPES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
+
+
+def _own_nodes(scope: ast.AST) -> Iterator[ast.AST]:
+    """Nodes of one function (or module) body, not those of a nested function or lambda."""
+    todo = list(ast.iter_child_nodes(scope))
+    while todo:
+        node = todo.pop()
+        yield node
+        if not isinstance(node, _SCOPES):
+            todo.extend(ast.iter_child_nodes(node))
+
+
+def _target_names(node: ast.AST) -> set[str]:
+    if isinstance(node, ast.Name):
+        return {node.id}
+    if isinstance(node, (ast.Tuple, ast.List)):
+        return set().union(*(_target_names(e) for e in node.elts)) if node.elts else set()
+    if isinstance(node, ast.Starred):
+        return _target_names(node.value)
+    return set()
+
+
+def _bindings(scope: ast.AST, only: set[str] | None = None) -> list[tuple[set[str], ast.expr]]:
+    """``(target names, value)`` of every plain, annotated and walrus assignment in the scope.
+
+    A nested function adds its own assignments to names it declares ``nonlocal``, so a closure
+    that stores the exception in the outer function's variable is followed too.
+    """
+    out: list[tuple[set[str], ast.expr]] = []
+    for node in _own_nodes(scope):
+        pairs: list[tuple[set[str], ast.expr]] = []
+        if isinstance(node, ast.Assign):
+            pairs.append((set().union(*(_target_names(x) for x in node.targets)), node.value))
+        elif isinstance(node, ast.AnnAssign) and node.value is not None:
+            pairs.append((_target_names(node.target), node.value))
+        elif isinstance(node, ast.NamedExpr):
+            pairs.append((_target_names(node.target), node.value))
+        for names, value in pairs:
+            names = names if only is None else names & only
+            if names:
+                out.append((names, value))
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            declared = {n for s in _own_nodes(node) if isinstance(s, ast.Nonlocal) for n in s.names}
+            if declared:
+                out.extend(_bindings(node, declared))
+    return out
+
+
+def _holds_exception(value: ast.expr, known: set[str]) -> bool:
+    if isinstance(value, ast.Name):
+        return value.id in known
+    if isinstance(value, ast.NamedExpr):
+        return _holds_exception(value.value, known)
+    if isinstance(value, (ast.Tuple, ast.List)):
+        return any(_holds_exception(e, known) for e in value.elts)
+    return False
+
+
+def _alias_bound(
+    scope: ast.AST,
+    bound: dict[str, str],
+    excluded: set[str] = frozenset(),  # type: ignore[assignment]
+) -> dict[str, str]:
+    """Names that hold an exception by assignment: ``failure = exc``, ``b = a``, ``x, y = exc, 1``.
+
+    Run to a fixed point, so a chain counts. Seeded by the names already bound (handler names of
+    this scope, exception parameters, names of an enclosing function). The copies of such a name
+    count anywhere in the function, not only inside the handler.
+    """
+    known = set(bound) | {
+        n.name for n in ast.walk(scope) if isinstance(n, ast.ExceptHandler) and n.name
+    }
+    pairs = _bindings(scope)
+    found: dict[str, str] = {}
+    changed = True
+    while changed:
+        changed = False
+        for names, value in pairs:
+            if _holds_exception(value, known):
+                for name in names - known - excluded:
+                    known.add(name)
+                    found[name] = ALIAS_BINDING
+                    changed = True
+    return found
+
+
 def _visit(
     node: ast.AST,
     bound: dict[str, str],
@@ -252,6 +340,9 @@ def _visit(
                 bound[arg.arg] = "param"
             else:
                 bound.pop(arg.arg, None)
+        if not isinstance(node, ast.Lambda):
+            own_args = {a.arg for a in [*args.posonlyargs, *args.args, *args.kwonlyargs]}
+            bound = {**_alias_bound(node, bound, own_args - set(bound)), **bound}
         name = getattr(node, "name", "<lambda>")
         func = name if func == "<module>" else f"{func}.{name}"
     elif isinstance(node, ast.ClassDef):
@@ -271,7 +362,7 @@ def _visit(
 def scan_source(source: str, rel: str = "<memory>") -> list[Copy]:
     """Every exception-text copy in one module's source."""
     tree = ast.parse(source)
-    return list(_visit(tree, {}, [], rel, import_aliases(tree)))
+    return list(_visit(tree, _alias_bound(tree, {}), [], rel, import_aliases(tree)))
 
 
 def scan_tree(root: Path = SRC) -> list[Copy]:
