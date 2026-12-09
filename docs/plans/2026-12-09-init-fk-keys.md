@@ -13,6 +13,9 @@ pin's masked-output changes, the classifier path of the unique key rule).
 Revision 2 (2026-12-09): Codex plan review, seven fixes (the CLI count table and the first pin
 that carries E1, the stored type of a key, a reserved namespace, `pk` and `rowid`, the summary
 and evidence text, the `starter` package exports, reuse of `tokenize_header`).
+Revision 3 (2026-12-09): Codex round 2. D8 is now an allowlist: the join is promised only for
+all-text or all-integer keys. Also the final-strategy check, the namespace allocator, and a
+part P that the first pin can pass alone.
 
 Rules consulted: `/home/cam/dev-rules/README.md` (routing table), `00-universal.md`,
 `risk-and-exceptions.md`, `development-loop.md` (PLAN), `testing.md` (rules, Test depth, merge
@@ -74,9 +77,11 @@ After this row, for a starter config built from a scan of one or more tables:
 
 1. **Shared key.** A column name that is key-named (D1) and appears in two or more scanned
    tables gets `hash` with one namespace in every one of those tables. Equal source values give
-   equal masked values in each table, so the join holds after `decoy run`, when the columns
-   are stored as the same type. When they are not, the review line says the join will not
-   hold and why (D8). A column whose stored type `hash` cannot read is never given `hash`.
+   equal masked values in each table, so the join holds after `decoy run`. This is promised only
+   when every column of the group is stored as text, or every one as an integer (D8). For any
+   other mix the columns still share the namespace, and the review line says the join could
+   not be confirmed. An inferred key column whose stored type `hash` cannot read never gets
+   `hash`.
 2. **Review line.** Each such column carries a `# REVIEW:` note that lists the columns that
    share the name and says which table looks like the parent, when exactly one does.
 3. **Unique key.** A key-named column whose values look unique never gets a strategy that makes
@@ -177,10 +182,17 @@ a second convention. A declared relationship with its own namespace still wins (
 
 One exception. A name that starts with the reserved prefix `decoy-set-namespace-` cannot be a
 namespace: the config would not validate and `decoy init` would exit 3. For an inferred key
-(shared or unique) the namespace is then `key-<column name>`, for example
-`key-decoy-set-namespace-customer_id`. One function in `starter/_keys.py` gives the namespace
-of every inferred key, and it reads `NAMESPACE_PLACEHOLDER_PREFIX` from `config`. Columns that
-are not inferred keys keep today's rule (section 12 lists the same gap for them).
+(shared or unique) the namespace is then `key-<column name>`.
+
+One allocator in `starter/_keys.py` gives the namespace of every inferred key, once per scan.
+It first reserves every namespace already in use: each declared relationship namespace and
+every column name of the scan (a column name can be a namespace by today's rule). A fallback
+that is already reserved gets `-2`, `-3` and so on until it is free, and is then reserved too.
+So the groups `decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id` in
+one scan get two namespaces: `key-decoy-set-namespace-customer_id-2` and
+`key-decoy-set-namespace-customer_id`. The allocator reads `NAMESPACE_PLACEHOLDER_PREFIX` from
+`config`. Columns that are not inferred keys keep today's rule (section 12 lists the same gap
+for them).
 
 ### D4. Where the rule lives: the engine, in `starter_config`
 
@@ -267,46 +279,55 @@ Consumers: the CLI reads `DECIDED_BY` and `decided_by` for `suggestion_counts`, 
 always 0 today, with a comment that a later slice fills it. It becomes the number of shared
 key groups. D9 says which CLI commit carries the count change.
 
-### D8. The stored type decides whether `hash` fits, and whether the join holds
+### D8. Stored types: an allowlist for the promise, a denylist for `hash`
 
-The profile's `inferred_type` is not enough. A numeric CSV key and an integer Parquet key both
-profile as `integer`, but at run time the CSV key is text and `hash` encodes text and integers
-differently, so the masked keys differ. Two float Parquet keys have the same type, and `hash`
-refuses floats at run time. The rule reads `FieldStats.shape`, the stored type the scan
-recorded.
+The profile's `inferred_type` is not enough: a numeric CSV key is text at run time, and `hash`
+encodes by stored type. The rules read `FieldStats.shape`, the stored type the scan recorded.
+Review found a new failing type pair in each round (float, decimal scale, date and text,
+unknown). So the plan does not try to prove which pairs encode the same. It lists the two
+cases that are known to, and promises nothing else.
 
-| `shape` | Class for `hash` |
+**Confirmed families (the allowlist).** A shared key group is *confirmed* only when every
+member's `shape` is `text`, or every member's `shape` is `integer`. The canonicalizer encodes
+text as NFC UTF-8 and an integer of any width as the same bytes
+(`E:src/decoy_engine/generation/pool/_canonicalize.py:86-91` and the default branch). Nothing
+else is on the list: not decimal (the bytes depend on the scale), not date, not timestamp, not
+boolean, not a mix, not `other`, not `unknown`.
+
+**Not hashable.** `float` and `timestamp_naive`. The canonicalizer raises for both, so `hash`
+fails the run.
+
+Both sets are constants in `starter/_keys.py`. There is no shape-to-class mapping.
+
+| Group | What the starter writes |
 |---|---|
-| `text` | text |
-| `integer` | integer |
-| `decimal`, `decimal_wide` | decimal |
-| `date` | date |
-| `timestamp_tz` | timestamp |
-| `boolean` | boolean |
-| `float`, `timestamp_naive` | not readable: `hash` fails at run time |
-| `other`, `unknown` | not known |
+| Confirmed (all text, or all integer) | `hash` in one namespace. The lead says the join is kept |
+| Any other mix of hashable shapes | `hash` in one namespace on every member: each table is still masked safely, and the keys match if the encodings happen to. The lead says the join could not be confirmed and asks the user to check. No claim that the join fails |
+| A member is not hashable | That column is left out of the group. It never gets `hash` (final-strategy check below). Its note says why. The other members form the group if two tables remain |
 
-The table is one mapping in `starter/_keys.py`. A unit test walks every `ColumnShape` member,
-so a new shape must be placed.
+**The final-strategy check.** It runs last, on every inferred-key column: a member of a
+shared-name group (before any member is left out), or a column with a key name and unique
+values. If the column's shape is not hashable and the final strategy is `hash`, from any rule,
+the entry becomes `redact` with the not-hashable sentence. This covers a high-band classifier
+hit whose starter is `hash` (`mrn`, `E:src/decoy_engine/profiling/recommendations.py:236`) and
+the integer-key rule. If the final strategy is not `hash`, it stays, with the sentence. The
+replacement is a regex-source live suggestion, as in D7; `decided_by` is `fallback`.
 
-| Case | What the starter writes |
-|---|---|
-| Every member of a group has the same class | `hash` in one namespace. No type sentence |
-| Members have different classes (CSV text and Parquet integer) | `hash` in one namespace on every member, because each table is still masked safely. The note adds the mismatch sentence, and the group is marked `types_agree = False` |
-| A member's class is not known | `hash` in one namespace. The note adds the unknown-type sentence. `types_agree` is `False` |
-| A member is not readable (`float`, `timestamp_naive`) | That column is left out of the group and keeps today's suggestion. Its note adds the not-readable sentence, which names the other columns. The other members form the group if two tables remain |
-| The unique key rule meets a not-readable column | The rule does not fire. Today's suggestion stays, and the note adds the not-readable sentence |
+No case refuses the scaffold. `SharedKey` carries `confirmed: bool`.
 
-No case refuses the scaffold. `decoy init` must still write a starter for such files. Each case
-gives a review line that says what will happen and what to do.
-
-`SharedKey` carries `types_agree: bool`. The CLI counts the groups where it is false.
+Not built here: a rule that proves two different stored types, or two decimal scales, encode
+the same. That is 1.x. The chunked FK check already has a scale-aware family rule
+(`E:src/decoy_engine/execution/_chunked_fk_vocab.py:99`); the 1.x work makes that rule a shared
+engine contract and the starter reads it.
 
 ### D9. Which CLI commit carries the count change
 
 The count change is small: read `DECIDED_BY` from the engine, delete the CLI tuple, set
 `link_candidate_count`, update the key-set assertion of `test_scaffold_sources.py` to read
-`DECIDED_BY`, and add AT-C9. It is named **part P** (about 30 lines).
+`DECIDED_BY`, and add AT-C9. It is named **part P** (about 30 lines). AT-C9 reads only what
+part P writes: the `suggestion_counts` keys and their order, the shared and unique column
+counts, and `link_candidate_count`. The unconfirmed count and the summary lines are C1 work
+and C1 tests (AT-C10, AT-C11). So a C0 or KEY-ONE C3 first pin passes AT-C9 alone.
 
 Part P ships in the first CLI commit that pins an engine containing E1, whichever slice that
 is. Without it, the first shared or unique key column raises `KeyError` and `decoy init`
@@ -329,24 +350,29 @@ have, so it cannot merge before the pin either. It moves with the pin, in one co
 
 Shared key:
 
+Confirmed group (D8):
+
 > Likely shared key: {columns} have the same column name{parent}. hash with one namespace keeps
 > the join after masking; the scan suggested {suggested}. Check the relationship. Change this
 > line if the columns are not related.
+
+Group that is not confirmed (D8). The lead makes no promise:
+
+> Likely shared key: {columns} have the same column name{parent}. They get hash with one
+> namespace, but the scan could not confirm that the join is kept: the stored types are
+> {types}. Run the pipeline on a sample and check that the masked keys match. The scan
+> suggested {suggested}. Change this line if the columns are not related.
 
 - `{columns}`: `table.column` for each member in scan order, comma-separated. More than four:
   the first four, then `and N more`.
 - `{parent}`: `, and the values look unique in <table>` when exactly one member is likely unique.
   Empty otherwise.
 - `{suggested}`: the strategy today's decision chose for this column.
-- Type sentences (D8), appended when they apply. `{types}` is `table: shape` for each member:
-  - Mismatch: `These columns are stored as different types ({types}). hash encodes each type
-    in its own way, so the masked values will not match across these tables. Make the types
-    agree in the source files, then run decoy init again.`
-  - Unknown type: `The scan could not read the stored type of {columns}. Check that the
-    masked values match across these tables after a run.`
-  - Not readable, written on the column that was left out: `This column has the same name as
-    {columns}, but it is stored as {shape} and hash cannot read that type. Its masked values
-    will not join. Store the key as text or as a whole number, then run decoy init again.`
+- `{types}`: `table: shape` for each member, in scan order.
+- The not-hashable sentence (D8), on a column that was left out of a group or that the unique
+  rule skipped: `This looks like a key{shared}, but it is stored as {shape} and hash cannot
+  read that type, so the key is not kept. Store the key as text or as a whole number, then run
+  decoy init again.` `{shared}` is ` shared with {columns}` for a group member, else empty.
 
 Unique key:
 
@@ -354,10 +380,8 @@ Unique key:
 > scanned rows. hash keeps one output for each key; the scan suggested {suggested}, which makes
 > different keys equal. Replace with passthrough if the key is not sensitive.
 
-For a key-named unique column that `hash` cannot read (D8), the unique rule does not fire and
-the note of today's suggestion gets one more sentence: `This looks like a key, but it is stored
-as {shape} and hash cannot read that type, so the key is not kept. Store the key as text or as
-a whole number, then run decoy init again.`
+For a not-hashable column the unique rule does not fire, and the final-strategy check of D8
+adds the not-hashable sentence.
 
 Model evidence, the placeholder note and the leading-zero note are appended as today, with one
 change: the evidence sentence of an inferred key never says "regex kept" (D7).
@@ -370,15 +394,14 @@ refuses a name with a control character before it writes anything.
 - `suggestion_counts` keys: the engine's `DECIDED_BY`, in its order. `shared_key` and
   `unique_key` count columns.
 - `link_candidate_count`: `len(starter.shared_keys)`. It counts groups, not columns.
-- `link_candidate_type_mismatch_count` (new, additive): the groups with `types_agree` false.
+- `link_candidate_unconfirmed_count` (new, additive, C1): the groups with `confirmed` false.
 - Human summary, only when there is a group. It names groups and columns, so it agrees with
   the two JSON counts:
   `G shared key(s) (C columns) set to hash in one namespace. Check their # REVIEW: lines.`
   For the row's example: `1 shared key(s) (2 columns) set to hash in one namespace. Check
   their # REVIEW: lines.`
-- One more line when a group's types do not agree:
-  `M shared key(s) will not join after masking: the column types differ. Read their # REVIEW:
-  lines.`
+- One more line when a group is not confirmed:
+  `M shared key(s) could not be confirmed to join. Read their # REVIEW: lines.`
 - A scaffold that had no keyed strategy before can now have one. Then the header shows the
   existing "Keyed: a mask secret is REQUIRED" block. No new text.
 
@@ -392,9 +415,9 @@ refuses a name with a control character before it writes anything.
 | A key-named shared column that holds detected PII (`national_id` with SSNs) | `hash` in one namespace. The note names what the scan suggested. `hash` is keyed, so no value leaks |
 | A key-named unique column where the scan chose `faker` or `fpe` | Unchanged. The unique rule fires only for `coarsens` and `collapses` |
 | The first rows look unique and later rows repeat | The column gets `hash` anyway. Harmless |
-| The stored types differ across tables (a numeric key as text in CSV and as an integer in Parquet) | `hash` in one namespace on both, plus the mismatch sentence and the second summary line. The join does not hold until the types agree, and the scaffold says so (D8) |
-| A shared or unique key stored as float, or as a timestamp with no zone | No `hash` for that column: `hash` would fail the run. Today's suggestion stays, with the not-readable sentence (D8) |
-| A key column whose name starts with `decoy-set-namespace-` | The namespace is `key-<column name>`. The scaffold validates (D3) |
+| The stored types are not all text or all integer (a numeric key as text in CSV and as an integer in Parquet; decimals; dates; an unknown type) | `hash` in one namespace on every hashable member. The review line and the second summary line say the join could not be confirmed and ask the user to check. No promise and no claim of failure (D8) |
+| An inferred key stored as float, or as a timestamp with no zone | Never `hash`, whatever rule chose it (also a classifier `mrn` hit). The entry stays runnable: today's strategy, or `redact` if that was `hash`. The note says why (D8) |
+| A key column whose name starts with `decoy-set-namespace-` | The namespace is `key-<column name>`, made free of every namespace in use, so two groups never share one. The scaffold validates (D3) |
 | A unique text column named `pk` or `rowid` with an ICD-10 or ZIP match | `hash`, by the unique key rule (D1) |
 | A CLI that pins an engine with E1 but lacks part P | Cannot happen by the D9 rule: part P is in the same commit as the first such pin. AT-C9 fails on any head that breaks it |
 | A caller passes declared relationships | Declared keys win. A group with a declared member is dropped |
@@ -429,15 +452,15 @@ Fixtures, written by the tests into `tmp_path` (no checked-in data files):
 | AT-E8 `test_case_and_separator_differences_match` | customers and accounts | `customers.customer_id` and `accounts.CustomerID` both `hash` in `customer_id` |
 | AT-E9 `test_prefix_and_suffix_differences_do_not_match` | tables with `cust_id`, `customer_id_fk`, `customers_id` | no group |
 | AT-E10 `test_declared_relationship_wins` | customers, orders, a declared relationship with namespace `cust` | both keys `hash` in `cust`, `decided_by == "declared_key"`, no `shared_keys` |
-| AT-E11 `test_stored_type_mismatch_is_said_in_the_note` | `customer_id` with `shape` text in one table and `shape` integer in the other, both with `inferred_type` integer (a numeric CSV key and an integer Parquet key) | both entries `hash` in `customer_id`; both notes hold `These columns are stored as different types (customers: text, orders: integer).`; the `shared_keys` item has `types_agree` false. With both shapes text: no type sentence, `types_agree` true |
+| AT-E11 `test_only_all_text_or_all_integer_groups_are_confirmed` | a two-table `customer_id` group, parametrized over shape pairs: text and text; integer and integer; text and integer (both with `inferred_type` integer); decimal and decimal; date and text; integer and unknown | the first two: the confirmed lead (`keeps the join after masking`) and `confirmed` true. Every other pair: both entries `hash` in `customer_id`, the lead holds `could not confirm that the join is kept` and the `{types}` list, the note does not hold `keeps the join`, and `confirmed` is false |
 | AT-E12 `test_starter_with_shared_keys_validates_and_compiles` | customers, orders, invoices | `check_starter_config` passes and `compile_plan` accepts the config (the helper `_compile` of `test_starter_config.py`) |
 | AT-E13 `test_notes_and_config_are_value_free` | customers, orders with a canary in every cell | no canary in the config, the notes or `shared_keys` |
 | AT-E14 `test_review_keeps_shared_keys` (`E:tests/unit/validation/test_starter_review.py`) | `apply_review` that confirms every column | the returned `StarterConfig` has the same `shared_keys` |
 | AT-E15 `test_a_control_character_in_a_name_is_folded_in_the_note` | a shared key whose table name holds a tab | the note has a space in its place and is one line |
 | AT-E16 `test_unique_key_rule_covers_the_classifier_path` | a key-named, likely-unique column with no confident regex match and a high-band classifier hit whose starter is `truncate` or `redact`, built with the `_classifier` helper of `test_starter_model_hits.py`; one case for each such detector in `DETECTOR_DESCRIPTORS` | the entry is `hash` in `<column>`; `decided_by == "unique_key"`; `live` is true; `source == "regex"`; `model` and `band` are `None`; the note holds the model evidence sentence |
-| AT-E17 `test_a_type_hash_cannot_read_gets_no_hash` | parametrized over `float` and `timestamp_naive`: two tables with a shared key-named column of that shape; then one table with a unique key-named column of that shape | no entry is `hash`; each entry equals today's entry; each note holds `hash cannot read that type`; no `shared_keys` item. With three tables where one member is float: the other two form the group and the float column is left out with its sentence |
-| AT-E18 `test_every_column_shape_has_a_hash_class` | every member of `ColumnShape` | each is in the D8 mapping; `float` and `timestamp_naive` are the only not-readable ones |
-| AT-E19 `test_a_reserved_prefix_name_gets_a_valid_namespace` | a shared key and a unique key named `decoy-set-namespace-customer_id` | the namespace is `key-decoy-set-namespace-customer_id`; `parse_pipeline_config` accepts the config as written (no placeholder swap) |
+| AT-E17 `test_a_not_hashable_key_never_gets_hash` | parametrized over `float` and `timestamp_naive`: two tables with a shared key-named column of that shape; one table with a unique key-named column; a key-named column with a high-band `mrn` classifier hit (starter `hash`, the `_classifier` helper); a likely-unique integer-typed profile with that shape (the integer-key rule) | no entry is `hash`; the `mrn` and integer-key cases are `redact`; each note holds `hash cannot read that type`; no `shared_keys` item. With three tables where one member is float: the other two form the group and the float column is left out with its sentence |
+| AT-E18 `test_the_shape_lists_match_the_canonicalizer` | every member of `ColumnShape`, with one sample value of that shape passed to `_canonicalize_source` | the not-hashable set is exactly the shapes whose value raises (`float`, `timestamp_naive`); the confirmed families are exactly `text` and `integer`; an int32 and an int64 of one value give the same bytes |
+| AT-E19 `test_reserved_prefix_names_get_valid_and_distinct_namespaces` | one scan with two shared key groups, named `decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id`; then a unique key with the reserved name | the two groups get two different namespaces, neither with the reserved prefix (`key-decoy-set-namespace-customer_id-2` and `key-decoy-set-namespace-customer_id`); `parse_pipeline_config` accepts the config as written (no placeholder swap) |
 | AT-E20 `test_inferred_key_evidence_does_not_say_regex_kept` | a key-named unique column with a confident `icd10` regex match and a classifier hit for another detector (the `_classifier` helper); the same for a shared key | the entry is `hash`; the note holds `regex says icd10` and does not hold `regex kept`. A column that is not a key keeps `regex kept`, as today |
 | AT-E21 `test_decided_by_values_are_published_once` | `profiling.DECIDED_BY` | it equals the `Literal` values of `ColumnSuggestion.decided_by`, in the order of D7; every suggestion of AT-E2 has a value from it |
 | AT-E22 `test_names_with_a_dot_or_slash_join_no_group` | `a.customer_id` and `a/customer_id` in two tables each | no group, and the unique rule does not fire on them |
@@ -458,11 +481,11 @@ exact string matches on the lines named. No new whole-file golden is added (sect
 | AT-C6 `test_single_file_without_a_key_is_unchanged` | one file with `email`, `dob`, `notes` only | the three statements and their REVIEW lines equal the same lines of `three-sources.decoy`, which also stays byte-equal (section 10) |
 | AT-C7 `test_single_file_unique_key_is_hashed` | `init customers.csv` | `    customer_id : hash in customer_id ?` under a `# REVIEW: Likely key:` line |
 | AT-C8 `test_run_on_the_scaffold_keeps_the_join` | AT-C1 and AT-C2 scaffolds; remove the `?` marks from the `.decoy` text; `validate config` then `run --mask-secret` | both exit 0; `customers.masked.csv` has 30 distinct `customer_id` values, none equal to a source value; every `customer_id` in `orders.masked.csv` is in `customers.masked.csv`; row by row, one source key maps to one masked key in both files |
-| AT-C9 `test_json_counts_the_shared_keys` (part P, D9) | AT-C1 with `--json` | exit 0; `suggestion_counts.shared_key == 2` (columns), `suggestion_counts.unique_key == 1`, `link_candidate_count == 1` (groups), `link_candidate_type_mismatch_count == 0`; the key order equals the engine's `DECIDED_BY` |
-| AT-C10 `test_summary_names_groups_and_columns` | AT-C1, human output | the line `1 shared key(s) (2 columns) set to hash in one namespace. Check their # REVIEW: lines.`; no "will not join" line |
-| AT-C11 `test_csv_text_key_and_parquet_integer_key_are_warned` (real files, next to AT-C8) | `customers.csv` with `customer_id` 1 to 30 and `orders.parquet` with an int64 `customer_id`; both kinds; then `validate config` and `run` | both `customer_id` lines are `hash in customer_id`; each REVIEW line holds `These columns are stored as different types (customers: text, orders: integer).`; the summary has `1 shared key(s) will not join after masking: the column types differ.`; `link_candidate_type_mismatch_count == 1`; the run exits 0; the masked key sets of the two files do not overlap. That last check pins that the warning is true. If the sets ever match, the sentence must go |
+| AT-C9 `test_json_counts_the_shared_keys` (part P, D9) | AT-C1 with `--json` | exit 0; `suggestion_counts.shared_key == 2` (columns), `suggestion_counts.unique_key == 1`, `link_candidate_count == 1` (groups); the key order equals the engine's `DECIDED_BY`. It reads nothing that C1 adds |
+| AT-C10 `test_summary_names_groups_and_columns` | AT-C1, human output and `--json` | the line `1 shared key(s) (2 columns) set to hash in one namespace. Check their # REVIEW: lines.`; no "could not be confirmed" line; `link_candidate_unconfirmed_count == 0` |
+| AT-C11 `test_csv_text_key_and_parquet_integer_key_are_not_promised` (real files, next to AT-C8) | `customers.csv` with `customer_id` 1 to 30 and `orders.parquet` with an int64 `customer_id`; both kinds; then `validate config` and `run` | both `customer_id` lines are `hash in customer_id`; each REVIEW line holds `could not confirm that the join is kept: the stored types are customers: text, orders: integer` and does not hold `keeps the join`; the summary has `1 shared key(s) could not be confirmed to join.`; `link_candidate_unconfirmed_count == 1`; `validate` and `run` exit 0. The test makes no claim about the masked sets |
 | AT-C12 `test_float_parquet_keys_get_no_hash_and_still_run` (real files) | `a.parquet` and `b.parquet`, each with a float64 `account_id`; both kinds; then `validate config` and `run` | no `account_id` line holds `hash`; each REVIEW line holds `hash cannot read that type`; `link_candidate_count == 0`; `validate` and `run` exit 0, with no `float_canonicalization_unsupported` |
-| AT-C13 `test_reserved_prefix_header_scaffolds_and_validates` | two CSV files with the header `decoy-set-namespace-customer_id` (`C001` to `C030`); `-o p.yaml` and `-o p.decoy` | `decoy init` exits 0 for both kinds (not 3); the namespace is `key-decoy-set-namespace-customer_id`; `validate config` exits 0 after the marks are removed |
+| AT-C13 `test_reserved_prefix_headers_scaffold_and_validate` | two CSV files that each have both headers `decoy-set-namespace-customer_id` and `key-decoy-set-namespace-customer_id` (`C001` to `C030`); `-o p.yaml` and `-o p.decoy` | `decoy init` exits 0 for both kinds (not 3); the two keys have two different namespaces, the same pair in YAML and in `.decoy`; `validate config` exits 0 after the marks are removed |
 
 `C:tests/e2e/init_scan/test_scaffold_sources.py:100` is edited in part P: the key set is read
 from the engine's `DECIDED_BY`, not typed again. Line 106 stays `link_candidate_count == 0` (its fixture has no shared key).
@@ -488,7 +511,10 @@ it, except the `{suggested}` word in the orders note.
 | Drop the generic-name exclusion | AT-E5 |
 | Make the key-name test `name.endswith("id")` | AT-E4 (the `paid` column) |
 | Test only the last token in the unique rule (drop the generic list) | AT-E6 (`pk`, `rowid`) |
-| Compare `inferred_type`, not `shape`, for the type sentence | AT-E11, AT-C11 |
+| Read `inferred_type`, not `shape`, for the confirmed test | AT-E11 (text and integer pair), AT-C11 |
+| Add `decimal` to the confirmed families | AT-E11, AT-E18 |
+| Skip the final-strategy check for a classifier `hash` | AT-E17 (`mrn` case) |
+| Give the fallback namespace with no reservation | AT-E19, AT-C13 |
 | Give `hash` to a float key | AT-E17, AT-C12 (the run fails) |
 | Use the column name as the namespace with no prefix check | AT-E19, AT-C13 |
 | Keep "regex kept" for an inferred key | AT-E20 |
@@ -506,7 +532,7 @@ The ten defect classes of the plan contract, and what closes each one here.
 | 2 | Cleanup missing on an exit path | N/A: the rule adds no exit path, no file and no handle; `decoy init` still writes once, after the text is built | n/a | n/a | n/a |
 | 3 | State machine and concurrency | N/A: a pure function of one `ScanSet`; no shared state and no ordering beyond scan order | n/a | n/a | n/a |
 | 4 | Route parity and silent fallback | the two scaffold kinds (YAML and `.decoy`) read one config | both renderers take the same `StarterConfig`; the CLI adds no rule | AT-C1 and AT-C2 on one input, AT-C3 on both kinds | rewrite an entry in the YAML renderer only: AT-C2 red |
-| 5 | Referential integrity | key columns that share a name across scanned tables | one namespace for each shared name; the "makes keys equal" test reads the strategy label; the stored type decides whether `hash` fits and whether the join is promised (D8) | AT-E1, AT-E11, AT-E17, AT-C8, AT-C11 and AT-C12 (real runs), G1 | give each table its own namespace: AT-E1 and AT-C8 red; compare `inferred_type`: AT-C11 red |
+| 5 | Referential integrity | key columns that share a name across scanned tables | one namespace for each shared name; the "makes keys equal" test reads the strategy label; the join is promised only for the two allowlisted families, and `hash` is never written for a not-hashable key (D8) | AT-E1, AT-E11, AT-E17, AT-E18, AT-C8, AT-C11 and AT-C12 (real runs), G1 | give each table its own namespace: AT-E1 and AT-C8 red; add `decimal` to the allowlist: AT-E11 red |
 | 6 | Untrusted producer | column and table names from a file header reach a note | the control-character fold in the engine; the CLI name check refuses before a write; a header-suspect scan is refused first | the existing `init.unsafe_name` tests, AT-E15 | skip the fold for names in the note: AT-E15 red |
 | 7 | Check then use (TOCTOU) | N/A: the groups are computed once from the scan and read in the same call; nothing is checked at one time and used at another | n/a | n/a | n/a |
 | 8 | Weak tests and overclaimed evidence | tests that only check that a note exists, or that two outputs agree with each other | exact entries and exact lines; AT-C8 reads the masked files of a real run; AT-E4 compares with the one-table result | AT-E1, AT-E4, AT-C1, AT-C8 | the section 6 mutation table |
@@ -592,7 +618,7 @@ stops and reports. Growth of a ceiling needs the owner.
 Public names added: `SharedKey` and `DECIDED_BY` (engine `profiling`); `SharedKey`, `KeyRules`
 and `key_rules` (engine `profiling.starter`); the fields `StarterConfig.shared_keys` and
 `ColumnSuggestion.inferred_key`; two `decided_by` values. CLI: the JSON member
-`link_candidate_type_mismatch_count`. Nothing else.
+`link_candidate_unconfirmed_count`. Nothing else.
 
 ## 7a. Enumerations
 
@@ -635,7 +661,7 @@ and `key_rules` (engine `profiling.starter`); the fields `StarterConfig.shared_k
 - Read, not changed: `FieldStats.name`, `is_likely_unique`
   (`E:src/decoy_engine/profiling/types.py:81`) and `shape` (`types.py:171`); `TableScan.name`.
   `inferred_type` is not read by the key rules (D8).
-- `SharedKey.types_agree`: new. Read by the CLI.
+- `SharedKey.confirmed`: new. Read by the CLI.
 - Not read: any value, `min_value`, `max_value`, samples.
 
 ### Output surfaces
@@ -643,8 +669,8 @@ and `key_rules` (engine `profiling.starter`); the fields `StarterConfig.shared_k
 - The scaffold text, YAML and `.decoy`: the strategy and note of a shared or unique key column.
 - The scaffold header: the existing keyed block appears when a key column becomes `hash`.
 - `decoy init --json`: `suggestion_counts` (two keys), `link_candidate_count`,
-  `link_candidate_type_mismatch_count`.
-- The human summary: one line for the groups, and one more when types differ.
+  `link_candidate_unconfirmed_count`.
+- The human summary: one line for the groups, and one more when a group is not confirmed.
 - Masked output files: no change from this row. The pin can change them (section 8, "What the
   pin carries").
 
@@ -658,7 +684,7 @@ and `key_rules` (engine `profiling.starter`); the fields `StarterConfig.shared_k
 | "The values look unique" | `FieldStats.is_likely_unique` | none |
 | Splitting a header into words | `profiling.features.tokenize_header` (`features/builder.py:96`, exported in `features/__init__.py`) | none; the starter rule adds only the `.` and `/` exclusion, the key words and the generic names |
 | The `*_id` convention | the idea of `walks.inference`; not importable from `profiling` | the last-token test, about 10 lines |
-| The stored type of a column | `FieldStats.shape` and `ColumnShape` | one shape-to-class mapping |
+| The stored type of a column | `FieldStats.shape` and `ColumnShape` | two small constants (the confirmed families, the not-hashable shapes); no mapping |
 | The reserved namespace prefix | `config.NAMESPACE_PLACEHOLDER_PREFIX` | none |
 | The `decided_by` vocabulary in the CLI | the engine's `DECIDED_BY` | none; the CLI tuple is deleted |
 | Grouping names across tables | nothing in `profiling` | one pass, about 40 lines |
@@ -674,7 +700,7 @@ and `key_rules` (engine `profiling.starter`); the fields `StarterConfig.shared_k
 | E1 | engine | The shared key rule, D3, D8, the notes, the new fields, `DECIDED_BY`, the `starter` package, the engine tests of section 6 that E1b does not hold, the shared half of G1, the fragment, the CODEMAP row, a dated pre-GA entry in the compatibility contract | `src/decoy_engine/profiling/starter/__init__.py` and `starter/_keys.py` (new), `_starter_config.py`, `profiling/__init__.py`, `validation/starter_review.py` (only if `apply_review` builds its result field by field), `tests/unit/profiling/starter/test_keys.py` (new), `tests/unit/profiling/test_starter_config.py` and `tests/unit/validation/test_starter_review.py` (fallout and AT-E14), `changelog.d/init-fk-keys.md`, `CODEMAP.md` (the new "Where Things Go" row), `_stability.py` (tiers of the new names), `docs/compatibility-contract.md` | ~340 | none | none | yes: a public type grows and the compatibility contract gets an entry (frozen contract surface) |
 | E1b | engine | The unique key rule (step 4 of D6) on both return paths of `_decide`; AT-E6, AT-E7, AT-E16, the unique cases of AT-E17, AT-E19 and AT-E20, the unique half of G1; one line added to E1's fragment | `src/decoy_engine/profiling/starter/_keys.py`, `_starter_config.py`, `tests/unit/profiling/starter/test_keys.py`, `changelog.d/init-fk-keys.md` | ~130 | E1 | none | no: no new public name, no contract entry; T1 and the gate set. It rides E1's full suite if they merge as one train |
 | - | engine | Release and repin by the engine repin checklist | - | - | E1b | - | - |
-| C1 | CLI | The pin with part P (D9: `DECIDED_BY`, `link_candidate_count`, AT-C9), unless an earlier pin carried them; `link_candidate_type_mismatch_count` and the two summary lines; AT-C1 to C13; `CHANGELOG.md`; the `decoy init` section of `docs/cli-reference.md`; the roadmap row | `pyproject.toml` and the pin files, `src/decoy/cli/project/_scan_scaffold.py`, `tests/e2e/init_scan/test_shared_keys.py` (new), `tests/e2e/init_scan/test_scaffold_sources.py`, `CHANGELOG.md`, `docs/cli-reference.md`, `docs/roadmap/groups/config.md` | ~400 | the engine release | **none from this row. The pin carries what engine `main` holds at the cut (below)** | yes: version pin |
+| C1 | CLI | The pin with part P (D9: `DECIDED_BY`, `link_candidate_count`, AT-C9), unless an earlier pin carried them; `link_candidate_unconfirmed_count` and the two summary lines; AT-C1 to C13; `CHANGELOG.md`; the `decoy init` section of `docs/cli-reference.md`; the roadmap row | `pyproject.toml` and the pin files, `src/decoy/cli/project/_scan_scaffold.py`, `tests/e2e/init_scan/test_shared_keys.py` (new), `tests/e2e/init_scan/test_scaffold_sources.py`, `CHANGELOG.md`, `docs/cli-reference.md`, `docs/roadmap/groups/config.md` | ~400 | the engine release | **none from this row. The pin carries what engine `main` holds at the cut (below)** | yes: version pin |
 
 Order: E1, E1b, release, C1. E1 and E1b are one slice if the builder's size is 400 lines or fewer.
 
@@ -796,7 +822,7 @@ KEY-ONE does not move them.
 | The parity fixture of `infer_starter_strategy` | no: `_starter_inference.py` is not touched |
 | `C:tests/fixtures/init_scaffold/three-sources.decoy` and `.yaml` | no. `people.id` and `customers.id` are generic names and already `hash`. `orders.customer_id` is in one table and not unique. If either file moves, the builder stops and reports |
 | `C:tests/fixtures/release_freeze/json-shapes.json` | no: its `init` entry covers the preset output only |
-| `decoy init --json` scan output | two new `suggestion_counts` keys; `link_candidate_count` can be above 0; the new member `link_candidate_type_mismatch_count`. Additive. In `CHANGELOG.md` |
+| `decoy init --json` scan output | two new `suggestion_counts` keys; `link_candidate_count` can be above 0; the new member `link_candidate_unconfirmed_count`. Additive. In `CHANGELOG.md` |
 | `E:` public packages (`tests/sentry/release/test_public_census.py`) | one new public package, `profiling.starter`, with `__all__`; `NO_ALL_PACKAGES` stays 23; the new names get a tier |
 | Scaffold text for an input with a shared or unique key-named column | changes, by design. In `CHANGELOG.md` with the before and after lines of the row's example |
 | The `.decoy` grammar and `decoy convert` | no |
@@ -807,7 +833,7 @@ KEY-ONE does not move them.
 |---|---|---|---|
 | R1 | A false group: a key-named column shared by tables that are not related | medium | The result is still a safe mask. The note asks for a check. A `.decoy` scaffold cannot run until the `?` is removed |
 | R2 | A scaffold that needed no secret now needs one, because a `redact` or `truncate` became `hash` | medium | The header already explains it and the run refusal names the fix. `CHANGELOG.md` says it |
-| R3 | The same key is stored as different types in two files, and the hashes differ | low for CSV with CSV (all text), real for CSV with Parquet | Closed as far as a scaffold can: D8 reads the stored type, the note and the summary say the join will not hold, AT-C11 pins it with real files. Making the two encodings agree is 1.x |
+| R3 | The same key is stored as types that encode differently, and the hashes differ | low for CSV with CSV (all text), real for CSV with Parquet, for decimals and for dates | The scaffold promises the join only for all-text and all-integer groups (D8). Every other group says the join could not be confirmed. AT-E11 and AT-C11 pin it. Proving more pairs is 1.x |
 | R11 | A pin past E1 lands with no part P and `decoy init` fails on a shared key | closed by rule | D9; AT-C9 in the first-pin test scope; the line in E1's fragment |
 | R12 | Importing `profiling.features` from the starter path makes `import decoy_engine.profiling` slower | low | `features.builder` imports only what `profiling` loads already; the builder checks and reports |
 | R4 | The key-name test misses common names (`order_no`, `account_number`, `sku`, `code`) | medium | Kept narrow on purpose: those words also name phone numbers and ZIP codes. Listed for 1.x. The declared-relationship path covers them today |
@@ -828,8 +854,10 @@ both and tells the user to scan related files in one `decoy init`.
 ## 12. What stays 1.x
 
 - Value-based foreign key discovery.
-- One `hash` encoding for a key stored as text in one file and as a number in another (the
-  mismatch that D8 only warns about).
+- A rule that confirms more type pairs (two decimal scales, a date and its text, text and
+  integer), or one `hash` encoding for them. The chunked FK check's scale-aware family rule
+  (`E:src/decoy_engine/execution/_chunked_fk_vocab.py:99`) is the future shared contract: 1.x
+  makes it public and the starter reads it, with no second copy.
 - The reserved-prefix namespace for columns that are not inferred keys (a `date_shift` column
   named `decoy-set-namespace-...` still gets its name as the namespace, as today).
 - Keys with different names: the `<table>_id` to `<table>.id` convention, prefixes, plurals.
