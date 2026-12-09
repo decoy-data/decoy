@@ -414,7 +414,7 @@ They do not move in this row: a move is a refactor with its own importers and a 
 The map change, stated here because the map does not place the new folder today. E1 adds one
 row to the "Where Things Go" table of `E:CODEMAP.md`:
 
-> | Starter config rules (which strategy a scanned column gets) | `src/decoy_engine/profiling/starter/` for new rule modules; `profiling/` is at its fan-out cap. Today's exceptions: `src/decoy_engine/profiling/_starter_config.py`, `src/decoy_engine/profiling/_starter_inference.py`, `src/decoy_engine/profiling/_starter_targets.py` | `src/decoy_engine/profiling/starter/_<rule>.py`: `src/decoy_engine/profiling/starter/_keys.py` | `tests/unit/profiling/starter/`, `tests/unit/profiling/test_starter_config.py` | `tests/sentry/layout/test_package_fanout.py` |
+> | Starter config rules (which strategy a scanned column gets) | `src/decoy_engine/profiling/starter/` for new rule modules; `src/decoy_engine/profiling/` is at its fan-out cap. Today's exceptions: `src/decoy_engine/profiling/_starter_config.py`, `src/decoy_engine/profiling/_starter_inference.py`, `src/decoy_engine/profiling/_starter_targets.py` | `src/decoy_engine/profiling/starter/_<rule>.py`: `src/decoy_engine/profiling/starter/_keys.py` | `tests/unit/profiling/starter/`, `tests/unit/profiling/test_starter_config.py` | `tests/sentry/layout/test_package_fanout.py` |
 
 Every path in the row exists on the E1 head, so `tests/sentry/test_package_map_paths.py` passes.
 E1 also adds the file to the directory map row of `_starter_config.py` and to
