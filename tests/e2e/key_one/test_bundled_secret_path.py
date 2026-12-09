@@ -1,9 +1,8 @@
 """KEY-ONE C1: the bundled mask files carry a secret path, and the refusal shows the fix.
 
-On the current engine pin `config_is_keyed` is false for `mask_example.yaml` and `minimal`
-(their `faker` rules draw from the seed), so they are named here by hand. A declared reference is
-always preflighted, so both refuse when the variable is unset. After the pin moves (C3) the
-classifier finds them and this list is derived.
+`mask_example.yaml` declares the reference. A declared reference is always preflighted, so the run
+refuses when the variable is unset. `minimal` stays unkeyed and undeclared until the keyed flip
+(C3), which derives this list from the classifier.
 """
 
 from __future__ import annotations
@@ -25,8 +24,7 @@ runner = CliRunner()
 
 ENV = "DECOY_MASK_SECRET"
 ROOT = Path(__file__).resolve().parents[3]
-BY_HAND = ("examples/mask_example.yaml", "src/decoy/templates/minimal.yaml")
-TWIN = "src/decoy/templates/minimal.decoy"
+EXAMPLE = "examples/mask_example.yaml"
 
 _COLUMNS = {
     "first_name": "Alice",
@@ -56,12 +54,11 @@ def _outputs(folder: Path) -> list[Path]:
     return sorted(p for p in folder.rglob("*.csv") if p.name != "input.csv")
 
 
-@pytest.mark.parametrize("rel", [*BY_HAND, TWIN])
-def test_every_bundled_mask_file_has_a_secret_path(
-    rel: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_the_mask_example_has_a_secret_path(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AT-C2: the file declares the reference; set, `decoy run` passes; unset, it refuses."""
-    cfg_path = _stage(rel, tmp_path)
+    cfg_path = _stage(EXAMPLE, tmp_path)
     monkeypatch.chdir(tmp_path)
     config = load_pipeline(cfg_path, text=cfg_path.read_text(encoding="utf-8")).config
     assert config["global_settings"]["mask_secret_ref"] == f"env:{ENV}"
@@ -93,20 +90,16 @@ def _indented(block: str) -> str:
     return "".join(f"  {line}\n" for line in block.splitlines())
 
 
-def test_the_shipped_copies_match_the_guidance_constants() -> None:
-    """Each shipped declared-reference comment is its constant, so the wording cannot drift."""
+def test_the_shipped_copy_matches_the_guidance_constant() -> None:
+    """The example's declared-reference comment is the constant, so the wording cannot drift."""
     from decoy import _mask_secret_guidance as g
 
-    example = (ROOT / BY_HAND[0]).read_text(encoding="utf-8")
-    minimal_yaml = (ROOT / BY_HAND[1]).read_text(encoding="utf-8")
-    minimal_decoy = (ROOT / TWIN).read_text(encoding="utf-8")
+    example = (ROOT / EXAMPLE).read_text(encoding="utf-8")
     assert _indented(g.YAML_COMMENT_DECLARED) in example
-    assert _indented(g.YAML_COMMENT_DECLARED) in minimal_yaml
-    assert minimal_decoy.startswith(g.DECOY_COMMENT_DECLARED)
 
 
 def test_the_example_header_does_not_pair_the_flag_with_the_declared_ref() -> None:
     """The CLI refuses `--mask-secret` and a declared ref together, so the header must say so."""
-    header = (ROOT / BY_HAND[0]).read_text(encoding="utf-8").split("version: 2")[0]
+    header = (ROOT / EXAMPLE).read_text(encoding="utf-8").split("version: 2")[0]
     assert "remove the ref" in header
     assert "or pass the\n# equivalent" not in header

@@ -84,8 +84,6 @@ def test_a_keyed_twin_carries_the_secret_guidance_in_its_header(name: str) -> No
     header, program = split_header(_twin(name))
     if _keyed(name):
         assert header == _mask_secret_guidance.DECOY_COMMENT
-    elif name == "minimal":
-        assert header == _mask_secret_guidance.DECOY_COMMENT_DECLARED
     else:
         assert header == ""
     assert program.startswith("decoy 1\n")
