@@ -27,7 +27,6 @@ read the file.
 from __future__ import annotations
 
 import os
-import re
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -61,8 +60,6 @@ class MaskSecretFlagError(Exception):
     """A usage error from `apply_mask_secret` (exits EXIT_USAGE); its text holds no value."""
 
 
-# The shape of any `scheme:` prefix, as the engine's parser reads it.
-_SCHEME_PREFIX = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*):")
 # The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
 # keeps this module from importing `_mask_secret_guidance`, which owns it
 # (`SECRET_REMEDIES["secret_provider_unknown"]`); a test pins the two equal.
@@ -92,8 +89,7 @@ def mask_secret_ref_problem(raw: object) -> str | None:
     except MaskSecretError:
         # The engine's refusal is the bare `bad_secret_ref`; only the verdict is kept. A `vault:`
         # ref too malformed to parse is still a provider problem: the CLI has no provider for it.
-        prefix = _SCHEME_PREFIX.match(raw)
-        return UNKNOWN_PROVIDER if prefix and prefix.group(1).lower() == "vault" else INVALID
+        return UNKNOWN_PROVIDER if raw[:6].lower() == "vault:" else INVALID
     if scheme in _REF_SCHEMES:
         return None
     return UNKNOWN_PROVIDER
