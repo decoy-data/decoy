@@ -8,11 +8,16 @@ re-introduce.
 
 from __future__ import annotations
 
+import os
+import secrets
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import typer
 
+from decoy import _mask_secret_guidance
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
@@ -39,6 +44,8 @@ from decoy.ui.output import (
     setup_output,
 )
 from decoy.ui.theme import accent, error, hint, success
+
+_SECRET_ENV = "DECOY_MASK_SECRET"
 
 _DEMO_EPILOG = """\
 Examples:
@@ -107,7 +114,7 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
 
     cfg = {
         "version": 2,
-        "global_settings": {"seed": 42},
+        "global_settings": {"seed": 42, "mask_secret_ref": f"env:{_SECRET_ENV}"},
         "sources": {
             "customers": csv_file_source(input_path),
         },
@@ -177,7 +184,7 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
     if state.mode is OutputMode.default:
         state.console.print(accent("[3/3]"), "Running V2 masking pipeline...")
     pipeline_yaml.write_text(_build_pipeline_yaml(sample_csv, masked_csv))
-    _run_v2_mask(pipeline_yaml)
+    _run_v2_mask(pipeline_yaml, announce=_announce_one_time_key(state))
 
     pii_columns = sum(1 for f in scanned["fields"] if f["pii_candidate"])
 
@@ -216,7 +223,37 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
     return 0
 
 
-def _run_v2_mask(pipeline_yaml: Path) -> None:
+def _announce_one_time_key(state: OutputState) -> Callable[[], None]:
+    """The one notice line, printed in card mode only (JSON and quiet stay as they were)."""
+
+    def announce() -> None:
+        if state.mode is OutputMode.default:
+            state.console.print(_mask_secret_guidance.DEMO_NOTICE, soft_wrap=True, markup=False)
+
+    return announce
+
+
+@contextmanager
+def _demo_key_provider(announce: Callable[[], None] | None) -> Iterator[Any]:
+    """The demo's mask key provider.
+
+    With `DECOY_MASK_SECRET` set the demo hands the engine no provider, so two runs match; this
+    does not read the variable itself (admission is the shared `_mask_secret` path, and the
+    engine pin has no keyed work in the demo yet). With it unset the demo makes a random key for
+    this run. The key lives in memory only: it is not written, not printed and not kept.
+    """
+    if _SECRET_ENV in os.environ:
+        yield None
+        return
+    from decoy_engine import SecretKeyProvider
+
+    provider = SecretKeyProvider(secrets.token_bytes(32))
+    if announce is not None:
+        announce()
+    yield provider
+
+
+def _run_v2_mask(pipeline_yaml: Path, *, announce: Callable[[], None] | None = None) -> None:
     """Execute a V2-shape mask pipeline end-to-end.
 
     Mirrors `decoy run`'s V2 dispatch (cli/run.py) inline: validate ->
@@ -274,13 +311,16 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
 
     sources = _load_sources_from_config(config_dict, pipeline_yaml.parent)
     adapter = select_execution_adapter()
-    result = adapter.run(
-        plan,
-        sources,
-        registry=get_default_registry(),
-        relationship_graph=graph,
-        namespace_registry=ns_registry,
-    )
+    with _demo_key_provider(announce) as key_provider:
+        key_kwargs = {} if key_provider is None else {"key_provider": key_provider}
+        result = adapter.run(
+            plan,
+            sources,
+            registry=get_default_registry(),
+            relationship_graph=graph,
+            namespace_registry=ns_registry,
+            **key_kwargs,
+        )
     layout = RunLayout.fixed(pipeline_yaml.parent)
     sink = DeliverySink.open(
         layout, config_dict, quiet_hooks(lambda item: None), mint_invocation_id()

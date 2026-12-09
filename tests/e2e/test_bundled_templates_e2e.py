@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.templates import get_template, list_templates
 from tests.generate_industry_templates import GENERATE_INDUSTRY_TEMPLATES
-from tests.keyed_secret import TEST_MASK_SECRET_REF
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF
 
 runner = CliRunner()
 
@@ -119,7 +119,11 @@ class TestEveryTemplateValidatesAndRuns:
         ]
 
     @pytest.mark.parametrize("name", _MASK_TEMPLATES)
-    def test_mask_template_validate_then_run(self, name: str, tmp_path: Path, mask_secret: str):
+    def test_mask_template_validate_then_run(
+        self, name: str, tmp_path: Path, mask_secret: str, monkeypatch: pytest.MonkeyPatch
+    ):
+        # `minimal` declares `mask_secret_ref: "env:DECOY_MASK_SECRET"`; the others take the flag.
+        monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
         config_path, out_path, _cfg = _materialize(name, tmp_path)
 
         validate = runner.invoke(app, ["validate", "config", str(config_path)])

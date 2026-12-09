@@ -43,6 +43,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from tests.cli_journey import journey_step
 from tests.generate_industry_templates import GENERATE_INDUSTRY_TEMPLATES
+from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -114,7 +115,9 @@ def test_demo_json_produces_expected_artifacts(tmp_path: Path):
 
 
 @journey_step("CJ-08")
-def test_release_smoke_runs_bundled_minimal_template(tmp_path: Path):
+def test_release_smoke_runs_bundled_minimal_template(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     """CLI.3 spec DoD 8 canonical smoke. Pulls the bundled minimal
     template, rewrites its source/target paths to point into tmp_path,
     writes a 3-row source CSV, invokes `decoy run`, asserts the masked
@@ -147,6 +150,8 @@ def test_release_smoke_runs_bundled_minimal_template(tmp_path: Path):
     pipeline_yaml = tmp_path / "pipeline.yaml"
     pipeline_yaml.write_text(yaml.dump(cfg))
 
+    # The template declares `mask_secret_ref: "env:DECOY_MASK_SECRET"`, so a run needs it set.
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
     result = runner.invoke(app, ["run", str(pipeline_yaml)])
     assert result.exit_code == 0, result.output
 

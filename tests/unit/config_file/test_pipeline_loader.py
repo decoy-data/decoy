@@ -58,7 +58,7 @@ def test_a_decoy_file_loads_to_the_same_value_as_its_yaml_twin(tmp_path: Path) -
 
     assert pipeline.config["tables"][0]["name"] == "people"
     assert pipeline.unreviewed == ()
-    assert pipeline.locate("tables.0").line == 6  # the `mask people` statement
+    assert pipeline.locate("tables.0").line == 11  # the `mask people` statement
 
 
 def test_yaml_loads_through_the_same_function(tmp_path: Path) -> None:
@@ -91,9 +91,9 @@ def test_a_syntax_error_has_its_line_and_column(tmp_path: Path) -> None:
 
     assert exc.code == "lang.syntax"
     place = exc.problems[0].position
-    assert place is not None and place.line == 3
-    assert exc.problems[0].text.startswith("line 3, column ")
-    assert MARKER not in repr(exc) + exc.message  # the marker is on line 6, past the error
+    assert place is not None and place.line == 7
+    assert exc.problems[0].text.startswith("line 7, column ")
+    assert MARKER not in repr(exc) + exc.message  # the marker is on line 11, past the error
 
 
 def test_a_lowering_error_is_one_problem_per_diagnostic(tmp_path: Path) -> None:
@@ -154,7 +154,7 @@ def test_a_clean_file_with_marks_loads_and_holds_them(tmp_path: Path) -> None:
     pipeline = load_pipeline(_decoy(tmp_path, MARKED))
 
     assert [p.code for p in pipeline.unreviewed] == ["lang.unreviewed", "lang.unreviewed"]
-    assert [p.position.line for p in pipeline.unreviewed] == [9, 10]
+    assert [p.position.line for p in pipeline.unreviewed] == [14, 15]
     assert pipeline.config["tables"][0]["name"] == "people"
 
 
@@ -222,7 +222,7 @@ def test_config_refusal_has_two_keys_and_names_the_count(tmp_path: Path) -> None
 
     assert set(refusal) == {"message", "code"}
     assert refusal["code"] == "lang.unknown_strategy"
-    assert refusal["message"].startswith("line 10, column ")
+    assert refusal["message"].startswith("line 15, column ")
     assert "(2 more;" in refusal["message"]
 
 
@@ -347,7 +347,7 @@ def test_validate_reports_a_syntax_error_with_its_line(tmp_path: Path) -> None:
     document = json.loads(result.stdout)
     finding = document["messages"][0]
     assert finding["code"] == "lang.syntax"
-    assert finding["message"].startswith("line 3, column ")
+    assert finding["message"].startswith("line 7, column ")
 
 
 def test_preflight_says_pipeline_syntax_for_a_decoy_file(tmp_path: Path) -> None:

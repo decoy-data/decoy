@@ -13,6 +13,11 @@ version: 2
 
 global_settings:
   seed: 42
+  # This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable
+  # unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:
+  #   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+  # or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.
+  mask_secret_ref: "env:DECOY_MASK_SECRET"
 
 sources:
   people:

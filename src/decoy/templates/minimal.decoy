@@ -1,7 +1,12 @@
+# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable
+# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:
+#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+# or change the `secret ref("env:DECOY_MASK_SECRET")` line to "file:/PATH". See `decoy explain keys`.
 decoy 1
 
 pipeline {
   seed 42
+  secret ref("env:DECOY_MASK_SECRET")
 
   mask people from csv("./input.csv", header: true) to csv("./output.csv") {
     first_name : faker(person_first_name)
