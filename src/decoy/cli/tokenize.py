@@ -33,6 +33,7 @@ from decoy._config_file import ConfigFileError, config_refusal, load_config_mapp
 from decoy.cli._sources import read_file, refusal_message, resolved_source_config
 from decoy.cli._token_vault import LocalTokenVault, TokenVaultError, iter_tokenize_columns
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.extras import secret_refusal_text
 from decoy.cli.gate import PreRunCheckError, layout_findings
 from decoy.cli.io import (
     DeliverySink,
@@ -386,7 +387,7 @@ def tokenize(
         raise typer.Exit(code=EXIT_USAGE)
     except MaskSecretError as exc:
         # A fixable operator problem; dispatched on the code before the classes below.
-        _emit_error(_mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.TOKENIZE))
+        _emit_error(secret_refusal_text(exc, _mask_secret_guidance.TOKENIZE, config_dict))
         raise typer.Exit(code=EXIT_USAGE)
     except PipelineValidationError as exc:
         # A declared-source refusal: the one emitter, code once, before the broader family.

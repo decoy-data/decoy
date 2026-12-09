@@ -8,7 +8,9 @@ calls, so a run and its vault see one read and one key. With a provider the engi
 the ref again (`secret_providers.admit_mask_key`: "a programmatic key_provider wins").
 
 No implicit source: nothing here reads an environment variable, a default file or generates key
-bytes; the ref names the secret and the engine resolves it. Errors never echo the ref value.
+bytes; the ref names the secret and the engine resolves it. Errors never echo the ref value, with
+one exception: the short-secret refusal names an `env:NAME` ref (a variable name, never what it
+holds) so the user knows which one to fix (`decoy.cli.extras.secret_refusal_text`).
 
 A `file:` secret must be owner-only. The CLI opens it first, checks the mode on the open
 descriptor (`fstat`, after the symlink is followed, so the target is what is checked), and hands
@@ -25,6 +27,7 @@ read the file.
 from __future__ import annotations
 
 import os
+import re
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -58,24 +61,42 @@ class MaskSecretFlagError(Exception):
     """A usage error from `apply_mask_secret` (exits EXIT_USAGE); its text holds no value."""
 
 
+# The shape of any `scheme:` prefix, as the engine's parser reads it.
+_SCHEME_PREFIX = re.compile(r"^([A-Za-z][A-Za-z0-9+.\-]*):")
+# The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
+# keeps this module from importing `_mask_secret_guidance`, which owns it
+# (`SECRET_REMEDIES["secret_provider_unknown"]`); a test pins the two equal.
+UNKNOWN_PROVIDER = (
+    "secret_provider_unknown: the reference names a secret provider this CLI does not "
+    "register (it reads env: and file: references). See `decoy explain keys`."
+)
+
+
 def mask_secret_ref_problem(raw: object) -> str | None:
-    """The one shape rule for a mask secret reference: `INVALID`, or None when it is well formed.
+    """The one shape rule for a mask secret reference: refusal text, or None when it is well formed.
 
     The engine's own parser decides what a reference is (`secret_providers.parse_ref`, which
-    lower-cases the scheme, so `ENV:NAME` passes); this adds the CLI's provider set. The text
-    names no part of `raw`, and a non-string is refused without being formatted.
+    lower-cases the scheme, so `ENV:NAME` passes); this adds the CLI's provider set. A scheme the
+    CLI registers no provider for (`ftp:x`, or `vault://x` too malformed for the engine to
+    parse) gets the engine's `secret_provider_unknown` text, the same constant text the engine's
+    own refusal prints. Anything else is `INVALID`. The text names no part of `raw`, and a
+    non-string is refused without being formatted.
     """
     from decoy_engine import MaskSecretError
     from decoy_engine.secret_providers import parse_ref
 
     if not isinstance(raw, str):
         return INVALID
-    scheme: str | None = None
     try:
         scheme = parse_ref(raw).scheme
     except MaskSecretError:
-        scheme = None  # the engine's refusal is the bare `bad_secret_ref`; only the verdict is kept
-    return None if scheme in _REF_SCHEMES else INVALID
+        # The engine's refusal is the bare `bad_secret_ref`; only the verdict is kept. A `vault:`
+        # ref too malformed to parse is still a provider problem: the CLI has no provider for it.
+        prefix = _SCHEME_PREFIX.match(raw)
+        return UNKNOWN_PROVIDER if prefix and prefix.group(1).lower() == "vault" else INVALID
+    if scheme in _REF_SCHEMES:
+        return None
+    return UNKNOWN_PROVIDER
 
 
 def apply_mask_secret(
