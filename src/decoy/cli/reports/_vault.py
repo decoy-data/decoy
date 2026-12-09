@@ -119,6 +119,7 @@ def vault_command(
     from decoy_engine.keyprovider import MaskSecretError
 
     from decoy import _mask_secret_guidance
+    from decoy.cli.extras import secret_refusal_text
 
     try:
         opened = _open(raw, vault)
@@ -127,9 +128,7 @@ def vault_command(
         _emit_error(_mask_secret_guidance.REPORT_VAULT)
         raise typer.Exit(code=EXIT_USAGE)
     except MaskSecretError as exc:
-        _emit_error(
-            _mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.REPORT_VAULT)
-        )
+        _emit_error(secret_refusal_text(exc, _mask_secret_guidance.REPORT_VAULT, raw))
         raise typer.Exit(code=EXIT_USAGE)
     except VaultError as refusal:
         _emit_error(refusal.message, hint_text=vault_hint(refusal.code), code=refusal.code)
