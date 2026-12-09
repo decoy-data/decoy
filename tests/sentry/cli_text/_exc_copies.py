@@ -1,0 +1,252 @@
+"""The copy rules: where CLI code copies exception text into another value (F31 AC3a).
+
+An exception name is an ``except ... as NAME`` binding, or a function parameter named like an
+exception (``exc``, ``err``, ``e``, ``error``, ``ex``, ``exception``, ``cause``, ``inner``) or
+annotated with an exception type. A copy is ``str()``, ``repr()`` or ``format()`` of that name,
+an f-string ``{NAME}`` or ``{NAME!r}``, ``% NAME``, a text attribute (``NAME.args``,
+``NAME.message``), or a traceback formatter. These rules are ported from the F31 audit script
+(``docs/plans/evidence/2026-11-24-f31-audit/copies.py``) and from the engine scanner
+``tests/sentry/safe_output/_copies.py`` (AE4). The CLI cannot import the engine test tree.
+
+Two buckets are counted apart so the audit figure stays comparable:
+
+- ``audit``: the shapes the F31 audit counted (binding is ``except`` or ``param``);
+- ``extra``: three log forms that put the traceback or its text in a log record:
+  ``logger.exception(...)`` inside a handler, a log call with a truthy ``exc_info=`` and a log
+  call with ``stack_info=True``.
+
+Not copies: ``type(exc).__name__``, ``exc.code``, ``isinstance``, ``raise ... from exc`` and
+``exc`` passed whole to ``label_of``, ``message_of``, ``render_failure``, ``safe_error_label``
+or ``class_label``.
+
+Output is a location (file, function) and rule labels, never message text. The key has no line
+number, so a moved line changes nothing.
+"""
+
+from __future__ import annotations
+
+import ast
+from collections.abc import Iterator
+from pathlib import Path
+from typing import NamedTuple
+
+ROOT = Path(__file__).resolve().parents[3]
+SRC = ROOT / "src" / "decoy"
+
+PARAM_NAMES = frozenset({"exc", "err", "e", "error", "ex", "exception", "cause", "inner"})
+TEXT_ATTRS = frozenset(
+    {
+        "args",
+        "message",
+        "msg",
+        "detail",
+        "details",
+        "raw_message",
+        "stderr",
+        "stdout",
+        "problem_mark",
+        "note",
+        "text",
+        "reason_text",
+        "description",
+        "strerror",
+        "filename",
+        "filename2",
+        "doc",
+        "pos",
+        "context_mark",
+    }
+)
+TERMINAL = frozenset(
+    {
+        "emit_error",
+        "_emit_error",
+        "emit_json",
+        "echo",
+        "secho",
+        "print",
+        "write",
+        "fail",
+        "add_fail",
+        "print_error",
+        "print_warning",
+    }
+)
+LOG = frozenset({"debug", "info", "warning", "warn", "error", "exception", "critical", "log"})
+TRACEBACK = frozenset(
+    {"format_exc", "format_exception", "print_exc", "format_exception_only", "print_exception"}
+)
+FORMATTERS = frozenset({"str", "repr", "format"})
+LOG_BINDING = "log"
+
+_WHY = (
+    "legacy copy of exception text recorded when the F31 copy ratchet landed; "
+    "render the cause by type or label and delete this entry, never raise it"
+)
+
+
+class Copy(NamedTuple):
+    file: str
+    line: int
+    form: str
+    binding: str
+    sink: str
+    func: str = "<module>"
+
+    @property
+    def bucket(self) -> str:
+        return "extra" if self.binding == LOG_BINDING else "audit"
+
+    @property
+    def key(self) -> str:
+        """Stable, value-free site key: ``file::function::form::sink``. No line, no text."""
+        return f"{self.file}::{self.func}::{self.form}::{self.sink}"
+
+
+def _exc_annotation(node: ast.expr | None) -> bool:
+    if node is None:
+        return False
+    text = ast.unparse(node)
+    return any(
+        part.endswith(("Error", "Exception")) or part == "BaseException"
+        for part in text.replace("|", " ").replace("[", " ").replace("]", " ").split()
+    )
+
+
+def _is_log_call(node: ast.AST) -> bool:
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+        return False
+    return node.func.attr in LOG and "log" in ast.unparse(node.func).lower()
+
+
+def _sink(stack: list[ast.AST]) -> str:
+    for node in reversed(stack):
+        if isinstance(node, ast.Raise):
+            return "raise"
+        if isinstance(node, ast.Call):
+            func = ast.unparse(node.func)
+            last = func.split(".")[-1]
+            if _is_log_call(node):
+                return "log"
+            if last in TERMINAL or func.endswith("console.print"):
+                return "terminal"
+        if isinstance(node, ast.Return):
+            return "return"
+        if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            return "assign"
+        if isinstance(node, ast.Dict):
+            return "dict"
+    return "other"
+
+
+def _is_bound(node: ast.AST, bound: dict[str, str]) -> bool:
+    return isinstance(node, ast.Name) and node.id in bound
+
+
+def _form(node: ast.AST, bound: dict[str, str]) -> tuple[str, str] | None:
+    if isinstance(node, ast.Call):
+        func = ast.unparse(node.func)
+        if func in FORMATTERS and node.args and _is_bound(node.args[0], bound):
+            return f"{func}(exc)", bound[node.args[0].id]  # type: ignore[attr-defined]
+        if func.split(".")[-1] in TRACEBACK:
+            return "traceback", "except"
+    if isinstance(node, ast.FormattedValue) and _is_bound(node.value, bound):
+        return "f{exc}", bound[node.value.id]  # type: ignore[attr-defined]
+    if isinstance(node, ast.Attribute) and _is_bound(node.value, bound) and node.attr in TEXT_ATTRS:
+        return f"exc.{node.attr}", bound[node.value.id]  # type: ignore[attr-defined]
+    if (
+        isinstance(node, ast.BinOp)
+        and isinstance(node.op, ast.Mod)
+        and _is_bound(node.right, bound)
+    ):
+        return "%exc", bound[node.right.id]  # type: ignore[attr-defined]
+    return None
+
+
+def _in_handler(stack: list[ast.AST]) -> bool:
+    """Whether the nearest enclosing function (or module) of the node sits inside a handler."""
+    for node in reversed(stack):
+        if isinstance(node, ast.ExceptHandler):
+            return True
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+            return False
+    return False
+
+
+def _falsey(value: ast.expr) -> bool:
+    return isinstance(value, ast.Constant) and not value.value
+
+
+def _log_forms(node: ast.AST, stack: list[ast.AST]) -> list[str]:
+    """The ``extra`` forms of one log call: a traceback or stack put into a log record."""
+    if not _is_log_call(node):
+        return []
+    assert isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    forms = []
+    if node.func.attr == "exception" and _in_handler(stack):
+        forms.append("logger.exception")
+    for kw in node.keywords:
+        if kw.arg == "exc_info" and not _falsey(kw.value):
+            forms.append("exc_info")
+        if kw.arg == "stack_info" and isinstance(kw.value, ast.Constant) and kw.value.value is True:
+            forms.append("stack_info")
+    return forms
+
+
+def _visit(
+    node: ast.AST, bound: dict[str, str], stack: list[ast.AST], rel: str, func: str = "<module>"
+) -> Iterator[Copy]:
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+        bound = dict(bound)
+        args = node.args
+        for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs]:
+            if arg.arg in PARAM_NAMES or _exc_annotation(arg.annotation):
+                bound[arg.arg] = "param"
+            else:
+                bound.pop(arg.arg, None)
+        name = getattr(node, "name", "<lambda>")
+        func = name if func == "<module>" else f"{func}.{name}"
+    elif isinstance(node, ast.ClassDef):
+        func = node.name if func == "<module>" else f"{func}.{node.name}"
+    if isinstance(node, ast.ExceptHandler) and node.name:
+        bound = {**bound, node.name: "except"}
+    line = getattr(node, "lineno", 0)
+    hit = _form(node, bound)
+    if hit:
+        yield Copy(rel, line, hit[0], hit[1], _sink(stack), func)
+    for form in _log_forms(node, stack):
+        yield Copy(rel, line, form, LOG_BINDING, "log", func)
+    for child in ast.iter_child_nodes(node):
+        yield from _visit(child, bound, [*stack, node], rel, func)
+
+
+def scan_source(source: str, rel: str = "<memory>") -> list[Copy]:
+    """Every exception-text copy in one module's source."""
+    return list(_visit(ast.parse(source), {}, [], rel))
+
+
+def scan_tree(root: Path = SRC) -> list[Copy]:
+    """Every copy under ``root``, files in sorted order, paths relative to ``root``."""
+    copies: list[Copy] = []
+    for path in sorted(root.rglob("*.py")):
+        if "__pycache__" in path.parts:
+            continue
+        copies.extend(scan_source(path.read_text("utf-8"), path.relative_to(root).as_posix()))
+    return copies
+
+
+def census(copies: list[Copy]) -> dict[str, int]:
+    """Site key to how many copies share it. This is what the baseline records, as ``max``."""
+    counts: dict[str, int] = {}
+    for copy in copies:
+        counts[copy.key] = counts.get(copy.key, 0) + 1
+    return dict(sorted(counts.items()))
+
+
+def audit_census(copies: list[Copy]) -> dict[str, int]:
+    return census([c for c in copies if c.bucket == "audit"])
+
+
+def reasons() -> dict[str, str]:
+    """Baseline source for the registry test: the keys of the live ``audit`` bucket."""
+    return {key: _WHY for key in audit_census(scan_tree())}
