@@ -682,7 +682,8 @@ def run_scan(
             sources, fmt=fmt, layout=layout, has_header=has_header, column_names=column_names
         )
         pre_scan = _detectors.resolve_pre_scan(detectors, ner_model)
-        save_plan = (saving or ScanSaveRequest()).open(descriptors)  # before any read
+        if saving:
+            saving.check(descriptors)  # the --save rule, before any read
         check_scan_options(rows, strategy)
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
@@ -708,6 +709,8 @@ def run_scan(
             raise typer.Exit(code=EXIT_USAGE)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
+    # The detail folder is taken before any read or output write; a refusal exits here.
+    save_plan = saving.open(state, where) if saving else None
 
     try:
         with (
@@ -730,6 +733,8 @@ def run_scan(
     else:
         failure = None
     if failure is not None:
+        if save_plan:
+            save_plan.discard()
         _emit_error(state, where, failure[0], None, failure[1])
         raise typer.Exit(code=EXIT_RUNTIME)
 

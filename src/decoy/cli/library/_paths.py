@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from decoy.cli.io import DECOY_DIR, find_project
+from decoy.cli.io import DECOY_DIR, find_project, is_uri
 from decoy.cli.library._errors import LIBRARY_PATH_TOO_LONG, LIBRARY_PATH_UNSAFE, LibraryError
 from decoy.cli.library._fs import Entry, anchor, entries
 
@@ -47,6 +47,7 @@ __all__ = [
     "LibraryRoot",
     "check_root_budget",
     "is_project_folder",
+    "object_file_matches_id",
     "record_digest",
     "resolve_project_root",
     "resolve_root",
@@ -85,9 +86,18 @@ class LibraryRoot:
     source: Literal["flag", "env", "project"]
 
 
+def _local(text: str | Path) -> Path:
+    """A folder given as text. A URL is refused before any `Path` exists: `Path` would fold
+    `s3://u:pw@h/x` to `s3:/u:pw@h/x`, and the credentials would then reach output."""
+    raw = str(text)
+    if is_uri(raw):
+        raise LibraryError(LIBRARY_PATH_UNSAFE)
+    return Path(raw)
+
+
 def resolve_root(
     *,
-    flag: Path | None = None,
+    flag: Path | str | None = None,
     pipeline: Path | None = None,
     emit_config: Path | None = None,
     config: Path | None = None,
@@ -96,14 +106,14 @@ def resolve_root(
 ) -> LibraryRoot:
     """The library root for one command.
 
-    `flag` is `--library`; `pipeline` is `run`'s YAML; `emit_config` and `config` are `scan`'s;
+    `flag` is `--library` (pass the raw text so a URL is seen as one); `pipeline` is `run`'s YAML; `emit_config` and `config` are `scan`'s;
     `project` is `--project` or `DECOY_PROJECT`. Raises `LayoutError` from the project finder.
     """
     env = (os.environ if environ is None else environ).get(ENV_VAR, "")
     if flag is not None:
-        return LibraryRoot(anchor(flag), True, "flag")
+        return LibraryRoot(anchor(_local(flag)), True, "flag")
     if env and env != OFF:
-        return LibraryRoot(anchor(Path(env)), True, "env")
+        return LibraryRoot(anchor(_local(env)), True, "env")
     yaml = next((p for p in (pipeline, emit_config, config) if p is not None), None)
     start = anchor(yaml).parent if yaml is not None else None
     root = find_project(start, project).root / DECOY_DIR
@@ -158,6 +168,18 @@ def id_from_name(fan: str, name: str) -> str | None:
         return None
     candidate = f"{ID_PREFIX}{fan}{name[: -len(OBJECT_SUFFIX)]}"
     return candidate if record_digest(candidate) is not None else None
+
+
+def object_file_matches_id(path: Path, record_id: str) -> bool:
+    """False for a record file under `objects/<fan>/` that is not named by its id.
+
+    The path is made absolute first, so a relative path from inside the fan folder is judged the
+    same as the full one. A file elsewhere (an export, a copy) has no name rule.
+    """
+    fan = anchor(Path(path).parent)  # the folder is resolved; the file name stays as given
+    if fan.parent.name != OBJECTS:
+        return True
+    return id_from_name(fan.name, Path(path).name) == record_id
 
 
 @dataclass(frozen=True)

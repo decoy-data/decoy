@@ -26,14 +26,17 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 
-from decoy.cli.exit_codes import EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import LayoutError, mint_invocation_id
 from decoy.cli.scanning._engine_call import ScanUsageError, core_bytes, detail_document
+from decoy.safe_url import Locator
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import code, hint, success, warn
 
 if TYPE_CHECKING:
     from decoy_engine import ScanSet
+
+    from decoy.cli.library import Library, ScratchAllocation
 
 SAVE_OPTION: Any = typer.Option(
     False,
@@ -75,6 +78,7 @@ _NOT_LOCAL = "--save takes local files only."
 _NOT_LOCAL_HINT = "scan a local file, or scan without --save."
 _DETAIL_OFF = "--output-detail needs the library, and it is off or cannot be found here."
 _DETAIL_OFF_HINT = "unset DECOY_LIBRARY=off, or pass --library DIR."
+_DETAIL_FAILED = "--output-detail could not prepare its scratch folder"
 
 _SELF_DECLARING = frozenset({"parquet", "fixed_width"})
 
@@ -110,7 +114,7 @@ def relative_to_project(core: Mapping[str, Any], base: Path) -> dict[str, Any]:
         descriptor = dict(table.get("descriptor") or {})
         for name in SOURCE_PATH_FIELDS:
             value = descriptor.get(name)
-            if isinstance(value, str) and os.path.isabs(value):
+            if isinstance(value, str) and Path(value).is_absolute():
                 try:
                     descriptor[name] = Path(os.path.relpath(value, base)).as_posix()
                 except ValueError:
@@ -118,6 +122,18 @@ def relative_to_project(core: Mapping[str, Any], base: Path) -> dict[str, Any]:
         tables.append({**table, "descriptor": descriptor})
     out["tables"] = tables
     return out
+
+
+def _write_failed() -> str:
+    from decoy_engine.reasons import warning  # lazy: `decoy --help` must not load the engine
+
+    code_: str = warning.LIBRARY_WRITE_FAILED
+    return code_
+
+
+def _shown(path: Path) -> str:
+    """A folder or file as it may be printed: the one safe-location renderer."""
+    return str(Locator(str(path)))
 
 
 @dataclass(frozen=True)
@@ -133,13 +149,13 @@ class SaveOutcome:
     def to_json(self) -> dict[str, str]:
         out = {"status": self.status}
         if self.root is not None:
-            out["root"] = str(self.root)
+            out["root"] = _shown(self.root)
         if self.record_id is not None:
             out["record_id"] = self.record_id
         if self.code is not None:
             out["code"] = self.code
         if self.detail is not None:
-            out["detail"] = str(self.detail)
+            out["detail"] = _shown(self.detail)
         return out
 
     def say(self, state: OutputState, *, to_stderr: bool = False) -> None:
@@ -153,36 +169,66 @@ class SaveOutcome:
         if self.detail is not None:
             console.print(
                 hint("Detail (holds cell values, removed in 24 hours):"),
-                str(self.detail),
+                _shown(self.detail),
                 markup=False,
             )
 
 
 @dataclass(frozen=True)
 class ScanSaveRequest:
-    """The three save options of one `decoy scan`."""
+    """The three save options of one `decoy scan`. `library` is the raw `--library` text."""
 
     save: bool = False
-    library: Path | None = None
+    library: str | None = None
     detail: bool = False
 
     @property
     def active(self) -> bool:
         return self.save or self.detail
 
-    def open(self, descriptors: Mapping[str, Mapping[str, Any]]) -> ScanSaving | None:
-        """Check the request before any file is read. None when no save option was given."""
-        if not self.active:
-            return None
+    def check(self, descriptors: Mapping[str, Mapping[str, Any]]) -> None:
+        """Refuse a `--save` of a source whose names come from a row of the file
+        (`ScanUsageError`). Needs no folder, so it runs with the other argument checks."""
         if self.save:
             check_savable(descriptors)
+
+    def open(self, state: OutputState, where: Mapping[str, Any]) -> ScanSaving | None:
+        """Resolve the library and take the detail folder, before any file is read or written.
+        None when no save option was given. A refusal exits with the usage code."""
+        if not self.active:
+            return None
         root, problem = _resolve(self.library)
-        if self.detail and root is None:
-            raise ScanUsageError(_DETAIL_OFF, _DETAIL_OFF_HINT)
-        return ScanSaving(self, root, problem)
+        if not self.detail:
+            return ScanSaving(self, root, problem)
+        failure = _DETAIL_OFF if root is None else None
+        library = allocation = None
+        if root is not None:
+            library, allocation, failure = _take_detail(root)
+        if failure is not None or library is None or allocation is None:
+            emit_error(
+                state, "scan", failure or _DETAIL_FAILED, hint=_DETAIL_OFF_HINT, context=where
+            )
+            raise typer.Exit(code=EXIT_USAGE)
+        return ScanSaving(self, root, problem, library, allocation)
 
 
-def _resolve(flag: Path | None) -> tuple[Path | None, str | None]:
+def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, str | None]:
+    """(library, folder, None), or (None, None, a fixed message with the error code)."""
+    from decoy.cli.library import LibraryError, open_library
+
+    code_: str | None = None
+    try:
+        library = open_library(root)
+        with library.scratch(DETAIL_OWNER, mint_invocation_id(), ttl=DETAIL_TTL) as folder:
+            return library, folder, None
+    except LibraryError as exc:
+        code_ = exc.code
+    except OSError:
+        code_ = _write_failed()
+    return None, None, f"{_DETAIL_FAILED} ({code_})."
+
+
+def _resolve(flag: str | None) -> tuple[Path | None, str | None]:
     """(root, None), (None, None) when the library is off, or (None, code) when it cannot be used."""
     from decoy.cli.library import LibraryError, resolve_root
 
@@ -200,13 +246,20 @@ class ScanSaving:
     request: ScanSaveRequest
     root: Path | None
     problem: str | None = None
+    library: Library | None = None
+    detail: ScratchAllocation | None = None  # taken before the scan, written after it
+
+    def discard(self) -> None:
+        """The scan failed: remove the detail folder taken for it (best effort)."""
+        if self.library is not None and self.detail is not None:
+            self.library.delete_scratch(self.detail.path)
 
     def persist(
         self, state: OutputState, where: Mapping[str, Any], core: Mapping[str, Any], result: ScanSet
     ) -> SaveOutcome:
         """Write what was asked, after every table scanned. A failed record save warns and keeps
         the exit code (plan 4.17); a failed detail write is a runtime failure (exit 3)."""
-        detail = self._write_detail(state, where, result) if self.request.detail else None
+        detail = self._write_detail(state, where, result) if self.detail is not None else None
         if not self.request.save:
             return SaveOutcome("skipped", self.root, detail=detail)
         if self.root is None:
@@ -229,22 +282,18 @@ class ScanSaving:
         return SaveOutcome("saved", self.root, stored.scan, None, detail)
 
     def _write_detail(self, state: OutputState, where: Mapping[str, Any], result: ScanSet) -> Path:
-        from decoy.cli.library import LibraryError, open_library
+        from decoy.cli.library import LibraryError
 
-        assert self.root is not None  # `open` refused a detail request with no library
+        assert self.detail is not None
         failure: str | None = None
-        path: Path | None = None
         try:
-            with open_library(self.root).scratch(
-                DETAIL_OWNER, mint_invocation_id(), ttl=DETAIL_TTL
-            ) as allocation:
-                allocation.write(DETAIL_FILE, core_bytes(detail_document(result)))
-                path = allocation.path / DETAIL_FILE
+            self.detail.write(DETAIL_FILE, core_bytes(detail_document(result)))
         except LibraryError as exc:
             failure = exc.code
         except OSError:
-            failure = "library_write_failed"
-        if failure is not None or path is None:
+            failure = _write_failed()
+        if failure is not None:
+            self.discard()
             emit_error(
                 state,
                 "scan",
@@ -253,7 +302,7 @@ class ScanSaving:
                 context=where,
             )
             raise typer.Exit(code=EXIT_RUNTIME)
-        return path
+        return self.detail.path / DETAIL_FILE
 
     @staticmethod
     def _warn(state: OutputState, code_: str | None, note: str) -> None:

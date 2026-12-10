@@ -8,7 +8,6 @@ check here runs before the scan reads a file. Cell text in these fixtures is a c
 from __future__ import annotations
 
 import json
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Any
 
 import pandas as pd
 import pytest
+from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -47,7 +47,7 @@ def _headerless(path: Path, rows: int = 3) -> Path:
     return path
 
 
-def _scan(*args: str, env: dict[str, str] | None = None) -> Any:
+def _scan(*args: str, env: dict[str, str] | None = None) -> Result:
     return runner.invoke(app, ["scan", *args], env=env)
 
 
@@ -290,6 +290,20 @@ def test_a_record_renamed_to_another_id_is_refused(project: Path) -> None:
     assert "record_corrupt" in result.output
 
 
+def test_a_renamed_record_is_refused_from_inside_its_fan_folder(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _headerless(project / "people.csv")
+    assert _scan(str(src), *NAMES, "--save").exit_code == EXIT_OK
+    obj = _object_of(project)
+    shutil.copy(obj, obj.with_name("renamed.json"))
+    monkeypatch.chdir(obj.parent)  # a relative path has no `objects` in its spelling
+    result = runner.invoke(app, ["scan", "fields", "renamed.json"])
+    assert result.exit_code == EXIT_USAGE
+    assert "record_corrupt" in result.output
+    assert runner.invoke(app, ["scan", "fields", obj.name]).exit_code == EXIT_OK
+
+
 def test_a_record_of_another_kind_is_refused(project: Path) -> None:
     from tests.unit.library._helpers import envelope
 
@@ -395,4 +409,64 @@ def test_save_and_detail_together_keep_the_record_value_free(project: Path) -> N
     src = _headerless(project / "people.csv")
     assert _scan(str(src), *NAMES, "--save", "--output-detail").exit_code == EXIT_OK
     assert CANARY not in _tree_text(project / DECOY_DIR / "library")
-    assert os.path.isdir(project / DECOY_DIR / "scratch")
+    assert (project / DECOY_DIR / "scratch").is_dir()
+
+
+# -- review round 1 fixes ---------------------------------------------------------------
+
+
+def test_a_url_in_the_library_env_is_refused_and_never_printed(project: Path) -> None:
+    src = _headerless(project / "people.csv")
+    url = "s3://zquser:ZQSECRETPW@bucket.example/lib"
+    result = _scan(str(src), *NAMES, "--save", "--json", env={"DECOY_LIBRARY": url})
+    assert result.exit_code == EXIT_OK
+    assert json.loads(result.stdout)["library"]["status"] == "failed"
+    for text in (result.output, result.stderr):
+        assert "ZQSECRETPW" not in text and "zquser" not in text
+    detail = _scan(str(src), *NAMES, "--output-detail", env={"DECOY_LIBRARY": url})
+    assert detail.exit_code == EXIT_USAGE
+    assert "ZQSECRETPW" not in detail.output + detail.stderr
+    assert not (project / DECOY_DIR).exists()
+
+
+def test_a_bad_detail_folder_is_refused_before_the_output_file_is_touched(
+    project: Path, tmp_path: Path
+) -> None:
+    blocked = tmp_path / "blocked"
+    blocked.write_text("not a folder", encoding="utf-8")
+    out = project / "scan.json"
+    out.write_bytes(b"previous output")
+    src = _headerless(project / "people.csv")
+    result = _scan(str(src), *NAMES, "--output-detail", "--library", str(blocked), "-o", str(out))
+    assert result.exit_code == EXIT_USAGE
+    assert out.read_bytes() == b"previous output"
+    assert CANARY not in result.output + result.stderr
+
+
+def test_the_detail_folder_of_a_failed_scan_is_removed(project: Path) -> None:
+    good = project / "g.parquet"
+    pd.DataFrame({"x": [1]}).to_parquet(good)
+    bad = project / "z.parquet"
+    bad.write_bytes(b"not parquet")
+    assert _scan(str(good), str(bad), "--output-detail").exit_code != EXIT_OK
+    scratch = project / DECOY_DIR / "scratch"
+    assert not scratch.exists() or list(scratch.iterdir()) == []
+
+
+def test_an_expired_detail_folder_goes_with_the_next_store_and_a_fresh_one_stays(
+    project: Path,
+) -> None:
+    from decoy.cli.library._scratch import EXPIRES_FILE
+
+    src = _headerless(project / "people.csv")
+    folders = []
+    for _ in range(2):
+        result = _scan(str(src), *NAMES, "--output-detail", "--json")
+        assert result.exit_code == EXIT_OK, result.output
+        folders.append(Path(json.loads(result.stdout)["library"]["detail"]).parent)
+    old, fresh = folders
+    marker = old / EXPIRES_FILE
+    marker.write_text("2000-01-01T00:00:00Z", encoding="ascii")
+    assert _scan(str(src), *NAMES, "--save").exit_code == EXIT_OK
+    assert not old.exists()
+    assert fresh.exists()

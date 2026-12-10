@@ -11,7 +11,7 @@ Errors carry fixed text only: the typed text is never echoed.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
@@ -29,13 +29,16 @@ DIFF_LIBRARY_OPTION: Any = typer.Option(
     help="Library folder that holds scan records (default: the project's .decoy).",
 )
 
+if TYPE_CHECKING:
+    from decoy.cli.library import Library
+
 KIND = "scan-set"
 _NO_LIBRARY = "no library is available here to read a scan record from"
 _NO_RECORD = "no scan record matches that id or ref (or the id is ambiguous)"
 _FEW = "the library holds fewer than two scan records with the same tables"
 
 
-def _open(flag: Path | None) -> Any:
+def _open(flag: str | None) -> Library:
     from decoy.cli.library import LibraryError, open_library, resolve_root
 
     failed = False
@@ -51,32 +54,35 @@ def _open(flag: Path | None) -> Any:
 
 
 def _names_a_record(text: str) -> bool:
-    return text.startswith(f"{KIND}/") or _is_id_like(text)
+    from decoy.cli.library import record_prefix
+
+    return text.startswith(f"{KIND}/") or record_prefix(text) is not None
 
 
-def _is_id_like(text: str) -> bool:
-    digits = text.removeprefix("sha256:")
-    return 8 <= len(digits) <= 64 and set(digits) <= set("0123456789abcdef")
+def saved_scan_path(text: str, library: str | None) -> str:
+    """The text itself for `-` or an existing file; else the object path of the record it names.
 
-
-def saved_scan_path(text: str, library: Path | None) -> str:
-    """The text itself for `-` or an existing file; else the object path of the record it names."""
+    The record is read once through `Library.get` (id rule, version and kind checks) before its
+    path is handed to the one saved-scan reader.
+    """
     if text == "-" or Path(text).exists() or not _names_a_record(text):
         return text
-    from decoy.cli.library import TargetError, resolve_target
+    from decoy.cli.library import LibraryError, TargetError, resolve_target
 
     lib = _open(library)
     found: Path | None = None
     try:
-        found = lib.object_path(resolve_target(lib, text))
-    except TargetError:
+        record_id = resolve_target(lib, text)
+        if lib.get(record_id).kind == KIND:
+            found = lib.object_path(record_id)
+    except (TargetError, LibraryError):
         found = None
     if found is None:
         raise ScanSetFormatError(_NO_RECORD)
     return str(found)
 
 
-def latest_pair(library: Path | None) -> tuple[str, str]:
+def latest_pair(library: str | None) -> tuple[str, str]:
     """(older, newer) object paths: the newest scan record and the one before it that scanned
     the same tables. A rescan after a column change keeps the table set, so they pair."""
     lib = _open(library)
@@ -94,7 +100,7 @@ def latest_pair(library: Path | None) -> tuple[str, str]:
 
 
 def resolve_pair(
-    old: str | None, new: str | None, latest: bool, library: Path | None
+    old: str | None, new: str | None, latest: bool, library: str | None
 ) -> tuple[str, str]:
     """The two saved scans of `decoy scan diff` as readable paths (or `-`).
 

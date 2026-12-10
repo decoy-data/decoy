@@ -36,8 +36,6 @@ _TAG_SHAPE = re.compile(r"^scan-set/v[0-9]{1,4}(?:\.[0-9]{1,4})?\Z")
 
 _ENVELOPE_KEY = "record_schema"
 _RECORD_KIND = "scan-set"
-_RECORD_CORRUPT = "record_corrupt"
-_RECORD_NEEDS_NEWER = "record_needs_newer"
 
 # Printed in the refusal, never matched on: `decoy scan` reports `code: message`.
 SAVED_SCAN_SCHEMA_UNSUPPORTED = "scan.saved_scan_schema_unsupported"
@@ -150,6 +148,9 @@ def _from_record(raw: str, path: Path | None) -> dict[str, Any]:
     never values, but the text is not echoed anyway.
     """
     from decoy_engine import records
+    from decoy_engine.reasons import runtime
+
+    from decoy.cli.library import object_file_matches_id  # the one object-name rule
 
     failed = False
     decoded: Any = None
@@ -158,25 +159,13 @@ def _from_record(raw: str, path: Path | None) -> dict[str, Any]:
     except records.RecordError:
         failed = True
     if failed:
-        raise ScanSetFormatError("the record is corrupt or cannot be read", _RECORD_CORRUPT)
+        raise ScanSetFormatError("the record is corrupt or cannot be read", runtime.RECORD_CORRUPT)
     if isinstance(decoded, records.RecordNeedsNewer):
-        raise ScanSetFormatError(
-            "the record was written by a newer Decoy; upgrade to read it", _RECORD_NEEDS_NEWER
-        )
+        raise ScanSetFormatError("the record was written by a newer Decoy; upgrade to read it")
     if decoded.kind != _RECORD_KIND:
         raise ScanSetFormatError("the record is not a scan record")
-    if path is not None and not _name_matches_id(path, decoded.id):
-        raise ScanSetFormatError("the record file name does not match its id", _RECORD_CORRUPT)
+    if path is not None and not object_file_matches_id(path, decoded.id):
+        raise ScanSetFormatError(
+            "the record file name does not match its id", runtime.RECORD_CORRUPT
+        )
     return scan_set_from_data(dict(decoded.raw["payload"]))
-
-
-def _name_matches_id(path: Path, record_id: str) -> bool:
-    """A file under `objects/<2 hex>/` is named `<62 hex>.json` after its id (git's fan-out).
-
-    Same naming rule as `decoy.cli.library._paths.id_from_name`; this module sits below the
-    library and cannot import it. A file elsewhere (an export, a copy) has no name rule.
-    """
-    if path.parent.parent.name != "objects":
-        return True
-    digits = record_id.removeprefix("sha256:")
-    return path.parent.name == digits[:2] and path.name == f"{digits[2:]}.json"

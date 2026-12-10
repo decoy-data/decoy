@@ -111,8 +111,7 @@
   "decoy.cli.preflight::preflight::preflight_check": {"reason": "The `validate preflight` command body is the third copy of steps 1-3 and calls the layer checks itself until CONFIG-EXPLICIT C2 folds it onto the gate."}
  },
  "kind-canary-pending": {
-  "sample-run": {"reason": "L3b-cli writes sample-run records and adds the canary fixture."},
-  "scan-set": {"reason": "L2-cli writes scan records and adds the scan-set canary fixture."}
+  "sample-run": {"reason": "L3b-cli writes sample-run records and adds the canary fixture."}
  },
  "library-writer-allow": {
   "_config_file.py": {"reason": "Pipeline file suffix, not the project folder (owner decision 2026-11-20, W3 exception).", "sites": 1},

@@ -334,7 +334,7 @@ def _scan(
         column_names=column_names,
         detectors=detectors,
         ner_model=ner_model,
-        saving=_scanning.ScanSaveRequest(save, Path(library) if library else None, output_detail),
+        saving=_scanning.ScanSaveRequest(save, library, output_detail),
     )
 
 
@@ -605,7 +605,7 @@ def _diff(
         raise typer.Exit(code=EXIT_USAGE)
     failure: Exception | None = None
     try:
-        old, new = _scanning.resolve_pair(old, new, latest, Path(library) if library else None)
+        old, new = _scanning.resolve_pair(old, new, latest, library)
     except _LOAD_ERRORS as exc:
         failure = exc
     if failure is not None:  # outside the handler: the exit carries no exception context

@@ -55,7 +55,7 @@ def _scan_set(project: Path) -> None:
     data = project / "people.csv"
     data.write_text(f"{CANARY} one,{CANARY}@a.example\n{CANARY} two,{CANARY}@b.example\n")
     args = ["scan", str(data), "--no-header", "--column-names", "name,mail", "--save"]
-    cwd = os.getcwd()
+    cwd = Path.cwd()
     os.chdir(project)
     try:
         result = CliRunner().invoke(app, args, env={"DECOY_LIBRARY": ""})

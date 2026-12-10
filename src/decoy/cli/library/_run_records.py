@@ -83,6 +83,7 @@ def _put_record(
     from decoy._version import __version__
     from decoy.cli.io import LayoutError
     from decoy.cli.library._paths import check_root_budget
+    from decoy.cli.library._scratch import sweep_expired
     from decoy.cli.library._store import open_library
 
     code: str | None = None
@@ -102,7 +103,10 @@ def _put_record(
             labels=dict(labels),
             links=links,
         )
-        return stored(root, open_library(root).put(envelope).id)
+        library = open_library(root)
+        record_id = library.put(envelope).id
+        sweep_expired(library)  # a kept scratch folder past its TTL goes with the next store
+        return stored(root, record_id)
     except LibraryError as exc:
         code = exc.code
     except (LayoutError, DecoyError) as exc:
