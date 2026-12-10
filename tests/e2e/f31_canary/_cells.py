@@ -94,9 +94,13 @@ def _cast(p: Path, *flags: str, exit: int = 3) -> Scenario:
 
 
 def _native(p: Path) -> Scenario:
-    """A hash job that the compiled kernel takes. The cell skips where no companion is installed."""
+    """A hash job the compiled kernel takes, over a source with a ragged row that quotes a cell.
+
+    The job fails on the source read. The cell skips where no companion is installed; the native
+    lane owns it."""
     cfg = _config(p, [_ID, {"name": "email", "strategy": "hash", "namespace": "n"}])
-    return Scenario(["run", str(cfg), "--native"], 0, env=secret_env(), native=True)
+    (p / "in.csv").write_text(f"id,email\n0,{CELL}_a\n1,{CELL}_b,extra,more\n", encoding="utf-8")
+    return Scenario(["run", str(cfg), "--native"], 1, env=secret_env(), native=True)
 
 
 def _cfg_default(p: Path) -> Path:
@@ -128,13 +132,16 @@ def _notify(p: Path, port: int) -> Scenario:
     )
 
 
+SHORT_KEY = SECRET.encode().hex()  # valid hex, 28 bytes: short enough for `weak_mask_secret`
+
+
 def _weak_secret(p: Path) -> Scenario:
     cfg = _config(p, [_ID, {"name": "email", "strategy": "hash", "namespace": "n"}], keyed=False)
     return Scenario(
         ["run", str(cfg), "--no-native", "--mask-secret", "env:F31_CANARY_WEAK"],
         1,
-        "bad_secret_ref",
-        env={"F31_CANARY_WEAK": SECRET},
+        "weak_mask_secret",
+        env={"F31_CANARY_WEAK": SHORT_KEY},
     )
 
 
@@ -174,10 +181,18 @@ def _preflight_unreadable(p: Path) -> Path:
     return cfg
 
 
-def _scan_file(p: Path, name: str = "scan.json", locator: str | None = None) -> Path:
+def _scan_file(p: Path, name: str = "scan.json", extra: str = "") -> Path:
+    """A valid saved scan that carries planted text where an older scan held values.
+
+    The fields hold `top_values` and `sentinel_values` with a source cell, and the descriptor holds
+    a locator with a password. A command that reads the scan must print none of it."""
     doc = scan_set_doc(
         [{"name": "email", "pii_score": 0.7, "detector_hits": ["email"]}], table="sample"
     )
+    table = doc["tables"][0]
+    table["fields"][0]["top_values"] = [{"value": CELL + extra, "count": 2}]
+    table["fields"][0]["sentinel_values"] = [CELL + extra]
+    table["descriptor"] = {"type": "file", "format": "csv", "path": f"s3://user:{PW}@bucket/x.csv"}
     path = p / name
     path.write_text(json.dumps(doc), encoding="utf-8")
     return path
@@ -188,8 +203,9 @@ def _csv_source(p: Path) -> Path:
 
 
 def _fit_redacted(p: Path) -> Scenario:
-    src = _csv(p, "src.csv", [{"id": str(n), "amount": f"{CELL}_{n}"} for n in range(5)])
-    return Scenario(["fit", str(src), "--output", "snap.json", "--parse-dates", "amount"], 0)
+    """The default fit: the categorical column's values are withheld, so no cell is in the file."""
+    src = _csv(p, "src.csv", [{"id": str(n), "state": f"{CELL}_{n % 2}"} for n in range(6)])
+    return Scenario(["fit", str(src), "--output", "snap.json"], 0)
 
 
 def _fit_values(p: Path) -> Scenario:
@@ -243,14 +259,31 @@ def _unmask_fail(p: Path) -> Scenario:
     return Scenario(
         ["unmask", str(cfg), "masked.csv", "-o", "out.csv", "--mask-secret", "env:F31_CANARY_WEAK"],
         1,
-        env={"F31_CANARY_WEAK": SECRET},
+        "weak_mask_secret",
+        env={"F31_CANARY_WEAK": SHORT_KEY},
     )
 
 
-def _demo_missing(p: Path) -> Scenario:
-    """`demo` reads no user data; the one planted text is a path that is a file, not a folder."""
-    (p / CFG).write_text("x", encoding="utf-8")
-    return Scenario(["demo", "--dir", str(p / CFG)], 1)
+def _demo_seeded(p: Path) -> Scenario:
+    """`demo` reads no user data: it writes its own sample and overwrites the files it owns.
+
+    The folder starts with those files full of source cells. A demo that read them back instead of
+    rewriting them would show a cell in an output it changed."""
+    folder = p / "demo"
+    folder.mkdir()
+    for name in ("customers.csv", "customers_masked.csv", "pipeline.yaml", "scan.json"):
+        (folder / name).write_text(f"{CELL}\n", encoding="utf-8")
+    return Scenario(["demo", "--dir", str(folder)], 0)
+
+
+def _preflight_unprofilable(p: Path) -> Path:
+    """A parquet source that exists and opens but cannot be parsed, and holds source cells."""
+    (p / "bad.parquet").write_text("".join(f"{CELL}_{n}\n" for n in range(20)), encoding="utf-8")
+    cfg = _config(p, [_ID, _REDACT])
+    doc = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    doc["sources"]["t"] = {"type": "file", "format": "parquet", "path": str(p / "bad.parquet")}
+    cfg.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    return cfg
 
 
 def _bad_scan(p: Path) -> Path:
@@ -276,7 +309,7 @@ CELLS: list[Cell] = [
         "subset",
         lambda p, _: Scenario(["subset", str(_subset_expr(p)), "--dry-run"], 1),
     ),
-    Cell("demo-missing-target", "demo", lambda p, _: _demo_missing(p)),
+    Cell("demo-seeded-folder", "demo", lambda p, _: _demo_seeded(p)),
     Cell(
         "validate-compile-config-default",
         "validate",
@@ -325,12 +358,35 @@ CELLS: list[Cell] = [
     Cell(
         "scan-show-damaged",
         "scan show",
-        lambda p, _: Scenario(["scan", "show", str(_bad_scan(p))], 2),
+        lambda p, _: Scenario(["scan", "show", str(_bad_scan(p)), "email"], 1, "could not parse"),
     ),
     Cell(
         "scan-diff-damaged",
         "scan diff",
-        lambda p, _: Scenario(["scan", "diff", str(_scan_file(p)), str(_bad_scan(p))], 1),
+        lambda p, _: Scenario(
+            ["scan", "diff", str(_scan_file(p)), str(_bad_scan(p))], 1, "could not parse"
+        ),
+    ),
+    Cell(
+        "scan-diff-planted",
+        "scan diff",
+        lambda p, _: Scenario(
+            ["scan", "diff", str(_scan_file(p)), str(_scan_file(p, "new.json", "_b"))], 0
+        ),
+    ),
+    Cell(
+        "scan-show-planted",
+        "scan show",
+        lambda p, _: Scenario(["scan", "show", str(_scan_file(p)), "email"], 0),
+    ),
+    Cell(
+        "validate-preflight-unprofilable",
+        "validate preflight",
+        lambda p, _: Scenario(
+            ["validate", "preflight", str(_preflight_unprofilable(p))],
+            1,
+            "source not parsed",
+        ),
     ),
     Cell("fit-flagged-redacted", "fit", lambda p, _: _fit_redacted(p)),
     Cell("fit-include-values", "fit", lambda p, _: _fit_values(p)),

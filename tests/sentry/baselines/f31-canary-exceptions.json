@@ -2,14 +2,14 @@
  "sentry_id": "f31-canary-exceptions",
  "created_in": "AC4a",
  "entries": {
-  "deliberate::fit::file:proj/snap.json::CELL": {
-   "reason": "fit --include-values writes the source's top values into the snapshot on purpose (audit owner decision 5)"
+  "deliberate::fit::fit-include-values::file:proj/snap.json#columns.state.stats.top_values[].value::CELL": {
+   "reason": "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
   },
-  "deliberate::run::file:proj/out/*/*/masked.csv::CELL": {
-   "reason": "a passthrough column copies source cells into the target file, which is the product of a run"
+  "deliberate::run::run-passthrough-target::file:proj/out/*/*/masked.csv::CELL": {
+   "reason": "a passthrough column copies source cells into the target file, which is the product of that run; no other run may show a cell there"
   },
-  "deliberate::tokenize::file:proj/v.db::CELL": {
-   "reason": "the token vault holds the source values it maps tokens back to, by design"
+  "deliberate::tokenize::tokenize-roundtrip::file:proj/v.db::CELL": {
+   "reason": "the token vault holds the source values it maps tokens back to, by design; only the vault file of a tokenize run"
   },
   "no_data::project new": {
    "reason": "reads no file given by the user: smoke run and marker check come in AC4c"
@@ -110,34 +110,34 @@
   "pending::library export": {
    "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
   },
-  "known_leak::run-compile-config-default/human::stderr": {
+  "known_leak::run-compile-config-default/human::stderr::CFG": {
    "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::run-compile-config-default/json::stdout.json:error": {
+  "known_leak::run-compile-config-default/json::stdout.json:error::CFG": {
    "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::run-compile-config-default/json::stdout.json:messages[].message": {
+  "known_leak::run-compile-config-default/json::stdout.json:messages[].message::CFG": {
    "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::validate-compile-config-default/human::stderr": {
+  "known_leak::validate-compile-config-default/human::stderr::CFG": {
    "reason": "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::validate-compile-config-default/json::stdout.json:messages[].message": {
+  "known_leak::validate-compile-config-default/json::stdout.json:messages[].message::CFG": {
    "reason": "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::validate-gate-compile-config-default/human::stderr": {
+  "known_leak::validate-gate-compile-config-default/human::stderr::CFG": {
    "reason": "the hidden gate command prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::validate-compile-config-default-sub/human::stderr": {
+  "known_leak::validate-compile-config-default-sub/human::stderr::CFG": {
    "reason": "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::validate-compile-config-default-sub/json::stdout.json:error": {
+  "known_leak::validate-compile-config-default-sub/json::stdout.json:error::CFG": {
    "reason": "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
   },
-  "known_leak::validate-preflight-unreadable/human::stderr": {
+  "known_leak::validate-preflight-unreadable/human::stderr::CFG": {
    "reason": "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
   },
-  "known_leak::validate-preflight-unreadable/json::stdout": {
+  "known_leak::validate-preflight-unreadable/json::stdout.json:checks[].message::CFG": {
    "reason": "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
   }
  }

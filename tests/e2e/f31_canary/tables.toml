@@ -130,18 +130,6 @@ reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
 command = "library export"
 reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
 
-[[deliberate]]
-command = "fit"
-place = "file:proj/snap.json"
-marker = "CELL"
-reason = "fit --include-values writes the source's top values into the snapshot on purpose (audit owner decision 5)"
-
-[[deliberate]]
-command = "run"
-place = "file:proj/out/*/*/masked.csv"
-marker = "CELL"
-reason = "a passthrough column copies source cells into the target file, which is the product of a run"
-
 [[known_leak]]
 cell = "run-compile-config-default/human"
 surface = "stderr"
@@ -207,13 +195,28 @@ reason = "the preflight source check prints the path from the config (cli/prefli
 
 [[known_leak]]
 cell = "validate-preflight-unreadable/json"
-surface = "stdout"
+surface = "stdout.json:checks[].message"
 marker = "CFG"
 closes = "AC1d"
 reason = "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
 
 [[deliberate]]
+command = "fit"
+cell = "fit-include-values"
+place = "file:proj/snap.json#columns.state.stats.top_values[].value"
+marker = "CELL"
+reason = "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
+
+[[deliberate]]
+command = "run"
+cell = "run-passthrough-target"
+place = "file:proj/out/*/*/masked.csv"
+marker = "CELL"
+reason = "a passthrough column copies source cells into the target file, which is the product of that run; no other run may show a cell there"
+
+[[deliberate]]
 command = "tokenize"
+cell = "tokenize-roundtrip"
 place = "file:proj/v.db"
 marker = "CELL"
-reason = "the token vault holds the source values it maps tokens back to, by design"
+reason = "the token vault holds the source values it maps tokens back to, by design; only the vault file of a tokenize run"

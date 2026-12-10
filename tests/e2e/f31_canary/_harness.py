@@ -21,6 +21,7 @@ from pathlib import Path
 
 from tests.child_env import child_env
 from tests.e2e.f31_canary._tables import TABLES, load_tables, table_reasons
+from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_BYTES
 
 __all__ = ["TABLES", "load_tables", "table_reasons"]
 
@@ -33,6 +34,14 @@ MARKERS: dict[str, str] = {
     "PW": "DECOY_CANARY_F31_7Q4Z_PW",  # a password in a URL or DSN
     "SECRET": "DECOY_CANARY_F31_7Q4Z_SECRET",  # the mask secret's value
 }
+# Every spelling a kind can show in. `SECRET` is also planted as the hex of its bytes (valid short
+# key material); `KEY` is the throwaway key the keyed jobs actually use, in its wire form (hex
+# text) and its decoded form. A cell never plants `KEY`, so any hit is a leak.
+PATTERNS: dict[str, tuple[bytes, ...]] = {
+    **{k: (m.lower().encode(),) for k, m in MARKERS.items()},
+    "SECRET": (MARKERS["SECRET"].lower().encode(), MARKERS["SECRET"].encode().hex().encode()),
+    "KEY": (TEST_MASK_SECRET.lower().encode(), TEST_MASK_SECRET_BYTES.lower()),
+}
 _BARE = re.compile(rb"\s+")
 
 
@@ -40,9 +49,7 @@ def found_kinds(data: bytes) -> set[str]:
     """The marker kinds present in `data`, case-insensitive, also across wrapped lines."""
     low = data.lower()
     squeezed = _BARE.sub(b"", low)
-    return {
-        k for k, m in MARKERS.items() if m.lower().encode() in low or m.lower().encode() in squeezed
-    }
+    return {k for k, pats in PATTERNS.items() if any(p in low or p in squeezed for p in pats)}
 
 
 @dataclass
@@ -129,28 +136,42 @@ def parse_json(data: bytes) -> object | None:
         return None
 
 
+def _json_hits(doc: object) -> dict[str, set[str]]:
+    """{member path: marker kinds}, kinds joined across every occurrence of a path.
+
+    Members of a list share one path (``checks[].message``), so a later clean one must not
+    replace an earlier one that holds a marker."""
+    hits: dict[str, set[str]] = {}
+    for member, text in _json_members(doc):
+        if kinds := found_kinds(text.encode()):
+            hits.setdefault(member or "$", set()).update(kinds)
+    return hits
+
+
 def observe(run: Run) -> dict[str, set[str]]:
-    """{surface: marker kinds found there}. Surfaces with no marker are left out."""
+    """{surface: marker kinds found there}. Surfaces with no marker are left out.
+
+    A JSON document (stdout, or a changed ``.json`` file) is split into its members, so a
+    surface names the member. Anything that does not parse is one surface."""
     seen: dict[str, set[str]] = {}
 
-    def add(surface: str, data: bytes) -> None:
-        if kinds := found_kinds(data):
-            seen.setdefault(surface, set()).update(kinds)
+    def add(whole: str, data: bytes, member_prefix: str | None = None) -> None:
+        """Record `data` under `whole`, or under `member_prefix + member` for each member of a
+        JSON document that holds a marker."""
+        if not found_kinds(data):
+            return
+        doc = parse_json(data) if member_prefix else None
+        hits = _json_hits(doc) if doc is not None else {}
+        for member, kinds in hits.items():
+            seen.setdefault(f"{member_prefix}{member}", set()).update(kinds)
+        if not hits:
+            seen.setdefault(whole, set()).update(found_kinds(data))
 
-    doc = parse_json(run.stdout)
-    if doc is not None and found_kinds(run.stdout):
-        members = {p: found_kinds(t.encode()) for p, t in _json_members(doc)}
-        hit = {p: k for p, k in members.items() if k}
-        for p, k in hit.items():
-            seen.setdefault(f"stdout.json:{p or '$'}", set()).update(k)
-        if not hit:
-            add("stdout", run.stdout)
-    else:
-        add("stdout", run.stdout)
+    add("stdout", run.stdout, "stdout.json:")
     add("stderr", run.stderr)
     for rel, data in _files(run.root).items():
         if run.before.get(rel) != data:
-            add(f"file:{rel}", data)
+            add(f"file:{rel}", data, f"file:{rel}#" if rel.endswith(".json") else None)
     for n, body in enumerate(run.bodies):
         add(f"body:{n}", body)
     return seen
@@ -166,31 +187,32 @@ def _place_matches(surface: str, place: str) -> bool:
     )
 
 
-def allowed(command: str, surface: str, kind: str, rows: list[dict[str, str]]) -> bool:
-    """True when `deliberate` lists `kind` for `command` at a place that matches `surface`."""
+def allowed(cell: str, surface: str, kind: str, rows: list[dict[str, str]]) -> bool:
+    """True when a `deliberate` row names this cell, this marker kind and a place matching `surface`.
+
+    A row binds to one scenario (``cell`` is the scenario id without its mode), so the same
+    command run another way shows nothing."""
     return any(
-        r["command"] == command and r["marker"] == kind and _place_matches(surface, r["place"])
+        r["cell"] == cell and r["marker"] == kind and _place_matches(surface, r["place"])
         for r in rows
     )
 
 
-def leaks(
-    seen: dict[str, set[str]], command: str, rows: list[dict[str, str]]
-) -> dict[str, set[str]]:
-    """The observed (surface, kind) pairs that no `deliberate` row permits."""
+def leaks(seen: dict[str, set[str]], cell: str, rows: list[dict[str, str]]) -> dict[str, set[str]]:
+    """The observed (surface, kind) pairs that no `deliberate` row permits for `cell`."""
     out: dict[str, set[str]] = {}
     for surface, kinds in seen.items():
-        bad = {k for k in kinds if not allowed(command, surface, k, rows)}
+        bad = {k for k in kinds if not allowed(cell, surface, k, rows)}
         if bad:
             out[surface] = bad
     return out
 
 
 def assert_no_marker(
-    seen: dict[str, set[str]], command: str = "", rows: list[dict[str, str]] | None = None
+    seen: dict[str, set[str]], cell: str = "", rows: list[dict[str, str]] | None = None
 ) -> None:
-    """Fail naming every surface that holds a marker its command may not show."""
-    bad = leaks(seen, command, rows or [])
+    """Fail naming every surface that holds a marker its scenario may not show."""
+    bad = leaks(seen, cell, rows or [])
     assert not bad, "marker on surface(s): " + "; ".join(
         f"{s} ({', '.join(sorted(k))})" for s, k in sorted(bad.items())
     )
@@ -212,9 +234,13 @@ def assert_path_ran(run: Run, exit_code: int, code: str | None = None) -> None:
         pytest.fail(f"path did not run: code {code!r} not in the output")
 
 
-def assert_known_leaks(seen: dict[str, set[str]], cell: str, command: str, tables: dict) -> None:
-    """A known-leak cell: the leaking surfaces are exactly the rows named for it."""
-    rows = [r for r in tables["known_leak"] if r["cell"] == cell]
-    want = {r["surface"]: {r["marker"]} for r in rows}
-    got = leaks(seen, command, tables["deliberate"])
-    assert got == want, f"known leaks of {cell} changed: observed {got}, rows say {want}"
+def assert_known_leaks(seen: dict[str, set[str]], cell_id: str, tables: dict) -> None:
+    """A known-leak cell: the leaking (surface, kind) pairs are exactly the rows named for it.
+
+    `cell_id` is ``<scenario>/<mode>``; a `deliberate` row binds to the scenario alone."""
+    rows = [r for r in tables["known_leak"] if r["cell"] == cell_id]
+    want: dict[str, set[str]] = {}
+    for r in rows:
+        want.setdefault(r["surface"], set()).add(r["marker"])
+    got = leaks(seen, cell_id.split("/")[0], tables["deliberate"])
+    assert got == want, f"known leaks of {cell_id} changed: observed {got}, rows say {want}"

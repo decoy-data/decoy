@@ -31,6 +31,8 @@ STUB = textwrap.dedent(
         Path("made.txt").write_text(m)
     elif where == "changed":
         Path("pre.txt").write_text(m)
+    elif where == "jsonfile":
+        Path("doc.json").write_text(json.dumps({"top": [{"value": m}, {"value": "x"}]}))
     elif where == "split":
         sys.stdout.write(m[:10]); sys.stdout.flush(); sys.stdout.write(m[10:])
     elif where.startswith("under:"):
@@ -88,6 +90,7 @@ def test_h2_upper_case_and_a_split_write_are_found(tmp_path: Path) -> None:
 ROWS = [
     {
         "command": "scan",
+        "cell": "scan-cells",
         "place": "stdout.json:fields[].top_values[]",
         "marker": "CELL",
         "reason": "a scan shows top values on purpose",
@@ -96,12 +99,53 @@ ROWS = [
 PLACE = "stdout.json:fields[].top_values[]"
 
 
-def test_h3_a_place_permits_only_its_marker_kind() -> None:
-    assert h.leaks({PLACE: {"CELL"}}, "scan", ROWS) == {}
-    assert h.leaks({PLACE: {"PW"}}, "scan", ROWS) == {PLACE: {"PW"}}
-    assert h.leaks({PLACE: {"SECRET"}}, "scan", ROWS) == {PLACE: {"SECRET"}}
-    assert h.leaks({"stdout.json:fields[].name": {"CELL"}}, "scan", ROWS)  # a member beside it
-    assert h.leaks({PLACE: {"CELL"}}, "fit", ROWS)  # the same place under another command
+def test_h3_a_place_permits_only_its_marker_kind_and_its_scenario() -> None:
+    assert h.leaks({PLACE: {"CELL"}}, "scan-cells", ROWS) == {}
+    assert h.leaks({PLACE: {"PW"}}, "scan-cells", ROWS) == {PLACE: {"PW"}}
+    assert h.leaks({PLACE: {"SECRET"}}, "scan-cells", ROWS) == {PLACE: {"SECRET"}}
+    assert h.leaks(
+        {"stdout.json:fields[].name": {"CELL"}}, "scan-cells", ROWS
+    )  # a member beside it
+    # The same place in another scenario of the same command shows nothing.
+    assert h.leaks({PLACE: {"CELL"}}, "scan-other", ROWS)
+
+
+def test_h3_a_json_file_member_is_a_place(tmp_path: Path) -> None:
+    run = _stub(tmp_path, CELL, "jsonfile")
+    seen = h.observe(run)
+    assert set(seen) == {"file:proj/doc.json#top[].value"}
+    rows = [{"cell": "c", "place": "file:proj/doc.json#top[].value", "marker": "CELL"}]
+    assert h.leaks(seen, "c", rows) == {}
+    assert h.leaks(seen, "other", rows) != {}  # another scenario writing the same file
+
+
+def test_json_members_join_every_occurrence() -> None:
+    """An earlier message with a marker is not replaced by a later clean or other-marker one."""
+    doc = {"messages": [{"message": f"first {CELL}"}, {"message": "clean"}, {"message": CFG}]}
+    stub = json.dumps(doc).encode()
+    run = h.Run([], 0, stub, b"", Path("/nonexistent"), {})
+    assert h.observe(run) == {"stdout.json:messages[].message": {"CELL", "CFG"}}
+
+
+def test_an_unexpected_cell_before_a_known_cfg_message_goes_red() -> None:
+    tables = {
+        "deliberate": [],
+        "known_leak": [
+            {"cell": "c/json", "surface": "stdout.json:messages[].message", "marker": "CFG"}
+        ],
+    }
+    doc = {"messages": [{"message": f"first {CELL}"}, {"message": f"last {CFG}"}]}
+    run = h.Run([], 0, json.dumps(doc).encode(), b"", Path("/nonexistent"), {})
+    with pytest.raises(AssertionError):
+        h.assert_known_leaks(h.observe(run), "c/json", tables)
+
+
+def test_the_key_the_jobs_use_is_found_in_both_forms() -> None:
+    from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_BYTES
+
+    assert h.found_kinds(f"x {TEST_MASK_SECRET} y".encode()) == {"KEY"}
+    assert h.found_kinds(TEST_MASK_SECRET_BYTES) == {"KEY"}
+    assert h.found_kinds(SECRET.encode().hex().encode()) == {"SECRET"}  # valid short key material
 
 
 def test_h4_path_proof_fails_with_pytest_fail_even_in_a_known_leak_cell(tmp_path: Path) -> None:
@@ -120,13 +164,15 @@ def test_h5_a_known_leak_cell_tracks_its_surfaces_exactly() -> None:
         "deliberate": [],
         "known_leak": [{"cell": "c/human", "surface": "stdout", "marker": "CELL"}],
     }
-    h.assert_known_leaks({"stdout": {"CELL"}}, "c/human", "x", tables)
+    h.assert_known_leaks({"stdout": {"CELL"}}, "c/human", tables)
     with pytest.raises(AssertionError):  # one surface more
-        h.assert_known_leaks({"stdout": {"CELL"}, "stderr": {"CELL"}}, "c/human", "x", tables)
+        h.assert_known_leaks({"stdout": {"CELL"}, "stderr": {"CELL"}}, "c/human", tables)
     with pytest.raises(AssertionError):  # one surface fewer: the leak closed
-        h.assert_known_leaks({}, "c/human", "x", tables)
+        h.assert_known_leaks({}, "c/human", tables)
     with pytest.raises(AssertionError):  # the same surface, another kind
-        h.assert_known_leaks({"stdout": {"PW"}}, "c/human", "x", tables)
+        h.assert_known_leaks({"stdout": {"PW"}}, "c/human", tables)
+    with pytest.raises(AssertionError):  # the same surface, one kind more
+        h.assert_known_leaks({"stdout": {"CELL", "PW"}}, "c/human", tables)
 
 
 @pytest.mark.parametrize("var", ["HOME", "DECOY_HOME", "XDG_CONFIG_HOME"])
@@ -147,6 +193,7 @@ def test_the_four_tables_make_one_key_each() -> None:
         """
         [[deliberate]]
         command = "scan"
+        cell = "scan-cells"
         place = "p"
         marker = "CELL"
         reason = "r1"
@@ -165,10 +212,10 @@ def test_the_four_tables_make_one_key_each() -> None:
         """
     )
     assert h.table_reasons(text) == {
-        "deliberate::scan::p::CELL": "r1",
+        "deliberate::scan::scan-cells::p::CELL": "r1",
         "no_data::info": "r2",
         "pending::ci check": "r3",
-        "known_leak::c/human::stderr": "r4",
+        "known_leak::c/human::stderr::CFG": "r4",
     }
 
 
@@ -232,7 +279,11 @@ def scratch(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize(
     "new_key",
-    ["no_data::schema", "deliberate::scan::p::CELL", "known_leak::c/human::stdout"],
+    [
+        "no_data::schema",
+        "deliberate::scan::scan-cells::p::CELL",
+        "known_leak::c/human::stdout::CFG",
+    ],
 )
 def test_h7_a_new_row_fails_the_ratchet(scratch: Path, new_key: str) -> None:
     (scratch / BASE).write_text(
@@ -241,6 +292,18 @@ def test_h7_a_new_row_fails_the_ratchet(scratch: Path, new_key: str) -> None:
     res = _ratchet(scratch)
     assert res.returncode == 1, res.stdout + res.stderr
     assert new_key in res.stdout + res.stderr
+
+
+def test_h7_a_known_leak_cannot_change_its_marker_kind(scratch: Path) -> None:
+    """The kind is part of the key, so CFG to CELL is a new key and the ratchet refuses it."""
+    old, new = "known_leak::c/human::stderr::CFG", "known_leak::c/human::stderr::CELL"
+    (scratch / BASE).write_text(_entries(["no_data::info", old]), encoding="utf-8")
+    _git(scratch, "add", "-A")
+    _git(scratch, "commit", "-q", "-m", "second base")
+    (scratch / BASE).write_text(_entries(["no_data::info", new]), encoding="utf-8")
+    res = _ratchet(scratch)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert new in res.stdout + res.stderr
 
 
 def test_h7_a_deleted_row_passes_the_ratchet(scratch: Path) -> None:

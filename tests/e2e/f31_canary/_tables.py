@@ -30,11 +30,11 @@ def table_reasons(text: str) -> dict[str, str]:
     tables = load_tables(text)
     out: dict[str, str] = {}
     for r in tables["deliberate"]:
-        out[f"deliberate::{r['command']}::{r['place']}::{r['marker']}"] = r["reason"]
+        out[f"deliberate::{r['command']}::{r['cell']}::{r['place']}::{r['marker']}"] = r["reason"]
     for r in tables["no_data"]:
         out[f"no_data::{r['command']}"] = r["reason"]
     for r in tables["pending"]:
         out[f"pending::{r['command']}"] = r["reason"]
     for r in tables["known_leak"]:
-        out[f"known_leak::{r['cell']}::{r['surface']}"] = r["reason"]
+        out[f"known_leak::{r['cell']}::{r['surface']}::{r['marker']}"] = r["reason"]
     return out
