@@ -38,7 +38,7 @@ def violations(source: str, name: str = "<scratch>") -> list[str]:
     found: list[str] = []
     for handler in (n for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler) and n.name):
         for node in ast.walk(handler):
-            read = None
+            read: ast.Attribute | ast.Call | None = None
             if (
                 isinstance(node, ast.Attribute)
                 and node.attr == "path"
@@ -60,7 +60,7 @@ def violations(source: str, name: str = "<scratch>") -> list[str]:
             if read is None:
                 continue
             parent = parents.get(id(read))
-            if _is_place_call(parent) and parent.args[0] is read:  # type: ignore[union-attr]
+            if isinstance(parent, ast.Call) and _is_place_call(parent) and parent.args[0] is read:
                 continue
             found.append(
                 f"{name}:{read.lineno}: `.path` of `{handler.name}` is not an argument of config_place"

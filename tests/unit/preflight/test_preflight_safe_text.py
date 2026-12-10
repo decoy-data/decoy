@@ -118,7 +118,9 @@ def test_p1_a_pipeline_validation_error_shows_its_label(
     import decoy.cli.gate as gate
 
     def boom(*_a: object, **_k: object) -> NoReturn:
-        raise decoy_engine.PipelineValidationError(CANARY, path="tables.customers", code="some_code")
+        raise decoy_engine.PipelineValidationError(
+            CANARY, path="tables.customers", code="some_code"
+        )
 
     monkeypatch.setattr(gate, "validated_dump", boom)
     as_json, human = _both(_config(tmp_path))
@@ -353,7 +355,9 @@ def test_p5_the_duplicate_compile_error_note_is_typed_text(
     from decoy_engine import PlanCompileError
     from decoy_engine.safe_output import SafeText
 
-    _patch_estimate(monkeypatch, PlanCompileError("orphan_fk_policy_missing", "tables.customers", CANARY))
+    _patch_estimate(
+        monkeypatch, PlanCompileError("orphan_fk_policy_missing", "tables.customers", CANARY)
+    )
     findings = _layer(
         tmp_path, GateRoute.PLAIN, frozenset({("orphan_fk_policy_missing", "tables.customers")})
     )
