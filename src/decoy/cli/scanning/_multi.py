@@ -37,6 +37,7 @@ from decoy.cli.scanning._engine_call import (
     scan_descriptors,
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
+from decoy.cli.scanning._save import ScanSaveRequest
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
@@ -662,6 +663,7 @@ def run_scan(
     column_names: str | None,
     detectors: str | None = None,
     ner_model: str | None = None,
+    saving: ScanSaveRequest | None = None,
 ) -> None:
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
     given = [str(Locator(str(p))) for p in sources]
@@ -680,6 +682,8 @@ def run_scan(
             sources, fmt=fmt, layout=layout, has_header=has_header, column_names=column_names
         )
         pre_scan = _detectors.resolve_pre_scan(detectors, ner_model)
+        if saving:
+            saving.check(descriptors)  # the --save rule, before any read
         check_scan_options(rows, strategy)
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
@@ -705,6 +709,8 @@ def run_scan(
             raise typer.Exit(code=EXIT_USAGE)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
+    # The detail folder is taken before any read or output write; a refusal exits here.
+    save_plan = saving.open(state, where) if saving else None
 
     try:
         with (
@@ -727,11 +733,16 @@ def run_scan(
     else:
         failure = None
     if failure is not None:
+        if save_plan:
+            save_plan.discard()
         _emit_error(state, where, failure[0], None, failure[1])
         raise typer.Exit(code=EXIT_RUNTIME)
 
+    outcome = save_plan.persist(state, where, core, run.result) if save_plan else None
     if streamed:
         emit_json_document(state, core, indent=None)
+        if outcome:
+            outcome.say(state, to_stderr=True)
         return
 
     saved = str(Locator(str(out_path))) if out_path else None
@@ -749,12 +760,12 @@ def run_scan(
     ]
     single = len(tables) == 1
     if state.mode is OutputMode.json:
-        emit_json(
-            state,
+        payload = (
             _flat_payload(tables[0], saved, show_fields, members)
             if single
-            else _multi_payload(tables, saved, members),
+            else _multi_payload(tables, saved, members)
         )
+        emit_json(state, {**payload, "library": outcome.to_json()} if outcome else payload)
         return
     if state.mode is OutputMode.quiet:
         return
@@ -769,6 +780,8 @@ def run_scan(
         _render_single(state, tables[0], saved, header_flag, line, hit_counts)
     else:
         _render_multi(state, tables, saved, line, hit_counts)
+    if outcome:
+        outcome.say(state)
     total_pii = sum(t["pii_candidate_count"] for t in tables)
     if show_fields:
         for t in tables:

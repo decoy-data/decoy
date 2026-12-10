@@ -35,7 +35,7 @@ CLI_DIR = Path(__file__).resolve().parents[3] / "src" / "decoy" / "cli"
 # count turns a missed caller red.
 FORWARDERS: dict[str, tuple[str, int, int]] = {
     "decoy.cli.report._shared._load_manifest": ("command", 2, 5),
-    "decoy.cli.scan._emit_load_error": ("command_name", 3, 4),
+    "decoy.cli.scan._emit_load_error": ("command_name", 3, 5),
     "decoy.cli.reference._reject_kind": ("verb", 99, 2),
     "decoy.cli.io.resolve_pipeline": ("command", 2, 13),
 }
