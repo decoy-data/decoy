@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_slots import class_label
+from decoy._safe_slots import class_label, is_decoy_class
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -33,7 +33,7 @@ def label_of(exc: BaseException) -> SafeText:
     """The closed label of `exc`: its class name when defined under `decoy.`, else the engine's."""
     from decoy_engine.safe_output import SafeName, SafeText, safe_error_label
 
-    name = class_label(type(exc)) if type(exc).__module__.split(".")[0] == "decoy" else None
+    name = class_label(type(exc)) if is_decoy_class(type(exc)) else None
     if isinstance(name, SafeName):
         return cast("SafeText", SafeText.literal_template("{name}", names={"name": name}))
     return safe_error_label(exc)

@@ -54,6 +54,11 @@ def count_slot(n: int) -> object:
     return SafeCount.item_count(n)
 
 
+def is_decoy_class(cls: type) -> bool:
+    """True when `cls` is defined under the `decoy` package. The one owner of this rule."""
+    return cls.__module__ == "decoy" or cls.__module__.startswith("decoy.")
+
+
 def class_label(cls: type) -> object:
     """The class name of a class defined under `decoy.`, for a slot.
 
@@ -63,5 +68,4 @@ def class_label(cls: type) -> object:
     _register()
     from decoy_engine.safe_output import SafeName
 
-    ours = cls.__module__ == "decoy" or cls.__module__.startswith("decoy.")
-    return SafeName.identifier(cls.__name__ if ours else "")
+    return SafeName.identifier(cls.__name__ if is_decoy_class(cls) else "")
