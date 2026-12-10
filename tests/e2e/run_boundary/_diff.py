@@ -45,7 +45,9 @@ class Entry:
     @classmethod
     def parse(cls, text: str) -> Entry:
         scenario, _, rest = text.partition(":")
-        segments = [seg for seg in rest.split("/") if seg]
+        segments = rest.split("/") if rest else []
+        if "" in segments:
+            raise ValueError("a budget path has an empty segment")
         path = tuple(
             int(seg[1:-1])
             if seg.startswith("[") and seg.endswith("]") and seg[1:-1].isdigit()

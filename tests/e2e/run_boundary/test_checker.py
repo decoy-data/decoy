@@ -202,5 +202,16 @@ def test_a_slice_cannot_edit_its_own_budget(repo: Path) -> None:
     assert "alpha: exit_code differs outside the budget" in done.stdout  # the base budget rules
 
 
+@pytest.mark.parametrize("path", ["json/", "/json", "json//native_route"])
+def test_a_budget_path_with_an_empty_segment_is_a_setup_error(repo: Path, path: str) -> None:
+    (repo / FOLDER / "budgets.toml").write_text(
+        f'[L2]\nmust_differ = ["alpha:{path}"]\n', encoding="utf-8"
+    )
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "bad budget")
+    write(repo, "alpha", {**ALPHA, "json": {"native_route": {"label": "y"}}})
+    assert check(repo, "L2").returncode == 2
+
+
 def test_an_unknown_slice_is_a_setup_error(repo: Path) -> None:
     assert check(repo, "NOPE").returncode == 2
