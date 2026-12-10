@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from decoy.cli.gate import capacity_codes
+from decoy.cli.gate._place import config_place
 from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import (
     CAPACITY_CHECK,
@@ -161,7 +162,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         acc.add_fail(
             name="source.declared_columns",
             message=render_failure(exc),
-            location=exc.path or None,
+            location=config_place(exc.path, raw).location,
             code=exc.code,
         )
         return
@@ -175,7 +176,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             message=_text.capacity_plan_uncompilable(
                 exc.code, isinstance(exc, NamespaceConfigError)
             ),
-            location=exc.path,
+            location=config_place(exc.path, raw).location,
             code=exc.code,
         )
         return

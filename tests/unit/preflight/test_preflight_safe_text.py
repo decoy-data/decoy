@@ -118,13 +118,13 @@ def test_p1_a_pipeline_validation_error_shows_its_label(
     import decoy.cli.gate as gate
 
     def boom(*_a: object, **_k: object) -> NoReturn:
-        raise decoy_engine.PipelineValidationError(CANARY, path="tables.orders", code="some_code")
+        raise decoy_engine.PipelineValidationError(CANARY, path="tables.customers", code="some_code")
 
     monkeypatch.setattr(gate, "validated_dump", boom)
     as_json, human = _both(_config(tmp_path))
     assert as_json.exit_code == human.exit_code == EXIT_USAGE
     row = _check(as_json, "schema.validation_error")
-    assert (row["message"], row["location"]) == ("PipelineValidationError", "tables.orders")
+    assert (row["message"], row["location"]) == ("PipelineValidationError", "tables.customers")
     assert "fail: PipelineValidationError" in _flat(human)
 
 
@@ -353,9 +353,9 @@ def test_p5_the_duplicate_compile_error_note_is_typed_text(
     from decoy_engine import PlanCompileError
     from decoy_engine.safe_output import SafeText
 
-    _patch_estimate(monkeypatch, PlanCompileError("orphan_fk_policy_missing", "tables.a", CANARY))
+    _patch_estimate(monkeypatch, PlanCompileError("orphan_fk_policy_missing", "tables.customers", CANARY))
     findings = _layer(
-        tmp_path, GateRoute.PLAIN, frozenset({("orphan_fk_policy_missing", "tables.a")})
+        tmp_path, GateRoute.PLAIN, frozenset({("orphan_fk_policy_missing", "tables.customers")})
     )
     notes = [f for f in findings if f.text.startswith("Capacity not checked")]
     assert [type(f.message) for f in notes] == [SafeText]

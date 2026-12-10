@@ -190,6 +190,7 @@ def preflight(
 
     from decoy._safe_messages import failure_text
     from decoy.cli.gate import run_config_only_checks, validated_dump
+    from decoy.cli.gate._place import config_place
 
     # -- Step 1: YAML parse ---------------------------------------------------
     try:
@@ -220,7 +221,7 @@ def preflight(
         acc.add_fail(
             name="schema.validation_error",
             message=failure_text(exc),
-            location=getattr(exc, "path", None) or None,
+            location=config_place(getattr(exc, "path", None), raw).location,
         )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)
