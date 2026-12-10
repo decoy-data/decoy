@@ -71,7 +71,7 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.3 | 58b F25 quotas, opt-in with no default quota | [run](groups/run.md) |
 | 1.3 | 74b F26 `decoy cleanup` and stage reclaim | [run](groups/run.md) |
 | 1.0.x patches (fill) | TNR-TEST-SIZE, TNR-REL-FALLBACK; TNR-API-MANIFEST after 1.0 (manifest only) | [health](groups/health.md) |
-| 1.x, routing program (next to 1.1) | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. Plan: engine `docs/plans/2026-12-10-routing-1x.md` (branch `plan/routing-1x`) | [run](groups/run.md), [health](groups/health.md) |
+| 1.x, routing program (next to 1.1) | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. Plan: in progress (2026-12-10), to land as engine `docs/plans/2026-12-10-routing-1x.md` on branch `plan/routing-1x` | [run](groups/run.md), [health](groups/health.md) |
 | 1.x, between two minors, after the routing program | TNR-ROUTES (the `execution/` package moves touch every open branch, so they land while few branches are open) | [health](groups/health.md) |
 | 1.2 (before or inside) and 1.7 | TNR-DESCRIPTORS and TNR-REDACT-CATALOG, before the minors that add identifiers and masking options add more copied tables | [health](groups/health.md) |
 | 1.x, with the minor that next touches each function | the other three TNR-LIFECYCLE functions (`_build_seed_envelope`, `train_and_evaluate`, `_mask_chunk_native`) | [health](groups/health.md) |
