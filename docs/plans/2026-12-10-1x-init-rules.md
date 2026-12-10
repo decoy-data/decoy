@@ -13,6 +13,10 @@ Revision 2 (2026-12-10): Codex round 1, twelve fixes (rule files are protected i
 `--rules`, the policy exports, all matches kept, the canary test, the catalog test split, a YAML
 value error, exit 1, the format tag, the stability registry, a fragment for each engine slice,
 the checked docs surfaces).
+Revision 3 (2026-12-10): Codex round 2, seven fixes (per-column match records, where the format
+tag is registered, a reserved namespace in a rule, the shared-key membership rule, the command
+name in a refusal, two tests moved to the slice that can pass them). Owner answers to Q1 to Q7.
+Owner direction 4: a fixed project layout with `layouts/` (D11, slice L1, slice group LY).
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md` (PLAN), `reuse-first.md`, `proportionality.md`, `scope-discipline.md`,
@@ -36,6 +40,8 @@ Owner, 2026-12-10, three statements:
 3. "as far as rule sets, I'd like to keep things organized. So users should have clean areas in
    their decoy library to store global rules or client specific rules, along with their parameter
    files and the rest."
+
+4. "since decoy is creating files for the user, it should have an expected/mandatory structure."
 
 The design: a rule is a selector and a column decision, in the rule model the engine already has
 for the pipeline `policy` block (F16, row 81). Rules are kept in two areas: a global area in the
@@ -149,7 +155,8 @@ A suggestion that could be better does not block.
 - Moving decoy's built-in detector table into rule files. See D8.
 - Checking that a rule's strategy can read a column's stored type. See risk R3.
 - Moving any file that has a place today. Pipelines, outputs, records and saved scans stay where
-  they are (D1).
+  they are (D1). Decoy never moves a user's file to fit the layout (D11).
+- A layout check in `decoy validate` or `decoy run` (D11).
 
 ## 3. Established solutions
 
@@ -191,10 +198,14 @@ $DECOY_HOME/                 this user, every client (default ~/.decoy; exists t
   decoy.yaml                 the project marker (exists)
   pipelines/<name>/          pipelines (exists)
   rules/*.yaml               CLIENT rules (new, read-only for decoy)
-  params/                    parameter files for this client (new convention, slice L1)
+  params/                    parameter files for this client (new, slice L1)
+  layouts/                   fixed-width layouts and CSV column lists (new, L1 and group LY)
   out/                       masked output (exists)
   .decoy/library/            records that commands write: runs, saved scans (exists)
 ```
+
+This folder set is fixed (D11): `decoy project new` makes all of it, and decoy reports a project
+that lacks a part.
 
 - **Authored files and records stay apart.** `rules/` and `params/` hold files a person writes
   and commits. `.decoy/library` holds records that commands write, and only `_fs.py` writes
@@ -249,9 +260,11 @@ rules:
 - The engine model `ProjectRules` is strict: `kind` must be `decoy-rules/v1`, at most 200 rules
   (the existing `MAX_RULES`), unknown keys refused. The engine is the only place that spells the
   tag. The CLI never writes the literal: it passes the parsed mapping to `parse_rule_set`. E1
-  registers the tag where the tag census needs it: the engine compatibility contract (section
-  3.1), `docs/frozen-surfaces.md` and the classification list of
-  `E:tests/sentry/release/test_tag_census.py`. The format is pre-GA, and the entry says so. So `prohibit`, `default` and `disguise` are refused today and stay free
+  registers the tag in two places: the fenced tag block of the engine compatibility contract,
+  section 3.1 (the tag census reads its classes from that block, through
+  `tests/sentry/release/_tags.py`), and the matching format-tag row of
+  `docs/frozen-surfaces.md`. `test_tag_census.py` and `test_frozen_surface_map.py` are run to
+  check it; neither is edited. The format is pre-GA, and the entry says so. So `prohibit`, `default` and `disguise` are refused today and stay free
   for a later row.
 - A rule id is unique inside one area (across its files). A client rule may use the id of a
   global rule. Output always names the area with the id (`client:ids`).
@@ -344,8 +357,11 @@ One new engine function, `apply_rules(starter, rule_sets)`, in `E:validation/sta
 4. One call of `apply_review` applies all decisions. So a rule gets the catalog check, the
    namespace rule (the column name when the strategy needs one and the rule gives none), the
    shared-key group rule, config validation and the profile-free plan checks.
-5. It writes the rule note on each rule column (section 5) and returns the new `StarterConfig`,
-   the source of each column and the match count of each rule.
+5. It writes the rule note on each rule column (section 5) and returns a `RulesOutcome`: the new
+   `StarterConfig`; one record for each column (its source, the area-qualified ids of the rules
+   that decided it, and the area-qualified ids of every rule that matched and lost, with no
+   limit); and the match count of each rule. `decoy rules explain` and `--json` read the
+   records. The four-id limit is applied only when a scaffold note is formatted.
 
 `apply_review` is a file-access entry point (`@entry_point`, listed in `ENTRY_POINTS` of
 `E:fileaccess/__init__.py`), and `E:tests/sentry/test_file_access_entry_points.py` fails on a
@@ -361,7 +377,9 @@ then checks a round trip: the entry `column_entry` built, cut down to the `Colum
 (the `_own_decision` pattern of `_expand.py`, because the entry also holds `name`) and parsed with
 `strict=False`, must equal `rule.decision()` with one allowed difference, the namespace
 `column_entry` fills in (the column name) when the rule gives none and the strategy needs one.
-A rule that names an unknown strategy, a strategy the review does not offer, an
+An explicit namespace is also checked with the existing public
+`decoy_engine.config.refuse_namespace_placeholder`, because `column_entry` checks only that it is
+not blank and a reserved name (`decoy-set-namespace-...`) would fail after the scan. A rule that names an unknown strategy, a strategy the review does not offer, an
 unknown option, a wrong type or a missing required option is refused there, with the area and the
 rule id. So a rule can write exactly what a reviewer can write by hand, and nothing else. All
 problems of an area are reported together.
@@ -434,7 +452,7 @@ already builds `decision_for(disguise, classification)`, the same shape.
 | Column | What a matching rule does |
 |---|---|
 | Key of a declared relationship | Nothing. The declared namespace stays (INIT-FK D6: declared input wins). The note says the rule matched and was not applied |
-| Member of an inferred shared key group (E1) | The rule wins. A `hash` rule with no namespace keeps the group namespace (the existing review rule). Any other decision takes the column out of the group, and `apply_review` rebuilds `shared_keys` and the join claims |
+| Member of an inferred shared key group (E1) | The rule wins. The column stays a member when its final entry is `hash` in the group's namespace: a `hash` rule with no namespace (the existing review rule fills in the group namespace) or a `hash` rule that names that namespace. Any other final entry takes the column out of the group. `apply_review` rebuilds `shared_keys` and the join claims from the final config |
 | Likely unique key with the E1b alert | The rule wins. The rule sentence comes first and the alert text follows it after `Decoy's note:`. With no matching rule the E1b alert stays as it is |
 | Fixed-width column, or any other | The rule is applied as written |
 
@@ -457,6 +475,87 @@ answers the question again later for the same sources. `decoy run` reads no rule
 
 `decoy rules explain` and `decoy init` build the result through one function (`_starter` in
 `_scan_scaffold.py`), so they cannot disagree.
+
+The shared refusal helper `refuse` and the detector `preflight` call in `_scan_scaffold.py` write
+`"command": "init"` today. C2 passes the invoking command through both, with `init` as the
+default for the existing caller, so a refusal from `rules check` or `rules explain` names its
+own command in `--json` (the error schema defines `command` as the one the user typed).
+
+### D11. The project layout is fixed, and decoy reports a project that does not match
+
+Owner, 2026-12-10: "since decoy is creating files for the user, it should have an
+expected/mandatory structure."
+
+| Path | Holds | Who writes it | On main |
+|---|---|---|---|
+| `decoy.yaml` | the project marker | `decoy project new` | yes |
+| `pipelines/` | one folder for each pipeline | `decoy init`, the user | yes |
+| `rules/` | client rule files | the user | new (C1 reads it, L1 makes it) |
+| `params/` | parameter files | the user | new (L1) |
+| `layouts/` | fixed-width layouts and CSV column lists | the user | new (L1 makes it, group LY reads it) |
+| `out/` | masked output | `decoy run` | yes |
+| `.decoy/` with `library/` | records | decoy commands | yes |
+
+One constant in `decoy.cli.io` lists the set (`PROJECT_FOLDERS`), beside `PIPELINES_DIR`.
+`decoy project new`, the layout check and `decoy project show` read it. No second list.
+
+- **`decoy project new`** makes the whole set. It already fills in what is missing when it is
+  run again in a project ("Run it again later to fill in anything missing"), so
+  `decoy project new .` is the repair command. No new `fix-layout` command is added. It makes
+  folders only. It never moves or renames a file.
+- **The check.** One function, `layout_findings(project)`, returns: each missing folder of the
+  set, and each top-level folder that is not in the set. `decoy project show` prints them with
+  its existing warning list, and `decoy doctor` gets one `layout` row. A missing folder says
+  `run decoy project new . to add it`. An unexpected folder is a note, not a fault: a project
+  also holds the user's source data, a `.git` folder and their own docs. Hidden folders and
+  plain files at the top level are not reported.
+- **`decoy validate` and `decoy run` do not report layout.** A warning there can change an exit
+  code that a 1.0 job depends on. The check stays in the two commands a person runs to look at
+  a project.
+- **Existing 1.0 projects.** Nothing breaks and nothing moves. A missing `rules/` is an empty
+  area. A layout file or a parameter file that sits elsewhere still works by its path. The
+  project shows three missing folders in `project show` and `doctor` until the user runs
+  `decoy project new .`. The exit code of `decoy doctor` on such a project must be what it is
+  on main; if the doctor rows have no level that leaves the exit code alone, L1 reports in
+  `project show` only and the builder says so.
+- **A folder with no marker** has no layout to check, as today.
+
+### D12. Named layouts (slice group LY, outline)
+
+Today a pipeline writes a fixed-width layout inline (`FileSource.layout`, a list of
+`{name, start, width}`), and a CSV column list inline (`column_names`) or as a path
+(`column_names_file`). Only `decoy scan --layout PATH` and `decoy init --layout PATH` read a
+separate layout file (`C:src/decoy/cli/scanning/_layout.py`).
+
+The group lets a pipeline name a layout that is kept in `layouts/`:
+
+```
+mask people from fixed_width("people.txt", layout: "acme-people") to ...
+```
+
+- **File format: the existing ones.** `layouts/<name>.yaml` is the layout file `--layout` reads
+  today (`columns: [{name, start, width}]`). A CSV column list is the existing one-record
+  header file of `column_names_file`, kept as `layouts/<name>.csv`. No new format.
+- **A name is a slug** with no path separator and no extension. It is looked up in the
+  project's `layouts/` only. A name with no project marker is refused.
+- **Where it is resolved: in the CLI, at the one pipeline loader, before the engine sees the
+  config.** The loader replaces the name with the inline layout (or with the resolved
+  `column_names_file` path). So the engine's config, the plan hash and the evidence hold the
+  explicit layout, as today, and a run can be repeated from its own records. The engine does not
+  change: an unresolved name never reaches it, because the engine's `FileSource` refuses an
+  unknown key.
+- **YAML form:** `layout_name: acme-people` in a file source, in place of `layout`.
+  **`.decoy` form:** a text value for the `layout:` option of `fixed_width(...)`, and a
+  `columns: "name"` option for a headerless CSV.
+- **`decoy scan --layout` and `decoy init --layout`** also take a name. `decoy init` then writes
+  the name into the scaffold, not the inline list.
+- **Commands that do not resolve** (`decoy fmt`, `decoy convert`) keep the name as written. This
+  is the "load does not bind" split of the 1.2a parameter design, and the resolve step goes in
+  the same opening step (`open_pipeline()`, 1.2a PP-C1).
+
+This is an outline. LY stands on `open_pipeline()`, which is not merged, so its two slices get a
+one-page companion plan and one review round before they are built. The rule slices E1 to C2 do
+not depend on it.
 
 ## 5. Behavior
 
@@ -532,7 +631,7 @@ that is not printable when it lists the area. The kept note was folded when it w
 | Wrong `kind`, unknown key, bad id, over 200 rules, an id used twice in an area | `config.policy_block_invalid` | the area, the file name, the location (`rules[3].id`) |
 | Bad selector, or a key outside the D4 allowlist | `config.policy_selector_invalid` | the area, the rule id and the key |
 | Unknown detector id in `classification` | `config.policy_unknown_classification` | the area and the rule id |
-| Unknown or not offered strategy, bad option | `config.entry_invalid` | the area, the rule id and the option name |
+| Unknown or not offered strategy, bad option, a reserved namespace | `config.entry_invalid` | the area, the rule id and the option name |
 | Two rules of one area decide one column differently | `config.policy_rule_conflict` | the area, both rule ids, `table.column`, the level |
 | The reviewed config fails validation | `config.entry_invalid` | problem codes and locations |
 
@@ -584,18 +683,19 @@ the canary tests holds a seeded marker. CLI tests set `DECOY_HOME` to a folder u
 | IR-E6 `test_equal_decisions_merge` | two level 3 rules, the same decision | applied; both ids in the note |
 | IR-E7 `test_unmatched_rule_is_not_an_error` | a rule that matches nothing | no error; its match count is 0 |
 | IR-E8 `test_declared_key_is_never_changed` | a declared relationship on `customer_id` with namespace `cust`, rule `*_id` to `redact` | both keys stay `hash` in `cust`; each note ends with the not-applied sentence; source is `decoy` |
-| IR-E9 `test_hash_rule_without_namespace_keeps_the_shared_group` | `customer_id` in two tables (an E1 group), rule `*_id` to `hash` with no namespace | both stay in the group namespace; `shared_keys` has the group; source is the area |
+| IR-E9 `test_hash_rule_without_namespace_keeps_the_shared_group` | `customer_id` in two tables (an E1 group), rule `*_id` to `hash` with no namespace; then the same rule with the group's namespace written out | in both cases both stay in the group namespace; `shared_keys` has the group; source is the area |
 | IR-E10 `test_a_rule_can_take_a_member_out_of_a_group` | the same scan, level 1 rule on `orders.customer_id` to `redact` | that column is `redact`; `shared_keys` is empty; the other member's note has no join claim; the rule column's note does not hold `keeps the join` |
-| IR-E11 `test_load_refuses_each_bad_rule_with_its_id` | parametrized: unknown strategy, a strategy not offered in the review, unknown option, wrong option type, missing required option, `tag` key, `logical_type` key, `role` key, unknown classification, an id twice in one area (in two files), wrong `kind`, `prohibit` key, 201 rules | one error that lists every problem; each names the area and the rule id or the location; the code of the table in section 5 |
+| IR-E11 `test_load_refuses_each_bad_rule_with_its_id` | parametrized: unknown strategy, a strategy not offered in the review, unknown option, wrong option type, missing required option, `tag` key, `logical_type` key, `role` key, unknown classification, an id twice in one area (in two files), a namespace with the reserved prefix, wrong `kind`, `prohibit` key, 201 rules | one error that lists every problem; each names the area and the rule id or the location; the code of the table in section 5 |
 | IR-E12 `test_rule_flatten_round_trips_the_catalog` (E1) | for each strategy the catalog offers, a rule with each catalog option set | the rule loads; the flatten then `column_entry` gives an entry that, cut to the `ColumnDecision` fields, equals the rule's decision (with the filled-in namespace). Covers the `ner_` options of `text_mask` and `text_redact`, and a rule with no namespace on `hash` and `faker`. Nothing is applied to a starter here |
 | IR-E12b `test_a_rule_equals_a_hand_edit` (E2) | for each offered strategy: `apply_rules` with one level 1 rule, and `apply_review` with the same `EDIT`, on one starter in one environment | the same entry, or the same coded refusal (a numeric strategy that needs a type declaration on a text column, an NER strategy with no model installed). No case is required to succeed |
 | IR-E13 `test_output_is_value_free` | three different markers: one in every cell, one in a rule's `why`, one as the value of an offered text option (`redact_with` on a `redact` rule); one bad rule file with a marker in a strategy name | the option marker is in the config at that one field and nowhere else. The cell and `why` markers are nowhere. No marker is in a note, the sources, the match counts, any error text, or the log records of the call |
 | IR-E14 `test_sources_cover_every_column` | a scan with a regex column, a fallback column, a key column, a client rule column and a global rule column | the source map has every `(table, column)`; values are `decoy`, `none`, `decoy`, `client`, `global` |
 | IR-E15 `test_pick_rule_and_expand_policy_agree` | for a grid of selectors and two decisions: `pick_rule` and `expand_policy` on a one-column config with the same rules | the same decision, level and conflict result. The grid uses only rules that match the column, because `expand_policy` refuses an unmatched rule and `pick_rule` does not. Pins D6 |
-| IR-E16 `test_a_rule_note_is_one_line` | a table name with a tab; an area whose file name holds a newline | the kept note has a space in place of the tab, as today; the area is refused at load; no rule note has a line break |
+| IR-E16 `test_a_rule_note_is_one_line` | a shared key whose table name holds a tab; a rule set with a printable file name | the kept note has a space in place of the tab, as today; no rule note has a line break |
 | IR-E17 `test_nearer_area_wins_outright` | client: `{column: "*_id"}` to `redact`. global: `{table: orders, column: customer_id}` to `hash` (level 1) | `orders.customer_id` is `redact`, source `client`; the note lists `global:` and the lost id. With the client set removed, the global rule decides |
 | IR-E18 `test_a_global_conflict_under_a_client_rule_is_not_an_error` | two conflicting global rules on `orders.customer_id`, one client rule on it; then the same with no client rule | applied with no error; then `config.policy_rule_conflict` naming `global`. With a third global rule that matches and agrees with neither: all three have match count 1 and all three are in the client column's lost list |
-| IR-E19 `test_same_id_in_two_areas_is_allowed` | `ids` in client and in global | both load; notes and match counts name `client:ids` and `global:ids` |
+| IR-E19 `test_same_id_in_two_areas_loads` (E1) | `ids` in client and in global | both areas load |
+| IR-E19b `test_same_id_in_two_areas_is_named_with_its_area` (E2) | the same, applied | notes, column records and match counts name `client:ids` and `global:ids` |
 
 ### CLI
 
@@ -610,18 +710,18 @@ lines.
 | IR-C3 `test_run_on_the_scaffold_keeps_the_join` | the IR-C1 and IR-C2 scaffolds, marks removed; `validate config`, then `run --mask-secret` | both exit 0; every masked `orders.customer_id` is in the masked `customers.id` set; one source key maps to one masked key in both files. This is the INIT-FK-Q2 layout |
 | IR-C4 `test_no_rules_changes_nothing` | the same sources with empty areas; then `--no-rules` with files in both areas | the scaffold bytes and the `--json` object equal a run on main (no `source_counts`, no `rules`) |
 | IR-C5 `test_rules_flag_names_one_file_and_skips_the_areas` | `--rules other.yaml`, with files in both areas | only `other.yaml` is applied; the note says `file rule`; `--rules missing.yaml` is exit 1 with the fixed text of section 5 and no output file |
-| IR-C6 `test_bad_rule_file_stops_before_the_scan` | a client file with two bad rules; the sources replaced by a path that would fail the scan | exit 1; both problems printed with `client` and the file name; no scan error; nothing written |
+| IR-C6 `test_bad_rule_file_stops_before_the_scan` | a client file with two bad rules (one is a reserved namespace); the sources replaced by a path that would fail the scan | exit 1; both problems printed with `client` and the file name; no scan error; nothing written |
 | IR-C7 `test_conflict_is_reported_with_both_rule_ids` | two level 3 client rules that differ | exit 1; `config.policy_rule_conflict`; `client`, both ids and `orders.customer_id`; nothing written |
 | IR-C8 `test_json_reports_sources_and_rule_matches` | IR-C1 with `--json` | `source_counts` has `client == 3` and sums to the column count; `rules` has the client area with `keys.yaml`, `ids` (match count 2, `scoped_pattern`) and `bare-id` (1) |
 | IR-C9 `test_summary_line` | IR-C1, human output | the `Rules:` line of section 5 with the same numbers |
-| IR-C10 `test_untrusted_or_linked_rule_file_is_refused` | a symlink in `rules/`; a file over 64 KiB; 33 files | exit 1, `rules.unreadable`, fixed text, nothing written |
+| IR-C10 `test_untrusted_or_linked_rule_file_is_refused` | a symlink in `rules/`; a file over 64 KiB; 33 files; a file whose name holds a newline | exit 1, `rules.unreadable`, fixed text, nothing written |
 | IR-C11 `test_no_value_in_any_output` | the three markers of IR-E13 | the cell and `why` markers are in no stdout, stderr, `--json` or scaffold, for `init` and for `rules explain`. The option marker is only in the scaffold, as the option of that one column |
 | IR-C12 `test_rules_flags_with_preset_are_refused` | `--preset x --rules f`; `--rules f --no-rules` | exit 1, usage text |
 | IR-C13 `test_client_rule_overrides_global_rule` | global `rules/keys.yaml` under `DECOY_HOME`: `*_id` to `hash` in `ids`. Client: `{column: customer_id}` to `hash` in `customers` | `customer_id : hash in customers ?` under a `Set by client rule` note that lists `global:ids` as lost; `order_id : hash in ids ?` under a `Set by global rule` note |
 | IR-C14 `test_global_rules_apply_in_every_project` | two projects, one global area | both scaffolds have the global rule's entries |
 | IR-C15 `test_rules_list_shows_both_areas` | `decoy rules list` and `--json` in the IR-C13 project | the client area first, then the global area; each with its files and rule ids, level names and selector keys; no `why` text |
-| IR-C16 `test_rules_check_reports_every_problem` | `decoy rules check` with one bad rule in each area | exit 1; both problems, each with its area and file; with good files exit 0 |
-| IR-C17 `test_rules_explain_matches_init` | `decoy rules explain customers.csv orders.csv --has-header --json` in the IR-C13 project, then `init --json` | one entry for each column with its source and strategy; the same sources and strategies as the `init` scaffold; no file written |
+| IR-C16 `test_rules_check_reports_every_problem` | `decoy rules check` with one bad rule in each area | exit 1; both problems, each with its area and file; with `--json` the error has `"command": "rules check"`; with good files exit 0. A `rules explain --json` preflight failure has `"command": "rules explain"` |
+| IR-C17 `test_rules_explain_matches_init` | `decoy rules explain customers.csv orders.csv --has-header --json` in the IR-C13 project, then `init --json` | one entry for each column with its source and strategy; the same sources and strategies as the `init` scaffold; no file written. With five global rules that lose on one column, all five ids are in that column's entry (the scaffold note lists four and `and 1 more`) |
 | IR-C19 `test_a_rule_file_is_never_the_output` | `init a.csv --has-header --rules keys.yaml -o keys.yaml --yes`; then `-o rules/keys.yaml --yes` in a project whose client area holds that file | exit 1 both times; the rule file's bytes are unchanged |
 | IR-C20 `test_a_url_in_the_rules_flag_shows_no_credential` | `--rules https://user:pw@host/r.yaml`, human and `--json` | the fixed URI refusal; `user` and `pw` are in no output |
 | IR-C21 `test_a_bad_yaml_date_is_a_refusal` | a rule file with `why: 2026-02-30` unquoted; `rules check`, then `init` | exit 1, `rules.unreadable`, no traceback, nothing written |
@@ -707,7 +807,7 @@ output in the slice report.
 | `E:validation/starter_rules.py` (`parse_rule_set`, `apply_rules`, `RuleSet`, `RulesOutcome`) | `validation/` | `starter_review.py`, `finding_review.py` |
 | `E:tests/unit/config/policy/test_project_rules.py`, `E:tests/unit/validation/test_starter_rules.py` | existing test folders | the F16 and review tests |
 | `E:changelog.d/init-rules-model.md` (E1), `E:changelog.d/init-rules.md` (E2) | `changelog.d/` | other fragments. The fragment gate needs one in each feature PR |
-| `C:src/decoy/cli/rules/__init__.py`, `_areas.py` (lookup and trusted read), `_errors.py`, `_commands.py` (`list`, `check`, `explain`) | `cli/rules/` (new package, placed by the existing "Command module" row of `C:CODEMAP.md`; no new row, so the `KINDS` check of `tests/sentry/layout/test_codemap_paths.py` does not move) | `cli/project/`, `cli/library/` |
+| `C:src/decoy/cli/rules/__init__.py`, `_areas.py` (lookup and trusted read), `_errors.py`, `_commands.py` (`list`, `check`, `explain`) | `cli/rules/` (new package, placed by the existing "Command module" row of `C:CODEMAP.md`; C1 adds the literal path `src/decoy/cli/rules/` to a cell of that row, which the package map sentry looks for; no new row, so the `KINDS` check of `tests/sentry/layout/test_codemap_paths.py` does not move) | `cli/project/`, `cli/library/` |
 | `C:tests/e2e/init_scan/test_init_rules.py`, `C:tests/e2e/rules/test_rules_commands.py`, `C:tests/sentry/io_policy/test_rule_area_reader.py` | existing test folders, and `tests/e2e/rules/` | `test_init_decoy.py` |
 | `C:docs/guides/rules/README.md` | `docs/guides/rules/` | the other topic folders of `docs/guides/` |
 
@@ -719,7 +819,9 @@ file is 503 lines), `E:config/policy/__init__.py` and `E:validation/__init__.py`
 internal by default), `docs/compatibility-contract.md`, `docs/frozen-surfaces.md`, `E:CODEMAP.md`; `C:src/decoy/cli/project/_scan_scaffold.py` (the call,
 the counts, the summary; about 50 lines), `C:src/decoy/cli/init.py` (two options), the CLI app
 module that registers command groups, `C:CHANGELOG.md`, `C:docs/cli-reference.md`,
-`C:CODEMAP.md`. In L1: `C:src/decoy/cli/project/_new.py`, `_show.py` and the layout docs.
+`C:CODEMAP.md`. In L1: `C:src/decoy/cli/io/` (the folder list and `layout_findings`, beside `_layout.py`),
+`C:src/decoy/cli/project/_new.py`, `_show.py`, the module that holds the `decoy doctor` rows, and
+the layout docs.
 
 `starter_review.py` (553 lines) and `_starter_config.py` (599 lines) are not edited. If the
 builder finds it must edit either, it stops and reports.
@@ -735,7 +837,8 @@ names is marked experimental by its own `EXPERIMENTAL_OBJECTS` entry (row EXPERI
 because F16 E3 has not shipped. `FieldFacts` and `selector_level` join the `config.policy`
 exports. CLI: the options `--rules` and `--no-rules`, the command group `decoy rules`
 with three commands, the JSON members `source_counts` and `rules`, the folder name `rules/` in a
-project and in the decoy home, two `rules.*` codes. In L1: the folder name `params/`.
+project and in the decoy home, two `rules.*` codes. In L1: the folder names `params/` and `layouts/`, the `layout` doctor row. In LY: the
+config key `layout_name` and the `.decoy` option values.
 
 ## 8a. Enumerations
 
@@ -772,7 +875,7 @@ project and in the decoy home, two `rules.*` codes. In L1: the folder name `para
   keys.
 - Never formatted into output: `PolicyRule.why`, `provider_config` values.
 - Not read: any cell value, `FieldStats`, samples.
-- New: `RulesOutcome.starter`, `.sources`, `.matches`.
+- New: `RulesOutcome.starter`, `.columns` (the per-column records), `.matches`.
 
 ### Output surfaces
 
@@ -806,18 +909,34 @@ project and in the decoy home, two `rules.*` codes. In L1: the folder name `para
 | # | Repo | What | Size (source + tests) | Depends on | Full suite |
 |---|---|---|---|---|---|
 | E1 | engine | `ProjectRules`; the ranking function and `pick_rule`; `parse_rule_set` with the load-time catalog check and the per-area id check; IR-E11, IR-E12, IR-E15, IR-E19; exports, stability entries, the format tag rows; its own fragment `changelog.d/init-rules-model.md` | about 190 + 300 | none | yes: a public package grows |
-| E2 | engine | `apply_rules` over ordered rule sets, the notes, `RulesOutcome` and the source map; IR-E1 to IR-E10, IR-E12b, IR-E13, IR-E14, IR-E16 to IR-E18; its own fragment `changelog.d/init-rules.md`; the CODEMAP row | about 200 + 420 | E1; INIT-FK E1b merged (its alert is in the notes that E2 keeps) | yes: public names and an entry point are added. One suite for both if E1 and E2 merge as one train |
+| E2 | engine | `apply_rules` over ordered rule sets, the notes, `RulesOutcome` and the source map; IR-E1 to IR-E10, IR-E12b, IR-E13, IR-E14, IR-E16 to IR-E18, IR-E19b; its own fragment `changelog.d/init-rules.md`; the CODEMAP row | about 200 + 420 | E1; INIT-FK E1b merged (its alert is in the notes that E2 keeps) | yes: public names and an entry point are added. One suite for both if E1 and E2 merge as one train |
 | - | engine | release and repin by the engine repin checklist | - | E2 | - |
 | C1 | CLI | `cli/rules/_areas.py` and `_errors.py` (both areas, the trusted read, the caps), the two `init` options, the call in `_starter`, `source_counts`, `rules`, the summary line; the area-reader sentry; IR-C1 to IR-C14, IR-C18 to IR-C21 (the `rules check` half of IR-C21 is in C2); `CHANGELOG.md` | about 260 + 480 | the engine release; INIT-FK C1 merged (it owns part P and the same lines of `_scan_scaffold.py`) | yes if it carries the pin |
 | C2 | CLI | `decoy rules list`, `check`, `explain`; IR-C11 (explain half), IR-C15 to IR-C17; the guide `docs/guides/rules/README.md`, the CLI reference, a `decoy rules` example in the root help and a row in the README command table (both are checked by `tests/unit/test_surface_docs_consistency.py`), the roadmap row | about 200 + 300 | C1 | no |
-| L1 | CLI | the layout slice: `decoy project new` also makes `rules/` and `params/`; `decoy project show` lists them and the global area's folder; the layout docs and the parameter guide say where files go. No file moves. See Q7 | about 60 + 120 | C2; 1.2a PP-C1 for the `params/` half | no |
+| L1 | CLI | the layout slice (D11): `PROJECT_FOLDERS`; `decoy project new` makes `rules/`, `params/` and `layouts/` too; `layout_findings`; the `layout` row of `decoy doctor` and the findings in `decoy project show`, which also shows the global area's folder; the layout docs. No file moves. IR-L1 to IR-L5 | about 120 + 220 | C1 | no |
+| LY-C1 | CLI | named layouts in YAML (D12): `layout_name`, the resolve step at the loader, `--layout NAME` on `scan` and `init`, the refusals | about 220 + 350 | L1; 1.2a PP-C1 (`open_pipeline()`); a one-page companion plan | no |
+| LY-C2 | CLI | named layouts in `.decoy`: the text value of `layout:`, `columns: "name"`, `fmt` and `convert` keep the name; the language guide | about 150 + 250 | LY-C1 | no |
 
-Order: E1, E2, release, C1, C2, then L1. E1 and E2 are one slice if the builder's source size is
+Order: E1, E2, release, C1, C2, then L1, then LY-C1 and LY-C2. E1 and E2 are one slice if the builder's source size is
 320 lines or fewer. Stop rule: a slice that passes its source size by half stops and reports.
 
 L1 is separate on purpose. It is the only slice that changes what a 1.0 command writes
-(`decoy project new` makes two more folders). The rule areas work without it: an area folder is
-made by the user, and a missing folder is an empty area.
+(`decoy project new` makes three more folders) and prints (`project show`, `doctor`). The rule
+areas work without it: an area folder is made by the user, and a missing folder is an empty
+area. L1 no longer waits for 1.2a: it makes folders and reports, and reads no parameter.
+
+L1 acceptance tests, in `C:tests/e2e/project_layout/test_fixed_layout.py` (new):
+
+| Test | Command | Expected |
+|---|---|---|
+| IR-L1 `test_project_new_makes_the_whole_layout` | `decoy project new acme` | every entry of `PROJECT_FOLDERS` exists; `--json` lists them |
+| IR-L2 `test_project_new_fills_in_an_old_project` | a project with only the 1.0 folders and a file in each; `decoy project new .` | the three new folders exist; every old file has the same bytes and path; exit 0 |
+| IR-L3 `test_show_and_doctor_report_missing_folders` | `project show` and `doctor` in a 1.0 project, human and `--json` | each missing folder is named with the `decoy project new .` hint; the exit code of each command equals main's on the same project |
+| IR-L4 `test_an_unexpected_folder_is_a_note` | a project with `data/`, `.git/` and `notes.txt` | `data` is listed as a note; `.git` and `notes.txt` are not; exit codes as on main |
+| IR-L5 `test_validate_and_run_do_not_report_layout` | `validate config` and `run` in a 1.0 project | stdout, stderr, `--json` and the exit code equal main |
+
+Mutations: drop a folder from `PROJECT_FOLDERS` (IR-L1); move a file in `project new`
+(IR-L2); report layout from `validate` (IR-L5); list hidden folders (IR-L4).
 
 Masked output from this row: none. No strategy changes what it writes.
 
@@ -849,6 +968,8 @@ C2  Tiers: T0, T1
             tests/unit/test_surface_docs_consistency.py
 L1  Tiers: T0, T1
     Named tests: tests/unit/project_layout/, tests/e2e/project_layout/
+    Guards: tests/sentry/io_policy/test_layout_errors.py, test_pipeline_argument.py
+LY  set by its companion plan
 ```
 
 ## 10. Frozen contracts and goldens
@@ -865,7 +986,9 @@ L1  Tiers: T0, T1
 | `C:tests/fixtures/init_scaffold/three-sources.*` | no (no rule file in that test; the test harness sets `DECOY_HOME`, so no global area leaks in. C1 checks this and sets it in the fixture if it is not set) |
 | `decoy init --json` | two members, present only when a rule file is read |
 | `decoy init` options; the command list | two new options; one new command group. The command census and the CLI reference move, by design |
-| The project layout that `decoy project new` writes | L1 only: two more folders. Q7 |
+| The project layout that `decoy project new` writes | L1 only: three more folders (owner 2026-12-10) |
+| `decoy project show` and `decoy doctor` output | L1: layout findings. Exit codes do not move |
+| The pipeline config schema as the CLI reads it | LY only: `layout_name` and the text `layout:` value, resolved before the engine. The engine schema does not move |
 | The record library (`.decoy/library`) and its sentries | no |
 | The decoy home | read only. No new home write, so the home-write snapshot test (AT-J7) does not move |
 | The `.decoy` grammar | no |
@@ -908,15 +1031,19 @@ show in `decoy rules list` and `decoy rules explain`. The guide says to run them
 - **INIT-RULES-LANG.** A `.decoy` spelling for rules, planned with the F16 CLI work so the
   pipeline `policy` block and the rule areas get one syntax (Q1).
 - **DETECT-PROFILES.** Custom detectors in a rule area (Q3).
-- **PARAMS-BY-NAME.** `--param-file NAME` found in `<project>/params/`, and a global `params/`
-  area if a use appears. It belongs to the 1.2a work, after PP-C1.
+- **PARAMS-BY-NAME.** `--param-file NAME` found in `<project>/params/`, the same way group LY
+  finds a layout by name, and a global `params/` area if a use appears. It belongs to the 1.2a
+  work, after PP-C1.
+- **A global `layouts/` area** in the decoy home, if a use appears.
 - **A shared global area** above the client projects (Q6).
 - **Scaffold-time type matching**, once a scanned column has a declared-type fact (D4).
 - **Rules in `decoy scan` output**, if scan ever prints a suggested strategy.
 
 ## 13. Questions for the owner
 
-Each has a recommended answer, and the plan is written to it. None blocks E1.
+Q1 to Q7 are answered (owner, 2026-12-10, about 16:20 CST): the recommended option for each,
+and for Q6 "home folder plus project folders". The text of each is kept as the record. Q8 and
+Q9 are open, each with a recommended answer that the plan is written to. None blocks E1.
 
 - **Q1. Are rule files YAML or `.decoy`?** Recommended: YAML now, in the existing engine rule
   model, and a `.decoy` spelling as the follow-on INIT-RULES-LANG. Reason: the rule model, its
@@ -943,8 +1070,9 @@ Each has a recommended answer, and the plan is written to it. None blocks E1.
   is. The other answer (no mark on a rule column, so a fully ruled scaffold runs at once) is a
   small change in `decoy.cli.lang` and can follow.
 - **Q5. Where does it go in 1.x?** Recommended: E1, E2, C1 and C2 in release 1.1 as fill, row
-  INIT-RULES in the 1.x table of [config](../roadmap/groups/config.md). L1 in release 1.2, with
-  PIPE-PARAMS, because half of it is the `params/` folder. Reasons: it is the first 1.x row after
+  INIT-RULES in the 1.x table of [config](../roadmap/groups/config.md). L1 and group LY in
+  release 1.2, with PIPE-PARAMS: L1 makes the `params/` folder, and LY uses the opening step
+  that PIPE-PARAMS builds. Reasons: it is the first 1.x row after
   INIT-FK-KEYS and answers its open question; it needs nothing from the 1.9 policy release,
   because the rule model it reuses is already on engine main. Fill never delays a release, so if
   1.1 is full the four slices move to 1.2. It should not wait for 1.9: F16 there is the run-time
@@ -963,13 +1091,22 @@ Each has a recommended answer, and the plan is written to it. None blocks E1.
   CHANGELOG line. It moves nothing, and a project made by 1.0 works the same with or without the
   folders. The other answer: no new folders, and the docs tell the user to make them.
 
+- **Q8. Is an unexpected top-level folder in a project a warning or a note?** Recommended: a
+  note in `decoy project show` and `decoy doctor`, never a fault and never a changed exit code.
+  A client folder also holds source data, a `.git` folder and the user's own files. The other
+  answer (a warning) would flag most real projects on day one.
+- **Q9. Is `decoy project new .` the repair command, or is there a new `decoy project
+  fix-layout`?** Recommended: `decoy project new .`. It already says "run it again later to
+  fill in anything missing", so a second command would do the same thing under another name.
+  It makes folders and never moves a file.
+
 ## 14. Steps for the orchestrator
 
-1. Record Q1 to Q7. Add row INIT-RULES to the 1.x table of `docs/roadmap/groups/config.md` and
-   to the 1.1 fill list of `docs/roadmap/releases-1x/section-1.md` (L1 in
+1. Record the answers to Q1 to Q7, and ask Q8 and Q9. Add row INIT-RULES to the 1.x table of `docs/roadmap/groups/config.md` and
+   to the 1.1 fill list of `docs/roadmap/releases-1x/section-1.md` (L1 and group LY in
    `releases-1x/section-2.md`, 1.2), with a line in `decisions.md`. Close INIT-FK-Q2 by the
    answer to Q2. Add the section 12 items to the inbox.
 2. Brief E1 (it can start now). Brief E2 after INIT-FK E1b merges. Red tests first.
 3. Engine release and repin. INIT-FK C1 merges first.
 4. Brief C1, then C2. Close the row when IR-C3 has no new failing id on the merge head. L1
-   follows in 1.2 after PP-C1.
+   can follow C1 at once. Group LY gets its companion plan after 1.2a PP-C1 merges.
