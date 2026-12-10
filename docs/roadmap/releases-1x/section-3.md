@@ -12,7 +12,7 @@ Theme: synthetic and masked data that looks like the business, in more countries
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 24r GEN-INHERIT | [generate](../groups/generate.md) | CLOSED (merged #596); kept here as history | 0 |
-| 24n GEN-REL, Later part | [generate](../groups/generate.md) | CLOSED (every slice merged, 2026-11-21); kept here as history | 0 |
+| 24n GEN-REL, Later part | [generate](../groups/generate.md) | parent-anchored date windows, per-parent aggregates, self-reference as a hierarchy. CLOSED (every slice merged, 2026-11-21); kept here as history | 0 |
 | 24qb GEN-TYPES E1b | [generate](../groups/generate.md) | the other `distribution` families; needs a portable-sampling design (moved from 1.0, owner 2026-11-22) | about 2 |
 | FIT-DATE-SHAPE (backlog M3) | [releases-1x.md](../releases-1x.md) | fitted dates keep the month and weekday mix, not only the year mix (66.5% January became 8.4%). Opt-in through BEHAVIOR-VERSION | about 2 |
 | FIDELITY-ONE-INFERENCE (backlog M5) | [releases-1x.md](../releases-1x.md) | one column-kind inference for `run --fidelity` and `report fidelity`. Opt-in through BEHAVIOR-VERSION | about 2 |
