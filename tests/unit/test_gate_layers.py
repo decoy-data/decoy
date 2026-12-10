@@ -281,8 +281,8 @@ def test_unreadable_source_text_carries_no_reader_text(
     result = run_gate(_config(tmp_path))
     hit = [f for f in result.findings if f.code == "capacity_source_unprofilable"]
     assert [(f.layer, f.severity) for f in hit] == [("preflight", "error")]
-    assert "ValueError" in hit[0].message
-    assert MARKER not in hit[0].message
+    assert "ValueError" in hit[0].text
+    assert MARKER not in hit[0].text
     assert MARKER not in str(hit[0])
 
 

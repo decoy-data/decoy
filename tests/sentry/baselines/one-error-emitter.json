@@ -143,7 +143,7 @@
   "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82": {
+  "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   }
  },
@@ -164,6 +164,6 @@
   "cli/report/_verify.py::_verify::2168d2d9d1cc": "cli/report.py::_verify::2168d2d9d1cc",
   "cli/report/_verify.py::_verify::6e8ed47c2d96": "cli/report.py::_verify::6e8ed47c2d96",
   "cli/preflight/_render.py::_emit_preflight_result::13b936a5128f": "cli/preflight.py::_emit_preflight_result::13b936a5128f",
-  "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82": "cli/preflight.py::_emit_preflight_result::48e0f1638b82"
+  "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862": "cli/preflight/_render.py::_emit_preflight_result::48e0f1638b82"
  }
 }

@@ -146,22 +146,6 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/preflight/__init__.py::preflight::str(exc)::terminal": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/preflight/_capacity.py::_check_capacity::exc.message::terminal": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/preflight/_capacity.py::_check_capacity::str(exc)::terminal": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/preflight/_checks.py::_check_source_files::f{exc}::terminal": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/project/_new.py::new_command::exc.message::other": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1

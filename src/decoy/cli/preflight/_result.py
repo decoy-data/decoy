@@ -17,30 +17,38 @@ CAPACITY_CHECK = "capacity.out_of_core_fk"
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
 
 
-def _plain(message: SafeText | str) -> str:
-    """The check text as a plain `str`, after the safe-text check. The one reader of a message."""
-    return render(checked_or_legacy_str(message, site="preflight.check_result"))
+def _checked(message: SafeText | str) -> SafeText | str:
+    """The message after the safe-text check, still typed when it came typed."""
+    return checked_or_legacy_str(message, site="preflight.check_result")
 
 
 @dataclass
 class _CheckResult:
     name: str
     status: str  # "pass" | "warn" | "fail"
-    message: str
+    message: SafeText | str
     location: str | None = None
     # OOM checker v1: the engine's capacity-refusal code (a member of its capacity set),
     # carried as its own field so a --json caller can assert on it directly
     # instead of parsing `message` text (R9).
     code: str | None = None
+    # The capacity text without its verdict prefix, kept so the chunked route can rebuild the
+    # advisory from typed text instead of cutting a prefix off a string.
+    detail: SafeText | None = None
 
     def __post_init__(self) -> None:
-        self.message = _plain(self.message)
+        self.message = _checked(self.message)
+
+    @property
+    def text(self) -> str:
+        """The plain text for a sink, after the safe-text check. The one reader of `message`."""
+        return render(self.message)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
             "name": self.name,
             "status": self.status,
-            "message": self.message,
+            "message": self.text,
         }
         if self.location is not None:
             d["location"] = self.location
@@ -66,9 +74,7 @@ class _PreflightAccumulator:
         code: str | None = None,
     ) -> None:
         self.checks.append(
-            _CheckResult(
-                name=name, status="pass", message=_plain(message), location=location, code=code
-            )
+            _CheckResult(name=name, status="pass", message=message, location=location, code=code)
         )
 
     def add_warn(
@@ -79,9 +85,7 @@ class _PreflightAccumulator:
         code: str | None = None,
     ) -> None:
         self.checks.append(
-            _CheckResult(
-                name=name, status="warn", message=_plain(message), location=location, code=code
-            )
+            _CheckResult(name=name, status="warn", message=message, location=location, code=code)
         )
 
     def add_fail(
@@ -90,10 +94,16 @@ class _PreflightAccumulator:
         message: SafeText | str,
         location: str | None = None,
         code: str | None = None,
+        detail: SafeText | None = None,
     ) -> None:
         self.checks.append(
             _CheckResult(
-                name=name, status="fail", message=_plain(message), location=location, code=code
+                name=name,
+                status="fail",
+                message=message,
+                location=location,
+                code=code,
+                detail=detail,
             )
         )
 

@@ -134,15 +134,15 @@ reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
 cell = "validate-preflight-unreadable/human"
 surface = "stderr"
 marker = "CFG"
-closes = "AC1d"
-reason = "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+closes = "AC3b"
+reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
 
 [[known_leak]]
 cell = "validate-preflight-unreadable/json"
 surface = "stdout.json:checks[].message"
 marker = "CFG"
-closes = "AC1d"
-reason = "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+closes = "AC3b"
+reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
 
 [[known_leak]]
 cell = "tokenize-compile-config-default/human"

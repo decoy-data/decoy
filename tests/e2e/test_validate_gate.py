@@ -417,6 +417,9 @@ def _patch_capacity_advisory(monkeypatch: pytest.MonkeyPatch) -> None:
             available_bytes=64 * 1024**3,
             message="relation-build floor nears its cap.",
             code=None,
+            floor_bytes=70 * 1024**3,
+            cap_bytes=80 * 1024**3,
+            binding_table="orders",
         )
 
     monkeypatch.setattr(engine_exec, "estimate_job_capacity", _warned)

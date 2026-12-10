@@ -6,8 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from decoy.cli.gate import capacity_codes
-from decoy.cli.gate._capacity_text import format_gib as _format_gib
-from decoy.cli.gate._capacity_text import insufficient_text as _insufficient_text
+from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import (
     CAPACITY_CHECK,
     PLAN_UNCOMPILABLE_CHECK,
@@ -101,7 +100,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
     ):
         acc.add_pass(
             name=CAPACITY_CHECK,
-            message="not checked -- capacity is estimated only for file sources in local preflight.",
+            message=_text.capacity_skipped_remote(),
         )
         return
 
@@ -111,8 +110,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
     if _file_sources_missing_on_disk(raw, config_path.parent):
         acc.add_pass(
             name=CAPACITY_CHECK,
-            message="not checked -- one or more declared source files are missing or "
-            "unreadable; see the source-file findings above.",
+            message=_text.capacity_skipped_missing(),
         )
         return
 
@@ -123,6 +121,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         PlanCompileError,
         parse_pipeline_config,
     )
+    from decoy_engine.safe_output import render_failure
 
     # Narrow catches only (R3): the estimator is the first read that parses a source, so a
     # corrupt file (`capacity_source_unprofilable`) or a column the config and file disagree on
@@ -139,17 +138,19 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             # engine's own, so `decoy run` agrees on every code. Render it like the
             # INSUFFICIENT verdict below: a FAIL that trips EXIT_CAPACITY.
             acc.capacity_insufficient = True
+            detail = render_failure(exc)
             acc.add_fail(
                 name=CAPACITY_CHECK,
-                message=f"INSUFFICIENT -- {exc.message}",
+                message=_text.insufficient(detail),
                 code=exc.code,
+                detail=detail,
             )
             return
         if exc.code != "capacity_source_unprofilable":
             raise
         acc.add_fail(
             name="capacity.source_unreadable",
-            message=f"Cannot estimate capacity -- source not parsed ({type(exc.__cause__).__name__})",
+            message=_text.capacity_source_unparsed(exc.__cause__, exc),
             code=exc.code,
         )
         return
@@ -157,28 +158,27 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         # The engine's one declared-column check, with the code `decoy run` gives.
         if not str(exc.code).startswith("source_file."):
             raise
-        acc.add_fail(name="source.declared_columns", message=str(exc), code=exc.code)
+        acc.add_fail(
+            name="source.declared_columns",
+            message=render_failure(exc),
+            location=exc.path or None,
+            code=exc.code,
+        )
         return
     except PlanCompileError as exc:
         # Own check name so CHUNKED's CAPACITY_CHECK downgrade cannot make it a warning.
         # Only the structured code and path are shown, never the engine's message text.
         from decoy_engine import NamespaceConfigError
 
-        hint = (
-            "Run `decoy explain pipeline` for how namespaces are resolved."
-            if isinstance(exc, NamespaceConfigError)
-            else "Run `decoy validate compile` for the compile error."
-        )
         acc.add_fail(
             name=PLAN_UNCOMPILABLE_CHECK,
-            message=f"Cannot estimate capacity -- the plan does not compile ({exc.code}). {hint}",
+            message=_text.capacity_plan_uncompilable(
+                exc.code, isinstance(exc, NamespaceConfigError)
+            ),
             location=exc.path,
             code=exc.code,
         )
         return
-
-    needed = _format_gib(estimate.needed_bytes)
-    available = _format_gib(estimate.available_bytes)
 
     if estimate.verdict is CapacityVerdict.FIT and estimate.warned:
         # Round-4: FIT no longer means "clears the build-floor budget" -- it
@@ -187,39 +187,29 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         # resident inputs, accumulated outputs, and ingestion peak); render
         # it as a WARNING, not a green PASS, so `--fail-on-warning` can act
         # on it, but the job is not refused either way.
-        # Relay the engine's own wording verbatim: it distinguishes a floor that
-        # NEARS its cap (the warn band, floor still under cap) from one that
-        # EXCEEDS it, so a hardcoded "exceeds" here would misreport a warn-band
-        # floor that still sits under its cap as over it.
-        acc.add_warn(
-            name=CAPACITY_CHECK,
-            message=(
-                f"ADVISORY -- {estimate.message} Recommends {needed} (budget {available}); "
-                "the job is not refused, this is a recommendation."
-            ),
-        )
+        acc.add_warn(name=CAPACITY_CHECK, message=_text.capacity_advisory(estimate))
     elif estimate.verdict is CapacityVerdict.FIT:
         acc.add_pass(
             name=CAPACITY_CHECK,
-            message=(
-                "OK -- OOC-FK estimated resident floor is within budget (does not "
-                f"include ingestion peak). Needs {needed}, budget {available}."
-            ),
+            message=_text.capacity_ok(estimate.needed_bytes, estimate.available_bytes),
         )
     elif estimate.verdict is CapacityVerdict.INSUFFICIENT:
         acc.capacity_insufficient = True
-        acc.add_fail(name=CAPACITY_CHECK, message=_insufficient_text(estimate), code=estimate.code)
+        detail = _text.insufficient_detail(estimate)
+        acc.add_fail(
+            name=CAPACITY_CHECK,
+            message=_text.insufficient(detail),
+            code=estimate.code,
+            detail=detail,
+        )
     elif estimate.verdict is CapacityVerdict.UNKNOWN:
         # An uncertain route (a byte-estimate-promoted OOC job) forces UNKNOWN,
         # but a build-floor advisory can still ride along on the estimate. Surface
         # it as a warning so the recommendation is not lost and --fail-on-warning
         # can act on it, exactly as it does on the confirmed FIT+warned path.
         if estimate.warned:
-            acc.add_warn(
-                name=CAPACITY_CHECK,
-                message=f"ADVISORY (route unconfirmed) -- {estimate.message}",
-            )
+            acc.add_warn(name=CAPACITY_CHECK, message=_text.capacity_advisory_unconfirmed(estimate))
         else:
-            acc.add_pass(name=CAPACITY_CHECK, message=f"not checked -- {estimate.message}")
+            acc.add_pass(name=CAPACITY_CHECK, message=_text.capacity_not_checked())
     else:  # NOT_APPLICABLE
-        acc.add_pass(name=CAPACITY_CHECK, message=f"not applicable -- {estimate.message}")
+        acc.add_pass(name=CAPACITY_CHECK, message=_text.capacity_not_applicable())

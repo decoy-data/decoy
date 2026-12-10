@@ -35,12 +35,6 @@ if TYPE_CHECKING:
 
     from decoy.cli.io import OutputPlacement
 
-# Prefix of the capacity finding on the CHUNKED route, where it is advisory.
-_CHUNKED_CAPACITY_NOTE = (
-    "ADVISORY (--chunked never takes the out-of-core FK route this check prices, so the "
-    "job is not refused) -- "
-)
-
 
 class GateRoute(Enum):
     """How the caller will execute the job; a fact the caller knows, not a user flag.
@@ -545,6 +539,11 @@ def _run_preflight_layer(
         _check_source_files,
         _PreflightAccumulator,
     )
+    from decoy.cli.preflight._text import (
+        chunked_advisory,
+        plan_not_compiled_note,
+        remote_columns_unchecked,
+    )
 
     acc = _PreflightAccumulator()
     # `--no-subset` reads every row, so price that: the engine's split returns a copy without
@@ -562,7 +561,7 @@ def _run_preflight_layer(
         acc.add_warn(
             name=f"source.{name}.declared_columns",
             code="source.declared_columns_not_checked",
-            message=f"Source {name!r}: declared columns not checked: remote source, checked at run.",
+            message=remote_columns_unchecked(name),
             location=f"sources.{name}",
         )
     _check_capacity(capacity_raw, config, acc)
@@ -572,7 +571,8 @@ def _run_preflight_layer(
         for c in acc.checks:
             if c.name == CAPACITY_CHECK and c.status == "fail":
                 c.status = "warn"
-                c.message = _CHUNKED_CAPACITY_NOTE + c.message.removeprefix("INSUFFICIENT -- ")
+                if c.detail is not None:
+                    c.message = chunked_advisory(c.detail)
         acc.capacity_insufficient = False
     for c in acc.checks:
         if (
@@ -582,7 +582,7 @@ def _run_preflight_layer(
         ):
             c.status = "warn"
             c.code = None
-            c.message = "Capacity not checked: the plan does not compile (see the compile error)."
+            c.message = plan_not_compiled_note()
     return _findings_from_checks(acc, "preflight"), acc.capacity_insufficient
 
 

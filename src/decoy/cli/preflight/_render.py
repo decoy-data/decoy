@@ -40,7 +40,7 @@ def _emit_preflight_result(
             cap = capacity_checks[0]
             payload["capacity"] = {
                 "status": cap.status,
-                "message": cap.message,
+                "message": cap.text,
                 "code": cap.code,
             }
         # Same structured-block treatment as `capacity` (R9): a --json
@@ -49,7 +49,7 @@ def _emit_preflight_result(
         for chk in native_checks:
             payload[chk.name.replace(".", "_")] = {
                 "status": chk.status,
-                "message": chk.message,
+                "message": chk.text,
                 "code": chk.code,
             }
         emit_json(state, payload)
@@ -69,10 +69,10 @@ def _emit_preflight_result(
         # verbatim. The styled labels are Text objects and keep their style.
         if chk.status == "warn":
             loc_hint = f" ({chk.location})" if chk.location else ""
-            state.err_console.print(warn("warning:"), chk.message + loc_hint, markup=False)
+            state.err_console.print(warn("warning:"), chk.text + loc_hint, markup=False)
         elif chk.status == "fail":
             loc_hint = f" ({chk.location})" if chk.location else ""
-            state.err_console.print(error("fail:"), chk.message + loc_hint, markup=False)
+            state.err_console.print(error("fail:"), chk.text + loc_hint, markup=False)
 
     # The capacity line always prints, regardless of pass/warn/fail: OK, not
     # checked, and not applicable are all informative outcomes an operator
@@ -84,7 +84,7 @@ def _emit_preflight_result(
             label = warn("capacity:")
         else:
             label = hint("capacity:")
-        state.err_console.print(label, cap.message, markup=False)
+        state.err_console.print(label, cap.text, markup=False)
 
     # Same always-print treatment for the native companion
     # line: it is informative even at "pass" (companion absent is a normal
@@ -97,7 +97,7 @@ def _emit_preflight_result(
             label = warn("native:")
         else:
             label = hint("native:")
-        state.err_console.print(label, Text(nat.message))
+        state.err_console.print(label, Text(nat.text))
 
     if acc.has_failures:
         state.err_console.print(
