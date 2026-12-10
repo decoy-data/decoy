@@ -27,7 +27,10 @@ CELL, CFG, EXPR, PW, SECRET = (MARKERS[k] for k in ("CELL", "CFG", "EXPR", "PW",
 class Scenario:
     argv: list[str]
     exit: int
-    code: str | None = None
+    code: str | None = (
+        None  # in the output of both modes; in human mode only if `code_human` is unset
+    )
+    code_human: str | None = None  # the human-mode text, where the human output names no code
     env: dict[str, str] = field(default_factory=dict)
     listener: bool = False  # the cell needs the loopback TLS listener
 
@@ -91,9 +94,19 @@ _REDACT = {"name": "email", "strategy": "redact"}
 CAST_CODE = "RowErrorsFailedError"  # the run error text names the exception type, no code member
 
 
+# A run's cast refusal. The JSON `reason.code` is the registry code; the human line carries only
+# the registry summary of that code (typed text since F31 AC1b), so each mode pins its own.
+RUN_CAST_CODE = "row_errors_failed"
+RUN_CAST_HUMAN = "Row-level strategy errors failed the run."
+
+
 def _cast(p: Path, *flags: str, exit: int = 3) -> Scenario:
     return Scenario(
-        ["run", str(_config(p, [_ID, _DATE])), *flags], exit, CAST_CODE, env=secret_env()
+        ["run", str(_config(p, [_ID, _DATE])), *flags],
+        exit,
+        RUN_CAST_CODE,
+        RUN_CAST_HUMAN,
+        env=secret_env(),
     )
 
 
@@ -121,7 +134,8 @@ def _notify(p: Path, port: int) -> Scenario:
             "always",
         ],
         3,
-        CAST_CODE,  # the job's own failure, not the delivery's
+        RUN_CAST_CODE,  # the job's own failure, not the delivery's
+        RUN_CAST_HUMAN,
         env=secret_env(),
         listener=True,
     )

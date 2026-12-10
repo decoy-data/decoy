@@ -61,7 +61,11 @@ def test_cell(cell: Cell, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyP
             httpd.shutdown()  # blocks unless serve_forever is running
         httpd.server_close()
     run.bodies = [body for _, body in httpd.requests]
-    h.assert_path_ran(run, scenario.exit, scenario.code)
+    h.assert_path_ran(
+        run,
+        scenario.exit,
+        scenario.code_human if mode == "human" and scenario.code_human else scenario.code,
+    )
     if scenario.listener:
         _assert_one_delivery_per_target(httpd.requests, run.stderr)
     seen = h.observe(run)
