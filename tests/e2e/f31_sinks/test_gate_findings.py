@@ -297,6 +297,33 @@ def test_g8_an_unexpected_compile_error_shows_its_label_only(
     ]
 
 
+# G9: a schema failure at the root keeps the document contract ---------------------------------
+
+
+def _no_sources(tmp_path: Path) -> Path:
+    config = _config(tmp_path)
+    raw = yaml.safe_load(config.read_text(encoding="utf-8"))
+    del raw["sources"]
+    config.write_text(yaml.dump(raw), encoding="utf-8")
+    return config
+
+
+def test_g9_validate_compile_schema_failure_at_the_root_json(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["validate", "compile", str(_no_sources(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    doc = _json(result)
+    assert set(doc) == {"command", "status", "error"}  # no top-level `code`
+    assert "(root): " in doc["error"]
+    assert "None" not in doc["error"]
+
+
+def test_g9_validate_compile_schema_failure_at_the_root_human(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["validate", "compile", str(_no_sources(tmp_path))])
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert "(root): " in result.output
+    assert "None" not in result.output
+
+
 # G6: the else arm of the compile error handler -------------------------------------------------
 
 

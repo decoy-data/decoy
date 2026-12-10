@@ -362,8 +362,10 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
         # codes, the same lines `validate` prints for them.
         from decoy.cli.gate import schema_findings
 
-        msg = "\n".join(f"{f.location}: {f.text} [{f.code}]" for f in schema_findings(exc))
-        err_code = exc.problems[0].code if exc.problems else None
+        # No top-level `code`: a schema failure is not a coded refusal in the JSON document.
+        msg = "\n".join(
+            f"{f.location or '(root)'}: {f.text} [{f.code}]" for f in schema_findings(exc)
+        )
     else:
         # An engine error shows its typed text or catalog summary; any other class, its label.
         # Never `str(exc)`.
