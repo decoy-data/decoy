@@ -35,7 +35,7 @@ A later layer can read values from environment variables such as `DECOY_PARAM_or
 
 ## User documentation
 
-The build is not complete until the user docs explain parameters. That means the CLI reference for `--param` and `--param-file`, a `.decoy` language page for `param`, and a guide page on the public docs site (decoy-web). The guide page uses the content below. It follows the same rules as Terraform variables and dbt vars, so users who know those tools find the same order.
+The build is not complete until the user docs explain parameters. That means the CLI reference for `--param` and `--param-file`, a `.decoy` language page for `param`, and a guide page on the public docs site (decoy-web). The guide page uses the content below. As in Terraform and dbt, a value given on the command line beats a value from a file. Decoy is stricter than Terraform: `--param` always wins over `--param-file`, whatever order the flags are in.
 
 ### What a parameter is
 
@@ -53,8 +53,8 @@ A parameter cannot change a masking rule. The rules a reviewer approves are the 
 ### Declaring parameters
 
 ```decoy
-param orders_path                         // required
-param qa_orders_path = "qa_orders.csv"    // optional, with a default
+param orders_path                         # required
+param qa_orders_path = "qa_orders.csv"    # optional, with a default
 ```
 
 ### Supplying values
@@ -124,7 +124,7 @@ A scheduled job that passes a relative path with `--param` must set its working 
 
 ### What the run records
 
-The result document and the evidence manifest list each parameter, its final value, and its source (command line, values file or default). A `mask_secret_ref` parameter records only the reference, such as `env:DECOY_MASK_KEY`, never the secret. When a values file supplies a value, the evidence also records a fingerprint of the resolved bindings.
+The result document and the evidence manifest list each parameter and its source (command line, values file or default). The value is recorded under the existing secret-handling rules: a location keeps its credential redaction, so a password or token in a URL never reaches an output file. A `mask_secret_ref` parameter records only the reference, such as `env:DECOY_MASK_KEY`, never the secret. When a values file supplies a value, the evidence also records a fingerprint of the resolved bindings.
 
 ### Questions users ask
 
