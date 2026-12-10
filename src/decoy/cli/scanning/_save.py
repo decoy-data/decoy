@@ -1,0 +1,262 @@
+"""`decoy scan --save` and `--output-detail`: keep a scan in the project library.
+
+`--save` stores the value-free `scan-set/v1` core as one `scan-set` record. A saved record keeps
+field names, so a field name must never come from a row of the file: a first data row taken as a
+header would put cell values into the record (plan 1.1a 8.2). The rule does not guess whether a
+header "looks like data". `check_savable` accepts a source only when its names are declared:
+Parquet and fixed-width always, a delimited file only as `--no-header --column-names`, and nothing
+that is not a local file. It runs once, on the resolved descriptors, before any file is read.
+
+`--output-detail` writes the value-bearing per-table detail (top values, min, max) into protected
+library scratch, kept 24 hours, never next to `--output`. It is refused before any read when the
+library is off.
+
+Every write goes through the `decoy.cli.library` facade (`store_scan_set`, `Library.scratch`).
+Options are declared here, as `--detectors` and `--ner-model` are, so `scan.py` only wires them.
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+import typer
+
+from decoy.cli.exit_codes import EXIT_RUNTIME
+from decoy.cli.io import LayoutError, mint_invocation_id
+from decoy.cli.scanning._engine_call import ScanUsageError, core_bytes, detail_document
+from decoy.ui.output import OutputMode, OutputState, emit_error
+from decoy.ui.theme import code, hint, success, warn
+
+if TYPE_CHECKING:
+    from decoy_engine import ScanSet
+
+SAVE_OPTION: Any = typer.Option(
+    False,
+    "--save",
+    help=(
+        "Keep the value-free scan as a record in the project library (`decoy library list`). "
+        "Local files only. A delimited file needs --no-header --column-names, because a saved "
+        "record never takes field names from a row of the file."
+    ),
+)
+LIBRARY_OPTION: Any = typer.Option(
+    None,
+    "--library",
+    metavar="DIR",
+    help="Library folder for --save and --output-detail (default: the project's .decoy).",
+)
+OUTPUT_DETAIL_OPTION: Any = typer.Option(
+    False,
+    "--output-detail",
+    help=(
+        "Also write the per-table detail, which can hold cell values, to protected library "
+        "scratch. The path is printed; the file is removed after 24 hours."
+    ),
+)
+
+DETAIL_OWNER = "scan-detail"
+DETAIL_FILE = "scan-detail.json"
+DETAIL_TTL = timedelta(hours=24)
+
+_NEEDS_NAMES = (
+    "--save needs declared column names for a delimited file: a saved scan never takes field "
+    "names from a row of the file."
+)
+_NEEDS_NAMES_HINT = (
+    "add --no-header --column-names a,b,c (row 1 is then scanned as data). If the file has a "
+    "header row, remove that row first, or scan without --save."
+)
+_NOT_LOCAL = "--save takes local files only."
+_NOT_LOCAL_HINT = "scan a local file, or scan without --save."
+_DETAIL_OFF = "--output-detail needs the library, and it is off or cannot be found here."
+_DETAIL_OFF_HINT = "unset DECOY_LIBRARY=off, or pass --library DIR."
+
+_SELF_DECLARING = frozenset({"parquet", "fixed_width"})
+
+
+def check_savable(descriptors: Mapping[str, Mapping[str, Any]]) -> None:
+    """Refuse (`ScanUsageError`) unless no column name of any source comes from a row of a file.
+
+    The one predicate for saving a scan; a command that saves a scan calls it before it reads.
+    Fails closed: a source this rule does not name is refused.
+    """
+    for source in descriptors.values():
+        if source.get("type") != "file":
+            raise ScanUsageError(_NOT_LOCAL, _NOT_LOCAL_HINT)
+        fmt = source.get("format")
+        if fmt in _SELF_DECLARING:
+            continue
+        if fmt == "csv" and source.get("has_header") is False and source.get("column_names"):
+            continue
+        raise ScanUsageError(_NEEDS_NAMES, _NEEDS_NAMES_HINT)
+
+
+def relative_to_project(core: Mapping[str, Any], base: Path) -> dict[str, Any]:
+    """A copy of the core whose table source paths are relative to the project folder `base`.
+
+    A record is read on other machines, so it keeps no absolute path (LIB plan LL8). A path with
+    no relative form (another drive on Windows) stays as it is.
+    """
+    from decoy_engine.config import SOURCE_PATH_FIELDS
+
+    out: dict[str, Any] = dict(core)
+    tables = []
+    for table in core.get("tables") or ():
+        descriptor = dict(table.get("descriptor") or {})
+        for name in SOURCE_PATH_FIELDS:
+            value = descriptor.get(name)
+            if isinstance(value, str) and os.path.isabs(value):
+                try:
+                    descriptor[name] = Path(os.path.relpath(value, base)).as_posix()
+                except ValueError:
+                    pass
+        tables.append({**table, "descriptor": descriptor})
+    out["tables"] = tables
+    return out
+
+
+@dataclass(frozen=True)
+class SaveOutcome:
+    """What `--save` and `--output-detail` did; `to_json` is the `--json` `library` member."""
+
+    status: str  # saved | skipped | failed
+    root: Path | None = None
+    record_id: str | None = None
+    code: str | None = None
+    detail: Path | None = None
+
+    def to_json(self) -> dict[str, str]:
+        out = {"status": self.status}
+        if self.root is not None:
+            out["root"] = str(self.root)
+        if self.record_id is not None:
+            out["record_id"] = self.record_id
+        if self.code is not None:
+            out["code"] = self.code
+        if self.detail is not None:
+            out["detail"] = str(self.detail)
+        return out
+
+    def say(self, state: OutputState, *, to_stderr: bool = False) -> None:
+        """The success lines under the card; a failure was already warned about."""
+        if state.mode is OutputMode.quiet:
+            return
+        console = state.err_console if to_stderr else state.console
+        if self.record_id is not None:
+            console.print(success("Saved:"), f"scan record {self.record_id[:19]}", markup=False)
+            console.print(hint("Next:"), code("decoy scan diff --latest"))
+        if self.detail is not None:
+            console.print(
+                hint("Detail (holds cell values, removed in 24 hours):"),
+                str(self.detail),
+                markup=False,
+            )
+
+
+@dataclass(frozen=True)
+class ScanSaveRequest:
+    """The three save options of one `decoy scan`."""
+
+    save: bool = False
+    library: Path | None = None
+    detail: bool = False
+
+    @property
+    def active(self) -> bool:
+        return self.save or self.detail
+
+    def open(self, descriptors: Mapping[str, Mapping[str, Any]]) -> ScanSaving | None:
+        """Check the request before any file is read. None when no save option was given."""
+        if not self.active:
+            return None
+        if self.save:
+            check_savable(descriptors)
+        root, problem = _resolve(self.library)
+        if self.detail and root is None:
+            raise ScanUsageError(_DETAIL_OFF, _DETAIL_OFF_HINT)
+        return ScanSaving(self, root, problem)
+
+
+def _resolve(flag: Path | None) -> tuple[Path | None, str | None]:
+    """(root, None), (None, None) when the library is off, or (None, code) when it cannot be used."""
+    from decoy.cli.library import LibraryError, resolve_root
+
+    try:
+        found = resolve_root(flag=flag)
+    except LayoutError as exc:
+        return None, str(getattr(exc, "code", "layout"))
+    except LibraryError as exc:
+        return None, exc.code
+    return (found.path, None) if found.records else (None, None)
+
+
+@dataclass(frozen=True)
+class ScanSaving:
+    request: ScanSaveRequest
+    root: Path | None
+    problem: str | None = None
+
+    def persist(
+        self, state: OutputState, where: Mapping[str, Any], core: Mapping[str, Any], result: ScanSet
+    ) -> SaveOutcome:
+        """Write what was asked, after every table scanned. A failed record save warns and keeps
+        the exit code (plan 4.17); a failed detail write is a runtime failure (exit 3)."""
+        detail = self._write_detail(state, where, result) if self.request.detail else None
+        if not self.request.save:
+            return SaveOutcome("skipped", self.root, detail=detail)
+        if self.root is None:
+            status = "failed" if self.problem is not None else "skipped"
+            note = "the scan record was not saved" + (
+                "" if self.problem is not None else " (the library is off)"
+            )
+            self._warn(state, self.problem, note)
+            return SaveOutcome(status, None, None, self.problem, detail)
+        from decoy.cli.library import store_scan_set
+
+        stored = store_scan_set(
+            relative_to_project(core, self.root.parent),
+            root=self.root,
+            invocation_id=mint_invocation_id(),
+        )
+        if stored.status != "stored":
+            self._warn(state, stored.code, "the scan record was not saved in the library")
+            return SaveOutcome("failed", self.root, None, stored.code, detail)
+        return SaveOutcome("saved", self.root, stored.scan, None, detail)
+
+    def _write_detail(self, state: OutputState, where: Mapping[str, Any], result: ScanSet) -> Path:
+        from decoy.cli.library import LibraryError, open_library
+
+        assert self.root is not None  # `open` refused a detail request with no library
+        failure: str | None = None
+        path: Path | None = None
+        try:
+            with open_library(self.root).scratch(
+                DETAIL_OWNER, mint_invocation_id(), ttl=DETAIL_TTL
+            ) as allocation:
+                allocation.write(DETAIL_FILE, core_bytes(detail_document(result)))
+                path = allocation.path / DETAIL_FILE
+        except LibraryError as exc:
+            failure = exc.code
+        except OSError:
+            failure = "library_write_failed"
+        if failure is not None or path is None:
+            emit_error(
+                state,
+                "scan",
+                "the scan detail file could not be written.",
+                code=failure,
+                context=where,
+            )
+            raise typer.Exit(code=EXIT_RUNTIME)
+        return path
+
+    @staticmethod
+    def _warn(state: OutputState, code_: str | None, note: str) -> None:
+        # Not gated on --quiet: a warning about a lost record is not chatter.
+        label = f"{code_}: " if code_ else ""
+        state.err_console.print(warn("warning:"), f"{label}{note}", markup=False)

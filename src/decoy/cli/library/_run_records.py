@@ -11,6 +11,9 @@ The run-result record stores the document `cli/run/_result.py` built, as built (
 rebuilds nothing). Its envelope links one way to the evidence record of the same run when one was
 stored: an id hashes its links, so a later record can never be linked from an earlier one.
 
+A scan's record (`store_scan_set`, `decoy scan --save`) goes through the same write path, but it is
+opt-in: a plain `decoy scan` writes nothing (owner answer OQ-8, 2026-12-10).
+
 Records are on by default (4.16): `--no-library` or `DECOY_LIBRARY=off` skips them. A store that
 fails never fails the run (4.17): `store_evidence` returns a coded outcome for the caller to warn
 with, and never raises.
@@ -26,7 +29,7 @@ from typing import Any, Literal
 
 from decoy.cli.library._errors import LIBRARY_WRITE_FAILED, LibraryError
 
-__all__ = ["StoreOutcome", "store_evidence", "store_run_result"]
+__all__ = ["StoreOutcome", "store_evidence", "store_run_result", "store_scan_set"]
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ class StoreOutcome:
     evidence: str | None = None
     result: str | None = None
     code: str | None = None
+    scan: str | None = None
 
     def to_json(self) -> dict[str, str]:
         out: dict[str, str] = {"status": self.status}
@@ -48,6 +52,8 @@ class StoreOutcome:
             out["evidence"] = self.evidence
         if self.result is not None:
             out["result"] = self.result
+        if self.scan is not None:
+            out["scan"] = self.scan
         if self.code is not None:
             out["code"] = self.code
         return out
@@ -166,4 +172,23 @@ def store_run_result(
         ),
         stored=lambda root, rid: StoreOutcome("stored", root=root, evidence=evidence, result=rid),
         failed=lambda root, code: StoreOutcome("failed", root=root, evidence=evidence, code=code),
+    )
+
+
+def store_scan_set(core: Mapping[str, Any], *, root: Path, invocation_id: str) -> StoreOutcome:
+    """Put a scan's value-free core (`scan-set/v1`, with its path fields already relative to the
+    project folder by the caller) as a `scan-set` record in the library at `root`.
+
+    A scan has no pipeline, so the envelope labels hold the table names only. A rescan of
+    unchanged data is a new record (`created_at` and `invocation_id` differ); `payload_digest`
+    shows the content is the same. Never raises.
+    """
+    return _put_record(
+        "scan-set",
+        core,
+        root=root,
+        invocation_id=invocation_id,
+        meta=lambda: ({"tables": sorted(str(t["name"]) for t in core.get("tables") or ())}, []),
+        stored=lambda root, rid: StoreOutcome("stored", root=root, scan=rid),
+        failed=lambda root, code: StoreOutcome("failed", root=root, code=code),
     )
