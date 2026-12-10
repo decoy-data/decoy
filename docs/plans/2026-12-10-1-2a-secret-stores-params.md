@@ -660,3 +660,8 @@ change, because they hash the file's bytes. They show that the file changed, not
 which secret. Promise 3 and AT-83-11 now say so. A parameter or the flag keeps the locator out of
 the file.
 file; B1, B4, H1, H2, H6 (b, c, d), H7 and H8 belong to the stubs.
+
+## 17. Review record: the advisor redesign check
+
+- **V1, `param.command_unsupported` too late for multi-pipeline commands on the PP-C1 head.** Closed by merge order. PP-C1 and PP-C1b are one stacked pair: one full suite on the stack top merged into main, then both merge in order in the same tick, with no CLI release or tag between them. So no released CLI accepts parameter declarations without the two-pass opening in `ci check` and `run --all`. A builder that cannot land PP-C1b in the same tick holds PP-C1.
+- **The update-check cache write before `protect()`.** Orchestrator ruling: not a V1. It needs the user to name `update-check.json`, or a hard link to it, as the parameter file. V2-LOG: move the update-cache refresh after option parsing, or route it through the atomic writer family, in a later row.
