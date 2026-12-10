@@ -18,6 +18,7 @@ Triage empties this page. Each item gets exactly one outcome:
 
 ## Untriaged
 
+- 2026-12-10, codebase review toolkit ([handoff](../handoffs/2026-12-10-codebase-review-toolkit.md)): the tool and method list for the alpha quality audit and STRUCTURE-REVIEW, with references. Gaps found: no secret scan and no workflow security scan in either repo, no advisory scan of the CLI lock files or of the native `Cargo.lock`, no dead-code or dependency-declaration check, no random test order. Proposal: run gitleaks, zizmor, cargo-deny, deptry, OSV-Scanner, vulture and a hotspot ranking read-only in spare capacity, then decide which become gates. Owner questions in section 10. Proposal only; no row changed.
 - 2026-12-10, enterprise readiness review ([record](../records/2026-12-10-enterprise-readiness-reconciliation.md)): eight findings E1 to E8 on what blocks enterprise use after 1.5, each with a proposed move (row 86 to 1.5; row 83 to 1.2; row 72 to 1.1; slots for CLIENT-KEYS, TOKEN-VAULT-MAC, VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED and DRIFT-LIGHT; a two-minor security window; no runtime license check in row 90a; a dated platform restart). Proposal only; no row changed.
 - 2026-11-22, header promo video (vault `10_Projects/decoy/header-promo-video-2026-11-22.md`): `decoy scan` does not flag a 16-digit `card_number` column.
 - 2026-11-22, header promo video: the run card prints `v` where a check mark is expected.
