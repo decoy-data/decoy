@@ -551,6 +551,8 @@ secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 
 
 ## 12. Owner questions (recommended answer first)
 
+**Answered 2026-12-10 (owner): accept every recommended answer in this section, Q18 included (all three behaviors).**
+
 - **Q4. Live checks for the cloud adapters (decided, owner 2026-12-10).** Build all three. Google Secret Manager gets its live check in 1.2: one recorded manual development run with the `decoy-test-ops` service account (GCP is allowed for development, not for running tests). AWS and Azure ship marked "ready to test, not live-verified". The owner runs those live checks later from the OPEN-LIVE-CHECKS list.
 - **Q5. Which store SDKs go into the signed download and the image?** Recommended: `hvac` (pure Python) in every artifact. AWS works wherever the existing `cloud` extra is installed; put `cloud` in the signed download if it is not there already (83-C2 checks and the guide says which artifact carries what). The Google and Azure SDKs are pip extras in 1.2.
 - **Q6. YAML parameter form `{param: name}`, whole value only?** Recommended: yes. No string interpolation, so a value cannot change the config around it.
