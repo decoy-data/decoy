@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from decoy._safe_messages import checked_or_legacy_str, render
+
 # The capacity check's name; `decoy.cli.gate` keys its chunked-route rule on it.
 CAPACITY_CHECK = "capacity.out_of_core_fk"
 # A plan the engine cannot compile, found while pricing capacity. Not CAPACITY_CHECK, so the
@@ -22,6 +24,9 @@ class _CheckResult:
     # carried as its own field so a --json caller can assert on it directly
     # instead of parsing `message` text (R9).
     code: str | None = None
+
+    def __post_init__(self) -> None:
+        self.message = render(checked_or_legacy_str(self.message, site="preflight.check_result"))
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {

@@ -66,6 +66,7 @@ CREATED_IN = {
     "member-name-sites-allow": "DECOY-LANG-S4",
     "kind-canary-pending": "L1c.2",
     "one-error-emitter": "CL0",
+    "cli-exception-text-copies": "F31-AC3a",
     "run-exit-owners": "RESULT-C-DOC2",
     "run-exit-owners-io": "SCAN-ML-C2a",
     "env-reads": "CL2",

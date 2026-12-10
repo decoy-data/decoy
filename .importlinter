@@ -31,6 +31,8 @@ layers =
     _config_file | _outbound | safe_url
     _private_file | _version | _yaml_errors | lang
     _source_positions | _stability
+    _safe_messages
+    _safe_slots
 ignore_imports =
     decoy.ci.adapters -> decoy.cli.evidence
     decoy.ci.adapters -> decoy.cli.exit_codes

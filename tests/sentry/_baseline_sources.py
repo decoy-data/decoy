@@ -134,6 +134,7 @@ def canary_table_reasons(text: str) -> dict[str, str]:
 # Sentries whose keys are recomputed, by registry id. Every other sentry is kind ``json``.
 READERS: dict[str, FromFile | FromScan | FromLimits] = {
     "one-error-emitter": FromScan("tests/sentry/cli_text/_error_sites.py"),
+    "cli-exception-text-copies": FromScan("tests/sentry/cli_text/_exc_copies.py"),
     "env-reads": FromScan("tests/sentry/io_policy/_env_read_sites.py"),
     "json-stdout-writes": FromScan("tests/sentry/cli_text/_stdout_sites.py"),
     "private-file-sinks": FromFile("tests/sentry/io_policy/file_sinks.toml", sink_row_reasons),

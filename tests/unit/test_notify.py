@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from unittest import mock
 
 import pytest
+from decoy_engine.safe_output import SafeText
 
 from decoy.notify import (
     NotifyChannel,
@@ -129,7 +130,7 @@ def test_build_run_event_failure_severity_is_error():
         row_count=None,
         started_at=None,
         finished_at=None,
-        error_summary="unknown_provider: no_such_provider",
+        error_summary=SafeText.const("unknown_provider: no_such_provider"),
     )
     assert event["severity"] == "error"
     assert event["status"] == "failure"

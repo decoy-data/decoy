@@ -185,6 +185,11 @@ baseline = "tests/sentry/baselines/one-error-emitter.json"
 kind = "from_scan"
 
 [[sentry]]
+id = "cli-exception-text-copies"
+baseline = "tests/sentry/baselines/cli-exception-text-copies.json"
+kind = "from_scan"
+
+[[sentry]]
 id = "env-reads"
 baseline = "tests/sentry/baselines/env-reads.json"
 kind = "from_scan"

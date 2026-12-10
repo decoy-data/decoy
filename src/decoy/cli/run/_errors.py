@@ -7,6 +7,7 @@ import typer
 
 from decoy import _mask_secret_guidance, _native_gate
 from decoy._atomic import AtomicWriteError, describe
+from decoy._safe_messages import label_of
 from decoy.cli import exit_codes as _exit_codes
 from decoy.cli import gen
 from decoy.cli.extras import (
@@ -319,7 +320,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         row_count=None,
         started_at=ctx._run_started_at,
         finished_at=datetime.now(timezone.utc),
-        error_summary=type(exc).__name__,
+        error_summary=label_of(exc),
         state=ctx.state,
     )
 
