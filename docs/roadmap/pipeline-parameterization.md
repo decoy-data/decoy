@@ -33,6 +33,106 @@ One values file can serve several pipelines, so a name in the file that this pip
 
 A later layer can read values from environment variables such as `DECOY_PARAM_orders_path`, placed between the CLI and the values file. It is not part of steps 1 and 2.
 
+## User documentation
+
+The build is not complete until the user docs explain parameters. That means the CLI reference for `--param` and `--param-file`, a `.decoy` language page for `param`, and a guide page on the public docs site (decoy-web). The guide page uses the content below. It follows the same rules as Terraform variables and dbt vars, so users who know those tools find the same order.
+
+### What a parameter is
+
+A parameter is a value that the person or job running the pipeline supplies. Use one when the same reviewed pipeline runs on different files each time, for example a dated nightly export or one folder per client.
+
+| | `param` | `let` |
+|---|---|---|
+| Who sets it | The caller, at run time | The author, in the file |
+| Changes between runs | Yes | No |
+| Written with | `$name` | `name` |
+| Allowed in | Source and target locations, `mask_secret_ref` | Mask and generate settings and rules |
+
+A parameter cannot change a masking rule. The rules a reviewer approves are the same on every run.
+
+### Declaring parameters
+
+```decoy
+param orders_path                         // required
+param qa_orders_path = "qa_orders.csv"    // optional, with a default
+```
+
+### Supplying values
+
+| Method | Example | Use it for |
+|---|---|---|
+| Command line | `--param orders_path=inputs/orders.csv` | One-off runs and overrides |
+| Values file | `--param-file nightly.params` | Scheduled jobs |
+| Default in the file | `param qa_orders_path = "qa_orders.csv"` | The usual value |
+
+A values file has one `name=value` per line. Blank lines and lines that start with `#` are ignored. The value is everything after the first `=`, so a value can contain `=`.
+
+### Which value wins
+
+For each parameter, Decoy uses the first value it finds:
+
+1. `--param` on the command line
+2. The values file
+3. The default in the pipeline file
+
+The same name in the values file and on the command line is allowed: the command line wins for that run. This is how a one-off replay changes one value and keeps the rest of the nightly file.
+
+Worked example. `nightly.params` holds:
+
+```text
+orders_path=inputs/orders-2026-12-10.csv
+qa_orders_path=qa_orders_2026_12_10.csv
+```
+
+Command:
+
+```sh
+decoy run retail.decoy --param-file nightly.params --param orders_path=inputs/orders-replay.csv
+```
+
+| Parameter | Value used | Source |
+|---|---|---|
+| `orders_path` | `inputs/orders-replay.csv` | command line |
+| `qa_orders_path` | `qa_orders_2026_12_10.csv` | values file |
+| `customers_path` | `inputs/customers.csv` | default |
+
+### Errors and warnings
+
+Decoy checks every binding before it reads a source or writes a target.
+
+| Situation | Result |
+|---|---|
+| A required parameter has no value | Error |
+| `--param` names a parameter the pipeline does not declare | Error, probably a typo |
+| The values file names a parameter the pipeline does not declare | Warning, so one file can serve several pipelines |
+| The same name twice with `--param`, or twice in one values file | Error |
+| A declared parameter is not used in the pipeline | Error |
+| A value is not valid for the field that uses it | Error that names the parameter and the field |
+| The same name in the values file and on the command line | Not an error: the command line wins |
+
+Each error has a reason code. The docs page lists the codes when they exist.
+
+### Relative paths
+
+| Where the value comes from | Relative to |
+|---|---|
+| `--param` | The current directory |
+| Values file | The directory of the values file |
+| Default in the pipeline | The directory of the pipeline file |
+
+A scheduled job that passes a relative path with `--param` must set its working directory, or pass an absolute path.
+
+### What the run records
+
+The result document and the evidence manifest list each parameter, its final value, and its source (command line, values file or default). A `mask_secret_ref` parameter records only the reference, such as `env:DECOY_MASK_KEY`, never the secret. When a values file supplies a value, the evidence also records a fingerprint of the resolved bindings.
+
+### Questions users ask
+
+- Can I use `${...}` in YAML? No. It stays refused with `config.variable_token`. Declare a parameter instead.
+- Can a parameter change a strategy, a date-shift window or a row cap? No. See "Other value positions" below.
+- Can I set a parameter from an environment variable? Not in steps 1 and 2. A later layer can add `DECOY_PARAM_<name>` between the command line and the values file.
+- Does a pipeline with no parameters change? No. It runs exactly as before.
+
 ## Complete retail example
 
 Save this as `retail.decoy`. The declaration and reference spelling illustrates the planned syntax.
