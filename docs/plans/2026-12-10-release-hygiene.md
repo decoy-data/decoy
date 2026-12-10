@@ -4,7 +4,7 @@ Status: plan
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN), `cross-cutting-concerns.md`, `documentation.md`, `destructive-operations.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `testing.md` (Test depth), `workspace-and-vcs.md` (commit messages)
 
-Row: RELEASE-HYGIENE in `docs/roadmap/groups/release.md` (branch `docs/roadmap-rows-1210`). Date: 2026-12-10. Bases: CLI `origin/main` `99a96e34`, engine `origin/main` as fetched on 2026-12-10. Repos: `C:` is `decoy-data/decoy`, `E:` is `decoy-data/decoy-engine`. Both are public.
+Row: RELEASE-HYGIENE in `docs/roadmap/groups/release.md` (branch `docs/roadmap-rows-1210`). Date: 2026-12-10. Revision 2: it closes the seven blocking and five medium findings of the first plan review, and records the settled decisions in section 20. Bases: CLI `origin/main` `99a96e34`, engine `origin/main` as fetched on 2026-12-10. Repos: `C:` is `decoy-data/decoy`, `E:` is `decoy-data/decoy-engine`. Both are public.
 
 This file is written to the old document convention. It names the markers it bans, so the check in section 5 would refuse it. Sweep D2 cleans it with the other plans. The marker list then has one home, `ci/hygiene.toml`.
 
@@ -25,12 +25,12 @@ Board key RELEASE-HYGIENE-HISTORY is answered by item 5. Nothing in this plan re
 
 Guarantee, when the last slice is merged:
 
-- G1. No tracked path on main of either repo matches the path denylist.
-- G2. No tracked text file on main holds a review-history marker or an owner marker, outside the rule file and its own tests.
-- G3. A PR to main that adds a denied path or a marker cannot merge. The check is a required job.
-- G4. Every denied path pattern is a `.gitignore` row, so a local agent file cannot be staged by accident.
-- G5. The built wheel, sdist and release bundle hold no denied path and no marker.
-- G6. Agents and local tools still find their files, at one fixed private path.
+- W1. No tracked path on main of either repo matches the path denylist.
+- W2. No tracked text file on main holds a review-history marker or an owner marker, outside the rule file and its own tests.
+- W3. A PR to main that adds a denied path or a marker cannot merge. The check is a required job.
+- W4. Every denied path pattern is a `.gitignore` row, so a local agent file cannot be staged by accident.
+- W5. The built wheel, sdist and release bundle hold no denied path and no marker.
+- W6. Agents and local tools still find their files, at one fixed private path.
 
 Non-goals:
 
@@ -62,7 +62,7 @@ Custom code that remains: one stdlib script per repo (the scanner) and one rule 
 
 ### 4.1 Layout
 
-One private repo, `decoy-data/decoy-internal`, checked out at `/home/cam/vscode/decoy-internal`. It has one tree per public repo. One repo is recommended over two because review history and handoffs often span both repos (question Q1).
+One private repo, `decoy-data/decoy-internal`, checked out at `/home/cam/vscode/decoy-internal`. It has one tree per public repo (settled Q1). Review history and handoffs often span both repos, so one repo holds both.
 
 ```
 decoy-internal/
@@ -87,7 +87,7 @@ Found with `grep` over `~/bin`, `~/dev-rules`, `~/.claude`, `~/dev-loop-plugin`,
 
 | Reader | Reads today | After |
 |---|---|---|
-| Claude Code, in any worktree | `CLAUDE.md` at the worktree root | A symlink at the same path to `decoy-internal/<repo>/agent/CLAUDE.md`. `.gitignore` hides it. |
+| Claude Code, in any worktree | `CLAUDE.md` at the worktree root | A link (or a copy, see 4.3) at the same path, from `decoy-internal/<repo>/agent/CLAUDE.md`. `.gitignore` hides it. |
 | Codex (`~/bin/codex-review`, `codex-fix`, `codex-builder`, `codex-docs`) | `AGENTS.md` at the worktree root | A symlink, same pattern. Each wrapper calls the link helper before it starts Codex. |
 | Engine push gate | `E:.claude/settings.json` registers `E:.claude/hooks/decoy-quality-gate.sh` as a `PreToolUse` hook | S0 first checks if the user-level `pr_gate.py` and `check-push-gate.py` hooks already cover it. If they do, the engine hook is retired. If not, it is registered in `~/.claude/settings.json` and runs from `decoy-internal/engine/agent/hooks/`, with a guard that exits 0 outside an engine checkout. Nothing then needs to exist under `.claude/` in a worktree. |
 | `rules_gate` hook (`~/dev-loop-plugin/hooks/rules_gate.py`) | lints `docs/plans/*.md` and `docs/handoffs/*.md` | Plans: unchanged. Handoffs: add `decoy-internal/*/handoffs/` to its handoff paths. It also calls the scanner on each plan it lints (section 8). |
@@ -97,7 +97,7 @@ Found with `grep` over `~/bin`, `~/dev-rules`, `~/.claude`, `~/dev-loop-plugin`,
 | Vault notes | 257 notes cite `docs/handoffs/...` | Old notes are history and stay as written. The loop prompt and the builder brief get the new path. |
 | `C:tests/sentry/test_engine_internal_boundary.py` and `tests/sentry/baselines/engine-internal-allow.json` | `docs/handoffs/inputs/cli-needs-engine-public-api.md` (11 references) | That file is an engineering register, not a handoff. It moves inside the repo to `docs/roadmap/engine-api-needs.md`. The sentry constant and the ten baseline strings change in the same slice. |
 | `C:tests/sentry/release/test_retired_name_residual.py` | allow rows for `docs/handoffs/`, `docs/superpowers/plans/`, `docs/overnight-dev/findings/` | The three rows are removed with the folders. |
-| `C:pyproject.toml` and `E:pyproject.toml` sdist `exclude` | `docs/handoffs`, `docs/superpowers/plans`, `docs/overnight-dev/findings`, `.claude` | Rows removed with the paths. |
+| `C:pyproject.toml` and `E:pyproject.toml` sdist `exclude` | `docs/handoffs`, `docs/superpowers/plans`, `docs/overnight-dev/findings`, `.claude` | Rows stay until AT-6 has passed on main, then leave in P1. |
 | `E:scripts/dev/gates.sh` `NON_CODE_GLOBS` | `.aiignore`, `.claude/*` | Rows removed. |
 | `E:.github/workflows/ci.yml` and `E:.mergify.yml` comments | `CAM-STEPS.md` | Comments reworded when the file moves. |
 | Source comments | `CLAUDE.md` as the home of the engineering rules: 41 lines in 37 engine `src` files, 7 engine test files, 3 CLI `src` files | The rules text (module size cap, established methodology, validation never mutates, comments) moves into each repo's `CONTRIBUTING.md` under "Engineering rules". Comments are re-pointed in sweep D5. |
@@ -105,13 +105,24 @@ Found with `grep` over `~/bin`, `~/dev-rules`, `~/.claude`, `~/dev-loop-plugin`,
 
 ### 4.3 The link helper
 
-`~/bin/decoy-agent-link`: given a directory, it finds the repo by its `origin` URL and makes the two symlinks if they are missing. It is the one place that knows the mapping. Three callers:
+`~/bin/decoy-agent-link`: given a directory, it finds the repo by its `origin` URL and puts the two instruction files in place if they are missing. It is the one place that knows the mapping. With `--all` it walks every checkout: each clone under `/home/cam/vscode` whose `origin` is one of the two repos, and every entry of that clone's `git worktree list`.
 
-1. The local `post-checkout` hook in each repo's shared `.git/hooks/` (the engine has one already, for `qmd-refresh`; the CLI gets one). It covers every new worktree.
-2. A user-level `SessionStart` hook. It covers the 50 or more worktrees that exist today.
-3. The Codex wrappers.
+Scale on 2026-12-10: `git worktree list` gives 166 entries in the engine and 83 in the CLI (the review counted 154 and 81 a few hours earlier). There are also 17 `wt-acct2-*` directories, one of them a separate clone, and the clone `engine-tag-0285`. The helper lists them itself and never trusts a count.
 
-If S0 finds that an agent tool does not follow a symlinked instruction file, the helper copies the file instead, and a `SessionStart` check refuses a copy that differs from the source.
+Which event puts the files back, and which caller handles it:
+
+| Event | git hook that fires | Caller |
+|---|---|---|
+| `git worktree add`, `git switch`, `git checkout <branch>` | `post-checkout` | `post-checkout` in each repo's shared `.git/hooks/`. The engine hook today exits unless `$3` is `1` and then only runs `qmd-refresh`. The link call goes before that test, because a new worktree must get its files whatever the flag says. The CLI gets the same hook. |
+| `git merge`, `git pull` (main deletes the tracked files in the worktree) | `post-merge` | `post-merge`. The engine has one for `qmd-refresh`; the call is added. The CLI gets one. |
+| `git rebase`, `git commit --amend` | `post-rewrite` | `post-rewrite`, new in both repos. |
+| The A2 merge itself | none in the other worktrees | `decoy-agent-link --all`, run by the orchestrator in the same step as each A2 merge, and again after the first fetch that follows it. |
+| A Codex run | none | the Codex wrappers call the helper first. |
+| A Claude Code session start | none | the user-level `SessionStart` hook, with the limit below. |
+
+S0 must prove one more case: a worktree with no `CLAUDE.md` when the session starts. The `SessionStart` hook makes the link. The proof is that the same session then lists the file as loaded. If it does not, `SessionStart` cannot be a creator. In that case the files are placed ahead of time only (the git hooks and `--all`), in copy mode, and `SessionStart` stops the session with a one-line message when the file is missing or differs from the source.
+
+Link mode is used only if S0 shows that both agent tools follow a symlinked instruction file. Otherwise the helper copies, and `--all` refreshes every copy when the source changes.
 
 Cloud sessions that clone from GitHub will not have the files. The dev loop runs on the devbox only, so this is accepted and stated in `decoy-internal/README.md`.
 
@@ -119,7 +130,7 @@ Cloud sessions that clone from GitHub will not have the files. The dev loop runs
 
 ### 5.1 Rule file
 
-`ci/hygiene.toml` in each repo. The CLI copy is the source. The engine copy is a vendored copy, kept equal the way `ci/required-jobs.toml` formats are kept equal today.
+`ci/hygiene.toml` in each repo. The CLI copy is the source. The two files must be equal except for the lines of `scan.exempt`, which is the one declared difference. The scanner prints a digest of the file with `scan.exempt` removed (`hygiene_check.py digest`), and each repo's sentry test pins the digest of the other repo's file, so a change on one side is red until the other side follows.
 
 ```toml
 schema = 1
@@ -135,7 +146,7 @@ deny = [
 
 [[marker]]         # class B, review history
 id = "agent-name"
-pattern = '''\b([Dd]ennis|[Cc]odex|Barry|Claude|CLAUDE\.md|AGENTS\.md|Opus \d|Sonnet|Haiku|Fable \d|GPT-\d|gpt-\d)\b'''
+pattern = '''\b([Dd]ennis|[Cc]odex|[Bb]arry|Claude|Opus \d|Sonnet|Haiku|Fable \d|GPT-\d|gpt-\d)\b|CLAUDE\.md|AGENTS\.md|\bclaude/[a-z0-9]'''
 
 [[marker]]
 id = "verdict"
@@ -143,7 +154,7 @@ pattern = '''\bNO-GO\b|\bR\d+ (GO|NO-GO)\b|\bGO-WITH'''
 
 [[marker]]
 id = "gate-round"
-pattern = '''[Pp]lan gate|plan-gate|[Rr]e-?gated?\b|[Rr]eview round|[Ff]ix round|[Gg]ate table|double gate|cross-model|\b(gate|review) (round|R) ?\d'''
+pattern = '''[Pp]lan gate|plan-gate|plangate|\b[Rr]e-?gate[ds]?\b|[Rr]eview round|[Ff]ix round|[Gg]ate table|double gate|cross-model|\b(gate|review) (round|R) ?\d'''
 
 [[marker]]
 id = "agent-role"
@@ -155,17 +166,34 @@ pattern = '''\(owner,? ?(on )?20\d\d-\d\d-\d\d|\b[Oo]wner,? (on )?20\d\d-\d\d-\d
 
 [[marker]]
 id = "owner-addressed"
-pattern = '''[Oo]wner (question|Q\d|decision|call|answer|approv\w*|said|asked|wants|review)|(for|ask|with|to) the owner|[Oo]pen owner'''
+pattern = '''[Oo]wner (question|Q\d|decision|call|answer|approv\w*|said|asked|wants|review)|\b(asks?|asked|tell|told|flag(ged)?|escalated?|report(ed)?|questions?|decision|handoff|note) (for|to|with) the owner|[Oo]pen owner'''
 
 [[marker]]
 id = "owner-name"
 pattern = '''\bCam\b|CAM-STEPS|/home/cam\b'''
 
 [scan]
-exempt = ["ci/hygiene.toml", "tests/unit/release/test_hygiene_check.py"]
+# Data paths: checked by path (class A) only. Their content is test data, not prose.
+data = [
+  "tests/fixtures/**", "tests/perf_fixtures/**", "tests/snapshots/**", "tests/vectors/**",
+  "**/golden/**", "**/goldens/**", "testflight/jobs/**", "examples/in/**", "examples/out/**",
+  "*.csv", "*.tsv", "*.jsonl", "*.parquet", "*.lock",
+]
+# Per repo. The only lines that may differ between the two repos.
+exempt = [
+  "ci/hygiene.toml",
+  "tests/unit/release/test_hygiene_check.py",
+  "docs/roadmap/branch-register.md",   # CLI only; removed by REPO-CLEANUP (settled Q5)
+]
 ```
 
-These are close to the patterns the scale numbers in section 6 were measured with (the appendix gives the exact ones). The builder may tighten a pattern that gives false hits, and records each change in the PR. A bare `round N` is not a marker: format-preserving encryption code uses it in its real meaning.
+Three false-positive fixes from the first review are in these patterns:
+
+- `re-?gate` matched "aggregate". The arm is now `\b[Rr]e-?gate[ds]?\b`. It has no hit on "aggregate" in either repo.
+- Bare agent names matched generated person names in golden data ("Connor Dennis", "Port Dennis"). Those files are now in the declared `scan.data` class and are checked by path only. Outside `scan.data`, a search of both repos found no person-name hit: every remaining hit is a reviewer mention.
+- `(with|to) the owner` matched file-permission prose (`E:src/decoy_engine/fileaccess/_output.py:18` and `:149`, `_local.py:170`, and `C:` `_mask_secret.py:22`). The arm now needs an addressing word before it. Those four lines no longer match.
+
+A bare `round N` is not a marker: format-preserving encryption code uses it in its real meaning. The builder may tighten a pattern that still gives a false hit, and records each change in the PR.
 
 Rejected: an allowlist of the whole tree (the first form of this row). The decision is a denylist of named classes, and an allowlist would need an entry for each of about 7,200 tracked files.
 
@@ -179,17 +207,22 @@ Rejected: an allowlist of the whole tree (the first form of this row). The decis
 | `gitignore` | `.gitignore` | same job: every `paths.deny` row must be present |
 | `archive FILE...` | members of a wheel, sdist or bundle | the packaging jobs |
 | `file PATH...` | named files | `rules_gate`, so a planner sees findings when the plan is written |
+| `digest` | the rule file | the cross-repo equality pin (5.1) |
 
-Binary files and files that are not UTF-8 are checked by name only.
+Binary files, files that are not UTF-8 and `scan.data` files are checked by name only.
+
+`.gitignore` must name the denied paths, and three of those names are also markers (`CLAUDE.md`, `AGENTS.md`, `.codex/`). So `tree` mode skips a `.gitignore` line when the whole line, after trimming, equals a `paths.deny` row. Every other line of `.gitignore` is scanned as text.
 
 ### 5.3 The ratchet
 
-Main has about 6,500 marker lines today (section 6). The check cannot start strict. It starts with a baseline: `tests/sentry/baselines/hygiene.json`, a count per file and class. Rules:
+Main has about 5,400 marker lines today (section 6). The check cannot start strict. It starts with a baseline: `tests/sentry/baselines/hygiene.json`, a count per file and marker id. Rules:
 
 - A file with no entry must be clean. Every new file is clean from its first commit.
-- A file's count may fall and may never rise.
+- A count may fall and may never rise.
 - A fall must be written back, so the baseline always equals the tree. The job prints the command.
 - Denied paths get baseline entries only until slice A2 removes them. After A2 the path class has no baseline.
+
+The baseline is keyed by marker id, not by class. A PR cannot remove a verdict line and add an agent name in the same file under one count. The hole that remains is a swap inside one marker id in one file: a PR removes one agent name and adds another on a different line. That is accepted. It is the same tradeoff the retired-name baseline makes, each sweep empties the file's entry anyway, and review sees the added line.
 
 Each sweep deletes entries. When the file is empty, the last slice removes baseline support from the scanner.
 
@@ -198,12 +231,22 @@ Each sweep deletes entries. When the file is empty, the last slice removes basel
 - Rule: no AI workflow path, review-history marker or owner marker reaches main or a release artifact.
 - Choke point: `ci/hygiene.toml` read by `scan()`. No caller has its own pattern list. The hand-written `.claude` test in `E:tests/packaging/test_wheel_ships_pack.py` is replaced by a call to it.
 - Guard: `tests/sentry/release/test_hygiene.py` (CLI) and `tests/sentry/test_hygiene.py` (engine) walk `git ls-files`, not a list kept by hand. The packaging tests walk the real built archives.
-- Mutations that must turn the guard red, each proved once in a scratch copy and recorded in the S1 PR: (1) add an empty `CLAUDE.md` at the root; (2) add the line `Codex R2 GO` to a clean doc; (3) add `(owner 2026-12-10)` to a clean doc; (4) delete the `.claude/` row from `.gitignore`; (5) add `docs/handoffs/x.md` to a built sdist; (6) raise one count in the baseline by hand with no matching line.
+- Mutations that must turn the guard red, each proved once in a scratch copy and recorded in the S1 PR:
+  1. add an empty `CLAUDE.md` at the root;
+  2. add the line `Codex R2 GO` to a clean doc;
+  3. add `(owner 2026-12-10)` to a clean doc;
+  4. delete the `.claude/` row from `.gitignore`;
+  5. add `docs/handoffs/x.md` to a built sdist;
+  6. raise one count in the baseline by hand with no matching line;
+  7. add the comment line `# Codex notes` to `.gitignore`. It must be red, while a `.gitignore` that holds only the exact deny rows is green. This proves the skip in 5.2 is by whole line.
+- Cases that must stay green, as unit tests: a line with "aggregate"; a `scan.data` CSV that holds "Connor Dennis"; the sentence "born mode with the owner bits forced".
 - Seed test: the walk must report a file that a text search of the working tree would miss, namely a tracked file under a dot directory.
 
 ## 6. Scale
 
-Measured on both `origin/main` trees on 2026-12-10 with `git grep -c` and the patterns in the appendix. A line with two markers counts once. These are estimates. Class B counts are upper bounds: the names match some branch names and a few ordinary words. The S1 baseline gives the exact numbers.
+Measured on both `origin/main` trees on 2026-12-10 with `git grep -I -c -E` and the patterns in the appendix, which are the section 5.1 patterns in POSIX form. `scan.data` paths and `.gitignore` are left out, as the scanner leaves them out. A line with two markers counts once. These are estimates. The S1 baseline gives the exact numbers.
+
+Revision 2 re-measured everything with the corrected patterns. The engine total fell from 1,090 files and 5,166 lines to 886 files and 4,153 lines. Most of the fall is the "aggregate" false hit in source and tests. The CLI total fell from 240 files and 1,311 lines to 223 and 1,269.
 
 ### 6.1 Class A, AI workflow paths
 
@@ -218,24 +261,28 @@ Two more engine root files leave under classes B and C: `SC1-REVIEW-NOTES.md` an
 
 | Area | CLI B | CLI C | CLI either | Engine B | Engine C | Engine either |
 |---|---|---|---|---|---|---|
-| `docs/plans/` | 44 / 199 | 36 / 138 | 44 / 325 | 234 / 1,826 | 198 / 701 | 250 / 2,416 |
-| `docs/records/` | 24 / 73 | 20 / 60 | 34 / 133 | 105 / 507 | 47 / 99 | 117 / 602 |
-| roadmap (`docs/ROADMAP.md`, `docs/roadmap/`, `docs/RECENTLY-SHIPPED.md`) | 18 / 84 | 28 / 246 | 29 / 312 | 0 | 0 | 0 |
-| other `docs/` | 12 / 220 | 9 / 133 | 15 / 327 | 78 / 252 | 30 / 89 | 92 / 339 |
-| root files, changelog, `.github/` | 5 / 6 | 1 / 1 | 6 / 7 | 10 / 54 | 11 / 16 | 18 / 70 |
-| scripts and tools | 1 / 1 | 6 / 8 | 7 / 9 | 31 / 89 | 11 / 96 | 40 / 185 |
-| `src/` | 11 / 19 | 11 / 14 | 20 / 32 | 192 / 520 | 18 / 19 | 207 / 539 |
-| `tests/` | 58 / 91 | 24 / 49 | 77 / 139 | 336 / 933 | 40 / 82 | 365 / 1,011 |
-| Class A paths (leave whole) | 4 / 9 | 7 / 19 | 8 / 27 | 1 / 4 | 0 | 1 / 4 |
-| Total | 177 / 702 | 142 / 668 | 240 / 1,311 | 987 / 4,185 | 355 / 1,102 | 1,090 / 5,166 |
+| `docs/plans/` | 43 / 198 | 36 / 129 | 44 / 318 | 247 / 1,838 | 194 / 687 | 253 / 2,402 |
+| `docs/records/` | 22 / 66 | 16 / 51 | 29 / 117 | 103 / 364 | 42 / 91 | 110 / 440 |
+| roadmap (`docs/ROADMAP.md`, `docs/roadmap/`, `docs/RECENTLY-SHIPPED.md`) | 18 / 90 | 28 / 241 | 29 / 322 | 0 | 0 | 0 |
+| other `docs/` | 9 / 217 | 8 / 131 | 11 / 323 | 63 / 177 | 29 / 88 | 76 / 263 |
+| root files, changelog, `.github/` | 4 / 5 | 1 / 1 | 5 / 6 | 5 / 18 | 9 / 12 | 11 / 30 |
+| scripts and tools | 1 / 1 | 6 / 8 | 7 / 9 | 16 / 30 | 11 / 95 | 25 / 125 |
+| `src/` | 8 / 9 | 10 / 13 | 18 / 22 | 136 / 291 | 15 / 15 | 149 / 306 |
+| `tests/` | 51 / 72 | 23 / 48 | 70 / 120 | 225 / 490 | 38 / 79 | 255 / 565 |
+| Class A paths (leave whole) | 8 / 17 | 7 / 16 | 10 / 32 | 7 / 21 | 1 / 1 | 7 / 22 |
+| Total | 164 / 675 | 135 / 638 | 223 / 1,269 | 802 / 3,229 | 339 / 1,068 | 886 / 4,153 |
 
-For size: the CLI tracks 1,478 files, 204 of them Markdown with 43,270 lines. The engine tracks 5,731 files, 640 of them Markdown with 153,320 lines.
+Seven of the CLI roadmap lines are in `docs/roadmap/branch-register.md`, which is exempt until REPO-CLEANUP.
 
-Three facts drive the slicing:
+For size: the CLI tracks 1,478 files, 204 of them Markdown with 43,270 lines. The engine tracks 5,731 files, 640 of them Markdown with 153,320 lines. The `scan.data` class covers 827 engine files and 44 CLI files.
 
-1. Docs are the smaller half. In the engine, 572 of the 1,090 files are source or tests. Their marker lines are comments.
-2. The owner tag is also a machine grammar. `C:src/decoy/distribution/release_identity.py` defines `is_dated_owner_decision`. The ratchet uses it for every `approved_growth` and `decision` row. `E:scripts/dev/sentry_registry.toml` holds 76 such rows. The CLI has one row and 25 test lines. A text rewrite alone would break the ratchet (section 9.2).
-3. Open work is large: 16 open CLI PRs and 41 open engine PRs. The engine PRs touch 546 files: 181 under `src/decoy_engine`, about 230 under `tests/`, 27 records, 19 plans. Six open CLI PRs touch the roadmap (#598, #505, #425, #424, #319, #295). There are 31 CLI and 145 engine `plan/*` branches.
+Sizing, restated:
+
+1. Documents are most of the lines. In the engine, plans and records are 363 files and 2,842 lines, 68 percent of the lines. Old plans and records are cold files.
+2. Code is 404 of the engine's 886 files (149 source, 255 tests) but only 871 lines, about two lines a file. Every one is a comment or a docstring, except the strings section 9.5 names.
+3. The CLI is about a third of the engine: 223 files, and its largest single area is the roadmap.
+4. The owner tag is also a machine grammar, in both repos (section 9.5).
+5. Open work is large: 16 open CLI PRs and 41 open engine PRs. The engine PRs touch 546 files: 181 under `src/decoy_engine`, about 230 under `tests/`, 27 records, 19 plans. Six open CLI PRs touch the roadmap (#598, #505, #425, #424, #319, #295). There are 31 CLI and 145 engine `plan/*` branches. Three open engine PRs add old-form decision rows (#1050, #1040, #705).
 
 ## 7. Verdict on every path
 
@@ -310,7 +357,7 @@ The check changes how every agent writes. These land in S0, before the check is 
 | Vault `LOCAL-BUILDER-BRIEF.md` and the loop prompt in `orchestrator-loop.md` | The rule, the scanner command, and the new handoff path. |
 | `~/.claude/agents/dennis.md`, `barry.md`; the `codex-review`, `codex-fix`, `codex-docs` prompts | Verdicts and round notes are written to `decoy-internal/<repo>/review-history/`, never into the plan or record. |
 | Plan header | Today: an owner line, an author line and a revision line with review rounds. New: `Status:`, `Rules consulted:`, `Decided: DATE`. Review state is a file in the companion repo with the plan's name. A plan's "open owner questions" section becomes "Open decisions" and holds the question only; the asking happens on the board. |
-| Ratchet rows | `decision = "decided DATE ..."` (section 9.2). The tools and briefs that write `approved_growth` rows use the new word. |
+| Ratchet rows | `decision = "decided DATE ..."` (section 9.5). Accepted from each repo's S1 merge. The tools and briefs that write `approved_growth` rows use the new word from that day. |
 | `rules_gate` | Runs `hygiene_check.py file` on each plan it lints and feeds findings back at write time. |
 | Each repo's `CONTRIBUTING.md` | One short public paragraph: documents state decisions and designs, not who reviewed them. |
 
@@ -321,65 +368,97 @@ Code comments follow the same rule. dev-rules `documentation.md` already bans ta
 ### 9.1 Order
 
 ```
-S0  companion repo, link helper, briefs and rules      (no public repo change)
-G1  decision grammar accepts both words                (CLI, then engine pin)
-S1  rule file, scanner, baseline, CI job               (both repos)
-A2  class A paths leave main; .gitignore rows          (both repos)
-P1  archive checks                                     (both repos)
-D1..D6  content sweeps, cold areas first               (both repos)
-G2  decision grammar refuses the old word
-Z   baseline empty; ratchet support removed; job required everywhere
+S0  companion repo, link helper, git hooks, briefs and rules   (no public repo change)
+S1  rule file, scanner, baseline, CI job, and the decision
+    grammar accepting both words                               (one PR per repo)
+A2  class A paths leave main; .gitignore rows; relink step     (both repos)
+P1  archive checks; dead sdist exclude rows removed            (both repos)
+D1..D6  content sweeps, cold areas first                       (both repos)
+G2  decision rows and strings move to the new word;
+    the grammar refuses the old word                           (both repos)
+Z   baseline empty; ratchet support removed
 ```
 
 Why this order holds:
 
 - S0 before anything: agents read from the companion repo while the old files still exist. A2 only deletes files nobody reads any more.
-- G1 before S1: after S1 a branch that adds an `owner DATE` ratchet row would raise a count and go red. With G1 merged, such a branch writes `decided DATE` and passes.
+- The grammar change is inside S1, not a slice of its own. Each repo has its own grammar (section 9.5), so there is no pin to wait for. From the S1 merge a branch can write `decided DATE` rows and pass both the ratchet and the hygiene check.
 - S1 before the sweeps: from S1 on, no new debt arrives, so each sweep is done once.
 - A2 after S1: the check already holds the paths in its baseline, so A2 is a pure removal and the path class goes strict in the same PR.
+
+Branches that go red at S1, and the fix: an open PR that adds an old-form decision row raises the `owner-tag` count of `sentry_registry.toml` or of a baseline file. Today that is engine #1050, #1040 and #705, and no CLI PR. The fix for each is the same: merge main, which brings the accept-both grammar, and write the new rows as `decided DATE`. The job's message says this. The S1 builder lists the open PRs again on merge day and posts the fix on each one.
 
 ### 9.2 Slices
 
 | Slice | Repo | Touches | Risk | Notes |
 |---|---|---|---|---|
-| S0 | none public | Create `decoy-internal`. Copy the class A files and the handoffs into it at their source commit. `~/bin/decoy-agent-link`. The local `post-checkout` hooks. User-level `SessionStart` hook and the engine gate hook decision. Codex wrappers. Section 8 rule and brief changes. `qmd` collection. | R1 | Proof before S0 is done: in a scratch worktree with `CLAUDE.md` and `AGENTS.md` deleted and linked, a Claude Code session lists the instruction file as loaded, a Codex run shows it read `AGENTS.md`, and an engine `git push` attempt is still gated. |
-| G1 | CLI, engine | `C:src/decoy/distribution/release_identity.py` (accept `decided` beside `owner`), `C:tests/sentry/release/test_decision_grammar.py`, `tests/sentry/ratchet/`, `tests/sentry/test_ratchet_check.py`; the engine's ratchet reader if it has its own copy. | R2 | The grammar is shared by the ratchet and release identity. Check `docs/release/frozen-surfaces.md` before the edit. Test tooling changes, so the full-suite trigger in `testing.md` applies. No data row changes yet. |
-| S1 | CLI, then engine | New: `ci/hygiene.toml`, `scripts/release/hygiene_check.py`, `tests/unit/release/test_hygiene_check.py`, the sentry test, `tests/sentry/baselines/hygiene.json`. Edited: `.github/workflows/ci.yml` (job `hygiene`), `ci/required-jobs.toml`, `CODEMAP.md`, the sentry registry if it lists sentries. | R1 | The baseline is generated, not typed. The six mutations in 5.4 are proved here. |
-| A2 | CLI | Remove the 13 class A paths. Move the API-needs register and the one superpowers plan. Edit `.gitignore`, `pyproject.toml` excludes, `CODEMAP.md` line 94, `PLAN.md`, `CONTRIBUTING.md`, `tests/sentry/test_engine_internal_boundary.py`, `tests/sentry/baselines/engine-internal-allow.json`, `tests/sentry/release/test_retired_name_residual.py`, and the 17 roadmap lines that link to handoffs. | R1 | Roadmap files are busy. This slice is built and merged by the orchestrator's docs lane right after a docs merge. Moved tests or baselines trigger a full suite. |
-| A2 | engine | Remove the 10 class A paths plus `CAM-STEPS.md` and `SC1-REVIEW-NOTES.md`. Move the one superpowers plan. Edit `.gitignore`, `pyproject.toml` excludes, `scripts/dev/gates.sh`, `docs/index.md`, `PLAN.md`, `CONTRIBUTING.md`, comments in `.github/workflows/ci.yml` and `.mergify.yml`. | R1 | The engine sdist test is switched to the shared rule in P1, not here. |
-| P1 | CLI | `fresh-install-smoke` job builds the sdist beside the wheel and runs `hygiene_check.py archive dist/*`. `packaging_tools/candidate.py` runs the same call on each bundle, so the release path cannot skip it. `install.sh`, `install.ps1` and `uninstall.sh` are tracked text and are covered by `tree`. | R1 | Archive mode checks paths from this slice on. It checks markers once slice Z lands, because the wheel carries source comments. The builder confirms that `candidate.py` is the one place every bundle passes through; if it is not, the builder names the place that is. |
-| P1 | engine | `tests/packaging/test_wheel_ships_pack.py`: the hand-written `.claude` test becomes a call to the shared rule, over the wheel and the sdist. It runs in the existing `packaging-gate` job. | R1 | |
-| D1 | CLI | Roadmap sweep: 29 files, about 312 lines. | R0 | One PR. See 9.3 for timing. |
-| D2 | CLI, engine | Plans: CLI 44 files and 325 lines in one PR. Engine 250 files and 2,416 lines in four PRs by date range. | R0 | Old plans are cold. The 19 engine plan files in open PRs are skipped and picked up in the last batch. |
-| D3 | CLI, engine | Records: CLI 34 files and 133 lines. Engine 117 files and 602 lines in two PRs. | R0 | The 27 engine record files in open PRs wait for the last batch. |
-| D4 | CLI, engine | Other docs, root files, changelog, scripts, `.github/` comments: CLI about 28 files and 343 lines. Engine about 150 files and 594 lines. | R0 to R1 | Script edits are comments only. |
-| D5 | CLI, engine | Source comments: CLI 20 files and 32 lines in one PR. Engine 207 files and 539 lines in about six PRs, one per package. | R1 | Comment-only edits with the line count of each file unchanged, so the module size census and any line-keyed baseline stay true. A changed engine `execution/` module must stay on the physical-seam allowlist. No mutation ledger is rerun for a comment-only diff; the diff check proves it is comment-only. |
-| D6 | CLI, engine | Tests: CLI 77 files and 139 lines. Engine 365 files and 1,011 lines in about six PRs. One file rename in the engine. | R1 | Comments and docstrings only. Strings that a test asserts on are data and need the owning source change first; the builder lists any such case and leaves it for its own slice. The rename is a moved test, so that PR takes the full-suite trigger. |
-| G2 | CLI, engine | Rewrite the ratchet data rows to `decided DATE` (engine 76, CLI 1, plus test corpora). Then the grammar refuses `owner`. | R2 | `sentry_registry.toml` is a parallel ledger file that many branches append to. G2 merges only when no open PR holds an old-form row. |
-| Z | CLI, engine | Delete the empty baseline and the ratchet code path. Archive mode checks markers. Update the engine branch protection contexts from `scripts/dev/required_checks.py contexts`. | R1 | The row closes here. |
+| S0 | none public | Create `decoy-internal`. Copy the class A files and the handoffs into it at their source commit. `~/bin/decoy-agent-link` with `--all`. The `post-checkout`, `post-merge` and `post-rewrite` hooks in both repos. The user-level `SessionStart` hook and the engine gate hook decision. Codex wrappers. Section 8 rule and brief changes. `qmd` collection. | R1 | Proofs before S0 is done: (1) `gh repo view decoy-data/decoy-internal --json visibility` prints `PRIVATE`, checked before the first push of content; (2) in a scratch worktree with `CLAUDE.md` and `AGENTS.md` deleted, a Claude Code session lists the instruction file as loaded and a Codex run shows it read `AGENTS.md`; (3) the missing-file case of section 4.3; (4) an engine `git push` attempt is still gated; (5) `decoy-agent-link --all` reports every checkout it found and each result. |
+| S1 | CLI | New: `ci/hygiene.toml`, `scripts/release/hygiene_check.py`, `tests/unit/release/test_hygiene_check.py`, `tests/sentry/release/test_hygiene.py`, `tests/sentry/baselines/hygiene.json`. Edited: `.github/workflows/ci.yml` (job `hygiene`; the workflow already runs on push to main), `ci/required-jobs.toml`, `CODEMAP.md`. Grammar: `is_dated_owner_decision` in `src/decoy/distribution/release_identity.py` accepts `decided` beside `owner`, with the positive cases added to `tests/sentry/release/test_decision_grammar.py`. | R2 | The baseline is generated, not typed. The seven mutations in 5.4 are proved here. AT-6 runs here. The grammar is shared with the ratchet, which is test tooling, so the full-suite trigger in `testing.md` applies. Check `docs/release/frozen-surfaces.md` first. |
+| S1 | engine | The same new files (the sentry is `tests/sentry/test_hygiene.py`). Edited: `.github/workflows/ci.yml` (job `hygiene`, plus the push trigger of section 9.4), `.mergify.yml`, `ci/required-jobs.toml`, `CODEMAP.md`. Grammar: `DECISION` in `tests/sentry/_ratchet.py:36` accepts both words; the two messages at lines 154 and 196, the docstring at `scripts/dev/ratchet_check.py:8` and the comments at `scripts/dev/sentry_registry.toml:3-4` and `:9` name the new form. | R2 | Same notes. The engine has no copy of the CLI function; its grammar is the regex above. `ratchet_check.py --with-base` runs the base checker against the tree, so no data row changes in this PR. |
+| A2 | CLI | Remove the 13 class A paths. Move the API-needs register and the one superpowers plan. Edit `.gitignore`, `CODEMAP.md` line 94, `PLAN.md`, `CONTRIBUTING.md`, `tests/sentry/test_engine_internal_boundary.py`, `tests/sentry/baselines/engine-internal-allow.json`, `tests/sentry/release/test_retired_name_residual.py`, and the 17 roadmap lines that link to handoffs. | R1 | Roadmap files are busy. This slice is built and merged by the orchestrator's docs lane right after a docs merge. Moved tests or baselines trigger a full suite. The sdist `exclude` rows stay until P1. In the same step as the merge: `decoy-agent-link --all`, and the vault note of section 9.4. |
+| A2 | engine | Remove the 10 class A paths plus `CAM-STEPS.md` and `SC1-REVIEW-NOTES.md`. Move the one superpowers plan. Edit `.gitignore`, `scripts/dev/gates.sh`, `docs/index.md`, `PLAN.md`, `CONTRIBUTING.md`, comments in `.github/workflows/ci.yml` and `.mergify.yml`. | R1 | Same relink step and the same vault note. The sdist `exclude` rows stay until P1. |
+| P1 | CLI | `fresh-install-smoke` job builds the sdist beside the wheel and runs `hygiene_check.py archive dist/*`. `packaging_tools/candidate.py` runs the same call on each bundle, so the release path cannot skip it. `install.sh`, `install.ps1` and `uninstall.sh` are tracked text and are covered by `tree`. Then the dead `exclude` rows for denied paths leave `pyproject.toml`. | R1 | The `exclude` rows are removed only after AT-6 has passed on main, in this PR or a later one. Archive mode checks paths from this slice on. It checks markers once slice Z lands, because the wheel carries source comments. The builder confirms that `candidate.py` is the one place every bundle passes through; if it is not, the builder names the place that is. |
+| P1 | engine | `tests/packaging/test_wheel_ships_pack.py`: the hand-written `.claude` test becomes a call to the shared rule, over the wheel and the sdist. It runs in the existing `packaging-gate` job. Then the `.claude` row leaves the sdist `exclude` list. | R1 | Same AT-6 condition. |
+| D1 | CLI | Roadmap sweep: 28 files, about 315 lines (the branch register is exempt). | R0 | One PR. See 9.3 for timing. |
+| D2 | CLI, engine | Plans: CLI 44 files and 318 lines in one PR. Engine 253 files and 2,402 lines in four PRs by date range. | R0 | Old plans are cold. The 19 engine plan files in open PRs are skipped and picked up in the last batch. |
+| D3 | CLI, engine | Records: CLI 29 files and 117 lines. Engine 110 files and 440 lines in two PRs. | R0 | The 27 engine record files in open PRs wait for the last batch. |
+| D4 | CLI, engine | Other docs, root files, changelog, scripts, `.github/` comments: CLI about 23 files and 338 lines. Engine about 112 files and 418 lines. | R0 to R1 | Script edits are comments only. The 95 class C lines in engine scripts are mostly the 76 registry rows, which belong to G2, not D4. |
+| D5 | CLI, engine | Source comments: CLI 18 files and 22 lines in one PR. Engine 149 files and 306 lines in about four PRs, one per package group. | R1 | Comment-only edits with the line count of each file unchanged, so the module size census and any line-keyed baseline stay true. A changed engine `execution/` module must stay on the physical-seam allowlist. No mutation ledger is rerun for a comment-only diff; the diff check proves it is comment-only. |
+| D6 | CLI, engine | Tests: CLI 70 files and 120 lines. Engine 255 files and 565 lines in about four PRs. One file rename in the engine. | R1 | Comments and docstrings only. D6 does not touch the strings that section 9.5 gives to G2. Any other string that a test asserts on (for example `assert "Dennis" not in msg` in `E:tests/unit/plan/test_normalize_job_seed.py:116`) is listed by the builder and changed with its source in the same PR. The rename is a moved test, so that PR takes the full-suite trigger. |
+| G2 | CLI, engine | Section 9.5: the data rows, the strings that carried the old word, and the refusal. | R2 | Merges only when no open PR holds an old-form row. |
+| Z | CLI, engine | Delete the empty baseline and the ratchet code path. Archive mode checks markers. | R1 | Preconditions: every sweep merged; G2 merged in both repos; no literal old-form string in any test (9.5, list A); `ARTIFACT_HOST_EXCEPTION` and its test in the new form (9.5, list B). The row closes here. |
 
 Each sweep PR has the same shape: (1) copy the files, as they are at the base commit, into `decoy-internal/<repo>/review-history/`; (2) edit; (3) regenerate the baseline; (4) the diff holds only marker lines and the baseline.
 
-Expected size of the build: 5 new files per repo in S1, one new job per repo, about 22 PRs in the engine and about 9 in the CLI. A slice that needs a new module beyond the scanner stops and reports.
+Expected size of the build: 5 new files per repo in S1, one new job per repo, about 16 PRs in the engine and about 9 in the CLI. A slice that needs a new module beyond the scanner stops and reports.
+
+If the code sweeps D5 and D6 slip past QA-BETA, the ratchet holds the line and they ship in a 1.0.x patch (settled Q3). G2 and Z then follow them.
 
 ### 9.3 Keeping clear of open branches
 
-1. Nothing breaks an open branch at S1. A branch that adds no marker and no new marked file passes. A branch that adds a marked file fails with the file and line number, and the author cleans it.
+1. Nothing breaks an open branch at S1, with the one exception named in 9.1. A branch that adds no marker and no new marked file passes. A branch that adds a marked file fails with the file and line number, and the author cleans it.
 2. Every sweep skips files that an open PR changes. The builder computes the list with `gh pr diff --name-only` over the open PRs on the day of the sweep. Skipped files stay in the baseline and are swept when their PR merges or closes.
 3. Cold areas go first: old plans, old records, the archive. Source and tests go last, after the V1 rows that are in flight have merged.
-4. The mechanical part is a rerunnable tool. `decoy-internal/tools/hygiene_rewrite.py` rewrites owner tags to `(decided DATE)` and nothing else, and running it twice changes nothing. A branch that conflicts with a sweep takes main's side of the file and runs the tool again. Review-history removal is not mechanical: a builder rewrites each marked line so the reason stays and the reviewer goes.
-5. The roadmap sweep D1 waits for the six open roadmap PRs to merge or close, then runs between two docs merges. The 70 CLI `docs/*` branches and 31 `plan/*` branches that are not yet PRs are cleaned by their authors before they open one; the brief change in S0 tells them how.
-6. `plan/*` branches in the engine (145) hold plans that are not on main. They meet the check when they open a PR. The planner runs the tool and the scanner first.
-7. A branch that edited `CLAUDE.md` or `AGENTS.md` gets a modify/delete conflict after A2. The resolution is always "deleted"; the change is made in the companion repo instead. S0 announces a freeze on edits to those files.
+4. The mechanical part is a rerunnable tool. `decoy-internal/tools/hygiene_rewrite.py` rewrites owner tags to `(decided DATE)` and nothing else, and running it twice changes nothing.
+5. A branch that conflicts with a sweep keeps its own side of the file, because its own side holds its work. Then: run the rewrite tool on the file; clean the review-history lines by hand; run `hygiene_check.py file` on it; regenerate the baseline entry. Taking main's side is wrong: it drops the branch's edits.
+6. The roadmap sweep D1 waits for the six open roadmap PRs to merge or close, then runs between two docs merges. The 70 CLI `docs/*` branches and 31 `plan/*` branches that are not yet PRs are cleaned by their authors before they open one; the brief change in S0 tells them how.
+7. `plan/*` branches in the engine (145) hold plans that are not on main. They meet the check when they open a PR. The planner runs the tool and the scanner first.
+8. A branch that edited `CLAUDE.md` or `AGENTS.md` gets a modify/delete conflict after A2. The resolution is "deleted", and the branch's change to that file is made in the companion repo instead. S0 announces a freeze on edits to those files.
 
-### 9.4 Making the job required
+### 9.4 Making the job required, and running it on main
 
 | Repo | Today | Change |
 |---|---|---|
-| Engine | Branch protection is on, with admin enforcement and 24 required contexts. `ci/required-jobs.toml` is the list in the tree; `scripts/dev/required_checks.py contexts` prints the names for GitHub. | S1 adds `hygiene` to `ci/required-jobs.toml` under `ci.yml`. The lane sentry checks it against the workflow. After S1 is green on main, the context `hygiene` is added to branch protection. That is a repository settings change and needs the owner's go-ahead. |
-| CLI | `main` has no branch protection. `ci/required-jobs.toml` lists seven jobs, and the orchestrator's merge procedure is what enforces them. | S1 adds `hygiene` to the list. The recommendation is to turn on branch protection for CLI `main` with at least `hygiene` required, so the rule does not depend on a procedure (question Q2). |
+| Engine | Branch protection is on, with admin enforcement and 24 required contexts. `ci/required-jobs.toml` is the list in the tree; `scripts/dev/required_checks.py contexts` prints the names for GitHub. `ci.yml` runs on `pull_request`, `schedule` and `workflow_dispatch`. It has no push trigger, so nothing checks main after a merge. `.mergify.yml` lists three merge conditions. | S1 adds the job `hygiene` to `ci.yml` and to `ci/required-jobs.toml`. S1 adds `push: branches: [main]` to `ci.yml`, and every other job in that file gets a job-level `if: github.event_name != 'push'`, so a push to main runs `hygiene` only and starts nothing else. S1 adds `check-success = ci / hygiene` to the `merge_conditions` in `.mergify.yml`. |
+| CLI | `main` has no branch protection. `ci/required-jobs.toml` lists seven jobs, and the merge procedure is what enforces them. `ci.yml` already runs on push to main. | S1 adds the job `hygiene` to `ci.yml` and to `ci/required-jobs.toml`. |
 
-A required context blocks any PR whose head has no run of that job. Each open PR must merge main once after S1. To spread the CI load, the context is added to branch protection at A2, not at S1.
+Branch protection (settled Q2 and Q7): both repos get `hygiene` as a required status check, and the CLI gets branch protection on `main`. The owner changes the settings himself. No agent changes branch protection. The A2 slice writes the exact steps as a vault note, `/home/cam/obsidian-vault/10_Projects/decoy/handoffs/RELEASE-HYGIENE-branch-protection.md`: for each repo the settings page, the context name to add (taken from `required_checks.py contexts` on the engine), the other contexts to keep, and a check to run afterwards (`gh api repos/<repo>/branches/main/protection`). The note is written when A2 merges, because a required context blocks any PR whose head has no run of the job, and by A2 the job has been on main for some days.
+
+After the setting is on, each open PR must merge main once to get a `hygiene` run.
+
+### 9.5 The decision grammar and the strings that carry the old word
+
+Both repos check a dated decision with their own code:
+
+| Repo | Grammar | Data in the old form |
+|---|---|---|
+| CLI | `is_dated_owner_decision` in `src/decoy/distribution/release_identity.py`; `tests/sentry/_ratchet.py` loads it | 1 row in `scripts/dev/sentry_registry.toml`; `ARTIFACT_HOST_EXCEPTION` at `release_identity.py:27` |
+| Engine | `DECISION = re.compile(r"^owner \d{4}-\d{2}-\d{2} .{10,}$")` at `tests/sentry/_ratchet.py:36` | 76 rows in `scripts/dev/sentry_registry.toml`; 9 lines in 5 files under `tests/sentry/baselines/` |
+
+S1 makes each grammar accept both words. G2 then does three things in each repo, in one PR per repo:
+
+List A, tests that must keep proving the old form. After G2 some tests still need an old-form string, because they prove that the grammar refuses it. A literal would trip the `owner-tag` marker for ever. Each such string is built from parts (for example `OLD = "own" + "er"`, then `f"{OLD} 2026-11-18 ..."`), so no literal remains.
+
+- CLI: `tests/sentry/release/test_decision_grammar.py:22-27` (the refused cases), `tests/sentry/test_ratchet_check.py:767-771`, `tests/sentry/ratchet/test_integrity.py:235`. The accepted cases in the same files (`test_decision_grammar.py:15-17`, `test_ratchet_check.py:710`, `ratchet/test_bounds.py:21-22`, `ratchet/test_integrity.py:142,228,245`, `tests/sentry/run/test_no_subset_edit.py`) move to the new word, and each file gains one refused case for the old word.
+- Engine: the same treatment for `tests/sentry/ratchet/test_integrity.py` (9 lines), `test_malformed_registry.py` (5), `test_bounds.py` (2), `test_base_run.py` (1), `tests/sentry/test_ratchet_check.py` (5) and `tests/sentry/_ci_lock_scan.py` (1). The builder reads each line and sorts it into "accepted case, move to the new word" or "refused case, build from parts".
+
+List B, production strings.
+
+- CLI `ARTIFACT_HOST_EXCEPTION` at `release_identity.py:27` becomes `"decided 2026-11-18: ..."`, and `tests/unit/release/test_release_identity.py:85` asserts the new prefix. The builder first checks `docs/release/frozen-surfaces.md` for this constant (section 18).
+- The data rows: the CLI's one registry row, the engine's 76 registry rows and 9 baseline lines.
+- The function name `is_dated_owner_decision` and the names of tests that hold the word are identifiers, not marker hits. They stay.
+
+Last, the grammar refuses the old word, the messages name only the new form, and AT-8 passes. `sentry_registry.toml` is a file many branches append to, so G2 merges only when no open PR holds an old-form row.
 
 ## 10. History
 
@@ -394,15 +473,17 @@ Known limit, accepted: the removed files and the old text remain readable in the
 | Id | Test | Proves |
 |---|---|---|
 | AT-1 | `hygiene_check.py tree` exits 0 on main with the committed baseline, in both repos. | The baseline equals the tree. |
-| AT-2 | The six mutations in 5.4 each exit 1 and name the path, class and marker id. | The guard sees each class. |
+| AT-2 | The seven mutations in 5.4 each exit 1 and name the path, class and marker id. The three green cases in 5.4 exit 0. | The guard sees each class and does not fire on the known false hits. |
 | AT-3 | No finding line holds file text. | Logs stay clean. |
-| AT-4 | After A2: `git ls-files` matches no `paths.deny` row, and the baseline has no path entries. | G1. |
-| AT-5 | After A2: `git check-ignore` accepts `CLAUDE.md`, `AGENTS.md`, `.claude/x` and `.codex/x`. | G4. |
-| AT-6 | After P1: an sdist built with an untracked `.claude/x` and `docs/handoffs/x.md` in the tree passes, because hatchling leaves ignored files out; an archive with either file added by hand fails. | G5, and the check is not vacuous. |
-| AT-7 | After S0: the three proofs in the S0 row. | G6. |
-| AT-8 | After G2: a ratchet row in the old form is refused; every row on main is in the new form. | Item 3 holds for the grammar. |
-| AT-9 | After Z: the baseline file is gone and `tree` exits 0 with no ratchet code. | G2. |
+| AT-4 | After A2: `git ls-files` matches no `paths.deny` row, and the baseline has no path entries. | W1. |
+| AT-5 | After A2: `git check-ignore` accepts `CLAUDE.md`, `AGENTS.md`, `.claude/x` and `.codex/x`. | W4. |
+| AT-6 | In S1: an sdist built with an untracked `.claude/x` and `docs/handoffs/x.md` in the tree passes, because hatchling leaves ignored files out; an archive with either file added by hand fails. | W5, and the check is not vacuous. The sdist `exclude` rows are removed only after this has passed on main. |
+| AT-7 | After S0: the five proofs in the S0 row. After each A2 merge: `decoy-agent-link --all` reports no checkout without its files. | W6. |
+| AT-8 | After S1: a row in either form is accepted, in each repo. After G2: a row in the old form is refused; every row on main is in the new form; no test file holds a literal old-form string. | Item 3 holds for the grammar. |
+| AT-9 | After Z: the baseline file is gone and `tree` exits 0 with no ratchet code. | W2. |
 | AT-10 | `~/bin/decoy-rows` and `~/bin/decoy-board` give the same row counts on the swept roadmap as before D1. | The roadmap tools still read it. |
+| AT-11 | After S1 in the engine: a push to main starts the `hygiene` job and no other job of `ci.yml`. | Main is checked after every merge. |
+| AT-12 | The digest pin of 5.1: with a pattern changed in one repo's rule file only, the pin test in the other repo is red against the new digest. | The two rule files stay equal outside `scan.exempt`. |
 
 Tests run on the test nodes, never on the devbox. The scanner's unit tests are stdlib-only and belong to the T0 set of the files they touch.
 
@@ -424,7 +505,7 @@ The engine files take the matching rows of the engine CODEMAP. The planner did n
 - New structure: one script and one data file per repo. No new package.
 - One place per fact: patterns are in `ci/hygiene.toml` only. `.gitignore` is checked against it, not generated from it, because `.gitignore` also holds rows the rule does not own.
 - Pattern followed: the retired-name residual sentry and its baseline in the CLI, and the ratchet rule "may shrink, never grows".
-- The scanner has no option that switches a class off. A file is exempt only by a row in `scan.exempt`, and that list is two paths.
+- The scanner has no option that switches a class off. A file is exempt only by a row in `scan.exempt` (two paths, plus the branch register in the CLI until REPO-CLEANUP) or by the `scan.data` class, which is still checked by path.
 - Rejected: a content rule that guesses at prompts by phrasing. Prompts are caught by path and by the agent-name markers.
 - Rejected: one large sweep PR per repo. It would conflict with most of the 41 open engine PRs.
 
@@ -438,7 +519,9 @@ The engine files take the matching rows of the engine CODEMAP. The planner did n
 | The roadmap sweep collides with daily roadmap edits. | D1 is one PR, merged between two docs merges by the lane that owns the roadmap. |
 | The sweeps take review capacity from V1 rows. | Sweeps are R0 or R1 and diff-checked. They run in spare capacity. D5 and D6 start after the V1 code rows in flight have merged. |
 | A branch reintroduces a removed file by a bad conflict resolution. | The path class is strict after A2. The PR goes red. |
-| Class B names in branch names inside the roadmap (`claude/...` branches in the branch register). | Question Q5. |
+| Class B names in branch names inside the roadmap (`claude/...` branches in the branch register). | Settled: that one file is exempt until REPO-CLEANUP removes the branches. |
+| A worktree loses its instruction files after a merge of main, and a builder runs without them. | Section 4.3: three git hooks, `--all` in the A2 step, and the `SessionStart` check. |
+| The push trigger in the engine starts expensive jobs on every merge. | Every other job in `ci.yml` is guarded by event name. AT-11 proves it. |
 | The engine gate hook is retired when it was still the only guard. | S0 proves a gated push in a scratch worktree before A2 removes the tracked hook. |
 
 ## 15. Failure modes: class table
@@ -451,9 +534,9 @@ The engine files take the matching rows of the engine CODEMAP. The planner did n
 | 4 | Route parity and silent fallback | the four scanner modes; copy mode against link mode | one `scan()` for every mode; copy mode has a drift check | AT-2, AT-6 | give `archive` its own pattern list |
 | 5 | Referential integrity | N/A: the change holds no keyed data and no foreign key | N/A: no data model | N/A: nothing to test | N/A: nothing to mutate |
 | 6 | Untrusted input | archive member names; file bytes that are not UTF-8 | names are compared as text and never extracted to disk; non-text files are checked by name only | unit test with a member named `../x` and a binary member | extract members before the check |
-| 7 | TOCTOU, check then use | the check reads the PR merge tree; main moves before the merge | the job also runs on push to main, so a bad merge is red on main at once | the `hygiene` job on push | drop the push trigger |
+| 7 | TOCTOU, check then use | the check reads the PR merge tree; main moves before the merge | the job also runs on push to main in both repos (the engine trigger is added in S1), so a bad merge is red on main at once | AT-11 | drop the push trigger |
 | 8 | Weak test or fixture | a guard that passes because the baseline hides everything; an archive test that passes because nothing was built | AT-2 seeds each class; AT-6 adds a denied member by hand and expects red | AT-2, AT-6 | make the baseline loader accept a higher count |
-| 9 | Refactor that changes behavior | comment sweeps D5 and D6; the grammar change G1 | D5 and D6 diffs are comment-only with the line count kept; G1 keeps every old row valid | the diff check; `test_decision_grammar.py` | change a string a test asserts on |
+| 9 | Refactor that changes behavior | comment sweeps D5 and D6; the grammar change in S1 | D5 and D6 diffs are comment-only with the line count kept; S1 keeps every old row valid | the diff check; `test_decision_grammar.py`; the engine ratchet tests | change a string a test asserts on |
 | 10 | Frozen contract | the decision grammar; the engine sdist layout that carries the model pack | section 17 | `test_frozen_surface_map.py`; `test_wheel_ships_pack.py` | move `docs/v2/ml/packs/lgbm-v1` |
 
 ## 16. Enumerations
@@ -462,7 +545,7 @@ The engine files take the matching rows of the engine CODEMAP. The planner did n
 
 - Scanner exit 0: no finding, and the baseline equals the tree.
 - Scanner exit 1: a finding, a count above the baseline, or a baseline entry above the tree.
-- Scanner exit 2: a rule file that does not parse, or an archive that cannot be opened. An error is never a pass, as in `scripts/dev/required_checks.py`.
+- Scanner exit 2: a rule file that does not parse, an unknown key in it, or an archive that cannot be opened. An error is never a pass, as in `scripts/dev/required_checks.py`.
 
 ### Routes
 
@@ -470,6 +553,7 @@ The engine files take the matching rows of the engine CODEMAP. The planner did n
 - `gitignore`, in the same job.
 - `archive`, from `fresh-install-smoke`, from `candidate.py` and from `E:tests/packaging/test_wheel_ships_pack.py:116`.
 - `file`, from `rules_gate`.
+- `digest`, from the equality pin.
 
 ### FK shapes
 
@@ -477,9 +561,9 @@ N/A: the change reads paths and text and holds no relational data.
 
 ### Fields
 
-- Rule file: `schema`, `paths.deny`, `marker.id`, `marker.pattern`, `scan.exempt`.
+- Rule file: `schema`, `paths.deny`, `marker.id`, `marker.pattern`, `scan.data`, `scan.exempt`.
 - Finding: path, class, marker id, line number.
-- Baseline: path, class, count.
+- Baseline: path, marker id, count.
 
 ### Output surfaces
 
@@ -495,13 +579,13 @@ N/A: the change reads paths and text and holds no relational data.
 | A built-archive membership test | `E:tests/packaging/test_wheel_ships_pack.py`, `C:tests/unit/distribution/test_wheel_ships_pins.py` | The engine test calls the shared rule. The CLI builds in the existing smoke job. |
 | A list of required jobs | `ci/required-jobs.toml` and its lane sentry in both repos; `E:scripts/dev/required_checks.py` | One new entry per repo. |
 | A small script job in `ci.yml` | `shape-changelog` in `C:.github/workflows/ci.yml` runs one script from `scripts/release/` | Same job style. The builder confirms what that job installs. |
-| A dated-decision grammar | `is_dated_owner_decision` in `C:src/decoy/distribution/release_identity.py` | Extended in place. No second grammar. |
+| A dated-decision grammar | `is_dated_owner_decision` in `C:src/decoy/distribution/release_identity.py`; `DECISION` in `E:tests/sentry/_ratchet.py:36` | Each is extended in place. No third grammar. |
 | A plan check at write time | `~/dev-loop-plugin/hooks/rules_gate.py` | One more call from it. |
 | A private repo with a backup | `louiskeep/agent-config` holds agent settings for the machine | Not reused: it is per machine, not per product. The companion repo is new. |
 
 ## 18. Frozen contracts
 
-- `docs/release/frozen-surfaces.md` (CLI) and `docs/frozen-surfaces.md` (engine) list the frozen surfaces. G1 checks if the decision constant in `release_identity.py` is on the CLI list. If it is, G1 changes the grammar only and leaves the frozen string as it is, and the question goes to the board.
+- `docs/release/frozen-surfaces.md` (CLI) and `docs/frozen-surfaces.md` (engine) list the frozen surfaces. S1 and G2 check if `ARTIFACT_HOST_EXCEPTION` or the decision grammar in `release_identity.py` is on the CLI list. If the constant is frozen, G2 stops before changing it and the question goes to the board; Z waits for the answer.
 - The engine sdist must keep `docs/v2/ml/packs/lgbm-v1` at its path, because the wheel is built from it. No slice moves it.
 - No CLI command, exit code, result schema or reason code changes in any slice.
 - `ci/required-jobs.toml` keeps `schema = 1`.
@@ -510,30 +594,34 @@ N/A: the change reads paths and text and holds no relational data.
 
 It is three weeks later and the row has gone wrong. The likely causes:
 
-1. A2 merged before every agent read from the companion repo, and builders ran with no instruction file. Guard: S0's three proofs and the `SessionStart` hook.
-2. The check was made required on the first day and 57 open PRs went red at once. Guard: section 9.4 adds the context at A2, and the ratchet lets untouched branches pass.
+1. A2 merged before every agent read from the companion repo, and builders ran with no instruction file. Guard: S0's five proofs, the git hooks and `--all` in the A2 step.
+2. The check was made required on the first day and 57 open PRs went red at once. Guard: the setting is changed by the owner after A2, from the vault note, and the ratchet lets untouched branches pass.
 3. A sweep of engine source collided with a V1 code row and cost a rebase round. Guard: sweeps skip files in open PRs, and D5 and D6 run last.
-4. A marker pattern refused a product page and someone added a wide exemption. Guard: `scan.exempt` is a two-path list reviewed in each PR; patterns are narrowed instead.
+4. A marker pattern refused a product page and someone added a wide exemption. Guard: `scan.exempt` is a short list reviewed in each PR; patterns are narrowed instead, as revision 2 did for three of them.
 5. G2 refused the old word while a branch still carried old rows, and the ratchet went red on main. Guard: G2 waits until no open PR holds an old-form row.
+7. Main deleted the instruction files and 250 worktrees lost them at their next merge. Guard: the `post-merge` and `post-rewrite` hooks and `--all`.
 6. Planners kept writing review rounds into plans because their briefs still said to. Guard: section 8 lands in S0, and `rules_gate` shows findings when the plan is written.
 
-## 20. Open decisions
+## 20. Settled
 
-| Key | Question | Recommended |
-|---|---|---|
-| Q1 | One companion repo for both public repos (`decoy-data/decoy-internal`, with `cli/` and `engine/` trees), or one per public repo? | One repo. |
-| Q2 | Turn on branch protection for CLI `main`, with `hygiene` required? | Yes. Without it the CLI check is enforced by procedure only. |
-| Q3 | Do classes B and C apply to source comments and tests now, or to documents first and code after 1.0? Code is 572 of the engine's 1,090 marked files. | All of it before QA-BETA, code last. If time is short, D5 and D6 may move after 1.0 with the baseline still holding the line. |
-| Q4 | The ratchet decision grammar changes from `owner DATE` to `decided DATE` (slices G1 and G2). Confirm. | Yes. Item 3 reads that way, and a text rewrite alone would break the ratchet. |
-| Q5 | Branch names that start with `claude/` are listed in `docs/roadmap/branch-register.md`. Exempt that one file until REPO-CLEANUP removes those branches, or drop the names from the register now? | Exempt the one file, with the exemption removed by REPO-CLEANUP. |
-| Q6 | Local paths (`/home/cam/...`) and the first name are treated as owner markers. Confirm. | Yes. |
-| Q7 | Adding the `hygiene` context to engine branch protection is a settings change. Go-ahead needed at A2. | Yes, at A2. |
+Decided 2026-12-10. These were the open questions of revision 1.
+
+| Key | Decision |
+|---|---|
+| Q1 | One private companion repo, `decoy-data/decoy-internal`, with `cli/` and `engine/` trees. |
+| Q2, Q7 | Branch protection on both repos with `hygiene` required. The settings are changed by hand from the vault note that A2 writes (section 9.4). No agent changes them. |
+| Q3 | Everything is cleaned before QA-BETA, with code comments and tests last. If the code sweeps slip, the ratchet holds and they ship in a 1.0.x patch. |
+| Q4 | The decision grammar becomes `decided DATE` (section 9.5). |
+| Q5 | `docs/roadmap/branch-register.md` is exempt until REPO-CLEANUP removes the branches it names. |
+| Q6 | `/home/cam` paths and the first name are owner markers. |
+
+No decision is open. One may arise in G2: if `ARTIFACT_HOST_EXCEPTION` is on the frozen-surface list, the builder stops and asks (section 18).
 
 ## Appendix: the patterns behind the section 6 numbers
 
-Run as `git grep -I -c -E PATTERN origin/main`, grouped by path prefix.
+Run as `git grep -I -c -E PATTERN origin/main -- . EXCLUDES`, grouped by path prefix. `EXCLUDES` are the `scan.data` globs and `.gitignore`.
 
-- Class B: `\b(Dennis|dennis|Codex|codex|Barry|Opus [0-9]|Sonnet|Haiku|Fable [0-9]|GPT-[0-9]|gpt-[0-9])\b|\bNO-GO\b|\bR[0-9]+ (GO|NO-GO)\b|\bGO-WITH|[Pp]lan gate|plan-gate|plangate|[Rr]e-?gated?\b|[Rr]eview round|[Ff]ix round|[Gg]ate table|double gate|cross-model|\b(subagent|sub-agent|slice runner|agentic)\b|\b(Codex|Dennis|gate|review) (round|R)[ -]?[0-9]`
-- Class C: `\(owner,? ?(on )?20[0-9]{2}-[0-9]{2}-[0-9]{2}|[Oo]wner,? (on )?20[0-9]{2}-[0-9]{2}-[0-9]{2}|^Owner:|\*\*Owner:?\*\*|\bCam\b|CAM-STEPS|/home/cam|[Oo]wner (question|Q[0-9]|decision|call|answer|approv|said|asked|wants|review)|for the owner|ask the owner|with the owner|to the owner|[Oo]pen owner`
+- Class B: `\b([Dd]ennis|[Cc]odex|[Bb]arry|Claude|Opus [0-9]|Sonnet|Haiku|Fable [0-9]|GPT-[0-9]|gpt-[0-9])\b|CLAUDE\.md|AGENTS\.md|\bclaude/[a-z0-9]|\bNO-GO\b|\bR[0-9]+ (GO|NO-GO)\b|\bGO-WITH|[Pp]lan gate|plan-gate|plangate|\b[Rr]e-?gate[ds]?\b|[Rr]eview round|[Ff]ix round|[Gg]ate table|double gate|cross-model|\b(subagent|sub-agent|slice runner|agentic)\b|\b(gate|review) (round|R) ?[0-9]`
+- Class C: `\(owner,? ?(on )?20[0-9]{2}-[0-9]{2}-[0-9]{2}|\b[Oo]wner,? (on )?20[0-9]{2}-[0-9]{2}-[0-9]{2}|^Owner:|\*\*Owner:?\*\*|\bCam\b|CAM-STEPS|/home/cam\b|[Oo]wner (question|Q[0-9]|decision|call|answer|approv[a-z]*|said|asked|wants|review)|\b(ask|asks|asked|tell|told|flag|flagged|escalate|escalated|report|reported|question|questions|decision|handoff|note) (for|to|with) the owner|[Oo]pen owner`
 
-The measured class B pattern does not include `Claude`, `CLAUDE.md` or `AGENTS.md`. With them the counts rise by about 50 lines in the CLI and about 200 in the engine, most of them branch names and the source comments listed in section 4.2.
+Checks made on the corrected patterns: zero hits on "aggregate" in either repo; no hit left in `E:src/decoy_engine/fileaccess/`; three bare-name hits inside `scan.data` paths and none that is a person name outside them.
