@@ -22,7 +22,9 @@ import contextlib
 import copy
 from datetime import timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
+from decoy._safe_messages import message_of, name_text
 from decoy.cli import gen
 from decoy.cli.io import (
     OUTPUT_PATH_ESCAPES,
@@ -41,11 +43,13 @@ from decoy.cli.run._context import RunContext, UsageRefusal
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 SCRATCH_OWNER = "sample"  # the library scratch owner; the folder is `sample-<invocation id>`
 SCRATCH_TTL = timedelta(hours=24)
 QUARANTINE_FILE = "quarantine.jsonl"
 _SAMPLE_BASE = "the sample folder"
-_GENERATE_ONLY = "--sample needs a mask table. Use --rows N to preview a generate-only pipeline."
 
 
 def sample_config(config_dict: dict) -> dict:
@@ -86,6 +90,20 @@ def open_sample_layout(scratch: Path) -> RunLayout:
     return RunLayout.out_dir(scratch)
 
 
+def _project_refusal_text(failure: LayoutError) -> SafeText:
+    """The typed text a project refusal carries (the registry owns the sentence). A layout error
+    with no typed text yet is named by its code alone."""
+    from decoy_engine.safe_output import SafeText
+
+    return message_of(failure) or cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{code}: the pipeline's project folder cannot be used.",
+            texts={"code": name_text(failure.code)},
+        ),
+    )
+
+
 def require_project(ctx: RunContext) -> None:
     """Find the project of the pipeline, or refuse with `layout.project_not_found` (exit 1).
 
@@ -101,7 +119,7 @@ def require_project(ctx: RunContext) -> None:
     if failure is None and project is not None and project.implicit:
         failure = PROJECT_NOT_FOUND.error(where="the pipeline's folder")
     if failure is not None:
-        raise UsageRefusal(failure.message, code=failure.code)
+        raise UsageRefusal(_project_refusal_text(failure), code=failure.code)
     ctx._sample_project = project
 
 
@@ -161,7 +179,13 @@ def prepare_sample(ctx: RunContext, scopes: contextlib.ExitStack) -> None:
     if ctx.config_read_error is not None or ctx.saved_findings or not isinstance(raw, dict):
         return
     if _generate_only(raw):
-        raise UsageRefusal(_GENERATE_ONLY)
+        from decoy_engine.safe_output import SafeText
+
+        raise UsageRefusal(
+            SafeText.const(
+                "--sample needs a mask table. Use --rows N to preview a generate-only pipeline."
+            )
+        )
     assert ctx.sample is not None
     config = sample_config(gen.scale_row_counts(raw, ctx.sample))
     open_scratch(ctx, scopes)

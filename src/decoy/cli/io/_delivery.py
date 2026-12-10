@@ -75,6 +75,7 @@ if TYPE_CHECKING:
         DeliveryStage,
         StageDecision,
     )
+    from decoy_engine.safe_output import SafeText
 
 
 def _nothing() -> None:
@@ -304,7 +305,7 @@ class DeliverySink:
         self.cleanup_failed = False
         self.report_failed = False  # the not-delivered report could not be written
         self.report_path: Path | None = None  # where that report was written, when it was
-        self._report_writer: Callable[..., str | None] | None = None
+        self._report_writer: Callable[..., SafeText | None] | None = None
         self._report_tried = False
         self.withheld = False  # the run's decision withheld every table
         self._finals: dict[str, Path] = {}
@@ -547,7 +548,7 @@ class DeliverySink:
             raise NotDelivered(None if receipt.cause is None else str(receipt.cause))
         return receipt
 
-    def stage_report(self, final: Path, write: Callable[..., str | None]) -> str | None:
+    def stage_report(self, final: Path, write: Callable[..., SafeText | None]) -> SafeText | None:
         """Write the implicit post-scan report: a member of the run folder on kind R, the
         placed file as before on kind A. The failure text, or None."""
         if isinstance(self._stage, _Strict):
@@ -560,7 +561,7 @@ class DeliverySink:
         after the receipt."""
         return self._placer.side(final)
 
-    def keep_report(self, write: Callable[..., str | None]) -> None:
+    def keep_report(self, write: Callable[..., SafeText | None]) -> None:
         """Remember how to write the report when `--integrity-out` carries it (strict only): a
         run that delivers nothing still replaces it with this run's verdict."""
         if self.mode == "strict":
@@ -641,7 +642,7 @@ class DeliverySink:
         self.report_failed = failed
         self.report_path = None if failed else path
 
-    def publish_blocked_report(self, write: Callable[..., str | None]) -> Path | None:
+    def publish_blocked_report(self, write: Callable[..., SafeText | None]) -> Path | None:
         """The verdict of a run an engine finding blocked: kept beside the run folder like any
         other run that delivers nothing. Where it went, or None."""
         self._report_writer = write

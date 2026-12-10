@@ -1,15 +1,18 @@
 """Pre-run checks and admission for `decoy run`: everything from the config read to the
 vault writer, before any row is masked."""
 
-import binascii
+from __future__ import annotations
+
 import contextlib
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import typer
 from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
 from decoy._config_file import read_config_bytes
+from decoy._safe_messages import joined, name_text
+from decoy._safe_slots import count_slot
 from decoy.cli import gen
 from decoy.cli.gate import (
     GateFinding,
@@ -54,6 +57,9 @@ from decoy.cli.run._vault import (
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import hint, warn
 
+if TYPE_CHECKING:
+    pass
+
 
 class _MaskSecretUsageError(Exception):
     """--mask-secret AND YAML mask_secret_ref both set; user error (exits EXIT_USAGE)."""
@@ -75,50 +81,6 @@ def _load_raw_config(
         return None, [], exc, None
     raw = pipeline.config if pipeline is not None else None
     return raw, findings, None, config_sha256(data)
-
-
-def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: dict | None, state):
-    """Construct the engine-facing ``derive_key`` resolver, or None when no
-    master key was supplied. Keeps the legacy seeded fallback default so
-    runs without a key behave exactly as before.
-
-    ``raw_cfg`` is accepted (and unused) for call-site symmetry with the
-    other pre-flight helpers that share the one parsed YAML dict; it used
-    to feed a top-level YAML ``key_label:`` reader. This function runs
-    early (the run() body calls it ~L307), BEFORE ``PipelineConfig
-    .model_validate`` (~L371), so that reader could observe a top-level
-    ``key_label:`` value -- but model_validate then runs on the same raw
-    dict and PipelineConfig's ``extra="forbid"`` rejects the unknown field,
-    so a config carrying it could never reach a successful run regardless
-    of what the reader returned. The reader was therefore dead and
-    misleading; it is removed. ``--key-label`` is the only live source
-    (doc/config mismatch fix, see `decoy explain keys`).
-    """
-    if not master_key_hex:
-        return None
-
-    raw = master_key_hex.strip()
-    if raw.lower().startswith("0x"):
-        raw = raw[2:]
-    try:
-        master = bytes.fromhex(raw)
-    except (ValueError, binascii.Error) as exc:
-        raise typer.BadParameter(
-            f"--master-key must be valid hex ({exc}). Generate one via: "
-            "python -c 'import secrets; print(secrets.token_hex(32))'"
-        )
-    if len(master) != 32:
-        raise typer.BadParameter(f"--master-key must decode to 32 bytes (got {len(master)}).")
-
-    if not key_label:
-        raise typer.BadParameter(
-            "--master-key requires a --key-label. Pick a stable namespace "
-            "string like 'customers_q4'."
-        )
-
-    from decoy_engine import make_key_resolver
-
-    return make_key_resolver(master, key_label)
 
 
 def _detect_mode(raw_cfg: dict | None) -> str | None:
@@ -160,18 +122,6 @@ def _has_kind(raw_cfg: dict | None, field: str) -> bool:
     return any(isinstance(t, dict) and t.get(field) for t in tables)
 
 
-_FIDELITY_NEEDS_MASK = (
-    "--fidelity scores mask tables and this pipeline has none. Score generated tables with: "
-    "decoy report fidelity <source.csv> <synthetic.csv> --generate"
-)
-
-
-_PREVIEW_QUARANTINE = (
-    "--rows previews write nothing, so they cannot run with quarantine enabled. "
-    "Turn quarantine off in the config to preview."
-)
-
-
 def _refuse_fidelity_without_mask(raw_cfg: dict) -> None:
     """Exit 1 before any engine call when `--fidelity` is given and no table is a mask table.
 
@@ -179,15 +129,24 @@ def _refuse_fidelity_without_mask(raw_cfg: dict) -> None:
     """
     if not raw_cfg.get("tables"):
         return
-    raise UsageRefusal(_FIDELITY_NEEDS_MASK)
+    from decoy_engine.safe_output import SafeText
+
+    raise UsageRefusal(
+        SafeText.const(
+            "--fidelity scores mask tables and this pipeline has none. Score generated tables "
+            "with: decoy report fidelity <source.csv> <synthetic.csv> --generate"
+        )
+    )
 
 
 def refuse_preview(ctx: RunContext) -> None:
     """Exit 1 before any engine call when `--rows` cannot run: a bad size, a flag that writes
     or reports, or a mask table. Names flags only."""
+    from decoy_engine.safe_output import SafeText
+
     assert ctx.rows is not None
     flags = [
-        name
+        name_text(name)
         for name, given in (
             ("--chunked", ctx.chunked),
             ("--chunk-size", ctx.chunk_size is not None),
@@ -209,7 +168,12 @@ def refuse_preview(ctx: RunContext) -> None:
     if text is not None:
         raise UsageRefusal(text)
     if quarantine_enabled(ctx.raw_cfg):
-        raise UsageRefusal(_PREVIEW_QUARANTINE)
+        raise UsageRefusal(
+            SafeText.const(
+                "--rows previews write nothing, so they cannot run with quarantine enabled. "
+                "Turn quarantine off in the config to preview."
+            )
+        )
 
 
 _SAMPLE_REFUSED = (
@@ -229,21 +193,32 @@ def refuse_sample(ctx: RunContext) -> None:
     """Exit 1 before any engine call when `--sample` cannot run: a size outside the engine's
     range, a flag that writes elsewhere, `--sample-root` without `--sample` or beside a
     `subset:` block, or a generated parent of a masked child. Names flags and tables only."""
+    from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SAMPLE_ROWS_MAX, SAMPLE_ROWS_MIN, sample_refusal_edge
 
     if ctx.sample is None:
-        raise UsageRefusal("--sample-root needs --sample.")
+        raise UsageRefusal(SafeText.const("--sample-root needs --sample."))
     if not SAMPLE_ROWS_MIN <= ctx.sample <= SAMPLE_ROWS_MAX:
         raise UsageRefusal(
-            f"--sample takes a whole number from {SAMPLE_ROWS_MIN} to {SAMPLE_ROWS_MAX}."
+            SafeText.literal_template(
+                "--sample takes a whole number from {low} to {high}.",
+                counts={"low": count_slot(SAMPLE_ROWS_MIN), "high": count_slot(SAMPLE_ROWS_MAX)},
+            )
         )
     for flag, given in _SAMPLE_REFUSED:
         if given(ctx):
-            raise UsageRefusal(f"--sample cannot run with {flag}.")
+            raise UsageRefusal(
+                SafeText.literal_template(
+                    "--sample cannot run with {flag}.", texts={"flag": name_text(flag)}
+                )
+            )
     raw = ctx.raw_cfg
     if ctx.sample_root is not None and not ctx.no_subset and (raw or {}).get("subset") is not None:
         raise UsageRefusal(
-            "--sample-root cannot run with a `subset:` block. Add --no-subset to ignore the block."
+            SafeText.const(
+                "--sample-root cannot run with a `subset:` block. Add --no-subset to ignore the "
+                "block."
+            )
         )
     edge = None
     if isinstance(raw, dict):
@@ -253,9 +228,16 @@ def refuse_sample(ctx: RunContext) -> None:
     if edge is not None:
         parent, parent_cols, child, child_cols = edge
         raise UsageRefusal(
-            "--sample is refused: a sampled generated parent would orphan the masked child. "
-            f"Generated parent {parent} ({', '.join(parent_cols)}), masked child {child} "
-            f"({', '.join(child_cols)})."
+            SafeText.literal_template(
+                "--sample is refused: a sampled generated parent would orphan the masked child. "
+                "Generated parent {parent} ({parent_cols}), masked child {child} ({child_cols}).",
+                texts={
+                    "parent": name_text(parent),
+                    "parent_cols": joined([name_text(c) for c in parent_cols]),
+                    "child": name_text(child),
+                    "child_cols": joined([name_text(c) for c in child_cols]),
+                },
+            )
         )
 
 
