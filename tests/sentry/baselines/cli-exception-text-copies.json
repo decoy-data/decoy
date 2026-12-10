@@ -258,19 +258,11 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/run/_errors.py::_failure_reason::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/run/_errors.py::_safe_error_text::exc.message::return": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
   "cli/run/_errors.py::_safe_error_text::str(exc)::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/run/_errors.py::bad_parameter::exc.message::other": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
@@ -282,15 +274,7 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/run/_notify.py::parse_channels::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/run/_prepare.py::_build_resolver::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/run/_sample.py::require_project::exc.message::raise": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
