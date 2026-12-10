@@ -19,7 +19,7 @@ The 1.1 program is six documents. Each plan is reviewed alone.
 | Plan | File | Rows | Slices |
 |---|---|---|---|
 | 1.1a (this file) | `docs/plans/2026-12-10-1-1-production-pipelines.md` | shared proof P0; 41 L5a-cli; SEAM-REASONS; 36 scan records; 32c; fill; one release | 10 |
-| 1.1b | `docs/plans/2026-12-10-1-1b-resume.md` | 85 F23 resume | 5 |
+| 1.1b | `docs/plans/2026-12-10-1-1b-resume.md` | 85 F23 resume | 6 |
 | 1.1c | `docs/plans/2026-12-10-1-1c-evidence-sidecar.md` | LANG-SIDECAR | 2 |
 | 1.1d | `docs/plans/2026-12-10-1-1d-behavior-version.md` | BEHAVIOR-VERSION | 2 |
 | stub 1.1e | `docs/plans/stubs/1-1e-cloud-pipelines.md` | 64 CLI-CLOUD | not planned |
@@ -183,14 +183,14 @@ The class: a first data row taken as a header puts cell values into field names,
 
 | Source | Accepted for `--save` when |
 |---|---|
-| Delimited (CSV and the like) | the names are declared with `--column-names`. `--has-header` with no declared names is refused |
+| Delimited (CSV and the like) | it is given as `--no-header --column-names ...`. Any other form is refused, `--has-header` included. Main accepts declared names only with `--no-header` (`src/decoy/cli/scanning/_multi.py:267`), and so does the engine |
 | Parquet | always: the names are the file's schema |
 | Fixed-width | always: the names are in the declared layout |
 | Any source that is not a local file | never in 1.1 |
 
 A refusal comes before any read, with exit `EXIT_USAGE` and a fixed message that names the option to add. A plain `decoy scan` with no `--save` is unchanged, and so is `--output`.
 
-One predicate in `src/decoy/cli/scanning/` decides this from the resolved source descriptors. `--save` calls it before the scan starts. With declared names and `--has-header`, row 1 is skipped as a header and its text is not used.
+One predicate in `src/decoy/cli/scanning/` decides this from the resolved source descriptors. `--save` calls it before the scan starts. Under `--no-header`, row 1 is a data row like any other: it is profiled and counted, and its text is in no field name. A user whose file has a header row cannot save it in 1.1 without first removing that row; the refusal message says so.
 
 ### 8.3 Slice
 
@@ -209,7 +209,7 @@ The LIB plan's L2-saved, L2-no-save, L2-save-failed, L2-value-free, L2-load-enve
 | Test | Asserts | Mutation |
 |---|---|---|
 | SV-1 | the engine's missed fixture, a CSV whose first row is `Jane Doe,42,NY`, with `--has-header --save` and no declared names: refused with `EXIT_USAGE` before any read; nothing is written under `.decoy/library/`; no cell text is in stdout, stderr or `--json` | accept when the engine's header check gives no warning |
-| SV-2 | the same file with `--column-names a,b,c --save`: one record; its field names are `a`, `b`, `c`; no cell text of row 1 is in the record | take names from row 1 when a header is present |
+| SV-2 | the same file with `--no-header --column-names a,b,c --save`: one record; its field names are `a`, `b`, `c`; row 1 counts as data, so the row count includes it; no cell text of row 1 is in the record | take names from row 1; drop row 1 from the count |
 | SV-3 | a Parquet file and a fixed-width file are accepted; a source that is not a local file is refused before any read | check only the first source |
 | SV-4 | a plain `decoy scan` and `decoy scan --output` of the SV-1 file behave as on main (existing tests, not edited) | apply the rule with no `--save` |
 
@@ -264,7 +264,7 @@ Every change of 1.1a that a user can see. Ids are shared by the program; an id n
 |---|---|---|---|
 | N8 | the run card shows the first decline code per table; `--json` `native_route` gains `declines` | SR-C1 | Added: the run card names why a table did not run on native code |
 | N9 | more runs carry a decline entry in `route_summary` | SR-E1 | Added: a decline code for each lane that was not taken |
-| N10 | `decoy scan --save` writes a record and prints its id; `--json` gains `library`. Local file sources only; a delimited source needs declared column names | L2 | Added: `decoy scan --save` keeps the scan in the project library |
+| N10 | `decoy scan --save` writes a record and prints its id; `--json` gains `library`. Local file sources only; a delimited source needs `--no-header --column-names` | L2 | Added: `decoy scan --save` keeps the scan in the project library |
 | N13 | NER install hints name the model that was refused | M-3 | Changed: NER install hints name the model |
 | N14 | several rules per nested column are accepted | 82-E3b | Added |
 | N19 | `checksums.validate` accepts nine more scheme names | INTL-IDS.1 | Added: nine national check-digit schemes |
@@ -290,9 +290,9 @@ No change of 1.1a alters what an existing command does for input that is valid t
 | Fill | 2 | 82-E3b, INTL-IDS.1 |
 | Release | 1 | REL-A |
 | **1.1a total** | **10** | 4 engine, 5 CLI, 1 release with repin |
-| Plans 1.1b, 1.1c, 1.1d | 5, 2, 2 | in those plans |
+| Plans 1.1b, 1.1c, 1.1d | 6, 2, 2 | in those plans |
 | Stubs 1.1e (cloud) and 1.1f (scan baseline) | 9 and 3, not planned | not counted |
-| **1.1 total, planned** | **19** | |
+| **1.1 total, planned** | **20** | |
 
 1.1a is about 650 source lines. Public names added by 1.1a: CLI options `--save`, `--library` on scan and `--output-detail`; two `--json` keys. A build well past a slice's stated size stops and explains.
 
@@ -326,9 +326,9 @@ The rule between plans: when a slice of another plan and a slice of 1.1a share a
 | 4 | wait | **REL-A** | wait |
 | 5 | SR-C1 | free | M-3 |
 
-**REL-A** is the one engine release of 1.1a. It carries M-A, SR-E1, INTL-IDS.1, 82-E3b, and the engine slices of plans 1.1c and 1.1d when those plans have passed and the slices have merged. The orchestrator cuts the release; builder 2 makes the CLI repin PR by the repin checklist. Every CLI slice of step 5 starts from the merged repin: SR-C1 and M-3 here, FP-C1 of plan 1.1c, BV-C1 of plan 1.1d. If 82-E3b or INTL-IDS.1 is late, REL-A goes without it and that slice rides the next daily train.
+**REL-A** is the one engine release of 1.1a. It carries M-A, SR-E1, INTL-IDS.1, 82-E3b, and the engine slices of plans 1.1b, 1.1c and 1.1d when those plans have passed and the slices have merged. The orchestrator cuts the release; builder 2 makes the CLI repin PR by the repin checklist. Every CLI slice of step 5 starts from the merged repin: SR-C1 and M-3 here, FP-C1 of plan 1.1c, BV-C1 of plan 1.1d. If 82-E3b or INTL-IDS.1 is late, REL-A goes without it and that slice rides the next daily train.
 
-The free steps are where the slices of the other plans go, as each plan passes its gate. The resume slices (plan 1.1b) need no engine release and can start at step 2.
+The free steps are where the slices of the other plans go, as each plan passes its gate. Of the resume slices (plan 1.1b), the engine slice RE1 and the CLI slice R1 can start at step 2; R2 and the slices after it start from the repin of REL-A.
 
 ### 14.4 Budgets and test depth
 
@@ -473,7 +473,7 @@ Nothing is locked until the release is called. The plan is written for the recom
 - **OQ-8. Does `decoy scan` save a record by default (row 36)?** The passed plan says yes, with `--no-save`. Options: (a) save by default; (b) opt in with `--save`. **Recommended: (b).** A minor must not change what a valid command writes.
 - **OQ-9. If 1.1 does not fit.** **Recommended cut order:** SEAM-REASONS (2), then 82-E3b (1). Plans 1.1b, 1.1c and 1.1d each ship when they pass; none holds 1.1a.
 - **OQ-16. Row 64 leaves 1.1.** The cloud lane is a stub now, with five findings to answer. **Recommended: plan it as its own release item after 1.1a and 1.1b merge**, and move row 64 and the rows that wait on it (CLOUD-CHUNKED in 1.4, row 87 in 1.8) in the roadmap by the same step. The other option is to hold 1.1 for it.
-- **OQ-17. `--save` takes local files only, and a delimited file only with declared column names (8.2).** **Recommended: accept**; it is the rule that cannot leak a first row.
+- **OQ-17. `--save` takes local files only, and a delimited file only as `--no-header --column-names` (8.2).** **Recommended: accept**; it is the rule that cannot leak a first row.
 - **OQ-21. Row 29 leaves 1.1.** The pinned baseline and `--compare` are stub 1.1f, with a simpler store as the direction. **Recommended: plan it after 1.1a merges.**
 
 OQ-1 and OQ-10 are in stub 1.1e. OQ-7 and OQ-12 are in stub 1.1f. OQ-2, OQ-11 and OQ-13 are in plan 1.1b. OQ-14 is in plan 1.1c. OQ-5 and OQ-15 are in plan 1.1d.
@@ -500,7 +500,7 @@ It is March 2027 and 1.1a went wrong. The likely stories, and what this plan doe
 
 1. **A customer value from a headerless first row was in a saved scan.** Guard: 8.2 takes declared names only; SV-1 uses the fixture the engine's check misses.
 2. **A later command saved scans without the rule.** Guard: the record builder is reached only through the predicate, with a sentry.
-3. **Users found `--save` refused their CSV.** Guard: the message names `--column-names`; OQ-17.
+3. **Users found `--save` refused their CSV.** Guard: the message names `--no-header --column-names`; OQ-17.
 4. **A repin moved output and nobody owned the diff.** Guard: the version tokens, the release budget and the explicit-listing rule.
 5. **A reviewer found a job whose output a slice changes.** That job joins P0 on main in a tests-only PR. Then the slice leaves it unchanged, or the budget is edited by a reviewed change to this plan, or the slice stops.
 
@@ -513,7 +513,6 @@ It is March 2027 and 1.1a went wrong. The likely stories, and what this plan doe
 - The number of SR-E1 gap cells. The slice measures it first.
 - The routing plan's checker is not on origin. Its design was read from the routing plan, not from code.
 - The conflict counts of #684 and #671 are from `git merge-tree` on 2026-12-10 and grow as main moves.
-- That `--column-names` with `--has-header` skips row 1 and uses the declared names. SV-2 tests it; if main refuses that pair, L2 stops and reports.
 - The row plans were read for their slice tables, guarantees and test ids, not line by line.
 - The test runbook and the recurring-defect catalog were not re-read. The class table uses the ten classes that `plan-lint` checks.
 - The roadmap branch `docs/roadmap-1x-sections` is in review. Findings F1, F5, the two moves to stubs and the fill table correct it; the orchestrator applies them there.

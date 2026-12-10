@@ -52,6 +52,8 @@ Versions are release names. A version exists only for a release that changed beh
 - `E:behavior/_registry.py` holds the closed, ordered tuple of versions, `("1.0",)`, and two functions. `resolve(value)` returns the version for a missing or listed value and raises the coded refusal for anything else. `without_default(mapping)` returns the config mapping with `global_settings.behavior_version` removed when it equals `"1.0"`. No other module holds a version literal.
 - **The choke point is the shared `compile_plan`** (`E:plan/_compile.py:124`). Its first step, before it hashes the mapping and before it reads a snapshot, is `resolve` on the mapping's value and then `without_default`. Every caller that compiles reaches it: the validated pipeline route, `compile_pinned_plan` (`E:generation/_pinned_compile.py:332`), and `compile_pinned_plan_with_generation` (`E:generation/_pinned_compile.py:302`), which platform admission calls with a dict parsed from YAML. So an unlisted version cannot reach a plan, and an explicit `"1.0"` cannot change the hash or `generation.config_json`, on any entry.
 - The config hash function calls `without_default` too, so a hash taken without a compile (the hash `decoy run` records) equals the compile's.
+- The physical planner calls `without_default` on the config it puts into its own hash input. It captures the original config after logical compilation and hashes it apart from `pipeline_config_hash` (`E:execution/physical/_snapshot.py:267`, `E:execution/physical/_inputs.py:327`), and the result is the `plan_hash` a run returns (`E:execution/_unified_slice.py:410`).
+- So three hashes leave `"1.0"` out, and all three go through the one helper: the config hash, the `compile_plan` input, and the physical plan hash. A sentry lists the callers of `without_default` and fails when a function that hashes a config mapping is not among them.
 - `GlobalSettings` declares the field and calls `resolve` in its validator, so `decoy validate` refuses an unlisted value with no compile. That is the second caller of `resolve`, not the guard.
 - The model's own dump is not changed. It keeps a key that was set, as it keeps any authored value. The converter and the scaffold render from it.
 - 1.1 adds no plan field, no snapshot field, no record field, no fit option and no `enabled` function. None has a production consumer while the list has one entry (proportionality: code with no production caller does not merge).
@@ -97,7 +99,7 @@ Nothing in this part is built in 1.1. It binds the plan of the first lever that 
 
 ## 4. Invariants (Part A)
 
-- I-B1: `"1.0"` and no key are the same config to every hash and artifact. Structure: `without_default` at `compile_plan` and in the config hash function. Tests BV-1, BV-4, BV-5.
+- I-B1: `"1.0"` and no key are the same config to every hash and artifact. Structure: one helper, `without_default`, at three places: the config hash function, the `compile_plan` input, and the physical planner's hash input. Tests BV-1, BV-4, BV-5, BV-11.
 - I-B2: an unknown version never reaches a plan. Structure: `resolve` as the first step of the shared `compile_plan`. Tests BV-2, BV-5.
 - I-B4: an authored key is never dropped from authored text. Structure: the model dump is unchanged; only two named functions omit the default. Test BV-7.
 - I-B3: a second version cannot be added without Part B. Structure: the guard test. Test BV-6.
@@ -106,10 +108,10 @@ Nothing in this part is built in 1.1. It binds the plan of the first lever that 
 
 | Slice | Repo | Src / test lines | Content |
 |---|---|---|---|
-| BV-E1 | engine | ~90 / ~260 | the registry module with the tuple, `resolve` and `without_default`; both as the first step of `compile_plan`; `without_default` in the config hash function; the `GlobalSettings` field (`E:config/_global_settings.py:58`) with `resolve` in its validator; the refusal code; the frozen schema snapshot and the contract note; the guard test. In REL-A of plan 1.1a |
+| BV-E1 | engine | ~90 / ~260 | the registry module with the tuple, `resolve` and `without_default`; both as the first step of `compile_plan`; `without_default` in the config hash function and on the physical planner's hash input; the `GlobalSettings` field (`E:config/_global_settings.py:58`) with `resolve` in its validator; the refusal code; the frozen schema snapshot and the contract note; the guard test. In REL-A of plan 1.1a |
 | BV-C1 | CLI | ~90 / ~220 | `decoy init` writes the key in YAML and in `.decoy` (A.3); the generate preset passes one value to both builders; the converter tests of BV-7; docs; CHANGELOG. After the repin of REL-A |
 
-About 180 source lines. BV-E1 writes `E:config/_global_settings.py`, `E:plan/_compile.py`, the config hash function and the new `E:behavior/`; no slice of the sibling plans writes them.
+About 180 source lines. BV-E1 writes `E:config/_global_settings.py`, `E:plan/_compile.py`, the config hash function, `E:execution/physical/_inputs.py` and the new `E:behavior/`; no slice of the sibling plans writes them.
 
 Budgets: BV-E1 changes no engine baseline file and no existing hash-stability or plan golden test. BV-C1's P0 budget is "none"; `compile_output_no_key` stays byte-identical.
 
@@ -130,6 +132,7 @@ BV-10 is characterization on main, in a tests-only PR before BV-E1.
 | BV-7 (CLI) | on the authored text, not on dumps: `decoy init` output has the `behavior_version` line with the engine's newest version, in YAML and in `.decoy`; a path-adjusted preset `init` has it; a YAML file with the key converted to `.decoy` has the setting, and converted back has the key; `decoy validate` passes on each. The compiled config hash of each equals that of the same file with the line removed | render from a dump that leaves the default out; write a literal version in the CLI |
 | BV-8 (CLI) | `decoy init CSV --preset generate`: the published pipeline generates its 120 rows; the engine's newest-version call happens once and its value reaches both builders (a spy) | resolve in each builder |
 | BV-9 (CLI) | `compile_output_no_key` is unchanged; the existing compile-hash test (`tests/e2e/test_compile_explain_command.py:371`) passes | none: the checker is the test |
+| BV-11 | parity of the returned `plan_hash`: the same job run with no key and with `"1.0"` returns the same physical `plan_hash` in its execution metrics, on the unified slice and on the full-frame route | hash the captured config as it is |
 | BV-10 (main) | the engine at the base refuses a pipeline config with `global_settings.behavior_version` on the validated route. This is the documented result of running a 1.1 pipeline on a 1.0 engine | none: characterization |
 
 ## 7. Failure modes: class table

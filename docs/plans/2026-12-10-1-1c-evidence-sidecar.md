@@ -61,7 +61,7 @@ The disk manifest and the library evidence record stay equal. That needs the eng
 The documented check, and the only one promised:
 
 1. Install the CLI version the manifest names in `cli_version`.
-2. Run `decoy convert PIPELINE -o FILE`. When the run used `--out-dir`, add the same `--out-dir DIR` option.
+2. Make a new private temporary directory (`mktemp -d`, mode 0700). Run `decoy convert PIPELINE -o FILE` with `FILE` a name that does not exist yet inside it. Never name a file that exists: the writer keeps the mode of an existing file (`src/decoy/cli/lang/_shared.py:100`), and the compiled YAML can hold literal values. A new file is owner-only. When the run used `--out-dir`, add the same `--out-dir DIR` option. Delete the directory after step 3.
 3. Compare the SHA-256 of `FILE` with `compiled_pipeline_fingerprint`.
 
 Two rules make it hold:
@@ -100,7 +100,7 @@ Named change N12: the manifest of a `.decoy` run gains `compiled_pipeline_finger
 
 | Test | Asserts | Mutation |
 |---|---|---|
-| F-1 | a `.decoy` run with `--evidence-out`: the field equals the SHA-256 of the file that `decoy convert PIPELINE -o FILE` writes; `report verify` and `decoy ci check` pass. The pipeline holds a non-ASCII name, and the test runs `convert` under two output encodings: the file's digest is the same in both | hash the config after run-time rewrites; hash stdout |
+| F-1 | a `.decoy` run with `--evidence-out`: the field equals the SHA-256 of the file that `decoy convert PIPELINE -o FILE` writes, with `FILE` new in a fresh 0700 directory, as the docs page gives it; the file is mode 0600; `report verify` and `decoy ci check` pass. The pipeline holds a non-ASCII name, and the test runs `convert` under two output encodings: the file's digest is the same in both | hash the config after run-time rewrites; hash stdout |
 | F-2 | a YAML run's manifest has no such key (`evidence_yaml` unchanged); a manifest fixture written before this change verifies | write the key for every run |
 | F-3 | the field is present and equal on each route: run folder, `--out-dir`, the in-place tail, and `--evidence-out /dev/stdout`. In each case the evidence folder gains no file other than the manifest | set the field in the attempt path only |
 | F-4 | with the library on, an eligible `.decoy` run stores an evidence record whose payload equals the disk manifest, and the run-result record links it (the existing equality test, extended to a `.decoy` run) | write the field before the engine model has it |
