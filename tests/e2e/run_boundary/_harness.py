@@ -15,7 +15,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, tzinfo
 from pathlib import Path
 from typing import Any
 
@@ -65,7 +65,7 @@ class _Clock(datetime):
     current = _EPOCH
 
     @classmethod
-    def now(cls, tz: Any = None) -> datetime:  # type: ignore[override]
+    def now(cls, tz: tzinfo | None = None) -> datetime:  # type: ignore[override]
         return cls.current.astimezone(tz) if tz else cls.current.replace(tzinfo=None)
 
 
@@ -121,7 +121,7 @@ class Session:
         self.monkeypatch.setattr(_progress, "build", build)
 
 
-def _event_row(event: Any) -> str | None:
+def _event_row(event: object) -> str | None:
     """`kind:name:status:table` of an event, or None for a rate sample (its count follows timing)."""
     from decoy_engine.progress import event_to_dict
 
@@ -167,7 +167,7 @@ def _scrub_text(text: str, root: Path) -> str:
     return _SECONDS.sub(T_SECONDS, text)
 
 
-def normalize(value: Any, root: Path, key: str = "") -> Any:
+def normalize(value: object, root: Path, key: str = "") -> object:
     """The `--json` document with times, ids, versions and scratch paths tokenized."""
     if key in _HOST_KEYS:
         return "<host>"
@@ -177,6 +177,10 @@ def normalize(value: Any, root: Path, key: str = "") -> Any:
         return {k: normalize(v, root, k) for k, v in value.items()}
     if isinstance(value, list):
         return [normalize(v, root, key) for v in value]
+    return _leaf(value, root, key)
+
+
+def _leaf(value: object, root: Path, key: str) -> object:
     if value is None or isinstance(value, bool):
         return value
     if key in _TIME_KEYS:
@@ -187,9 +191,7 @@ def normalize(value: Any, root: Path, key: str = "") -> Any:
         return T_VERSION
     if key in _ID_KEYS:
         return T_ID
-    if isinstance(value, str):
-        return _scrub_text(value, root)
-    return value
+    return _scrub_text(value, root) if isinstance(value, str) else value
 
 
 def parse_json(stdout: str) -> dict[str, Any] | None:

@@ -36,8 +36,8 @@ def test_route_decline_shown_has_a_registered_decline(
 
     seen: list[Any] = []
 
-    def spy(*args: Any, **kwargs: Any) -> Any:
-        result = real(*args, **kwargs)
+    def spy(*args: object, **kwargs: object) -> object:
+        result = real(*args, **kwargs)  # type: ignore[arg-type]
         seen.append(result)
         return result
 

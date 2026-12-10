@@ -45,10 +45,10 @@ class Verdict:
         return not self.problems
 
 
-def flatten(value: Any, prefix: str = "") -> dict[str, Any]:
+def flatten(value: object, prefix: str = "") -> dict[str, object]:
     """Leaf paths of a JSON value; an empty container is a leaf so its loss shows as a diff."""
     if isinstance(value, dict) and value:
-        out: dict[str, Any] = {}
+        out: dict[str, object] = {}
         for key in sorted(value):
             out.update(flatten(value[key], f"{prefix}/{key}" if prefix else str(key)))
         return out

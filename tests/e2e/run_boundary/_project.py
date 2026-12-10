@@ -51,36 +51,37 @@ def _generate_config() -> dict[str, Any]:
     }
 
 
-def _config(shape: Shape) -> tuple[dict[str, Any], dict[str, list[str]]]:
-    """The pipeline dict and the CSV files to write (relative path -> lines)."""
-    if shape.generate:
-        return _generate_config(), {}
-    files: dict[str, list[str]] = {}
-    sources: dict[str, Any] = {}
-    targets: dict[str, Any] = {}
+def _mask_entries(shape: Shape, names: list[str]) -> list[dict[str, Any]]:
+    """The mask table of each name: `hash` and `redact`, or the FK and shuffle variants."""
     tables: list[dict[str, Any]] = []
-    names = ["customers", "orders"] if shape.fk else [f"t{i + 1}" for i in range(shape.tables)]
     for index, name in enumerate(names):
-        rel = f"data/{name}.csv"
-        lines = ["id,code"] + [f"A{index}{i},x{i}" for i in range(ROWS)]
-        if shape.fk and name == "orders":
-            lines = ["id,customer_id", *[f"B{i},A0{i}" for i in range(ROWS)]]
-        files[rel] = lines
-        sources[name] = {"type": "file", "format": "csv", "path": rel, "has_header": True}
-        targets[name] = {"type": "file", "format": "csv", "path": f"{name}.csv"}
-        if shape.fk:
-            if name == "customers":
-                tables.append(_mask_table(name, [_column_id("cust"), _redact("code")]))
-            else:
-                customer = {"name": "customer_id", "strategy": "hash", "namespace": "cust"}
-                customer["dtype"] = "string"
-                tables.append(_mask_table(name, [_column_id("ord"), customer]))
+        if shape.fk and name == "customers":
+            tables.append(_mask_table(name, [_column_id("cust"), _redact("code")]))
+        elif shape.fk:
+            customer = {"name": "customer_id", "strategy": "hash", "namespace": "cust"}
+            customer["dtype"] = "string"
+            tables.append(_mask_table(name, [_column_id("ord"), customer]))
         elif shape.shuffle and index == 0:
-            tables.append(
-                _mask_table(name, [{"name": "id", "strategy": "shuffle"}, _plain("code")])
-            )
+            shuffled = {"name": "id", "strategy": "shuffle"}
+            tables.append(_mask_table(name, [shuffled, _plain("code")]))
         else:
             tables.append(_mask_table(name, [_column_id(f"ns{index}"), _redact("code")]))
+    return tables
+
+
+def _csv_lines(shape: Shape, name: str, index: int) -> list[str]:
+    if shape.fk and name == "orders":
+        return ["id,customer_id", *[f"B{i},A0{i}" for i in range(ROWS)]]
+    return ["id,code", *[f"A{index}{i},x{i}" for i in range(ROWS)]]
+
+
+def _endpoints(shape: Shape, names: list[str]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Each table's local CSV source and target, then the shared-target and s3 variants."""
+    sources = {
+        n: {"type": "file", "format": "csv", "path": f"data/{n}.csv", "has_header": True}
+        for n in names
+    }
+    targets = {n: {"type": "file", "format": "csv", "path": f"{n}.csv"} for n in names}
     if shape.shared_target:
         targets[names[1]]["path"] = targets[names[0]]["path"]
     if shape.s3 == "source":
@@ -93,11 +94,21 @@ def _config(shape: Shape) -> tuple[dict[str, Any], dict[str, list[str]]]:
             "region": "us-east-1",
             "key": "d/out.csv",
         }
+    return sources, targets
+
+
+def _config(shape: Shape) -> tuple[dict[str, Any], dict[str, list[str]]]:
+    """The pipeline dict and the CSV files to write (relative path -> lines)."""
+    if shape.generate:
+        return _generate_config(), {}
+    names = ["customers", "orders"] if shape.fk else [f"t{i + 1}" for i in range(shape.tables)]
+    files = {f"data/{n}.csv": _csv_lines(shape, n, i) for i, n in enumerate(names)}
+    sources, targets = _endpoints(shape, names)
     cfg: dict[str, Any] = {
         "version": 2,
         "global_settings": {"seed": 3, "mask_secret_ref": TEST_MASK_SECRET_REF},
         "sources": sources,
-        "tables": tables,
+        "tables": _mask_entries(shape, names),
         "targets": targets,
     }
     if shape.fk:

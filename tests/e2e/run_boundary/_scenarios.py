@@ -269,7 +269,7 @@ def dump(record: dict[str, Any]) -> str:
 # --- the recorder -------------------------------------------------------------------------
 
 
-def _document(cap: h.Capture, root: Path) -> Any:
+def _document(cap: h.Capture, root: Path) -> object:
     parsed = h.parse_json(cap.stdout)
     return None if parsed is None else h.normalize(parsed, root)
 
