@@ -6,6 +6,9 @@ Owner: Cam. Author: Fable (planner). Date: 2026-12-10. Risk: R2 (data handling: 
 strategy that a scaffold writes for a column; a public engine package grows).
 Bases: CLI `origin/main` `99a96e34` (pin `decoy-engine==0.28.14`), engine `origin/main`
 `adf0c1c5e`. Engine code was read with `git show origin/main:<path>`. Nothing was run for this plan.
+Revision 1 (2026-12-10): plan review round 1, five fixes (the load-time round trip, the flatten
+as the inverse of `_place`, `apply_rules` as a file-access entry point, no client area without a
+project marker, the rule note is put before the existing note).
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md` (PLAN), `reuse-first.md`, `proportionality.md`, `scope-discipline.md`,
@@ -106,7 +109,9 @@ For `decoy init SOURCES...` with one or more rule files in effect:
 2. **Client over global.** A client rule that matches a column decides it, whatever global rules
    match.
 3. **A column no rule matches is unchanged.** Its entry and its note are byte-equal to a run with
-   no rules.
+   no rules. One exception: when a rule takes a column out of an inferred shared key group, the
+   join claim in the notes of the other members is rewritten to the new group (the existing
+   review behavior).
 4. **Each column has a marked source.** `client` or `global` (a user rule of that area decided
    it), `decoy` (decoy's best-effort rules decided it: regex, classifier, a key rule, the
    integer-key rule) or `none` (no suggestion: the `redact` fallback). The source is in the note
@@ -191,8 +196,10 @@ $DECOY_HOME/                 this user, every client (default ~/.decoy; exists t
   `.decoy/.gitignore` habits. So the rule areas sit beside the record library, not in it.
 - **A rule area is every `*.yaml` file directly in the folder**, in name order, at most 32 files.
   One file can hold all rules, or a team can keep one file per topic (`keys.yaml`, `pii.yaml`).
-- **Client area.** `<project root>/rules/`, with the root from `find_project`. With no project
-  marker the root is the start folder, as for every other command.
+- **Client area.** `<project root>/rules/`, and only when `find_project` finds a project marker.
+  A folder with no marker has no client area: on main `decoy init -o FILE` works in any folder,
+  and a `rules/` folder there can belong to another tool. A `LayoutError` from the lookup on the
+  `-o` path also gives no client area, as that path ignores it today.
 - **Global area.** `decoy_home() / "rules"`. `DECOY_HOME` already moves it. A team shares global
   rules by keeping that folder as a checkout or a synced folder. The other candidate, a workspace
   folder above the client projects, needs a new marker kind and a change to the project walk. See
@@ -314,18 +321,34 @@ One new engine function, `apply_rules(starter, rule_sets)`, in `E:validation/sta
    each rule set in order and takes the first set that has a matching rule.
 2. A column of a declared relationship is skipped. Its note gets the sentence of section 5.
 3. Each other decided column becomes one `ReviewDecision` with the verdict `EDIT`. The entry is
-   the rule's strategy, its namespace, and its decision flattened into review options:
-   `provider`, `deterministic` and `allow_collisions` when set, then each `provider_config` key.
+   the rule's strategy, its namespace, and its decision flattened into review options. The
+   flatten is the exact inverse of `_place` in `starter_review.py`, driven by each catalog
+   option's `location`: a `column` option reads the decision member of that name, a
+   `provider_config` option reads that key, and a `provider_config.ner` option named `ner_<k>`
+   reads `provider_config["ner"][<k>]`. A decision member is passed only when it differs from
+   the `ColumnDecision` default, so `deterministic: false` is the same as leaving it out. A
+   decision member or `provider_config` key that no catalog option of the strategy reads is a
+   refusal (the option is not offered).
 4. One call of `apply_review` applies all decisions. So a rule gets the catalog check, the
    namespace rule (the column name when the strategy needs one and the rule gives none), the
    shared-key group rule, config validation and the profile-free plan checks.
-5. It writes the rule note on each rule column and returns the new `StarterConfig`, the source
-   of each column and the match count of each rule.
+5. It writes the rule note on each rule column (section 5) and returns the new `StarterConfig`,
+   the source of each column and the match count of each rule.
+
+`apply_review` is a file-access entry point (`@entry_point`, listed in `ENTRY_POINTS` of
+`E:fileaccess/__init__.py`), and `E:tests/sentry/test_file_access_entry_points.py` fails on a
+public callable that reaches it without being one. So the signature is
+`apply_rules(starter, rule_sets, *, file_access=None, base_dir=None)`, it carries `@entry_point`,
+it passes both values to `apply_review`, and E2 adds its `ENTRY_POINTS` row. `parse_rule_set`
+calls `column_entry` only, which is not on that call graph; the E1 builder confirms it with the
+same sentry.
 
 Load-time check. `parse_rule_set(area, files)` validates each file's model, checks that ids are
 unique in the area, and then calls `column_entry` once for each rule with a fixed column name. It
-also checks that the entry `column_entry` built equals the entry that `build_entry` gives for the
-rule's decision. A rule that names an unknown strategy, a strategy the review does not offer, an
+then checks a round trip: the entry `column_entry` built, parsed as a `ColumnDecision`
+(`strict=False`), must equal `rule.decision()` with one allowed difference, the namespace
+`column_entry` fills in (the column name) when the rule gives none and the strategy needs one.
+A rule that names an unknown strategy, a strategy the review does not offer, an
 unknown option, a wrong type or a missing required option is refused there, with the area and the
 rule id. So a rule can write exactly what a reviewer can write by hand, and nothing else. All
 problems of an area are reported together.
@@ -338,7 +361,8 @@ review is the one place that edits a starter entry, and a rule is an edit.
 
 `pick_rule(rules, facts)` is a new public function of `E:config/policy`. It returns the decision,
 the level, the ids of the agreeing rules and the ids of the rules that matched and lost, or a
-conflict. `_Expansion._field` in `_expand.py` has the same ranking today (best level, then a clash
+structured conflict (the two rule ids and the level). The conflict text stays in the one
+template table of `_expand.py`. `_Expansion._field` in `_expand.py` has the same ranking today (best level, then a clash
 test on the canonical decision). E1 moves those lines into one private function that both use.
 The F16 tests T1 to T5 cover the move. There is no second copy of the ranking.
 
@@ -391,7 +415,7 @@ already builds `decision_for(disguise, classification)`, the same shape.
 |---|---|
 | Key of a declared relationship | Nothing. The declared namespace stays (INIT-FK D6: declared input wins). The note says the rule matched and was not applied |
 | Member of an inferred shared key group (E1) | The rule wins. A `hash` rule with no namespace keeps the group namespace (the existing review rule). Any other decision takes the column out of the group, and `apply_review` rebuilds `shared_keys` and the join claims |
-| Likely unique key with the E1b alert | The rule wins. The rule note replaces the alert. With no matching rule the E1b alert stays as it is |
+| Likely unique key with the E1b alert | The rule wins. The rule sentence comes first and the alert text follows it after `Decoy's note:`. With no matching rule the E1b alert stays as it is |
 | Fixed-width column, or any other | The rule is applied as written |
 
 E1b is alert-only, so a rule is the only thing that rewrites a key. The rule is applied after
@@ -429,8 +453,12 @@ Rule column:
 - `{lost}`: ` Rules that also matched and lost: {ids}.` when there are any, each as `area:id`
   (at most four, then `and N more`). Empty otherwise.
 - When two rules agree, `{id}` lists both.
-- The model evidence sentence, the placeholder note and the leading-zero note of the old note
-  are kept after it. The join claim of a shared key is written by `apply_review` as today.
+- The rule sentence is put before a note that exists; it never replaces one. `StarterConfig.notes`
+  holds one joined string for each column and has no separate parts, so no part is picked out.
+  After the rule sentence comes: the note `apply_review` returned for the column, when there is
+  one (the join claim of a member that stays in its group); else the column's whole starter
+  note, word for word, after the fixed label `Decoy's note:`. That note is value-free today, and
+  it keeps the leading-zero warning and the model evidence.
 
 Declared key that a rule matched, added to the end of its note:
 
@@ -443,10 +471,15 @@ the area is listed.
 
 ### CLI
 
-- Lookup: `--rules PATH` (that file alone, area `file`), else the client area then the global
-  area, else no rules. `--no-rules` skips all. `--rules` with `--no-rules`, or either with
+- Lookup: `--rules PATH` (that file alone, area `file`), else the client area (only with a
+  project marker, D1) then the global area, else no rules. `--no-rules` skips all. `--rules` with `--no-rules`, or either with
   `--preset`, is a usage error (the existing `SCAN_FLAG_WITH_PRESET` pattern).
 - An area folder that does not exist is an empty area. It is not an error.
+- `--rules` and `--no-rules` are not scan flags: they are not added to
+  `ScanOptions.given_flags`, so `classify_tokens` reads tokens as today. The `--preset` refusal
+  is its own check. The help text of `--rules` does not start like the pipeline argument's help
+  (the G-ONE-PIPELINE-ARG sentry matches on that text).
+- A `classification` selector is checked before the scan against the built-in detector ids.
 - The files are read and checked before the scan starts.
 - Summary, only when a rule file was read:
   `Rules: C columns set by client rules, G by global rules. Decoy best effort: D. No suggestion: F.`
@@ -490,7 +523,8 @@ No new engine reason code. The two `rules.*` codes are CLI codes in
 | A header-suspect scan | Refused as today, before rules are applied |
 | A file changes between the check and the scan | Each file is read once, before the scan. The parsed rules are what is applied |
 | `DECOY_HOME` is not set and the home folder cannot be found | The global area is empty |
-| The project is the decoy home's parent (`<project>/.decoy` is also `$DECOY_HOME`) | Cannot be a project: `decoy project new` refuses the home folder. With an implicit root there, the two areas are different folders (`rules/` and `.decoy/rules/`) |
+| No project marker, and a `rules/` folder of another tool in the current folder | Not read. The output equals main (IR-C18) |
+| A broken project marker above the folder, with `-o FILE` | No client area, as today's `-o` path ignores the marker error. The global area still applies |
 | 2 areas of 200 rules and thousands of columns | One pass, `fnmatchcase` on names. No value is read |
 
 ## 7. Acceptance tests (written first, red first)
@@ -517,10 +551,10 @@ the canary tests holds a seeded marker. CLI tests set `DECOY_HOME` to a folder u
 | IR-E9 `test_hash_rule_without_namespace_keeps_the_shared_group` | `customer_id` in two tables (an E1 group), rule `*_id` to `hash` with no namespace | both stay in the group namespace; `shared_keys` has the group; source is the area |
 | IR-E10 `test_a_rule_can_take_a_member_out_of_a_group` | the same scan, level 1 rule on `orders.customer_id` to `redact` | that column is `redact`; `shared_keys` is empty; the other member's note has no join claim |
 | IR-E11 `test_load_refuses_each_bad_rule_with_its_id` | parametrized: unknown strategy, a strategy not offered in the review, unknown option, wrong option type, missing required option, `tag` key, `logical_type` key, `role` key, unknown classification, an id twice in one area (in two files), wrong `kind`, `prohibit` key, 201 rules | one error that lists every problem; each names the area and the rule id or the location; the code of the table in section 5 |
-| IR-E12 `test_rule_entry_equals_review_entry` | for each strategy the catalog offers, a rule with each catalog option set | the applied entry equals `column_entry` of the same strategy and options, and equals `build_entry` of the rule decision |
+| IR-E12 `test_rule_entry_equals_review_entry` | for each strategy the catalog offers, a rule with each catalog option set | the rule loads; the applied entry equals `column_entry` of the same strategy and options; parsed as a `ColumnDecision` it equals the rule's decision (with the filled-in namespace). Covers the `ner_` options of `text_mask` and `text_redact`, and a rule with no namespace on `hash` and `faker` |
 | IR-E13 `test_output_is_value_free` | canary cells; a rule whose `why` and `provider_config` values hold a second marker; one bad rule file with the marker in a strategy name | no marker in the config, notes, sources, match counts, any error text, or the log records of the call |
 | IR-E14 `test_sources_cover_every_column` | a scan with a regex column, a fallback column, a key column, a client rule column and a global rule column | the source map has every `(table, column)`; values are `decoy`, `none`, `decoy`, `client`, `global` |
-| IR-E15 `test_pick_rule_and_expand_policy_agree` | for a grid of selectors and two decisions: `pick_rule` and `expand_policy` on a one-column config with the same rules | the same decision, level and conflict result. Pins D6 |
+| IR-E15 `test_pick_rule_and_expand_policy_agree` | for a grid of selectors and two decisions: `pick_rule` and `expand_policy` on a one-column config with the same rules | the same decision, level and conflict result. The grid uses only rules that match the column, because `expand_policy` refuses an unmatched rule and `pick_rule` does not. Pins D6 |
 | IR-E16 `test_a_control_character_never_reaches_a_note` | a table name with a tab | the rule note is one line with a space in its place |
 | IR-E17 `test_nearer_area_wins_outright` | client: `{column: "*_id"}` to `redact`. global: `{table: orders, column: customer_id}` to `hash` (level 1) | `orders.customer_id` is `redact`, source `client`; the note lists `global:` and the lost id. With the client set removed, the global rule decides |
 | IR-E18 `test_a_global_conflict_under_a_client_rule_is_not_an_error` | two conflicting global rules on `orders.customer_id`, one client rule on it; then the same with no client rule | applied with no error; then `config.policy_rule_conflict` naming `global` |
@@ -552,6 +586,8 @@ lines.
 | IR-C16 `test_rules_check_reports_every_problem` | `decoy rules check` with one bad rule in each area | exit 2; both problems, each with its area and file; with good files exit 0 |
 | IR-C17 `test_rules_explain_matches_init` | `decoy rules explain customers.csv orders.csv --has-header --json` in the IR-C13 project, then `init --json` | one entry for each column with its source and strategy; the same sources and strategies as the `init` scaffold; no file written |
 
+| IR-C18 `test_a_folder_with_no_marker_has_no_client_area` | an unmarked folder that holds `rules/x.yaml` with content of another tool (not `decoy-rules/v1`); empty global area; `init a.csv --has-header -o p.yaml` | exit 0; the scaffold bytes and the `--json` object equal main |
+
 ### Fail-before proof
 
 IR-E1, IR-C1 and IR-C3 run red on the bases. Expected red for IR-C3 without rules:
@@ -578,6 +614,9 @@ output in the slice report.
 | Report `source_counts` when no file was read | IR-C4 |
 | Read the rule files after the scan | IR-C6 |
 | Read the areas when `--rules PATH` is given | IR-C5 |
+| Read `rules/` in a folder with no project marker | IR-C18 |
+| Flatten every `provider_config` key by name (no `ner_` inverse) | IR-E12 |
+| Call `apply_review` from a function that is not an entry point | `tests/sentry/test_file_access_entry_points.py` |
 | Keep a second ranking in `pick_rule` that differs from `_expand.py` | IR-E15 |
 | Build `rules explain` from its own decision code | IR-C17 |
 
@@ -630,7 +669,8 @@ output in the slice report.
 | `C:docs/guides/rules.md` | `docs/guides/` | the init guides |
 
 Changed: `E:config/policy/_expand.py` (the ranking function and `pick_rule`, about 45 lines; the
-file is 503 lines), `E:config/policy/__init__.py` and `E:validation/__init__.py` (exports),
+file is 503 lines), `E:config/policy/__init__.py` and `E:validation/__init__.py` (exports), `E:fileaccess/__init__.py`
+(the `ENTRY_POINTS` row for `apply_rules`, in E2),
 `E:_stability.py` (tiers), `E:CODEMAP.md`; `C:src/decoy/cli/project/_scan_scaffold.py` (the call,
 the counts, the summary; about 50 lines), `C:src/decoy/cli/init.py` (two options), the CLI app
 module that registers command groups, `C:CHANGELOG.md`, `C:docs/cli-reference.md`,
@@ -705,7 +745,7 @@ project and in the decoy home, two `rules.*` codes. In L1: the folder name `para
 | Matching a rule to a column | `matches`, `FieldFacts` (`_selectors.py`) | none |
 | Precedence inside an area | `selector_level` (`_precedence.py`) | none |
 | Best level and clash test | the ranking lines of `_Expansion._field`, moved into one function | `pick_rule`, a thin public caller |
-| Writing an edited column entry | `apply_review` with `EDIT`, `column_entry`, `build_entry` | the flatten of a decision into review options |
+| Writing an edited column entry | `apply_review` with `EDIT`, `column_entry`, `build_entry` | the flatten of a decision into review options, the inverse of `_place`, driven by the catalog `location` |
 | Declared key safety, shared key groups, join claims | `apply_review` (`pin_key_entry`, `_derived_groups`, `_write_join_claims`) | none |
 | Validation of the result | `check_starter_config`, `run_config_only_checks` (inside `apply_review`) | none |
 | Refusal codes and text | `config.policy_*`, `config.entry_invalid` | two CLI codes, `rules.unreadable` and `rules.not_found` |
@@ -713,14 +753,14 @@ project and in the decoy home, two `rules.*` codes. In L1: the folder name `para
 | The global area's root | `decoy_home()` | none |
 | A trusted read of a small YAML file | `read_owned_yaml` | none |
 | The scan and the scaffold for `rules explain` | `build_scaffold` and `_starter` | a per-column table printer |
-| Control characters in a note | the fold `_starter_config.py` applies today (the same regex, applied in `starter_rules.py` through a public helper if one is exported, else stated in the E2 report) | none |
+| Control characters in a note | the fold `_starter_config.py` applies today (the same regex, applied to the rule sentence only; the kept note is already folded) | none |
 
 ## 9. Slices
 
 | # | Repo | What | Size (source + tests) | Depends on | Full suite |
 |---|---|---|---|---|---|
-| E1 | engine | `ProjectRules`; the ranking function and `pick_rule`; `parse_rule_set` with the load-time catalog check and the per-area id check; IR-E11, IR-E12, IR-E15, IR-E19; exports, tiers | about 190 + 300 | INIT-FK E1b merged (it edits the same starter notes) | yes: a public package grows |
-| E2 | engine | `apply_rules` over ordered rule sets, the notes, `RulesOutcome` and the source map; IR-E1 to IR-E10, IR-E13, IR-E14, IR-E16 to IR-E18; the fragment; the CODEMAP row | about 200 + 420 | E1 | no: T1 and the gate set; it rides E1's suite if they merge as one train |
+| E1 | engine | `ProjectRules`; the ranking function and `pick_rule`; `parse_rule_set` with the load-time catalog check and the per-area id check; IR-E11, IR-E12, IR-E15, IR-E19; exports, tiers | about 190 + 300 | none | yes: a public package grows |
+| E2 | engine | `apply_rules` over ordered rule sets, the notes, `RulesOutcome` and the source map; IR-E1 to IR-E10, IR-E13, IR-E14, IR-E16 to IR-E18; the fragment; the CODEMAP row | about 200 + 420 | E1; INIT-FK E1b merged (its alert is in the notes that E2 keeps) | yes: public names and an entry point are added. One suite for both if E1 and E2 merge as one train |
 | - | engine | release and repin by the engine repin checklist | - | E2 | - |
 | C1 | CLI | `cli/rules/_areas.py` and `_errors.py` (both areas, the trusted read, the caps), the two `init` options, the call in `_starter`, `source_counts`, `rules`, the summary line; the area-reader sentry; IR-C1 to IR-C14; `CHANGELOG.md` | about 260 + 480 | the engine release; INIT-FK C1 merged (it owns part P and the same lines of `_scan_scaffold.py`) | yes if it carries the pin |
 | C2 | CLI | `decoy rules list`, `check`, `explain`; IR-C11 (explain half), IR-C15 to IR-C17; the guide `docs/guides/rules.md`, the CLI reference, the roadmap row | about 200 + 300 | C1 | no |
@@ -745,9 +785,11 @@ E1  Tiers: T0, T1, T3 because public package surface
     Guards: tests/sentry/release/test_public_census.py, test_public_signatures.py,
             tests/sentry/layout/test_package_fanout.py, tests/sentry/test_module_size.py,
             the import-layer test
-E2  Tiers: T0, T1
+E2  Tiers: T0, T1, T3 because public names and a file-access entry point
     Named tests: tests/unit/validation/, tests/unit/profiling/starter/,
                  tests/unit/profiling/test_starter_config.py
+    Guards: tests/sentry/test_file_access_entry_points.py,
+            tests/sentry/release/test_public_census.py, test_public_signatures.py
 C1  Tiers: T0, T1, T3 if it carries the pin
     Named tests: tests/e2e/init_scan/, tests/e2e/test_init_scaffold_roundtrip.py,
                  tests/unit/cli_lang/test_scaffold.py
@@ -788,7 +830,7 @@ Anything else that moves is a stop and a report.
 | R1 | A user expects a name glob to beat a detector rule in the same area | medium | D3: the note lists the rules that lost; a level 1 rule settles it; `rules explain` shows it before any file is written; the guide has this exact case |
 | R2 | One namespace for every id column gives equal tokens to equal values of unrelated keys (order 5 and customer 5) | certain when the user writes that rule | The guide says so and shows the other form: one rule and one namespace for each key family. No source value is exposed either way |
 | R3 | A rule's strategy cannot read a column's stored type, or two files store one key as text and as an integer, so `hash` gives different tokens | medium for mixed CSV and Parquet | Not checked here (non-goal). `decoy validate` and `decoy run` report a type that cannot be read. The guide names the mixed-type case. The INIT-FK 1.x item for a shared type-family rule covers it |
-| R4 | A strategy the review does not offer cannot be a rule target | low | By design (D5: an allowlist). The refusal names the rule. Offering a strategy in the review offers it to rules |
+| R4 | A strategy the review does not offer cannot be a rule target | low | By design (D5: an allowlist). The refusal names the rule. Offering a strategy in the review offers it to rules. Today no strategy offers `allow_collisions`, so a rule that sets it to true is refused; the guide says so |
 | R5 | A rule file is later wanted as a pipeline `policy` source and the formats have drifted | low | D2: the rule is the F16 `PolicyRule` itself, not a copy |
 | R6 | F16 work edits `_expand.py` at the same time | low: E2a and E2b are merged; E3 edits `_pipeline.py` | The extraction is one hunk; the second to merge rebases |
 | R7 | INIT-FK C1 and this C1 both edit `_scan_scaffold.py` | certain | Order: INIT-FK C1 first (it is 1.0). This C1 reads the engine's `DECIDED_BY` that part P brings |
@@ -878,7 +920,7 @@ Each has a recommended answer, and the plan is written to it. None blocks E1.
    to the 1.1 fill list of `docs/roadmap/releases-1x/section-1.md` (L1 in
    `releases-1x/section-2.md`, 1.2), with a line in `decisions.md`. Close INIT-FK-Q2 by the
    answer to Q2. Add the section 12 items to the inbox.
-2. Wait for INIT-FK E1b to merge. Brief E1, then E2. Red tests first.
+2. Brief E1 (it can start now). Brief E2 after INIT-FK E1b merges. Red tests first.
 3. Engine release and repin. INIT-FK C1 merges first.
 4. Brief C1, then C2. Close the row when IR-C3 has no new failing id on the merge head. L1
    follows in 1.2 after PP-C1.
