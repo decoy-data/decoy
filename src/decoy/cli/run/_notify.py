@@ -1,12 +1,19 @@
 """`decoy run` side channels that must never change the run: `--notify` and telemetry."""
 
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING
 
 from decoy._env_flags import env_int
+from decoy._safe_messages import SinkMissError
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import RunContext, UsageRefusal
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _DEFAULT_SMTP_PORT = 587
 
@@ -132,7 +139,7 @@ def _dispatch_run_notifications(
     row_count: int | None,
     started_at,
     finished_at,
-    error_summary: str | None,
+    error_summary: SafeText | None,
     state,
 ) -> list[dict]:
     """Best-effort post-run notification fan-out (N3).
@@ -186,6 +193,8 @@ def _dispatch_run_notifications(
             {"kind": r.kind, "delivered": r.delivered, "target_host": r.target_host}
             for r in results
         ]
+    except SinkMissError:
+        raise  # only under strict checks: a test must see the miss
     except Exception as exc:  # notify must never take the run down (D2)
         if state.mode is not OutputMode.quiet:
             # The type name only: the exception text can quote a URL, a header or a value.

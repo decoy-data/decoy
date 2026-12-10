@@ -106,3 +106,28 @@ def test_a_bad_code_is_refused_in_human_mode_too(capsys) -> None:
 
 def test_schema_code_pattern_is_the_emitter_rule() -> None:
     assert SCHEMA["properties"]["code"]["pattern"] == "^[a-z][a-z0-9_.]*$"
+
+
+@pytest.mark.parametrize("mode", ["json", "default", "quiet"])
+def test_a_safe_text_message_and_hint_print_like_the_equal_str(capsys, mode: str) -> None:
+    from decoy_engine.safe_output import SafeText
+
+    emit_error(_state(mode), "fit", "same words.", code="a.b", hint="same hint.")
+    plain = capsys.readouterr()
+    emit_error(
+        _state(mode),
+        "fit",
+        SafeText.const("same words."),
+        code="a.b",
+        hint=SafeText.const("same hint."),
+    )
+    assert capsys.readouterr() == plain
+
+
+@pytest.mark.parametrize("mode", ["json", "default"])
+def test_an_omitted_hint_adds_no_member_for_safe_text(capsys, mode: str) -> None:
+    from decoy_engine.safe_output import SafeText
+
+    emit_error(_state(mode), "fit", SafeText.const("words."))
+    out, err = capsys.readouterr()
+    assert "hint" not in out + err

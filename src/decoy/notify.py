@@ -56,9 +56,10 @@ from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
 
-from decoy_engine.safe_output import SafeRecordFilter
+from decoy_engine.safe_output import SafeRecordFilter, SafeText
 
 from decoy import _outbound
+from decoy._safe_messages import checked, render
 from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
@@ -184,7 +185,7 @@ def build_run_event(
     started_at: datetime | None,
     finished_at: datetime | None,
     run_id: str | None = None,
-    error_summary: str | None = None,
+    error_summary: SafeText | None = None,
     occurred_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Build the CLI's run-outcome event.
@@ -216,8 +217,8 @@ def build_run_event(
     detail = f"decoy run {status}: {config_path}"
     if row_count is not None:
         detail += f" ({row_count} rows)"
-    if error_summary:
-        detail += f" - {error_summary}"
+    if error_summary is not None:
+        detail += f" - {render(checked(error_summary, site='notify.build_run_event'))}"
     return {
         "kind": "run_completed",
         "severity": severity,

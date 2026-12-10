@@ -12,6 +12,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from decoy._safe_messages import checked_or_legacy_str, render
 from decoy.cli.exit_codes import EXIT_CAPACITY
 from decoy.cli.gate._layers import (
     GateFinding,
@@ -134,7 +135,8 @@ class PreRunCheckError(Exception):
 
 def _message(f: GateFinding) -> dict[str, Any]:
     """One `messages[]` entry: the shared `finding_message` shape, message capped."""
-    return {**finding_message(f), "message": cap_error_text(f.message)}
+    text = render(checked_or_legacy_str(f.message, site="gate.message"))
+    return {**finding_message(f), "message": cap_error_text(text)}
 
 
 def check_before_run(
