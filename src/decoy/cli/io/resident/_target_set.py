@@ -12,6 +12,7 @@ from typing import Any
 
 import pyarrow as pa
 
+from decoy._safe_messages import joined, name_text, store_text
 from decoy.cli.io._layout import declared_file_path
 
 TARGET_TABLE_MISSING = "target.table_missing"
@@ -25,8 +26,15 @@ class TargetTableMissingError(Exception):
     """
 
     def __init__(self, tables: list[str]) -> None:
-        message = "the engine did not return a declared target table: " + ", ".join(tables)
+        from decoy_engine.safe_output import SafeText
+
+        text = SafeText.literal_template(
+            "the engine did not return a declared target table: {tables}",
+            texts={"tables": joined([name_text(t) for t in tables])},
+        )
+        message = str(text)
         super().__init__(message)
+        store_text(self, text)
         self.code = TARGET_TABLE_MISSING
         self.message = message
         self.tables = tuple(tables)

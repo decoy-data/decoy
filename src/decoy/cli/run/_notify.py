@@ -6,7 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 from decoy._env_flags import env_int
-from decoy._safe_messages import SinkMissError
+from decoy._safe_messages import SinkMissError, message_of
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
 from decoy.cli.run._context import RunContext, UsageRefusal
 from decoy.ui.output import OutputMode
@@ -109,6 +109,8 @@ def parse_channels(ctx: RunContext) -> None:
     # change what the run itself does.
     ctx.notify_channels = []
     if ctx.notify:
+        from decoy_engine.safe_output import SafeText
+
         from decoy.notify import NotifySpecError, parse_notify_spec
 
         refusal = None
@@ -116,7 +118,9 @@ def parse_channels(ctx: RunContext) -> None:
             ctx.notify_channels = [parse_notify_spec(spec) for spec in ctx.notify]
         except NotifySpecError as exc:
             # Fixed text, never the spec. Raised below, outside this block, so it has no context.
-            refusal = UsageRefusal(str(exc), code=exc.code)
+            refusal = UsageRefusal(
+                message_of(exc) or SafeText.const("--notify spec is not valid."), code=exc.code
+            )
         if refusal is not None:
             raise refusal
 

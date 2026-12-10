@@ -303,4 +303,5 @@ def test_a_coded_engine_error_never_prints_its_text(
     if kind == "registered":
         assert "chunked_schema_mismatch: Chunked schema mismatch." in error
     else:
-        assert "run failed (ShapedDecoyError)." in error
+        # A class outside the engine's closed label set reads `Exception` (F31 AC1b).
+        assert "run failed (Exception)." in error

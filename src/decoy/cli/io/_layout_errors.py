@@ -9,7 +9,16 @@ rule-code set all read this registry through the public `decoy.cli.io` package.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+
+from decoy._safe_messages import name_text, store_text
+from decoy._safe_slots import path_slot
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 @dataclass(frozen=True)
@@ -37,33 +46,92 @@ class Descriptor:
     """One code with its fixed message template; `{field}` slots take paths, names or counts."""
 
     code: str
-    template: str
+    template: str = ""
+    # A descriptor that run-path refusals show as typed text writes its sentence once, here, as
+    # typed text; its `str` form is derived from it. Without one, `template` is the sentence.
+    typed: Callable[..., SafeText] | None = None
 
     def message(self, **fields: object) -> str:
+        if self.typed is not None:
+            return str(self.typed(**fields))
         return self.template.format(**fields)
 
     def warning(self, **fields: object) -> LayoutWarning:
         return LayoutWarning(self.code, self.message(**fields))
 
     def error(self, **fields: object) -> LayoutError:
-        return LayoutError(self.code, self.message(**fields))
+        if self.typed is None:
+            return LayoutError(self.code, self.message(**fields))
+        text = self.typed(**fields)
+        error = LayoutError(self.code, str(text))
+        store_text(error, text)
+        return error
 
 
-PROJECT_MARKER_INVALID = Descriptor(
-    "layout.project_marker_invalid",
-    "{path} is not a valid Decoy project marker: it must be a small YAML file with "
-    "`kind: decoy-project/v1`, owned by you and not a link.",
-)
-PROJECT_MARKER_UNTRUSTED = Descriptor(
-    "layout.project_marker_untrusted",
-    "The project marker {path} belongs to another user, so it is not trusted. Remove the file, "
-    "or make your user its owner.",
-)
-PROJECT_NOT_FOUND = Descriptor(
-    "layout.project_not_found",
-    "No Decoy project found for {where}. Make one with `project new <dir>`, "
-    "or pass a pipeline path.",
-)
+def _where(value: object) -> SafeText:
+    """A place named in a sentence: a path as a path slot, a fixed phrase as a name."""
+    from decoy_engine.safe_output import SafeText
+
+    if isinstance(value, os.PathLike):
+        return cast(
+            "SafeText", SafeText.literal_template("{where}", paths={"where": path_slot(value)})
+        )
+    return name_text(str(value))
+
+
+def _output_dir_unusable() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "--out-dir must name an existing directory, or a new directory whose parent exists."
+        ),
+    )
+
+
+def _project_not_found(*, where: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "No Decoy project found for {where}. Make one with `project new <dir>`, "
+            "or pass a pipeline path.",
+            texts={"where": _where(where)},
+        ),
+    )
+
+
+def _marker_invalid(*, path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{path} is not a valid Decoy project marker: it must be a small YAML file with "
+            "`kind: decoy-project/v1`, owned by you and not a link.",
+            texts={"path": _where(path)},
+        ),
+    )
+
+
+def _marker_untrusted(*, path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "The project marker {path} belongs to another user, so it is not trusted. Remove "
+            "the file, or make your user its owner.",
+            texts={"path": _where(path)},
+        ),
+    )
+
+
+PROJECT_MARKER_INVALID = Descriptor("layout.project_marker_invalid", typed=_marker_invalid)
+PROJECT_MARKER_UNTRUSTED = Descriptor("layout.project_marker_untrusted", typed=_marker_untrusted)
+PROJECT_NOT_FOUND = Descriptor("layout.project_not_found", typed=_project_not_found)
 PROJECT_MISMATCH = Descriptor(
     "layout.project_mismatch",
     "{path} is in the project {actual}, but --project or DECOY_PROJECT names {given}.",
@@ -107,10 +175,7 @@ OUTPUT_PATH_COLLISION = Descriptor(
     "Configured outputs {first} and {second} resolve to one destination. "
     "Give each output a different path.",
 )
-OUTPUT_DIR_UNUSABLE = Descriptor(
-    "layout.output_dir_unusable",
-    "--out-dir must name an existing directory, or a new directory whose parent exists.",
-)
+OUTPUT_DIR_UNUSABLE = Descriptor("layout.output_dir_unusable", typed=_output_dir_unusable)
 PROJECT_ROOT_REFUSED = Descriptor(
     "layout.project_root_refused",
     "{path} cannot be a project root: it is your home folder, one of its parents, or `/`.",

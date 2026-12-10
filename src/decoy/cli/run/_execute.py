@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from decoy import _native_gate, _resources
+from decoy._safe_messages import name_text
 from decoy.cli import gen
 from decoy.cli.extras import check_cloud_endpoints, check_cloud_endpoints_supported
 from decoy.cli.io import (
@@ -145,8 +146,12 @@ def _refuse_chunked_validators(ctx: RunContext) -> None:
     publish its rows and never show on the card. The text is fixed and names no value.
     """
     if isinstance(ctx.raw, dict) and ctx.raw.get("validators"):
+        from decoy_engine.safe_output import SafeText
+
         raise UsageRefusal(
-            "validators: is not supported with --chunked; run without --chunked to apply it"
+            SafeText.const(
+                "validators: is not supported with --chunked; run without --chunked to apply it"
+            )
         )
 
 
@@ -299,10 +304,6 @@ def targeted_tables(config_dict: dict) -> frozenset[str]:
 
 
 CHUNKED_NOT_LAZY = "chunked_source_not_lazy"
-_NOT_LAZY_REFUSAL = (
-    "--chunked cannot stream the source of table {table!r}: this source has no streaming reader. "
-    "Run without --chunked."
-)
 
 
 def _load_chunked_sources(
@@ -319,7 +320,16 @@ def _load_chunked_sources(
     candidates = lazy_sources(config_dict, base_dir)
     for table in sorted(streamed):
         if table not in candidates:
-            raise UsageRefusal(_NOT_LAZY_REFUSAL.format(table=table), code=CHUNKED_NOT_LAZY)
+            from decoy_engine.safe_output import SafeText
+
+            raise UsageRefusal(
+                SafeText.literal_template(
+                    "--chunked cannot stream the source of table '{table}': this source has no "
+                    "streaming reader. Run without --chunked.",
+                    texts={"table": name_text(table)},
+                ),
+                code=CHUNKED_NOT_LAZY,
+            )
     return {table: candidates[table] for table in sorted(streamed)}
 
 

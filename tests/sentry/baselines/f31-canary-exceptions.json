@@ -1,0 +1,156 @@
+{
+ "sentry_id": "f31-canary-exceptions",
+ "created_in": "AC4a",
+ "entries": {
+  "deliberate::fit::fit-include-values::file:proj/snap.json#columns.state.stats.top_values[].value::CELL": {
+   "reason": "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
+  },
+  "deliberate::run::run-passthrough-target::file:proj/fixed_out/masked.csv::CELL": {
+   "reason": "a passthrough column copies source cells into the target file, which is the product of that run (fixed --out-dir, one exact path); no other file or run may show a cell"
+  },
+  "deliberate::tokenize::tokenize-roundtrip::file:proj/v.db::CELL": {
+   "reason": "the token vault holds the source values it maps tokens back to, by design; only the vault file of a tokenize run"
+  },
+  "no_data::project new": {
+   "reason": "reads no file given by the user: smoke run and marker check come in AC4c"
+  },
+  "no_data::project show": {
+   "reason": "reads no file given by the user: smoke run and marker check come in AC4c"
+  },
+  "no_data::project list": {
+   "reason": "reads no file given by the user: smoke run and marker check come in AC4c"
+  },
+  "no_data::models list": {
+   "reason": "prints reference text only: smoke run and marker check come in AC4c"
+  },
+  "no_data::upgrade": {
+   "reason": "reads no file given by the user: smoke run and marker check come in AC4c"
+  },
+  "no_data::info": {
+   "reason": "prints reference text only: smoke run and marker check come in AC4c"
+  },
+  "no_data::list": {
+   "reason": "prints reference text only: smoke run and marker check come in AC4c"
+  },
+  "no_data::show": {
+   "reason": "prints reference text only: smoke run and marker check come in AC4c"
+  },
+  "no_data::schema": {
+   "reason": "prints reference text only: smoke run and marker check come in AC4c"
+  },
+  "pending::init": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::explain": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::fmt": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::convert": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::doctor": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::setup": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::models install": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::ci check": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report show": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report render": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report verify": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report fidelity": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report integrity": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report diff": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::report vault": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library path": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library fsck": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library list": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library show": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library diff": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library ref": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library prune": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library clean": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "pending::library export": {
+   "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+  },
+  "known_leak::run-compile-config-default/human::stderr::CFG": {
+   "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::run-compile-config-default/json::stdout.json:error::CFG": {
+   "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::run-compile-config-default/json::stdout.json:messages[].message::CFG": {
+   "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::validate-compile-config-default/human::stderr::CFG": {
+   "reason": "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::validate-compile-config-default/json::stdout.json:messages[].message::CFG": {
+   "reason": "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::validate-gate-compile-config-default/human::stderr::CFG": {
+   "reason": "the hidden gate command prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::validate-compile-config-default-sub/human::stderr::CFG": {
+   "reason": "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::validate-compile-config-default-sub/json::stdout.json:error::CFG": {
+   "reason": "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::validate-preflight-unreadable/human::stderr::CFG": {
+   "reason": "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+  },
+  "known_leak::validate-preflight-unreadable/json::stdout.json:checks[].message::CFG": {
+   "reason": "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+  },
+  "known_leak::tokenize-compile-config-default/human::stderr::PW": {
+   "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
+  },
+  "known_leak::tokenize-compile-config-default/json::stdout.json:error::PW": {
+   "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
+  },
+  "known_leak::unmask-compile-config-default/human::stderr::PW": {
+   "reason": "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::unmask-compile-config-default/json::stdout.json:error::PW": {
+   "reason": "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
+  }
+ }
+}
