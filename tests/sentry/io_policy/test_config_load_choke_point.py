@@ -58,9 +58,27 @@ def test_every_entry_names_a_known_kind() -> None:
     assert {r.kind for r in ALLOWLIST} <= KINDS
 
 
+def _unlisted(live: set[str]) -> set[str]:
+    """The YAML loads the guard rejects: live sites the allowlist does not name."""
+    return live - _allowed()
+
+
+def test_the_allowlist_is_pinned_at_its_target() -> None:
+    """BD-C1: nine readers of other kinds than a user pipeline config; none routes through
+    `load_config_mapping`. The set may shrink and never grow."""
+    assert len(_allowed()) == 9
+
+
+def test_a_seeded_direct_load_is_rejected() -> None:
+    seeded = sites.sites_in_source(
+        "import yaml\ndef f(p):\n    return yaml.safe_load(p.read_text())\n", "cli/seed.py"
+    )
+    assert _unlisted(seeded) == {"cli/seed.py::f::1"}
+
+
 def test_the_allowlist_equals_the_source_inventory() -> None:
     live = sites.inventory()
-    assert live - _allowed() == set(), "a YAML load outside the loader (use load_config_mapping)"
+    assert _unlisted(live) == set(), "a YAML load outside the loader (use load_config_mapping)"
     assert _allowed() - live == set(), "an allowlist entry no longer matches a real site"
 
 

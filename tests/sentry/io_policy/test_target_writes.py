@@ -109,9 +109,30 @@ def _allowed() -> dict[tuple[str, str], int]:
     return {(a.file, a.function): a.sites for a in ALLOWLIST}
 
 
+def _extra(found: dict[tuple[str, str], int]) -> dict[tuple[str, str], int]:
+    """The writes the guard rejects: more sites than the allowlist records for that function."""
+    allowed = _allowed()
+    return {k: n for k, n in found.items() if allowed.get(k, 0) < n}
+
+
+def test_allowlist_is_pinned_at_its_target() -> None:
+    """BD-C1: the one allowed site spools in-memory data to a private temp Parquet that is read
+    back as a source. It is not a target write, and `write_table` would change its bytes."""
+    assert set(_allowed()) == {("api.py", "_stage_source_entry")}
+
+
+def test_a_seeded_direct_write_is_rejected(tmp_path: Path) -> None:
+    pkg = tmp_path / "cli"
+    pkg.mkdir()
+    (pkg / "seed.py").write_text(
+        "import pyarrow.parquet as pq\ndef save(t, p):\n    pq.write_table(t, p)\n",
+        encoding="utf-8",
+    )
+    assert set(_extra(_tally(tmp_path))) == {("cli/seed.py", "save")}
+
+
 def test_no_table_write_outside_the_writer_module() -> None:
-    found, allowed = _tally(SRC), _allowed()
-    extra = {k: n for k, n in found.items() if allowed.get(k, 0) < n}
+    extra = _extra(_tally(SRC))
     assert not extra, f"table write outside cli/io/_targets.py: {sorted(extra)}"
 
 

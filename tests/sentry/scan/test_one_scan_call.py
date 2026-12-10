@@ -73,16 +73,28 @@ def _walk() -> dict[str, set[str]]:
     return found
 
 
-def test_only_the_owner_and_the_allowlist_reach_the_engine_scan() -> None:
-    found = _walk()
-    stray = sorted(
+def _stray(found: dict[str, set[str]]) -> list[str]:
+    """The sites the guard rejects: outside the owner and not in the allowlist."""
+    return sorted(
         f"{rel}::{scope}"
         for rel, scopes in found.items()
         if rel != OWNER
         for scope in scopes
         if f"{rel}::{scope}" not in ALLOWED
     )
-    assert stray == []
+
+
+def test_only_the_owner_and_the_allowlist_reach_the_engine_scan() -> None:
+    assert _stray(_walk()) == []
+
+
+def test_a_seeded_direct_scan_call_is_rejected() -> None:
+    seeded = {
+        "cli/seed.py": hits(
+            "from decoy_engine import scan_sources\ndef f():\n    scan_sources({})\n"
+        )
+    }
+    assert "cli/seed.py::f" in _stray(seeded)
 
 
 def test_the_walk_is_not_empty_and_finds_the_owner() -> None:
