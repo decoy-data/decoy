@@ -11,28 +11,67 @@ from __future__ import annotations
 import copy
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+
+from decoy._safe_messages import joined
+from decoy._safe_slots import count_slot
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 ROWS_MIN = 1
 ROWS_MAX = 1000
 RAISE_ROWS_HINT = "raise --rows so the scaled tables can meet the per-parent bound."
 
 
-def refusal(rows: int, flags: Sequence[str], has_mask_table: bool) -> str | None:
-    """Why `--rows` cannot run here, or None. Names flags and tables only."""
+def flag_text(flag: str) -> SafeText:
+    """The typed text of one of the CLI's own flag names (`--vault`), never a user's text."""
+    from decoy_engine.safe_output import SafeText
+
+    known = {
+        "--chunked": SafeText.const("--chunked"),
+        "--chunk-size": SafeText.const("--chunk-size"),
+        "--evidence-out": SafeText.const("--evidence-out"),
+        "--integrity-out": SafeText.const("--integrity-out"),
+        "--notify": SafeText.const("--notify"),
+        "--vault": SafeText.const("--vault"),
+        "--fidelity": SafeText.const("--fidelity"),
+        "--explain-plan": SafeText.const("--explain-plan"),
+        "--post-validate": SafeText.const("--post-validate"),
+        "--post-validate-enforce": SafeText.const("--post-validate-enforce"),
+        "--native": SafeText.const("--native"),
+        "--duckdb-source": SafeText.const("--duckdb-source"),
+        "--out-dir": SafeText.const("--out-dir"),
+        "--rows": SafeText.const("--rows"),
+    }
+    return cast("SafeText", known[flag])
+
+
+def refusal(rows: int, flags: Sequence[SafeText], has_mask_table: bool) -> SafeText | None:
+    """Why `--rows` cannot run here, as typed text, or None. Names flags and tables only.
+
+    `flags` are typed texts the caller wrote as literals, one per flag given.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    text: object = None
     if not ROWS_MIN <= rows <= ROWS_MAX:
-        return f"--rows must be a whole number from {ROWS_MIN} to {ROWS_MAX}."
-    if flags:
-        return (
-            "--rows previews generate tables and writes nothing, so it cannot be combined with "
-            f"{', '.join(flags)}."
+        text = SafeText.literal_template(
+            "--rows must be a whole number from {low} to {high}.",
+            counts={"low": count_slot(ROWS_MIN), "high": count_slot(ROWS_MAX)},
         )
-    if has_mask_table:
-        return (
+    elif flags:
+        text = SafeText.literal_template(
+            "--rows previews generate tables and writes nothing, so it cannot be combined with "
+            "{flags}.",
+            texts={"flags": joined(flags)},
+        )
+    elif has_mask_table:
+        text = SafeText.const(
             "--rows previews generate tables only and this pipeline has a mask table. "
             "Preview a pipeline with generate tables only."
         )
-    return None
+    return cast("SafeText | None", text)
 
 
 def scale_row_counts(raw: Any, rows: int) -> Any:

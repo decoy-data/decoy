@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import errno
 import logging
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
 from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot
@@ -96,6 +97,23 @@ def name_text(name: str) -> SafeText:
     return cast("SafeText", SafeText.literal_template("{name}", names={"name": name_slot(name)}))
 
 
+def joined(parts: Sequence[SafeText]) -> SafeText:
+    """`parts` joined with `, `. Every part is already typed text."""
+    from decoy_engine.safe_output import SafeText
+
+    out: SafeText | None = None
+    for part in parts:
+        out = (
+            part
+            if out is None
+            else cast(
+                "SafeText",
+                SafeText.literal_template("{head}, {tail}", texts={"head": out, "tail": part}),
+            )
+        )
+    return out if out is not None else cast("SafeText", SafeText.const(""))
+
+
 def _errno_reason(number: int) -> SafeText | None:
     """The OS wording of the common write errors, as fixed text; `None` for any other errno."""
     from decoy_engine.safe_output import SafeText
@@ -151,3 +169,50 @@ def atomic_write_text(code: str, number: int | None) -> SafeText:
             "{code} (errno {number})", texts={"code": shown}, counts={"number": count_slot(number)}
         ),
     )
+
+
+# --- CLI errors that carry the text they were raised with --------------------------------------
+
+_FIELD = "_safe_message"
+
+
+def store_text(exc: BaseException, text: object, *, site: str | None = None) -> None:
+    """Keep `text` on `exc` when it is an exact `SafeText`.
+
+    Anything else is a sink miss: strict checks raise `SinkMissError`, production logs once and
+    stores nothing, so the error shows its label and never the text it was given.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    kept = None
+    if type(text) is SafeText:
+        kept = text
+    else:
+        record_sink_miss(site or type(exc).__name__)
+    exc.__dict__[_FIELD] = kept
+
+
+def carries_message(exc: BaseException) -> bool:
+    """True for an error built to carry typed text, whether or not the text was kept."""
+    return _FIELD in getattr(exc, "__dict__", {})
+
+
+def message_of(exc: BaseException) -> SafeText | None:
+    """The typed text `exc` was raised with, else `None`.
+
+    Reads the stored field only: never `str(exc)`, `args` or `.message`, and never the engine's
+    renderer, so a canary planted in those cannot come back out.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    value = getattr(exc, "__dict__", {}).get(_FIELD)
+    return value if type(value) is SafeText else None
+
+
+class SafeMessageError(Exception):
+    """Base of a CLI error whose text is typed. `str(exc)` and `args` read as the text does."""
+
+    def __init__(self, text: object) -> None:
+        store_text(self, text)
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))

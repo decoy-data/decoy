@@ -11,8 +11,11 @@ from decoy import _mask_secret_guidance, _native_gate
 from decoy._atomic import AtomicWriteError
 from decoy._safe_messages import (
     atomic_write_text,
+    carries_message,
     checked,
     label_of,
+    message_of,
+    store_text,
 )
 from decoy._safe_slots import name_slot
 from decoy.cli import exit_codes as _exit_codes
@@ -77,7 +80,15 @@ class OutDirUsageError(LayoutError):
     """
 
     def __init__(self, _detail: str = "") -> None:
+        from decoy_engine.safe_output import SafeText
+
         super().__init__(OUTPUT_DIR_UNUSABLE.code, OUTPUT_DIR_UNUSABLE.message())
+        store_text(
+            self,
+            SafeText.const(
+                "--out-dir must name an existing directory, or a new directory whose parent exists."
+            ),
+        )
 
 
 def _engine_family(exc_type: type) -> bool:
@@ -217,7 +228,11 @@ def _safe_error_text(
                 names={"code": name_slot(capacity_code)},
             )
         )
-    if isinstance(exc, AtomicWriteError):
+    if carries_message(exc):
+        typed = message_of(exc)
+        if typed is not None:
+            return _clipped(typed)
+    elif isinstance(exc, AtomicWriteError):
         return _clipped(atomic_write_text(exc.code, exc.errno))
     elif isinstance(exc, LayoutError):
         return f"{exc.code}: {exc.message}"

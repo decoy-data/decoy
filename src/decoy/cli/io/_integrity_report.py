@@ -27,8 +27,10 @@ from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
+from decoy._safe_messages import atomic_write_text, label_of
+from decoy._safe_slots import path_slot
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io._layout import RunLayout, shown_path
 from decoy.cli.io._run_outputs import implicit_report_path
@@ -166,20 +168,34 @@ def engine_report(metrics: Mapping[str, Any]) -> dict | None:
 
 def _write(
     path: Path, report: Mapping[str, Any], sha: str | None, mode: WriteMode = WriteMode.REPLACE
-) -> str | None:
-    """Write the stamped report; the failure text (code and path) when it cannot be written."""
+) -> SafeText | None:
+    """Write the stamped report; the typed failure text (path and reason) when it cannot be
+    written."""
+    from decoy_engine.safe_output import SafeText
+
     data = json.dumps({**report, "config_sha256": sha}, indent=2).encode("utf-8")
+    reason: SafeText | None = None
     try:
         # As the target writer does: a blocked run never made the first target's folder.
         path.parent.mkdir(parents=True, exist_ok=True)
         wrote = write_local_target(path, data, mode)
     except OSError as exc:
-        return f"could not write the post-scan report {path}: {type(exc).__name__}"
+        reason = label_of(exc)
     except AtomicWriteError as exc:
-        return f"could not write the post-scan report {path}: {describe(exc)}"
-    if not wrote and mode is WriteMode.CREATE_ONCE:  # a file was already there: not ours to show
-        return f"could not write the post-scan report {path}: it already exists"
-    return None
+        reason = atomic_write_text(exc.code, exc.errno)
+    else:
+        if not wrote and mode is WriteMode.CREATE_ONCE:  # a file was already there: not ours
+            reason = cast("SafeText", SafeText.const("it already exists"))
+    if reason is None:
+        return None
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not write the post-scan report {path}: {reason}",
+            paths={"path": path_slot(path)},
+            texts={"reason": reason},
+        ),
+    )
 
 
 def write_run_report(
@@ -188,7 +204,7 @@ def write_run_report(
     sha: str | None,
     *,
     create_only: bool = False,
-) -> str | None:
+) -> SafeText | None:
     """Write a finished run's report after its outputs; the failure text when it cannot be
     written. It never ends the run: `run/_flow.py` raises the typed refusal (exit 3)."""
     if report is None or path is None:
@@ -248,7 +264,7 @@ def blocked_run(
     path: Path | None,
     sha: str | None,
     *,
-    side: Callable[[Callable[..., str | None]], Path | None] | None = None,
+    side: Callable[[Callable[..., SafeText | None]], Path | None] | None = None,
     publish: bool = True,
 ) -> tuple[SafeText, dict[str, Any]]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
