@@ -1,0 +1,67 @@
+"""The four functions that mint a name, path or count slot for typed error text.
+
+Each calls the engine mint directly, so the engine sees this module's function as the caller.
+The first mint registers the four keys with the engine (`register_mint_callers` accepts only a
+module named `decoy._safe_slots`). The engine loads at that first mint, never at import, so
+`import decoy.__main__` stays light. A refused mint prints `<withheld>` in its slot, and raises
+under the engine's strict switch.
+"""
+
+from __future__ import annotations
+
+import os
+
+_KEYS = (
+    "decoy._safe_slots:name_slot",
+    "decoy._safe_slots:path_slot",
+    "decoy._safe_slots:count_slot",
+    "decoy._safe_slots:class_label",
+)
+_registered = False
+
+
+def _register() -> None:
+    global _registered
+    if _registered:
+        return
+    from decoy_engine.safe_output import register_mint_callers
+
+    register_mint_callers(_KEYS)
+    _registered = True
+
+
+def name_slot(name: str) -> object:
+    """A table or column name for a slot; a path, URL or long text is refused."""
+    _register()
+    from decoy_engine.safe_output import SafeName
+
+    return SafeName.identifier(name)
+
+
+def path_slot(path: str | os.PathLike[str]) -> object:
+    """A local path for a slot, in the spelling the caller gave (never `Path(raw)`)."""
+    _register()
+    from decoy_engine.safe_output import SafePath
+
+    return SafePath.local_display(path)
+
+
+def count_slot(n: int) -> object:
+    """A small count for a slot; a bool or a negative number is refused."""
+    _register()
+    from decoy_engine.safe_output import SafeCount
+
+    return SafeCount.item_count(n)
+
+
+def class_label(cls: type) -> object:
+    """The class name of a class defined under `decoy.`, for a slot.
+
+    Any other class is refused: an empty name fails the engine's name rule, so the refusal
+    follows the same strict and production paths as every other mint.
+    """
+    _register()
+    from decoy_engine.safe_output import SafeName
+
+    ours = cls.__module__ == "decoy" or cls.__module__.startswith("decoy.")
+    return SafeName.identifier(cls.__name__ if ours else "")

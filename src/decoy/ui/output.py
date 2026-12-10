@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from typing import Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias
 
 import typer
 from rich.cells import cell_len
@@ -24,8 +24,12 @@ from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
+from decoy._safe_messages import checked_or_legacy_str, render
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.ui.theme import DECOY_THEME, error, hint
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 class OutputMode(str, Enum):
@@ -217,10 +221,10 @@ _HINT_STYLE = hint
 def emit_error(
     state: OutputState,
     command: str,
-    message: str,
+    message: str | SafeText,
     *,
     code: str | None = None,
-    hint: str | None = None,
+    hint: str | SafeText | None = None,
     context: Mapping[str, JsonValue] | None = None,
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
@@ -237,6 +241,9 @@ def emit_error(
     shadowed = _FIXED_MEMBERS.intersection(context or ())
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
+    message = render(checked_or_legacy_str(message, site="ui.emit_error"))
+    if hint is not None:
+        hint = render(checked_or_legacy_str(hint, site="ui.emit_error"))
     if state.mode is OutputMode.json:
         payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": message}
         if code is not None:
