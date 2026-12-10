@@ -471,3 +471,24 @@ def test_an_expired_detail_folder_goes_with_the_next_store_and_a_fresh_one_stays
     assert _scan(str(src), *NAMES, "--save").exit_code == EXIT_OK
     assert not old.exists()
     assert fresh.exists()
+
+
+@pytest.mark.parametrize("how", ["flag", "env"])
+def test_an_external_library_keeps_paths_relative_to_the_project(
+    project: Path, tmp_path: Path, how: str
+) -> None:
+    (project / "data").mkdir()
+    _headerless(project / "data" / "a.csv")
+    elsewhere = tmp_path / "cache" / "records"
+    args = [str(project / "data" / "a.csv"), *NAMES, "--save", "--json"]
+    env = None
+    if how == "flag":
+        args += ["--library", str(elsewhere)]
+    else:
+        env = {"DECOY_LIBRARY": str(elsewhere)}
+    result = _scan(*args, env=env)
+    assert result.exit_code == EXIT_OK, result.output
+    library = open_library(elsewhere)
+    (row,) = library.rows(kind="scan-set")
+    payload = library.get(row.id).raw["payload"]
+    assert payload["tables"][0]["descriptor"]["path"] == "data/a.csv"

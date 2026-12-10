@@ -198,8 +198,10 @@ class ScanSaveRequest:
         if not self.active:
             return None
         root, problem = _resolve(self.library)
+        project, project_problem = _project_folder() if self.save else (None, None)
+        problem = problem or project_problem
         if not self.detail:
-            return ScanSaving(self, root, problem)
+            return ScanSaving(self, root, problem, project=project)
         failure = _DETAIL_OFF if root is None else None
         library = allocation = None
         if root is not None:
@@ -209,7 +211,7 @@ class ScanSaveRequest:
                 state, "scan", failure or _DETAIL_FAILED, hint=_DETAIL_OFF_HINT, context=where
             )
             raise typer.Exit(code=EXIT_USAGE)
-        return ScanSaving(self, root, problem, library, allocation)
+        return ScanSaving(self, root, problem, library, allocation, project)
 
 
 def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, str | None]:
@@ -226,6 +228,18 @@ def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, 
     except OSError:
         code_ = _write_failed()
     return None, None, f"{_DETAIL_FAILED} ({code_})."
+
+
+def _project_folder() -> tuple[Path | None, str | None]:
+    """The project folder record paths are relative to, found the way every command finds it
+    (`--project`-style `DECOY_PROJECT`, else the marker walk from the current folder), and not
+    from where the library sits: `--library` and `DECOY_LIBRARY` may point anywhere."""
+    from decoy.cli.io import explicit_project, find_project
+
+    try:
+        return find_project(None, explicit_project(None)).root, None
+    except LayoutError as exc:
+        return None, str(getattr(exc, "code", "layout"))
 
 
 def _resolve(flag: str | None) -> tuple[Path | None, str | None]:
@@ -248,6 +262,7 @@ class ScanSaving:
     problem: str | None = None
     library: Library | None = None
     detail: ScratchAllocation | None = None  # taken before the scan, written after it
+    project: Path | None = None  # the base of the record's source paths
 
     def discard(self) -> None:
         """The scan failed: remove the detail folder taken for it (best effort)."""
@@ -262,7 +277,7 @@ class ScanSaving:
         detail = self._write_detail(state, where, result) if self.detail is not None else None
         if not self.request.save:
             return SaveOutcome("skipped", self.root, detail=detail)
-        if self.root is None:
+        if self.root is None or self.project is None:
             status = "failed" if self.problem is not None else "skipped"
             note = "the scan record was not saved" + (
                 "" if self.problem is not None else " (the library is off)"
@@ -272,7 +287,7 @@ class ScanSaving:
         from decoy.cli.library import store_scan_set
 
         stored = store_scan_set(
-            relative_to_project(core, self.root.parent),
+            relative_to_project(core, self.project),
             root=self.root,
             invocation_id=mint_invocation_id(),
         )
