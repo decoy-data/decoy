@@ -17,6 +17,9 @@ Revision 3 (2026-12-10): Codex round 2, seven fixes (per-column match records, w
 tag is registered, a reserved namespace in a rule, the shared-key membership rule, the command
 name in a refusal, two tests moved to the slice that can pass them). Owner answers to Q1 to Q7.
 Owner direction 4: a fixed project layout with `layouts/` (D11, slice L1, slice group LY).
+Revision 4 (2026-12-10): review of the layout change, two fixes (the doctor row never raises and
+keeps main's exit code; the folder list leaves `.decoy/` to its one owner and never makes
+`.decoy/library`).
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md` (PLAN), `reuse-first.md`, `proportionality.md`, `scope-discipline.md`,
@@ -496,8 +499,16 @@ expected/mandatory structure."
 | `out/` | masked output | `decoy run` | yes |
 | `.decoy/` with `library/` | records | decoy commands | yes |
 
-One constant in `decoy.cli.io` lists the set (`PROJECT_FOLDERS`), beside `PIPELINES_DIR`.
-`decoy project new`, the layout check and `decoy project show` read it. No second list.
+One constant, `PROJECT_FOLDERS` in `C:src/decoy/cli/io/_project.py` (beside `MARKER_NAME` and
+`DECOY_DIR`), lists the five folders `decoy project new` makes and the check reads: `pipelines`,
+`rules`, `params`, `layouts`, `out`. It reuses the existing name constants, and the `rules` name
+moves there from `cli/rules/_areas.py`, which imports it. No second list.
+
+`.decoy/` is not in the list. `ensure_decoy_dir` in the same module stays its one maker, and the
+G-LIB-WRITER sentry allows `DECOY_DIR` only there and in `cli/library/`. `.decoy/library` is
+never made by `decoy project new`: the library store makes it owner-only on the first record, and
+a plain `mkdir` first would leave it at the umask mode. A new 1.0 project has no `.decoy/library`
+either, so the check never reports it.
 
 - **`decoy project new`** makes the whole set. It already fills in what is missing when it is
   run again in a project ("Run it again later to fill in anything missing"), so
@@ -505,7 +516,15 @@ One constant in `decoy.cli.io` lists the set (`PROJECT_FOLDERS`), beside `PIPELI
   folders only. It never moves or renames a file.
 - **The check.** One function, `layout_findings(project)`, returns: each missing folder of the
   set, and each top-level folder that is not in the set. `decoy project show` prints them with
-  its existing warning list, and `decoy doctor` gets one `layout` row. A missing folder says
+  its existing warning list, and `decoy doctor` gets one `layout` row. The codes are
+  `Descriptor`s in `io/_layout_errors.py` with a path slot, so a folder name is shown through the
+  existing display boundary.
+- **The doctor row never raises and never changes the exit code.** `decoy doctor` does no
+  project lookup on main. The row builder, `layout_doctor_row()` in `decoy.cli.io` (the pattern
+  of `scratch_doctor_row`), catches `LayoutError` and `OSError`. A lookup that fails (a missing
+  `DECOY_PROJECT` folder, a marker of another kind or owner) is a soft row with status `warn`
+  that names the layout code. A folder with no marker is a soft `pass` row, "not in a project".
+  Missing or unexpected folders are a soft row. No case is a hard requirement. A missing folder says
   `run decoy project new . to add it`. An unexpected folder is a note, not a fault: a project
   also holds the user's source data, a `.git` folder and their own docs. Hidden folders and
   plain files at the top level are not reported.
@@ -515,15 +534,14 @@ One constant in `decoy.cli.io` lists the set (`PROJECT_FOLDERS`), beside `PIPELI
 - **Existing 1.0 projects.** Nothing breaks and nothing moves. A missing `rules/` is an empty
   area. A layout file or a parameter file that sits elsewhere still works by its path. The
   project shows three missing folders in `project show` and `doctor` until the user runs
-  `decoy project new .`. The exit code of `decoy doctor` on such a project must be what it is
-  on main; if the doctor rows have no level that leaves the exit code alone, L1 reports in
-  `project show` only and the builder says so.
+  `decoy project new .`. The exit code of `decoy doctor` on such a project is what it is on
+  main (a soft row).
 - **A folder with no marker** has no layout to check, as today.
 
 ### D12. Named layouts (slice group LY, outline)
 
-Today a pipeline writes a fixed-width layout inline (`FileSource.layout`, a list of
-`{name, start, width}`), and a CSV column list inline (`column_names`) or as a path
+Today a pipeline writes a fixed-width layout inline (`FileSource.layout`, a `FixedWidthLayout`:
+`columns` and `exact_record_width`, and a column can carry a type, pad and align), and a CSV column list inline (`column_names`) or as a path
 (`column_names_file`). Only `decoy scan --layout PATH` and `decoy init --layout PATH` read a
 separate layout file (`C:src/decoy/cli/scanning/_layout.py`).
 
@@ -533,8 +551,9 @@ The group lets a pipeline name a layout that is kept in `layouts/`:
 mask people from fixed_width("people.txt", layout: "acme-people") to ...
 ```
 
-- **File format: the existing ones.** `layouts/<name>.yaml` is the layout file `--layout` reads
-  today (`columns: [{name, start, width}]`). A CSV column list is the existing one-record
+- **File format: the existing ones.** `layouts/<name>.yaml` holds what the inline `layout` key
+  holds, and is validated by the engine's `FixedWidthLayout` model, so nothing is dropped
+  (`_parse_layout` of `--layout` keeps only `columns`; the companion plan says how the two meet). A CSV column list is the existing one-record
   header file of `column_names_file`, kept as `layouts/<name>.csv`. No new format.
 - **A name is a slug** with no path separator and no extension. It is looked up in the
   project's `layouts/` only. A name with no project marker is refused.
@@ -819,9 +838,14 @@ file is 503 lines), `E:config/policy/__init__.py` and `E:validation/__init__.py`
 internal by default), `docs/compatibility-contract.md`, `docs/frozen-surfaces.md`, `E:CODEMAP.md`; `C:src/decoy/cli/project/_scan_scaffold.py` (the call,
 the counts, the summary; about 50 lines), `C:src/decoy/cli/init.py` (two options), the CLI app
 module that registers command groups, `C:CHANGELOG.md`, `C:docs/cli-reference.md`,
-`C:CODEMAP.md`. In L1: `C:src/decoy/cli/io/` (the folder list and `layout_findings`, beside `_layout.py`),
-`C:src/decoy/cli/project/_new.py`, `_show.py`, the module that holds the `decoy doctor` rows, and
-the layout docs.
+`C:CODEMAP.md`. In L1: `C:src/decoy/cli/io/_project.py` (`PROJECT_FOLDERS`, `layout_findings`,
+`layout_doctor_row`; the file is 251 lines), `io/_layout_errors.py` (the codes), `io/__init__.py`
+(exports), `C:src/decoy/cli/project/_new.py`, `_show.py`, `C:src/decoy/cli/cockpit.py` (one line
+for the doctor row), `tests/e2e/project_layout/test_init_project.py` and
+`test_no_stray_files.py` (they pin what `project new` makes), and the layout docs. If L1 adds a
+member to the `--json` of `project new` or `project show`, it regenerates
+`tests/fixtures/release_freeze/json-shapes.json` and adds the `CHANGELOG.md` line that
+`scripts/release/check_shape_changelog.py` needs.
 
 `starter_review.py` (553 lines) and `_starter_config.py` (599 lines) are not edited. If the
 builder finds it must edit either, it stops and reports.
@@ -929,14 +953,16 @@ L1 acceptance tests, in `C:tests/e2e/project_layout/test_fixed_layout.py` (new):
 
 | Test | Command | Expected |
 |---|---|---|
-| IR-L1 `test_project_new_makes_the_whole_layout` | `decoy project new acme` | every entry of `PROJECT_FOLDERS` exists; `--json` lists them |
+| IR-L1 `test_project_new_makes_the_whole_layout` | `decoy project new acme` | every entry of `PROJECT_FOLDERS` exists, and `.decoy/` as today; `.decoy/library` does not exist |
 | IR-L2 `test_project_new_fills_in_an_old_project` | a project with only the 1.0 folders and a file in each; `decoy project new .` | the three new folders exist; every old file has the same bytes and path; exit 0 |
 | IR-L3 `test_show_and_doctor_report_missing_folders` | `project show` and `doctor` in a 1.0 project, human and `--json` | each missing folder is named with the `decoy project new .` hint; the exit code of each command equals main's on the same project |
+| IR-L3b `test_doctor_survives_a_broken_project_lookup` | `doctor` with `DECOY_PROJECT` set to a missing folder; then from a folder under a `decoy.yaml` with `kind: other/v1` | no traceback; the exit code, `hard_failed` and overall status equal main; the `layout` row is soft |
 | IR-L4 `test_an_unexpected_folder_is_a_note` | a project with `data/`, `.git/` and `notes.txt` | `data` is listed as a note; `.git` and `notes.txt` are not; exit codes as on main |
 | IR-L5 `test_validate_and_run_do_not_report_layout` | `validate config` and `run` in a 1.0 project | stdout, stderr, `--json` and the exit code equal main |
 
 Mutations: drop a folder from `PROJECT_FOLDERS` (IR-L1); move a file in `project new`
-(IR-L2); report layout from `validate` (IR-L5); list hidden folders (IR-L4).
+(IR-L2); report layout from `validate` (IR-L5); list hidden folders (IR-L4); let the doctor
+row raise on a `LayoutError` (IR-L3b); make `.decoy/library` in `project new` (IR-L1).
 
 Masked output from this row: none. No strategy changes what it writes.
 
@@ -968,7 +994,8 @@ C2  Tiers: T0, T1
             tests/unit/test_surface_docs_consistency.py
 L1  Tiers: T0, T1
     Named tests: tests/unit/project_layout/, tests/e2e/project_layout/
-    Guards: tests/sentry/io_policy/test_layout_errors.py, test_pipeline_argument.py
+    Guards: tests/sentry/io_policy/test_layout_errors.py, test_pipeline_argument.py,
+            test_library_writer.py (G-LIB-WRITER)
 LY  set by its companion plan
 ```
 
@@ -987,7 +1014,7 @@ LY  set by its companion plan
 | `decoy init --json` | two members, present only when a rule file is read |
 | `decoy init` options; the command list | two new options; one new command group. The command census and the CLI reference move, by design |
 | The project layout that `decoy project new` writes | L1 only: three more folders (owner 2026-12-10) |
-| `decoy project show` and `decoy doctor` output | L1: layout findings. Exit codes do not move |
+| `decoy project show` and `decoy doctor` output | L1: layout findings. Exit codes do not move. A changed `--json` shape moves the release-freeze shapes file, with a CHANGELOG line |
 | The pipeline config schema as the CLI reads it | LY only: `layout_name` and the text `layout:` value, resolved before the engine. The engine schema does not move |
 | The record library (`.decoy/library`) and its sentries | no |
 | The decoy home | read only. No new home write, so the home-write snapshot test (AT-J7) does not move |
