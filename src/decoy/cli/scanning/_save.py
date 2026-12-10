@@ -181,6 +181,7 @@ class ScanSaveRequest:
     save: bool = False
     library: str | None = None
     detail: bool = False
+    project: Path | None = None  # `--project` or `DECOY_PROJECT`, from `explicit_project(ctx)`
 
     @property
     def active(self) -> bool:
@@ -198,7 +199,9 @@ class ScanSaveRequest:
         if not self.active:
             return None
         root, problem = _resolve(self.library)
-        project, project_problem = _project_folder() if self.save else (None, None)
+        project, project_problem = (
+            _project_folder(self.project) if self.save and root else (None, None)
+        )
         problem = problem or project_problem
         if not self.detail:
             return ScanSaving(self, root, problem, project=project)
@@ -230,14 +233,14 @@ def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, 
     return None, None, f"{_DETAIL_FAILED} ({code_})."
 
 
-def _project_folder() -> tuple[Path | None, str | None]:
+def _project_folder(explicit: Path | None) -> tuple[Path | None, str | None]:
     """The project folder record paths are relative to, found the way every command finds it
-    (`--project`-style `DECOY_PROJECT`, else the marker walk from the current folder), and not
+    (the global `--project` or `DECOY_PROJECT` as `explicit`, else the marker walk from the current folder), and not
     from where the library sits: `--library` and `DECOY_LIBRARY` may point anywhere."""
-    from decoy.cli.io import explicit_project, find_project
+    from decoy.cli.io import find_project
 
     try:
-        return find_project(None, explicit_project(None)).root, None
+        return find_project(None, explicit).root, None
     except LayoutError as exc:
         return None, str(getattr(exc, "code", "layout"))
 

@@ -39,7 +39,7 @@ import typer
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
-from decoy.cli.io import ScanSetFormatError, is_uri, load_scan_set, select_table
+from decoy.cli.io import ScanSetFormatError, explicit_project, is_uri, load_scan_set, select_table
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
@@ -203,6 +203,7 @@ _REMOTE_LIBRARY = ("library", "scan.remote_library")
 
 
 def _scan(
+    ctx: typer.Context,
     sources: list[str] = typer.Argument(
         ...,
         metavar="SOURCES...",
@@ -334,7 +335,7 @@ def _scan(
         column_names=column_names,
         detectors=detectors,
         ner_model=ner_model,
-        saving=_scanning.ScanSaveRequest(save, library, output_detail),
+        saving=_scanning.ScanSaveRequest(save, library, output_detail, explicit_project(ctx)),
     )
 
 

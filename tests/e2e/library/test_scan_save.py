@@ -494,3 +494,34 @@ def test_an_external_library_keeps_paths_relative_to_the_project(
     (row,) = library.rows(kind="scan-set")
     payload = library.get(row.id).raw["payload"]
     assert payload["tables"][0]["descriptor"]["path"] == "data/a.csv"
+
+
+def test_the_global_project_flag_sets_the_record_path_base(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("A", "B"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / ".git").mkdir()
+        (tmp_path / name / "decoy.yaml").write_text("kind: decoy-project/v1\n")
+    (tmp_path / "B" / "data").mkdir()
+    _headerless(tmp_path / "B" / "data" / "a.csv")
+    monkeypatch.chdir(tmp_path / "A")
+    result = runner.invoke(
+        app,
+        [
+            "--project",
+            "../B",
+            "scan",
+            "../B/data/a.csv",
+            *NAMES,
+            "--save",
+            "--json",
+            "--library",
+            "../B/.decoy",
+        ],
+    )
+    assert result.exit_code == EXIT_OK, result.output
+    library = open_library(tmp_path / "B" / ".decoy")
+    (row,) = library.rows(kind="scan-set")
+    payload = library.get(row.id).raw["payload"]
+    assert payload["tables"][0]["descriptor"]["path"] == "data/a.csv"
