@@ -15,6 +15,11 @@ from pathlib import Path
 
 import pytest
 
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover
+    import tomli as tomllib
+
 REPO = Path(__file__).resolve().parents[3]
 SCRIPT = REPO / "scripts" / "dev" / "check_run_boundary.py"
 FOLDER = Path("tests") / "e2e" / "run_boundary"
@@ -22,8 +27,8 @@ BUDGETS = """
 [L2]
 note = "none"
 [SR-C1]
-must_differ = ["alpha:json/native_route"]
-may_differ = ["*:json/native_route"]
+must_differ = ["alpha:json/native_route/declines"]
+may_differ = ["*:json/native_route/declines"]
 [PG1]
 may_differ = ["beta:progress_events"]
 """
@@ -98,10 +103,55 @@ def test_a_diff_inside_the_budget_passes(repo: Path) -> None:
     assert check(repo, "SR-C1").returncode == 0
 
 
+def test_a_sibling_of_the_budgeted_key_fails(repo: Path) -> None:
+    both = {"label": "y", "declines": []}
+    write(repo, "alpha", {**ALPHA, "json": {"native_route": both}})
+    done = check(repo, "SR-C1")
+    assert done.returncode == 1
+    assert "alpha: json/native_route/label differs outside the budget" in done.stdout
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ({"json": {"applicable": True}}, {"json": {"applicable": 1}}),
+        ({"json": {"applicable": 1}}, {"json": {"applicable": 1.0}}),
+        ({"json": {"k": ["a"]}}, {"json": {"k": {"0": "a"}}}),
+    ],
+    ids=["bool-int", "int-float", "array-object"],
+)
+def test_json_type_and_container_changes_are_diffs(repo: Path, old: dict, new: dict) -> None:
+    write(repo, "alpha", {**ALPHA, **old})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "seed")
+    write(repo, "alpha", {**ALPHA, **new})
+    assert check(repo, "L2").returncode == 1
+
+
+def test_a_source_file_moved_out_of_src_still_counts_as_a_src_change(repo: Path) -> None:
+    git(repo, "mv", "src/mod.py", "moved_mod.py")
+    write(repo, "gamma", ALPHA)
+    git(repo, "add", "-A")
+    done = check(repo, "L2")
+    assert done.returncode == 1
+    assert "gamma: new scenario in a change that touches src/" in done.stdout
+
+
+def test_the_shipped_budget_file_loads_through_the_checker_for_every_slice(repo: Path) -> None:
+    """The real `budgets.toml`, not a stand-in: a header the checker rejects exits 2."""
+    shutil.copy(REPO / FOLDER / "budgets.toml", repo / FOLDER / "budgets.toml")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "real budgets")
+    ids = list(tomllib.loads((repo / FOLDER / "budgets.toml").read_text(encoding="utf-8")))
+    assert {"P0", "SR-C1", "INTL-IDS.1", "82-E3b"} <= set(ids)
+    for slice_id in ids:
+        assert check(repo, slice_id).returncode != 2, slice_id
+
+
 def test_a_must_differ_entry_with_no_diff_fails(repo: Path) -> None:
     done = check(repo, "SR-C1")
     assert done.returncode == 1
-    assert "alpha:json/native_route has no diff" in done.stdout
+    assert "alpha:json/native_route/declines has no diff" in done.stdout
 
 
 def test_a_deleted_scenario_fails(repo: Path) -> None:

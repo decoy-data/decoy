@@ -86,3 +86,11 @@ def test_a_manifest_that_does_not_verify_fails_the_recorder(
     path.write_text(json.dumps(manifest), encoding="utf-8")
     with pytest.raises(AssertionError, match="manifest_hash"):
         h.project_evidence(path, session.root)
+
+
+def test_latest_is_this_run_only_when_it_names_the_measured_runs_own_folder() -> None:
+    assert h.latest_state(None, "b", "b") == "this_run"
+    assert h.latest_state("a", "a", "b") == "unchanged"
+    assert h.latest_state("a", "c", "b") == "other"  # moved, but not to this run
+    assert h.latest_state(None, "c", "b") == "other"
+    assert h.latest_state("a", None, "b") == "absent"

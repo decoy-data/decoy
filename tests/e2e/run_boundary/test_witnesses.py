@@ -88,6 +88,8 @@ def _narrowed_matches_full(
     narrowed = session.invoke(["run", str(PIPELINE), "--chunked", "--json"])
     assert narrowed.exit_code == 0, narrowed.stdout[:600]
     second_id = next(i for i in _run_ids(session.root) if i != full_id)
+    folder = session.root / "out" / PIPELINE.parent.name / second_id
+    assert sorted(f.name for f in folder.glob("*.csv")) == [f"{rerun}.csv"], "not a narrowed run"
     assert _csv(session.root, second_id, rerun) == _csv(session.root, full_id, rerun)
 
 

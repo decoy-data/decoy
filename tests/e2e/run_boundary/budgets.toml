@@ -8,35 +8,38 @@
 # A change that touches src/ cannot edit this file (scripts/dev/check_run_boundary.py). Add the
 # table of a slice from another plan in a tests-only change, when that plan passes its gate.
 
-[P0]
+["P0"]
 note = "adds the corpus and this file; nothing exists to differ from"
 
-[PG1]
+["PG1"]
 note = "none, or the progress events of the chunked run when the sink was not bound"
 may_differ = ["chunked_progress_events:progress_events"]
 
-[SR-C1]
-note = "N8: the card line and one added key in native_route"
-must_differ = ["route_decline_shown:json/native_route", "route_decline_shown:stdout_text"]
-may_differ = ["*:json/native_route"]
+["SR-C1"]
+note = "N8: the card line and one added key, native_route.declines"
+must_differ = [
+  "route_decline_shown:json/native_route/declines",
+  "route_decline_shown:stdout_text",
+]
+may_differ = ["*:json/native_route/declines"]
 
-[L2]
+["L2"]
 note = "scan only; no run record changes"
 
-[M-3]
+["M-3"]
 note = "install hint text only; no run record changes"
 
-[REL-A]
+["REL-A"]
 note = "the repin: version tokens hold, SR-E1 declines reach no record until SR-C1 shows them"
 
-[SR-E1]
+["SR-E1"]
 note = "engine slice: no CLI record changes"
 
-[M-A]
+["M-A"]
 note = "engine slice: no CLI record changes"
 
-[INTL-IDS.1]
+["INTL-IDS.1"]
 note = "engine slice: no CLI record changes"
 
-[82-E3b]
+["82-E3b"]
 note = "engine slice: no CLI record changes"

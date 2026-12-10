@@ -24,6 +24,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.evidence import manifest_hash_ok
+from decoy.cli.io import new_run_id
 from decoy.cli.run import _progress
 from tests.e2e.run_boundary._project import PIPELINE, Shape, write_project
 
@@ -86,6 +87,7 @@ class Session:
     root: Path
     monkeypatch: pytest.MonkeyPatch
     runs: int = 0
+    last_run_id: str = ""
     events: list[Any] = field(default_factory=list)
 
     def start(self) -> None:
@@ -96,6 +98,7 @@ class Session:
         self.runs += 1
         ident, clock = invocation_id(self.runs), start_time(self.runs)
         _Clock.current = clock
+        self.last_run_id = new_run_id(clock, ident)
         from decoy.cli.io import _layout
         from decoy.cli.run import _flow
 
@@ -267,10 +270,13 @@ def read_latest(root: Path) -> str | None:
     return pointer.read_text(encoding="utf-8").strip() if pointer.is_file() else None
 
 
-def latest_state(before: str | None, after: str | None) -> str:
+def latest_state(before: str | None, after: str | None, own: str) -> str:
+    """`this_run` only when `LATEST` names the run folder of the measured command itself."""
     if after is None:
         return "absent"
-    return "unchanged" if after == before else "this_run"
+    if after == own:
+        return "this_run"
+    return "unchanged" if after == before else "other"
 
 
 EVIDENCE_DROPPED = {

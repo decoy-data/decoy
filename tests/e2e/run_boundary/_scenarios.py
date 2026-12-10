@@ -282,12 +282,12 @@ def record_scenario(
     if scenario.setup is not None:
         scenario.setup(session)
     root = session.root
-    before = h.read_latest(root)
     pipeline = str(scenario.pipeline)
     card: h.Capture | None = None
     if scenario.card_args is not None:
         card = session.invoke(["run", pipeline, *scenario.card_args])
     wants = scenario.fields
+    before = h.read_latest(root)  # right before the measured command
     cap = session.invoke(
         ["run", pipeline, *scenario.args], record_progress="progress_events" in wants
     )
@@ -297,7 +297,7 @@ def record_scenario(
         "json": _document(cap, root),
         "stderr_codes": h.stderr_codes(cap.stderr),
         "tree": h.tree(root, ("out", "fixed")),
-        "latest": h.latest_state(before, h.read_latest(root)),
+        "latest": h.latest_state(before, h.read_latest(root), session.last_run_id),
     }
     if "stdout_text" in wants:
         out["stdout_text"] = h.human_text((card or cap).stdout, root)

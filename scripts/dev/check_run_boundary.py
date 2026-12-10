@@ -76,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     diff = _load_diff(root)
     try:
         base = args.base or _git(root, "merge-base", "origin/main", "HEAD").strip()
-        changed = _git(root, "diff", "--name-only", base).split()
+        changed = _git(root, "diff", "--no-renames", "--name-only", "-z", base).split("\0")
         base_text = _base_budget_text(root, base, diff.BUDGET_FILE)
         text = base_text or (root / diff.BUDGET_FILE).read_text(encoding="utf-8")
         budgets = diff.load_budgets(text)

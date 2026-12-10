@@ -3,7 +3,8 @@
 One module, shared by the e2e tests and by `scripts/dev/check_run_boundary.py`, so the rule has
 one implementation (the routing plan's comparator with `must_differ` and `may_differ`).
 
-A record is a JSON object. `flatten` turns it into leaf paths joined with "/" (a tree key such as
+A record is a JSON object. `flatten` turns it into leaf paths joined with "/", an array index
+written `[n]` so it never equals an object key `n` (a tree key such as
 `out/orders/RUN/t1.csv` already holds slashes, so a budget entry prefix-matches on a "/" boundary).
 A budget entry is `"<scenario>:<path>"`; the scenario `*` matches every scenario and the path may
 stop at any prefix, for example `route_decline_shown:json/native_route`.
@@ -55,7 +56,7 @@ def flatten(value: object, prefix: str = "") -> dict[str, object]:
     if isinstance(value, list) and value:
         out = {}
         for index, item in enumerate(value):
-            out.update(flatten(item, f"{prefix}/{index}" if prefix else str(index)))
+            out.update(flatten(item, f"{prefix}/[{index}]" if prefix else f"[{index}]"))
         return out
     return {prefix: value}
 
@@ -79,10 +80,17 @@ def _covers(entry: str, scenario: str, path: str) -> bool:
     return want_path == "" or path == want_path or path.startswith(want_path + "/")
 
 
+def _typed(leaves: dict[str, object], path: str) -> object:
+    """A leaf with its JSON type: Python equates `True` with `1` and `1` with `1.0`."""
+    if path not in leaves:
+        return _ABSENT
+    return (type(leaves[path]).__name__, leaves[path])
+
+
 def diff_paths(base: dict[str, Any], head: dict[str, Any]) -> list[str]:
     """The leaf paths whose value differs between two records (added and removed ones too)."""
     a, b = flatten(base), flatten(head)
-    return sorted(p for p in a.keys() | b.keys() if a.get(p, _ABSENT) != b.get(p, _ABSENT))
+    return sorted(p for p in a.keys() | b.keys() if _typed(a, p) != _typed(b, p))
 
 
 def compare(
