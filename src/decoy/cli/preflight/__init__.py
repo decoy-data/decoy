@@ -243,8 +243,8 @@ def preflight(
     # -- Step 3b: Project-layout checks --------------------------------------
     from decoy.cli.io import layout_failures
 
-    for code, message, location in layout_failures(config_path, raw):
-        acc.add_fail(name=code, message=message, location=location, code=code)
+    for code, layout_text, location in layout_failures(config_path, raw):
+        acc.add_fail(name=code, message=layout_text, location=location, code=code)
     if acc.has_failures:
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)
