@@ -80,7 +80,7 @@ half a connector. An organization on Azure has no object-store target at all.
    the same source value masks to the same output for every client, which links people across clients.
 3. The CLI token vault is a SQLite file that is cleartext at rest and has no tamper check
    (`C:src/decoy/cli/_token_vault.py`, finding G9). TOKEN-VAULT-MAC has no release.
-4. No document states which cryptographic primitives Decoy uses and their standards status.
+4. No consolidated document states which cryptographic primitives Decoy uses and their standards status.
 
 **Why it is a problem.** A security review asks three questions first: where do keys live, who can
 read them, and what happens if a file is stolen. Today the answers are an environment variable or an owner-only
@@ -111,9 +111,10 @@ their secret store, so the review fails before any masking is evaluated. Rotatio
 - Row 83 is NOT STARTED, but its base is built. The F13 preflight and the `secret-provider/v1`
   contract are shipped (`E:docs/security/secret-providers.md`), and a HashiCorp Vault KV v2 adapter
   exists (`E:src/decoy_engine/secret_providers/vault.py`). The engine documents the adapter as an
-  optional dependency and does not claim live-Vault verification. The CLI also keeps an explicit
-  scheme allowlist in `C:src/decoy/_mask_secret.py`, so registering a provider is not enough: the
-  allowlist must change too. The work is that change, live checks, and three more adapters.
+  optional dependency and does not claim live-Vault verification. The CLI scheme allowlist in
+  `C:src/decoy/_mask_secret.py` already accepts `vault:`; the default engine registry registers
+  only the `env` and `file` providers. The work is registering the provider, live checks, and three
+  more adapters.
 - The contract already protects determinism. A `vault:` reference must pin a version; `latest` and
   aliases are rejected, and leased or dynamic secrets fail closed. So a secret store cannot silently
   change masked output between runs. That is the property that makes a secret store safe for a
@@ -149,8 +150,8 @@ that it is safe. Unsigned evidence proves nothing to a third party: anyone who c
 can write the manifest. A source column the pipeline does not declare already fails the run with
 `source_file.undeclared_column`; the engine checks the source schema before it reads rows, and the
 chunked entries check each chunk. What is missing is a comparison with a previous scan: the CLI
-reports that it does not yet compare `scan_baseline.on_drift` at run start. A column that is declared
-but changed in meaning or type is therefore not caught. `E:docs/what-we-cannot-prove.md` is clear that masked output carries no formal bound on
+reports that it does not yet compare `scan_baseline.on_drift` at run start. A declared column whose values
+change in meaning but still pass the current type and shape checks is therefore not caught. `E:docs/what-we-cannot-prove.md` is clear that masked output carries no formal bound on
 re-identification, so signed evidence of what was done is the main assurance the product can offer
 until the 1.9 metrics ship.
 
@@ -256,7 +257,7 @@ customer's main table ends an evaluation.
   a conditional object-store write primitive, but the CLI's published-output type is local-only and
   its cloud gate still refuses GCS, so the CLI half is open work. TOKENIZE-BATCH speeds an existing
   full-frame path with dictionary encoding, one vault call per distinct value.
-- They are additions by the roadmap's own test: each turns a coded refusal into a success, and the
+- VAULT-STREAM, CLOUD-CHUNKED and TOKENIZE-CHUNKED are additions by the roadmap's own test: each turns a coded refusal into a success, and the
   speed-slot rule (same input, same seed, same output) still holds because the routes change, not
   the derivations.
 - The slots match the work in flight. 1.3 already carries the chunked engine work, and 1.4 already
@@ -314,7 +315,7 @@ must choose between a known advisory and an uncertified fit that refuses to run.
 
 1. `LICENSING.md` carries counsel TODOs, a licensor entity that is not yet formed, and no contact
    for a commercial license. Finding G10 is open. Security reporting already has a channel (GitHub
-   private reporting, acknowledgment in 3 business days, first assessment in 7); the public security
+   private reporting, acknowledgment in 3 business days, first assessment target of 7); the public security
    contact belongs to row 92.
 2. No support offer or service level is stated anywhere.
 3. Row 90a says the container image is "a public image that refuses to run without a valid license".
@@ -424,9 +425,9 @@ Policy and legal items (E6 items 1 and 3, E7) have no slice cost in a minor; E7 
 
 A Codex fact check on 2026-12-10 returned NO-GO on the first draft. The fixes:
 
-- E1: row 86 lists the Phase 2 rows and F22 as prerequisites; the `pg_restore` comparison is removed.
+- E1: row 86 lists the Phase 2 rows and F22 as prerequisites; the `pg_restore` comparison is corrected.
 - E2: shell access alone does not open a `file:` secret; the SQLite token vault gives mappings back
-  without the mask secret; row 83 is NOT STARTED and the CLI allowlist also blocks `vault:`; the
+  without the mask secret; row 83 is NOT STARTED and the default engine registry has no `vault` provider; the
   inventory is a consolidation; Decoy owns the vault framing; HKDF cites RFC 5869.
 - E3: an undeclared column already fails; the gap is comparison with a previous scan. Row 72 delivers
   a verifier but no producer, so it is no longer moved alone. DRIFT-LIGHT needs row 32.
@@ -443,5 +444,5 @@ A Codex fact check on 2026-12-10 returned NO-GO on the first draft. The fixes:
   stays late. Reading from databases is the start.
 - The 1.x roadmap is being cut into four sections: Fast and solid, Enterprise ready, Breadth and
   Later. That work is on a separate docs branch.
-- The proposed order table above is superseded where it moves row 86. Everything else in it is still
+- Row 86 stays late; the proposed order table above no longer moves it. Everything else in it is still
   a proposal for triage.
