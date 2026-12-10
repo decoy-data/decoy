@@ -108,12 +108,12 @@ candidates that have no plan yet (92 in all), and the health file lists 31 maint
 
 **Generation speed program (1.x, owner 2026-12-10).** The goal is the fastest path for every generation provider and strategy on every generate route. A change that alters output for the same seed waits for BEHAVIOR-VERSION (1.1). The plan is `E:docs/plans/2026-12-10-generate-speed-catalog.md` (on engine main once it merges). Build steps, in order:
 
-1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step proves it changed no output. Every step below waits for it.
+1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step proves it kept the 1.0 output. Output for a config that opts into a new behavior version gets separate records. Every step below waits for it.
 2. GEN-ONE-DRAW: one draw per kind, so each later speed-up is built once instead of per route.
-3. GEN-ARROW-HANDOFF S1 and S2: `sequence` keys and formatted values skip the Python list.
+3. GEN-ARROW-HANDOFF S1 and S2: key readers and provider streams hand Arrow arrays over directly. Formatted `sequence` values beyond `int64` stay a Python loop.
 4. GEN-VECTOR-DRAWS, `random` and `sequential` reference: array draws for FK parents.
 5. GEN-VECTOR-DRAWS, `categorical`, `lookup` and weighted reference: array draws in place of one call per value.
-6. GEN-ROW-PARALLEL: worker processes for per-row Faker with built-in providers.
+6. GEN-ROW-PARALLEL: worker processes for per-row Faker with built-in providers, built only if a spike shows at least a 3x speedup on eight workers. Built-ins that read the clock stay serial.
 7. GEN-PER-COLUMN-REST S2b to S4: ends most plan-level fallbacks to the legacy route.
 8. GEN-ARROW-HANDOFF S3: `windowed_date` with `anchor_via`.
 9. KEYED-ID-NATIVE: native keyed identifiers, shared with the mask side.
