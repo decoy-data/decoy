@@ -20,6 +20,9 @@ Owner direction 4: a fixed project layout with `layouts/` (D11, slice L1, slice 
 Revision 4 (2026-12-10): review of the layout change, two fixes (the doctor row never raises and
 keeps main's exit code; the folder list leaves `.decoy/` to its one owner and never makes
 `.decoy/library`).
+Revision 5 (2026-12-10): Codex round 3 on the layout change, six fixes (who may name the folder
+constants, a file that sits where a folder goes, the repair hint names the root, a root that
+cannot be listed, a path that cannot be resolved, what the records keep of a named layout).
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`,
 `development-loop.md` (PLAN), `reuse-first.md`, `proportionality.md`, `scope-discipline.md`,
@@ -501,8 +504,19 @@ expected/mandatory structure."
 
 One constant, `PROJECT_FOLDERS` in `C:src/decoy/cli/io/_project.py` (beside `MARKER_NAME` and
 `DECOY_DIR`), lists the five folders `decoy project new` makes and the check reads: `pipelines`,
-`rules`, `params`, `layouts`, `out`. It reuses the existing name constants, and the `rules` name
-moves there from `cli/rules/_areas.py`, which imports it. No second list.
+`rules`, `params`, `layouts`, `out`. It reuses the existing name constants. No second list. Three ownership rules keep the
+existing guards true:
+
+- The `rules` name is defined in `_project.py` from C1 on (C1 adds that one constant; L1 adds
+  the list). `_areas.py` imports it. The C1 guard `test_rule_area_reader.py` therefore guards
+  the act, not the name: it fails when a module other than `_areas.py` lists or reads files
+  under a `rules` folder, or joins `decoy_home()` with the name.
+- `PIPELINES_DIR` is guarded by `tests/sentry/io_policy/project_layout/test_member_file_names.py`
+  with an allowance for `create_project` in `tests/sentry/baselines/member-name-sites-allow.json`.
+  L1 moves that allowance to the registry in the same commit that stops `create_project` from
+  naming the constant. The allowlist does not grow.
+- `out` is still made through `prepare_out` (it checks containment and writes the `.gitignore`).
+  The list names the folder; it does not replace that maker.
 
 `.decoy/` is not in the list. `ensure_decoy_dir` in the same module stays its one maker, and the
 G-LIB-WRITER sentry allows `DECOY_DIR` only there and in `cli/library/`. `.decoy/library` is
@@ -513,19 +527,27 @@ either, so the check never reports it.
 - **`decoy project new`** makes the whole set. It already fills in what is missing when it is
   run again in a project ("Run it again later to fill in anything missing"), so
   `decoy project new .` is the repair command. No new `fix-layout` command is added. It makes
-  folders only. It never moves or renames a file.
+  folders only. It never moves or renames a file. A path of the set that is already taken by
+  something that is not a folder (a file named `rules`, `params` or `layouts` in a 1.0 project)
+  is left as it is: the command makes the other folders, reports the taken path as a soft
+  finding and exits 0, as main does for that project today.
 - **The check.** One function, `layout_findings(project)`, returns: each missing folder of the
-  set, and each top-level folder that is not in the set. `decoy project show` prints them with
+  set, and each top-level folder that is not in the set. If the root cannot be listed (a root
+  the user may enter but not list, which main can still show), it returns one soft finding,
+  "could not list the project folders", and no error. `decoy project show` prints them with
   its existing warning list, and `decoy doctor` gets one `layout` row. The codes are
   `Descriptor`s in `io/_layout_errors.py` with a path slot, so a folder name is shown through the
   existing display boundary.
 - **The doctor row never raises and never changes the exit code.** `decoy doctor` does no
   project lookup on main. The row builder, `layout_doctor_row()` in `decoy.cli.io` (the pattern
-  of `scratch_doctor_row`), catches `LayoutError` and `OSError`. A lookup that fails (a missing
-  `DECOY_PROJECT` folder, a marker of another kind or owner) is a soft row with status `warn`
+  of `scratch_doctor_row`), catches `LayoutError`, `OSError` and the `RuntimeError` that `Path.resolve()`
+  raises for a link loop on Python 3.10 to 3.12. A lookup that fails (a missing `DECOY_PROJECT`
+  folder, a link loop, a marker of another kind or owner) is a soft row with status `warn`
   that names the layout code. A folder with no marker is a soft `pass` row, "not in a project".
   Missing or unexpected folders are a soft row. No case is a hard requirement. A missing folder says
-  `run decoy project new . to add it`. An unexpected folder is a note, not a fault: a project
+  `run decoy project new . in <root> to add it`, with the root that was selected, because the
+  command works on the current folder and the project may have been found from a child folder
+  or by `--project`. `decoy doctor` selects the project the way `decoy project show` does. An unexpected folder is a note, not a fault: a project
   also holds the user's source data, a `.git` folder and their own docs. Hidden folders and
   plain files at the top level are not reported.
 - **`decoy validate` and `decoy run` do not report layout.** A warning there can change an exit
@@ -559,9 +581,12 @@ mask people from fixed_width("people.txt", layout: "acme-people") to ...
   project's `layouts/` only. A name with no project marker is refused.
 - **Where it is resolved: in the CLI, at the one pipeline loader, before the engine sees the
   config.** The loader replaces the name with the inline layout (or with the resolved
-  `column_names_file` path). So the engine's config, the plan hash and the evidence hold the
-  explicit layout, as today, and a run can be repeated from its own records. The engine does not
-  change: an unresolved name never reaches it, because the engine's `FileSource` refuses an
+  `column_names_file` path). So the engine gets the explicit config it gets today. The name
+  is resolved for that one invocation. The run's records do not keep the resolved layout: the
+  CLI fingerprints the pipeline file as written, and the manifest holds that fingerprint, not
+  the layout. To repeat a run, the user needs the pipeline and the layout file as they were, so
+  both belong in git. Whether a record should also keep the resolved layout is a decision for
+  the companion plan. The engine does not change: an unresolved name never reaches it, because the engine's `FileSource` refuses an
   unknown key.
 - **YAML form:** `layout_name: acme-people` in a file source, in place of `layout`.
   **`.decoy` form:** a text value for the `layout:` option of `fixed_width(...)`, and a
@@ -817,8 +842,8 @@ output in the slice report.
   `C:tests/sentry/io_policy/test_config_load_choke_point.py`: rule files are read through
   `read_owned_yaml`, the reader that sentry already lists. A second `yaml.safe_load` turns it
   red. A new sentry test `C:tests/sentry/io_policy/test_rule_area_reader.py` walks the syntax
-  tree and fails when a module other than `_areas.py` names the `rules` folder constant or joins
-  `decoy_home()` with it. Mutation: read `rules/` in `_scan_scaffold.py` directly.
+  tree and fails when a module other than `_areas.py` lists or reads files under the `rules`
+  folder constant or joins `decoy_home()` with it (D11 says why the name itself may be imported). Mutation: read `rules/` in `_scan_scaffold.py` directly.
 
 | New file | Directory | Beside |
 |---|---|---|
@@ -841,8 +866,9 @@ module that registers command groups, `C:CHANGELOG.md`, `C:docs/cli-reference.md
 `C:CODEMAP.md`. In L1: `C:src/decoy/cli/io/_project.py` (`PROJECT_FOLDERS`, `layout_findings`,
 `layout_doctor_row`; the file is 251 lines), `io/_layout_errors.py` (the codes), `io/__init__.py`
 (exports), `C:src/decoy/cli/project/_new.py`, `_show.py`, `C:src/decoy/cli/cockpit.py` (one line
-for the doctor row), `tests/e2e/project_layout/test_init_project.py` and
-`test_no_stray_files.py` (they pin what `project new` makes), and the layout docs. If L1 adds a
+for the doctor row), `tests/e2e/project_layout/test_init_project.py`,
+`test_no_stray_files.py` and `test_project_group.py` (they pin what `project new` makes and repairs),
+`tests/sentry/baselines/member-name-sites-allow.json` (the moved allowance), and the layout docs. If L1 adds a
 member to the `--json` of `project new` or `project show`, it regenerates
 `tests/fixtures/release_freeze/json-shapes.json` and adds the `CHANGELOG.md` line that
 `scripts/release/check_shape_changelog.py` needs.
@@ -953,10 +979,10 @@ L1 acceptance tests, in `C:tests/e2e/project_layout/test_fixed_layout.py` (new):
 
 | Test | Command | Expected |
 |---|---|---|
-| IR-L1 `test_project_new_makes_the_whole_layout` | `decoy project new acme` | every entry of `PROJECT_FOLDERS` exists, and `.decoy/` as today; `.decoy/library` does not exist |
-| IR-L2 `test_project_new_fills_in_an_old_project` | a project with only the 1.0 folders and a file in each; `decoy project new .` | the three new folders exist; every old file has the same bytes and path; exit 0 |
-| IR-L3 `test_show_and_doctor_report_missing_folders` | `project show` and `doctor` in a 1.0 project, human and `--json` | each missing folder is named with the `decoy project new .` hint; the exit code of each command equals main's on the same project |
-| IR-L3b `test_doctor_survives_a_broken_project_lookup` | `doctor` with `DECOY_PROJECT` set to a missing folder; then from a folder under a `decoy.yaml` with `kind: other/v1` | no traceback; the exit code, `hard_failed` and overall status equal main; the `layout` row is soft |
+| IR-L1 `test_project_new_makes_the_whole_layout` | `decoy project new acme` | `pipelines`, `rules`, `params`, `layouts` and `out` exist (the five names are written in the test, not read from `PROJECT_FOLDERS`), and `.decoy/` as today; `.decoy/library` does not exist |
+| IR-L2 `test_project_new_fills_in_an_old_project` | a project with only the 1.0 folders and a file in each; `decoy project new .`. Then, for each of `rules`, `params`, `layouts`: a 1.0 project where that name is a plain file | the three new folders exist; every old file has the same bytes and path; exit 0. In the second case the file keeps its bytes, the other two folders are made, the taken path is reported, exit 0 |
+| IR-L3 `test_show_and_doctor_report_missing_folders` | `project show` and `doctor` in a 1.0 project, human and `--json` | each missing folder is named with the `decoy project new .` hint and the project root; the exit code of each command equals main's on the same project. Also run from `pipelines/orders/` and with `--project` from another folder: the hint names the selected root. Also with a root that can be entered but not listed (POSIX only): a soft "could not list" finding, no traceback, main's exit code |
+| IR-L3b `test_doctor_survives_a_broken_project_lookup` | `doctor` with `DECOY_PROJECT` set to a missing folder; then set to a link loop; then from a folder under a `decoy.yaml` with `kind: other/v1` | no traceback; the exit code, `hard_failed` and overall status equal main; the `layout` row is soft |
 | IR-L4 `test_an_unexpected_folder_is_a_note` | a project with `data/`, `.git/` and `notes.txt` | `data` is listed as a note; `.git` and `notes.txt` are not; exit codes as on main |
 | IR-L5 `test_validate_and_run_do_not_report_layout` | `validate config` and `run` in a 1.0 project | stdout, stderr, `--json` and the exit code equal main |
 
@@ -995,7 +1021,8 @@ C2  Tiers: T0, T1
 L1  Tiers: T0, T1
     Named tests: tests/unit/project_layout/, tests/e2e/project_layout/
     Guards: tests/sentry/io_policy/test_layout_errors.py, test_pipeline_argument.py,
-            test_library_writer.py (G-LIB-WRITER)
+            test_library_writer.py (G-LIB-WRITER),
+            tests/sentry/io_policy/project_layout/test_member_file_names.py
 LY  set by its companion plan
 ```
 
