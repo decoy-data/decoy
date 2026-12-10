@@ -61,7 +61,7 @@ def _pipeline(root: Path, *, strategy: str = "hash") -> Path:
 def _vault_failed_text() -> str:
     from decoy.cli import run as run_mod
 
-    return getattr(run_mod, "VAULT_WRITE_FAILED", "<no VAULT_WRITE_FAILED constant>")
+    return str(run_mod.vault_write_failed_text())
 
 
 def _leftovers(directory: Path, vault_name: str) -> list[str]:

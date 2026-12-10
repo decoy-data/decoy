@@ -1,0 +1,104 @@
+# 1.x Section 2: Enterprise ready (about 1.2 to 1.5)
+
+Status: plan
+
+The per-release detail of Section 2. The overview, the section tables and the rules are in
+[releases-1x.md](../releases-1x.md#release-schedule).
+
+## 1.2: secrets, keys and proof
+
+Theme: a security review asks where the keys are, who can read them, and what proves what a run did.
+
+| Row or item | Group | What is left | Slices |
+|---|---|---|---|
+| 83 F13 external adapters | [mask](../groups/mask.md) | NOT STARTED. The engine has the F13 preflight and a HashiCorp Vault KV v2 adapter. The CLI scheme allowlist must also admit `vault:`. Then AWS and GCP Secret Manager and Azure Key Vault | about 4 |
+| 79b F09 rotation and remap | [mask](../groups/mask.md) | stays in 1.2; CLIENT-KEYS needs its `key_version` | about 4 |
+| PIPE-PARAMS, with RUN-PARAMS | [config](../groups/config.md) | one `params` mechanism (owner 2026-12-09); CLIENT-KEYS reads its secret name from a parameter | not sized |
+| CLIENT-KEYS | [mask](../groups/mask.md) | one mask key per client; no plan | not sized |
+| TOKEN-VAULT-MAC | [mask](../groups/mask.md) | keyed MAC and optional encryption at rest (owner 2026-11-24); a new stored-format tag beside the reader for the current format | not sized |
+| Crypto inventory | [releases-1x.md](../releases-1x.md) (docs) | one page: each primitive, where Decoy uses it, its standard and its validation status. It is an inventory, not a FIPS 140 validation | docs |
+| 72 F33 | [trust](../groups/trust.md) | C1a and C1b (CLI verification) and the release slice that repins the certified stack. No engine route writes a signed bundle yet, so a signing producer is still missing. Plan the producer before the release calls its evidence signed | 3, plus the producer (not sized) |
+| 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
+| DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
+
+Moved in on 2026-12-10: 83 from 1.7, 72 from 1.10, and 30 and 32 from 1.8. 79b stays. The rest of
+the old 1.2 theme (generate completeness and identifiers) moved back to 1.6. If 1.2 does not fit, the
+proof part (72, 30, 32 and DRIFT-LIGHT) moves to 1.4 as one unit.
+
+Depends on: the 1.0 part of row 79 (the vault header); 1.1 (row 36, for row 30). The vault format is
+fixed for the life of 1.x.
+
+## 1.3: more ways to install, and support policy
+
+Theme: reach, and the promises an enterprise needs before it installs. The container image and PyPI
+are the two ways a pipeline gets Decoy other than the signed download. Enterprises need managed
+installs, so this minor stays in Section 2. L3b and L5b ride here because their plans ask for three OS
+lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
+
+| Row or item | Group | What is left | Slices |
+|---|---|---|---|
+| 90a REL-IMAGE | [release](../groups/release.md) | needs a plan | about 3 |
+| PIP-NATIVE-EXTRA, PYPI, PY-VERSIONS | [release](../groups/release.md) | publish on PyPI with companion wheels; add Python 3.13 | about 3 |
+| A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | the certified DP stack is pinned to CPython 3.10, which reached end of life in October 2026. Add a second certified row on a supported interpreter. This is a minor item, not a patch: a DP fit on that interpreter is refused today (`dp_stack_uncertified`), and the row turns the refusal into a success | not sized |
+| 38 L3b-cli, 42 L5b-cli | [library](../groups/library.md) | plans passed | 2 |
+| 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, owner 2026-11-22) | about 1 |
+| 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, owner 2026-11-22) | 1 |
+| 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, owner 2026-11-22) | about 3 |
+
+Policy items (findings E6, E7 and E8). They cost no slices in a minor:
+
+- Support window: security fixes go to the newest minor and the minor before it.
+- Windows signing is decided (owner 2026-12-04). Windows ships in 1.0.1 without a code-signing
+  certificate. The install docs explain how to check the Ed25519 bundle signature. There is no new
+  decision.
+- Open question for the owner: reconsider the row 90a image check (a public image that refuses to run
+  without a valid license, owner 2026-11-08) against the licence FAQ. Row 90a does not change until
+  the owner decides.
+- The minor where the connector SDK leaves the experimental tier: to decide.
+
+Moved out on 2026-12-10: CHUNK-PARALLEL went to the speed program in Section 1, because all speed work
+comes before the benchmark sweep. The certified row moved in. 58b still sits next to CHUNK-PARALLEL's
+memory budget, which is then already in place.
+
+L3b and L5b depend on how the release gate settles the `decoy library` commands (row EXPERIMENTAL-TIER).
+58b, 61b and 74b are the engine work in this minor.
+
+## 1.4: larger runs with vaults and buckets
+
+Theme: the largest tables, in the cloud, with a vault. Today each of these runs is refused, which is
+safe, but a refusal on the main table ends an evaluation.
+
+| Row or item | Group | What is left | Slices |
+|---|---|---|---|
+| VAULT-STREAM | [mask](../groups/mask.md) (candidate) | a vault run on the chunked, out-of-core and sink routes, through a staged two-step publish; no plan | not sized |
+| TOKENIZE-CHUNKED | [mask](../groups/mask.md) (candidate) | `decoy tokenize` on the chunked and auto-chunk routes; TOKENIZE-BATCH (speed program) comes first; no plan | not sized |
+| CLOUD-CHUNKED | [connect](../groups/connect.md) | chunked and out-of-core runs that write to S3 or GCS; no plan | not sized |
+| Azure Blob storage | no row yet | Azure Blob as a source and a target, like S3 and GCS, through the object-store seam of row 64. Add a row at the next triage | not sized |
+
+Moved on 2026-12-10: the old 1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The four items above
+moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX stays in
+the pool.
+
+Depends on: 1.1 (64 CLI-CLOUD).
+
+## 1.5: database and warehouse sources, read only
+
+Theme: database to database is the most common test-data use. Competitors list MySQL, SQL Server and
+Snowflake among their standard connectors (evaluation section 3). In this section Decoy reads
+databases. It does not write to them (owner 2026-12-10).
+
+| Item | Group | What is left | Slices |
+|---|---|---|---|
+| 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, owner 2026-12-10) | about 5 |
+| DB-NEXT | [connect](../groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
+| SNOWFLAKE | [connect](../groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
+| WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach and multi-part Parquet; it may be the route for DB-NEXT | not sized |
+| WAREHOUSE.3 | platform docs | merge the DuckDB plans as docs (input to WAREHOUSE.1) | 0 (docs) |
+| Digest pins for custom providers | no row yet | opt-in: a pipeline lists each provider file with a SHA-256 digest, and a run refuses a file that does not match (finding E8) | not sized |
+
+Moved on 2026-12-10: 64b moved in from 1.1. DuckDB 12 (write-back), which was fill here, moved to
+Section 4. WAREHOUSE.2 (the platform half) waits for the platform restart (Section 4).
+
+Fill: DuckDB 13 (SQL filters on sources), the rest of X-06 as sources.
+
+Depends on: 1.0 row CONFIG-EXPLICIT (for 64b).

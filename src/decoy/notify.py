@@ -59,7 +59,7 @@ from typing import Any, Callable, Literal
 from decoy_engine.safe_output import SafeRecordFilter, SafeText
 
 from decoy import _outbound
-from decoy._safe_messages import checked, render
+from decoy._safe_messages import checked, name_text, render, store_text
 from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
@@ -90,8 +90,13 @@ class NotifySpecError(ValueError):
     failure.
     """
 
-    def __init__(self, message: str, code: str = "notify_spec_invalid") -> None:
-        super().__init__(message)
+    def __init__(self, message: object, code: str = "notify_spec_invalid") -> None:
+        # Typed text is kept for the run's refusal; a plain `str` still reads as before.
+        if isinstance(message, str):
+            super().__init__(message)
+        else:
+            store_text(self, message)
+            super().__init__(str(message))
         self.code = code
 
 
@@ -141,14 +146,20 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
     Raises NotifySpecError on an unknown kind or empty target.
     """
     if ":" not in spec:
-        raise NotifySpecError("--notify expects 'kind:target' (kind in webhook, slack, email).")
+        raise NotifySpecError(
+            SafeText.const("--notify expects 'kind:target' (kind in webhook, slack, email).")
+        )
     kind, target = spec.split(":", 1)
     kind = kind.strip().lower()
     target = target.strip()
     if kind not in _VALID_CHANNEL_KINDS:
-        raise NotifySpecError("--notify kind must be one of webhook, slack, email.")
+        raise NotifySpecError(SafeText.const("--notify kind must be one of webhook, slack, email."))
     if not target:
-        raise NotifySpecError(f"--notify {kind}: target is empty.")
+        raise NotifySpecError(
+            SafeText.literal_template(
+                "--notify {kind}: target is empty.", texts={"kind": name_text(kind)}
+            )
+        )
     if kind != "email":
         purpose: _outbound.Purpose = "notify_webhook" if kind == "webhook" else "notify_slack"
         try:
@@ -159,7 +170,10 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
         if refused:
             allowed = " or ".join(_outbound.allowed_schemes(purpose))
             raise NotifySpecError(
-                f"--notify {kind}: the URL scheme is not allowed (use {allowed}).",
+                SafeText.literal_template(
+                    "--notify {kind}: the URL scheme is not allowed (use {allowed}).",
+                    texts={"kind": name_text(kind), "allowed": name_text(allowed)},
+                ),
                 code="notify_url_scheme_refused",
             )
     return NotifyChannel(kind=kind, target=target)  # type: ignore[arg-type]

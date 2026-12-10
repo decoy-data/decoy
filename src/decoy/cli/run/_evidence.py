@@ -1,13 +1,17 @@
 """The evidence manifest of `decoy run`: the `--evidence-out` file and the library record."""
 
+from __future__ import annotations
+
 import contextlib
 import json as _json
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from rich.text import Text
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._safe_messages import atomic_write_text
 from decoy._version import __version__ as _cli_version
 from decoy.cli.io import INTEGRITY_WRITE_FAILED, LayoutError, find_project, write_run_report
 from decoy.cli.run._context import (
@@ -20,6 +24,9 @@ from decoy.cli.run._context import (
 )
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 def _marked_project_root(config: Path) -> Path | None:
@@ -88,7 +95,7 @@ def write_evidence(ctx: RunContext) -> None:
         try:
             _put(ctx.evidence_out, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
         except AtomicWriteError as exc:
-            failed = describe(exc)
+            failed = atomic_write_text(exc.code, exc.errno)
         if failed is not None:
             # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
             raise EvidenceWriteRefusal(failed)
@@ -152,7 +159,7 @@ def _write_evidence_attempt(ctx: RunContext) -> None:
         where = _where(ctx, ctx.evidence_out, "e")
         _put(where, _json.dumps(ctx._manifest, indent=2).encode("utf-8"))
     except AtomicWriteError as exc:
-        failed = describe(exc)
+        failed = atomic_write_text(exc.code, exc.errno)
     if failed is not None:
         # Outside the block: the refusal has no context. `_errors.refused` prints and exits.
         raise EvidenceWriteRefusal(failed)
@@ -165,7 +172,7 @@ def _write_integrity_attempt(ctx: RunContext) -> None:
     try:
         where = _where(ctx, ctx.integrity_out, "i")
     except AtomicWriteError as exc:
-        failed = describe(exc)
+        failed = atomic_write_text(exc.code, exc.errno)
     if failed is not None:
         raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
     failed = write_run_report(ctx._post_scan, where, ctx.config_sha256)
@@ -252,14 +259,14 @@ def _put(path: Path, data: bytes) -> None:
     write_local_target(path, data, WriteMode.REPLACE)
 
 
-def _blocked(final: Path) -> str | None:
+def _blocked(final: Path) -> SafeText | None:
     """The writer's own refusal text when `final` is a folder, which a later replace would hit."""
     if not final.is_dir():
         return None
     try:
         _put(final, b"")
     except AtomicWriteError as exc:
-        return describe(exc)
+        return atomic_write_text(exc.code, exc.errno)
     return None
 
 
@@ -270,7 +277,7 @@ def _replace(ctx: RunContext, attempt: Path, final: Path) -> None:
     try:
         _put(final, attempt.read_bytes())
     except AtomicWriteError as exc:
-        failed = describe(exc)
+        failed = atomic_write_text(exc.code, exc.errno)
     if failed is None:
         return
     if final == ctx.integrity_out:

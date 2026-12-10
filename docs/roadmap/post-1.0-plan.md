@@ -46,6 +46,22 @@ Where the source says "V2", "V2-LOG", "post-V1" or "V1+", read the bucket on thi
 | 1.x patch | "Maintenance candidates" in [groups/health.md](groups/health.md) |
 | 2.0, and "2.0 only if built the other way" | [2.0-holding.md](2.0-holding.md) |
 
+## The four sections of 1.x
+
+Owner, 2026-12-10: the releases after 1.0 are cut into four sections, in this order. The minors of each
+section are in the release schedule of [releases-1x.md](releases-1x.md#release-schedule). Minor numbers
+inside a section may still shift, because no product decision is locked until the release is called.
+
+| Section | Releases | What it holds |
+|---|---|---|
+| 1. Fast and solid | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches with the small TNR rows as fill, the routing and native-speed program, 1.1 run in production pipelines; one benchmark sweep at the end |
+| 2. Enterprise ready | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
+| 3. Breadth | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
+| 4. Later | after Section 3 | database write-back (row 86 F01) and application-ready databases, the platform restart, 2.0 |
+
+Benchmarks come only after the speed and efficiency work. There is one benchmark sweep, at the end of
+Section 1. The release field of a slot below names its minor.
+
 ## Named 1.x speed slots
 
 Owner 2026-11-19: work from the engine speed and route record `E:docs/records/2026-11-19-engine-speed-and-route-completeness.md` (engine #715) that had no row became named slots.
@@ -64,22 +80,23 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.1 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) |
 | 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled-YAML sidecar) | [config](groups/config.md) |
 | 1.1 | 32c SCAN-ML-MD as an opt-in model (the small model stays the default) | [scan](groups/scan.md) |
-| 1.2 | RUST-DATE-TEXT | [mask](groups/mask.md) |
-| 1.2 | 79b F09 rotation and remap | [mask](groups/mask.md) |
-| 1.2 | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
-| 1.3 | CHUNK-PARALLEL | [run](groups/run.md) |
+| 1.1, speed program (was 1.2) | RUST-DATE-TEXT | [mask](groups/mask.md) |
+| 1.2 (Section 2, beside CLIENT-KEYS) | 79b F09 rotation and remap | [mask](groups/mask.md) |
+| 1.6 (was 1.2) | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
+| 1.1, speed program (was 1.3; moved so that all speed work comes before the benchmark sweep) | CHUNK-PARALLEL | [run](groups/run.md) |
 | 1.3 | 58b F25 quotas, opt-in with no default quota | [run](groups/run.md) |
 | 1.3 | 74b F26 `decoy cleanup` and stage reclaim | [run](groups/run.md) |
 | 1.0.x patches (fill) | TNR-TEST-SIZE, TNR-REL-FALLBACK; TNR-API-MANIFEST after 1.0 (manifest only) | [health](groups/health.md) |
-| 1.x, routing program (next to 1.1) | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. Plan: in progress (2026-12-10), to land as engine `docs/plans/2026-12-10-routing-1x.md` on branch `plan/routing-1x` | [run](groups/run.md), [health](groups/health.md) |
+| Section 1, speed program (1.0.x and 1.1) | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. Plan: engine `docs/plans/2026-12-10-routing-1x.md` on branch `plan/routing-1x`, in review | [run](groups/run.md), [health](groups/health.md) |
+| Section 1, speed program (1.0.x and 1.1) | The generate speed catalog: every generate provider native or fast on every route, tracked as one strategy-by-route table. Plan: engine branch `plan/gen-speed`, planned, not written. The mask strategies get the same table through the routing plan | [generate](groups/generate.md), [run](groups/run.md) |
 | 1.x, between two minors, after the routing program | TNR-ROUTES (the `execution/` package moves touch every open branch, so they land while few branches are open) | [health](groups/health.md) |
-| 1.2 (before or inside) and 1.7 | TNR-DESCRIPTORS and TNR-REDACT-CATALOG, before the minors that add identifiers and masking options add more copied tables | [health](groups/health.md) |
+| 1.6 (before or inside) and 1.9 (were 1.2 and 1.7: the identifiers minor and the masking options minor) | TNR-DESCRIPTORS and TNR-REDACT-CATALOG, before the minors that add identifiers and masking options add more copied tables | [health](groups/health.md) |
 | 1.x, with the minor that next touches each function | the other three TNR-LIFECYCLE functions (`_build_seed_envelope`, `train_and_evaluate`, `_mask_chunk_native`) | [health](groups/health.md) |
 | 1.x, last | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25). It grades what is left after the TNR rows and lists the 2.0 items | [health](groups/health.md) |
 | 1.3 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
 | 1.x | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
-| 1.x, on demand | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |
+| 1.1, routing program, before or inside FK-CHUNKED-NATIVE (was 1.x, on demand) | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |
 
 ## Corrective backlog (vault)
 

@@ -18,6 +18,7 @@ Triage empties this page. Each item gets exactly one outcome:
 
 ## Untriaged
 
+- 2026-12-10, enterprise readiness review ([record](../records/2026-12-10-enterprise-readiness-reconciliation.md)): eight findings E1 to E8 on what blocks enterprise use after 1.5, each with a proposed move (row 86 to 1.5; row 83 to 1.2; row 72 to 1.1; slots for CLIENT-KEYS, TOKEN-VAULT-MAC, VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED and DRIFT-LIGHT; a two-minor security window; no runtime license check in row 90a; a dated platform restart). Proposal only; no row changed.
 - 2026-11-22, header promo video (vault `10_Projects/decoy/header-promo-video-2026-11-22.md`): `decoy scan` does not flag a 16-digit `card_number` column.
 - 2026-11-22, header promo video: the run card prints `v` where a check mark is expected.
 - 2026-11-22, freeze-surface audit (vault `10_Projects/decoy/freeze-audit-2026-11-22.md`), QA notes: env-var freeze rows; `DECOY_PK_LENIENT` and `DECOY_FK_STRICT_DETERMINISM` are dead; five error classes are never raised; freeze rows for the CLI `settings.json` and the library layout; six spellings of the output flags; the `--post-validate` name; the `--native` and `--no-native` pair; the library gaps in `-y`, `-q`, `-v`, `--json` and `status`; the legacy wire codes `route.legacy_lane` and `safe_output.legacy_withheld`; the mix of stored-tag styles; `register_faker_provider_v2`.

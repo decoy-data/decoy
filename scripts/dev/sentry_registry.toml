@@ -265,6 +265,11 @@ baseline = "tests/sentry/baselines/sentry-limits.json"
 kind = "from_scan"
 
 [[sentry]]
+id = "f31-canary-exceptions"
+baseline = "tests/sentry/baselines/f31-canary-exceptions.json"
+kind = "from_file"
+
+[[sentry]]
 id = "lint-debt"
 baseline = "tests/sentry/baselines/lint-debt.json"
 kind = "json"
