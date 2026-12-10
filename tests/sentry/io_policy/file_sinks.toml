@@ -7,7 +7,7 @@
 
 [[row]]
 file = "_atomic_batch.py"
-function = "_folder_lock"
+function = "folder_lock"
 sink = "os.open"
 ordinal = 1
 output_kind = "layout"

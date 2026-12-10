@@ -48,6 +48,7 @@ import errno
 import os
 import re
 import secrets
+import shutil
 import stat
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -66,6 +67,7 @@ __all__ = [
     "ATOMIC_BAD_NAME",
     "ATOMIC_BATCH_BUSY",
     "ATOMIC_BATCH_INVALID",
+    "ATOMIC_LOCK_UNAVAILABLE",
     "ATOMIC_NOCLOBBER_UNSUPPORTED",
     "ATOMIC_ROLLBACK_INCOMPLETE",
     "ATOMIC_SYNC_FAILED",
@@ -77,6 +79,7 @@ __all__ = [
     "backup_name",
     "describe",
     "destination_entry",
+    "durable_copy",
     "fsync_directory",
     "is_device_name",
     "is_written_through",
@@ -106,6 +109,8 @@ ATOMIC_BATCH_INVALID = "atomic_batch_invalid"
 # the hidden backup names (each one the old bytes of a file that was not put back) and its
 # `left` the names of new files that could not be removed.
 ATOMIC_ROLLBACK_INCOMPLETE = "atomic_rollback_incomplete"
+# `_atomic_batch.folder_lock(require_available=True)` on a host with no advisory lock.
+ATOMIC_LOCK_UNAVAILABLE = "atomic_lock_unavailable"
 
 # One allowlist for every OS, so a name that is safe here is safe on Windows too. Windows
 # also treats a device stem (CON, NUL, ...) as the device with or without an extension.
@@ -197,8 +202,26 @@ def write_local_target(path: Path, data: bytes, mode: WriteMode) -> bool:
     """
     _require_component(path.name)
     if mode is WriteMode.REPLACE:
-        return _put(staged_private_target(path), data)
+        return _put(staged_private_target(path), lambda tmp: tmp.write_bytes(data))
     return _put_at(path, data, mode, None)
+
+
+def durable_copy(source: Path, target: Path, mode: WriteMode) -> bool:
+    """Copy the file `source` onto `target`, a new owner-only file, durably.
+
+    The bytes go to a temporary name in the target's folder and are synced; then `REPLACE`
+    moves it over the target (an earlier copy is replaced whole) and `CREATE_ONCE` publishes
+    it with the no-clobber move, which fails closed with no check-then-act window. The folder
+    is synced last. Never a link into `source`: the copy is a separate file. Returns True when
+    this call put the bytes at the target, False only for `CREATE_ONCE` on an existing target.
+    A source that cannot be read raises `AtomicWriteError` and leaves the old target and no
+    temp; a failed folder sync raises after the new bytes are in place. One sequence for every caller, so the store copy and the copy back
+    into a stage do not each re-derive it.
+    """
+    _require_component(target.name)
+    outcome = _Outcome()
+    stage = _staged(target, private=True, mode=mode, outcome=outcome)
+    return _put(stage, lambda tmp: shutil.copyfile(source, tmp), outcome)
 
 
 def describe(exc: AtomicWriteError) -> str:
@@ -336,13 +359,19 @@ def _staged(
         outcome.created = made
 
 
-def _put(stage: AbstractContextManager[Path], data: bytes, outcome: _Outcome | None = None) -> bool:
-    """Write `data` into the temp that `stage` yields, mapping an OS failure to the atomic code."""
+def _put(
+    stage: AbstractContextManager[Path],
+    fill: Callable[[Path], object],
+    outcome: _Outcome | None = None,
+) -> bool:
+    """Fill the temp that `stage` yields with `fill`, mapping an OS failure to the atomic code.
+
+    The one error boundary for byte writes and file copies."""
     failed = False
     failed_errno: int | None = None
     try:
         with stage as tmp:
-            tmp.write_bytes(data)
+            fill(tmp)
     except OSError as exc:
         failed, failed_errno = True, exc.errno
     if failed:
@@ -353,7 +382,7 @@ def _put(stage: AbstractContextManager[Path], data: bytes, outcome: _Outcome | N
 def _put_at(real: Path, data: bytes, mode: WriteMode, tmp_dir: Path | None) -> bool:
     outcome = _Outcome()
     stage = _staged(real, private=True, mode=mode, tmp_dir=tmp_dir, outcome=outcome)
-    return _put(stage, data, outcome)
+    return _put(stage, lambda tmp: tmp.write_bytes(data), outcome)
 
 
 _STD_FDS = {"/dev/stdin": 0, "/dev/stdout": 1, "/dev/stderr": 2}
