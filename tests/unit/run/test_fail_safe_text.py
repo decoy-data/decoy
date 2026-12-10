@@ -165,13 +165,16 @@ def test_f7_a_long_typed_text_is_cut_to_the_same_text_as_before(tmp_path: Path) 
     assert json.loads(result.stdout.strip().splitlines()[0])["error"] == "A" * 500 + "..."
 
 
-def test_f8_bad_parameter_json_error_is_a_fixed_text_and_exit_2(tmp_path: Path) -> None:
+def test_f8_bad_parameter_json_error_is_typed_text_and_exit_2(tmp_path: Path) -> None:
     cfg = _config(tmp_path)
     with strict_checks():
         result = runner.invoke(app, ["run", str(cfg), "--json", "--master-key", f"zz{CANARY}"])
     assert result.exit_code == 2
     first = json.loads(result.stdout.strip().splitlines()[0])
-    assert first["error"] == "invalid command-line parameter."
+    assert first["error"] == (
+        "--master-key must be valid hex. Generate one via: "
+        "python -c 'import secrets; print(secrets.token_hex(32))'"
+    )
     assert CANARY not in result.stdout
 
 

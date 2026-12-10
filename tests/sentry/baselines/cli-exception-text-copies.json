@@ -274,10 +274,6 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/run/_prepare.py::_build_resolver::f{exc}::raise": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/run/_value_free.py::value_free_error::exc.message::return": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1

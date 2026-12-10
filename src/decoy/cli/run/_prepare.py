@@ -3,12 +3,10 @@ vault writer, before any row is masked."""
 
 from __future__ import annotations
 
-import binascii
 import contextlib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import typer
 from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
@@ -83,50 +81,6 @@ def _load_raw_config(
         return None, [], exc, None
     raw = pipeline.config if pipeline is not None else None
     return raw, findings, None, config_sha256(data)
-
-
-def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: dict | None, state):
-    """Construct the engine-facing ``derive_key`` resolver, or None when no
-    master key was supplied. Keeps the legacy seeded fallback default so
-    runs without a key behave exactly as before.
-
-    ``raw_cfg`` is accepted (and unused) for call-site symmetry with the
-    other pre-flight helpers that share the one parsed YAML dict; it used
-    to feed a top-level YAML ``key_label:`` reader. This function runs
-    early (the run() body calls it ~L307), BEFORE ``PipelineConfig
-    .model_validate`` (~L371), so that reader could observe a top-level
-    ``key_label:`` value -- but model_validate then runs on the same raw
-    dict and PipelineConfig's ``extra="forbid"`` rejects the unknown field,
-    so a config carrying it could never reach a successful run regardless
-    of what the reader returned. The reader was therefore dead and
-    misleading; it is removed. ``--key-label`` is the only live source
-    (doc/config mismatch fix, see `decoy explain keys`).
-    """
-    if not master_key_hex:
-        return None
-
-    raw = master_key_hex.strip()
-    if raw.lower().startswith("0x"):
-        raw = raw[2:]
-    try:
-        master = bytes.fromhex(raw)
-    except (ValueError, binascii.Error) as exc:
-        raise typer.BadParameter(
-            f"--master-key must be valid hex ({exc}). Generate one via: "
-            "python -c 'import secrets; print(secrets.token_hex(32))'"
-        )
-    if len(master) != 32:
-        raise typer.BadParameter(f"--master-key must decode to 32 bytes (got {len(master)}).")
-
-    if not key_label:
-        raise typer.BadParameter(
-            "--master-key requires a --key-label. Pick a stable namespace "
-            "string like 'customers_q4'."
-        )
-
-    from decoy_engine import make_key_resolver
-
-    return make_key_resolver(master, key_label)
 
 
 def _detect_mode(raw_cfg: dict | None) -> str | None:

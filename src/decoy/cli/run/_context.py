@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import SafeMessageError, label_of, message_of
+from decoy._safe_messages import SafeMessageError, label_of, message_of, store_text
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -78,6 +78,16 @@ class RunRefusal(SafeMessageError):
     def text(self) -> "SafeText":
         """The typed text, or the class label when a plain `str` was refused at construction."""
         return message_of(self) or label_of(self)
+
+
+class ParameterRefusal(typer.BadParameter):
+    """A `--master-key` or `--key-label` refusal (exit 2). Click prints its message; the run
+    result document carries the same typed text, which names a flag and a rule, never a value."""
+
+    def __init__(self, text: object) -> None:
+        store_text(self, text)
+        kept = message_of(self)
+        super().__init__("invalid command-line parameter." if kept is None else str(kept))
 
 
 class UsageRefusal(RunRefusal):

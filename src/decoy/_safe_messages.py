@@ -118,32 +118,21 @@ def _errno_reason(number: int) -> SafeText | None:
     """The OS wording of the common write errors, as fixed text; `None` for any other errno."""
     from decoy_engine.safe_output import SafeText
 
-    reason = None
-    if number == errno.ENOSPC:
-        reason = SafeText.const("No space left on device")
-    elif number == errno.EACCES:
-        reason = SafeText.const("Permission denied")
-    elif number == errno.EPERM:
-        reason = SafeText.const("Operation not permitted")
-    elif number == errno.EEXIST:
-        reason = SafeText.const("File exists")
-    elif number == errno.ENOENT:
-        reason = SafeText.const("No such file or directory")
-    elif number == errno.ENOTDIR:
-        reason = SafeText.const("Not a directory")
-    elif number == errno.EISDIR:
-        reason = SafeText.const("Is a directory")
-    elif number == errno.EROFS:
-        reason = SafeText.const("Read-only file system")
-    elif number == errno.ENAMETOOLONG:
-        reason = SafeText.const("File name too long")
-    elif number == errno.EMFILE:
-        reason = SafeText.const("Too many open files")
-    elif number == errno.EIO:
-        reason = SafeText.const("Input/output error")
-    elif number == getattr(errno, "EDQUOT", None):
-        reason = SafeText.const("Disk quota exceeded")
-    return cast("SafeText | None", reason)
+    table = {
+        errno.ENOSPC: SafeText.const("No space left on device"),
+        errno.EACCES: SafeText.const("Permission denied"),
+        errno.EPERM: SafeText.const("Operation not permitted"),
+        errno.EEXIST: SafeText.const("File exists"),
+        errno.ENOENT: SafeText.const("No such file or directory"),
+        errno.ENOTDIR: SafeText.const("Not a directory"),
+        errno.EISDIR: SafeText.const("Is a directory"),
+        errno.EROFS: SafeText.const("Read-only file system"),
+        errno.ENAMETOOLONG: SafeText.const("File name too long"),
+        errno.EMFILE: SafeText.const("Too many open files"),
+        errno.EIO: SafeText.const("Input/output error"),
+        getattr(errno, "EDQUOT", -1): SafeText.const("Disk quota exceeded"),
+    }
+    return cast("SafeText | None", table.get(number))
 
 
 def atomic_write_text(code: str, number: int | None) -> SafeText:

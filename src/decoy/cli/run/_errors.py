@@ -200,8 +200,8 @@ def _engine_text(exc: Exception) -> SafeText | None:
             return None
         rendered = render_failure(exc)
         return None if rendered == safe_error_label(exc) else rendered
-    except Exception:  # the text is a nicety; the label row below always works
-        return None
+    except (AttributeError, ImportError, LookupError, RuntimeError, TypeError, ValueError):
+        return None  # the text is a nicety; the label row below always works
 
 
 def _fixed_text_types() -> tuple[type, ...]:
@@ -554,11 +554,12 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> None:
     from decoy_engine.safe_output import SafeText
 
     document = _result.build(ctx, category="parameter", error_class=type(exc).__name__, early=True)
-    # Click prints its own line, which may quote the value given; the result document does not.
+    # Click prints its own message. The result document carries the typed text the refusal was
+    # raised with (a flag and a rule, never the value given).
     _result.report_error(
         ctx,
         document,
-        _typed(SafeText.const("invalid command-line parameter.")),
+        message_of(exc) or _typed(SafeText.const("invalid command-line parameter.")),
         context={"config": ctx.config_str},
         human=False,
     )
