@@ -7,6 +7,7 @@ import click
 from tests.command_tree import commands
 from tests.e2e.f31_canary import _harness as h
 from tests.e2e.f31_canary._cells import CELLS
+from tests.e2e.f31_canary._cells_other import OTHER_CELLS
 
 NO_DATA_REASONS = {
     "reads no file given by the user",
@@ -26,7 +27,7 @@ def covered(tables: dict[str, list[dict[str, str]]], cells: set[str]) -> set[str
     )
 
 
-LIVE_CELLS = {c.command for c in CELLS}
+LIVE_CELLS = {c.command for c in [*CELLS, *OTHER_CELLS]}
 
 
 def problems(
@@ -96,3 +97,8 @@ def test_t1_a_row_for_a_missing_path_fails() -> None:
     }
     out = problems(_leaf_paths(_scratch_tree()), tables, set())
     assert "row names a path the tree lacks: gone" in out
+
+
+def test_t2_the_pending_table_is_empty() -> None:
+    """AC4c gave every pending command a cell, so the table has no rows left."""
+    assert h.load_tables()["pending"] == []
