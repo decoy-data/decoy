@@ -482,7 +482,7 @@ def test_run_caps_each_message_and_validate_does_not(
     )
     monkeypatch.setattr(
         "decoy.cli.gate._layers._plan_error_fields",
-        lambda exc: ("synthetic_long", SafeText.const("m" * 600), None),
+        lambda exc, raw: ("synthetic_long", SafeText.const("m" * 600), None),
     )
     path = _write(tmp_path, _cfg(tmp_path))
     ran = _json.loads(runner.invoke(app, ["run", str(path), "--json"]).stdout)

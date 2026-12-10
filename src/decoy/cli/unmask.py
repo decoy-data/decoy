@@ -242,7 +242,7 @@ def unmask(
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields
 
-        err_code, message = plan_compile_error_fields(exc)
+        err_code, message = plan_compile_error_fields(exc, raw)
         _emit_error(f"{err_code}: {render(message)}")
         raise typer.Exit(code=EXIT_USAGE)
     except (ExecutionError, ConfigError, VaultError) as exc:

@@ -229,7 +229,7 @@ def preflight(
         # PlanCompileError display site goes through it.
         from decoy.cli.extras import plan_compile_error_fields
 
-        code, message = plan_compile_error_fields(exc)
+        code, message = plan_compile_error_fields(exc, raw)
         acc.add_fail(name=f"config.{code}", message=message)
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)

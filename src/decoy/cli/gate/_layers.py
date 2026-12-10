@@ -26,6 +26,7 @@ from decoy._config_file import (
 from decoy._safe_messages import checked_or_legacy_str, label_of, name_text, render
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.gate._place import config_place
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 if TYPE_CHECKING:
@@ -143,11 +144,11 @@ class GateResult:
     config: dict[str, Any] | None = None
 
 
-def _plan_error_fields(error: Exception) -> tuple[str, SafeText, str | None]:
+def _plan_error_fields(error: Exception, raw: object) -> tuple[str, SafeText, str | None]:
     """(code, message, extra) for a `PlanCompileError`; `extra` is set for a missing extra."""
     from decoy.cli.extras import plan_compile_error_fields, translate_ner_unavailable
 
-    code, message = plan_compile_error_fields(error)
+    code, message = plan_compile_error_fields(error, raw)
     translated = translate_ner_unavailable(error)
     return code, message, (translated.extra if translated is not None else None)
 
@@ -273,7 +274,7 @@ def early_schema_findings(raw: Any) -> list[GateFinding]:
     return []
 
 
-def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
+def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateFinding:
     """The finding for a `SubsetError` from the engine split, the one conversion for both layers.
 
     The two edge-direction codes point at `subset.edge_directions`. The engine message
@@ -289,9 +290,9 @@ def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
     }
     code = subset_error.code
     where = "subset.edge_directions" if code in direction_codes else None
-    where = where or getattr(subset_error, "path", None)
+    where = where or config_place(getattr(subset_error, "path", None), raw).location
     return GateFinding(
-        layer, "error", code, plan_error_text(subset_error), location=where, logical_path=where
+        layer, "error", code, plan_error_text(subset_error, raw), location=where, logical_path=where
     )
 
 
@@ -329,7 +330,7 @@ def _run_config_base(
                     _exception_finding_text(
                         cast("SafeText", SafeText.const("pipeline validation failed")), exc
                     ),
-                    logical_path=getattr(exc, "path", None),
+                    logical_path=config_place(getattr(exc, "path", None), raw).location,
                 )
             ],
         )
@@ -337,13 +338,13 @@ def _run_config_base(
     try:
         checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
     except PlanCompileError as exc:
-        err_code, message, extra = _plan_error_fields(exc)
+        err_code, message, extra = _plan_error_fields(exc, raw)
         finding = GateFinding(
             "config",
             "error",
             err_code,
             message,
-            logical_path=exc.path or None,
+            logical_path=config_place(exc.path, raw).location,
             extra=extra,
             hint=_plan_error_hint(err_code),
         )
@@ -356,7 +357,7 @@ def _run_config_base(
     try:
         split_subset_config(validated)
     except SubsetError as exc:
-        return None, (), [_subset_finding("config", exc)]
+        return None, (), [_subset_finding("config", exc, raw)]
 
     from decoy.cli.io import (
         OutputPlacement,
@@ -471,15 +472,16 @@ def _run_compile_layer(
             validated=validated,
         )
     except PlanCompileError as exc:
-        err_code, message, extra = _plan_error_fields(exc)
+        err_code, message, extra = _plan_error_fields(exc, raw)
+        place = config_place(exc.path, raw)
         findings.append(
             GateFinding(
                 "compile",
                 "error",
                 err_code,
                 message,
-                location=exc.path or None,
-                logical_path=exc.path or None,
+                location=place.location,
+                logical_path=place.location,
                 extra=extra,
                 hint=_plan_error_hint(err_code),
             )
@@ -488,7 +490,7 @@ def _run_compile_layer(
     except SubsetError as exc:
         # The config layer validated the block, so this is reachable only for a defect the
         # validated shape cannot rule out; it stays a finding, never a crash.
-        findings.append(_subset_finding("compile", exc))
+        findings.append(_subset_finding("compile", exc, raw))
         return findings
     except Exception as unexpected:  # mirrors `compile`'s own broad compile-error catch
         findings.append(
@@ -579,7 +581,7 @@ def _run_preflight_layer(
         if (
             c.name == PLAN_UNCOMPILABLE_CHECK
             and c.status == "fail"
-            and (c.code, c.location or None) in compile_errors
+            and (c.code, config_place(c.location, raw).location) in compile_errors
         ):
             c.status = "warn"
             c.code = None

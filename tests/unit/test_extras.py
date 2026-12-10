@@ -332,7 +332,7 @@ class TestPlanCompileErrorFields:
         exc = PlanCompileError(
             code="ner_spacy_not_installed", path="tables.x.columns.y", message="spaCy missing"
         )
-        code, message = plan_compile_error_fields(exc)
+        code, message = plan_compile_error_fields(exc, None)
         assert code == "missing_extra"
         assert "decoy models install ner" in str(message)
         # The [missing_extra] code prefix belongs to the
@@ -347,7 +347,7 @@ class TestPlanCompileErrorFields:
         exc = PlanCompileError(
             code="unknown_provider", path="tables.x.columns.y", message="no such provider"
         )
-        code, message = plan_compile_error_fields(exc)
+        code, message = plan_compile_error_fields(exc, None)
         assert code == "unknown_provider"
         # The engine's message is not shown: a coded error shows its catalog text.
         assert str(message) == "Unknown provider."

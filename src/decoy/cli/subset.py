@@ -232,7 +232,7 @@ def subset(
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields
 
-        err_code, typed = plan_compile_error_fields(exc)
+        err_code, typed = plan_compile_error_fields(exc, config_dict)
         _fail_usage(state, config_str, code_=err_code, message=render(typed))
         raise typer.Exit(code=EXIT_USAGE)
 
