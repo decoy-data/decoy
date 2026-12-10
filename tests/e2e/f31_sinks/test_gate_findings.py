@@ -167,7 +167,9 @@ def test_g2_preflight_json_and_human(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_g3_ner_missing_extra_text_and_code() -> None:
     from decoy_engine.plan import PlanCompileError
 
-    code, text = plan_compile_error_fields(PlanCompileError("ner_spacy_not_installed", "", CANARY))
+    code, text = plan_compile_error_fields(
+        PlanCompileError("ner_spacy_not_installed", "", CANARY), None
+    )
     assert code == "missing_extra"
     assert render(text) == (
         f"PII autodetect (NER) isn't installed. Add it with:  {install_line('ner')}"
@@ -177,7 +179,7 @@ def test_g3_ner_missing_extra_text_and_code() -> None:
 def test_g3_other_codes_do_not_show_the_message() -> None:
     from decoy_engine.plan import PlanCompileError
 
-    code, text = plan_compile_error_fields(PlanCompileError(CODE, PATH, CANARY))
+    code, text = plan_compile_error_fields(PlanCompileError(CODE, PATH, CANARY), None)
     assert (code, render(text)) == (CODE, SUMMARY)
 
 
@@ -393,3 +395,87 @@ def test_k3_a_str_first_finding_keeps_the_old_summary() -> None:
     exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"config"}), False))
     assert str(exc).startswith("1 error(s) found before the run; first: bad field.")
     assert message_of(exc) is None
+
+
+# R4: a path never carries a config value, and a dotted name stays whole ------------------------
+
+_JOIN_GROUP = "DECOY_CANARY_F31_6W3P"
+
+
+def _join_group_config(tmp_path: Path) -> Path:
+    """Two fpe columns share a join group but not a namespace: the engine appends the group
+    value to the end of the error path."""
+    src = tmp_path / "in.csv"
+    pd.DataFrame({"a": ["1111", "2222"], "b": ["1111", "2222"]}).to_csv(src, index=False)
+    group = {"charset": "digits", "fpe_join_group": _JOIN_GROUP}
+    cols = [
+        {"name": n, "strategy": "fpe", "namespace": f"ns_{n}", "provider_config": group}
+        for n in ("a", "b")
+    ]
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 1, "mask_secret_ref": TEST_MASK_SECRET_REF},
+        "sources": {"people": csv_source(src)},
+        "tables": [{"name": "people", "columns": cols}],
+        "targets": {"people": {"type": "file", "format": "csv", "path": str(tmp_path / "o.csv")}},
+    }
+    path = tmp_path / "join.yaml"
+    path.write_text(yaml.dump(cfg), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    ("words", "flags"),
+    [
+        (["validate", "compile"], []),
+        (["validate", "compile"], ["--json"]),
+        (["validate"], ["--json"]),
+        (["validate"], []),
+        (["run"], ["--json"]),
+        (["run"], []),
+    ],
+    ids=lambda v: " ".join(v) or "text",
+)
+def test_r4_a_join_group_value_is_not_in_the_error_path(
+    tmp_path: Path, words: list[str], flags: list[str]
+) -> None:
+    config = _join_group_config(tmp_path)
+    result = runner.invoke(app, [*words, str(config), *flags], env=secret_env())
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert _JOIN_GROUP.lower() not in result.output.lower()
+    assert "fpe_join_group_namespace_mismatch" in result.output or not flags
+
+
+def test_r4_validate_compile_location_ends_at_the_last_declared_key(tmp_path: Path) -> None:
+    result = runner.invoke(
+        app, ["validate", "compile", str(_join_group_config(tmp_path)), "--json"], env=secret_env()
+    )
+    error = _json(result)["error"]
+    assert "tables.*.columns.*.provider_config" in error
+    assert error.count(_JOIN_GROUP) == 0
+
+
+def _dotted_config(tmp_path: Path, names: list[str]) -> Path:
+    columns = [{"name": n, "type": "sequence", "start": 1} for n in names[:-1]]
+    columns.append({"name": names[-1], "type": "faker", "faker_type": f"{CANARY}_provider"})
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 42},
+        "tables": [{"name": "people", "row_count": 5, "generate_columns": columns}],
+        "targets": {"people": {"type": "file", "format": "csv", "path": str(tmp_path / "p.csv")}},
+    }
+    path = tmp_path / "dotted.yaml"
+    path.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "names", [["person.email"], ["person", "person.email"]], ids=["alone", "both"]
+)
+def test_r4_a_dotted_column_name_stays_one_column(tmp_path: Path, names: list[str]) -> None:
+    result = runner.invoke(app, ["validate", str(_dotted_config(tmp_path, names)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    hit = [m for m in _json(result)["messages"] if m["code"] == "generate_faker_type_unknown"]
+    assert hit, result.output
+    assert "column 'person.email', option 'faker_type'" in hit[0]["message"]

@@ -188,10 +188,18 @@ def compile(
     from decoy_engine import PipelineValidationError
     from decoy_engine.config import refuse_unreleased_delivery
 
+    from decoy.cli.gate._place import config_place
+
     try:
         refuse_unreleased_delivery(raw)
     except PipelineValidationError as exc:
-        _simple_error(state, config_path, str(exc), code=exc.code, location=exc.path)
+        _simple_error(
+            state,
+            config_path,
+            str(exc),
+            code=exc.code,
+            location=config_place(exc.path, raw).location,
+        )
         raise typer.Exit(code=EXIT_USAGE)
 
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
@@ -262,7 +270,7 @@ def compile(
             validated=validated,
         )
     except Exception as exc:
-        _compile_error(state, config_path, exc)
+        _compile_error(state, config_path, exc, raw)
         raise typer.Exit(code=EXIT_USAGE)
 
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).
@@ -342,7 +350,7 @@ def _simple_error(
     emit_error(state, "validate compile", msg, code=code, context=context)
 
 
-def _compile_error(state, config: Path, exc: Exception) -> None:
+def _compile_error(state, config: Path, exc: Exception, raw: object) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
@@ -350,6 +358,7 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
 
+    from decoy.cli.gate._place import config_place
     from decoy.cli.gate._plan_text import plan_error_text
     from decoy.ui.output import is_reason_code
 
@@ -359,8 +368,10 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
         # engine's decoy-engine[ner] install line.
         from decoy.cli.extras import plan_compile_error_fields
 
-        err_code, message = plan_compile_error_fields(exc)
-        msg = f"[{err_code}] {exc.path or '<global>'}: {render(message)}"
+        err_code, message = plan_compile_error_fields(exc, raw)
+        msg = (
+            f"[{err_code}] {config_place(exc.path, raw).location or '<global>'}: {render(message)}"
+        )
     elif isinstance(exc, PipelineConfigError):
         # The schema runs first, so a schema error lands here. Its problems name fields and
         # codes, the same lines `validate` prints for them.
@@ -376,7 +387,7 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
         msg = render(failure_text(exc))
         shown = getattr(exc, "code", None)
         if isinstance(exc, DecoyError) and is_reason_code(shown):
-            msg = f"[{shown}] {render(plan_error_text(exc))}"
+            msg = f"[{shown}] {render(plan_error_text(exc, raw))}"
 
     from decoy.ui.output import OutputMode
 

@@ -235,7 +235,7 @@ def ner_missing_text() -> SafeText:
     )
 
 
-def plan_compile_error_fields(exc: Exception) -> tuple[str, SafeText]:
+def plan_compile_error_fields(exc: Exception, config: object) -> tuple[str, SafeText]:
     """Return the (code, typed text) pair a caller should show for a
     `PlanCompileError`, rewriting the `ner_spacy_not_installed` case to
     point at decoy-cli's own `[ner]` extra via `translate_ner_unavailable`.
@@ -255,7 +255,7 @@ def plan_compile_error_fields(exc: Exception) -> tuple[str, SafeText]:
 
     if translate_ner_unavailable(exc) is not None:
         return "missing_extra", ner_missing_text()
-    return exc.code, plan_error_text(exc)  # type: ignore[attr-defined]
+    return exc.code, plan_error_text(exc, config)  # type: ignore[attr-defined]
 
 
 def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
