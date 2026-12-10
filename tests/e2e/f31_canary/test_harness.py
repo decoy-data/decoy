@@ -119,6 +119,21 @@ def test_h3_a_json_file_member_is_a_place(tmp_path: Path) -> None:
     assert h.leaks(seen, "other", rows) != {}  # another scenario writing the same file
 
 
+def test_a_place_is_one_exact_path_not_a_pattern(tmp_path: Path) -> None:
+    """A second file of the same name in a sibling folder is reported, not covered by the row."""
+    root = h.make_root(tmp_path)
+    for rel in ("proj/fixed_out/masked.csv", "proj/fixed_out/diag/masked.csv"):
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(CELL, encoding="utf-8")
+    run = h.Run([], 0, b"", b"", root, {})
+    rows = [{"cell": "c", "place": "file:proj/fixed_out/masked.csv", "marker": "CELL"}]
+    assert h.leaks(h.observe(run), "c", rows) == {"file:proj/fixed_out/diag/masked.csv": {"CELL"}}
+
+
+def test_no_place_in_the_tables_is_a_pattern() -> None:
+    assert [r["place"] for r in h.load_tables()["deliberate"] if "*" in r["place"]] == []
+
+
 def test_json_members_join_every_occurrence() -> None:
     """An earlier message with a marker is not replaced by a later clean or other-marker one."""
     doc = {"messages": [{"message": f"first {CELL}"}, {"message": "clean"}, {"message": CFG}]}

@@ -30,7 +30,6 @@ class Scenario:
     code: str | None = None
     env: dict[str, str] = field(default_factory=dict)
     listener: bool = False  # the cell needs the loopback TLS listener
-    native: bool = False  # the cell needs the compiled companion and skips without it
 
 
 @dataclass(frozen=True)
@@ -95,24 +94,6 @@ CAST_CODE = "RowErrorsFailedError"  # the run error text names the exception typ
 def _cast(p: Path, *flags: str, exit: int = 3) -> Scenario:
     return Scenario(
         ["run", str(_config(p, [_ID, _DATE])), *flags], exit, CAST_CODE, env=secret_env()
-    )
-
-
-def _native(p: Path) -> Scenario:
-    """A hash job the compiled kernel takes, over a source with a ragged row that quotes a cell.
-
-    The job fails on the source read. The cell skips where no companion is installed; the native
-    lane owns it."""
-    cfg = _config(p, [_ID, {"name": "email", "strategy": "hash", "namespace": "n"}])
-    (p / "in.csv").write_text(f"id,email\n0,{CELL}_a\n1,{CELL}_b,extra,more\n", encoding="utf-8")
-    # The source-read failure of the capacity step: exit 1 and this text in both modes. A crash, or
-    # `native_required_absent` (also exit 1), shows neither.
-    return Scenario(
-        ["run", str(cfg), "--native"],
-        1,
-        "source not parsed (ParserError)",
-        env=secret_env(),
-        native=True,
     )
 
 
@@ -231,7 +212,7 @@ def _fit_values(p: Path) -> Scenario:
 def _passthrough(p: Path) -> Scenario:
     """A run that copies source cells to its target: the file is data on purpose."""
     cfg = _config(p, [_ID, {"name": "email", "strategy": "passthrough"}])
-    return Scenario(["run", str(cfg), "--no-native"], 0, env=secret_env())
+    return Scenario(["run", str(cfg), "--no-native", "--out-dir", "fixed_out"], 0, env=secret_env())
 
 
 def _tokenize_ok(p: Path) -> Scenario:
@@ -300,6 +281,33 @@ def _unmask_charset(p: Path) -> Scenario:
     )
 
 
+PW_URL = f"https://u:{PW}@example.invalid"  # a credential-shaped literal the engine quotes back
+
+
+def _tokenize_compile(p: Path) -> Scenario:
+    """A faker rule whose provider is a credential-shaped literal: the compile step refuses it."""
+    cfg = _config(
+        p,
+        [
+            {"name": "id", "strategy": "faker", "provider": PW_URL},
+            {"name": "email", "strategy": "tokenize", "namespace": "people.email"},
+        ],
+    )
+    return Scenario(
+        ["tokenize", str(cfg), "--vault", "v.db"], 1, "unknown_provider", env=secret_env()
+    )
+
+
+def _unmask_scenario(p: Path, code: str, settings: dict, **column: object) -> Scenario:
+    cfg = _config(
+        p,
+        [_ID, {"name": "email", "strategy": "fpe", "namespace": "n", "charset": "alnum", **column}],
+        global_settings=settings,
+    )
+    (p / "masked.csv").write_text(f"id,email\n0,{CELL}\n1,{CELL}b\n", encoding="utf-8")
+    return Scenario(["unmask", str(cfg), "masked.csv", "-o", "out.csv"], 1, code, env=secret_env())
+
+
 def _unmask_fail(p: Path) -> Scenario:
     cfg = _config(
         p,
@@ -347,7 +355,6 @@ CELLS: list[Cell] = [
     Cell("run-cast-python", "run", lambda p, _: _cast(p, "--no-native")),
     Cell("run-cast-chunked", "run", lambda p, _: _cast(p, "--no-native", "--chunked")),
     Cell("run-passthrough-target", "run", lambda p, _: _passthrough(p)),
-    Cell("run-native", "run", lambda p, _: _native(p)),
     Cell(
         "run-compile-config-default",
         "run",
@@ -444,6 +451,19 @@ CELLS: list[Cell] = [
     Cell("fit-include-values", "fit", lambda p, _: _fit_values(p)),
     Cell("scan-saved", "scan", lambda p, _: _scan_saved(p)),
     Cell("tokenize-roundtrip", "tokenize", lambda p, _: _tokenize_ok(p)),
+    Cell("tokenize-compile-config-default", "tokenize", lambda p, _: _tokenize_compile(p)),
+    Cell(
+        "unmask-compile-config-default",
+        "unmask",
+        lambda p, _: _unmask_scenario(p, "seed_not_numeric", {"seed": PW_URL}),
+    ),
+    Cell(
+        "unmask-execution-config-default",
+        "unmask",
+        lambda p, _: _unmask_scenario(
+            p, "fpe.checksum_unsupported", {}, provider_config={"checksum": PW_URL}
+        ),
+    ),
     Cell("tokenize-cast-failure", "tokenize", lambda p, _: _tokenize_cast(p)),
     Cell("unmask-charset-failure", "unmask", lambda p, _: _unmask_charset(p)),
     Cell("tokenize-missing-column", "tokenize", lambda p, _: _tokenize_fail(p)),

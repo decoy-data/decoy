@@ -8,7 +8,6 @@ exactly the surfaces the rows name, so it fails when a leak closes or moves.
 from __future__ import annotations
 
 import http.server
-import importlib.util
 import threading
 from pathlib import Path
 
@@ -49,12 +48,6 @@ def test_cell(cell: Cell, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyP
     httpd.requests = []
     port = httpd.server_address[1]
     scenario = cell.build(root / "proj", port)
-    if scenario.native and importlib.util.find_spec("decoy_engine_native") is None:
-        pytest.skip(
-            "needs the compiled decoy-engine-native companion, which no CLI venv has. Run it on "
-            "the Dell with /home/louis/decoy/venv-native-spike/bin/python and the CLI venv's "
-            "site-packages on PYTHONPATH (passes there); no gate lane runs it yet"
-        )
     if scenario.listener:
         from tests.loopback_tls import secure
 

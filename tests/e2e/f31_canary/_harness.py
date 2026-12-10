@@ -180,22 +180,12 @@ def observe(run: Run) -> dict[str, set[str]]:
 # -- the tables ---------------------------------------------------------------------------------
 
 
-def _place_matches(surface: str, place: str) -> bool:
-    """`place` names a surface; `*` stands for any text, every other character is literal."""
-    return (
-        re.fullmatch(".*".join(re.escape(part) for part in place.split("*")), surface) is not None
-    )
-
-
 def allowed(cell: str, surface: str, kind: str, rows: list[dict[str, str]]) -> bool:
     """True when a `deliberate` row names this cell, this marker kind and a place matching `surface`.
 
     A row binds to one scenario (``cell`` is the scenario id without its mode), so the same
     command run another way shows nothing."""
-    return any(
-        r["cell"] == cell and r["marker"] == kind and _place_matches(surface, r["place"])
-        for r in rows
-    )
+    return any(r["cell"] == cell and r["marker"] == kind and r["place"] == surface for r in rows)
 
 
 def leaks(seen: dict[str, set[str]], cell: str, rows: list[dict[str, str]]) -> dict[str, set[str]]:

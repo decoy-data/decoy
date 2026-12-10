@@ -200,6 +200,34 @@ marker = "CFG"
 closes = "AC1d"
 reason = "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
 
+[[known_leak]]
+cell = "tokenize-compile-config-default/human"
+surface = "stderr"
+marker = "PW"
+closes = "AC1g1"
+reason = "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
+
+[[known_leak]]
+cell = "tokenize-compile-config-default/json"
+surface = "stdout.json:error"
+marker = "PW"
+closes = "AC1g1"
+reason = "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
+
+[[known_leak]]
+cell = "unmask-compile-config-default/human"
+surface = "stderr"
+marker = "PW"
+closes = "AC1c"
+reason = "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "unmask-compile-config-default/json"
+surface = "stdout.json:error"
+marker = "PW"
+closes = "AC1c"
+reason = "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
+
 [[deliberate]]
 command = "fit"
 cell = "fit-include-values"
@@ -210,9 +238,9 @@ reason = "fit --include-values writes the categorical column's top values into t
 [[deliberate]]
 command = "run"
 cell = "run-passthrough-target"
-place = "file:proj/out/*/*/masked.csv"
+place = "file:proj/fixed_out/masked.csv"
 marker = "CELL"
-reason = "a passthrough column copies source cells into the target file, which is the product of that run; no other run may show a cell there"
+reason = "a passthrough column copies source cells into the target file, which is the product of that run (fixed --out-dir, one exact path); no other file or run may show a cell"
 
 [[deliberate]]
 command = "tokenize"

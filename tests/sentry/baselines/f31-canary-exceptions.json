@@ -5,8 +5,8 @@
   "deliberate::fit::fit-include-values::file:proj/snap.json#columns.state.stats.top_values[].value::CELL": {
    "reason": "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
   },
-  "deliberate::run::run-passthrough-target::file:proj/out/*/*/masked.csv::CELL": {
-   "reason": "a passthrough column copies source cells into the target file, which is the product of that run; no other run may show a cell there"
+  "deliberate::run::run-passthrough-target::file:proj/fixed_out/masked.csv::CELL": {
+   "reason": "a passthrough column copies source cells into the target file, which is the product of that run (fixed --out-dir, one exact path); no other file or run may show a cell"
   },
   "deliberate::tokenize::tokenize-roundtrip::file:proj/v.db::CELL": {
    "reason": "the token vault holds the source values it maps tokens back to, by design; only the vault file of a tokenize run"
@@ -139,6 +139,18 @@
   },
   "known_leak::validate-preflight-unreadable/json::stdout.json:checks[].message::CFG": {
    "reason": "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+  },
+  "known_leak::tokenize-compile-config-default/human::stderr::PW": {
+   "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
+  },
+  "known_leak::tokenize-compile-config-default/json::stdout.json:error::PW": {
+   "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
+  },
+  "known_leak::unmask-compile-config-default/human::stderr::PW": {
+   "reason": "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
+  },
+  "known_leak::unmask-compile-config-default/json::stdout.json:error::PW": {
+   "reason": "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
   }
  }
 }
