@@ -298,7 +298,10 @@ def test_a_long_path_in_an_engine_error_is_printed_whole(
     with mock.patch("decoy_engine.run_pipeline", side_effect=failure):
         result = runner.invoke(app, ["run", str(path)])
     assert result.exit_code == EXIT_RUNTIME, result.stderr
-    assert f"run failed ({long_type.__name__})." in result.stderr, result.stderr
+    # A class outside the engine's closed label set reads `Exception` (F31 AC1b), so the long
+    # type name is no longer printed; the path must still not show.
+    assert "run failed (Exception)." in result.stderr, result.stderr
+    assert long_type.__name__ not in result.stderr, result.stderr
     assert str(long_path) not in result.stderr, result.stderr
 
 

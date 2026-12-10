@@ -9,13 +9,14 @@ never at import.
 
 from __future__ import annotations
 
+import errno
 import logging
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_slots import class_label, is_decoy_class
+from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot
 
 if TYPE_CHECKING:
-    from decoy_engine.safe_output import SafeText
+    from decoy_engine.safe_output import SafeText as SafeText
 
 _LOG = logging.getLogger(__name__)
 _warned: set[tuple[str, str]] = set()
@@ -86,3 +87,67 @@ def checked_or_legacy_str(
 def render(text: SafeText | str) -> str:
     """The plain text. Call it only inside a sink, after the check."""
     return str(text)
+
+
+def name_text(name: str) -> SafeText:
+    """One table or column name as typed text (`<withheld>` when the name rule refuses it)."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.literal_template("{name}", names={"name": name_slot(name)}))
+
+
+def _errno_reason(number: int) -> SafeText | None:
+    """The OS wording of the common write errors, as fixed text; `None` for any other errno."""
+    from decoy_engine.safe_output import SafeText
+
+    reason = None
+    if number == errno.ENOSPC:
+        reason = SafeText.const("No space left on device")
+    elif number == errno.EACCES:
+        reason = SafeText.const("Permission denied")
+    elif number == errno.EPERM:
+        reason = SafeText.const("Operation not permitted")
+    elif number == errno.EEXIST:
+        reason = SafeText.const("File exists")
+    elif number == errno.ENOENT:
+        reason = SafeText.const("No such file or directory")
+    elif number == errno.ENOTDIR:
+        reason = SafeText.const("Not a directory")
+    elif number == errno.EISDIR:
+        reason = SafeText.const("Is a directory")
+    elif number == errno.EROFS:
+        reason = SafeText.const("Read-only file system")
+    elif number == errno.ENAMETOOLONG:
+        reason = SafeText.const("File name too long")
+    elif number == errno.EMFILE:
+        reason = SafeText.const("Too many open files")
+    elif number == errno.EIO:
+        reason = SafeText.const("Input/output error")
+    elif number == getattr(errno, "EDQUOT", None):
+        reason = SafeText.const("Disk quota exceeded")
+    return cast("SafeText | None", reason)
+
+
+def atomic_write_text(code: str, number: int | None) -> SafeText:
+    """The text of an `AtomicWriteError`: its code, plus the OS reason when there is one.
+
+    `_atomic.describe` keeps its `str` result for its other callers. The reason comes from a
+    short table of fixed words for the common errno values; a rare errno shows its number.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    shown = name_text(code)
+    if not number:
+        return shown
+    reason = _errno_reason(number)
+    if reason is not None:
+        return cast(
+            "SafeText",
+            SafeText.literal_template("{code} ({reason})", texts={"code": shown, "reason": reason}),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{code} (errno {number})", texts={"code": shown}, counts={"number": count_slot(number)}
+        ),
+    )

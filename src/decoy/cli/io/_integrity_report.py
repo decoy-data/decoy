@@ -23,7 +23,7 @@ import hashlib
 import json
 from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
@@ -35,8 +35,10 @@ from decoy.cli.io._run_outputs import implicit_report_path
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import warn
 
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
 INTEGRITY_WRITE_FAILED = "run.integrity_write_failed"
-_BLOCKED_FALLBACK = "The post-scan integrity check blocked the run."
 _COUNTS = ("pass", "warning", "fail", "error")
 
 INTEGRITY_OUT_OPTION: Any = typer.Option(
@@ -248,16 +250,19 @@ def blocked_run(
     *,
     side: Callable[[Callable[..., str | None]], Path | None] | None = None,
     publish: bool = True,
-) -> tuple[str, dict[str, Any]]:
+) -> tuple[SafeText, dict[str, Any]]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
     carries, print the post-scan line, and return the fixed safe summary and the `--json`
     members. `str(exc)` is never used: the text is the reason registry's summary. `publish=False`
     writes nothing and names no report location (a sample, whose folder is removed)."""
     from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText, safe_reason_summary
 
     namespace, _, code = str(getattr(exc, "reason", "")).partition(".")
     known = bool(code) and reasons.find(namespace, code) is not None
-    summary = reasons.get(namespace, code).summary if known else _BLOCKED_FALLBACK
+    summary = safe_reason_summary(namespace, code) if known else None
+    if summary is None:
+        summary = cast("SafeText", SafeText.const("The post-scan integrity check blocked the run."))
     report = dict(getattr(exc, "report", None) or {})
     if not publish:
         failed, written = None, None
