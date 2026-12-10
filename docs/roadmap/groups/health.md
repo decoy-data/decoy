@@ -91,7 +91,7 @@ Fixes and cleanups with no user-visible change, from the audits and the old V2 l
 | VALUE-FREE-ERRORS B3, FU-5 and FU-6 | ROADMAP row 24a | In the vault backlog, tagged there. |
 | 10 Width-aware reorder ceiling | platform V2 plan | Guard counts bytes, not keys; same results. |
 | D5 certification coverage; flaky cgroup-launcher tests that hang | platform V2 plan | Tests. |
-| Secondary: Joinable-CDR telco demo config. (The `text_redact` full-Unicode Rust path is now in RUST-DATE-TEXT, [mask](mask.md), 1.2.) | platform V2 plan | Demo with the same output. |
+| Secondary: Joinable-CDR telco demo config. (The `text_redact` full-Unicode Rust path is now in RUST-DATE-TEXT, [mask](mask.md), 1.1 speed program.) | platform V2 plan | Demo with the same output. |
 | Phase F: 200M generation and masking scale proofs (one pre-release run); GAP9 thread-count-versus-memory policy | platform V2 plan | Validation and a speed policy. |
 | F2 follow-up: cross-chunk warning aggregation; kernel-ABI backend-witness harness | platform V2 plan | Makes the chunked warning match the oracle's single warning; a test harness. |
 
