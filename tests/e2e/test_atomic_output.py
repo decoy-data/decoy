@@ -231,7 +231,7 @@ def test_an_empty_parquet_source_still_writes_a_zero_row_parquet(tmp_path: Path)
 _BASE_SHA: dict[str, str] = {
     "chunked_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
     "chunked_parquet": "6598ed938a3589040204c80dde026192a2ee8ba2b366863085924461c6983c5b",
-    "demo": "e145b68275ad20d9e9e1a0f0379d572d82ba6995078fef786b7097b40efa2c49",
+    "demo": "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723",  # engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d): positional faker draws changed
     "detokenize": "22bc0317beeb6d82d44f6e003f9441d41e63e9efd59122173a11393b425fc909",
     "mask_api": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",
     "run_csv": "b2dc81999fe264b6cf883fbc3e4a3362a72e2466da2bb6a8bae10706dac82ad9",

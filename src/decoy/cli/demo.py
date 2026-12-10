@@ -25,7 +25,6 @@ from decoy.cli.io import (
     RunLayout,
     TargetTableMissingError,
     mint_invocation_id,
-    pipeline_source_facts,
     prepared_sources,
     quiet_hooks,
 )
@@ -233,9 +232,7 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         build_namespace_registry,
         build_relationship_graph,
         check_orphan_fk_policy_completeness,
-        compile_plan,
         get_default_registry,
-        parse_pipeline_config,
         select_execution_adapter,
     )
     from decoy_engine import (
@@ -243,9 +240,11 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
     )
     from decoy_engine.profile import profile_source
 
+    from decoy.cli.gate import compile_plan, validated_dump
+
     text = pipeline_yaml.read_text(encoding="utf-8")
     raw = _yaml.safe_load(text)
-    config_dict = parse_pipeline_config(raw).model_dump()
+    config_dict = validated_dump(raw)
 
     # Before profiling, which is the first reader of a data row.
     prepared_sources(config_dict, base_dir=pipeline_yaml.parent)
@@ -259,7 +258,7 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         profile,
         decoy_engine_version=engine_version,
         base_dir=pipeline_yaml.parent,
-        sources=pipeline_source_facts(config_dict, pipeline_yaml.parent),
+        validated=config_dict,
     )
     ns_registry = build_namespace_registry(config_dict, profile)
     if profile.relationships:
