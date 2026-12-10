@@ -36,6 +36,7 @@ from decoy.cli.run._context import (
     IntegrityWriteRefusal,
     RunContext,
     RunRefusal,
+    parameter_fallback_text,
 )
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
@@ -97,10 +98,15 @@ class OutDirUsageError(LayoutError):
 
 
 def _engine_family(exc_type: type) -> bool:
-    """Whether the engine's reason adapter trusts this exception class."""
-    from decoy_engine.reason_adapter import registered_families
+    """Whether the engine's reason adapter trusts this exception class.
 
-    return issubclass(exc_type, tuple(registered_families()))
+    Reads only the families already imported: a live exception's class is always in an imported
+    module, and a failure path must not import another family (a native library can fail to
+    load) while it reports the original failure.
+    """
+    from decoy_engine.reason_adapter import loaded_families
+
+    return issubclass(exc_type, tuple(loaded_families()))
 
 
 def _cli_refusal_types() -> tuple[type, ...]:
@@ -551,7 +557,6 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> None:
     Returns, and the caller re-raises the Typer error, so Typer prints its own message and
     exits 2 as before; the document carries the same 2.
     """
-    from decoy_engine.safe_output import SafeText
 
     document = _result.build(ctx, category="parameter", error_class=type(exc).__name__, early=True)
     # Click prints its own message. The result document carries the typed text the refusal was
@@ -559,7 +564,7 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> None:
     _result.report_error(
         ctx,
         document,
-        message_of(exc) or _typed(SafeText.const("invalid command-line parameter.")),
+        message_of(exc) or _typed(parameter_fallback_text()),
         context={"config": ctx.config_str},
         human=False,
     )

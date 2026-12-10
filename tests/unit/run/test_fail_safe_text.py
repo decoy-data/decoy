@@ -183,3 +183,25 @@ def test_f8_interrupted_json_error_is_fixed_and_exit_130(tmp_path: Path) -> None
     assert result.exit_code == 130
     first = json.loads(result.stdout.strip().splitlines()[0])
     assert first["error"] == "interrupted"
+
+
+def test_f10_a_failing_family_import_does_not_lose_the_failure_document(tmp_path: Path) -> None:
+    """Classifying a live exception imports nothing, so a native load failure cannot escape."""
+    from decoy.cli.run._errors import _engine_text
+
+    broken = mock.patch(
+        "decoy_engine.reason_adapter.registered_families", side_effect=OSError("native load")
+    )
+    with broken:
+        assert _engine_text(ValueError("input")) is None
+        result, res = _invoke(tmp_path, ValueError(CANARY), "--json")
+    assert result.exit_code == exit_codes.EXIT_RUNTIME
+    assert json.loads(result.stdout.strip().splitlines()[0])["error"] == "run failed (ValueError)."
+    assert res.exists()
+
+
+def test_f11_the_parameter_fallback_sentence_is_one_text() -> None:
+    from decoy.cli.run._context import ParameterRefusal, parameter_fallback_text
+
+    assert str(parameter_fallback_text()) == "invalid command-line parameter."
+    assert ParameterRefusal(CANARY).message == "invalid command-line parameter."

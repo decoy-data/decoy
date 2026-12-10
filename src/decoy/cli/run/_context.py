@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
@@ -80,6 +80,13 @@ class RunRefusal(SafeMessageError):
         return message_of(self) or label_of(self)
 
 
+def parameter_fallback_text() -> "SafeText":
+    """The one sentence shown for a parameter refusal that carries no text of its own."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("invalid command-line parameter."))
+
+
 class ParameterRefusal(typer.BadParameter):
     """A `--master-key` or `--key-label` refusal (exit 2). Click prints its message; the run
     result document carries the same typed text, which names a flag and a rule, never a value."""
@@ -87,7 +94,7 @@ class ParameterRefusal(typer.BadParameter):
     def __init__(self, text: object) -> None:
         store_text(self, text)
         kept = message_of(self)
-        super().__init__("invalid command-line parameter." if kept is None else str(kept))
+        super().__init__(str(kept or parameter_fallback_text()))
 
 
 class UsageRefusal(RunRefusal):
