@@ -289,6 +289,7 @@ def _default_command_flags() -> dict[str, list[str]]:
 _DEFAULT_COMMAND_FLAGS = {
     "validate": ["<arg:config>", "--json", "--quiet/-q", "--verbose/-v", "--fail-on-warning"],
     "scan": [
+        "<arg:ctx>",
         "<arg:sources>",
         "--show-fields",
         "--rows",
