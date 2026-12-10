@@ -368,8 +368,9 @@ remove that row first, or scan without `--save`. Source paths in the record are 
 project folder.
 
 `decoy scan diff --latest` compares the newest scan record with the one before it that has the
-same table names. `scan diff`, `scan fields` and `scan show` also take a record id, an id prefix
-of 8 or more hex digits, a ref such as `scan-set/latest~1`, or the path of a record file.
+same table names. `scan diff` also takes a record id, an id prefix of 8 or more hex digits, a
+ref such as `scan-set/latest~1`, or the path of a record file. `scan fields` and `scan show` take
+the path of a record file.
 
 `--output-detail` writes the per-table detail (top values, min, max), which can hold cell
 values, to `.decoy/scratch/scan-detail-*/scan-detail.json`. The file is private to you and
