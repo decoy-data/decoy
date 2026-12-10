@@ -86,13 +86,13 @@ Wall time ratio of the medians, no-native divided by native, same cell:
 
 | Rows | Parquet plain | Parquet `--chunked` | CSV plain | CSV `--chunked` |
 |---|---|---|---|---|
-| 1M | 3.5 | 3.6 | 1.8 | 1.8 |
+| 1M | 3.6 | 3.5 | 1.8 | 1.8 |
 | 4M | 5.9 | 5.7 | 1.9 | 1.9 |
 | 10M | 7.0 | 6.7 | 1.9 | 1.9 |
 | 16M | 7.4 | 6.9 | 1.9 | 1.9 |
 
-1. Parquet: native is 3.5 to 7.4 times faster, and the gain grows with size (fixed start-up cost is a larger share at 1M). 10M rows plain Parquet takes 6.5 s native against 45.3 s no-native. 16M rows takes 9.8 s against 72.1 s.
-2. CSV: native is about 1.9 times faster at every size from 1M up. 16M rows plain CSV takes 74.0 s against 137.8 s. CSV is 7.6 times slower than Parquet with native on at 16M (74.0 s against 9.8 s) and 1.9 times slower with native off. The native pass is limited by the CSV read, not by masking. This record does not isolate the read time.
+1. Parquet: native is 3.5 to 7.4 times faster, and the gain grows with size. One possible cause is a fixed start-up cost that is a larger share at 1M; this sweep did not time start-up. 10M rows plain Parquet takes 6.5 s native against 45.3 s no-native. 16M rows takes 9.8 s against 72.1 s.
+2. CSV: native is about 1.9 times faster at every size from 1M up. 16M rows plain CSV takes 74.0 s against 137.8 s. CSV is 7.6 times slower than Parquet with native on at 16M (74.0 s against 9.8 s) and 1.9 times slower with native off. A possible cause is the CSV read. This sweep did not time the read, masking and write stages, so it does not show where the CSV time goes.
 3. Memory: peak RSS is within about 0.2 GB of no-native in most cells (16M Parquet plain 3.57 GB against 3.72 GB; 16M CSV plain 3.87 GB against 4.02 GB; 1M CSV plain 1.33 GB against 1.51 GB). Streaming bounds memory the same way in both modes; native does not lower it much.
 4. `--chunked` against plain: with native on, `--chunked` is 0.2 to 2.1 s slower in wall time and uses 0.7 to 0.9 GB less at 4M rows and above (16M Parquet: 10.8 s and 2.83 GB against 9.8 s and 3.57 GB).
 
@@ -105,7 +105,7 @@ Plain Parquet, one table:
 | 4M | 4.45 s (4.44-4.50) | 3.24 s (3.24-3.24) | 3.19 s |
 | 16M | 14.62 s (14.61-14.89) | 9.80 s (9.79-9.80) | 9.76 s |
 
-With native on, 8 threads is 1.4 times faster than 1 thread at 4M and 1.5 times faster at 16M, and the default equals 8 threads on this 10-core host. With native off, threads 1 against 8 showed no gain (19.2 s and 18.9 s at 4M; 73.4 s and 72.9 s at 16M). So the thread setting reaches the native kernel and not the pandas path. Only 1 and 8 were run; there is no data on the knee between them or above 8.
+With native on, 8 threads is 1.4 times faster than 1 thread at 4M and 1.5 times faster at 16M. The default gives similar times to `--threads 8` (3.19 s against 3.24 s at 4M, 9.76 s against 9.80 s at 16M). With native off, threads 1 against 8 showed no gain (19.2 s and 18.9 s at 4M; 73.4 s and 72.9 s at 16M). The JSONL records the requested setting and the wall time only. The effective thread count and the flag reaching the kernel are checked by the separate AT-C2d release check, not here. Only 1 and 8 were run; there is no data on the knee between them or above 8.
 
 ## Not measured
 
