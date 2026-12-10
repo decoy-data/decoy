@@ -468,6 +468,8 @@ All additive.
 
 Nothing is locked until the release is called. The plan is written for the recommended answers.
 
+**Answered 2026-12-10 (owner, 1-1-OQ-BATCH): accept every recommended answer below and in plans 1.1b, 1.1c and 1.1d.**
+
 - **OQ-3. Close row 41.** The wiring is merged (CLI #216). **Recommended: close it after PG1.**
 - **OQ-4. TARGET-DUP-REFUSE.** Main refuses already, and did before 1.0. **Recommended: close the item with the P0 scenario; no warn slice, no move to 1.0.**
 - **OQ-8. Does `decoy scan` save a record by default (row 36)?** The passed plan says yes, with `--no-save`. Options: (a) save by default; (b) opt in with `--save`. **Recommended: (b).** A minor must not change what a valid command writes.
