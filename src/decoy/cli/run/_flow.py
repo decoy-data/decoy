@@ -45,12 +45,12 @@ from decoy.cli.run._notify import (
     parse_channels,
 )
 from decoy.cli.run._prepare import (
-    _build_resolver,
     _detect_mode,
     _has_kind,
     _load_raw_config,
     _refuse_fidelity_without_mask,
 )
+from decoy.cli.run._vault import _build_resolver
 from decoy.ui.output import OutputMode, detector_log
 from decoy.ui.progress import run_progress
 from decoy.ui.theme import warn

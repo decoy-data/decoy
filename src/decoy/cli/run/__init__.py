@@ -26,12 +26,11 @@ from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContex
 from decoy.cli.run._execute import _load_sources_from_config, check_before_read
 from decoy.cli.run._pre_scan import PreScanModelRefused, check_pre_scan, finding_line
 from decoy.cli.run._prepare import _has_kind
-from decoy.cli.run._vault import VAULT_WRITE_FAILED
+from decoy.cli.run._vault import vault_write_failed_text
 from decoy.ui.output import setup_output
 
 __all__ = [
     "RUN_EPILOG",
-    "VAULT_WRITE_FAILED",
     "Mode",
     "NotifyOn",
     "PreScanModelRefused",
@@ -42,6 +41,7 @@ __all__ = [
     "check_pre_scan",
     "finding_line",
     "run",
+    "vault_write_failed_text",
 ]
 
 

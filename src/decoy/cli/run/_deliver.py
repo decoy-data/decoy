@@ -11,6 +11,7 @@ from pathlib import Path
 
 from rich.text import Text
 
+from decoy._safe_messages import name_text
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     DeliveryHooks,
@@ -38,16 +39,6 @@ from decoy.cli.run._result import CLEANUP_CODE, cleanup_noted
 from decoy.ui.output import OutputMode
 from decoy.ui.theme import warn
 
-_BUSY_TEXT = (
-    "another run holds the vault or evidence file this run would publish; nothing was delivered."
-)
-_JOURNAL_TEXT = (
-    "the output folder holds a batch journal this version cannot read; nothing was changed."
-)
-_MISMATCH_TEXT = (
-    "the output folder holds a batch journal for files that are no longer the ones it names; "
-    "nothing was changed. Check the folder, then delete .decoy-batch.journal."
-)
 _ROLLED_BACK_TEXT = (
     "an earlier run stopped part way through delivering to this folder; its files were put back."
 )
@@ -82,9 +73,19 @@ def open_sink(ctx: RunContext) -> DeliverySink:
 
 def _surface_recovery(ctx: RunContext, recovery: str, mismatch: bool) -> None:
     from decoy_engine.reasons.decoy import DELIVERY_ROLLED_BACK, PUBLICATION_FAILED
+    from decoy_engine.safe_output import SafeText
 
     if recovery == "refused":
-        text = _MISMATCH_TEXT if mismatch else _JOURNAL_TEXT
+        if mismatch:
+            text = SafeText.const(
+                "the output folder holds a batch journal for files that are no longer the ones it "
+                "names; nothing was changed. Check the folder, then delete .decoy-batch.journal."
+            )
+        else:
+            text = SafeText.const(
+                "the output folder holds a batch journal this version cannot read; nothing was "
+                "changed."
+            )
         raise DeliveryRefusal(text, code=PUBLICATION_FAILED)
     if recovery == "rolled_back":
         ctx.add_cli_warning(DELIVERY_ROLLED_BACK, _ROLLED_BACK_TEXT)
@@ -236,6 +237,7 @@ def deliver(ctx: RunContext) -> None:
     """End of the plain branch: decide, deliver and project what the receipt says."""
     from decoy_engine.delivery import plan_delivery
     from decoy_engine.publication import StageDecision
+    from decoy_engine.safe_output import SafeText
 
     sink = ctx._sink
     assert sink is not None
@@ -265,14 +267,24 @@ def deliver(ctx: RunContext) -> None:
         busy = True
     if busy:
         # Raised outside the handler, so the refusal carries no context.
-        raise DeliveryRefusal(_BUSY_TEXT, code=DELIVERY_SIDE_FILE_BUSY)
+        raise DeliveryRefusal(
+            SafeText.const(
+                "another run holds the vault or evidence file this run would publish; nothing "
+                "was delivered."
+            ),
+            code=DELIVERY_SIDE_FILE_BUSY,
+        )
     if sink.report_failed or report_unpublished(ctx, receipt.state):
         ctx.add_cli_warning(_REPORT_CODE, _REPORT_TEXT)
     if sink.cleanup_failed or ctx._cleanup_incomplete:
         note_cleanup(ctx)
     if receipt.state == "nothing" and decision.deliver:
         cause = None if receipt.cause is None else str(receipt.cause)
+        shown = name_text(cause) if cause else SafeText.const("no cause reported")
         raise DeliveryRefusal(
-            f"nothing was delivered ({cause or 'no cause reported'}); the previous run stays current.",
+            SafeText.literal_template(
+                "nothing was delivered ({cause}); the previous run stays current.",
+                texts={"cause": shown},
+            ),
             code=cause,
         )

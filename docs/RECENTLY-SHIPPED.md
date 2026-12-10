@@ -11,6 +11,15 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-10 (row closes): 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK, 63a RUN-STREAM
+
+Rows closed in this pass: 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK and 63a RUN-STREAM. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+
+- 24zc CERT-PIN-CVES: engine #1000 (E1, the certified DP stack row) and CLI #546 (C0b, `d54f49e5`, the four pins). The CLI pins decoy-engine 0.28.14 in CLI #578.
+- NATIVE-THREADS-DEFAULT: S1 #905, S1b #985, S2a #998, S2t #1002, S2b #1017, S2c and S2d #1027, S2e #1030. S3 is dropped. S3-M measured the AES-CMAC gain on the Mac and the Dell, and both were under the 1.3x gate (vault record `native-threads-s3m-results-2026-12-06`).
+- ORACLE-SINK-LEAK: S1 engine #997. It is the only merged slice in the engine log for this row.
+- 63a RUN-STREAM (owner close, 2026-12-10): CLI #581 records the Mac native cells. With the companion, Parquet masking is 3.5 to 7.4 times faster than without it (16M rows: 9.8 s against 72.1 s), CSV about 1.9 times, and every cell streamed.
+
 ## 2026-12-09 (row closes): QA-MASK-1, QA-MASK-2, QA-MASK-5
 
 Rows closed in this pass: QA-MASK-1, QA-MASK-2 and QA-MASK-5. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.

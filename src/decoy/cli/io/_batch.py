@@ -33,6 +33,7 @@ from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 
 if TYPE_CHECKING:
     from decoy_engine.publication import DeliveryReceipt, StageDecision
+    from decoy_engine.safe_output import SafeText
 
 JOURNAL_NAME = ".decoy-batch.journal"
 _SCHEMA = 3
@@ -465,7 +466,7 @@ class StagedPlacer:
     def staged(self, raw: str) -> Path:
         return self._stage.staged_for(self._layout.place_target(raw))
 
-    def report(self, final: Path, write: Callable[[Path], str | None]) -> str | None:
+    def report(self, final: Path, write: Callable[[Path], SafeText | None]) -> SafeText | None:
         return write(final)  # the implicit post-scan report keeps today's path
 
     def quarantine(self, config_dict: dict) -> str | None:
