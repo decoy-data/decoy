@@ -31,6 +31,7 @@ from decoy import _atomic, _private_file
 from decoy._atomic import (
     ATOMIC_BATCH_BUSY,
     ATOMIC_BATCH_INVALID,
+    ATOMIC_LOCK_UNAVAILABLE,
     ATOMIC_ROLLBACK_INCOMPLETE,
     ATOMIC_TARGET_BUSY,
     ATOMIC_TARGET_EXISTS,
@@ -60,6 +61,8 @@ __all__ = [
     "StagedTarget",
     "create_stage",
     "file_id",
+    "folder_lock",
+    "folder_lock_available",
     "folder_locks",
     "is_backup_for",
     "is_stage_for",
@@ -247,13 +250,25 @@ def _external_claim(directory: Path, claim_dir: Path | None) -> Iterator[None]:
         _unlink_quietly(claim)  # type: ignore[arg-type]
 
 
+def folder_lock_available() -> bool:
+    """Whether `folder_lock` is a real lock here: the one answer, read from `_private_file`."""
+    return _private_file.advisory_lock_available()
+
+
 @contextlib.contextmanager
-def _folder_lock(directory: Path, claim_dir: Path | None = None) -> Iterator[None]:
+def folder_lock(
+    directory: Path, claim_dir: Path | None = None, *, require_available: bool = False
+) -> Iterator[None]:
     """Hold a non-blocking exclusive lock on the folder itself, so no loose lock file exists.
 
-    Without `fcntl` (Windows) the exclusive claim is a file in Decoy's own state instead.
+    A second holder fails at once with `ATOMIC_BATCH_BUSY`; the lock never waits. Without
+    `fcntl` (Windows) the exclusive claim is a file in Decoy's own state instead. A caller
+    that cannot accept a claim file (the resume store) passes `require_available=True` and
+    gets `ATOMIC_LOCK_UNAVAILABLE` there, never an unlocked block.
     """
-    if not _private_file.advisory_lock_available():
+    if not folder_lock_available():
+        if require_available:
+            raise AtomicWriteError(ATOMIC_LOCK_UNAVAILABLE)
         with _external_claim(directory, claim_dir):
             yield
         return
@@ -284,7 +299,7 @@ def folder_locks(claim_dir: Path | None = None) -> Iterator[Callable[[Path], Non
     """Hold the locks of one batch: `hold(folder)` locks a folder once per identity.
 
     Every folder a batch or its recovery writes in is held, the journal's folder and every
-    destination's parent, until the block ends. Raises `AtomicWriteError` as `_folder_lock`.
+    destination's parent, until the block ends. Raises `AtomicWriteError` as `folder_lock`.
     """
     held: set[tuple[int, int]] = set()
     with contextlib.ExitStack() as stack:
@@ -298,7 +313,7 @@ def folder_locks(claim_dir: Path | None = None) -> Iterator[Callable[[Path], Non
             if failed is not None:
                 raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed if failed > 0 else None)
             if (info.st_dev, info.st_ino) not in held:
-                stack.enter_context(_folder_lock(directory, claim_dir))
+                stack.enter_context(folder_lock(directory, claim_dir))
                 held.add((info.st_dev, info.st_ino))
 
         yield hold

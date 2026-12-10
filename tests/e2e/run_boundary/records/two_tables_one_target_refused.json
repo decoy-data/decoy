@@ -1,0 +1,122 @@
+{
+  "exit_code": 1,
+  "json": {
+    "command": "run",
+    "config": "pipelines/orders/pipeline.yaml",
+    "error": "2 error(s) found before the run; first: Two or more targets write to one destination. Give each table its own target. (at targets.t1.path). Run `decoy validate CONFIG` for the full report.",
+    "error_kind": "validation",
+    "messages": [
+      {
+        "code": "target_shared_destination",
+        "layer": "config",
+        "location": "targets.t1.path",
+        "message": "Two or more targets write to one destination. Give each table its own target.",
+        "severity": "error"
+      },
+      {
+        "code": "target_shared_destination",
+        "layer": "config",
+        "location": "targets.t2.path",
+        "message": "Two or more targets write to one destination. Give each table its own target.",
+        "severity": "error"
+      }
+    ],
+    "mode": "mask",
+    "result": {
+      "checks": [],
+      "command": "run",
+      "config": {
+        "file_sha256": "sha256:6584b1b1d6485e837332a361ce832a9f273e0adf1a6922429880d98ade45ec90",
+        "name": "pipeline.yaml",
+        "semantic_hash": "59cfbc808a1a5dc17bd577c479b90fe194e63276694d1b77cc32aa689679b4f1"
+      },
+      "delivery": {
+        "mode": "in_place",
+        "outcome": "nothing",
+        "vault": "not_used"
+      },
+      "exit_code": 1,
+      "failure": {
+        "category": "usage",
+        "error_class": "Exception",
+        "reason": null
+      },
+      "invocation_id": "<id>",
+      "links": {
+        "baseline": null,
+        "evidence": null,
+        "log": null
+      },
+      "pipeline_kind": "mask",
+      "producer": {
+        "cli_version": "<version>",
+        "engine_version": "<version>",
+        "event_schema": 1,
+        "registry_version": "<version>"
+      },
+      "route": {
+        "chunked": false,
+        "execution_mode": null,
+        "native": null,
+        "route_reason": null
+      },
+      "schema": "decoy-run-result/v1",
+      "status": "failed",
+      "tables": [
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": null,
+            "output": null,
+            "reason": null,
+            "state": "none"
+          },
+          "elapsed_s": null,
+          "index": 0,
+          "kind": "mask",
+          "name": "t1",
+          "outcome": "not_run",
+          "reason": null,
+          "row_errors": null,
+          "rows_out": null,
+          "rows_source": null
+        },
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": null,
+            "output": null,
+            "reason": null,
+            "state": "none"
+          },
+          "elapsed_s": null,
+          "index": 1,
+          "kind": "mask",
+          "name": "t2",
+          "outcome": "not_run",
+          "reason": null,
+          "row_errors": null,
+          "rows_out": null,
+          "rows_source": null
+        }
+      ],
+      "timings": {
+        "elapsed_s": "<seconds>",
+        "finished_at": "<time>",
+        "phases": [],
+        "started_at": "<time>"
+      },
+      "warnings": []
+    },
+    "result_status": {
+      "code": null,
+      "document": "built",
+      "file": "not_requested"
+    },
+    "status": "error"
+  },
+  "latest": "absent",
+  "scenario": "two_tables_one_target_refused",
+  "stderr_codes": [],
+  "tree": {}
+}

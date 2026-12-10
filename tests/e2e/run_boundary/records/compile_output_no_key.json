@@ -1,0 +1,15 @@
+{
+  "artifacts": {
+    "generate": {
+      "exit_code": 0,
+      "lines": 62,
+      "sha256": "36b46f8fd62c99e3f03c429f2ffede75c3fa4fd538f7732f1b76661f276ba930"
+    },
+    "mask": {
+      "exit_code": 0,
+      "lines": 50,
+      "sha256": "335a063a0574a8f6ebb365c56621e29767411d0a253b0d489b36683653ba5e3e"
+    }
+  },
+  "scenario": "compile_output_no_key"
+}

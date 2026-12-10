@@ -1,0 +1,209 @@
+{
+  "exit_code": 0,
+  "json": {
+    "command": "run",
+    "config": "pipelines/orders/pipeline.yaml",
+    "elapsed_s": "<seconds>",
+    "library": {
+      "evidence": "<id>",
+      "result": "<id>",
+      "root": "<root>/.decoy",
+      "status": "stored"
+    },
+    "mode": "mask",
+    "native_route": {
+      "applicable": false,
+      "label": "chunked stream (pandas)",
+      "state": null
+    },
+    "output_dir": "<root>/out/orders/20260101T000001000000Z-00000000",
+    "outputs": [
+      {
+        "path": "<root>/out/orders/20260101T000001000000Z-00000000/t1.csv",
+        "table": "t1"
+      },
+      {
+        "path": "<root>/out/orders/20260101T000001000000Z-00000000/t2.csv",
+        "table": "t2"
+      },
+      {
+        "path": "<root>/out/orders/20260101T000001000000Z-00000000/t3.csv",
+        "table": "t3"
+      }
+    ],
+    "pipeline": {
+      "given_as": "path",
+      "name": "orders",
+      "yaml": "<root>/pipelines/orders/pipeline.yaml"
+    },
+    "project": {
+      "implicit": false,
+      "root": "<root>",
+      "skipped": []
+    },
+    "resources": "<host>",
+    "result": {
+      "checks": [],
+      "command": "run",
+      "config": {
+        "file_sha256": "sha256:4827ec6689a24e5ac9e1e1d31c7b74d6d1d17ef266bdc693385def41cf0e7cee",
+        "name": "pipeline.yaml",
+        "semantic_hash": "b69ba0f77b3dce30f11c29c1463c288c3387b65307a560c807937d70faaa87ff"
+      },
+      "delivery": {
+        "mode": "strict",
+        "outcome": "delivered",
+        "vault": "not_used"
+      },
+      "exit_code": 0,
+      "failure": null,
+      "invocation_id": "<id>",
+      "links": {
+        "baseline": null,
+        "evidence": null,
+        "log": null
+      },
+      "pipeline_kind": "mask",
+      "producer": {
+        "cli_version": "<version>",
+        "engine_version": "<version>",
+        "event_schema": 1,
+        "registry_version": "<version>"
+      },
+      "route": {
+        "chunked": true,
+        "execution_mode": "chunked",
+        "native": {
+          "applicable": false,
+          "state": null
+        },
+        "route_reason": "chunked_admitted",
+        "sink": "used"
+      },
+      "schema": "decoy-run-result/v1",
+      "status": "succeeded",
+      "tables": [
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": "csv",
+            "output": "t1.csv",
+            "reason": null,
+            "state": "delivered"
+          },
+          "elapsed_s": "<seconds>",
+          "index": 0,
+          "kind": "mask",
+          "name": "t1",
+          "outcome": "succeeded",
+          "reason": null,
+          "row_errors": 0,
+          "rows_out": 4,
+          "rows_source": "outputs"
+        },
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": "csv",
+            "output": "t2.csv",
+            "reason": null,
+            "state": "delivered"
+          },
+          "elapsed_s": "<seconds>",
+          "index": 1,
+          "kind": "mask",
+          "name": "t2",
+          "outcome": "succeeded",
+          "reason": null,
+          "row_errors": 0,
+          "rows_out": 4,
+          "rows_source": "outputs"
+        },
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": "csv",
+            "output": "t3.csv",
+            "reason": null,
+            "state": "delivered"
+          },
+          "elapsed_s": "<seconds>",
+          "index": 2,
+          "kind": "mask",
+          "name": "t3",
+          "outcome": "succeeded",
+          "reason": null,
+          "row_errors": 0,
+          "rows_out": 4,
+          "rows_source": "outputs"
+        }
+      ],
+      "timings": {
+        "elapsed_s": "<seconds>",
+        "finished_at": "<time>",
+        "phases": [
+          {
+            "elapsed_s": "<seconds>",
+            "name": "resolve"
+          },
+          {
+            "elapsed_s": "<seconds>",
+            "name": "mask"
+          }
+        ],
+        "started_at": "<time>"
+      },
+      "warnings": []
+    },
+    "result_status": {
+      "code": null,
+      "document": "built",
+      "file": "not_requested"
+    },
+    "status": "ok",
+    "tables": [
+      {
+        "name": "t1",
+        "path": "<root>/out/orders/20260101T000001000000Z-00000000/t1.csv",
+        "rows": 4
+      },
+      {
+        "name": "t2",
+        "path": "<root>/out/orders/20260101T000001000000Z-00000000/t2.csv",
+        "rows": 4
+      },
+      {
+        "name": "t3",
+        "path": "<root>/out/orders/20260101T000001000000Z-00000000/t3.csv",
+        "rows": 4
+      }
+    ],
+    "warnings": []
+  },
+  "latest": "this_run",
+  "progress_events": [
+    "phase:resolve:start:",
+    "phase:resolve:finish:",
+    "route:resolve::",
+    "phase:mask:start:t1",
+    "phase:mask:finish:t1",
+    "phase:mask:start:t2",
+    "phase:mask:finish:t2",
+    "phase:mask:start:t3",
+    "phase:mask:finish:t3",
+    "terminal::ok:"
+  ],
+  "scenario": "chunked_progress_events",
+  "stderr_codes": [],
+  "tree": {
+    "out/.gitignore": "cdbcae15105d6b781e620813c79c7e868740d4e9cc53ce6f5fcbbc12387adf4b",
+    "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
+    "out/orders/.LATEST.decoy-lock": "<marker>",
+    "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "b4e93a170e088263f0c162b2beb98bf66a2d7464615d03d68079f90731652907",
+    "out/orders/20260101T000001000000Z-00000000/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
+    "out/orders/20260101T000001000000Z-00000000/t2.csv": "0defaa62c5eee09202eea91cb5ca53e75c5b6fb640f036ec907aeeafd2741c25",
+    "out/orders/20260101T000001000000Z-00000000/t3.csv": "fa640556039172e57cb2e789ccfca82795c856da22589db0c2546ef9b684c13e",
+    "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"
+  }
+}
