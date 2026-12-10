@@ -346,8 +346,12 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
+    from decoy_engine import DecoyError
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
+
+    from decoy.cli.gate._plan_text import plan_error_text
+    from decoy.ui.output import is_reason_code
 
     if isinstance(exc, PlanCompileError):
         # Shared with run/validate/preflight/plan: a spaCy-missing NER
@@ -368,8 +372,11 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
         )
     else:
         # An engine error shows its typed text or catalog summary; any other class, its label.
-        # Never `str(exc)`.
+        # Never `str(exc)`. A coded engine error also shows its code, as a plan error does.
         msg = render(failure_text(exc))
+        shown = getattr(exc, "code", None)
+        if isinstance(exc, DecoyError) and is_reason_code(shown):
+            msg = f"[{shown}] {render(plan_error_text(exc))}"
 
     from decoy.ui.output import OutputMode
 

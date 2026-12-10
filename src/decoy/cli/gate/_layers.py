@@ -274,7 +274,8 @@ def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
     already names the fix in every config spelling, so no hint is added here.
     """
     from decoy_engine import reasons
-    from decoy_engine.safe_output import render_failure
+
+    from decoy.cli.gate._plan_text import plan_error_text
 
     direction_codes = {
         str(reasons.config.SUBSET_UNKNOWN_EDGE),
@@ -284,7 +285,7 @@ def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
     where = "subset.edge_directions" if code in direction_codes else None
     where = where or getattr(subset_error, "path", None)
     return GateFinding(
-        layer, "error", code, render_failure(subset_error), location=where, logical_path=where
+        layer, "error", code, plan_error_text(subset_error), location=where, logical_path=where
     )
 
 
