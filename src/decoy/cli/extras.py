@@ -251,11 +251,11 @@ def plan_compile_error_fields(exc: Exception) -> tuple[str, SafeText]:
     is the engine's own typed text or catalog summary (`render_failure`),
     never `exc.message`, which can quote a cell.
     """
-    from decoy_engine.safe_output import render_failure
+    from decoy.cli.gate._plan_text import plan_error_text
 
     if translate_ner_unavailable(exc) is not None:
         return "missing_extra", ner_missing_text()
-    return exc.code, render_failure(exc)  # type: ignore[attr-defined]
+    return exc.code, plan_error_text(exc)  # type: ignore[attr-defined]
 
 
 def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
