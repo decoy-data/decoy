@@ -29,7 +29,7 @@ Starting text: sections 12, 13 and 14 of revision 2 (`git show b63dd820:docs/pla
    `column_type_changed` waits until the scan set stores a physical type that a Parquet footer can
    be compared with (the baseline stores an inferred type, `scan_set.py:467`;
    `source_columns()` returns names only, `E:src/decoy_engine/profile/_declared_columns.py:124`).
-5. **Sampling is not in 1.2** (revision 2 Q14).
+5. **Sampling is not in 1.2** (revision 2 Q14; decided, owner 2026-12-10).
 
 ## Open V1 findings the plan must answer (Codex round 2)
 

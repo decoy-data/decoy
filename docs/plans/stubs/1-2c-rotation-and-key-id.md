@@ -17,7 +17,7 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
 2. **`key_id` names the run's mask key and nothing else.** It does not claim which key made a
    token that a vault already held. A tokenize domain is marked vault-authoritative and carries
    the vault id.
-3. **Remap apply is not in 1.2** (revision 2 Q2, F09 Q7): the domain version, the evidence and the
+3. **Remap apply is not in 1.2** (revision 2 Q2, F09 Q7; decided, owner 2026-12-10): the domain version, the evidence and the
    preview stay; `apply_remap` and `decoy remap` move to 1.4.
 
 ## Open V1 findings the plan must answer (Codex round 2)
@@ -27,7 +27,7 @@ Starting text: sections 6 and 8 (item 3) of revision 2 (`git show b63dd820:docs/
 | 8 | F09 needs the executing vault's scope for tokenize domains; the CLI has no source for it | choice 1, with a cell for a per-client tokenize pipeline and a cell for the missing scope |
 | 8 | `domains preview` and `remap` load a pipeline and a secret but are not binding commands | both take the shared `--param` and `--param-file` options from 1.2a; the 1.2a caller sentry fails until they bind |
 | 8 | Evidence after a re-seal mixes the sealing key and the minting key era | choice 2, with the field meanings written down |
-| 2 | The remap manifest exports the semantic config hash | it is built from the bound config, which holds the 1.2a placeholder; keep a cell that varies only the bound reference |
+| 2 | The remap manifest exports the semantic config hash | it is built from the bound config, which holds the 1.2a placeholder (`param:<name>` or `store:held`); keep a cell that varies only the bound reference |
 
 ## Also carry
 

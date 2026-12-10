@@ -43,14 +43,17 @@ closes it. The 1.2 release can ship 1.2a alone; each other sub-plan joins when i
    reads the same bytes, with the same key version, from `file:`.
 2. One reviewed pipeline runs for many clients with declared parameters for source locations,
    target locations and the mask secret reference.
-3. A secret reference that a parameter supplies, and a store reference given on the command line,
-   are used for admission only. They are in no public hash, no result, no evidence and no message.
-   Two runs that differ only in that reference (any scheme, any locator; same key bytes, same key
-   version) give byte-equal public documents.
-4. When a parameter supplies the secret reference, the key is admitted before any source is opened
-   for reading and before any data is staged. A missing key stops the command there, and no other
-   key is tried. A path existence check (a stat, no open) can come first; section 6 names where.
-5. A command never writes onto its own parameter file, and `run --all` never starts two children
+3. A secret reference that a parameter supplies, and every store-scheme reference (on the flag or
+   in the YAML), are used for admission only. They are in no public hash, no result, no evidence
+   and no message. Two runs that differ only in that reference (any store, any locator; same key
+   bytes, same key version) give byte-equal public documents. A literal `env:` or `file:` reference
+   is outside this promise: it stays in the config as today, so no existing hash changes.
+4. When a parameter supplies the secret reference, every command that binds admits the key in one
+   shared step, before it opens or reads any source and before it stages any data. A missing key
+   stops the command there, and no other key is tried. Two checks can come first and are named in
+   section 6: Click's existence check of an input path, and the `run` placement stat.
+5. No writer of any output kind writes onto the parameter file, and `run --all` never starts two
+   children that write one bound target.
    that write one bound target.
 
 Every item is opt-in. A pipeline that is valid in 1.1 keeps its results, except the named changes
@@ -78,10 +81,19 @@ in section 1.3.
 | run result | no `params`, no `params_fingerprint` | two optional fields; the manifest does not change | AT-PP-8, AT-PP-19 |
 | a pipeline whose secret reference is a parameter | cannot exist | the key is admitted before sources are opened; a parameter there cannot have a default | AT-CK-2, AT-CK-3 |
 | engine `SecretProviderRegistry.register` | accepts a provider named `param` or `store` | refuses both names (reserved for placeholders) | AT-83-13 |
-| `--mask-secret vault://...` (a store reference on the flag) | refused | admitted; the config and its public hash hold `store:<scheme>`, not the locator | AT-83-11 |
+| a store-scheme reference, on `--mask-secret` or in the YAML | refused | admitted; the config and its public hash hold the one fixed text `store:held`, for every store and every locator | AT-83-11 |
+| `validate`, `validate compile`, `ci check` and the other binding commands on a pipeline whose secret reference is a parameter | cannot exist | each needs the key reference to resolve, because admission is one shared step | AT-CK-2 |
 
 No other behavior changes. A pipeline with no parameter and an `env:` or `file:` reference is
 proven the same by AT-PP-1, AT-PP-16 and AT-83-8.
+
+Owner decisions of 2026-12-10 that this file follows: the recommended scope cuts are accepted
+(remap apply, DRIFT-LIGHT sampling and CLIENT-KEYS part 4 are not in 1.2); the five behavior
+changes of the first 1.2a draft are accepted (rows 1 to 4 and the first half of row 5 above: the
+`vault://` reference, the three CLI texts, the parameter syntax, the run-result fields, the
+parameter-bound secret rule); an old token vault needs `--legacy-vault` or a migrate (stub 1.2b).
+The last three rows above came from review after that decision and are listed for the owner in
+section 12 (Q18).
 
 ## 2. Established solutions (searched 2026-12-10, online and in both repos)
 
@@ -89,7 +101,7 @@ proven the same by AT-PP-1, AT-PP-16 and AT-83-8.
 |---|---|---|
 | Secret version pin | Vault KV v2 read API with `version=N`; AWS `GetSecretValue` (`VersionId`; with no version it returns `AWSCURRENT`); Google Secret Manager best practices ("reference secrets by their version number", not `latest`; verify `data_crc32c`); Azure Key Vault Get Secret (no version returns the latest) | every store reference must pin a version; an alias or a missing version is `bad_secret_ref`; the returned version must equal the pinned one |
 | Parameters | Terraform variables and dbt vars: a declared name, command line over file over default; CloudFormation `Ref`: a typed whole-value reference | `params` block, `{param: name}`, three layers |
-| A secret reference that must not appear in output | Terraform `sensitive` variables and Kubernetes `secretKeyRef`: the document holds a name, the value is resolved at the edge | after binding, the config holds a placeholder (`param:<name>` or `store:<scheme>`); the resolved reference goes to admission only |
+| A secret reference that must not appear in output | Terraform `sensitive` variables and Kubernetes `secretKeyRef`: the document holds a name, the value is resolved at the edge | after binding, the config holds a placeholder (`param:<name>` or `store:held`); the resolved reference goes to admission only |
 | Complete mediation for a rule with many call sites | one choke point plus a guard that walks the real artifact (`cross-cutting-concerns.md`) | `bind_params` and the loader-caller sentry |
 
 Custom code that remains: the per-store adapters (thin maps from an SDK call to the
@@ -118,23 +130,37 @@ Each row lists its cells. These rules hold for every cell.
 admits a secret. The store registry and the resolved reference of a parameter enter there and
 nowhere else.
 
-**One binder.** The two loaders (`load_pipeline`, `C:src/decoy/_config_file.py:293`, and
+**One opening step.** The two loaders (`load_pipeline`, `C:src/decoy/_config_file.py:293`, and
 `load_config_mapping`) have about 17 callers. They parse parameter declarations and leave each
-reference unbound. `bind_params()` is the one place that binds. A sentry walks every loader caller
-(syntax tree, imports resolved): each one binds, or is on the unbound-reader allowlist.
+reference unbound. Every command that binds calls one function, `open_pipeline()`, and nothing
+else. It runs four things in a fixed order: `bind_params`, the shape rule, key admission (when a
+parameter supplies the secret reference), and only then it returns the config that the command can
+read sources with. No command binds or admits on its own, so no command can put a source read
+between them. A sentry walks every loader caller (syntax tree, imports resolved): each one goes
+through `open_pipeline()`, or is on the unbound-reader allowlist.
+
+**One write guard.** The parameter file is a path that no writer may replace. `open_pipeline()`
+puts its identity in a `WriteGuard` before the file is parsed. The low-level writer
+`write_local_target` takes the guard as a required argument and refuses a destination that is the
+same file, by the existing identity rule (`C:src/decoy/cli/io/_placement.py:145`). So the check
+covers every output kind: declared targets (`OutputKind.TARGET`, which `_protected_collision`
+skips today, `_placement.py:406`), the `validate compile --output` artifact
+(`C:src/decoy/cli/compile_explain.py:270`), `--result` and `--evidence-out`. The skip in
+`_protected_collision` stays as it is for other protected inputs.
 
 **The placeholder, and who may issue it.** One function, `hold_secret_ref()` in
 `src/decoy/secret_stores/`, takes a resolved reference out of the config. It returns the config
 with a fixed placeholder in `global_settings.mask_secret_ref`, and a `HeldSecret` object (private
 field, redacted `repr`) that only `_admitted` reads. Two callers issue placeholders:
 `bind_params`, for a reference that a parameter supplies (`param:<name>`), and
-`apply_mask_secret`, for a store-scheme reference on `--mask-secret` (`store:<scheme>`). A literal
+`apply_mask_secret`, for the effective reference when its scheme is a store, from the flag or from
+the YAML (the one fixed text `store:held`, the same for every store and every locator). A literal
 `env:` or `file:` reference stays in the config as today, so every existing hash is unchanged.
 
 The CLI shape rule trusts a placeholder only with its object. `mask_secret_ref_problem`
 (`C:src/decoy/_mask_secret.py:72-95`) and its second call at `C:src/decoy/cli/run/_prepare.py:461`
 take the `HeldSecret`; a placeholder passes only when it is the one that object issued. A typed
-`param:client_key` or `store:vault` in YAML or on the flag has no object and is refused with
+`param:client_key` or `store:held` in YAML or on the flag has no object and is refused with
 `INVALID`. A binding command runs the shape rule after binding, so an unbound `{param:}` mapping
 never reaches the string check. `BOTH_SET` is unchanged. `decoy.mask(config=dict, params=...)`
 (`C:src/decoy/api.py:136`) binds through the same `bind_params`.
@@ -179,7 +205,7 @@ that extra for install hints (`C:src/decoy/cli/extras.py:31`). No AWS, Google or
 - The CLI scheme set comes from the registrar; the literal `_REF_SCHEMES` goes away. The hard-coded `vault:` test at `_mask_secret.py:92` becomes a lookup in the engine grammar table.
 - One read per run, with a 10 second connect and read limit and at most two attempts.
 - A missing SDK is `secret_provider_unavailable` with the install hint that the existing helper builds (`_MODULE_TO_EXTRA` and `install_line` in `C:src/decoy/cli/extras.py:31`). AWS reuses the existing `boto3` to `cloud` row; `hvac`, the Google and the Azure SDK add one row each. No second mapping is added. Every failure maps by exception type to a registered reason with fixed text. No reference, path, field, token or SDK message is printed.
-- A store reference on `--mask-secret` goes through `hold_secret_ref()` (section 4): the config and its public hash hold `store:<scheme>`.
+- Every store-scheme reference, from `--mask-secret` or from the YAML, goes through `hold_secret_ref()` (section 4): the config and its public hash hold `store:held`. The text does not name the store, so a Vault run and a Google run with the same key bytes and version have equal public documents.
 
 **Slices.**
 
@@ -206,7 +232,7 @@ that extra for install hints (`C:src/decoy/cli/extras.py:31`). No AWS, Google or
 | AT-83-8 | sameness of `env:` and `file:`: `tests/sentry/test_mask_secret_ref_shape.py` (all cells but the one Vault refusal cell) and the keyed determinism goldens pass unchanged |
 | AT-83-9 | AWS, Google and Azure adapters against SDK-level fakes (botocore `Stubber`, fake transports): mapping, version check, lease-free rule, error map |
 | AT-83-10 | text boundary: a snapshot of every CLI refusal text shows that only `INVALID`, `FLAG_HELP` and `UNKNOWN_PROVIDER` changed; codes and exit codes are equal |
-| AT-83-11 | 83-C1: two runs of one pipeline file with two `--mask-secret vault://...` locators (markers in mount and path, same key bytes and version) give an equal `config.semantic_hash` and byte-equal run result and manifest (run id and time normalized); a typed `store:vault` is refused with `INVALID` |
+| AT-83-11 | 83-C1, again at 83-C2 for the cloud stores | runs of one pipeline that differ only in the store reference give an equal `config.semantic_hash` and byte-equal run result and manifest (run id and time normalized): two `vault://` locators with markers in mount and path; the flag form and the YAML form; and, at 83-C2, Vault against Google against AWS against Azure with the same key bytes and version (SDK-level fakes). A typed `store:held` is refused with `INVALID` |
 | AT-83-12 | 83-C1 for `hvac`, 83-C2 for the rest: from a clean install with no extra, each store reference prints the remedy that `install_line` builds for `decoy-cli` and the right extra; the text is equal to the helper's output |
 | AT-83-13 | 83-E1: registering a provider named `param` or `store` raises; every other name registers as today |
 
@@ -243,7 +269,7 @@ fixes it.
 - Use. YAML: the mapping `{param: orders_path}` as the whole value of a field (Q6). `.decoy`: `$orders_path`. A parameter replaces one whole value. It is never joined into a longer string and never parsed again, so a value cannot add config.
 - Allowed positions (one allowlist): source locations, target locations and `global_settings.mask_secret_ref`. Any other position is `param.position_unsupported`.
 - Supply. Repeatable `--param NAME=VALUE` and one `--param-file PATH`, both from PP-C1. Command line, then file, then default. The file format, the relative path rules and the errors table are those of the parameterization doc.
-- The parameter file is a protected input. Before it is parsed, its path joins the placement inventory (`protected_inputs`, `C:src/decoy/cli/io/_placement.py:299`). So `--result`, `--evidence-out` and every target refuse to write onto it, by the existing collision refusal, on success and on every error path.
+- The parameter file cannot be overwritten. Its identity enters the write guard before it is parsed (section 4), and the one low-level writer refuses it for every output kind, on success and on every error path.
 - Codes: `param.undeclared`, `param.missing`, `param.unused`, `param.duplicate`, `param.invalid_value`, `param.position_unsupported`, `param.secret_ref_default`, `param.file_unreadable`, `param.file_malformed`; warning `param.file_undeclared`.
 - Load does not bind. The loaders return declarations and unbound references. `bind_params(pipeline, inputs)` returns the concrete config. A config with an unbound reference never reaches the engine.
 - Commands that bind (they admit a secret or read sources): `run`, `validate`, `validate compile` (`compile_explain.py:178`; it writes the plan artifact, the top-level `decoy plan` is gone), `ci check` (`cli/gate/_layers.py:174`), `tokenize` (`tokenize.py:196`), `detokenize` (`tokenize.py:548`), `unmask` (`unmask.py:145`), `report vault` (`reports/_vault.py:108`), `subset` (`subset.py:157`), preflight (`preflight/__init__.py:194`), `report fidelity` (`report/_fidelity.py:253`), `report integrity` (`io/_integrity_report.py:292`) and `decoy.mask(params=...)` (`api.py:146`). `decoy scan` takes source files and no pipeline, so it has no parameters. A command added by a later sub-plan that loads a pipeline is caught by the sentry.
@@ -251,15 +277,16 @@ fixes it.
 - `.decoy` resolves `$name` through the name table that resolves `let` today; the table gains a second kind.
 - `decoy run --all` passes one set of values to every pipeline. All pipelines are bound before the first one starts. A name that no pipeline declares is an error and nothing runs. A name that only some declare is a warning for the others. The parent then compares the bound output destinations of all children with the existing placement identity rule (`_placement.py:145`); two children with one destination are refused before any child starts.
 - Secret reference by parameter (CLIENT-KEYS part 1). The placeholder rule of section 4 holds: the resolved reference goes to admission only.
-- Fail closed (CLIENT-KEYS part 2). A parameter at `mask_secret_ref` must have no default: `param.secret_ref_default` at bind, from PP-C1, the first slice in which such a binding works (Q7). No other key is tried. For such a pipeline the key is admitted before any source is opened for reading and before any data is staged. The order per command is fixed and named:
+- Fail closed (CLIENT-KEYS part 2). A parameter at `mask_secret_ref` must have no default: `param.secret_ref_default` at bind, from PP-C1, the first slice in which such a binding works (Q7). No other key is tried. Admission is the third step of `open_pipeline()` on every binding command, so it comes before any source is opened or read and before any data is staged. The order per command:
 
 | Command | Order for a parameter-bound reference | Changed from today |
 |---|---|---|
-| `run` | usage, `param.*`, layout collision check (it stats source paths, `_placement.py:159`; no open), key admission, source open, pre-scan, execution | admission moves ahead of the source checks and the pre-scan |
-| `tokenize` | usage, `param.*`, key admission, source load | admission moves ahead of the source load |
-| `unmask`, `detokenize` | Click's `exists=True` check of the input path (`unmask.py:78`, `tokenize.py:482`; a stat), then `param.*`, key admission, input open | none: a missing input file still wins over a missing key |
-| `report vault` | usage, `param.*`, key admission, vault open | none |
-| `decoy.mask()` | argument checks, `param.*`, key admission, then `data=` staging (`api.py:569`) | admission moves ahead of staging |
+| `run` | usage; the placement collision check (it stats source paths, `_placement.py:159`; no open); `open_pipeline()` (`param.*`, shape, key admission); source open, pre-scan, execution | admission moves ahead of the source checks and the pre-scan |
+| `validate`, `validate compile`, `ci check`, preflight, `subset`, `report fidelity`, `report integrity` | usage; `open_pipeline()`; then source facts (a Parquet footer read at `C:src/decoy/cli/_sources.py:507` through `cli/gate/_validated.py:71`) and the command's work | these commands admit no key today; for a parameter-bound reference they now need it |
+| `tokenize` | usage; `open_pipeline()`; source load | admission moves ahead of the source load |
+| `unmask`, `detokenize` | Click's `exists=True` check of the input path (`unmask.py:78`, `tokenize.py:482`; a stat); `open_pipeline()`; input read (`unmask.py:206`, `tokenize.py:664`) | a missing input file still wins over a missing key; admission moves ahead of the read of an existing input |
+| `report vault` | usage; `open_pipeline()`; vault open | none |
+| `decoy.mask()` | argument checks; `open_pipeline()`; then `data=` staging (`api.py:569`) | admission moves ahead of staging |
 
   A pipeline with a literal reference keeps the order it has today on every command.
 - The weak-secret refusal names a literal `env:NAME` as today. For a parameter-bound reference it prints the fixed text only, because the config holds the placeholder.
@@ -272,8 +299,8 @@ fixes it.
 | Slice | Repo | Content | Risk | Size |
 |---|---|---|---|---|
 | PP-E1 | engine | additive run-result fields `params` and `params_fingerprint` (`RunResult` forbids unknown keys, `E:src/decoy_engine/run_result/_model.py:242`); the location export pointer for `params[].value` in the result record kind (`E:src/decoy_engine/records/_kinds.py:131`); the `param.*` reasons | R2 | 90 + 180 |
-| PP-C1 | CLI | after 83-C1. Unbound parse in the loaders; `bind_params` in a new `src/decoy/params/` package; YAML `params` and `{param:}`; `--param` and `--param-file` with the relative path rules on `run`, `validate` and `validate compile`; the parameter file as a protected input; the placeholder through `hold_secret_ref()`; the no-default rule; early admission on `run`; position allowlist; codes; the caller sentry with the not-yet-bound callers on a ratchet list | R2 | 520 + 750; two PRs under this id if over 600 source lines (binder and options, then placeholder and early admission) |
-| PP-C1b | CLI | bind and early admission in the other ten callers and `decoy.mask(params=)`, with dict configs; `run --all` with the duplicate-destination check; the ratchet list shrinks to the five unbound readers; IC-1 | R2 | 250 + 500 |
+| PP-C1 | CLI | after 83-C1, on the CLI pin `repin-1.2a-1` (engine release with 83-E1 and PP-E1). Unbound parse in the loaders; `bind_params` and `open_pipeline()` in a new `src/decoy/params/` package; YAML `params` and `{param:}`; `--param` and `--param-file` with the relative path rules on `run`, `validate` and `validate compile`, each through `open_pipeline()` with admission; the write guard in `write_local_target`; the placeholder through `hold_secret_ref()`; the no-default rule; position allowlist; codes; the caller sentry with the not-yet-moved callers on a ratchet list | R2 | 540 + 780; two PRs under this id if over 600 source lines (binder, options and write guard; then `open_pipeline()` with admission) |
+| PP-C1b | CLI | `open_pipeline()` in the other ten callers and `decoy.mask(params=)`, with dict configs; `run --all` with the duplicate-destination check; the ratchet list shrinks to the five unbound readers; IC-1 | R2 | 250 + 500 |
 | PP-C2 | CLI | `.decoy` `param` and `$name`: grammar, lowering, `decoy fmt`, `decoy convert` round trip that keeps references unbound; reuse of the `let` name table | R2 | 250 + 350 |
 | PP-C3 | CLI | `params` and `params_fingerprint` in the run result (builder in `src/decoy/params/`); the default run stores, reads and exports the result record; CLI reference, `.decoy` language page, guides `docs/guides/parameters/` and `docs/guides/client-keys/`; QA rows | R2 | 180 + 350 |
 
@@ -284,7 +311,7 @@ fixes it.
 | AT-PP-1 | PP-C1 | sameness: every pipeline in `examples/`, the packaged templates and the test corpus loads to an equal config and an equal `pipeline_config_hash` on the base head and on the slice head (snapshot recorded first) |
 | AT-PP-2 | PP-C1 | `${...}` is still `config.variable_token` (the existing test, unchanged) |
 | AT-PP-3 | PP-C1 | the worked example of the doc: three parameters, three sources, exact values |
-| AT-PP-4 | PP-C1 | each row of the errors table: its code, exit 1, no source access, nothing written |
+| AT-PP-4 | PP-C1 | run against the installed pin `repin-1.2a-1`: each row of the errors table gives its registered `param.*` code from the engine, exit 1, no source opened, nothing written |
 | AT-PP-5 | PP-C1 | the three relative-path rows |
 | AT-PP-6 | PP-C1 | guard: a `{param:}` at a strategy field refuses. Mutation: remove one position check; the sentry turns red |
 | AT-PP-7 | PP-C2 | parity: one pipeline as YAML and as `.decoy`, same inputs, equal bound config |
@@ -293,15 +320,15 @@ fixes it.
 | AT-PP-10 | PP-C1b | every binding command takes `--param` and `--param-file` (command-tree walk); `decoy scan` does not; without a value a required parameter is `param.missing` |
 | AT-PP-11 | PP-C1b | `tokenize`, `detokenize`, `unmask` and `report vault` on a pipeline whose secret reference is a parameter: the same `--param` gives the same key as the run, and round trips recover the source |
 | AT-PP-12 | PP-C2 | `decoy fmt` and `decoy convert` keep every declaration and reference unbound, YAML to `.decoy` and back |
-| AT-PP-13 | PP-C1 | guard: every loader caller binds or is on the allowlist. Mutation: add a loader call that compiles without `bind_params`; the sentry turns red. A seeded bypass raises the count |
+| AT-PP-13 | PP-C1 | guard: every loader caller goes through `open_pipeline()` or is on the allowlist; no module outside `src/decoy/params/` calls `bind_params` or admits for a bound reference. Mutation: add a loader call that reads a source before `open_pipeline()`; the sentry turns red. A seeded bypass raises the count |
 | AT-PP-14 | PP-C1b | `run --all` over two pipelines with a `--param` name that neither declares: error before either child starts; no output for either |
 | AT-PP-15 | PP-C1, again at PP-C3 | reference-blind documents: runs that differ only in the bound reference give byte-equal `decoy validate compile --no-profile --format json` artifacts (exit 0, parsed), run results (run id and time normalized), `config.semantic_hash`, `params_fingerprint`, and refusal texts for a weak secret, a missing secret and a denied read. The cell varies the locator inside one scheme and the scheme itself (`env:`, `file:`, and from the IC-1 head `vault://`), with the same key bytes and version. No marker on any surface |
 | AT-PP-16 | PP-C1 | order boundary: for a literal-reference pipeline with a missing source and a missing secret, the error that `run`, `tokenize` and `decoy.mask()` give is the one recorded on the base head; the weak-secret refusal still names a literal `env:NAME`; `unmask` and `detokenize` with a missing input still give the Click error first |
 | AT-CK-1 | PP-C1b | two clients, one pipeline, one source value: the outputs differ. Inside one client two runs give equal output and a parent-child join holds |
-| AT-CK-2 | PP-C1 for `run`; PP-C1b for `tokenize`, `detokenize`, `unmask`, `report vault`, `decoy.mask()` | the real command as a child process with an audit hook, a missing secret for a parameter-bound reference, `pre_scan` configured, once with existing inputs and once with a missing input: the error is the one the order table names; no `open` event on a source path and no staged data before the refusal; no output, vault or evidence |
+| AT-CK-2 | PP-C1 for `run`, `validate`, `validate compile`; PP-C1b for `ci check`, `tokenize`, `detokenize`, `unmask`, `report vault`, `decoy.mask()` | the real command as a child process with an audit hook, a missing secret for a parameter-bound reference, `pre_scan` configured, once with existing inputs and once with a missing input: the error is the one the order table names; no `open` event on a source path and no staged data before the refusal; no output, vault or evidence. One named case: a local Parquet source, the variable unset, `decoy validate compile pipeline.yaml --no-profile --param client_key=env:DECOY_R2_ABSENT --output plan.json` gives the missing-key refusal, zero opens of the Parquet file and no `plan.json` |
 | AT-CK-3 | PP-C1 | a default on a secret-reference parameter is `param.secret_ref_default`, from the first head on which the binding works |
 | AT-CK-5 | PP-C1 | `--mask-secret` with a YAML reference bound by a parameter is still the `BOTH_SET` error |
-| AT-PP-17 | PP-C1 | the parameter file survives: `--result`, `--evidence-out` and a target that name the parameter file, directly and through a symlink and a hard link, each refuse with the existing collision refusal; cases: a good bind, a malformed file, a refused key. The file bytes are equal before and after in every case |
+| AT-PP-17 | PP-C1 | the parameter file survives every writer: `--result`, `--evidence-out`, a declared target, and `decoy validate compile pipeline.yaml --no-profile --format json --param-file nightly.params --output nightly.params`, each directly and through a symlink and a hard link; cases: a good bind, a malformed file, a refused key. Each refuses with the collision refusal and the file bytes are equal before and after. Guard: no call of `write_local_target` omits the guard (it is a required argument) |
 | AT-PP-18 | PP-C1b | `run --all` over two pipelines whose target parameter binds to one absolute path: refused before either child starts; nothing is written |
 | AT-PP-19 | PP-C3 | a default parameterized run stores its result record and its evidence record in the library; both read back; the result export carries the location pointer; no "store failed" warning |
 | AT-PP-20 | PP-C1; PP-C1b for the API | the shape rule: a bound `{param: client_key}` passes on `run`; a typed `param:client_key` in YAML and on `--mask-secret` is `INVALID`; `decoy.mask(config=dict, params=...)` with a bound reference works and with a typed placeholder is refused |
@@ -329,9 +356,9 @@ paused, so PP-C3 writes the guide text in this repo and the web page follows.
 | # | Class | Closing structure | Sentry or property test | Mutation that must turn it red |
 |---|---|---|---|---|
 | 1 | Value-bearing output | fixed text per reason code; the placeholder keeps a bound reference out of every config-derived text and hash; one redaction choke point for locations | seeded markers on every surface: AT-83-3, IC-1, AT-PP-8, AT-PP-15, AT-83-11 | put the resolved reference in the bound config; AT-PP-15 fails |
-| 2 | Cleanup on an exit path | the parameter file is a protected input before any writer exists; admission keeps its `AdmissionScope`; a refusal before sources writes nothing | AT-PP-17 (good bind, malformed file, refused key), AT-CK-2 | drop the parameter file from `protected_inputs`; AT-PP-17 fails |
+| 2 | Cleanup on an exit path | the write guard is a required argument of the one low-level writer, so every output kind is checked; admission keeps its `AdmissionScope`; a refusal before sources writes nothing | AT-PP-17 (good bind, malformed file, refused key), AT-CK-2 | skip the guard for `OutputKind.TARGET`; AT-PP-17 fails |
 | 3 | State machine and concurrency | `run --all` checks bound destinations across children before the first starts; binding is a pure function; the per-command registry is not shared | AT-PP-18, AT-PP-14 | remove the cross-child check; AT-PP-18 fails |
-| 4 | Route parity and silent fallback | binding and admission happen before a route is chosen; every loader caller binds or is allowlisted | AT-PP-13 caller sentry; AT-PP-10 command walk | add a loader caller with no bind; the sentry fails |
+| 4 | Route parity and silent fallback | `open_pipeline()` is the one opening step, before a route is chosen and before any source read; every loader caller uses it or is allowlisted | AT-PP-13 caller sentry; AT-PP-10 command walk | add a loader caller with no bind; the sentry fails |
 | 5 | Referential integrity | N/A: no slice changes FK execution | AT-CK-1 join cell | N/A: no FK code changes |
 | 6 | Untrusted producer | SDK errors rebuilt from registered codes; the values file is parsed with a bounded line reader; a parameter value is never parsed again | AT-83-3, AT-PP-9 | pass an SDK message through; a marker test fails |
 | 7 | Check then use (TOCTOU) | the `file:` secret keeps the check on the open descriptor; no new path check is added | existing `_mask_secret` tests, AT-83-8 | N/A: no new check-then-use site |
@@ -347,7 +374,7 @@ paused, so PP-C3 writes the guide text in this repo and the web page follows.
 - Secret admission: `AdmissionScope` closes on every exit (`C:src/decoy/_mask_secret.py:201-209`).
 - Checked secret file: the descriptor closes in `finally` (`_mask_secret.py:194-199`).
 - Bind refusals (new): every `param.*` error ends the command before admission and before sources.
-- Writers that could reach the parameter file: `--result` (`C:src/decoy/cli/run/_result.py:473`, replace mode, also on error), `--evidence-out` (`C:src/decoy/cli/run/_evidence.py:86`) and targets. All go through the placement inventory.
+- Writers that could reach the parameter file: `--result` (`C:src/decoy/cli/run/_result.py:473`, replace mode, also on error), `--evidence-out` (`C:src/decoy/cli/run/_evidence.py:86`) and targets. Declared targets and the `validate compile --output` artifact too. All go through `write_local_target` and its guard.
 
 ### Routes
 
@@ -386,7 +413,7 @@ single-column parent-child join inside one client.
 | `.decoy` name resolution | the `let` table in `C:src/decoy/lang/` |
 | redaction of locations | `C:src/decoy/safe_url.py` |
 | install hint for a missing SDK | `_MODULE_TO_EXTRA` and `install_line`, `C:src/decoy/cli/extras.py:31` |
-| protected inputs and destination identity | `C:src/decoy/cli/io/_placement.py:299`, `:145` |
+| protected inputs and destination identity | `C:src/decoy/cli/io/_placement.py:299`, `:145`; the low-level writer `write_local_target` |
 | reason registry | engine `reasons/`; the CLI `exit_code_for` map |
 | leak sentries | `.semgrep/f13-secret-providers.yml`; the CLI text sentries in `tests/sentry/cli_text/` |
 
@@ -426,26 +453,28 @@ call site).
 | PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b, PP-C2, PP-C3 | 5 |
 | **1.2a** | | **10** |
 
-About 2,440 source lines and 3,980 test lines, summed from the slice tables. These are estimates.
+About 2,460 source lines and 4,010 test lines, summed from the slice tables. These are estimates.
 
 ### Parallel order for two builders
 
 | Step | Lane A (stores) | Lane B (parameters) |
 |---|---|---|
 | 1 | 83-E1 | PP-E1 |
-| 2 | 83-C1 | 83-E2 |
+| release | engine release `1.2a-1` (the first one that holds both 83-E1 and PP-E1), then the CLI repin PR `repin-1.2a-1` (repin checklist, one full suite). The orchestrator does both | |
+| 2 | 83-C1 (on `repin-1.2a-1`) | 83-E2 |
 | 3 | PP-C1 (after 83-C1) | 83-E3 |
-| 4 | PP-C1b | 83-C2 |
-| 5 | PP-C3 (after PP-E1) | PP-C2 (after PP-C1) |
+| 4 | PP-C1b | wait for `repin-1.2a-2`, then 83-C2 |
+| 5 | PP-C3 | PP-C2 (after PP-C1) |
 
 Lane A holds every writer of `_mask_secret.py` except 83-C2, which comes after PP-C1 by this table.
 
 A third builder is not needed for 1.2a; it can start a stub sub-plan when that plan passes.
 
-Engine releases (cut freely), one per consumer: 83-E1 then 83-C1; PP-E1 then PP-C3; 83-E2 with
-83-E3 then 83-C2 (the only release with a lock change). Each CLI repin runs the repin checklist
-and one full suite. An engine release that brings a grammar row before the CLI registers it does
-not fail a CLI slice (AT-83-7b).
+Engine releases and repins, by name. `1.2a-1`: 83-E1 and PP-E1 together, so the first CLI slice
+that binds (PP-C1) runs on an engine that has the `param.*` reasons, the reserved names and the
+run-result fields. No CLI slice of 1.2a starts before `repin-1.2a-1` merges. `1.2a-2`: 83-E2 and
+83-E3 (the only release with a lock change), then `repin-1.2a-2`, then 83-C2. An engine release
+that brings a grammar row before the CLI registers it does not fail a CLI slice (AT-83-7b).
 
 ### Shared-file notes (one writer at a time)
 
@@ -474,9 +503,10 @@ secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 
 - **Q5. Which store SDKs go into the signed download and the image?** Recommended: `hvac` (pure Python) in every artifact. AWS works wherever the existing `cloud` extra is installed; put `cloud` in the signed download if it is not there already (83-C2 checks and the guide says which artifact carries what). The Google and Azure SDKs are pip extras in 1.2.
 - **Q6. YAML parameter form `{param: name}`, whole value only?** Recommended: yes. No string interpolation, so a value cannot change the config around it.
 - **Q7. A parameter at `mask_secret_ref` must have no default?** Recommended: yes. A default is a silent fallback to another client's key.
-- **Q8. CLIENT-KEYS part 4 (a shared key for listed columns)?** Recommended: not in 1.2. It ends the one-key-per-run rule and belongs with cross-job joinable masking.
-- **Q16. A parameter-bound or flag-supplied store reference is in no public hash, so two clients' runs of one pipeline have an equal `config.semantic_hash`. The scheme is not recorded either.** Recommended: yes. The pipeline is the same; the key differs, and 1.2c records which key (`key_id`). The other choice puts a guessable hash of the vault path or variable name in public documents.
+- **Q8. CLIENT-KEYS part 4 (a shared key for listed columns): decided, owner 2026-12-10.** Not in 1.2.
+- **Q16. A parameter-bound reference and every store reference are in no public hash, so two clients' runs of one pipeline have an equal `config.semantic_hash`. The scheme is not recorded either.** Recommended: yes. The pipeline is the same; the key differs, and 1.2c records which key (`key_id`). The other choice puts a guessable hash of the vault path or variable name in public documents.
 - **Q17. The weak-secret refusal does not name a parameter-bound reference.** Recommended: yes. It prints the fixed text; the operator knows which parameter they passed.
+- **Q18. Three behaviors came from review after the owner's decision of 2026-12-10.** (a) The engine registry refuses providers named `param` and `store`. (b) A store reference is recorded as `store:held`, so the public documents do not say which store was used. (c) `validate`, `validate compile`, `ci check` and the other binding commands need the key when a parameter supplies the secret reference; a CI job that only validates such a pipeline must have the secret. Recommended: accept all three. For (c) the other choice is to let those commands read sources without the key, which breaks promise 4.
 
 ## 13. Pre-mortem
 
@@ -487,7 +517,7 @@ secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 
 - **A per-client pipeline cannot be unmasked.** Guard: every keyed command binds; AT-PP-11 and the caller sentry AT-PP-13.
 - **Early admission changes an error that users see today.** Guard: it applies only to a parameter-bound reference; AT-PP-16 pins the old order.
 - **The CLI or the engine refuses the placeholder.** Guard: the shape rule takes the `HeldSecret` (AT-PP-20, on the CLI and on the API with a dict config); the compile cell runs the real `decoy validate compile` and parses its artifact (AT-PP-15). Codex round 1 read the engine field and admission and found that the engine accepts `param:<name>`.
-- **A run destroys its own parameter file, or two `--all` children share a target.** Guard: AT-PP-17, AT-PP-18.
+- **A run destroys its own parameter file, or two `--all` children share a target.** Guard: the write guard in the one low-level writer and AT-PP-17; AT-PP-18.
 - **A same-class finding repeats at the gate.** Guard: the class table; a third finding of one class stops the slice and returns to this plan.
 
 ## 14. Not verified
@@ -495,8 +525,9 @@ secret lanes (83, PP-C1, PP-C1b). Full suite triggers: each repin (lock), 83-E3 
 - Nothing was run. Facts come from reading both repos at the bases named at the top.
 - That the engine accepts a placeholder in `mask_secret_ref` when a provider is passed is from Codex round 1's reading (`config/_global_settings.py:120`, `_preflight.py:364`), not from a run.
 - The loader-caller list is from a text search. The PP-C1 sentry walks the syntax tree and is the list of record.
-- The lines cited for the run order and the new checks (`_prepare.py:461`, `:551`, `:561`, `tokenize.py:349`, `:482`, `unmask.py:78`, `api.py:136`, `:569`, `:639`, `_placement.py:145`, `:159`, `_run_all.py:219`, `_payloads.py:126`, `_kinds.py:131`) are the ones the reviews cited. `_prepare.py`, `extras.py:31` and `_placement.py:299` were opened; the rest were not.
+- The lines cited for the run order and the new checks (`_prepare.py:461`, `:551`, `:561`, `tokenize.py:349`, `:482`, `unmask.py:78`, `api.py:136`, `:569`, `:639`, `_placement.py:145`, `:159`, `_run_all.py:219`, `_payloads.py:126`, `_kinds.py:131`, `_placement.py:406`, `_run_outputs.py:118`, `compile_explain.py:270`, `gate/_validated.py:71`, `_sources.py:507`, `unmask.py:206`, `tokenize.py:664`) are the ones the reviews cited. `_prepare.py`, `extras.py:31` and `_placement.py:299` were opened; the rest were not.
 - Whether the signed download carries the `cloud` extra was not checked; 83-C2 checks it.
+- That `write_local_target` is the one low-level writer for every output kind is from the review's reading. PP-C1's first task lists its callers and any writer that does not use it; a second writer gets the same required guard.
 - The SDK calls for the three cloud stores are from vendor documents, not from a test.
 - The count of flat modules in `src/decoy/` was given as 25 by review; a listing shows 24 `.py` files. New modules go in sub-packages in either case.
 - Slice sizes are estimates.
@@ -539,13 +570,25 @@ Codex round 1 on this file (`0e1e5bcc3`, 8 V1), closed in revision 2 of this fil
 |---|---|---|
 | 1 | the CLI shape check refuses the placeholder | `HeldSecret` provenance in the one shape rule (section 4); AT-PP-20 on the CLI and the API |
 | 2 | source access ahead of the key | the per-command order table (section 6): opens and staging come after admission, stats are named; AT-CK-2 runs the real command with an audit hook |
-| 3 | a run can overwrite its parameter file | protected input before parsing; AT-PP-17 |
+| 3 | a run can overwrite its parameter file | the write guard (revision 3); AT-PP-17 |
 | 4 | `run --all` with two writers on one bound target | cross-child destination check; AT-PP-18 |
 | 5 | the evidence library rejects the new fields | the manifest and `EvidencePayload` do not change in 1.2a; the fields are in the run result, with the export pointer in PP-E1; AT-PP-19 |
-| 6 | two hash counterexamples | the scheme is not recorded or hashed; a flag-supplied store reference becomes `store:<scheme>`; AT-PP-15 varies the scheme; AT-83-11 |
+| 6 | two hash counterexamples | the scheme is not recorded or hashed; a store reference becomes one fixed placeholder (`store:held` since revision 3); AT-PP-15 varies the scheme; AT-83-11 |
 | 7 | the PP-C1 gate uses the wrong commands | `decoy validate compile` is the compile consumer in PP-C1; `scan` and `plan` are out |
 | 8 | the AWS install assumption | boto3 is in the `cloud` extra; the existing mapping and `install_line` are reused; AT-83-12 |
 
 V2-LOG taken: 83-C1 is an explicit dependency of PP-C1; section 1.3 names the registry refusal;
 "no public hash" is the wording.
+
+Codex round 2 on this file (`f995a5f9c`, 4 V1), closed in revision 3 by one structure each:
+
+| # | Finding | How it closes |
+|---|---|---|
+| 1 | a target or a compile artifact can overwrite `--param-file` | one write guard, a required argument of the one low-level writer, for every output kind (section 4); AT-PP-17 with the target and the `validate compile --output` cases |
+| 2 | a source read ahead of key admission on `validate` and `validate compile` | one opening step, `open_pipeline()`, that every binding command shares (section 4); the order table; the named Parquet case in AT-CK-2; the caller sentry AT-PP-13 |
+| 3 | `store:<scheme>` contradicts the any-scheme promise | one fixed text `store:held` for every store, flag or YAML; AT-83-11 with cross-store equality; the pinned promise is unchanged |
+| 4 | PP-C1 can ship against an engine without `param.*` reasons | engine release `1.2a-1` holds 83-E1 and PP-E1; no CLI slice starts before `repin-1.2a-1`; AT-PP-4 runs on that pin |
+
+V2-LOG taken: the order table now says that admission moves ahead of the input read on `unmask`
+and `detokenize`.
 file; B1, B4, H1, H2, H6 (b, c, d), H7 and H8 belong to the stubs.
