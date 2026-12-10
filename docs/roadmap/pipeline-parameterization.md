@@ -4,17 +4,34 @@ Status: 1.x plan, 2026-12-09. Implementation pending.
 
 The [config roadmap](groups/config.md) combines PIPE-PARAMS and RUN-PARAMS into one mechanism for YAML and `.decoy`. The current rows allow parameters in source and target locations and in masking secret references. Using parameters in other value positions is a proposed scope expansion. All syntax below is illustrative.
 
+## Two kinds of named value
+
+A `.decoy` file has two kinds of named value, and they differ in who sets them.
+
+| Keyword | Set by | Changes between runs | Used for |
+|---|---|---|---|
+| `param` | The caller, through `--param` or a values file | Yes | Source and target locations, `mask_secret_ref` |
+| `let` | The author, in the reviewed file | No | Reused mask and generate settings and rules |
+
+A `let` value is never overridable from outside the file. A reviewer finds every value that can change between runs by reading the `param` lines, or by searching for `$`.
+
 ## Step 1 · repeatable CLI parameters
 
-Accept repeatable `--param NAME=VALUE` on `run`, `scan`, `validate`, and `plan` where they load a pipeline. Parse the pipeline to find declarations and references. Bind values and defaults, check them against the fields that use them, then compile and validate the concrete pipeline before reading sources or writing targets. YAML and `.decoy` use the same resolver. In `.decoy`, `let name = value` provides an inline default and `let name = param()` declares a required input. Use `$name` in a supported value position. The receiving field supplies the type and validation rules. Report incompatible uses of the same variable with the variable name and affected fields. A path passed on the command line is literal.
+Accept repeatable `--param NAME=VALUE` on `run`, `scan`, `validate`, and `plan` where they load a pipeline. Parse the pipeline to find declarations and references. Bind values and defaults, check them against the fields that use them, then compile and validate the concrete pipeline before reading sources or writing targets. YAML and `.decoy` use the same resolver. In `.decoy`, `param name` declares a required input and `param name = value` declares an input with a default. Use `$name` in a supported value position. Only parameters take the `$` prefix, so every `$name` in a file marks a value the caller can change. The receiving field supplies the type and validation rules. Report incompatible uses of the same parameter with its name and the affected fields.
 
-Reject undeclared assignments, missing required values, unused declarations, duplicate assignments within the CLI layer, and invalid values with coded diagnostics. Accept source and target locations and masking secret references in this scope.
+A relative path given with `--param` resolves from the current directory. A relative path in a values file resolves from that file's directory, and an inline default resolves from the pipeline file's directory. The same pipeline then reads the same files wherever a scheduler starts it.
+
+Reject undeclared `--param` names, missing required values, unused declarations, duplicate assignments within the CLI layer, and invalid values with coded diagnostics. Accept source and target locations and masking secret references in this scope.
 
 ## Step 2 · one values file per invocation
 
 Add `--param-file PATH`. Read one UTF-8 `name=value` assignment per line, ignoring blank lines and whole-line comments beginning with `#`. Split at the first `=` so values can contain `=`. Feed the assignments into the same resolver before compilation.
 
-Resolve each input from CLI `--param`, then the parameter file, then the inline `let` default. Assignments across layers are overrides. Reject duplicate names within a single file or within the CLI layer. A required input must get a value from the CLI or the file.
+Resolve each input from CLI `--param`, then the parameter file, then the inline `param` default. Assignments across layers are overrides. Reject duplicate names within a single file or within the CLI layer. A required input must get a value from the CLI or the file.
+
+One values file can serve several pipelines, so a name in the file that this pipeline does not declare gives a warning that names the file and the name, not an error. A name on the command line that the pipeline does not declare stays an error, because there it is most likely a typo.
+
+A later layer can read values from environment variables such as `DECOY_PARAM_orders_path`, placed between the CLI and the values file. It is not part of steps 1 and 2.
 
 ## Complete retail example
 
@@ -24,9 +41,9 @@ Save this as `retail.decoy`. The declaration and reference spelling illustrates 
 decoy 1
 
 pipeline retail_qa {
-  let customers_path = "inputs/customers.csv"
-  let orders_path = param()
-  let qa_orders_path = "qa_orders.csv"
+  param customers_path = "inputs/customers.csv"
+  param orders_path
+  param qa_orders_path = "qa_orders.csv"
 
   seed 42
   secret ref("env:DECOY_MASK_KEY")
@@ -114,4 +131,4 @@ Record the pipeline definition's identity separately from the identity of the ef
 
 ## Reuse inside the file
 
-A runtime parameter is a value a caller is invited to change. A named constant is fixed by the file under review. A parameterized `let` would let the author reuse a rule with explicit arguments at each call site. Those compile-time features can be designed separately. They let a team share a date-shift rule across columns without making its window adjustable from the command line. The existing `let` remains useful when the complete treatment is identical at every use site.
+A runtime parameter is a value a caller is invited to change. A named constant is fixed by the file under review. A `let` that takes arguments would let the author reuse a rule with explicit arguments at each call site. Those arguments are set in the file, not by the caller, so they are not runtime parameters. Those compile-time features can be designed separately. They let a team share a date-shift rule across columns without making its window adjustable from the command line. The existing `let` remains useful when the complete treatment is identical at every use site.
