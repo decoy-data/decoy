@@ -254,17 +254,24 @@ def _library_damaged(p: Path, *argv: str, exit: int) -> Scenario:
 # -- the native `run` route ----------------------------------------------------------------------
 
 
+def _dates(bad: bool) -> list[dict[str, str]]:
+    """Valid dates, so the compiled kernel has rows to shift; one source cell when `bad`."""
+    rows = [{"id": str(n), "email": f"2024-01-{n + 1:02d}"} for n in range(5)]
+    return [*rows, {"id": "9", "email": f"{CELL}_9"}] if bad else rows
+
+
 def _cast_native(p: Path) -> Scenario:
-    """The AC4b cast refusal on the default (native) route. It needs the native companion; a lane
-    without it skips the cell (see test_other_commands)."""
+    """The AC4b cast refusal on the default (native) route, over a batch that mixes valid dates
+    with one source cell, so the kernel shifts the valid rows before the bad one fails the cast.
+    It needs the native companion; a lane without it skips the cell (see test_other_commands)."""
     lane = p / "lane"
     lane.mkdir()
-    ok = _config(lane, [_ID, {"name": "email", "strategy": "hash", "namespace": "n"}])
+    ok = _config(lane, [_ID, _DATE], rows=_dates(bad=False))
     probe = h.run_command(["run", str(ok), "--json"], p.parent, env=secret_env())
-    # A failed run reports no route, so dispatch is proved on a job that succeeds in the same lane.
+    # A failed run reports no route, so dispatch is proved on the same job with only valid dates.
     route = (h.parse_json(probe.stdout) or {}).get("native_route", {})  # type: ignore[union-attr]
     assert probe.returncode == 0 and route.get("state") == "native", (probe.returncode, route)
-    cfg = _config(p, [_ID, _DATE])
+    cfg = _config(p, [_ID, _DATE], rows=_dates(bad=True))
     return Scenario(["run", str(cfg)], 3, RUN_CAST_CODE, RUN_CAST_HUMAN, env=secret_env())
 
 
