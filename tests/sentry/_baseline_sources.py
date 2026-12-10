@@ -126,6 +126,11 @@ def sink_row_reasons(text: str) -> dict[str, str]:
     }
 
 
+def canary_table_reasons(text: str) -> dict[str, str]:
+    """``{key: reason}`` of every row of the F31 canary's four exception tables."""
+    return dict(load_module(ROOT / "tests/e2e/f31_canary/_tables.py").table_reasons(text))
+
+
 # Sentries whose keys are recomputed, by registry id. Every other sentry is kind ``json``.
 READERS: dict[str, FromFile | FromScan | FromLimits] = {
     "one-error-emitter": FromScan("tests/sentry/cli_text/_error_sites.py"),
@@ -134,6 +139,7 @@ READERS: dict[str, FromFile | FromScan | FromLimits] = {
     "json-stdout-writes": FromScan("tests/sentry/cli_text/_stdout_sites.py"),
     "private-file-sinks": FromFile("tests/sentry/io_policy/file_sinks.toml", sink_row_reasons),
     "import-layers": FromFile(".importlinter", import_layer_reasons),
+    "f31-canary-exceptions": FromFile("tests/e2e/f31_canary/tables.toml", canary_table_reasons),
     "sentry-limits": FromLimits(),
 }
 
@@ -147,6 +153,7 @@ READER_CONSTS: frozenset[tuple[str, str]] = frozenset(
 DATA_FILES = frozenset(
     {
         "tests/sentry/io_policy/file_sinks.toml",
+        "tests/e2e/f31_canary/tables.toml",
         "tests/sentry/allowlist-before.json",
         "tests/fixtures/release_freeze/json-shapes.json",
         # A grow-only list of tests that must carry the `serial` mark, not an allowlist (CLI-PAR S1).
