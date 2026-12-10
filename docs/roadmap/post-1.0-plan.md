@@ -80,7 +80,7 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.1 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) |
 | 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled-YAML sidecar) | [config](groups/config.md) |
 | 1.1 | 32c SCAN-ML-MD as an opt-in model (the small model stays the default) | [scan](groups/scan.md) |
-| 1.6 (was 1.2) | RUST-DATE-TEXT | [mask](groups/mask.md) |
+| 1.1, speed program (was 1.2) | RUST-DATE-TEXT | [mask](groups/mask.md) |
 | 1.2 (Section 2, beside CLIENT-KEYS) | 79b F09 rotation and remap | [mask](groups/mask.md) |
 | 1.6 (was 1.2) | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
 | 1.1, speed program (was 1.3; moved so that all speed work comes before the benchmark sweep) | CHUNK-PARALLEL | [run](groups/run.md) |
@@ -96,7 +96,7 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.3 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
 | 1.x | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
-| 1.x, on demand | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |
+| 1.1, routing program, before or inside FK-CHUNKED-NATIVE (was 1.x, on demand) | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |
 
 ## Corrective backlog (vault)
 
