@@ -20,6 +20,7 @@ import typer
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import render
 from decoy.cli._sources import read_file
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.extras import secret_refusal_text
@@ -242,7 +243,7 @@ def unmask(
         from decoy.cli.extras import plan_compile_error_fields
 
         err_code, message = plan_compile_error_fields(exc)
-        _emit_error(f"{err_code}: {message}")
+        _emit_error(f"{err_code}: {render(message)}")
         raise typer.Exit(code=EXIT_USAGE)
     except (ExecutionError, ConfigError, VaultError) as exc:
         # The engine re-raises a vault's failure as an ExecutionError with the vault's own code.

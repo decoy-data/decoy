@@ -54,10 +54,6 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/compile_explain.py::_compile_error::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/compile_explain.py::compile::f{exc}::other": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
@@ -82,19 +78,11 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/extras.py::plan_compile_error_fields::exc.message::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/fit/_command.py::fit::exc.message::terminal": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 6
   },
   "cli/fit/_command.py::fit::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/gate/_layers.py::_subset_finding::exc.message::return": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },

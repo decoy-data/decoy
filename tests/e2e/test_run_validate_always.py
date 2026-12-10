@@ -473,9 +473,16 @@ def test_run_caps_each_message_and_validate_does_not(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AT-7m cap. Mutation: drop the run-envelope cap."""
+    # A compile finding now holds fixed text, so the long text comes from the translator seam.
+    from decoy_engine.safe_output import SafeText
+
     monkeypatch.setattr(
         "decoy_engine.run_config_only_checks",
-        mock.Mock(side_effect=_plan_error("synthetic_long", "m" * 600)),
+        mock.Mock(side_effect=_plan_error("synthetic_long")),
+    )
+    monkeypatch.setattr(
+        "decoy.cli.gate._layers._plan_error_fields",
+        lambda exc: ("synthetic_long", SafeText.const("m" * 600), None),
     )
     path = _write(tmp_path, _cfg(tmp_path))
     ran = _json.loads(runner.invoke(app, ["run", str(path), "--json"]).stdout)

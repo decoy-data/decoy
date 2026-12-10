@@ -110,30 +110,6 @@
   "pending::library export": {
    "reason": "cell comes in the second canary PR (AC4c); AC3b deletes this table"
   },
-  "known_leak::run-compile-config-default/human::stderr::CFG": {
-   "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::run-compile-config-default/json::stdout.json:error::CFG": {
-   "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::run-compile-config-default/json::stdout.json:messages[].message::CFG": {
-   "reason": "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::validate-compile-config-default/human::stderr::CFG": {
-   "reason": "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::validate-compile-config-default/json::stdout.json:messages[].message::CFG": {
-   "reason": "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::validate-gate-compile-config-default/human::stderr::CFG": {
-   "reason": "the hidden gate command prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::validate-compile-config-default-sub/human::stderr::CFG": {
-   "reason": "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::validate-compile-config-default-sub/json::stdout.json:error::CFG": {
-   "reason": "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-  },
   "known_leak::validate-preflight-unreadable/human::stderr::CFG": {
    "reason": "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
   },
@@ -145,12 +121,6 @@
   },
   "known_leak::tokenize-compile-config-default/json::stdout.json:error::PW": {
    "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
-  },
-  "known_leak::unmask-compile-config-default/human::stderr::PW": {
-   "reason": "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
-  },
-  "known_leak::unmask-compile-config-default/json::stdout.json:error::PW": {
-   "reason": "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
   }
  }
 }

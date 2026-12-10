@@ -179,6 +179,7 @@ def _emit_result(
     checks_run: tuple[str, ...],
 ) -> None:
     """Render the config-layer result of `validate config` to the chosen output mode."""
+    findings = [f.plain() for f in findings]
     errors = [f for f in findings if f.severity == "error"]
     messages = [finding_message(f, config_only=True) for f in findings]
     if state.mode is OutputMode.json:
@@ -332,6 +333,7 @@ def _emit_gate(
     Coarser by design than `validate preflight --json`: no structured
     capacity/native_companion blocks, just the flat `messages` list.
     """
+    findings = [f.plain() for f in findings]
     has_error = any(f.severity == "error" for f in findings)
     has_warning = any(f.severity == "warning" for f in findings)
 

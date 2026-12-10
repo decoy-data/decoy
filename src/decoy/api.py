@@ -115,7 +115,7 @@ def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
     if isinstance(outcome, PreScanModelRefused):
         from decoy.cli.gate import model_finding
 
-        message = model_finding(outcome.status, "pre_scan").message
+        message = model_finding(outcome.status, "pre_scan").text
         raise ConfigValidationError(f"pre_scan.detectors: {message}")
     if outcome.blocking:
         raise PreScanBlockedError(outcome)

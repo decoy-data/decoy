@@ -3,15 +3,23 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy._safe_messages import checked_or_legacy_str, render
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # The capacity check's name; `decoy.cli.gate` keys its chunked-route rule on it.
 CAPACITY_CHECK = "capacity.out_of_core_fk"
 # A plan the engine cannot compile, found while pricing capacity. Not CAPACITY_CHECK, so the
 # chunked-route downgrade leaves it a FAIL.
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
+
+
+def _plain(message: SafeText | str) -> str:
+    """The check text as a plain `str`, after the safe-text check. The one reader of a message."""
+    return render(checked_or_legacy_str(message, site="preflight.check_result"))
 
 
 @dataclass
@@ -26,7 +34,7 @@ class _CheckResult:
     code: str | None = None
 
     def __post_init__(self) -> None:
-        self.message = render(checked_or_legacy_str(self.message, site="preflight.check_result"))
+        self.message = _plain(self.message)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
@@ -51,24 +59,42 @@ class _PreflightAccumulator:
     capacity_insufficient: bool = False
 
     def add_pass(
-        self, name: str, message: str, location: str | None = None, code: str | None = None
+        self,
+        name: str,
+        message: SafeText | str,
+        location: str | None = None,
+        code: str | None = None,
     ) -> None:
         self.checks.append(
-            _CheckResult(name=name, status="pass", message=message, location=location, code=code)
+            _CheckResult(
+                name=name, status="pass", message=_plain(message), location=location, code=code
+            )
         )
 
     def add_warn(
-        self, name: str, message: str, location: str | None = None, code: str | None = None
+        self,
+        name: str,
+        message: SafeText | str,
+        location: str | None = None,
+        code: str | None = None,
     ) -> None:
         self.checks.append(
-            _CheckResult(name=name, status="warn", message=message, location=location, code=code)
+            _CheckResult(
+                name=name, status="warn", message=_plain(message), location=location, code=code
+            )
         )
 
     def add_fail(
-        self, name: str, message: str, location: str | None = None, code: str | None = None
+        self,
+        name: str,
+        message: SafeText | str,
+        location: str | None = None,
+        code: str | None = None,
     ) -> None:
         self.checks.append(
-            _CheckResult(name=name, status="fail", message=message, location=location, code=code)
+            _CheckResult(
+                name=name, status="fail", message=_plain(message), location=location, code=code
+            )
         )
 
     @property

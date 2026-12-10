@@ -159,7 +159,7 @@ def test_missing_ner_extra_keeps_the_extra_name(
     path = _config(tmp_path)
     result = run_gate(path)
     assert [(f.code, f.extra) for f in result.findings] == [("missing_extra", "ner")]
-    assert "spacy absent" not in result.findings[0].message
+    assert "spacy absent" not in result.findings[0].text
 
 
 def test_compile_layer_missing_extra_keeps_the_extra_name(

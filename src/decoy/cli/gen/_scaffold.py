@@ -162,7 +162,7 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     ]
     if others:
         raise ScaffoldInvalid(
-            [f.message + (f" (at {f.location})" if f.location else "") for f in others]
+            [f.text + (f" (at {f.location})" if f.location else "") for f in others]
         )
     return opt_in
 

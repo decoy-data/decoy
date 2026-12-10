@@ -12,6 +12,7 @@ from decoy.cli.gate._layers import (
     run_config_gate,
     run_gate,
     run_gate_on_config,
+    schema_findings,
 )
 from decoy.cli.gate._models import model_finding
 from decoy.cli.gate._run import (
@@ -45,5 +46,6 @@ __all__ = [
     "run_config_only_checks",
     "run_gate",
     "run_gate_on_config",
+    "schema_findings",
     "validated_dump",
 ]

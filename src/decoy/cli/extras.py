@@ -20,8 +20,12 @@ import failure there is always a defect, never a missing-extra fix.
 from __future__ import annotations
 
 import re
+from typing import TYPE_CHECKING, cast
 
 from decoy import _mask_secret_guidance
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # Maps the underlying import name (as ImportError.name reports it, or a
 # leading dotted prefix of it) to the decoy-cli extra that installs it.
@@ -213,14 +217,26 @@ def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
         return None
     if getattr(exc, "code", None) != "ner_spacy_not_installed":
         return None
-    return MissingExtraError(
-        f"PII autodetect (NER) isn't installed. Add it with:  {install_line('ner')}",
-        extra="ner",
+    return MissingExtraError(str(ner_missing_text()), extra="ner")
+
+
+def ner_missing_text() -> SafeText:
+    """The NER missing-extra line as typed text. The one place the line is written.
+
+    `install_line("ner")` is the command it names; a test pins that the two agree.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "PII autodetect (NER) isn't installed. Add it with:  decoy models install ner"
+        ),
     )
 
 
-def plan_compile_error_fields(exc: Exception) -> tuple[str, str]:
-    """Return the (code, message) pair a caller should render for a
+def plan_compile_error_fields(exc: Exception) -> tuple[str, SafeText]:
+    """Return the (code, typed text) pair a caller should show for a
     `PlanCompileError`, rewriting the `ner_spacy_not_installed` case to
     point at decoy-cli's own `[ner]` extra via `translate_ner_unavailable`.
 
@@ -231,14 +247,15 @@ def plan_compile_error_fields(exc: Exception) -> tuple[str, str]:
     them, so this is the single shared boundary each calls instead of
     duplicating the check. Callers print the result with Rich markup off:
     both the code (often shown as `[code]`) and the rewritten install line
-    contain brackets Rich would parse as tags. Returns the untranslated
-    `(exc.code, exc.message)` for anything else.
+    contain brackets Rich would parse as tags. For any other error the text
+    is the engine's own typed text or catalog summary (`render_failure`),
+    never `exc.message`, which can quote a cell.
     """
-    translated = translate_ner_unavailable(exc)
-    if translated is None:
-        return exc.code, exc.message  # type: ignore[attr-defined]
-    message = str(translated).removeprefix("[missing_extra] ")
-    return "missing_extra", message
+    from decoy_engine.safe_output import render_failure
+
+    if translate_ner_unavailable(exc) is not None:
+        return "missing_extra", ner_missing_text()
+    return exc.code, render_failure(exc)  # type: ignore[attr-defined]
 
 
 def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:

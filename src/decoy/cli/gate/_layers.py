@@ -11,10 +11,10 @@ advisory living in the config layer.
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any, NamedTuple, cast
 
 from decoy._config_file import (
     ConfigFileError,
@@ -23,12 +23,14 @@ from decoy._config_file import (
     is_loader_code,
     load_pipeline,
 )
+from decoy._safe_messages import checked_or_legacy_str, label_of, name_text, render
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 if TYPE_CHECKING:
     from decoy_engine.config import PipelineConfigError
+    from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError
 
     from decoy.cli.io import OutputPlacement
@@ -62,7 +64,9 @@ class GateFinding:
     layer: str
     severity: str
     code: str
-    message: str
+    # Typed text for a compile finding; a plain `str` from a producer not yet typed (AC1d, AC1f1,
+    # AC1f2). Read it through `text`, never as a string.
+    message: SafeText | str
     location: str | None = None
     # The dotted config path the engine attached, even where the direct command has never
     # surfaced it as `location`. Read by `decoy ci` only; no existing output renders it.
@@ -76,6 +80,15 @@ class GateFinding:
     # Where the finding is in the pipeline file, from `PipelineFile.locate` (or the loader's own
     # problem). `None` for a finding with no place; an all-`None` `Position` is a file-level hit.
     position: Position | None = None
+
+    @property
+    def text(self) -> str:
+        """The message as plain text, after the safe-text check. The one reader of `message`."""
+        return render(checked_or_legacy_str(self.message, site="gate.message"))
+
+    def plain(self) -> GateFinding:
+        """This finding with its message as plain text, for a reader that handles `str` only."""
+        return replace(self, message=self.text)
 
     @property
     def loader_position(self) -> dict[str, int] | None:
@@ -106,7 +119,7 @@ def finding_message(f: GateFinding, *, config_only: bool = False) -> dict[str, A
         **({} if config_only else {"layer": f.layer}),
         "severity": f.severity,
         "code": f.code,
-        "message": f.message,
+        "message": f.text,
         **({} if config_only and f.location is None else {"location": f.location}),
         **({"hint": f.hint} if f.hint else {}),
         **({"position": f.loader_position} if f.loader_position else {}),
@@ -130,7 +143,7 @@ class GateResult:
     config: dict[str, Any] | None = None
 
 
-def _plan_error_fields(error: Exception) -> tuple[str, str, str | None]:
+def _plan_error_fields(error: Exception) -> tuple[str, SafeText, str | None]:
     """(code, message, extra) for a `PlanCompileError`; `extra` is set for a missing extra."""
     from decoy.cli.extras import plan_compile_error_fields, translate_ner_unavailable
 
@@ -199,16 +212,23 @@ def _findings_from_checks(acc: Any, layer: str) -> list[GateFinding]:
     return findings
 
 
-def _exception_finding_text(what: str, error: BaseException) -> str:
-    """A finding message for an exception: fixed words and the type name, never `str(exc)`.
+def _exception_finding_text(what: SafeText, error: BaseException) -> SafeText:
+    """A finding message for an exception: fixed words and its closed label, never `str(exc)`.
 
     Engine and library exception text can quote a source value, and a finding reaches the
     terminal, the `--json` document and the first-finding summary of a refused run.
     """
-    return f"{what} ({type(error).__name__})."
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{what} ({label}).", texts={"what": what, "label": label_of(error)}
+        ),
+    )
 
 
-def _schema_findings(refusal: PipelineConfigError) -> list[GateFinding]:
+def schema_findings(refusal: PipelineConfigError) -> list[GateFinding]:
     """The config-layer errors for a config the engine schema refused, one per problem.
 
     The one construction of these findings: the gate's schema layer and
@@ -247,7 +267,7 @@ def early_schema_findings(raw: Any) -> list[GateFinding]:
         parse_pipeline_config(raw)
     except PipelineConfigError as refusal:
         if any(p.code in early for p in refusal.problems):
-            return _schema_findings(refusal)
+            return schema_findings(refusal)
     except (PipelineValidationError, ConfigError):
         pass
     return []
@@ -260,6 +280,7 @@ def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
     already names the fix in every config spelling, so no hint is added here.
     """
     from decoy_engine import reasons
+    from decoy_engine.safe_output import render_failure
 
     direction_codes = {
         str(reasons.config.SUBSET_UNKNOWN_EDGE),
@@ -269,7 +290,7 @@ def _subset_finding(layer: str, subset_error: SubsetError) -> GateFinding:
     where = "subset.edge_directions" if code in direction_codes else None
     where = where or getattr(subset_error, "path", None)
     return GateFinding(
-        layer, "error", code, subset_error.message, location=where, logical_path=where
+        layer, "error", code, render_failure(subset_error), location=where, logical_path=where
     )
 
 
@@ -288,12 +309,13 @@ def _run_config_base(
     from decoy_engine import ConfigError, PipelineValidationError
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
+    from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError, split_subset_config
 
     try:
         validated = validated_dump(raw)
     except PipelineConfigError as exc:
-        return None, (), _schema_findings(exc)
+        return None, (), schema_findings(exc)
     except (PipelineValidationError, ConfigError) as exc:
         return (
             None,
@@ -303,7 +325,9 @@ def _run_config_base(
                     "config",
                     "error",
                     "pipeline.validation_error",
-                    _exception_finding_text("pipeline validation failed", exc),
+                    _exception_finding_text(
+                        cast("SafeText", SafeText.const("pipeline validation failed")), exc
+                    ),
                     logical_path=getattr(exc, "path", None),
                 )
             ],
@@ -364,7 +388,12 @@ def _run_config_base(
                 "config",
                 "warning",
                 f"target.{table}.would_overwrite",
-                "Output target already exists in --out-dir and would be overwritten.",
+                cast(
+                    "SafeText",
+                    SafeText.const(
+                        "Output target already exists in --out-dir and would be overwritten."
+                    ),
+                ),
                 location,
             )
             for table, location in fixed_target_overwrites(raw, placement.directory.resolve())
@@ -392,6 +421,7 @@ def _run_compile_layer(
     """
     from decoy_engine import __version__ as engine_version
     from decoy_engine.plan import PlanCompileError
+    from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SubsetError
 
     from decoy.cli.plan import (
@@ -412,9 +442,15 @@ def _run_compile_layer(
                 "compile",
                 "warning",
                 "compile.needs_profile",
-                "Compile check skipped: cardinality_mode: unique needs profile data "
-                f"(column: {unique_column_path}). Run `decoy validate compile CONFIG "
-                "--profile <profile.json>` to check it.",
+                cast(
+                    "SafeText",
+                    SafeText.literal_template(
+                        "Compile check skipped: cardinality_mode: unique needs profile data "
+                        "(column: {column}). Run `decoy validate compile CONFIG "
+                        "--profile <profile.json>` to check it.",
+                        texts={"column": name_text(unique_column_path)},
+                    ),
+                ),
                 unique_column_path,
             )
         )
@@ -459,13 +495,23 @@ def _run_compile_layer(
                 "compile",
                 "error",
                 "compile_error",
-                _exception_finding_text("compile failed", unexpected),
+                _exception_finding_text(
+                    cast("SafeText", SafeText.const("compile failed")), unexpected
+                ),
             )
         )
         return findings
 
-    for w in plan.plan_compile.warnings:
-        findings.append(GateFinding("compile", "warning", "compile_warning", w))
+    for _warning in plan.plan_compile.warnings:
+        # The engine's warning string is not shown: it can name a value. One fixed message.
+        findings.append(
+            GateFinding(
+                "compile",
+                "warning",
+                "compile_warning",
+                cast("SafeText", SafeText.const("The plan compiled with a warning.")),
+            )
+        )
     return findings
 
 

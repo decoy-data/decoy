@@ -41,6 +41,18 @@ def label_of(exc: BaseException) -> SafeText:
     return safe_error_label(exc)
 
 
+def failure_text(exc: BaseException) -> SafeText:
+    """The outbound text for an exception caught at a command boundary.
+
+    An engine error shows its own typed text or catalog summary (`render_failure`); any other
+    class shows its closed label. Never `str(exc)`, `args` or `.message`.
+    """
+    from decoy_engine import DecoyError
+    from decoy_engine.safe_output import render_failure
+
+    return render_failure(exc) if isinstance(exc, DecoyError) else label_of(exc)
+
+
 def record_sink_miss(site: str, exc: BaseException | None = None) -> SafeText:
     """Handle text that failed the check. Never prints or logs the text."""
     from decoy_engine.safe_output import SafeText, strict_checks_enabled

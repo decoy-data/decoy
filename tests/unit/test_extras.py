@@ -334,12 +334,12 @@ class TestPlanCompileErrorFields:
         )
         code, message = plan_compile_error_fields(exc)
         assert code == "missing_extra"
-        assert "decoy models install ner" in message
+        assert "decoy models install ner" in str(message)
         # The [missing_extra] code prefix belongs to the
         # exception's __str__, not this rendered message -- callers already
         # display `code` and `message` as separate fields, so duplicating
         # the prefix into message would show it twice.
-        assert "[missing_extra]" not in message
+        assert "[missing_extra]" not in str(message)
 
     def test_unrelated_code_passes_through_unchanged(self) -> None:
         from decoy_engine.plan import PlanCompileError
@@ -349,4 +349,5 @@ class TestPlanCompileErrorFields:
         )
         code, message = plan_compile_error_fields(exc)
         assert code == "unknown_provider"
-        assert message == "no such provider"
+        # The engine's message is not shown: a coded error shows its catalog text.
+        assert str(message) == "Unknown provider."

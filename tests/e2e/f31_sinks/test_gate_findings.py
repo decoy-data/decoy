@@ -1,0 +1,368 @@
+"""AC1c: compile and gate findings carry typed text, never the engine exception's message.
+
+The canary rides in `PlanCompileError.message`, `SubsetError.message` and the message of an
+unclassified exception. Each case asserts the exact rendered text, the code, the location and the
+exit code, so a pass cannot come from the command failing at another layer.
+"""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, NoReturn
+
+import pandas as pd
+import pytest
+import yaml
+from click.testing import Result
+from typer.testing import CliRunner
+
+from decoy.__main__ import app
+from decoy._safe_messages import render
+from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.extras import install_line, plan_compile_error_fields
+from decoy.cli.gate import GateFinding, GateResult, PreRunCheckError
+from tests.csv_sources import csv_source
+from tests.keyed_secret import TEST_MASK_SECRET_REF, secret_env
+
+CANARY = "DECOY_CANARY_F31_5R8C"
+CODE = "orphan_fk_policy_missing"  # a registered code: the catalog summary is its text
+SUMMARY = "Orphan FK policy missing."
+PATH = "tables.customers"
+runner = CliRunner()
+
+
+def _config(tmp_path: Path) -> Path:
+    src = tmp_path / "in.csv"
+    pd.DataFrame({"email": ["a@b.com", "c@d.com"]}).to_csv(src, index=False)
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 42},
+        "sources": {"customers": csv_source(src)},
+        "tables": [
+            {
+                "name": "customers",
+                "columns": [
+                    {
+                        "name": "email",
+                        "strategy": "faker",
+                        "provider": "person_email",
+                        "deterministic": True,
+                        "namespace": "cust_ns",
+                    }
+                ],
+            }
+        ],
+        "targets": {
+            "customers": {"type": "file", "format": "csv", "path": str(tmp_path / "out.csv")}
+        },
+    }
+    path = tmp_path / "pipeline.yaml"
+    path.write_text(yaml.dump(cfg), encoding="utf-8")
+    return path
+
+
+def _raise_plan_error(monkeypatch: pytest.MonkeyPatch, target: str = "compile_plan") -> None:
+    import decoy_engine.plan as engine_plan
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        raise engine_plan.PlanCompileError(CODE, PATH, CANARY)
+
+    monkeypatch.setattr(engine_plan, target, boom)
+
+
+def _json(result: Result) -> dict[str, Any]:
+    return json.loads(result.output)
+
+
+def _no_canary(result: Result) -> None:
+    assert CANARY not in result.output
+
+
+# G1: run and validate, human and --json --------------------------------------------------------
+
+
+def test_g1_validate_json_shows_the_catalog_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _raise_plan_error(monkeypatch)
+    result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    hits = [m for m in _json(result)["messages"] if m["layer"] == "compile"]
+    assert hits == [
+        {
+            "layer": "compile",
+            "severity": "error",
+            "code": CODE,
+            "message": SUMMARY,
+            "location": PATH,
+        }
+    ]
+
+
+def test_g1_validate_human_shows_the_catalog_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _raise_plan_error(monkeypatch)
+    result = runner.invoke(app, ["validate", str(_config(tmp_path))])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    assert f"fail: {SUMMARY} ({PATH})" in " ".join(result.output.split())
+
+
+def test_g1_run_json_summary_and_messages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _raise_plan_error(monkeypatch)
+    result = runner.invoke(app, ["run", str(_config(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    doc = _json(result)
+    assert doc["error"] == (
+        f"1 error(s) found before the run; first: {SUMMARY} (at {PATH}). "
+        "Run `decoy validate CONFIG` for the full report."
+    )
+    compile_rows = [m for m in doc["messages"] if m["layer"] == "compile"]
+    assert [(m["code"], m["message"], m["location"]) for m in compile_rows] == [
+        (CODE, SUMMARY, PATH)
+    ]
+
+
+def test_g1_run_human_summary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _raise_plan_error(monkeypatch)
+    result = runner.invoke(app, ["run", str(_config(tmp_path))])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    assert f"first: {SUMMARY} (at {PATH})." in " ".join(result.output.split())
+
+
+# G2: validate preflight ------------------------------------------------------------------------
+
+
+def test_g2_preflight_json_and_human(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _raise_plan_error(monkeypatch, "compile_plan")
+    import decoy_engine
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        from decoy_engine.plan import PlanCompileError
+
+        raise PlanCompileError(CODE, PATH, CANARY)
+
+    monkeypatch.setattr(decoy_engine, "run_config_only_checks", boom)
+    config = _config(tmp_path)
+    as_json = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
+    assert as_json.exit_code == EXIT_USAGE, as_json.output
+    _no_canary(as_json)
+    row = next(c for c in _json(as_json)["checks"] if c["name"] == f"config.{CODE}")
+    assert row["message"] == SUMMARY
+    human = runner.invoke(app, ["validate", "preflight", str(config)])
+    assert human.exit_code == EXIT_USAGE, human.output
+    _no_canary(human)
+    assert f"fail: {SUMMARY}" in " ".join(human.output.split())
+
+
+# G3: the missing extra keeps its install line --------------------------------------------------
+
+
+def test_g3_ner_missing_extra_text_and_code() -> None:
+    from decoy_engine.plan import PlanCompileError
+
+    code, text = plan_compile_error_fields(PlanCompileError("ner_spacy_not_installed", "", CANARY))
+    assert code == "missing_extra"
+    assert render(text) == (
+        f"PII autodetect (NER) isn't installed. Add it with:  {install_line('ner')}"
+    )
+
+
+def test_g3_other_codes_do_not_show_the_message() -> None:
+    from decoy_engine.plan import PlanCompileError
+
+    code, text = plan_compile_error_fields(PlanCompileError(CODE, PATH, CANARY))
+    assert (code, render(text)) == (CODE, SUMMARY)
+
+
+# G4: SubsetError in the gate --------------------------------------------------------------------
+
+
+def test_g4_a_subset_error_in_the_gate_shows_no_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy_engine.subset as engine_subset
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        raise engine_subset.SubsetError(code="subset_unknown_edge", message=CANARY)
+
+    monkeypatch.setattr(engine_subset, "split_subset_config", boom)
+    result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    row = _json(result)["messages"][0]
+    assert row["code"] == "subset_unknown_edge"
+    assert row["message"] == "SubsetError"  # the class label: no catalog text for this error
+
+
+# G5: compile, subset and unmask ---------------------------------------------------------------
+
+
+def test_g5_compile_command_shows_the_catalog_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _raise_plan_error(monkeypatch)
+    result = runner.invoke(app, ["validate", "compile", str(_config(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    doc = _json(result)
+    assert doc["code"] == CODE
+    assert doc["error"] == f"[{CODE}] {PATH}: {SUMMARY}"
+
+
+def test_g5_unmask_shows_the_catalog_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import decoy_engine
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        from decoy_engine.plan import PlanCompileError
+
+        raise PlanCompileError(CODE, PATH, CANARY)
+
+    monkeypatch.setattr(decoy_engine, "unmask_pipeline", boom)
+    config = _config(tmp_path)
+    data = tmp_path / "masked.csv"
+    data.write_text("email\nx@y.com\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        ["unmask", str(config), str(data), "--mask-secret", TEST_MASK_SECRET_REF],
+        env=secret_env(),
+    )
+    _no_canary(result)
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert f"{CODE}: {SUMMARY}" in " ".join(result.output.split())
+
+
+def test_g5_subset_shows_the_catalog_text(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import decoy_engine.subset as engine_subset
+
+    from tests.e2e.test_subset_command import _sample_subset_config
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        from decoy_engine.plan import PlanCompileError
+
+        raise PlanCompileError(CODE, PATH, CANARY)
+
+    monkeypatch.setattr(engine_subset, "subset_inputs_from_config", boom)
+    config = _sample_subset_config(tmp_path)
+    result = runner.invoke(app, ["subset", str(config), "--dry-run", "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    assert SUMMARY in _json(result)["error"]
+
+
+# G7: a plan warning is one fixed message ----------------------------------------------------------
+
+
+def test_g7_a_plan_warning_shows_one_fixed_message(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from types import SimpleNamespace
+
+    import decoy_engine.plan as engine_plan
+
+    def with_warning(*_a: object, **_k: object) -> SimpleNamespace:
+        # The gate reads only the warnings of the compiled plan.
+        return SimpleNamespace(plan_compile=SimpleNamespace(warnings=[CANARY]))
+
+    monkeypatch.setattr(engine_plan, "compile_plan", with_warning)
+    result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
+    _no_canary(result)
+    warned = [m for m in _json(result)["messages"] if m["code"] == "compile_warning"]
+    assert [(m["severity"], m["message"]) for m in warned] == [
+        ("warning", "The plan compiled with a warning.")
+    ]
+
+
+def test_g8_an_unexpected_compile_error_shows_its_label_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import decoy_engine.plan as engine_plan
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        raise ValueError(CANARY)
+
+    monkeypatch.setattr(engine_plan, "compile_plan", boom)
+    result = runner.invoke(app, ["validate", str(_config(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    rows = [m for m in _json(result)["messages"] if m["layer"] == "compile"]
+    assert [(m["code"], m["message"]) for m in rows] == [
+        ("compile_error", "compile failed (ValueError).")
+    ]
+
+
+# G6: the else arm of the compile error handler -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("make", "shown"),
+    [
+        (lambda: ValueError(CANARY), "ValueError"),
+        (
+            lambda: __import__("decoy_engine.subset", fromlist=["x"]).SubsetError(
+                code="subset_unknown_edge", message=CANARY
+            ),
+            None,
+        ),
+    ],
+    ids=["foreign-class", "engine-error"],
+)
+@pytest.mark.parametrize("flags", [[], ["--json"]], ids=["human", "json"])
+def test_g6_validate_compile_else_arm_shows_no_exception_text(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make: Callable[[], Exception],
+    shown: str | None,
+    flags: list[str],
+) -> None:
+    import decoy_engine.plan as engine_plan
+
+    def boom(*_a: object, **_k: object) -> NoReturn:
+        raise make()
+
+    monkeypatch.setattr(engine_plan, "compile_plan", boom)
+    out = tmp_path / "plan.json"
+    result = runner.invoke(
+        app, ["validate", "compile", str(_config(tmp_path)), "--output", str(out), *flags]
+    )
+    assert result.exit_code == EXIT_USAGE, result.output
+    _no_canary(result)
+    assert not out.exists()
+    if shown is not None:
+        assert shown in result.output
+    if "--json" in flags:
+        assert CANARY not in _json(result)["error"]
+
+
+# K3: the typed half of the run summary ---------------------------------------------------------
+
+
+def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_messages import message_of
+
+    text = SafeText.const("a fixed refusal.")
+    finding = GateFinding("compile", "error", "some_code", text, "tables.t")  # type: ignore[arg-type]
+    exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"compile"}), False))
+    assert str(exc) == (
+        "1 error(s) found before the run; first: a fixed refusal. (at tables.t). "
+        "Run `decoy validate CONFIG` for the full report."
+    )
+    assert message_of(exc) is not None
+    assert exc.messages[0]["message"] == "a fixed refusal."
+
+
+def test_k3_a_str_first_finding_keeps_the_old_summary() -> None:
+    from decoy._safe_messages import message_of
+
+    finding = GateFinding("config", "error", "some_code", "bad field")
+    exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"config"}), False))
+    assert str(exc).startswith("1 error(s) found before the run; first: bad field.")
+    assert message_of(exc) is None

@@ -131,62 +131,6 @@ command = "library export"
 reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
 
 [[known_leak]]
-cell = "run-compile-config-default/human"
-surface = "stderr"
-marker = "CFG"
-closes = "AC1c"
-reason = "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "run-compile-config-default/json"
-surface = "stdout.json:error"
-marker = "CFG"
-closes = "AC1c"
-reason = "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "run-compile-config-default/json"
-surface = "stdout.json:messages[].message"
-marker = "CFG"
-closes = "AC1c"
-reason = "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "validate-compile-config-default/human"
-surface = "stderr"
-marker = "CFG"
-closes = "AC1c"
-reason = "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "validate-compile-config-default/json"
-surface = "stdout.json:messages[].message"
-marker = "CFG"
-closes = "AC1c"
-reason = "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "validate-gate-compile-config-default/human"
-surface = "stderr"
-marker = "CFG"
-closes = "AC1c"
-reason = "the hidden gate command prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "validate-compile-config-default-sub/human"
-surface = "stderr"
-marker = "CFG"
-closes = "AC1c"
-reason = "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "validate-compile-config-default-sub/json"
-surface = "stdout.json:error"
-marker = "CFG"
-closes = "AC1c"
-reason = "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
 cell = "validate-preflight-unreadable/human"
 surface = "stderr"
 marker = "CFG"
@@ -213,20 +157,6 @@ surface = "stdout.json:error"
 marker = "PW"
 closes = "AC1g1"
 reason = "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
-
-[[known_leak]]
-cell = "unmask-compile-config-default/human"
-surface = "stderr"
-marker = "PW"
-closes = "AC1c"
-reason = "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
-
-[[known_leak]]
-cell = "unmask-compile-config-default/json"
-surface = "stdout.json:error"
-marker = "PW"
-closes = "AC1c"
-reason = "unmask prints the plan-compile message with the quoted seed (cli/unmask.py:244); slice AC1c closes it and deletes this row"
 
 [[deliberate]]
 command = "fit"

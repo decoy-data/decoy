@@ -40,6 +40,7 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import failure_text, render
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
@@ -199,7 +200,7 @@ def compile(
 
     shared = early_schema_findings(raw)
     if shared:
-        lines = "\n".join(f"{f.location}: {f.message} [{f.code}]" for f in shared)
+        lines = "\n".join(f"{f.location}: {f.text} [{f.code}]" for f in shared)
         _simple_error(state, config_path, lines, code=shared[0].code)
         raise typer.Exit(code=EXIT_USAGE)
 
@@ -345,6 +346,7 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
+    from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
 
     if isinstance(exc, PlanCompileError):
@@ -354,9 +356,18 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
         from decoy.cli.extras import plan_compile_error_fields
 
         err_code, message = plan_compile_error_fields(exc)
-        msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
+        msg = f"[{err_code}] {exc.path or '<global>'}: {render(message)}"
+    elif isinstance(exc, PipelineConfigError):
+        # The schema runs first, so a schema error lands here. Its problems name fields and
+        # codes, the same lines `validate` prints for them.
+        from decoy.cli.gate import schema_findings
+
+        msg = "\n".join(f"{f.location}: {f.text} [{f.code}]" for f in schema_findings(exc))
+        err_code = exc.problems[0].code if exc.problems else None
     else:
-        msg = str(exc)
+        # An engine error shows its typed text or catalog summary; any other class, its label.
+        # Never `str(exc)`.
+        msg = render(failure_text(exc))
 
     from decoy.ui.output import OutputMode
 

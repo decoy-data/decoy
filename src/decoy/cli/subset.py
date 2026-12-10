@@ -36,6 +36,7 @@ from typing import Any
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import render
 from decoy.cli._sources import refusal_message, resolved_source_config
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
@@ -231,8 +232,8 @@ def subset(
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields
 
-        err_code, message = plan_compile_error_fields(exc)
-        _fail_usage(state, config_str, code_=err_code, message=message)
+        err_code, typed = plan_compile_error_fields(exc)
+        _fail_usage(state, config_str, code_=err_code, message=render(typed))
         raise typer.Exit(code=EXIT_USAGE)
 
     try:
