@@ -2,21 +2,29 @@
 
 `test_cell` runs the rows of `_cells_other.py` the way AC4b runs its rows. `test_smoke` gives
 each `no_data` command one run in a folder full of markers. `run-cast-native` needs the native
-companion plus the CLI dependencies: on a lane without them the child refuses the run, the path
-proof fails, and the cell is red. It is never skipped.
+companion: on a lane without it the child refuses the run before the cast, so both modes skip.
+With the companion they are mandatory, and each first proves native dispatch on a job that succeeds.
 """
 
 from __future__ import annotations
 
+import importlib.util
 from pathlib import Path
 
 import pytest
 
 from tests.e2e.f31_canary import _harness as h
-from tests.e2e.f31_canary._cell_runner import JSON_COMMANDS, TABLES, execute, ids, params
+from tests.e2e.f31_canary._cell_runner import JSON_COMMANDS, TABLES, execute, params
 from tests.e2e.f31_canary._cells_other import OTHER_CELLS, SMOKE, smoke_project
 
-PARAMS = params(OTHER_CELLS)
+HAS_COMPANION = importlib.util.find_spec("decoy_engine_native") is not None
+NO_COMPANION = pytest.mark.skipif(
+    not HAS_COMPANION, reason="needs the decoy-engine-native companion"
+)
+PARAMS = [
+    pytest.param(c, m, marks=[NO_COMPANION] if c.needs_native else [], id=f"{c.id}/{m}")
+    for c, m in params(OTHER_CELLS)
+]
 SMOKE_PARAMS = [
     (cmd, mode)
     for cmd in SMOKE
@@ -24,7 +32,7 @@ SMOKE_PARAMS = [
 ]
 
 
-@pytest.mark.parametrize("cell,mode", PARAMS, ids=ids(PARAMS))
+@pytest.mark.parametrize("cell,mode", PARAMS)
 def test_cell(cell, mode: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     execute(cell, mode, tmp_path, monkeypatch)
 

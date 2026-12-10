@@ -41,6 +41,7 @@ class Cell:
     command: str  # the user-facing path as `tables.toml` names it
     build: Callable[[Path, int], Scenario]  # (project folder, listener port)
     json_ok: bool = True  # also run with --json
+    needs_native: bool = False  # skipped on a lane where `decoy_engine_native` cannot be imported
 
 
 def _csv(p: Path, name: str, rows: list[dict[str, str]]) -> Path:

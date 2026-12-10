@@ -173,13 +173,17 @@ def _explain(p: Path) -> Scenario:
     return Scenario(["explain", "keys"], 0)
 
 
+# The bad token is the quoted marker itself, so a diagnostic that prints the token or the line shows it.
+_BAD_TOKEN = f'"{CFG}"\n'
+
+
 def _fmt(p: Path) -> Scenario:
-    return Scenario(["fmt", str(_program(p, "p.decoy", "  ?? ??\n")), "--check"], 1)
+    return Scenario(["fmt", str(_program(p, "p.decoy", _BAD_TOKEN)), "--check"], 1, "lang.syntax")
 
 
 def _convert_decoy(p: Path) -> Scenario:
-    src = _program(p, "p.decoy", "  ?? ??\n")
-    return Scenario(["convert", str(src), "-o", "p.yaml"], 1)
+    src = _program(p, "p.decoy", _BAD_TOKEN)
+    return Scenario(["convert", str(src), "-o", "p.yaml"], 1, "lang.syntax")
 
 
 def _convert_yaml(p: Path) -> Scenario:
@@ -212,9 +216,11 @@ def _setup(p: Path) -> Scenario:
 
 
 def _models_install(p: Path) -> Scenario:
-    """A local wheel that does not exist: refused before any install step, with no network."""
+    """A wheel URL with a password in it, given to the local-only `--from`: refused before any
+    install step with no network, and the refusal must not quote the argument."""
+    url = f"https://user:{PW}@example.invalid/model.whl"
     return Scenario(
-        ["models", "install", "ner", "--yes", "--from", "./missing-model.whl"],
+        ["models", "install", "ner", "--yes", "--from", url],
         1,
         "models.source_invalid",
     )
@@ -249,14 +255,27 @@ def _library_damaged(p: Path, *argv: str, exit: int) -> Scenario:
 
 
 def _cast_native(p: Path) -> Scenario:
-    """The AC4b cast refusal on the default (native) route. It needs the native companion; a
-    lane without it refuses the run before the cast, so the path proof fails, never skips."""
+    """The AC4b cast refusal on the default (native) route. It needs the native companion; a lane
+    without it skips the cell (see test_other_commands)."""
+    lane = p / "lane"
+    lane.mkdir()
+    ok = _config(lane, [_ID, {"name": "email", "strategy": "hash", "namespace": "n"}])
+    probe = h.run_command(["run", str(ok), "--json"], p.parent, env=secret_env())
+    # A failed run reports no route, so dispatch is proved on a job that succeeds in the same lane.
+    route = (h.parse_json(probe.stdout) or {}).get("native_route", {})  # type: ignore[union-attr]
+    assert probe.returncode == 0 and route.get("state") == "native", (probe.returncode, route)
     cfg = _config(p, [_ID, _DATE])
     return Scenario(["run", str(cfg)], 3, RUN_CAST_CODE, RUN_CAST_HUMAN, env=secret_env())
 
 
-def _row(id_: str, command: str, build: Callable[[Path], Scenario], json_ok: bool = True) -> Cell:
-    return Cell(id_, command, lambda p, _: build(p), json_ok)
+def _row(
+    id_: str,
+    command: str,
+    build: Callable[[Path], Scenario],
+    json_ok: bool = True,
+    needs_native: bool = False,
+) -> Cell:
+    return Cell(id_, command, lambda p, _: build(p), json_ok, needs_native)
 
 
 OTHER_CELLS: list[Cell] = [
@@ -319,7 +338,7 @@ OTHER_CELLS: list[Cell] = [
         "library export",
         lambda p: _library(p, "export", "--output", "exported.jsonl"),
     ),
-    _row("run-cast-native", "run", _cast_native),
+    _row("run-cast-native", "run", _cast_native, needs_native=True),
 ]
 
 # The `no_data` commands: a smoke run in a project that holds source cells and config literals.
