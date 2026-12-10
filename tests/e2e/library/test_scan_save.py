@@ -420,7 +420,8 @@ def test_a_url_in_the_library_env_is_refused_and_never_printed(project: Path) ->
     url = "s3://zquser:ZQSECRETPW@bucket.example/lib"
     result = _scan(str(src), *NAMES, "--save", "--json", env={"DECOY_LIBRARY": url})
     assert result.exit_code == EXIT_OK
-    assert json.loads(result.stdout)["library"]["status"] == "failed"
+    library = json.loads(result.stdout)["library"]
+    assert (library["status"], library["code"]) == ("failed", "library_path_unsafe")
     for text in (result.output, result.stderr):
         assert "ZQSECRETPW" not in text and "zquser" not in text
     detail = _scan(str(src), *NAMES, "--output-detail", env={"DECOY_LIBRARY": url})
