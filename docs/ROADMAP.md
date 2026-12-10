@@ -98,13 +98,34 @@ candidates that have no plan yet (92 in all), and the health file lists 31 maint
 | [Scan and detection](roadmap/groups/scan.md) | none | 29 SCAN-MULTI S3-cli (1.1), 30 SCAN-LIB (1.2), 31 DIST-INTEGRITY (1.12), 32 DRIFT (1.2), 32c SCAN-ML-MD opt-in (1.1), 80 F15 (1.12), DRIFT-LIGHT (1.2), SCAN-DELIMITER | none |
 | [Config, validation and the init wizard](roadmap/groups/config.md) | INIT-FK-KEYS | LANG-SIDECAR (1.1), PIPE-PARAMS (1.2), OPTIONAL-TABLES, RUN-PARAMS (1.2), VALIDATE-SECRET | none |
 | [Masking, policy, vault and secrets](roadmap/groups/mask.md) | KEY-ONE | 24zt F16-PROHIBIT-DOC (1.9), 79b F09 rotation and remap (1.2), 81 F16 (1.9), 83 F13 external adapters (1.2), RUST-DATE-TEXT (1.1, speed program), INTL-IDS (1.1, 1.6), MASK-KEEP (1.9), DATE-ENTITY (1.9), TOKEN-VAULT-MAC (1.2), FK-FINAL-PARENT-READ, ARROW-MOVE, ORACLE-SPEC, EXPR-ENGINE, KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH, NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH, CLIENT-KEYS (1.2) | none |
-| [Fit and generate](roadmap/groups/generate.md) | none | 24qb GEN-TYPES E1b distribution families (1.6), 24r GEN-INHERIT, EDGE-CASES (1.6), COPULA (1.7), GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE, GEN-PER-COLUMN-REST | none |
+| [Fit and generate](roadmap/groups/generate.md) | none | 24qb GEN-TYPES E1b distribution families (1.6), 24r GEN-INHERIT, EDGE-CASES (1.6), COPULA (1.7), GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE, GEN-PER-COLUMN-REST, GEN-BOUNDARY-CORPUS, GEN-ONE-DRAW, GEN-ARROW-HANDOFF, GEN-ROW-PARALLEL, GEN-UNIQUE-STREAM, GEN-COMPOSITE-STREAM, GEN-POOL-WIDEN (all 1.x, program below) | none |
 | [Run, publication and results](roadmap/groups/run.md) | none | 58b F25 quotas (1.3), 61b DELIV best-effort (1.3), 74b F26 `decoy cleanup` (1.3), 85 F23 resume, CLI half, CHUNK-PARALLEL (1.1, speed program), OOC-QUARANTINE (1.x), OOC-DATE-BUCKET (1.x), FK-CHUNKED-HASH-CHILD (1.1, speed program), WHOLE-COLUMN-PREPASS (1.0.x), ROUTE-RULES, FF-NATIVE-SEAM, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE, OOC-NATIVE-GAPS, MIXED-ARROW-ECHO, ROUTE-LABEL-TRUTH-HARDEN, PER-COLUMN-ROUTING-S2, DELTA-RUNS | none |
 | [Local record library](roadmap/groups/library.md) | none | 36 L2-cli (1.1), 38 L3b-cli, 41 L5a-cli, 42 L5b-cli, REPORT-LIBRARY | none |
 | [Sources and targets](roadmap/groups/connect.md) | none | 64 CLI-CLOUD, 64b CLI-DB-SRC (1.5), 82 F07 (1.13), 86 F01 (Section 4, Later), 87 F02 (1.8), AVRO-ORC (1.8), WAREHOUSE (1.5), CSV-TARGET-DIALECT, SRC-PREFIX, CLOUD-CHUNKED (1.4), CSV-SOURCE-ENCODING | none |
 | [Quality and evidence](roadmap/groups/trust.md) | none | 68 F36 (1.10, registry slice 4 in 1.11), 69 F35 (1.10), 70 F32 remainder (1.11), 72 F33 CLI verifier and engine signature (1.2), 78 F10 (1.11), ANON (1.10) | none |
 | [Install, packaging and release](roadmap/groups/release.md) | 88 F44 CLI half, UPGRADE-KEY, 90 REL-PKG, 91 REL-WEB, 92 REL-DOCS, 93 REL-GATE, 94 CLI-REL, QA-BETA, PERF-GUIDE | 89 WIN-FEAS (1.0.1), 6 WIN-RUNNER (1.0.1), 90a REL-IMAGE, PIP-NATIVE-EXTRA (1.x), DOCTOR-NATIVE | 24zr SETUP-NER-JSON |
 | [Codebase health and CI](roadmap/groups/health.md) | 3 CI-E2, 24zo CI-SELECT-GAP, F31-AUDIT | TNR-PLAN, TNR-ROUTES, TNR-DESCRIPTORS, TNR-REDACT-CATALOG, TNR-LIFECYCLE, TNR-TEST-SIZE, TNR-API-MANIFEST, TNR-REL-FALLBACK, RATCHET-BURNDOWN, STRUCTURE-REVIEW (last) | ENGINE-ARCH, 24ze DUP-GUARDS, 24zl PROP-GUARDS, 46 H-1 C0, 47 H-1 C1, 48 H-1 E1.1, 49 H-1 E6a, 50 H-1 E0r, 51 H-1 E1.2, then E1.3, 52 H-1 E2 and E4, 53 H-1 C3, 54 H-1 E7 |
+
+**Generation speed program (1.x, owner 2026-12-10).** The goal is the fastest path for every generation provider and strategy on every generate route. A change that alters output for the same seed waits for BEHAVIOR-VERSION (1.1). The plan is `E:docs/plans/2026-12-10-generate-speed-catalog.md` (on engine main once it merges). Build steps, in order:
+
+1. GEN-BOUNDARY-CORPUS (G0): tests only. Records what generation returns today, so each later step proves it changed no output. Every step below waits for it.
+2. GEN-ONE-DRAW: one draw per kind, so each later speed-up is built once instead of per route.
+3. GEN-ARROW-HANDOFF S1 and S2: `sequence` keys and formatted values skip the Python list.
+4. GEN-VECTOR-DRAWS, `random` and `sequential` reference: array draws for FK parents.
+5. GEN-VECTOR-DRAWS, `categorical`, `lookup` and weighted reference: array draws in place of one call per value.
+6. GEN-ROW-PARALLEL: worker processes for per-row Faker with built-in providers.
+7. GEN-PER-COLUMN-REST S2b to S4: ends most plan-level fallbacks to the legacy route.
+8. GEN-ARROW-HANDOFF S3: `windowed_date` with `anchor_via`.
+9. KEYED-ID-NATIVE: native keyed identifiers, shared with the mask side.
+10. GEN-EXPR-ENGINE: `formula`, `derived`, `derived_aggregate` and `grouped_series`.
+11. GEN-UNIQUE-STREAM: unique columns on the core.
+12. GEN-COMPOSITE-STREAM: composite provider groups on the core.
+13. GEN-VECTOR-DRAWS, `statistical`: array sampling.
+14. BEHAVIOR-VERSION (1.1): the version key. It moves no speed cell.
+15. GEN-POOL-WIDEN: wider Faker pools and pooled `address_full`, only for a config that sets the version key.
+16. GEN-PER-COLUMN-REST S5: delete the legacy route, only if every held case proved equal bytes.
+
+GEN-POOL-CACHE is a candidate, built only if a bench shows the pool build matters.
 
 Engine fast-path gaps are due in early 2027 (owner 2026-11-22; the owner moved the date from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1. The named pandas exceptions in 1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the owner 2026-12-02); they show on the run card.
 
