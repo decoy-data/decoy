@@ -1,0 +1,163 @@
+"""The run boundary comparator: two sets of scenario records and one slice budget.
+
+One module, shared by the e2e tests and by `scripts/dev/check_run_boundary.py`, so the rule has
+one implementation (the routing plan's comparator with `must_differ` and `may_differ`).
+
+A record is a JSON object. `flatten` turns it into leaf paths held as tuples of object keys (`str`)
+and array indexes (`int`), and they stay tuples through comparison and budget matching, so an
+array `["x"]` never equals an object `{"[0]": "x"}` and a key that holds a slash never equals a
+nested path. A path becomes text only for a message (`render`).
+A budget entry is `"<scenario>:<path>"`, parsed once at load: the path is split on "/" and a
+segment `[n]` is an array index. The scenario `*` matches every scenario and the path may stop at
+any prefix, for example `route_decline_shown:json/native_route`. An object key that itself holds
+a "/" or looks like `[n]` is covered by an entry for its parent, never named by one.
+"""
+
+from __future__ import annotations
+
+import sys
+from dataclasses import dataclass, field
+from typing import Any
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover - the 3.10 lane
+    import tomli as tomllib
+
+BUDGET_FILE = "tests/e2e/run_boundary/budgets.toml"
+RECORD_DIR = "tests/e2e/run_boundary/records/"
+_ABSENT = object()
+Path = tuple[str | int, ...]
+
+
+def render(path: Path) -> str:
+    """A path as text, for messages only."""
+    return "/".join(f"[{seg}]" if isinstance(seg, int) else seg for seg in path)
+
+
+@dataclass(frozen=True)
+class Entry:
+    """One budget entry: a scenario name (or `*`) and a path prefix."""
+
+    scenario: str
+    path: Path
+
+    @classmethod
+    def parse(cls, text: str) -> Entry:
+        scenario, _, rest = text.partition(":")
+        segments = rest.split("/") if rest else []
+        if "" in segments:
+            raise ValueError("a budget path has an empty segment")
+        path = tuple(
+            int(seg[1:-1])
+            if seg.startswith("[") and seg.endswith("]") and seg[1:-1].isdigit()
+            else seg
+            for seg in segments
+        )
+        return cls(scenario, path)
+
+    def covers(self, scenario: str, path: Path) -> bool:
+        return self.scenario in ("*", scenario) and path[: len(self.path)] == self.path
+
+    def __str__(self) -> str:
+        return f"{self.scenario}:{render(self.path)}"
+
+
+@dataclass(frozen=True)
+class Budget:
+    """What one slice may change: `must_differ` entries need a diff, `may_differ` need none."""
+
+    must_differ: tuple[Entry, ...] = ()
+    may_differ: tuple[Entry, ...] = ()
+
+
+@dataclass
+class Verdict:
+    """The findings of one comparison; an empty list is a pass."""
+
+    problems: list[str] = field(default_factory=list)
+    diffs: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problems
+
+
+def flatten(value: object, prefix: Path = ()) -> dict[Path, object]:
+    """Leaf paths of a JSON value; an empty container is a leaf so its loss shows as a diff."""
+    if isinstance(value, dict) and value:
+        out: dict[Path, object] = {}
+        for key in value:
+            out.update(flatten(value[key], (*prefix, str(key))))
+        return out
+    if isinstance(value, list) and value:
+        out = {}
+        for index, item in enumerate(value):
+            out.update(flatten(item, (*prefix, index)))
+        return out
+    return {prefix: value}
+
+
+def load_budgets(text: str) -> dict[str, Budget]:
+    """`[<slice id>]` tables with `must_differ` and `may_differ` lists of entries."""
+    out: dict[str, Budget] = {}
+    for name, table in tomllib.loads(text).items():
+        if not isinstance(table, dict):
+            raise ValueError("a budget entry is not a table")
+        if set(table) - {"must_differ", "may_differ", "note"}:
+            raise ValueError("a budget table has an unknown key")
+        out[name] = Budget(
+            tuple(Entry.parse(e) for e in table.get("must_differ", ())),
+            tuple(Entry.parse(e) for e in table.get("may_differ", ())),
+        )
+    return out
+
+
+def _typed(leaves: dict[Path, object], path: Path) -> object:
+    """A leaf with its JSON type: Python equates `True` with `1` and `1` with `1.0`."""
+    if path not in leaves:
+        return _ABSENT
+    return (type(leaves[path]).__name__, leaves[path])
+
+
+def diff_paths(base: dict[str, Any], head: dict[str, Any]) -> list[Path]:
+    """The leaf paths whose value differs between two records (added and removed ones too)."""
+    a, b = flatten(base), flatten(head)
+    return sorted((p for p in a.keys() | b.keys() if _typed(a, p) != _typed(b, p)), key=render)
+
+
+def compare(
+    base: dict[str, dict[str, Any]],
+    head: dict[str, dict[str, Any]],
+    budget: Budget,
+    *,
+    src_touched: bool = False,
+    budget_edited: bool = False,
+) -> Verdict:
+    """Check the head records against the base records under one slice budget.
+
+    Never allowed, whatever the budget: a deleted scenario; a new scenario in a change that
+    touches `src/`; an edit of the budget file in a change that touches `src/`. Then every
+    differing leaf must be covered by a `must_differ` or `may_differ` entry, and every
+    `must_differ` entry must cover at least one differing leaf.
+    """
+    verdict = Verdict()
+    if src_touched and budget_edited:
+        verdict.problems.append("budgets.toml is edited in a change that touches src/")
+    for name in sorted(base.keys() - head.keys()):
+        verdict.problems.append(f"{name}: scenario deleted")
+    if src_touched:
+        for name in sorted(head.keys() - base.keys()):
+            verdict.problems.append(f"{name}: new scenario in a change that touches src/")
+    seen: list[tuple[str, Path]] = []
+    allowed = (*budget.must_differ, *budget.may_differ)
+    for name in sorted(base.keys() & head.keys()):
+        for path in diff_paths(base[name], head[name]):
+            seen.append((name, path))
+            verdict.diffs.append(f"{name}:{render(path)}")
+            if not any(entry.covers(name, path) for entry in allowed):
+                verdict.problems.append(f"{name}: {render(path)} differs outside the budget")
+    for entry in budget.must_differ:
+        if not any(entry.covers(name, path) for name, path in seen):
+            verdict.problems.append(f"budget entry {entry} has no diff")
+    return verdict
