@@ -12,6 +12,9 @@ have their own):
   --layout PATH                Column layout (YAML or JSON) for fixed-width input.
   --detectors TEXT             Which detectors to run.
   --ner-model TEXT             NER model for the name detector.
+  --save                       Keep the scan as a record in the project library.
+  --library DIR                Library folder for --save and --output-detail.
+  --output-detail              Write per-table detail (holds values) to library scratch.
   --show-fields                Show per-field detail.
   -o, --output PATH            Save the value-free scan JSON; - writes to stdout.
   --json                       Emit a JSON result on stdout.
@@ -39,6 +42,11 @@ Examples:
 
   decoy scan data.csv --has-header --output scan.json
     Save the value-free scan to scan.json, then: decoy scan fields scan.json
+
+  decoy scan raw.csv --no-header --column-names id,name,email --save
+    Keep the scan in the library. A saved scan never takes field names from a row
+    of the file, so a CSV needs declared names; Parquet and fixed-width are fine.
+    Compare the last two saved scans with: decoy scan diff --latest
 
   decoy scan data.csv --has-header --output -
     Stream the scan JSON to stdout for downstream tooling.
@@ -100,6 +108,10 @@ Examples:
   decoy scan diff baseline.json new.json --strict
     Same, but exit 4 on drift (PII bucket bumped up, new high-PII field, or
     new quasi-identifier group). Wire this into CI.
+
+  decoy scan diff --latest
+    Compare the two newest saved scans (see decoy scan --save). OLD and NEW can
+    also be record ids or refs such as scan-set/latest~1.
 
   decoy scan diff baseline.json new.json --json | jq '.drift'
     Boolean drift flag for scripting.

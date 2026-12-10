@@ -542,7 +542,7 @@ Dependencies across the sections:
 | 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (owner 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
 | 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
-| 1.1 | Run in production pipelines | 64, 85, 41, BEHAVIOR-VERSION, SEAM-REASONS; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 25 | yes |
+| 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 25 | yes |
 | end of Section 1 | One benchmark sweep | every mask strategy and generate provider on every route | n/a | no |
 
 Detail for each release: [section-1.md](releases-1x/section-1.md).
@@ -627,7 +627,7 @@ when it is triaged.
 | Bucket | Themes | Goes to |
 |---|---|---|
 | 1.x minor (17) | generate options (renamed parent with `condition_on`, number-type inference, `unique_together`) | 1.6 fill |
-| | run and observability (chunked progress events, `RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
+| | run and observability (`RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
 | | connectors (one retry choke point, a readable-sink protocol for wrapper sinks) | 1.8 fill |
 | | scan and post-scan (multi-table drift baseline, all-null key columns, gate memory pressure read as out of memory) | 1.12 fill |
 | | library and layout (writer sentry edge cases, fsck repair of special files, hard-link-aware layout identity) | 1.3 fill (L3b, L5b) |

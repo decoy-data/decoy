@@ -266,3 +266,24 @@ def test_scratch_and_allocation_dacls_are_owner_only_on_windows(root: Path) -> N
         for path in (_scratch_dir(root), alloc.path):
             owned, closed = _protected_dir._win_state(str(path))  # type: ignore[attr-defined]
             assert owned and closed
+
+
+# -- expiry of kept allocations (1.1a L2 review) ---------------------------------------------
+
+
+def test_sweep_removes_only_the_expired_kept_allocations(root: Path) -> None:
+    from datetime import datetime, timezone
+
+    library = open_library(root, probe=_local)
+    with library.scratch("scan-detail", INVOCATION, ttl=timedelta(hours=24)) as kept:
+        pass
+    with library.scratch("sample", "b" * 32, ttl=timedelta(hours=1)) as soon:
+        pass
+    staging_dir = root / "scratch" / "staging-x"
+    staging_dir.mkdir()
+    (staging_dir / "rows.csv").write_text("a\n", encoding="utf-8")
+    later = datetime.now(timezone.utc) + timedelta(hours=2)
+    assert _scratch.sweep_expired(library, now=later) == [soon.path.name]
+    assert kept.path.exists() and not soon.path.exists() and staging_dir.exists()
+    assert _scratch.sweep_expired(library, now=later + timedelta(days=1)) == [kept.path.name]
+    assert staging_dir.exists()  # no marker, so only `decoy library clean` removes it

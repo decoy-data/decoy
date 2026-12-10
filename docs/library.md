@@ -2,8 +2,8 @@
 
 Decoy keeps small, value-free records about your pipelines (scan snapshots, run results,
 evidence manifests, sample-run metadata) in one library per project. This page describes what
-exists so far. `decoy run` stores its evidence and run-result records (below); scan and sample
-records arrive in later releases. `decoy library path`, `fsck`, `list`, `show`, `diff` and `ref`
+exists so far. `decoy run` stores its evidence and run-result records (below), and `decoy scan --save` stores
+a scan record; sample records arrive in a later release. `decoy library path`, `fsck`, `list`, `show`, `diff` and `ref`
 read, check and name what is there.
 
 Code: `src/decoy/cli/library/`. Plan: `plan/local-record-library:docs/plans/2026-11-05-local-record-library.md`.
@@ -348,3 +348,31 @@ The library's `.gitignore` ignores `scratch/`, in `.decoy/` and in any `--librar
 On Linux and macOS every file the library creates (records, refs, the lock file) is 0600 and every folder it creates is 0700.
 A folder that already existed (your project folder, or a `.decoy/` you made) keeps its mode. On
 Windows the files and folders inherit the project folder's permissions.
+
+## Scan records
+
+`decoy scan SOURCES --save` writes the value-free scan (`scan-set/v1`) as one `scan-set` record.
+Saving is opt-in: a plain `decoy scan` writes nothing. `--library DIR` picks another library
+folder, as for `decoy run`. `--json` gains a `library` member (`status`, `root`, `record_id`) only
+when `--save` or `--output-detail` is given. A save that fails prints a warning and keeps the
+exit code.
+
+A record keeps field names, so a name must never come from a row of the file. `--save` takes:
+
+- a delimited file only as `--no-header --column-names a,b,c` (row 1 is then scanned as data);
+- a Parquet file, or a fixed-width file with its layout;
+- local files only.
+
+Anything else is refused with exit 1 before any file is read. If your CSV has a header row,
+remove that row first, or scan without `--save`. Source paths in the record are relative to the
+project folder.
+
+`decoy scan diff --latest` compares the newest scan record with the one before it that has the
+same table names. `scan diff` also takes a record id, an id prefix of 8 or more hex digits, a
+ref such as `scan-set/latest~1`, or the path of a record file. `scan fields` and `scan show` take
+the path of a record file.
+
+`--output-detail` writes the per-table detail (top values, min, max), which can hold cell
+values, to `.decoy/scratch/scan-detail-*/scan-detail.json`. The file is private to you and
+removed after 24 hours (`decoy library clean` removes it sooner). It needs the library, so it is
+refused when `DECOY_LIBRARY=off`.

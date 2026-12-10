@@ -34,20 +34,35 @@ from decoy.cli.scanning._multi import (
     scan_failure,
     table_name_from_path,
 )
+from decoy.cli.scanning._save import (
+    LIBRARY_OPTION,
+    OUTPUT_DETAIL_OPTION,
+    SAVE_OPTION,
+    ScanSaveRequest,
+    check_savable,
+)
+from decoy.cli.scanning._saved import DIFF_LIBRARY_OPTION, LATEST_OPTION, resolve_pair
 
 __all__ = [
     "API_SPELLING",
     "CLI_SPELLING",
     "DEFAULT_SCAN_ROWS",
     "DETECTORS_OPTION",
+    "DIFF_LIBRARY_OPTION",
+    "LATEST_OPTION",
+    "LIBRARY_OPTION",
     "NER_MODEL_OPTION",
+    "OUTPUT_DETAIL_OPTION",
+    "SAVE_OPTION",
     "SCAN_EPILOG",
     "DetectorsUsageError",
     "SampleStrategy",
     "ScanDiff",
     "ScanRun",
+    "ScanSaveRequest",
     "ScanSpelling",
     "ScanUsageError",
+    "check_savable",
     "check_scan_options",
     "core_bytes",
     "detector_members",
@@ -56,6 +71,7 @@ __all__ = [
     "is_fixed_width_path",
     "pii_bucket",
     "preflight",
+    "resolve_pair",
     "resolve_pre_scan",
     "resolve_sources",
     "run_scan",

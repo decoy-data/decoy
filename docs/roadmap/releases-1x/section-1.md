@@ -61,7 +61,6 @@ storage, and need a failed run to restart without redoing finished tables.
 |---|---|---|---|
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | engine release, then C0, C1, C2a, C2b, C3 | 5 |
-| 41 L5a-cli progress | [library](../groups/library.md) | one slice, plan passed | 1 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (owner 2026-11-22) | about 2 |
 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (owner 2026-11-22); plans passed | about 2 |
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
@@ -75,8 +74,7 @@ Moved out on 2026-12-10: 64b CLI-DB-SRC (about 5 slices, with its Postgres CI la
 because the owner put the database sources in Section 2. Nothing moved back in its place. 1.1 was the
 largest minor.
 
-Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minors on chunked
-progress events and the subset signal in `decoy.mask()` and `decoy tokenize`.
+Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minor on the subset signal in `decoy.mask()` and `decoy tokenize`.
 
 If 1.1 does not fit, SEAM-REASONS moves to 1.6 as fill.
 

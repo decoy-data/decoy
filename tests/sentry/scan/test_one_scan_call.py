@@ -98,7 +98,7 @@ def test_a_seeded_direct_scan_call_is_rejected() -> None:
 
 
 def test_the_walk_is_not_empty_and_finds_the_owner() -> None:
-    assert _walk().get(OWNER) == {"scan_descriptors"}
+    assert _walk().get(OWNER) == {"scan_descriptors", "detail_document"}
 
 
 def test_every_allowlist_entry_is_still_live() -> None:
