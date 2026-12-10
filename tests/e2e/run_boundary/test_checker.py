@@ -128,6 +128,23 @@ def test_json_type_and_container_changes_are_diffs(repo: Path, old: dict, new: d
     assert check(repo, "L2").returncode == 1
 
 
+def test_an_array_and_an_object_with_a_bracket_key_are_different(repo: Path) -> None:
+    write(repo, "alpha", {**ALPHA, "outputs": ["x"]})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "seed")
+    write(repo, "alpha", {**ALPHA, "outputs": {"[0]": "x"}})
+    assert check(repo, "L2").returncode == 1
+
+
+def test_a_key_that_holds_a_slash_does_not_satisfy_a_nested_entry(repo: Path) -> None:
+    """SR-C1 must differ at json/native_route/declines; a literal key of that text is not it."""
+    write(repo, "alpha", {**ALPHA, "json": {**ALPHA["json"], "native_route/declines": []}})
+    done = check(repo, "SR-C1")
+    assert done.returncode == 1
+    assert "alpha:json/native_route/declines has no diff" in done.stdout
+    assert "differs outside the budget" in done.stdout  # and the literal key is itself a diff
+
+
 def test_a_source_file_moved_out_of_src_still_counts_as_a_src_change(repo: Path) -> None:
     git(repo, "mv", "src/mod.py", "moved_mod.py")
     write(repo, "gamma", ALPHA)
