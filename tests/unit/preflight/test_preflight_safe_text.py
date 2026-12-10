@@ -15,9 +15,8 @@ from typing import IO, TYPE_CHECKING, Any, NoReturn
 import pandas as pd
 import pytest
 import yaml
-from click.testing import Result
 from tests.csv_sources import csv_source
-from typer.testing import CliRunner
+from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_USAGE
@@ -92,7 +91,7 @@ def _estimate(**fields: object) -> CapacityEstimate:
         "route": "out_of_core",
         "message": CANARY,
     }
-    return CapacityEstimate(**{**base, **fields})
+    return CapacityEstimate(**{**base, **fields})  # type: ignore[arg-type]
 
 
 def _patch_estimate(
