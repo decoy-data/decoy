@@ -199,7 +199,9 @@ $DECOY_HOME/                 this user, every client (default ~/.decoy; exists t
 - **Client area.** `<project root>/rules/`, and only when `find_project` finds a project marker.
   A folder with no marker has no client area: on main `decoy init -o FILE` works in any folder,
   and a `rules/` folder there can belong to another tool. A `LayoutError` from the lookup on the
-  `-o` path also gives no client area, as that path ignores it today.
+  `-o` path also gives no client area, as that path ignores it today. The lookup starts where
+  the other commands start: `--project` or `DECOY_PROJECT`, else the current folder. The folder
+  of `-o` is not used.
 - **Global area.** `decoy_home() / "rules"`. `DECOY_HOME` already moves it. A team shares global
   rules by keeping that folder as a checkout or a synced folder. The other candidate, a workspace
   folder above the client projects, needs a new marker kind and a change to the project walk. See
@@ -345,8 +347,9 @@ same sentry.
 
 Load-time check. `parse_rule_set(area, files)` validates each file's model, checks that ids are
 unique in the area, and then calls `column_entry` once for each rule with a fixed column name. It
-then checks a round trip: the entry `column_entry` built, parsed as a `ColumnDecision`
-(`strict=False`), must equal `rule.decision()` with one allowed difference, the namespace
+then checks a round trip: the entry `column_entry` built, cut down to the `ColumnDecision` fields
+(the `_own_decision` pattern of `_expand.py`, because the entry also holds `name`) and parsed with
+`strict=False`, must equal `rule.decision()` with one allowed difference, the namespace
 `column_entry` fills in (the column name) when the rule gives none and the strategy needs one.
 A rule that names an unknown strategy, a strategy the review does not offer, an
 unknown option, a wrong type or a missing required option is refused there, with the area and the
@@ -456,8 +459,10 @@ Rule column:
 - The rule sentence is put before a note that exists; it never replaces one. `StarterConfig.notes`
   holds one joined string for each column and has no separate parts, so no part is picked out.
   After the rule sentence comes: the note `apply_review` returned for the column, when there is
-  one (the join claim of a member that stays in its group); else the column's whole starter
-  note, word for word, after the fixed label `Decoy's note:`. That note is value-free today, and
+  one (the join claim of a member that stays in its group); else, for a column in
+  `starter.shared_facts` that the rule took out of its group, the stored note without its join
+  claim (`shared_facts[slot][0]`), so no stale claim is kept; else the column's whole starter
+  note, word for word. The last two come after the fixed label `Decoy's note:`. That note is value-free today, and
   it keeps the leading-zero warning and the model evidence.
 
 Declared key that a rule matched, added to the end of its note:
@@ -549,7 +554,7 @@ the canary tests holds a seeded marker. CLI tests set `DECOY_HOME` to a folder u
 | IR-E7 `test_unmatched_rule_is_not_an_error` | a rule that matches nothing | no error; its match count is 0 |
 | IR-E8 `test_declared_key_is_never_changed` | a declared relationship on `customer_id` with namespace `cust`, rule `*_id` to `redact` | both keys stay `hash` in `cust`; each note ends with the not-applied sentence; source is `decoy` |
 | IR-E9 `test_hash_rule_without_namespace_keeps_the_shared_group` | `customer_id` in two tables (an E1 group), rule `*_id` to `hash` with no namespace | both stay in the group namespace; `shared_keys` has the group; source is the area |
-| IR-E10 `test_a_rule_can_take_a_member_out_of_a_group` | the same scan, level 1 rule on `orders.customer_id` to `redact` | that column is `redact`; `shared_keys` is empty; the other member's note has no join claim |
+| IR-E10 `test_a_rule_can_take_a_member_out_of_a_group` | the same scan, level 1 rule on `orders.customer_id` to `redact` | that column is `redact`; `shared_keys` is empty; the other member's note has no join claim; the rule column's note does not hold `keeps the join` |
 | IR-E11 `test_load_refuses_each_bad_rule_with_its_id` | parametrized: unknown strategy, a strategy not offered in the review, unknown option, wrong option type, missing required option, `tag` key, `logical_type` key, `role` key, unknown classification, an id twice in one area (in two files), wrong `kind`, `prohibit` key, 201 rules | one error that lists every problem; each names the area and the rule id or the location; the code of the table in section 5 |
 | IR-E12 `test_rule_entry_equals_review_entry` | for each strategy the catalog offers, a rule with each catalog option set | the rule loads; the applied entry equals `column_entry` of the same strategy and options; parsed as a `ColumnDecision` it equals the rule's decision (with the filled-in namespace). Covers the `ner_` options of `text_mask` and `text_redact`, and a rule with no namespace on `hash` and `faker` |
 | IR-E13 `test_output_is_value_free` | canary cells; a rule whose `why` and `provider_config` values hold a second marker; one bad rule file with the marker in a strategy name | no marker in the config, notes, sources, match counts, any error text, or the log records of the call |
@@ -585,7 +590,6 @@ lines.
 | IR-C15 `test_rules_list_shows_both_areas` | `decoy rules list` and `--json` in the IR-C13 project | the client area first, then the global area; each with its files and rule ids, level names and selector keys; no `why` text |
 | IR-C16 `test_rules_check_reports_every_problem` | `decoy rules check` with one bad rule in each area | exit 2; both problems, each with its area and file; with good files exit 0 |
 | IR-C17 `test_rules_explain_matches_init` | `decoy rules explain customers.csv orders.csv --has-header --json` in the IR-C13 project, then `init --json` | one entry for each column with its source and strategy; the same sources and strategies as the `init` scaffold; no file written |
-
 | IR-C18 `test_a_folder_with_no_marker_has_no_client_area` | an unmarked folder that holds `rules/x.yaml` with content of another tool (not `decoy-rules/v1`); empty global area; `init a.csv --has-header -o p.yaml` | exit 0; the scaffold bytes and the `--json` object equal main |
 
 ### Fail-before proof
