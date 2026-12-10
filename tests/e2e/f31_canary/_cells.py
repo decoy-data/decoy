@@ -89,8 +89,13 @@ _DATE = {
 _REDACT = {"name": "email", "strategy": "redact"}
 
 
+CAST_CODE = "RowErrorsFailedError"  # the run error text names the exception type, no code member
+
+
 def _cast(p: Path, *flags: str, exit: int = 3) -> Scenario:
-    return Scenario(["run", str(_config(p, [_ID, _DATE])), *flags], exit, env=secret_env())
+    return Scenario(
+        ["run", str(_config(p, [_ID, _DATE])), *flags], exit, CAST_CODE, env=secret_env()
+    )
 
 
 def _native(p: Path) -> Scenario:
@@ -100,7 +105,15 @@ def _native(p: Path) -> Scenario:
     lane owns it."""
     cfg = _config(p, [_ID, {"name": "email", "strategy": "hash", "namespace": "n"}])
     (p / "in.csv").write_text(f"id,email\n0,{CELL}_a\n1,{CELL}_b,extra,more\n", encoding="utf-8")
-    return Scenario(["run", str(cfg), "--native"], 1, env=secret_env(), native=True)
+    # The source-read failure of the capacity step: exit 1 and this text in both modes. A crash, or
+    # `native_required_absent` (also exit 1), shows neither.
+    return Scenario(
+        ["run", str(cfg), "--native"],
+        1,
+        "source not parsed (ParserError)",
+        env=secret_env(),
+        native=True,
+    )
 
 
 def _cfg_default(p: Path) -> Path:
@@ -127,6 +140,7 @@ def _notify(p: Path, port: int) -> Scenario:
             "always",
         ],
         3,
+        CAST_CODE,  # the job's own failure, not the delivery's
         env=secret_env(),
         listener=True,
     )
@@ -237,7 +251,12 @@ def _token_cfg(p: Path) -> Path:
 
 def _tokenize_fail(p: Path) -> Scenario:
     cfg = _config(p, [_ID, {"name": "ghost", "strategy": "tokenize", "namespace": "people.ghost"}])
-    return Scenario(["tokenize", str(cfg), "--vault", "v.db"], 1, env=secret_env())
+    return Scenario(
+        ["tokenize", str(cfg), "--vault", "v.db"],
+        1,
+        "source_file.undeclared_column",
+        env=secret_env(),
+    )
 
 
 def _detokenize_wrong_vault(p: Path) -> Scenario:
@@ -245,7 +264,39 @@ def _detokenize_wrong_vault(p: Path) -> Scenario:
     (p / "tokenized.csv").write_text("id,email\n0," + CELL + "\n", encoding="utf-8")
     (p / "v.db").write_bytes(b"not a vault " + CELL.encode())
     return Scenario(
-        ["detokenize", str(cfg), "tokenized.csv", "--vault", "v.db"], 1, env=secret_env()
+        ["detokenize", str(cfg), "tokenized.csv", "--vault", "v.db"],
+        1,
+        "vault_not_a_token_vault",
+        env=secret_env(),
+    )
+
+
+def _tokenize_cast(p: Path) -> Scenario:
+    """A valid key and a date rule over text cells: the job fails while it holds the cells."""
+    rows = [{"id": str(n), "email": f"{CELL}_{n}@x.com", "born": f"{CELL}_{n}"} for n in range(3)]
+    cfg = _config(
+        p,
+        [
+            _ID,
+            {"name": "email", "strategy": "tokenize", "namespace": "people.email"},
+            {**_DATE, "name": "born"},
+        ],
+        rows=rows,
+    )
+    return Scenario(["tokenize", str(cfg), "--vault", "v.db"], 3, CAST_CODE, env=secret_env())
+
+
+def _unmask_charset(p: Path) -> Scenario:
+    """A valid key and a masked cell outside the fpe charset (`_` is not alphanumeric)."""
+    cfg = _config(
+        p, [_ID, {"name": "email", "strategy": "fpe", "namespace": "n", "charset": "alnum"}]
+    )
+    (p / "masked.csv").write_text(f"id,email\n0,{CELL}\n1,{CELL}b\n", encoding="utf-8")
+    return Scenario(
+        ["unmask", str(cfg), "masked.csv", "-o", "out.csv"],
+        3,
+        "FpeUnencryptableError",
+        env=secret_env(),
     )
 
 
@@ -307,7 +358,7 @@ CELLS: list[Cell] = [
     Cell(
         "subset-expression",
         "subset",
-        lambda p, _: Scenario(["subset", str(_subset_expr(p)), "--dry-run"], 1),
+        lambda p, _: Scenario(["subset", str(_subset_expr(p)), "--dry-run"], 1, "literal_error"),
     ),
     Cell("demo-seeded-folder", "demo", lambda p, _: _demo_seeded(p)),
     Cell(
@@ -327,6 +378,7 @@ CELLS: list[Cell] = [
         lambda p, _: Scenario(
             ["validate", "config", str(_config(p, [_ID, _REDACT], global_settings={"seed": CFG}))],
             1,
+            "int_parsing",
         ),
     ),
     Cell(
@@ -392,6 +444,8 @@ CELLS: list[Cell] = [
     Cell("fit-include-values", "fit", lambda p, _: _fit_values(p)),
     Cell("scan-saved", "scan", lambda p, _: _scan_saved(p)),
     Cell("tokenize-roundtrip", "tokenize", lambda p, _: _tokenize_ok(p)),
+    Cell("tokenize-cast-failure", "tokenize", lambda p, _: _tokenize_cast(p)),
+    Cell("unmask-charset-failure", "unmask", lambda p, _: _unmask_charset(p)),
     Cell("tokenize-missing-column", "tokenize", lambda p, _: _tokenize_fail(p)),
     Cell("detokenize-bad-vault", "detokenize", lambda p, _: _detokenize_wrong_vault(p)),
     Cell("unmask-weak-key", "unmask", lambda p, _: _unmask_fail(p)),
