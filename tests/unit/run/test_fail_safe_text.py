@@ -70,13 +70,22 @@ def test_f1_out_of_memory(tmp_path: Path) -> None:
 
 
 def test_f2_coded_capacity_refusal_labels_only_the_human_line(tmp_path: Path) -> None:
-    from decoy_engine.execution import ExecutionError
+    from decoy_engine import GenerationError, reasons
 
-    code = "out_of_core_insufficient_memory"
-    exc = ExecutionError(code=code, message=f"needs about 8 GB ({CANARY}).")
+    # A `ReasonCode` is a `str` subclass; the slot takes an exact `str`.
+    code = reasons.runtime.GENERATION_BUDGET_EXCEEDED
+    exc = GenerationError(code=code, message=f"needs about 8 GB ({CANARY}).")
     text = f"the job needs more memory than this host has ({code})."
-    assert exit_codes.exit_code_for(exc) == EXIT_CAPACITY
+    assert exit_codes.exit_code_for(exc) == EXIT_CAPACITY == 5
     _both(tmp_path, exc, text, human_line=f"capacity: {text}")
+
+
+def test_f9_an_engine_error_with_declared_text_shows_that_text(tmp_path: Path) -> None:
+    from decoy_engine import DecoyError
+    from decoy_engine.safe_output import SafeText
+
+    exc = DecoyError(SafeText.const("the declared diagnostic, safe to show."))
+    _both(tmp_path, exc, "the declared diagnostic, safe to show.")
 
 
 @pytest.mark.parametrize(

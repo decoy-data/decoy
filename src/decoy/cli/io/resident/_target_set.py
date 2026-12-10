@@ -28,15 +28,13 @@ class TargetTableMissingError(Exception):
     def __init__(self, tables: list[str]) -> None:
         from decoy_engine.safe_output import SafeText
 
-        message = "the engine did not return a declared target table: " + ", ".join(tables)
-        super().__init__(message)
-        store_text(
-            self,
-            SafeText.literal_template(
-                "the engine did not return a declared target table: {tables}",
-                texts={"tables": joined([name_text(t) for t in tables])},
-            ),
+        text = SafeText.literal_template(
+            "the engine did not return a declared target table: {tables}",
+            texts={"tables": joined([name_text(t) for t in tables])},
         )
+        message = str(text)
+        super().__init__(message)
+        store_text(self, text)
         self.code = TARGET_TABLE_MISSING
         self.message = message
         self.tables = tuple(tables)

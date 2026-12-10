@@ -24,29 +24,6 @@ ROWS_MAX = 1000
 RAISE_ROWS_HINT = "raise --rows so the scaled tables can meet the per-parent bound."
 
 
-def flag_text(flag: str) -> SafeText:
-    """The typed text of one of the CLI's own flag names (`--vault`), never a user's text."""
-    from decoy_engine.safe_output import SafeText
-
-    known = {
-        "--chunked": SafeText.const("--chunked"),
-        "--chunk-size": SafeText.const("--chunk-size"),
-        "--evidence-out": SafeText.const("--evidence-out"),
-        "--integrity-out": SafeText.const("--integrity-out"),
-        "--notify": SafeText.const("--notify"),
-        "--vault": SafeText.const("--vault"),
-        "--fidelity": SafeText.const("--fidelity"),
-        "--explain-plan": SafeText.const("--explain-plan"),
-        "--post-validate": SafeText.const("--post-validate"),
-        "--post-validate-enforce": SafeText.const("--post-validate-enforce"),
-        "--native": SafeText.const("--native"),
-        "--duckdb-source": SafeText.const("--duckdb-source"),
-        "--out-dir": SafeText.const("--out-dir"),
-        "--rows": SafeText.const("--rows"),
-    }
-    return cast("SafeText", known[flag])
-
-
 def refusal(rows: int, flags: Sequence[SafeText], has_mask_table: bool) -> SafeText | None:
     """Why `--rows` cannot run here, as typed text, or None. Names flags and tables only.
 

@@ -1,19 +1,32 @@
 """The `--vault` transaction of `decoy run`: usage and write errors, and the durable commit."""
 
+from __future__ import annotations
+
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from decoy._atomic import destination_entry
 from decoy._safe_messages import SafeMessageError
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 class _VaultUsageError(Exception):
     """--vault on a config that cannot vault; user error (exits EXIT_USAGE)."""
 
 
-VAULT_WRITE_FAILED = (
-    "vault_write_failed: the vault could not be written durably, so no masked output was "
-    "written. Check the vault's directory (free space, permissions) and re-run."
-)
+def vault_write_failed_text() -> SafeText:
+    """The one sentence of a vault that could not be made durable (exit 3)."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "vault_write_failed: the vault could not be written durably, so no masked output "
+            "was written. Check the vault's directory (free space, permissions) and re-run."
+        ),
+    )
 
 
 class _VaultWriteError(SafeMessageError):
@@ -66,7 +79,6 @@ def _commit_vault(vault_writer, vault: Path) -> None:
     the constant `vault_write_failed` text, because an OSError's text names the path.
     """
     from decoy_engine import VaultError
-    from decoy_engine.safe_output import SafeText
 
     failed = False
     try:
@@ -77,9 +89,4 @@ def _commit_vault(vault_writer, vault: Path) -> None:
         failed = True
     if failed:
         # Raised outside the handler: an OSError's text names the path.
-        raise _VaultWriteError(
-            SafeText.const(
-                "vault_write_failed: the vault could not be written durably, so no masked output "
-                "was written. Check the vault's directory (free space, permissions) and re-run."
-            )
-        )
+        raise _VaultWriteError(vault_write_failed_text())

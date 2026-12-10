@@ -24,7 +24,7 @@ from decoy.cli.run._context import (
     UsageRefusal,
 )
 from decoy.cli.run._errors import OutDirUsageError
-from decoy.cli.run._vault import VAULT_WRITE_FAILED, _VaultWriteError
+from decoy.cli.run._vault import _VaultWriteError
 
 CANARY = "DECOY_CANARY_F31_9K2M"
 TEXT = SafeText.const("refused: names a flag only.")
@@ -57,23 +57,20 @@ def test_k1_a_plain_str_under_strict_raises_and_in_production_stores_nothing(
 
 
 def test_k1_vault_write_error_keeps_the_constant_text() -> None:
-    from decoy.cli.run import _vault
+    from decoy.cli.run._vault import vault_write_failed_text
 
     with strict_checks():
-        exc = _VaultWriteError(
-            SafeText.const(
-                "vault_write_failed: the vault could not be written durably, so no masked output "
-                "was written. Check the vault's directory (free space, permissions) and re-run."
-            )
-        )
-    assert str(exc) == VAULT_WRITE_FAILED == _vault.VAULT_WRITE_FAILED
+        exc = _VaultWriteError(vault_write_failed_text())
+    assert str(exc) == str(vault_write_failed_text())
+    assert str(exc).startswith("vault_write_failed: the vault could not be written durably")
 
 
-def test_k1_out_dir_error_text_is_the_registry_text() -> None:
+def test_k1_out_dir_error_keeps_the_code_and_the_message_contract() -> None:
     exc = OutDirUsageError(CANARY)
     assert str(exc) == exc.message == OUTPUT_DIR_UNUSABLE.message()
-    assert str(message_of(exc)) == OUTPUT_DIR_UNUSABLE.message()
+    assert exc.args == (OUTPUT_DIR_UNUSABLE.message(),)
     assert exc.code == OUTPUT_DIR_UNUSABLE.code
+    assert str(message_of(exc)) == f"{exc.code}: {exc.message}"
 
 
 def test_k1_target_table_missing_names_each_table_as_a_name() -> None:
@@ -118,7 +115,7 @@ def _error(result) -> str:
         (UsageRefusal(SafeText.const("--rows names a flag.")), "--rows names a flag."),
         (EvidenceWriteRefusal(SafeText.const("evidence write failed.")), "evidence write failed."),
         (DeliveryRefusal(SafeText.const("nothing was delivered.")), "nothing was delivered."),
-        (OutDirUsageError(), OUTPUT_DIR_UNUSABLE.message()),
+        (OutDirUsageError(), f"{OUTPUT_DIR_UNUSABLE.code}: {OUTPUT_DIR_UNUSABLE.message()}"),
         (
             TargetTableMissingError(["customers"]),
             "the engine did not return a declared target table: customers",
@@ -170,3 +167,18 @@ def test_k4_usage_refusals_are_typed_with_the_same_words(
         result = runner.invoke(app, ["run", str(cfg), "--json", *flags])
     assert result.exit_code == 1, result.output
     assert _error(result) == shown
+
+
+def test_k5_a_malformed_project_marker_keeps_its_path_and_remedy_for_sample(
+    tmp_path: Path,
+) -> None:
+    cfg = _config(tmp_path)
+    marker = tmp_path / "decoy.yaml"
+    marker.write_text("kind: something-else\n", encoding="utf-8")
+    with strict_checks():
+        result = runner.invoke(app, ["run", str(cfg), "--sample", "5", "--json"])
+    assert result.exit_code == 1, result.output
+    assert _error(result) == (
+        f"{marker} is not a valid Decoy project marker: it must be a small YAML file with "
+        "`kind: decoy-project/v1`, owned by you and not a link."
+    )

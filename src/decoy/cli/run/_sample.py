@@ -24,7 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import name_text
+from decoy._safe_messages import message_of, name_text
 from decoy.cli import gen
 from decoy.cli.io import (
     OUTPUT_PATH_ESCAPES,
@@ -91,21 +91,17 @@ def open_sample_layout(scratch: Path) -> RunLayout:
 
 
 def _project_refusal_text(failure: LayoutError) -> SafeText:
-    """The typed text of a project refusal. The layout descriptors are still plain `str`, so the
-    wording is rebuilt here: the known case in full, any other by its code alone."""
+    """The typed text a project refusal carries (the registry owns the sentence). A layout error
+    with no typed text yet is named by its code alone."""
     from decoy_engine.safe_output import SafeText
 
-    if failure.code == PROJECT_NOT_FOUND.code:
-        text = SafeText.const(
-            "No Decoy project found for the pipeline's folder. Make one with `project new <dir>`, "
-            "or pass a pipeline path."
-        )
-    else:
-        text = SafeText.literal_template(
+    return message_of(failure) or cast(
+        "SafeText",
+        SafeText.literal_template(
             "{code}: the pipeline's project folder cannot be used.",
             texts={"code": name_text(failure.code)},
-        )
-    return cast("SafeText", text)
+        ),
+    )
 
 
 def require_project(ctx: RunContext) -> None:

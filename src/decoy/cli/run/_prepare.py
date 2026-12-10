@@ -192,7 +192,7 @@ def refuse_preview(ctx: RunContext) -> None:
 
     assert ctx.rows is not None
     flags = [
-        gen.flag_text(name)
+        name_text(name)
         for name, given in (
             ("--chunked", ctx.chunked),
             ("--chunk-size", ctx.chunk_size is not None),
@@ -255,7 +255,7 @@ def refuse_sample(ctx: RunContext) -> None:
         if given(ctx):
             raise UsageRefusal(
                 SafeText.literal_template(
-                    "--sample cannot run with {flag}.", texts={"flag": gen.flag_text(flag)}
+                    "--sample cannot run with {flag}.", texts={"flag": name_text(flag)}
                 )
             )
     raw = ctx.raw_cfg
