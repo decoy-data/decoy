@@ -480,6 +480,7 @@ def test_an_external_library_keeps_paths_relative_to_the_project(
     (project / "data").mkdir()
     _headerless(project / "data" / "a.csv")
     elsewhere = tmp_path / "cache" / "records"
+    elsewhere.parent.mkdir()
     args = [str(project / "data" / "a.csv"), *NAMES, "--save", "--json"]
     env = None
     if how == "flag":
@@ -488,6 +489,7 @@ def test_an_external_library_keeps_paths_relative_to_the_project(
         env = {"DECOY_LIBRARY": str(elsewhere)}
     result = _scan(*args, env=env)
     assert result.exit_code == EXIT_OK, result.output
+    assert json.loads(result.stdout)["library"]["status"] == "saved"
     library = open_library(elsewhere)
     (row,) = library.rows(kind="scan-set")
     payload = library.get(row.id).raw["payload"]
