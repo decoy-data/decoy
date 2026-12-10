@@ -1,0 +1,219 @@
+[[no_data]]
+command = "project new"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "project show"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "project list"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "models list"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "upgrade"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "info"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "list"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "show"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "schema"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[pending]]
+command = "init"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "explain"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "fmt"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "convert"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "doctor"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "setup"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "models install"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "ci check"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report show"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report render"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report verify"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report fidelity"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report integrity"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report diff"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "report vault"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library path"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library fsck"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library list"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library show"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library diff"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library ref"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library prune"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library clean"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[pending]]
+command = "library export"
+reason = "cell comes in the second canary PR (AC4c); AC3b deletes this table"
+
+[[deliberate]]
+command = "fit"
+place = "file:proj/snap.json"
+marker = "CELL"
+reason = "fit --include-values writes the source's top values into the snapshot on purpose (audit owner decision 5)"
+
+[[deliberate]]
+command = "run"
+place = "file:proj/out/*/*/masked.csv"
+marker = "CELL"
+reason = "a passthrough column copies source cells into the target file, which is the product of a run"
+
+[[known_leak]]
+cell = "run-compile-config-default/human"
+surface = "stderr"
+marker = "CFG"
+closes = "AC1c"
+reason = "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "run-compile-config-default/json"
+surface = "stdout.json:error"
+marker = "CFG"
+closes = "AC1c"
+reason = "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "run-compile-config-default/json"
+surface = "stdout.json:messages[].message"
+marker = "CFG"
+closes = "AC1c"
+reason = "plan_compile_error_fields passes exc.message (a config literal) through (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-compile-config-default/human"
+surface = "stderr"
+marker = "CFG"
+closes = "AC1c"
+reason = "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-compile-config-default/json"
+surface = "stdout.json:messages[].message"
+marker = "CFG"
+closes = "AC1c"
+reason = "validate prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-gate-compile-config-default/human"
+surface = "stderr"
+marker = "CFG"
+closes = "AC1c"
+reason = "the hidden gate command prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-compile-config-default-sub/human"
+surface = "stderr"
+marker = "CFG"
+closes = "AC1c"
+reason = "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-compile-config-default-sub/json"
+surface = "stdout.json:error"
+marker = "CFG"
+closes = "AC1c"
+reason = "validate compile prints the compile message with the config literal (cli/extras.py:239); slice AC1c closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-preflight-unreadable/human"
+surface = "stderr"
+marker = "CFG"
+closes = "AC1d"
+reason = "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+
+[[known_leak]]
+cell = "validate-preflight-unreadable/json"
+surface = "stdout"
+marker = "CFG"
+closes = "AC1d"
+reason = "the preflight source check prints the path from the config (cli/preflight/_checks.py:76); slice AC1d closes it and deletes this row"
+
+[[deliberate]]
+command = "tokenize"
+place = "file:proj/v.db"
+marker = "CELL"
+reason = "the token vault holds the source values it maps tokens back to, by design"

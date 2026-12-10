@@ -266,6 +266,11 @@ kind = "json"
 consumer = "tests/sentry/test_lint_debt.py"
 split = true
 
+[[sentry]]
+id = "f31-canary-exceptions"
+baseline = "tests/sentry/baselines/f31-canary-exceptions.json"
+kind = "from_file"
+
 [retired]
 
 [retired_files]
