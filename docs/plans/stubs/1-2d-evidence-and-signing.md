@@ -43,6 +43,10 @@ Starting text: sections 4 (EV-0), 10 and 11 of revision 2 (`git show b63dd820:do
   signing key. No private key file in either repo; tests make keys at run time.
 - The crypto inventory (CI-E1, CI-C1) runs last: census of crypto imports in `src/` only; label
   rows from `DERIVATION_LABELS`.
+- 1.2a records `params` and `params_fingerprint` in the run result only. The manifest gets them
+  here: extend the engine `EvidencePayload` (`E:src/decoy_engine/records/_payloads.py:126`, it
+  forbids extra fields) and its export rules in an engine slice, release it, then add the CLI
+  section. A default run must still store, read and export both library records.
 - Owner questions Q12 (signing needs a configured post-scan) and Q13 (owner-only PEM key in 1.2).
 
 Depends on: nothing in 1.2a. Size: about 8 slices (EV-0, two verifier, three producer, two
