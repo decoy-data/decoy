@@ -309,11 +309,12 @@ def test_diff_latest_reports_a_new_column(project: Path) -> None:
     cols = ["--no-header", "--column-names"]
     assert _scan(str(src), *cols, "id,name", "--save").exit_code == EXIT_OK
     assert _scan(str(src), *cols, "id,other", "--save").exit_code == EXIT_OK
+    assert _scan(str(src), *cols, "id,third", "--save").exit_code == EXIT_OK
     result = runner.invoke(app, ["scan", "diff", "--latest", "--json"])
     assert result.exit_code == EXIT_OK, result.output
     changes = json.loads(result.stdout)["changes"]
-    assert [r["name"] for r in changes["added"]] == ["other"]
-    assert [r["name"] for r in changes["removed"]] == ["name"]
+    assert [r["name"] for r in changes["added"]] == ["third"]  # the newest two, not the oldest
+    assert [r["name"] for r in changes["removed"]] == ["other"]
 
 
 def test_diff_by_id_prefix_and_by_latest_ref(project: Path) -> None:
