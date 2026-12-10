@@ -535,7 +535,7 @@ In order:
 
 1. A fix that a user reports and that breaks a function or loses data, in its own patch.
 2. Broken-today items from the inbox that miss 1.0, and row 24zr SETUP-NER-JSON ([release](groups/release.md)).
-3. The Maintenance rows and maintenance candidates in [health](groups/health.md).
+3. The Maintenance rows and maintenance candidates in [health](groups/health.md). This includes TNR-TEST-SIZE and TNR-REL-FALLBACK, and TNR-API-MANIFEST once 1.0 has shipped (owner 2026-12-10). The other TNR rows are placed in [post-1.0-plan.md](post-1.0-plan.md).
 4. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
    FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING, FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are
    1.0 rows (owner 2026-11-22, fast path), not 1.0.x. Output bytes must not change.

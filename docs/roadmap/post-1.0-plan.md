@@ -70,8 +70,12 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.3 | CHUNK-PARALLEL | [run](groups/run.md) |
 | 1.3 | 58b F25 quotas, opt-in with no default quota | [run](groups/run.md) |
 | 1.3 | 74b F26 `decoy cleanup` and stage reclaim | [run](groups/run.md) |
-| 1.x, any minor | TNR-TEST-SIZE, TNR-REL-FALLBACK and TNR-PLAN (none needs another first); after TNR-PLAN, TNR-ROUTES, TNR-DESCRIPTORS, TNR-REDACT-CATALOG, TNR-LIFECYCLE; TNR-API-MANIFEST after 1.0 (engine audit 2026-11-25) | [health](groups/health.md) |
-| 1.x, last | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25) | [health](groups/health.md) |
+| 1.0.x patches (fill) | TNR-TEST-SIZE, TNR-REL-FALLBACK; TNR-API-MANIFEST after 1.0 (manifest only) | [health](groups/health.md) |
+| 1.x, routing program (next to 1.1) | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. Plan: engine `docs/plans/2026-12-10-routing-1x.md` (branch `plan/routing-1x`) | [run](groups/run.md), [health](groups/health.md) |
+| 1.x, between two minors, after the routing program | TNR-ROUTES (the `execution/` package moves touch every open branch, so they land while few branches are open) | [health](groups/health.md) |
+| 1.2 (before or inside) and 1.7 | TNR-DESCRIPTORS and TNR-REDACT-CATALOG, before the minors that add identifiers and masking options add more copied tables | [health](groups/health.md) |
+| 1.x, with the minor that next touches each function | the other three TNR-LIFECYCLE functions (`_build_seed_envelope`, `train_and_evaluate`, `_mask_chunk_native`) | [health](groups/health.md) |
+| 1.x, last | STRUCTURE-REVIEW (CLI pass; the engine pass ran 2026-11-25). It grades what is left after the TNR rows and lists the 2.0 items | [health](groups/health.md) |
 | 1.3 | 61b DELIV best-effort and exit 6 (1.0 refuses `best_effort` at validate) | [run](groups/run.md) |
 | 1.x | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
