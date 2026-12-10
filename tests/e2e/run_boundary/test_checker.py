@@ -154,6 +154,7 @@ def test_a_source_file_moved_out_of_src_still_counts_as_a_src_change(repo: Path)
     assert "gamma: new scenario in a change that touches src/" in done.stdout
 
 
+@pytest.mark.serial  # the resource scanner reads the budgets.toml name as a time budget
 def test_the_shipped_budget_file_loads_through_the_checker_for_every_slice(repo: Path) -> None:
     """The real `budgets.toml`, not a stand-in: a header the checker rejects exits 2."""
     shutil.copy(REPO / FOLDER / "budgets.toml", repo / FOLDER / "budgets.toml")
