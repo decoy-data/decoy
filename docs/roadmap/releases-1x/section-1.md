@@ -74,8 +74,7 @@ Moved out on 2026-12-10: 64b CLI-DB-SRC (about 5 slices, with its Postgres CI la
 because the owner put the database sources in Section 2. Nothing moved back in its place. 1.1 was the
 largest minor.
 
-Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minors on chunked
-progress events and the subset signal in `decoy.mask()` and `decoy tokenize`.
+Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minor on the subset signal in `decoy.mask()` and `decoy tokenize`.
 
 If 1.1 does not fit, SEAM-REASONS moves to 1.6 as fill.
 

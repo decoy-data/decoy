@@ -627,7 +627,7 @@ when it is triaged.
 | Bucket | Themes | Goes to |
 |---|---|---|
 | 1.x minor (17) | generate options (renamed parent with `condition_on`, number-type inference, `unique_together`) | 1.6 fill |
-| | run and observability (chunked progress events, `RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
+| | run and observability (`RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
 | | connectors (one retry choke point, a readable-sink protocol for wrapper sinks) | 1.8 fill |
 | | scan and post-scan (multi-table drift baseline, all-null key columns, gate memory pressure read as out of memory) | 1.12 fill |
 | | library and layout (writer sentry edge cases, fsck repair of special files, hard-link-aware layout identity) | 1.3 fill (L3b, L5b) |
