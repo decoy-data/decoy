@@ -223,8 +223,8 @@ def _phases(ctx: RunContext) -> None:
             _scopes.enter_context(detector_log(ctx.state, ctx.verbose))
             if _trace is not None:
                 # `run_pipeline(progress=...)` binds its sink over any outer binding, so the
-                # trace recorder rides on the fan-out for the full-frame and preview calls; the
-                # outer binding still reaches `--chunked`, which takes no sink.
+                # trace recorder rides on the fan-out for every call, `--chunked` included
+                # (it is the strict stream inside `run_pipeline`).
                 from decoy_engine.progress import use_progress
 
                 ctx.progress.add(_trace.recorder.on_event)

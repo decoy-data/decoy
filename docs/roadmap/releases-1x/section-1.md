@@ -61,7 +61,6 @@ storage, and need a failed run to restart without redoing finished tables.
 |---|---|---|---|
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | engine release, then C0, C1, C2a, C2b, C3 | 5 |
-| 41 L5a-cli progress | [library](../groups/library.md) | one slice, plan passed | 1 |
 | SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (owner 2026-11-22) | about 2 |
 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (owner 2026-11-22); plans passed | about 2 |
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
