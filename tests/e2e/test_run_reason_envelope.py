@@ -204,7 +204,6 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
         ModelUnavailableError,
         PostScanRouteError,
         _execute._ChunkedGenerateError,
-        _execute._ChunkedFixedWidthError,
         _execute._ChunkedIntegrityError,
         _execute._ChunkedQuarantineError,
         TargetFormatError,
@@ -261,7 +260,7 @@ def _capacity() -> BaseException:
 )
 def test_classifier_failure_keeps_exit(tmp_path: Path, make, expected: int) -> None:
     broken = mock.patch(
-        "decoy_engine.reason_adapter.registered_families", side_effect=RuntimeError(MARKER)
+        "decoy_engine.reason_adapter.reason_from_exception", side_effect=RuntimeError(MARKER)
     )
     with broken:
         code, payload, out = _run_failing(tmp_path, make())

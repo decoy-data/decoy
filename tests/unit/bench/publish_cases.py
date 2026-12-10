@@ -22,7 +22,7 @@ RECORD = {
     "schema": cand.SCHEMA,
     "cli_version": "1.0.0",
     "cli_sha": "a" * 40,
-    "engine_tag": "v0.28.11",
+    "engine_tag": "v0.28.14",
     "engine_commit": "b" * 40,
     "sha256sums_sha256": "c" * 64,
 }
@@ -77,7 +77,7 @@ def invocation(
         "reason": None,
         "invocation_id": f"{kind}-{number}",
         "cli_version": RECORD["cli_version"],
-        "engine_version": "0.28.11",
+        "engine_version": "0.28.14",
         "route": route,
         "delivered": {t: {"rows": rows[t], "bytes": sizes[t]} for t in rows},
         "checks": dict.fromkeys(sc.REQUIRED_CHECKS[scenario], True),

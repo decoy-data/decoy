@@ -33,7 +33,9 @@ CLASSIFIER = {"integrity": True, "detectors": ["regex", "classifier"]}
 def _route_summary() -> str:
     from decoy_engine import reasons
 
-    return reasons.get("route", "post_scan_models_unsupported").summary
+    summary = reasons.get("route", "post_scan_models_unsupported").summary
+    # An engine error with its own registered code shows `<code>: <summary>` (F31 AC1b).
+    return f"post_scan_models_unsupported: {summary}"
 
 
 # --- AT-C2a5: --chunked ------------------------------------------------------------------------
@@ -51,7 +53,7 @@ def _route_summary() -> str:
 def test_chunked_refuses_a_model_post_scan_before_any_read(tmp_path: Path, post: dict) -> None:
     cfg = write_pipeline(tmp_path, post=post)
     with (
-        mock.patch("decoy.cli.run._execute.source_schema_and_chunks") as chunks,
+        mock.patch("decoy.cli.run._execute.lazy_sources") as chunks,
         mock.patch("decoy.cli.run._prepare._load_sources_from_config") as loads,
     ):
         result = runner.invoke(app, ["run", str(cfg), "--chunked", "--json"])

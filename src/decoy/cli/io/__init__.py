@@ -25,7 +25,6 @@ from decoy.cli._sources import (
     check_declared_before_acquire,
     duckdb_probe_config,
     duckdb_probe_raw,
-    iter_source_chunks,
     names_schema,
     parquet_schema,
     prepared_sources,
@@ -34,7 +33,6 @@ from decoy.cli._sources import (
     resolved_source_config,
     scan_gate_refusals,
     scan_prepared_sources,
-    source_schema_and_chunks,
 )
 from decoy.cli.io._batch import claim_dir as claim_dir
 from decoy.cli.io._component import is_portable_component
@@ -185,6 +183,9 @@ from decoy.cli.io._scan_set import (
     scan_set_from_data,
     select_table,
 )
+from decoy.cli.io._scratch_leftovers import doctor_row as scratch_doctor_row
+from decoy.cli.io._scratch_leftovers import leftover_scratch as leftover_scratch
+from decoy.cli.io._scratch_leftovers import run_start_line as scratch_run_line
 from decoy.cli.io._side_lock import SideFile as SideFile
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 from decoy.cli.io._source_facts import pipeline_source_facts
@@ -322,10 +323,10 @@ __all__ = [
     "is_target_format",
     "is_uri",
     "is_valid_name",
-    "iter_source_chunks",
     "layout_failures",
     "layout_issues",
     "lazy_sources",
+    "leftover_scratch",
     "list_pipelines",
     "load_detector_set",
     "load_scan_set",
@@ -386,11 +387,12 @@ __all__ = [
     "scan_gate_refusals",
     "scan_prepared_sources",
     "scan_set_from_data",
+    "scratch_doctor_row",
+    "scratch_run_line",
     "select_table",
     "shown_path",
     "side_file_default",
     "side_file_name",
-    "source_schema_and_chunks",
     "table_records",
     "target_format_issues",
     "target_parent_writable",

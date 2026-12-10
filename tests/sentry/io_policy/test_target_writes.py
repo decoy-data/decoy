@@ -109,9 +109,30 @@ def _allowed() -> dict[tuple[str, str], int]:
     return {(a.file, a.function): a.sites for a in ALLOWLIST}
 
 
+def _extra(found: dict[tuple[str, str], int]) -> dict[tuple[str, str], int]:
+    """The writes the guard rejects: more sites than the allowlist records for that function."""
+    allowed = _allowed()
+    return {k: n for k, n in found.items() if allowed.get(k, 0) < n}
+
+
+def test_allowlist_is_pinned_at_its_target() -> None:
+    """BD-C1: the one allowed site spools in-memory data to a private temp Parquet that is read
+    back as a source. It is not a target write, and `write_table` would change its bytes."""
+    assert set(_allowed()) == {("api.py", "_stage_source_entry")}
+
+
+def test_a_seeded_direct_write_is_rejected(tmp_path: Path) -> None:
+    pkg = tmp_path / "cli"
+    pkg.mkdir()
+    (pkg / "seed.py").write_text(
+        "import pyarrow.parquet as pq\ndef save(t, p):\n    pq.write_table(t, p)\n",
+        encoding="utf-8",
+    )
+    assert set(_extra(_tally(tmp_path))) == {("cli/seed.py", "save")}
+
+
 def test_no_table_write_outside_the_writer_module() -> None:
-    found, allowed = _tally(SRC), _allowed()
-    extra = {k: n for k, n in found.items() if allowed.get(k, 0) < n}
+    extra = _extra(_tally(SRC))
     assert not extra, f"table write outside cli/io/_targets.py: {sorted(extra)}"
 
 
@@ -757,12 +778,9 @@ def test_a_chunked_writer_call_in_the_run_package_is_red(tmp_path: Path) -> None
     pkg = tmp_path / "cli" / "run"
     pkg.mkdir(parents=True)
     live = (SRC / "cli/run/_execute.py").read_text(encoding="utf-8")
-    seeded = live.replace(
-        "            published[name] = sink.write_chunked(",
-        "            published[name] = write_chunked_output(",
-        1,
-    ).replace("    table_records,\n", "    table_records,\n    write_chunked_output,\n", 1)
+    stray = "\n\nfrom decoy.cli.io import write_chunked_output\n\n\ndef _stray(masked):\n    return write_chunked_output(masked)\n"
+    seeded = live + stray
     (pkg / "_execute.py").write_text(seeded, encoding="utf-8")
     assert tally(tmp_path, skip=CHOKE_POINT, finder=chunked_writer_sites) == {
-        ("cli/run/_execute.py", "_run_chunked_mask"): 1
+        ("cli/run/_execute.py", "_stray"): 1
     }

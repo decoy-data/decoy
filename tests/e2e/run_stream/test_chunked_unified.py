@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -49,7 +50,7 @@ def _files_in(dirs: set[Path], run_state: Path) -> dict[Path, str]:
     }
 
 
-def observe(root: Path, key: str) -> dict[str, Any]:
+def observe(root: Path, key: str, *flags: str) -> dict[str, Any]:
     """Run one `name@size` key under `root` and describe what the run left behind.
 
     The files are the declared targets plus any file the run created or changed beside them. A
@@ -61,7 +62,7 @@ def observe(root: Path, key: str) -> dict[str, Any]:
     dirs = {t.parent for t in targets}
     run_state = (root / ".decoy").resolve()
     before = _files_in(dirs, run_state)
-    result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size])
+    result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", size, *flags])
     after = _files_in(dirs, run_state)
     left = {p: h for p, h in after.items() if p in targets or before.get(p) != h}
 
@@ -118,10 +119,19 @@ def test_a_corrupt_parquet_source_is_refused_without_a_source_value(
     non_null = sum(len(col) - col.null_count for col in table.columns)
     assert len(forbidden) == non_null > 0, "a cell repeats or is too common to look for"
     assert all(len(c) >= 9 for c in forbidden), "a cell is short enough to occur by chance"
-    leaked = [c for c in forbidden if c in result.output]
+    # A cell counts only as a whole token. The --json result carries floats (elapsed_s) and hex
+    # digests, and a 10-digit id can occur by chance inside one of those, which made this flaky.
+    # JSON escapes (\n, \t, \") become spaces first, so an id on its own line still counts.
+    text = re.sub(r'\\(?:[nrtbf"/\\]|u[0-9a-fA-F]{4})', " ", result.output)
+    leaked = [c for c in forbidden if _as_token(c).search(text)]
     assert not leaked, f"{len(leaked)} source cell(s) in the output"
     for marker in ("@example.com", "@x.com", "ArrowInvalid", "Snappy", "decompress"):
         assert marker not in result.output, marker
+
+
+def _as_token(cell: str) -> re.Pattern[str]:
+    """Match `cell` only where no letter, digit or decimal point touches it on either side."""
+    return re.compile(rf"(?<![0-9A-Za-z.]){re.escape(cell)}(?![0-9A-Za-z])")
 
 
 def _record() -> None:

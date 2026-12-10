@@ -1,11 +1,11 @@
 """`decoy run` -- execute a masking or synthetic-generation pipeline.
 
 CLI.1 commit 3 (2026-06-01): rewired against the V2 engine spine.
-Non-chunked runs (the default) go through `run_pipeline`, the engine's
-unified entry point that profiles, compiles, and executes mask + generate
-tables in one call, using the engine's internal `PandasExecutionAdapter`.
-`--chunked` is a separate streaming path (`run_mask_chunked`), mask-only: compiled
-kernels when the whole table admits, the pandas oracle otherwise. `graph` and
+Every run goes through one `run_pipeline` call, the engine's unified entry point that
+profiles, compiles, and executes mask + generate tables, using the engine's internal
+`PandasExecutionAdapter`. `--chunked` is the strict stream of that same call, mask-only:
+compiled kernels when the whole table admits, the pandas oracle otherwise, and the run
+refuses when the engine cannot stream the config. `graph` and
 `convert` are V1-only and have no engine; the choke-point validator
 rejects them with a typed error before this module sees them.
 
@@ -26,12 +26,11 @@ from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContex
 from decoy.cli.run._execute import _load_sources_from_config, check_before_read
 from decoy.cli.run._pre_scan import PreScanModelRefused, check_pre_scan, finding_line
 from decoy.cli.run._prepare import _has_kind
-from decoy.cli.run._vault import VAULT_WRITE_FAILED
+from decoy.cli.run._vault import vault_write_failed_text
 from decoy.ui.output import setup_output
 
 __all__ = [
     "RUN_EPILOG",
-    "VAULT_WRITE_FAILED",
     "Mode",
     "NotifyOn",
     "PreScanModelRefused",
@@ -42,6 +41,7 @@ __all__ = [
     "check_pre_scan",
     "finding_line",
     "run",
+    "vault_write_failed_text",
 ]
 
 
@@ -82,6 +82,11 @@ Examples:
     kernels; the Route line says chunked stream (native), (pandas) or (mixed).
     (See: decoy explain substrate.)
 
+  decoy run pipeline.yaml --json
+    The run card's Sink line and `result.route.sink` say whether the run passed
+    the engine a target sink (`used`) or why not (a `run.sink_unused.*` code).
+    `used` means the CLI passed the sink, not that every table streamed.
+
   decoy run pipeline.yaml --notify webhook:https://hooks.example.com/x
     Notify a webhook after the run reaches its terminal state. Repeatable;
     kind in webhook/slack/email. Best-effort: a channel failure never
@@ -110,8 +115,8 @@ Examples:
   decoy run pipeline.yaml --post-validate-enforce
     Like --post-validate, but exit 4 (findings) when any hard check fails.
     In a project run folder the masked output is withheld after a hard
-    failure; with a fixed output folder it is still written. (The report flags are not supported
-    with --chunked.)
+    failure; with a fixed output folder it is still written. (--fidelity, --post-validate and
+    --post-validate-enforce are refused with --chunked; --explain-plan is allowed.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
 """
@@ -207,10 +212,12 @@ def run(
             "(very uneven weights such as [1, 1e-9, 1, 1] are refused), and a "
             "`when` condition only in the engine's supported form on text or "
             "null columns); the rows and values match a plain run, and a CSV target is "
-            "byte-identical. A Parquet target writes each chunk separately, so "
+            "byte-identical (except that an empty Parquet source leaves an existing CSV target "
+            "untouched, where a plain run writes a header). A Parquet target writes each chunk separately, so "
             "its file bytes can differ with --chunk-size. "
-            "Sources and targets use their declared format (csv or parquet; fixed_width "
-            "and CSV in a zip or tar archive are not supported with --chunked). "
+            "Sources are read in their declared format (csv, parquet or fixed_width) and "
+            "targets are written as csv or parquet; a fixed_width target and a CSV target in a "
+            "zip or tar archive are refused with --chunked. "
             "See: decoy explain chunked."
         ),
     ),
@@ -331,8 +338,7 @@ def run(
             "result's execution_plan metrics. This is the route decision, NOT "
             "the per-column masking rationale -- for that, use "
             "`decoy validate compile --explain` (pre-run). Default off; "
-            "report-only, never changes the exit code. Not supported with "
-            "--chunked."
+            "report-only, never changes the exit code."
         ),
     ),
     fidelity: bool = typer.Option(

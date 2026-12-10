@@ -691,9 +691,11 @@ def doctor(
         checks.append({"name": pkg, "kind": "soft", "status": status, "note": note})
 
     checks.extend(_resource_checks())
+    from decoy.cli.io import leftover_scratch, scratch_doctor_row
     from decoy.cli.models import doctor_rows
 
     checks.extend(doctor_rows())
+    checks.append(scratch_doctor_row(leftover_scratch()))
 
     overall = "fail" if hard_failed else "pass"
 

@@ -58,8 +58,17 @@ def _source_config(tmp_path: Path, src: Path, fmt: str) -> Path:
     return path
 
 
-def _run(cfg: Path, *flags: str):
-    return runner.invoke(app, ["run", str(cfg), "--chunked", *flags])
+@pytest.fixture(params=["chunked", "plain"])
+def route(request: pytest.FixtureRequest) -> str:
+    """Every read failure is value-free on both routes (AT-S2i): `--chunked` is the strict stream
+    of the same `run_pipeline` call a plain run makes, so a late bad byte reads the same."""
+    return request.param
+
+
+def _run(cfg: Path, *flags: str, route: str = "chunked"):
+    return runner.invoke(
+        app, ["run", str(cfg), *(["--chunked"] if route == "chunked" else []), *flags]
+    )
 
 
 class TestAt1BadCsvByteIsValueFree:
@@ -67,22 +76,22 @@ class TestAt1BadCsvByteIsValueFree:
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
     def test_late_invalid_utf8_byte_never_reaches_the_output(
-        self, tmp_path: Path, flag: str
+        self, tmp_path: Path, flag: str, route: str
     ) -> None:
         good = [f"{i},user{i}@x.com\n".encode() for i in range(_VALID_ROWS)]
         bad = [b"80000,leakcell\xffsecret@x.com\n"]
         cfg = _csv_config(tmp_path, [*good, *bad])
-        result = _run(cfg, flag)
+        result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
         assert "chunked_passthrough_value_unrepresentable" in result.output
         for marker in ("0xff", "\\xff", "�", "leakcell", "secret@x.com", "position"):
             assert marker not in result.output, marker
         assert not (tmp_path / "out.csv").exists()
 
-    def test_json_error_kind_is_the_coded_refusal(self, tmp_path: Path) -> None:
+    def test_json_error_kind_is_the_coded_refusal(self, tmp_path: Path, route: str) -> None:
         good = [f"{i},user{i}@x.com\n".encode() for i in range(_VALID_ROWS)]
         cfg = _csv_config(tmp_path, [*good, b"80000,a\xffb@x.com\n"])
-        result = _run(cfg, "--json")
+        result = _run(cfg, "--json", route=route)
         assert result.exit_code == 3
         payload = _json.loads(result.output.strip().splitlines()[-1])
         assert payload.get("error_kind") != "capacity"
@@ -92,34 +101,34 @@ class TestAt3DecoderFailureIsValueFree:
     """AT-B3: a decoder error mid-stream is the coded refusal, never the decoder's own text."""
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
-    def test_gzip_tail_that_is_plaintext(self, tmp_path: Path, flag: str) -> None:
+    def test_gzip_tail_that_is_plaintext(self, tmp_path: Path, flag: str, route: str) -> None:
         import gzip
 
         good = b"id,email\n" + b"".join(f"{i},user{i}@x.com\n".encode() for i in range(80_000))
         src = tmp_path / "in.csv.gz"
         src.write_bytes(gzip.compress(good) + b"LEAKCELL,secret@x.com\n")
         cfg = _source_config(tmp_path, src, "csv")
-        result = _run(cfg, flag)
+        result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
         assert "chunked_passthrough_value_unrepresentable" in result.output
         for marker in ("LEAKCELL", "b'LE'", "gzipped", "secret@x.com"):
             assert marker not in result.output, marker
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
-    def test_corrupt_second_snappy_row_group(self, tmp_path: Path, flag: str) -> None:
+    def test_corrupt_second_snappy_row_group(self, tmp_path: Path, flag: str, route: str) -> None:
         n = 150_000
         table = pa.table({"id": list(range(n)), "email": [f"user{i}@x.com" for i in range(n)]})
         src = tmp_path / "in.parquet"
         write_corrupt_row_group(src, table)
         cfg = _source_config(tmp_path, src, "parquet")
-        result = _run(cfg, flag)
+        result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
         assert "chunked_passthrough_value_unrepresentable" in result.output
         assert "unexpected_error" not in result.output
         assert "decompression" not in result.output.lower()
 
     @pytest.mark.parametrize("flag", ["--json", "--verbose"])
-    def test_corrupt_xz_tail(self, tmp_path: Path, flag: str) -> None:
+    def test_corrupt_xz_tail(self, tmp_path: Path, flag: str, route: str) -> None:
         import lzma
 
         good = b"id,email\n" + b"".join(f"{i},user{i}@x.com\n".encode() for i in range(80_000))
@@ -129,27 +138,54 @@ class TestAt3DecoderFailureIsValueFree:
         src = tmp_path / "in.csv.xz"
         src.write_bytes(bytes(packed))
         cfg = _source_config(tmp_path, src, "csv")
-        result = _run(cfg, flag)
+        result = _run(cfg, flag, route=route)
         assert result.exit_code == 3, result.output
         assert "chunked_passthrough_value_unrepresentable" in result.output
         assert "unexpected_error" not in result.output
         assert "lzma" not in result.output.lower()
 
 
-def _patched_engine(monkeypatch: pytest.MonkeyPatch, *, at: str, exc: Exception) -> None:
+def _patched_reader(monkeypatch: pytest.MonkeyPatch, *, at: str, exc: Exception) -> None:
+    """Inject the failure into the lazy reader the engine is handed: where the CLI builds it
+    (creation), or the advance of its batch iterator (iteration)."""
+    from decoy_engine.profile._lazy_csv import CsvLazySource
+
+    from decoy.cli.run import _execute
+
+    if at == "creation":
+
+        def fail_create(config, base_dir):
+            raise exc
+
+        monkeypatch.setattr(_execute, "lazy_sources", fail_create)
+        return
+
+    real_open = CsvLazySource.open_batches
+
+    def failing_batches():
+        yield from ()
+        raise exc
+
+    def open_batches(self, *args, **kwargs):
+        opened = real_open(self, *args, **kwargs)
+        opened.batches = failing_batches()
+        return opened
+
+    def iter_batches(self, *args, **kwargs):
+        return failing_batches()
+
+    # A two-row plain run is read whole; a zero threshold sends it through the lazy reader.
     import decoy_engine
 
-    def fake(*args, **kwargs):
-        if at == "creation":
-            raise exc
+    real_run = decoy_engine.run_pipeline
 
-        def gen():
-            yield from ()
-            raise exc
+    def lazy_run(config, sources, **kwargs):
+        kwargs.setdefault("auto_chunk_threshold_rows", 1)
+        return real_run(config, sources, **kwargs)
 
-        return gen()
-
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", fake)
+    monkeypatch.setattr(decoy_engine, "run_pipeline", lazy_run)
+    monkeypatch.setattr(CsvLazySource, "open_batches", open_batches)
+    monkeypatch.setattr(CsvLazySource, "iter_batches", iter_batches)
 
 
 @pytest.mark.parametrize("at", ["creation", "iteration"])
@@ -160,22 +196,22 @@ def _patched_engine(monkeypatch: pytest.MonkeyPatch, *, at: str, exc: Exception)
 )
 class TestAt2OutOfMemoryIsCapacity:
     def test_exit_5_and_capacity_kind(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str, make: type
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str, make: type, route: str
     ) -> None:
         cfg = _csv_config(tmp_path, [b"1,a@x.com\n", b"2,b@x.com\n"])
-        _patched_engine(monkeypatch, at=at, exc=make("out of memory"))
-        result = _run(cfg, "--json")
+        _patched_reader(monkeypatch, at=at, exc=make("out of memory"))
+        result = _run(cfg, "--json", route=route)
         assert result.exit_code == 5, result.output
         payload = _json.loads(result.output.strip().splitlines()[-1])
         assert payload.get("error_kind") == "capacity"
 
     def test_exit_code_for_agrees_with_the_run_handler(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str, make: type
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: str, make: type, route: str
     ) -> None:
         from decoy.cli.exit_codes import exit_code_for
 
         exc = make("out of memory")
         cfg = _csv_config(tmp_path, [b"1,a@x.com\n", b"2,b@x.com\n"])
-        _patched_engine(monkeypatch, at=at, exc=exc)
-        result = _run(cfg, "--json")
+        _patched_reader(monkeypatch, at=at, exc=exc)
+        result = _run(cfg, "--json", route=route)
         assert exit_code_for(exc) == result.exit_code == 5

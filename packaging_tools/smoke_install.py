@@ -70,9 +70,7 @@ from packaging_tools._verified_install import (
 from packaging_tools._verified_install import (
     err as _err,
 )
-from packaging_tools._verified_install import (
-    pem_body as _pem_body,
-)
+from packaging_tools.sign_release import pem_body as _pem_body
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _CANDIDATE_FLAGS = ("--from-dist", "--candidate", "--pubkey", "--target")

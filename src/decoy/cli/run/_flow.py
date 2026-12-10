@@ -6,12 +6,15 @@ from datetime import datetime, timezone
 from typing import NoReturn
 
 import typer
+from rich.text import Text
 
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
+    leftover_scratch,
     mint_invocation_id,
     open_out_dir,
+    scratch_run_line,
     write_run_report,
 )
 from decoy.cli.project import only_pipeline, run_all
@@ -42,14 +45,15 @@ from decoy.cli.run._notify import (
     parse_channels,
 )
 from decoy.cli.run._prepare import (
-    _build_resolver,
     _detect_mode,
     _has_kind,
     _load_raw_config,
     _refuse_fidelity_without_mask,
 )
-from decoy.ui.output import detector_log
+from decoy.cli.run._vault import _build_resolver
+from decoy.ui.output import OutputMode, detector_log
 from decoy.ui.progress import run_progress
+from decoy.ui.theme import warn
 
 # How each `run` option reaches an `--all` child. Every parameter of `run()` is in exactly one of
 # these tables or in `NOT_FORWARDED`; `tests/e2e/project_layout/test_run_all.py` reads the
@@ -113,6 +117,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     Outside the envelope: the parent binds no pipeline, and each child writes its own document.
     """
     refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
+    if not refused and not ctx.named:
+        _note_leftover_scratch(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
@@ -152,6 +158,24 @@ def execute(ctx: RunContext) -> None:
     except KeyboardInterrupt:
         _errors.interrupted(ctx)
         raise
+    finally:
+        _deliver.release_target(ctx)
+        _deliver.show_cleanup(ctx)
+
+
+def _note_leftover_scratch(ctx: RunContext) -> None:
+    """Say once, before this run makes any scratch, that an earlier run left some behind.
+
+    Read-only and stderr only, so stdout and the exit code are the same with or without
+    leftovers. Default mode only: `--quiet` asks for silence, and `--json` is how `run --all`
+    starts each child, so a child that printed it would repeat the notice once per pipeline (the
+    parent says it once in `_fan_out`).
+    """
+    if ctx.state.mode is not OutputMode.default:
+        return
+    line = scratch_run_line(leftover_scratch())
+    if line is not None:
+        ctx.state.err_console.print(warn("warning:"), Text(line))
 
 
 def _phases(ctx: RunContext) -> None:
@@ -216,6 +240,7 @@ def _phases(ctx: RunContext) -> None:
                 if failed:
                     raise _errors.OutDirUsageError()
             if ctx.rows is None:
+                _note_leftover_scratch(ctx)
                 _prepare.prepare(ctx, _scopes)
                 _sample.attach_request(ctx)
                 _execute.execute(ctx)

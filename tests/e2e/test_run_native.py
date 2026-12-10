@@ -454,9 +454,10 @@ def test_native_require_refuses_a_live_vault_writer(tmp_path: Path):
 
 def test_native_chunked_rejected_before_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def _boom(*args, **kwargs):
-        raise AssertionError("run_mask_chunked must not be called")
+        raise AssertionError("the engine must not be called")
 
-    monkeypatch.setattr("decoy_engine.run_mask_chunked", _boom)
+    monkeypatch.setattr("decoy_engine.run_pipeline", _boom)
+    monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", _boom)
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--chunked"])
     assert result.exit_code == EXIT_USAGE

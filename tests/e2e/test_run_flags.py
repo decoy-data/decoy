@@ -329,13 +329,14 @@ def test_post_validate_enforce_json_envelope_on_findings(leaky_config: Path):
 
 
 # --------------------------------------------------------------------------
-# --chunked interaction: reject with any of the four flags (plan P2-3)
+# --chunked interaction: the reports that read the whole masked output are refused (plan P2-3);
+# --explain-plan reads only the route, so it runs (RUN-STREAM S2a)
 # --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     "flag",
-    ["--explain-plan", "--fidelity", "--post-validate", "--post-validate-enforce"],
+    ["--fidelity", "--post-validate", "--post-validate-enforce"],
 )
 def test_chunked_plus_report_flag_rejected_usage(clean_config: Path, flag: str, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--chunked", flag])
@@ -344,6 +345,13 @@ def test_chunked_plus_report_flag_rejected_usage(clean_config: Path, flag: str, 
     assert flag in result.stderr
     # Rejected up front -- no masked output written.
     assert not (tmp_path / "out.csv").exists()
+
+
+def test_chunked_plus_explain_plan_runs(clean_config: Path, tmp_path: Path):
+    result = runner.invoke(app, ["run", str(clean_config), "--chunked", "--explain-plan"])
+    assert result.exit_code == 0, result.output
+    assert "Execution route" in result.stdout
+    assert (tmp_path / "out.csv").exists()
 
 
 # --------------------------------------------------------------------------

@@ -61,22 +61,22 @@ def _config(tmp_path: Path, notes: list[str], out: Path, fmt: str) -> Path:
 
 @pytest.fixture
 def evidence(monkeypatch: pytest.MonkeyPatch) -> list[Any]:
-    """The route evidence of every chunked table the run opened."""
-    sinks: list[Any] = []
-    real = decoy_engine.run_mask_chunked
+    """The `quality_metrics` of every `run_pipeline` call of the run."""
+    seen: list[Any] = []
+    real = decoy_engine.run_pipeline
 
     def spy(*args: object, **kwargs: object) -> object:
-        sinks.append(kwargs.get("route_evidence_sink"))
-        return real(*args, **kwargs)
+        result = real(*args, **kwargs)  # type: ignore[arg-type]
+        seen.append(result.quality_metrics)
+        return result
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", spy)
-    return sinks
+    monkeypatch.setattr(decoy_engine, "run_pipeline", spy)
+    return seen
 
 
-def _ran_native(sinks: list[Any]) -> bool:
-    found = [e for s in sinks for e in (s or [])]
-    assert found, "the run left no route evidence"
-    return all(e.compiled_kernel_executed or e.pool_select_executed for e in found)
+def _ran_native(seen: list[Any]) -> bool:
+    assert seen, "the run left no route evidence"
+    return all(decoy_engine.route_summary(m).compiled_kernel_ran for m in seen)
 
 
 @pytest.mark.parametrize("flags", _ROUTES.values(), ids=_ROUTES.keys())

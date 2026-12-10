@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._safe_messages import checked_or_legacy_str, render
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
@@ -43,7 +44,27 @@ from decoy.ui.output import OutputMode, emit_error, emit_json
 from decoy.ui.theme import warn
 
 if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
     from decoy.cli.io import DeliverySink
+
+
+CLEANUP_CODE = "delivery_cleanup_incomplete"
+
+
+def cleanup_noted(ctx: RunContext) -> bool:
+    """Whether a delivery cleanup left something behind (the warning is on the context)."""
+    return any(w["code"] == CLEANUP_CODE for w in ctx._cli_warnings)
+
+
+def cleanup_member(ctx: RunContext) -> dict:
+    """The `warnings` member of an error envelope when a cleanup was left, else nothing."""
+    if not cleanup_noted(ctx):
+        return {}
+    from decoy.ui.summary import warning_records
+
+    return {
+        "warnings": warning_records([], [w for w in ctx._cli_warnings if w["code"] == CLEANUP_CODE])
+    }
 
 
 class _Blocking(Protocol):
@@ -272,6 +293,7 @@ def _build(
         native=_native(ctx),
         chunked=ctx.chunked,
         route=None if execution is None else route_summary(execution.quality_metrics),
+        sink=ctx._sink_fact,
         pre_checks=ctx._pre_checks,
         links=Links(log=None, evidence=None, baseline=None),
         started_at=_stamp(ctx._run_started_at),
@@ -518,10 +540,10 @@ class HumanLine:
 def report_error(
     ctx: RunContext,
     document: Document,
-    text: str,
+    text: str | SafeText,
     *,
     code: str | None = None,
-    hint: str | None = None,
+    hint: str | SafeText | None = None,
     context: dict | None = None,
     human: bool = True,
     human_line: HumanLine | None = None,
@@ -537,6 +559,14 @@ def report_error(
     outputs are already written. `then` runs after the error is written (the `--verbose`
     traceback follows the error line). Does not end the run; `finish_error` does.
     """
+    site = "run.report_error"
+    text = render(checked_or_legacy_str(text, site=site))
+    if hint is not None:
+        hint = render(checked_or_legacy_str(hint, site=site))
+    if human_line is not None:
+        human_line = replace(
+            human_line, text=render(checked_or_legacy_str(human_line.text, site=site))
+        )
     document = _write_file(ctx, document)
     shown_text = text if human_line is None else human_line.text
     shown_code = code if human_line is None else human_line.code
@@ -556,7 +586,7 @@ def report_error(
             text,
             code=code,
             hint=hint,
-            context={**(context or {}), **members(document)},
+            context={**(context or {}), **cleanup_member(ctx), **members(document)},
         )
     elif human:
         emit_error(ctx.state, "run", shown_text, code=shown_code, hint=hint)

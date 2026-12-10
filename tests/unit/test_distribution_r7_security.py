@@ -269,7 +269,7 @@ def test_hardlink_with_escaping_name_is_rejected(tmp_path, linkname):
         ]
     )
     with pytest.raises(installer.InstallError, match="hardlink"):
-        installer._extract_bundle(data, tmp_path / "out")
+        installer.extract_bundle(data, tmp_path / "out")
     assert not (tmp_path / "outside").exists()
 
 
@@ -283,7 +283,7 @@ def test_member_written_through_an_earlier_symlink_is_rejected(tmp_path):
         ]
     )
     with pytest.raises(installer.InstallError, match="through a symlink"):
-        installer._extract_bundle(data, tmp_path / "out")
+        installer.extract_bundle(data, tmp_path / "out")
 
 
 def test_internal_hardlink_and_symlink_still_extract(tmp_path):
@@ -295,7 +295,7 @@ def test_internal_hardlink_and_symlink_still_extract(tmp_path):
             ("b/s", "sym", "real"),
         ]
     )
-    root = installer._extract_bundle(data, tmp_path / "out")
+    root = installer.extract_bundle(data, tmp_path / "out")
     assert (root / "h").read_bytes() == b"x"
 
 
@@ -303,7 +303,7 @@ def test_extraction_refuses_when_data_filter_is_unavailable(tmp_path, monkeypatc
     data = _tar([("b", "dir", None), ("b/f", "file", b"x")])
     monkeypatch.delattr(tarfile, "data_filter", raising=False)
     with pytest.raises(installer.InstallError, match="unfiltered"):
-        installer._extract_bundle(data, tmp_path / "out")
+        installer.extract_bundle(data, tmp_path / "out")
     assert not (tmp_path / "out" / "b" / "f").exists()
 
 
@@ -316,7 +316,7 @@ def test_extraction_refuses_when_extractall_rejects_filter_kwarg(tmp_path, monke
 
     monkeypatch.setattr(tarfile.TarFile, "extractall", old_extractall)
     with pytest.raises(installer.InstallError, match="unfiltered"):
-        installer._extract_bundle(data, tmp_path / "out")
+        installer.extract_bundle(data, tmp_path / "out")
     assert calls == []
 
 

@@ -93,7 +93,7 @@ def install_read_spy(monkeypatch) -> list[str]:
         (preflight, "_check_source_files"),
         (preflight, "_check_capacity"),
         (_execute, "read_source"),
-        (_execute, "iter_source_chunks"),
+        (_execute, "lazy_sources"),
     ):
         monkeypatch.setattr(module, name, spy(name, getattr(module, name)))
     return seen
@@ -231,7 +231,7 @@ def test_chunked_with_quarantine_refuses_before_a_source_read(
     result = runner.invoke(app, ["run", str(cfg), "--chunked"])
     assert result.exit_code == EXIT_USAGE, result.output
     assert "read_source" not in read_spy
-    assert "iter_source_chunks" not in read_spy
+    assert "lazy_sources" not in read_spy
 
 
 @pytest.mark.parametrize("raw", ["../../x.csv", ".", "", "sub/"])

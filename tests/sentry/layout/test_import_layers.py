@@ -53,6 +53,8 @@ LAYERS: tuple[str, ...] = (
     "_config_file | _outbound | safe_url",
     "_private_file | _version | _yaml_errors | lang",
     "_source_positions | _stability",
+    "_safe_messages",
+    "_safe_slots",
 )
 
 
@@ -327,7 +329,7 @@ def test_a_reviewed_new_package_goes_green_only_with_its_snapshot(
     text = cfg.read_text(encoding="utf-8")
     assert ignore_keys(text) == before
     assert not _snapshot_with(text, LAYERS), "a config edit without its snapshot must be red"
-    reviewed = (*LAYERS[:-2], LAYERS[-2] + " | _probe_leaf", LAYERS[-1])
+    reviewed = tuple(t + " | _probe_leaf" if t.endswith("| lang") else t for t in LAYERS)
     assert _snapshot_with(text, reviewed)
     row = (
         "| Probe leaf | `src/decoy/_probe_leaf/` | `src/decoy/_probe_leaf/__init__.py`"

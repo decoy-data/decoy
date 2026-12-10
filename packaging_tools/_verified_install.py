@@ -12,13 +12,13 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
-import re
 import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
 
+from decoy.distribution import targets as targets_mod
 from packaging_tools.candidate import INSTALL_STEPS
 
 
@@ -31,14 +31,6 @@ def bundle_env(**extra: str) -> dict:
     env.pop("PYTHONHOME", None)
     env.update(extra)
     return env
-
-
-_PEM_BLOCK = re.compile(r"-----BEGIN PUBLIC KEY-----[^-]*-----END PUBLIC KEY-----")
-
-
-def pem_body(pem: str) -> str:
-    return "".join(pem.replace("-----BEGIN PUBLIC KEY-----", "")
-                   .replace("-----END PUBLIC KEY-----", "").split())  # fmt: skip
 
 
 class StepFailed(Exception):
@@ -116,7 +108,7 @@ class VerifiedInstall:
         named = set()
         for target in artifacts:
             entry = vd.select_artifact(payload, target)
-            name = f"decoy-{version}-{target}.tar.gz"
+            name = targets_mod.bundle_name(version, target)
             if (
                 entry is None
                 or entry["sha256"] != self.listing.get(name)
@@ -131,22 +123,23 @@ class VerifiedInstall:
 
     def installer_key(self) -> None:
         from decoy.distribution.release_key import PLACEHOLDER_MARKER
+        from packaging_tools import sign_release
         from packaging_tools.candidate import INSTALLERS
 
         if "install.sh" not in self.listing:
             raise StepFailed("smoke_candidate_mismatch")
         # An installer pinning another key installs the local bundle signed with that key but
         # refuses the version document every real install reads, so its key must be --pubkey.
-        want = {pem_body(self.pub_pem)}
         for name in INSTALLERS:
             if name in self.listing:
                 text = (self.copy / name).read_text(encoding="utf-8")
-                pinned = {pem_body(block) for block in _PEM_BLOCK.findall(text)}
-                if PLACEHOLDER_MARKER in text or pinned != want:
+                if PLACEHOLDER_MARKER in text or not sign_release.installer_pin_matches(
+                    text, self.pub_pem
+                ):
                     raise StepFailed("smoke_placeholder_key")
 
     def install(self) -> None:
-        name = f"decoy-{self.record['cli_version']}-{self.target}.tar.gz"
+        name = targets_mod.bundle_name(self.record["cli_version"], self.target)
         tarball = self.copy / name
         # The sidecar carries the digest the candidate step verified, not a fresh one, so a
         # tarball swapped after that step fails the installer's checksum.

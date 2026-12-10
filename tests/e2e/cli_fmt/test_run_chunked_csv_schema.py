@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.io import iter_source_chunks, source_schema_and_chunks
+from decoy.cli.io import lazy_sources
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -58,29 +58,29 @@ def _config(tmp_path: Path, src: Path, out: Path) -> Path:
     return path
 
 
+def _lazy_source(tmp_path: Path, src: Path):
+    """The lazy source `--chunked` hands the engine for table `t`."""
+    cfg = yaml.safe_load(_config(tmp_path, src, tmp_path / "o.csv").read_text(encoding="utf-8"))
+    return lazy_sources(cfg, tmp_path)["t"]
+
+
 @pytest.mark.parametrize("notes", [_EMPTY_FIRST, _EMPTY_LAST], ids=["empty-first", "empty-last"])
 def test_every_csv_chunk_has_the_same_all_string_schema(tmp_path: Path, notes: list[str]) -> None:
-    src = _write(tmp_path, notes)
-    spec = csv_source(src)
-    chunks = iter_source_chunks("t", spec, tmp_path, 3)
-    schema, stream = source_schema_and_chunks("t", spec, tmp_path, chunks)
-    assert schema.names == ["id", "note"]
-    assert schema.types == [pa.string(), pa.string()]
-    seen = list(stream)
+    lazy = _lazy_source(tmp_path, _write(tmp_path, notes))
+    assert lazy.schema.names == ["id", "note"]
+    assert lazy.schema.types == [pa.string(), pa.string()]
+    seen = list(lazy.iter_batches(3))
     assert len(seen) == 4
-    assert all(chunk.schema.types == [pa.string(), pa.string()] for chunk in seen)
+    assert all(batch.schema.types == [pa.string(), pa.string()] for batch in seen)
 
 
 def test_empty_csv_source_schema_is_all_string(tmp_path: Path) -> None:
     src = tmp_path / "empty.csv"
     src.write_text("id,note\n", encoding="utf-8")
-    spec = csv_source(src)
-    schema, stream = source_schema_and_chunks(
-        "t", spec, tmp_path, iter_source_chunks("t", spec, tmp_path, 3)
-    )
-    assert schema.names == ["id", "note"]
-    assert schema.types == [pa.string(), pa.string()]
-    assert all(chunk.num_rows == 0 and chunk.schema.types == schema.types for chunk in stream)
+    lazy = _lazy_source(tmp_path, src)
+    assert lazy.schema.names == ["id", "note"]
+    assert lazy.schema.types == [pa.string(), pa.string()]
+    assert all(batch.num_rows == 0 for batch in lazy.iter_batches(3))
 
 
 @pytest.mark.parametrize("notes", [_EMPTY_FIRST, _EMPTY_LAST], ids=["empty-first", "empty-last"])

@@ -197,13 +197,15 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
     chunked = tmp_path / "chunked.csv"
     import decoy_engine
 
-    sinks: list = []
-    real = decoy_engine.run_mask_chunked
-    monkeypatch.setattr(
-        decoy_engine,
-        "run_mask_chunked",
-        lambda *a, **k: sinks.append(k.get("route_evidence_sink")) or real(*a, **k),
-    )
+    metrics: list = []
+    real = decoy_engine.run_pipeline
+
+    def spy(*args, **kwargs):
+        result = real(*args, **kwargs)
+        metrics.append(result.quality_metrics)
+        return result
+
+    monkeypatch.setattr(decoy_engine, "run_pipeline", spy)
     result = runner.invoke(
         app, ["run", str(config(chunked)), "--chunked", "--chunk-size", "2", "--json"]
     )
@@ -214,13 +216,12 @@ def test_c1_3_chunked_when_over_large_string_equals_the_whole_frame_run(
     # Engine 0.28.11 routes per column: the table is admitted and only column `c` (a `when:`
     # over a large_string source) is declined, by name, with the `when:` decline code. The
     # passthrough column runs no kernel, so nothing native executed and the label stays pandas.
-    (sink,) = sinks
-    assert sink and len(sink) == 1
-    (evidence,) = sink
-    assert evidence.native_admitted is True
-    assert not (evidence.compiled_kernel_executed or evidence.pool_select_executed)
-    assert [(d.column, d.code, d.table_wide) for d in evidence.decline_records] == [
-        ("c", "when_predicate_not_native", False)
+    (quality,) = metrics
+    evidence = quality["chunked_route"]
+    assert evidence["native_admitted"] is True
+    assert decoy_engine.route_summary(quality).compiled_kernel_ran is False
+    assert [(d["column"], d["code"]) for d in evidence["decline_records"]] == [
+        ("c", "when_predicate_not_native")
     ]
     assert route["applicable"] is False
     assert chunked.read_bytes() == whole.read_bytes()

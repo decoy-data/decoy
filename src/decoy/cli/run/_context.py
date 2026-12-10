@@ -10,11 +10,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
 from decoy import _native_gate, _resources
+from decoy._safe_messages import SafeMessageError, label_of, message_of, store_text
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -29,6 +30,9 @@ from decoy.cli.io import (
 )
 from decoy.ui.output import OutputState
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # Rows per chunk when `--chunk-size` is not given. The option has no default of its own so a
 # preview can tell whether it was passed.
@@ -55,20 +59,42 @@ DELIVERY_SIDE_FILE_BUSY = "delivery_side_file_busy"
 CLI_REFUSAL_CODES: frozenset[str] = frozenset({DELIVERY_SIDE_FILE_BUSY})
 
 
-class RunRefusal(Exception):
+class RunRefusal(SafeMessageError):
     """A refusal `decoy run` raises itself, before or after the engine runs.
 
     `_errors.refused` turns it into the run result document, the one stderr line and the exit.
-    The text names flags and codes, never a value. Raise one only after any `except` block has
-    closed, so it carries no `__context__` (the document never holds the cause).
+    The text is typed (`SafeText`) and names flags and codes, never a value. Raise one only
+    after any `except` block has closed, so it carries no `__context__` (the document never
+    holds the cause).
     """
 
     category = "usage"  # the run result's failure category; the exit integer comes from the map
 
-    def __init__(self, text: str, *, code: str | None = None) -> None:
+    def __init__(self, text: object, *, code: str | None = None) -> None:
         super().__init__(text)
-        self.text = text
         self.code = code
+
+    @property
+    def text(self) -> "SafeText":
+        """The typed text, or the class label when a plain `str` was refused at construction."""
+        return message_of(self) or label_of(self)
+
+
+def parameter_fallback_text() -> "SafeText":
+    """The one sentence shown for a parameter refusal that carries no text of its own."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("invalid command-line parameter."))
+
+
+class ParameterRefusal(typer.BadParameter):
+    """A `--master-key` or `--key-label` refusal (exit 2). Click prints its message; the run
+    result document carries the same typed text, which names a flag and a rule, never a value."""
+
+    def __init__(self, text: object) -> None:
+        store_text(self, text)
+        kept = message_of(self)
+        super().__init__(str(kept or parameter_fallback_text()))
 
 
 class UsageRefusal(RunRefusal):
@@ -262,6 +288,8 @@ class RunContext:
     _resources_record: dict | None = field(init=False, default=None)
     # Warnings the CLI raises itself (`code`, `message`); they join the engine's in the summary.
     _cli_warnings: list[dict] = field(init=False, default_factory=list)
+    # The engine's sink, kept so the run's end can release it when the engine never aborted it.
+    _target_sink: Any = field(init=False, default=None)
     _report_quality_metrics: dict | None = field(init=False, default=None)
     # The engine's `quality_metrics["subset"]` block: counts and fingerprint when the config's
     # `subset:` was applied, `{"applied": False}` under `--no-subset`, None when it has none.

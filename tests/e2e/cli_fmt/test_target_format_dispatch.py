@@ -43,7 +43,8 @@ runner = CliRunner()
 _PAR1 = b"PAR1"
 _DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
 # Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
-_DEMO_MASKED_SHA256 = "e145b68275ad20d9e9e1a0f0379d572d82ba6995078fef786b7097b40efa2c49"
+# Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
+_DEMO_MASKED_SHA256 = "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723"
 _CSV_HEADER = b'"id","name","age"'
 
 
@@ -108,7 +109,7 @@ def _refuse_reads(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("a source was read before the target refusal")
 
     monkeypatch.setattr(run_module, "read_source", boom)
-    monkeypatch.setattr(run_module, "iter_source_chunks", boom)
+    monkeypatch.setattr(run_module, "lazy_sources", boom)
 
 
 # ---------------------------------------------------------------------------

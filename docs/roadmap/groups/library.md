@@ -22,6 +22,7 @@ Additive. Not scheduled until a 1.x release picks it up.
 | 38 | L3b-cli: sample-run records and scratch lifecycle (~450 lines); three OS lanes | CLI | Plan passed 2026-11-06; the CSV reader, REG-RENUMBER and L1a (engine 0.20.0, which the CLI pins since CLI #164) are in place; waits on the rows in After | same | L1c; SAMPLE |
 | 41 | L5a-cli: wire the engine `ProgressSink` into `decoy run` (~380 lines) | CLI | Plan passed 2026-11-06; the CSV reader, REG-RENUMBER and L1a (engine 0.20.0, which the CLI pins since CLI #164) are in place; waits on the rows in After | same | L1c |
 | 42 | L5b-cli: job logs (~500 lines); three OS lanes | CLI | Plan passed 2026-11-06; the CSV reader, REG-RENUMBER and L1a (engine 0.20.0, which the CLI pins since CLI #164) are in place; waits on the rows in After | same | L5a, L3a |
+| REPORT-LIBRARY | 1.x. `decoy report` reads evidence from the record library. A default run stores its evidence in `.decoy/library`, but `decoy report show sha256:...` fails with "evidence file not found" and its hint says to run again with `--evidence-out`. The report subcommands that take an evidence file (`show`, `render`, `verify`, `diff`) also accept a library id or ref, and the run card names the command that shows the stored record. Found by the CLI feature-gap review, owner 2026-12-09 | CLI | NOT STARTED. No plan yet | none | none |
 
 ### Candidates with no plan yet
 

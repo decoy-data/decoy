@@ -267,9 +267,9 @@ def test_evidence_for_an_unwritten_target_names_the_run_folder_not_the_cwd(
     tmp_path: Path, monkeypatch
 ) -> None:
     """A chunked CSV whose stream yields nothing publishes nothing; a cwd file must not stand in."""
-    import decoy_engine
+    from tests.e2e.run_stream._support import empty_streams
 
-    monkeypatch.setattr(decoy_engine, "run_mask_chunked", lambda *a, **k: iter(()))
+    fired = empty_streams(monkeypatch)
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     elsewhere = tmp_path / "elsewhere"
@@ -284,6 +284,7 @@ def test_evidence_for_an_unwritten_target_names_the_run_folder_not_the_cwd(
     assert entry["path"] == (run / "masked.csv").relative_to(root).as_posix()
     assert (entry["fingerprint"], entry["size_bytes"]) == (None, None)
     assert not (run / "masked.csv").exists()
+    assert fired, "the empty-stream hook did not fire"
 
 
 def test_one_invocation_id_is_minted_per_command(tmp_path: Path, monkeypatch) -> None:

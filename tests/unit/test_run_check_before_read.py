@@ -132,9 +132,9 @@ def test_each_no_row_refusal_keeps_its_type_and_message(
     assert text in str(caught.value) or text in getattr(caught.value, "code", "")
 
 
-def test_a_clean_config_passes_and_plain_returns_the_capability(tmp_path: Path) -> None:
+def test_a_clean_config_passes_and_both_routes_return_the_capability(tmp_path: Path) -> None:
     cfg = _config(tmp_path)
-    assert check_before_read(cfg, tmp_path, chunked=True) is None
+    assert check_before_read(cfg, tmp_path, chunked=True) is not None
     assert check_before_read(cfg, tmp_path, chunked=False) is not None
 
 

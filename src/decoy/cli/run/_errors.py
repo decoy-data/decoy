@@ -1,20 +1,33 @@
 """The catch-all error arm of `decoy run`: exception to exit code, text and output."""
 
+from __future__ import annotations
+
 from datetime import datetime, timezone
-from typing import Any, NamedTuple, NoReturn
+from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
 
 import typer
 
 from decoy import _mask_secret_guidance, _native_gate
-from decoy._atomic import AtomicWriteError, describe
+from decoy._atomic import AtomicWriteError
+from decoy._safe_messages import (
+    atomic_write_text,
+    carries_message,
+    checked,
+    label_of,
+    message_of,
+    name_text,
+    store_text,
+)
+from decoy._safe_slots import name_slot
 from decoy.cli import exit_codes as _exit_codes
 from decoy.cli import gen
 from decoy.cli.extras import (
     MissingExtraError,
+    secret_refusal_text,
     translate_missing_extra,
     translate_ner_unavailable,
 )
-from decoy.cli.gate import PreRunCheckError, cap_error_text, capacity_codes
+from decoy.cli.gate import ERROR_TEXT_CAP, PreRunCheckError, cap_error_text, capacity_codes
 from decoy.cli.io import OUTPUT_DIR_UNUSABLE, LayoutError, TargetTableMissingError, blocked_run
 from decoy.cli.run import _result
 from decoy.cli.run._context import (
@@ -23,13 +36,17 @@ from decoy.cli.run._context import (
     IntegrityWriteRefusal,
     RunContext,
     RunRefusal,
+    parameter_fallback_text,
 )
 from decoy.cli.run._notify import _dispatch_run_notifications
 from decoy.cli.run._pre_scan import pre_scan_member
-from decoy.cli.run._value_free import is_out_of_memory
+from decoy.cli.run._value_free import is_out_of_memory, value_free_error
 from decoy.cli.run._vault import VAULT_COMMIT_FAILED_HINT, _VaultWriteError
 from decoy.ui import checks as check_results
 from decoy.ui.output import OutputMode, is_reason_code, print_traceback
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # The engine's capacity-refusal codes come from its registry (`capacity_codes()`); see
 # docs/plans/2026-07-24-oom-checker-cli-v1.md R8 for why the match is narrow.
@@ -51,7 +68,6 @@ def config_caused_generation_codes() -> frozenset[str]:
     )
 
 
-_OUT_OF_MEMORY_TEXT = "the run ran out of memory."
 _CAPACITY_HINT = (
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
@@ -66,14 +82,31 @@ class OutDirUsageError(LayoutError):
     """
 
     def __init__(self, _detail: str = "") -> None:
-        super().__init__(OUTPUT_DIR_UNUSABLE.code, OUTPUT_DIR_UNUSABLE.message())
+        from decoy_engine.safe_output import SafeText
+
+        error = OUTPUT_DIR_UNUSABLE.error()
+        super().__init__(error.code, error.message)
+        # The run sink shows `<code>: <message>`, the same line as before; `str(exc)` and
+        # `args` stay the message alone.
+        store_text(
+            self,
+            SafeText.literal_template(
+                "{code}: {message}",
+                texts={"code": name_text(error.code), "message": message_of(error)},
+            ),
+        )
 
 
 def _engine_family(exc_type: type) -> bool:
-    """Whether the engine's reason adapter trusts this exception class."""
-    from decoy_engine.reason_adapter import registered_families
+    """Whether the engine's reason adapter trusts this exception class.
 
-    return issubclass(exc_type, tuple(registered_families()))
+    Reads only the families already imported: a live exception's class is always in an imported
+    module, and a failure path must not import another family (a native library can fail to
+    load) while it reports the original failure.
+    """
+    from decoy_engine.reason_adapter import loaded_families
+
+    return issubclass(exc_type, tuple(loaded_families()))
 
 
 def _cli_refusal_types() -> tuple[type, ...]:
@@ -101,7 +134,7 @@ class _Failure(NamedTuple):
     """The engine's `ReasonRecord`, or None when the CLI owns the refusal."""
     fixed_text: bool
     """`str(exc)` is authored by the CLI or a registry, so it holds no data value."""
-    summary: str | None
+    summary: SafeText | None
     """`<code>: <registry summary>` when the engine registered the exception's own code."""
 
 
@@ -115,7 +148,7 @@ def _failure_reason(exc: Exception, engine_exc: Exception) -> _Failure:
     """
     fixed_text = False
     try:
-        from decoy_engine import reason_adapter, reasons
+        from decoy_engine import reason_adapter
 
         fixed_text = isinstance(exc, _fixed_text_types())
         if not _engine_family(type(engine_exc)) and isinstance(exc, _cli_refusal_types()):
@@ -123,15 +156,58 @@ def _failure_reason(exc: Exception, engine_exc: Exception) -> _Failure:
         record = reason_adapter.reason_from_exception(engine_exc)
         summary = None
         if exc is engine_exc and getattr(exc, "code", None) == record.code:
-            spec = reasons.find(record.namespace, record.code)
-            if spec is not None:
-                # A message equal to the registry summary is registry text; any other engine
-                # wording can quote a cell (pyarrow cast errors do), so only the summary shows.
-                fixed_text = fixed_text or str(exc) == spec.summary
-                summary = f"{record.code}: {spec.summary}"
+            # The engine's own wording can quote a cell (pyarrow cast errors do), so only the
+            # registry summary of the code shows.
+            summary = _coded_summary(record.namespace, record.code)
         return _Failure(record, fixed_text, summary)
     except Exception:
         return _Failure(None, fixed_text, None)
+
+
+def _coded_summary(namespace: str, code: str) -> SafeText | None:
+    """`<code>: <registry summary>` as typed text, or `None` when the catalog has no summary."""
+    from decoy_engine.safe_output import SafeText, safe_reason_summary
+
+    text = safe_reason_summary(namespace, code)
+    if text is None:
+        return None
+    return _typed(
+        SafeText.literal_template(
+            "{code}: {summary}", names={"code": name_slot(_plain(code))}, texts={"summary": text}
+        )
+    )
+
+
+def _plain(code: str) -> str:
+    """An exact `str` of a registry code. The engine's `ReasonCode` is a `str` subclass, and
+    `name_slot` takes an exact `str` only."""
+    return "".join(code)
+
+
+def _typed(value: object) -> SafeText:
+    """`value` as an exact `SafeText`; anything else is a sink miss (label in production)."""
+    return checked(value, site="run.error_text")
+
+
+def _clipped(text: SafeText) -> SafeText:
+    return _typed(text.clipped(ERROR_TEXT_CAP))
+
+
+def _engine_text(exc: Exception) -> SafeText | None:
+    """The engine's typed text for an engine error that has more than its label, else `None`.
+
+    That is a declared `SafeText` or a coded cause. The renderer never reads `str(exc)`.
+    """
+    from decoy_engine import DecoyError
+    from decoy_engine.safe_output import render_failure, safe_error_label
+
+    try:
+        if not (isinstance(exc, DecoyError) or _engine_family(type(exc))):
+            return None
+        rendered = render_failure(exc)
+        return None if rendered == safe_error_label(exc) else rendered
+    except (AttributeError, ImportError, LookupError, RuntimeError, TypeError, ValueError):
+        return None  # the text is a nicety; the label row below always works
 
 
 def _fixed_text_types() -> tuple[type, ...]:
@@ -146,38 +222,49 @@ def _fixed_text_types() -> tuple[type, ...]:
     return (*_cli_refusal_types(), ConfigFileError, MissingExtraError)
 
 
-def _capacity_text(code: str) -> str:
-    """The fixed text of a coded capacity refusal. The engine's own message is dropped: it
-    quotes sizes and host figures."""
-    return f"the job needs more memory than this host has ({code})."
-
-
 def _safe_error_text(
     exc: Exception, failure: _Failure, *, capacity_code: str | None, out_of_memory: bool
-) -> str:
-    """The run error text for `exc`: fixed words, codes and the exception type name only.
+) -> SafeText | str:
+    """The run error text for `exc`: typed text, or a legacy `str` for a CLI class not yet typed.
 
     `str(exc)` of an arbitrary exception can quote a source cell (pandas, pyarrow, a formula), and
     this text reaches the terminal in every mode, the `--json` document and the first-finding
-    summary. A specific message is kept only when its producer supplies fixed text: a CLI
-    refusal, a file-write description, a layout refusal, or an engine message that is the
-    registry summary of its code. A code shape or a registered code alone is not enough: an
-    engine error with a registered code shows `<code>: <registry summary>` instead of its own
-    words. Everything else reads `run failed (<ExceptionType>).`.
+    summary. A specific message is kept only when its producer supplies fixed text: the text a
+    CLI class was raised with, a file-write description, the registry summary of an engine
+    error's own code, or the engine's typed text. A CLI class not yet typed still shows `str(exc)`
+    (a layout refusal, the config file error). Everything else reads `run failed (<label>).`.
     """
+    from decoy_engine.safe_output import SafeText
+
     if out_of_memory:
-        return _OUT_OF_MEMORY_TEXT
+        return _typed(SafeText.const("the run ran out of memory."))
     if capacity_code is not None:
-        return _capacity_text(capacity_code)
-    if isinstance(exc, AtomicWriteError):
-        return describe(exc)
-    if isinstance(exc, LayoutError):
+        # The engine's own message is dropped: it quotes sizes and host figures.
+        return _typed(
+            SafeText.literal_template(
+                "the job needs more memory than this host has ({code}).",
+                names={"code": name_slot(_plain(capacity_code))},
+            )
+        )
+    if carries_message(exc):
+        typed = message_of(exc)
+        if typed is not None:
+            return _clipped(typed)
+    elif isinstance(exc, AtomicWriteError):
+        return _clipped(atomic_write_text(exc.code, exc.errno))
+    elif isinstance(exc, LayoutError):
         return f"{exc.code}: {exc.message}"
-    if failure.fixed_text:
+    elif failure.fixed_text:
         return cap_error_text(str(exc))
-    if failure.summary is not None:
-        return cap_error_text(failure.summary)
-    return f"run failed ({type(exc).__name__})."
+    elif failure.summary is not None:
+        return _clipped(failure.summary)
+    else:
+        engine_text = _engine_text(exc)
+        if engine_text is not None:
+            return _clipped(engine_text)
+    return _typed(
+        SafeText.literal_template("run failed ({label}).", texts={"label": label_of(exc)})
+    )
 
 
 def _failed_checks(ctx: RunContext, exc: Exception) -> dict[str, Any] | None:
@@ -212,10 +299,17 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     The exit is `exit_code_for(exc)` (through `run_category_for`) and the output is the one
     error emitter, `_result.finish_error`.
     """
-    # The reason comes from the exception as raised, before the rewrites below.
-    engine_exc = exc
     # Imported lazily to keep the engine import off the help path.
     from decoy_engine import GenerationError, PostScanBlockedError, VaultError, reasons
+
+    # A source-read failure can quote a cell or source bytes, in its text and in its cause chain.
+    # It is replaced before any traceback or envelope is built; the replacement is a fresh error
+    # of the same coded refusal, so its chain is empty and no traceback is printed for it.
+    replacement = value_free_error(exc)
+    if replacement is not None:
+        exc = replacement
+    # The reason comes from the exception as raised, before the rewrites below.
+    engine_exc = exc
 
     # CLI install DX (2026-09-25): a pipeline step that lazily imports an
     # optional dependency (boto3/google-cloud-storage for a cloud
@@ -293,7 +387,9 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     keyed_refusal = _mask_secret_guidance.is_keyed_secret_refusal(exc)
     if isinstance(exc, _mask_secret_error_types):
         # Constant text by code; the engine message never reaches the terminal or --json.
-        error_text = _mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.RUN)
+        error_text = secret_refusal_text(
+            exc, _mask_secret_guidance.RUN, getattr(ctx, "config_dict", None)
+        )
 
     # PII egress guard (dennis sprint-5 BLOCKER): the raw engine error
     # can quote source-row cell values verbatim (see the comment above),
@@ -309,7 +405,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         row_count=None,
         started_at=ctx._run_started_at,
         finished_at=datetime.now(timezone.utc),
-        error_summary=type(exc).__name__,
+        error_summary=label_of(exc),
         state=ctx.state,
     )
 
@@ -385,7 +481,7 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
     # blocked run keeps its plain `error: <text>` line: its code is a machine member.
     human_line: _result.HumanLine | None = None
     if is_capacity:
-        human_line = _result.HumanLine(f"capacity: {error_text}")
+        human_line = _result.HumanLine(_capacity_line(error_text))
     elif pre_run or verdict:
         human_line = _result.HumanLine(error_text)
     _result.finish_error(
@@ -396,9 +492,20 @@ def fail(ctx: RunContext, exc: Exception) -> NoReturn:
         hint=hint,
         context=context,
         human_line=human_line,
-        then=(lambda: print_traceback(ctx.state)) if ctx.state.verbose else None,
+        then=(lambda: print_traceback(ctx.state))
+        if ctx.state.verbose and replacement is None
+        else None,
     )
     raise AssertionError("a failed run has a non-zero exit code")  # pragma: no cover
+
+
+def _capacity_line(error_text: SafeText | str) -> SafeText | str:
+    """`capacity: <text>`, typed when the text is."""
+    from decoy_engine.safe_output import SafeText
+
+    if isinstance(error_text, str):
+        return f"capacity: {error_text}"
+    return _typed(SafeText.literal_template("capacity: {text}", texts={"text": error_text}))
 
 
 def _early(ctx: RunContext) -> bool:
@@ -450,15 +557,24 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> None:
     Returns, and the caller re-raises the Typer error, so Typer prints its own message and
     exits 2 as before; the document carries the same 2.
     """
+
     document = _result.build(ctx, category="parameter", error_class=type(exc).__name__, early=True)
+    # Click prints its own message. The result document carries the typed text the refusal was
+    # raised with (a flag and a rule, never the value given).
     _result.report_error(
-        ctx, document, exc.message, context={"config": ctx.config_str}, human=False
+        ctx,
+        document,
+        message_of(exc) or _typed(parameter_fallback_text()),
+        context={"config": ctx.config_str},
+        human=False,
     )
 
 
 def interrupted(ctx: RunContext) -> None:
     """Write the envelope for Ctrl-C. Returns, and the caller re-raises the interrupt, so the
     process ends as it did before; the document carries the same exit (`run_cancelled`)."""
+    from decoy_engine.safe_output import SafeText
+
     record = _failure_reason(KeyboardInterrupt(), KeyboardInterrupt()).record
     early = _early(ctx)
     document = _result.build(
@@ -467,4 +583,6 @@ def interrupted(ctx: RunContext) -> None:
     context: dict[str, Any] = {"config": ctx.config_str}
     if record is not None:
         context["reason"] = record.to_payload()
-    _result.report_error(ctx, document, "interrupted", context=context, human=False)
+    _result.report_error(
+        ctx, document, _typed(SafeText.const("interrupted")), context=context, human=False
+    )

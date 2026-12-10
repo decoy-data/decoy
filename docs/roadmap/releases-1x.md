@@ -17,7 +17,8 @@ replaces #321, which is closed.
 
 Owner rule, 2026-11-22: a common use case does not wait for 2.0 when it could ship in V1. A separate
 evaluation is under way (vault `V2-TO-V1-EVALUATION-2026-11-22.md`). This page does not move items into
-1.0, except INTL-IDS.3 ([Decided 2026-11-22](#decided-2026-11-22), decision 3).
+1.0. INTL-IDS.3 was a planned exception ([Decided 2026-11-22](#decided-2026-11-22), decision 3), but
+FAKER-MIGRATE closed without it on 2026-12-03. It is now a normal 1.x item.
 
 The facts about the branches come from two read-only inventories taken on 2026-11-22 from the origin
 refs (engine main `8c2a194a3`, CLI main `2dfc0233`). No test, build or CI run was made for this page.
@@ -65,10 +66,11 @@ Nothing in this program lands before the 1.0.0 release. This is the build-ahead 
 repeated by the owner on 2026-11-22. Draft PRs stay draft. No branch is rebased for landing until 1.0.0
 ships.
 
-One named exception: INTL-IDS.3 (Faker locale capability rows) lands before the 1.0 freeze, together
-with row FAKER-MIGRATE (decision 3). FAKER-MIGRATE already regenerates the determinism goldens. If
-INTL-IDS.3 lands in the same act, the capability rows and run-metadata hashes change once, before
-they are frozen.
+There is no exception. Decision 3 planned to land INTL-IDS.3 (Faker locale capability rows) before
+the 1.0 freeze, together with row FAKER-MIGRATE, so that the capability rows and run-metadata hashes
+changed once, before the freeze. The owner closed FAKER-MIGRATE without it on 2026-12-03. INTL-IDS.3 is
+now a 1.x item with INTL-IDS.1 and INTL-IDS.2. It changes the capability rows and run-metadata hashes
+in its own 1.x minor ([Flagged items](#flagged-items)).
 
 After 1.0.0, each item goes through the normal dev loop ([working-rules.md](working-rules.md)): a plan
 review where the plan has no recorded GO, the port or rebase, the gates, then the merge. An item that
@@ -128,15 +130,16 @@ their feat branches lack ([Cleanup](#cleanup-for-the-orchestrator)).
 
 | Category | 1.x ids | Group file | Release | Expansion candidate |
 |---|---|---|---|---|
-| Identifiers and generators | INTL-IDS.1 to .3, EDGE-CASES.1 | [mask](groups/mask.md), [generate](groups/generate.md) | 1.0 (INTL-IDS.3, with FAKER-MIGRATE), 1.1 (INTL-IDS.1), 1.2 (INTL-IDS.2, EDGE-CASES.1) | X-08, X-17 |
-| Masking options | MASK-KEEP.1 to .3, DATE-ENTITY.1 | [mask](groups/mask.md) | 1.7 | X-10, X-13 |
-| Formats and sources | AVRO-ORC.1, .2 | [connect](groups/connect.md) | 1.4 | X-01 |
-| Anonymity and privacy | ANON.1 to .9 | [trust](groups/trust.md) | 1.9 | X-12, F37 |
-| Nested data | 82-E3b, NESTED-NATIVE | [connect](groups/connect.md) | 1.0 (NESTED-FREEZE, the refusal half), 1.1 (82-E3b), 1.11 (NESTED-NATIVE) | X-02, F07 |
-| Joint-distribution generation | COPULA.1 to .6 | [generate](groups/generate.md) | 1.6 | X-14, F48 |
-| Connectors and warehouse | 86-E0, WAREHOUSE.1 to .3 | [connect](groups/connect.md), [platform-parked](platform-parked.md) | 1.5 (WAREHOUSE.1, .3, with DB-NEXT and SNOWFLAKE), 1.11 (86-E0) | X-06, DuckDB 11 to 13 |
+| Identifiers and generators | INTL-IDS.1 to .3, EDGE-CASES.1 | [mask](groups/mask.md), [generate](groups/generate.md) | 1.1 (INTL-IDS.1), 1.6 (INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1) | X-08, X-17 |
+| Masking options | MASK-KEEP.1 to .3, DATE-ENTITY.1 | [mask](groups/mask.md) | 1.9 | X-10, X-13 |
+| Formats and sources | AVRO-ORC.1, .2 | [connect](groups/connect.md) | 1.8 | X-01 |
+| Anonymity and privacy | ANON.1 to .9 | [trust](groups/trust.md) | 1.10 | X-12, F37 |
+| Nested data | 82-E3b, NESTED-NATIVE | [connect](groups/connect.md) | 1.0 (NESTED-FREEZE, the refusal half), 1.1 (82-E3b), 1.13 (NESTED-NATIVE) | X-02, F07 |
+| Joint-distribution generation | COPULA.1 to .6 | [generate](groups/generate.md) | 1.7 | X-14, F48 |
+| Connectors and warehouse | 86-E0, WAREHOUSE.1 to .3 | [connect](groups/connect.md), [platform-parked](platform-parked.md) | 1.5 (WAREHOUSE.1, .3, with 64b, DB-NEXT and SNOWFLAKE), Section 4 (86-E0 with row 86, WAREHOUSE.2 with the platform restart) | X-06, DuckDB 11 to 13 |
 
-Why these slots:
+Why these slots (the numbers below are from 2026-11-22; on 2026-12-10 the owner cut 1.x into four
+sections and the minors moved, see [Release schedule](#release-schedule)):
 
 - Each category joins the #321 release whose theme it fits: identifiers with generate completeness
   (1.2), Avro and ORC with file sources (1.4), masking options with policy (1.7), anonymity with quality
@@ -146,8 +149,9 @@ Why these slots:
   owner decision of 2026-11-21 ([decisions.md](decisions.md)), so it is fill in 1.1 too.
 - The copula and warehouse work has no #321 release that fits. Each gets a new minor. The owner moved
   both early on 2026-11-22: the databases and warehouse release is 1.5 and the copula is 1.6.
-- INTL-IDS.3 is in 1.0, with FAKER-MIGRATE (decision 3). It is the only built item of this program in
-  1.0. The refusal half of NESTED-NATIVE is in 1.0 too, as row NESTED-FREEZE (b) (decision 7).
+- INTL-IDS.3 was planned for 1.0 with FAKER-MIGRATE (decision 3). FAKER-MIGRATE closed without it on
+  2026-12-03, so it is in 1.6 with INTL-IDS.2. The refusal half of NESTED-NATIVE is in 1.0, as row
+  NESTED-FREEZE (b) (decision 7).
 - The library-only parts of anonymity and copula can land dark after 1.0.0 and before their release
   (decision 6).
 
@@ -165,7 +169,7 @@ Size is added lines, source / tests, against the merge base.
 |---|---|---|---|---|---|---|
 | INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 PWC; code review round 2 PWC. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
 | INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 PWC; code review PWC (4 P2 handled). Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
-| INTL-IDS.3 | `feat/v1plus-p2.4-faker-locales`, no PR; 4 ahead, 331 behind | built, port to current main; lands in 1.0 with FAKER-MIGRATE (decision 3) | 3 files, no source | plan rev 3; code review not recorded in the inventory | 354 / 336; S | no (lands in 1.0) |
+| INTL-IDS.3 | `feat/v1plus-p2.4-faker-locales`, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (owner 2026-12-03) | 3 files, no source | plan rev 3; code review not recorded in the inventory | 354 / 336; S | no (changes capability rows) |
 | EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code review round 2 PWC (3 advisory P2). Not run: the cross-model gate and the full suite | 862 / 707; S | no |
 
 What each does. INTL-IDS.1 adds nine national check-digit schemes (gb_nhs, ca_sin, in_aadhaar, au_tfn,
@@ -183,12 +187,12 @@ identifiers. They stay candidates.
 
 Landing steps:
 
-1. INTL-IDS.3 (1.0, before the freeze): port onto the FAKER-MIGRATE S2 head. Regenerate the locale
-   table against the Faker release that 1.0 ships (FAKER-MIGRATE moves 1.0 to Faker 40.31; the branch
-   table is for 40.23.0). The inbox item of 2026-11-18 (it_IT `address_city` not deterministic across
-   processes) bears on which locales the table may list. Move the CHANGELOG entry to `changelog.d`. Run
-   a code review (none is recorded), then the gates. Merge with FAKER-MIGRATE S2 or right after it,
-   before row 93.
+1. INTL-IDS.3 (1.6, after 1.0.0): port onto current main. Regenerate the locale table against the
+   Faker release that 1.0 ships (FAKER-MIGRATE moved 1.0 to Faker 40.54.0; the branch table is for
+   40.23.0). The inbox item of 2026-11-18 (it_IT `address_city` not deterministic across processes)
+   bears on which locales the table may list. Move the CHANGELOG entry to `changelog.d`. Run a code
+   review (none is recorded), the compatibility check in [Flagged items](#flagged-items), then the
+   gates. The original plan to merge it with FAKER-MIGRATE before the freeze lapsed on 2026-12-03.
 2. INTL-IDS.1 (after 1.0.0): merge main into #671 (93 behind). Run the gates that the draft skipped:
    ruff, mypy, regression, layers and prove-regression. Check that a config that names a new scheme
    under FPE checksum mode gets the same reason code as today (`plan/_checks.py` reads
@@ -287,7 +291,7 @@ Landing steps:
 5. ANON.4: re-capture the dark golden literals against current main.
 6. ANON.5, then ANON.6. The ANON.6 port drops its edits to `docs/frozen-surfaces.md`, the compatibility
    contract and the compat corpus, so ANON.6 lands dark and `risk-utility-report/v1` is not frozen yet.
-7. Plan and build ANON.7, ANON.8 and ANON.9 for release 1.9. The release that ships ANON.9 (the first use
+7. Plan and build ANON.7, ANON.8 and ANON.9 for release 1.10 (1.9 before 2026-12-10). The release that ships ANON.9 (the first use
    a user can reach) freezes `risk-utility-report/v1`: it adds the tag to `docs/frozen-surfaces.md` and
    the compatibility contract (contract 3.1), and captures the compat corpus for it (decision 1).
 
@@ -308,7 +312,7 @@ native struct, list or map column fails closed. That refusal half is now 1.0 row
 Landing steps: merge main into #684, fix the 5 conflicts, re-run CI (read the aarch64 failure), merge in
 1.1. Before the merge, check that every `target` in the branch fits the closed path subset of 1.0 row
 NESTED-FREEZE (a). NESTED-NATIVE needs a plan; it uses the same path selector as X-02 and F07, so plan it with the rest
-of row 82 for 1.11.
+of row 82 for 1.13 (1.11 before 2026-12-10).
 
 ### Joint-distribution generation
 
@@ -344,7 +348,7 @@ Landing steps:
    `tests/unit/generation/copula/quality/_dark_golden.json`, fix the plan's stack line, open the PR,
    review.
 6. Plan COPULA.5 (survey of established tools first; the DP route is chosen in that plan) and COPULA.6
-   for release 1.6. COPULA.4 is not needed (decision 5).
+   for release 1.7 (1.6 before 2026-12-10). COPULA.4 is not needed (decision 5).
 
 ### Connectors and warehouse
 
@@ -371,8 +375,8 @@ vault work, which main has as B-6. None of the DuckDB or warehouse parts exist o
 Landing steps:
 
 1. 86-E0: mark cell e expected-fail (it records that DuckDB `interrupt()` does not cancel the server
-   statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, planned for 1.11 (1.9 before the reorder) with the
-   watchdog design.
+   statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, in Section 4 (owner 2026-12-10; it was 1.11, and 1.9
+   before the reorder of 2026-11-22), with the watchdog design.
 2. WAREHOUSE.3: merge as docs whenever a platform docs merge is allowed. It is the input to the plans.
 3. WAREHOUSE.1 (release 1.5, with DB-NEXT and SNOWFLAKE): write a fresh plan for the DuckDB attach and the multi-part Parquet reader on the current
    connectors and `fileaccess`, using the branch as reference. Leave out every tokenize and vault commit.
@@ -385,7 +389,7 @@ run-metadata hashes or a frozen surface is flagged here with what it needs.
 
 | Id | What changes | Needs |
 |---|---|---|
-| INTL-IDS.3 | The capability rows that the cockpit and platform read, the run-metadata hashes, and the error a bad-locale config gets. Data output stays byte-identical per the plan (not checked against the frozen-surface docs) | Decided (decision 3): lands before the 1.0 freeze with FAKER-MIGRATE, so the change happens once, before the freeze |
+| INTL-IDS.3 | The capability rows that the cockpit and platform read, the run-metadata hashes, and the error a bad-locale config gets. Data output stays byte-identical per the plan (not checked against the frozen-surface docs) | Decision 3 (land before the 1.0 freeze with FAKER-MIGRATE) lapsed: FAKER-MIGRATE closed without it on 2026-12-03. It now changes these in its own 1.x minor (1.6). Needs a compatibility check before that minor: the changed run-metadata hashes and the bad-locale error must fit the 1.x rules, or the owner decides |
 | ANON.6 | Would add the frozen output tag `risk-utility-report/v1` to `docs/frozen-surfaces.md`, the compatibility contract (contract 3.1) and the compat corpus. Additive, but permanent for 1.x once released | Decided (decision 1): ANON.6 lands dark without these edits; the release that ships ANON.9 freezes the tag |
 | AVRO-ORC.1 | Adds a field to the run-result model and new reason codes | A compatibility check, not an owner call: 1.x if the field is optional and absent for other formats, else 2.0 |
 | MASK-KEEP.3 | Touches the residual-PII verifier | A check that verifier output does not change for configs without `ip_prefix` |
@@ -405,7 +409,8 @@ The owner said "go with recommended on all of it" on 2026-11-22. These are now d
    correlation release of this model) and PrivBayes (DPS-4 in
    `E:docs/backlog/dps-dp-synthetic-implementation.md`). COPULA.1 to COPULA.3 do not depend on it.
 3. **Faker locales (INTL-IDS.3).** Land it before the 1.0 freeze, together with FAKER-MIGRATE, which
-   already regenerates the goldens. This is a named exception to the land rule.
+   already regenerates the goldens. This is a named exception to the land rule. (Lapsed: the owner
+   closed FAKER-MIGRATE without INTL-IDS.3 on 2026-12-03. It is a 1.x item in 1.6.)
 4. **Q15 (#667, row 86 F01).** The F01 publisher bounds a statement with a watchdog session that calls
    `pg_cancel_backend` (cell e2), plus `statement_timeout` and `lock_timeout`, and `PGCONNECT_TIMEOUT`
    for connect (cell h). #667 merges as a record, with cell e marked expected-fail. Row 86 is 1.x (1.9).
@@ -464,10 +469,37 @@ group. It is the last 1.x item and merges on its own.
 
 ## Release schedule
 
-Carried from #321 and updated to 2026-11-22. Changes from #321: rows 24p, 24q and 24s left 1.2 (24p and
-24q became 1.0 rows on 2026-11-19, and 24s closed); row 84 closed; the named speed slots of 2026-11-19
+Carried from #321, updated on 2026-11-22 and cut into four sections on 2026-12-10 (owner,
+[decisions.md](decisions.md)). Changes from #321: rows 24p, 24q and 24s left 1.2 (24p and 24q became
+1.0 rows on 2026-11-19, and 24s closed); row 84 closed; the named speed slots of 2026-11-19
 ([post-1.0-plan.md](post-1.0-plan.md)) are placed; the seven categories above are slotted; two new
-minors (databases and copula) are added; the order changed on 2026-11-22 (see below the table).
+minors (databases and copula) were added on 2026-11-22.
+
+Order history. On 2026-11-22, after the V2-to-V1 evaluation (vault
+`V2-TO-V1-EVALUATION-2026-11-22.md`), the owner moved 64b to 1.1, put one more database and Snowflake
+before the copula and anonymity releases, and moved the copula from 1.10 to 1.6. On 2026-12-10 the
+owner cut the releases into the four sections below. Each section says which rows moved.
+
+The releases after 1.0 come in four sections, in this order:
+
+| Section | Releases | What it holds |
+|---|---|---|
+| [1. Fast and solid](#section-1-fast-and-solid-10x-to-11) | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches, the routing and native-speed program, 1.1 run in production pipelines, then one benchmark sweep |
+| [2. Enterprise ready](#section-2-enterprise-ready-about-12-to-15) | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
+| [3. Breadth](#section-3-breadth-about-16-to-113) | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
+| [4. Later](#section-4-later) | after Section 3 | database write-back and application-ready databases, the platform restart, the pool, 2.0 |
+
+The sections and their order are the owner's call of 2026-12-10. The minor numbers inside a section
+may still shift: under the pre-release rule, no product decision is locked until the release is
+called.
+
+Rules for all four sections:
+
+- The TNR placement of 2026-12-10 (CLI #583) stands. The TNR rows are fill. STRUCTURE-REVIEW comes
+  last, after every other 1.x item.
+- Benchmarks come only after the speed and efficiency work is done. There is one benchmark sweep, at
+  the end of Section 1.
+- Section 2 reads databases. It does not write to them. Database write-back waits for Section 4.
 
 How to read it:
 
@@ -479,282 +511,86 @@ How to read it:
 - "Engine release" says whether the minor needs engine code that is not yet in a release. If so, the
   CLI half waits for the engine release and the repin.
 - Before a minor is planned, check each item against [2.0-holding.md](2.0-holding.md).
-- The order is a recommendation by user value and dependency. A user request can move a theme earlier.
-  Moving one is an edit here plus a line in [decisions.md](decisions.md). Choosing the 1.1 theme is an
-  owner call; this page proposes one.
+- Inside a section, the order is a recommendation by user value and dependency. A user request can
+  move a theme earlier. Moving one is an edit here plus a line in [decisions.md](decisions.md).
+- When a move empties part of a minor, the minor's section says what moved in or back.
 - Dates are not given. A minor is planned as two to three weeks of work.
+
+1.0 itself is not 1.x. The V2-to-V1 cut added the 1.0 rows NESTED-FREEZE and FIT-CODES-TEXT. No built
+item of this program is in 1.0: INTL-IDS.3 did not land with FAKER-MIGRATE (owner 2026-12-03) and is
+now a 1.x item in 1.6.
+
+Dependencies across the sections:
+
+- 1.1 holds BEHAVIOR-VERSION, which 1.6 (FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE) needs.
+- 1.1 holds row 64 CLI-CLOUD, which 1.4 (CLOUD-CHUNKED, Azure Blob) and 1.8 (87 F02) need.
+- 1.1 holds row 36 L2-cli, which row 30 SCAN-LIB (1.2) needs.
+- 1.2 holds 79b, whose `key_version` CLIENT-KEYS (1.2) and the masking options of 1.9 need.
+- 1.2 holds row 32 DRIFT, which DRIFT-LIGHT (1.2) needs. DRIFT-LIGHT on cloud inputs also needs row
+  87 (1.8), so its local inputs come first.
+- 1.5 holds 64b and its Postgres CI lane, which row 86 F01 (Section 4) needs.
+- 1.10 holds F35, which comes before F32 in 1.11 (owner Q5, 2026-11-08). F36 slice 4 comes after F32
+  E1b, so it is in 1.11 too (registry chain order, owner 2026-11-03).
+- 1.13 (82 F07, NESTED-NATIVE) uses the path grammar that 1.0 row NESTED-FREEZE fixes.
+- The copula (1.7) depends on no other 1.x release. The anonymity stack (1.10) needs only F35, which
+  is in the same release.
+
+### Section 1: Fast and solid (1.0.x to 1.1)
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.0 | (not 1.x) | INTL-IDS.3 lands with FAKER-MIGRATE, before the freeze. The V2-to-V1 cut adds 1.0 rows NESTED-FREEZE and FIT-CODES-TEXT | 4 | yes, the launch engine |
-| 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog | 1 to 4 each | only if a fix is in the engine |
-| 1.1 | Run in production pipelines | 64, 64b, 85, 41, BEHAVIOR-VERSION, SEAM-REASONS; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 30 | yes |
-| 1.2 | Generate completeness and identifiers | 24r, the Later part of 24n, 24qb, RUST-DATE-TEXT, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE, 79b; INTL-IDS.2, EDGE-CASES.1 | about 22 | yes |
-| 1.3 | More ways to install | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; CHUNK-PARALLEL; scope cut: 58b, 61b, 74b | about 18 | yes |
-| 1.4 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2 | about 13 | yes |
-| 1.5 | More databases and a warehouse | DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3 | not sized; needs plans | yes |
-| 1.6 | Joint-distribution synthesis | COPULA.1 to COPULA.3, COPULA.5, COPULA.6 (COPULA.4 not needed); candidate F48 | about 10 (COPULA.5 and .6 not sized) | yes |
-| 1.7 | Policy, secrets and masking options | 81 with 24zt, 83; MASK-KEEP.1 to .3, DATE-ENTITY.1 | about 16 | yes |
-| 1.8 | Scan baselines and drift | 30, 31, 32, 80 | about 12 | yes |
-| 1.9 | Quality contracts and privacy risk | 69, 68; ANON.1 to ANON.9 | about 18 | yes |
-| 1.10 | Evidence you can hand to an auditor | 72, 78, 70 | about 11 | yes |
-| 1.11 | Nested data and application-ready databases | 82, 86 (with 86-E0); NESTED-NATIVE | about 16 | yes |
-| later | Chosen from the pool on evidence | see [The pool](#the-pool-after-111) | | |
-| 2.0 | Only contract breaks | see [2.0](#20) | | |
-
-Windows (rows 6 and 89) is 1.0.1 (owner 2026-12-04), a patch release listed under 1.0.x below. The 1.0 line lists only the 1.0 work that
-comes from this program or from the V2-to-V1 cut.
-
-The order changed on 2026-11-22 (owner, after the V2-to-V1 evaluation, vault
-`V2-TO-V1-EVALUATION-2026-11-22.md`). Database to database is the most common test-data use, so 64b
-moves to 1.1, and one more database and Snowflake come before the copula and anonymity releases. The
-copula is mostly built, so it moves from 1.10 to 1.6. The other themes keep their order and move down
-by the two inserted releases: policy 1.5 to 1.7, scan 1.6 to 1.8, quality and privacy 1.7 to 1.9,
-evidence 1.8 to 1.10, nested data and row 86 F01 1.9 to 1.11.
-
-Dependencies after the move:
-
-- 1.1 holds 64b and its Postgres CI lane, which 1.5 (more databases) and 1.11 (86 F01) need.
-- 1.1 holds BEHAVIOR-VERSION, which 1.2 (FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE) needs.
-- 1.4 (87 F02) needs 64 CLI-CLOUD from 1.1.
-- 1.9 holds F35, which comes before F32 in 1.10 (owner Q5, 2026-11-08).
-- 1.11 (82 F07, NESTED-NATIVE) uses the path grammar that 1.0 row NESTED-FREEZE fixes.
-- The copula (1.6) depends on no other 1.x release. The anonymity stack (1.9) needs only F35, which is
-  in the same release.
-
-### 1.0.x patch releases
-
-A patch release carries fixes and internal cleanup. For a config or run that is valid today it never
-changes a name, a default, an output byte, an exit code, a reason string, a schema field or a report
-tag. Cut one when a fix is ready.
-
-The first patch, 1.0.1, is Windows support (owner 2026-12-04): rows 89 WIN-FEAS and 6 WIN-RUNNER
-([release](groups/release.md)). It has no code signing.
-
-In order:
-
-1. A fix that a user reports and that breaks a function or loses data, in its own patch.
-2. Broken-today items from the inbox that miss 1.0, and row 24zr SETUP-NER-JSON ([release](groups/release.md)).
-3. The Maintenance rows and maintenance candidates in [health](groups/health.md).
-4. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
-   FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING, FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are
-   1.0 rows (owner 2026-11-22, fast path), not 1.0.x. Output bytes must not change.
-5. The patch entries of the corrective backlog, by theme, when a builder is free.
-
-### 1.1: run in production pipelines
-
-Theme: the owner's 1.0 goal is "use in production pipelines". Most pipelines read and write cloud
-storage or a database, and need a failed run to restart without redoing finished tables.
-
-| Row or item | Group | What is left | Slices |
-|---|---|---|---|
-| 64 CLI-CLOUD | [connect](groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
-| 64b CLI-DB-SRC | [connect](groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.4, owner 2026-11-22) | about 5 |
-| 85 F23 resume, CLI half | [run](groups/run.md) | engine release, then C0, C1, C2a, C2b, C3 | 5 |
-| 41 L5a-cli progress | [library](groups/library.md) | one slice, plan passed | 1 |
-| SEAM-REASONS | [run](groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (owner 2026-11-22) | about 2 |
-| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) | moved from 1.0 (owner 2026-11-22); plans passed | about 2 |
-| 32c SCAN-ML-MD | [scan](groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
-| LANG-SIDECAR | [config](groups/config.md) | DECOY-LANG S7, moved from 1.0 (owner 2026-11-22) | 1 |
-| BEHAVIOR-VERSION | this page | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |
-| 82-E3b (fill) | [connect](groups/connect.md) | port #684 | 1 |
-| INTL-IDS.1 (fill) | [mask](groups/mask.md) | merge #671 | 1 |
-| TARGET-DUP-REFUSE (fill) | this page | two tables written to one target: warn at compile (a new refusal would break configs valid today). Pending check, see below | 1 |
-
-Other fill: job-outcome notifications ([run](groups/run.md)); the corrective-backlog minors on chunked
-progress events and the subset signal in `decoy.mask()` and `decoy tokenize`.
-
-This minor is the largest. If it does not fit, SEAM-REASONS moves to 1.2 as fill.
-
-TARGET-DUP-REFUSE is pending a check. Data loss is a V1 blocker under the V1 bar, so the orchestrator
-first checks whether main already refuses two tables written to one target (engine #589 added
-`target_identity`). If main loses data, the item moves to 1.0 as a refusal.
-
-Depends on: 1.0 rows 61 (CLI delivery) and 59 (F22).
-
-### 1.2: generate completeness and identifiers
-
-Theme: synthetic and masked data that looks like the business, in more countries.
-
-| Row or item | Group | What is left | Slices |
-|---|---|---|---|
-| 24r GEN-INHERIT | [generate](groups/generate.md) | plan passed; build | about 3 |
-| 24n GEN-REL, Later part | [generate](groups/generate.md) | parent-anchored date windows, per-parent aggregates, self-reference as a hierarchy | about 3 |
-| RUST-DATE-TEXT | [mask](groups/mask.md) | not planned | about 3 |
-| 24qb GEN-TYPES E1b | [generate](groups/generate.md) | the other `distribution` families; needs a portable-sampling design (moved from 1.0, owner 2026-11-22) | about 2 |
-| 79b F09 rotation and remap | [mask](groups/mask.md) | domain-version object, rotation, remap (moved from 1.0 to 1.2, owner 2026-11-22; was planned for 1.7) | about 4 |
-| FIT-DATE-SHAPE (backlog M3) | this page | fitted dates keep the month and weekday mix, not only the year mix (66.5% January became 8.4%). Opt-in through BEHAVIOR-VERSION | about 2 |
-| FIDELITY-ONE-INFERENCE (backlog M5) | this page | one column-kind inference for `run --fidelity` and `report fidelity`. Opt-in through BEHAVIOR-VERSION | about 2 |
-| INTL-IDS.2 | [mask](groups/mask.md) | port (INTL-IDS.3 is in 1.0) | 1 |
-| EDGE-CASES.1 | [generate](groups/generate.md) | port | 1 |
-
-Fill: the generate candidates for per-provider options and `unique`, and HC5-FIT-CLI; the
-corrective-backlog minors on `condition_on` with a renamed parent, number-type inference for computed
-columns, and `unique_together` on a subset of a composite key.
-
-Depends on: the 1.0 part of row 24n; INTL-IDS.1 and BEHAVIOR-VERSION (1.1). FIT-DATE-SHAPE and
-FIDELITY-ONE-INFERENCE change output, so a config without the new behavior version keeps the 1.0 output.
-They were standby items of the V2-to-V1 cut; the owner put them in 1.x on 2026-11-22.
-
-### 1.3: more ways to install
-
-Theme: reach. The container image and PyPI are the two ways a pipeline gets Decoy other than the
-signed download. L3b and L5b ride here because their plans ask for three OS lanes, which exist once the
-1.0.1 Windows runner (row 6) is in place.
-
-| Row or candidate | Group | What is left | Slices |
-|---|---|---|---|
-| 90a REL-IMAGE | [release](groups/release.md) | needs a plan | about 3 |
-| PIP-NATIVE-EXTRA, PYPI, PY-VERSIONS | [release](groups/release.md) | publish on PyPI with companion wheels; add Python 3.13 | about 3 |
-| 38 L3b-cli, 42 L5b-cli | [library](groups/library.md) | plans passed | 2 |
-| CHUNK-PARALLEL | [run](groups/run.md) | not planned (owner tag 1.3, 2026-11-19) | about 5 |
-| 58b F25 quotas | [run](groups/run.md) | opt-in, no default quota (moved from 1.0, owner 2026-11-22) | about 1 |
-| 61b DELIV best-effort | [run](groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, owner 2026-11-22) | 1 |
-| 74b F26 `decoy cleanup` | [run](groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, owner 2026-11-22) | about 3 |
-
-L3b and L5b depend on how the release gate settles the `decoy library` commands (row EXPERIMENTAL-TIER).
-CHUNK-PARALLEL, 58b, 61b and 74b are the engine work in this minor. #321 had none; the owner tagged CHUNK-PARALLEL 1.3 a day later and the 2026-11-22 scope cut added the other three.
-
-### 1.4: more file sources and formats
-
-Theme: read files from where they are, in the format they are in.
-
-| Row or item | Group | What is left | Slices |
-|---|---|---|---|
-| 87 F02 | [connect](groups/connect.md) | E2 to E5, release, C1 to C4 | about 9 |
-| AVRO-ORC.1 | [connect](groups/connect.md) | port, code review, compatibility check | 2 |
-| AVRO-ORC.2 | [connect](groups/connect.md) | plan and build the CLI half | about 2 |
-
-Fill: SFTP host-key pinning, subset from non-Parquet sources; the
-corrective-backlog minor on one engine retry choke point (F02's retry executor is the same work).
-
-Depends on: 1.1 (CLI-CLOUD, for F02).
-
-### 1.5: more databases and a warehouse
-
-Theme: database to database is the most common test-data use. Competitors list MySQL, SQL Server and
-Snowflake among their standard connectors (evaluation section 3).
-
-| Item | Group | What is left | Slices |
-|---|---|---|---|
-| DB-NEXT | [connect](groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
-| SNOWFLAKE | [connect](groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
-| WAREHOUSE.1 | [connect](groups/connect.md) | fresh plan for DuckDB attach and multi-part Parquet; it may be the route for DB-NEXT | not sized |
-| WAREHOUSE.3 | platform docs | merge the DuckDB plans as docs (input to WAREHOUSE.1) | 0 (docs) |
-
-WAREHOUSE.2 (the platform half) waits for the platform restart ([platform-parked.md](platform-parked.md)).
-
-Fill: DuckDB 12 (write-back) and 13 (SQL filters on sources), the rest of X-06.
-
-Depends on: 1.1 (64b, the CLI database source pattern and the Postgres CI lane).
-
-### 1.6: joint-distribution synthesis
-
-Theme: synthetic tables that keep the correlations between columns.
-
-| Item | Group | What is left | Slices |
-|---|---|---|---|
-| COPULA.1 to COPULA.3 | [generate](groups/generate.md) | review, port and merge (or land dark earlier) | about 3 |
-| COPULA.6 | [generate](groups/generate.md) | plan and build config and CLI wiring | not sized |
-| COPULA.5 | [generate](groups/generate.md) | plan after a survey; the DP route is chosen in the plan (decision 2) | not sized |
-
-Fill: F48 statistical synthesis; the certified DP stack candidate if COPULA.5 is built.
-
-### 1.7: policy, secrets and masking options
-
-Theme: governance. A security team states rules once, keeps secrets in its own vault and picks masks that keep the parts of a value a test needs (an email domain, a card BIN, a
-subnet, the intervals between one patient's dates).
-
-| Row or item | Group | What is left | Slices |
-|---|---|---|---|
-| 81 F16, with 24zt | [mask](groups/mask.md) | E2b (engine #642), E1, E3, release, C1, C2 | 5 |
-| 83 F13 external adapters | [mask](groups/mask.md) | not started | about 4 |
-| MASK-KEEP.1 to .3 | [mask](groups/mask.md) | port as one lane | about 4 |
-| DATE-ENTITY.1 | [mask](groups/mask.md) | port and re-review | about 3 |
-
-This minor is the largest. If it does not fit the budget, DATE-ENTITY.1 moves to 1.8 as fill.
-
-Fill: F17 portable disguise bundles.
-
-Depends on: the 1.0 part of row 79 (the vault header) and 79b (1.2). The vault format is fixed for the life of 1.x.
-
-### 1.8: scan baselines and drift
-
-| Row | Group | What is left | Slices |
-|---|---|---|---|
-| 30 SCAN-LIB | [scan](groups/scan.md) | the run-evidence hash | 1 |
-| 32 DRIFT | [scan](groups/scan.md) | not started | about 3 |
-| 31 DIST-INTEGRITY | [scan](groups/scan.md) | DI-2 and the CLI half | about 3 |
-| 80 F15 | [scan](groups/scan.md) | the slices after E2 and the CLI half | about 3 |
-
-Fill: DETECT-PROFILES, X-09, trend and drift analytics, the detector set version field.
-
-Depends on: rows 29 and 36 (1.1).
-
-### 1.9: quality contracts and privacy risk
-
-Theme: say what "good output" and "safe enough to share" mean, and have the run check both.
-
-| Row or item | Group | What is left | Slices |
-|---|---|---|---|
-| 69 F35 | [trust](groups/trust.md) | E1a onward, plan rev 4 GO | about 4 |
-| 68 F36 | [trust](groups/trust.md) | finish, entry slices, slice 4 registry; plan rev 8 GO | about 5 |
-| ANON.1 to ANON.6 | [trust](groups/trust.md) | review and port (or land dark earlier) | about 6 |
-| ANON.7 to ANON.9 | [trust](groups/trust.md) | plan and build the config, planner, evidence and CLI wiring; the ANON.9 release freezes `risk-utility-report/v1` and captures its compat corpus | about 3 to 5 |
-
-F35 goes first, and before F32 in 1.10 (owner Q5, 2026-11-08). The anonymity stack is the delivery of F37
-(post-mask privacy risk) and X-12.
-
-Fill: F12 customer regression suites; the generate candidate F46.
-
-### 1.10: evidence you can hand to an auditor
-
-| Row | Group | What is left | Slices |
-|---|---|---|---|
-| 72 F33 | [trust](groups/trust.md) | C1a, C1b, the release slice | 3 |
-| 78 F10 | [trust](groups/trust.md) | release and repin, then 78-C1 | 2 |
-| 70 F32 remainder | [trust](groups/trust.md) | E1b to E3, C0, C1, C1b | 6 |
-
-Fill: a Parquet support bundle; F39 OpenLineage export. Depends on: F32 E1b on F35 E1a (1.9).
-
-### 1.11: nested data and application-ready databases
-
-| Row or item | Group | What is left | Slices |
-|---|---|---|---|
-| 82 F07 | [connect](groups/connect.md) | E2b, E4a, E4b, E5 (E3b lands in 1.1) | 4 |
-| NESTED-NATIVE | [connect](groups/connect.md) | plan with row 82; the fail-closed refusal is 1.0 row NESTED-FREEZE (b) | about 3 |
-| 86 F01 | [connect](groups/connect.md) | E1 onward, with the watchdog design (decision 4) | about 7 |
-
-Fill: X-02 if F07 lands early. Depends on: 1.1 (64b, the Postgres CI lane); 1.0 row NESTED-FREEZE (the path grammar).
-
-### The pool (after 1.11)
-
-Every other candidate waits here. Pick each next theme on evidence: a user asked, it unblocks other
-rows, or it is cheap next to work in flight.
-
-| Theme | Candidates | Groups |
-|---|---|---|
-| Larger-than-memory runs | VAULT-STREAM, TOKENIZE-CHUNKED, OOC-QUARANTINE, OOC-DATE-BUCKET, FK-CHUNKED-HASH-CHILD, route-coverage phase 2, chunk-level resume, multi-hop FK chains, FK cycles, bounded reorder, nested relationships out of core, the mixed-job deferrals, F05, F42 | [mask](groups/mask.md), [run](groups/run.md), [connect](groups/connect.md) |
-| File formats | X-02 to X-05, F03 | [connect](groups/connect.md) |
-| Streams | X-07 | [run](groups/run.md) |
-| Masks and detectors | the rest of X-08 (region disguises, detectors), the rest of X-10 and X-13, F47, F50, cross-job joinable masking, `when:` hashing of number columns, the secondary Faker sources, `windowed_date` range, the Faker pool snapshot, value-based FK discovery | [mask](groups/mask.md), [scan](groups/scan.md) |
-| Synthesis | X-15 to X-18 (the built part of X-17 is EDGE-CASES.1), dirty output on the mixed route, generate columns on a masked table | [generate](groups/generate.md) |
-| Authoring tools | F18, F19, F41; sample preview and dry run | [config](groups/config.md), [run](groups/run.md) |
-| Integrations and extension | F49, F40 and X-25 (the plugin SDK), SEAM-EXPLAIN | [connect](groups/connect.md), [mask](groups/mask.md), [run](groups/run.md) |
-| Documents and media | X-19 to X-24 | [mask](groups/mask.md), [connect](groups/connect.md) |
-| Local library | the user-level store, the local catalog | [library](groups/library.md) |
-
-The plugin SDK builds on custom providers and the connector SDK, which 1.0 labels experimental (row
-EXPERIMENTAL-TIER). A 1.x minor may reshape that surface.
-
-### 2.0
-
-2.0 is not a feature release. The 1.0 rows that settle every known break before the freeze are 24zi,
-24zj, 24zk, FREEZE-SURFACE, FREEZE-OUTPUT, FAKER-MIGRATE and EXPERIMENTAL-TIER. The items that are 1.x
-only if built a named way, and the surfaces fixed for the life of 1.x, are in
-[2.0-holding.md](2.0-holding.md). This page added HC1-CORPORA and WIDE-SIGNATURES there (carried from
-#321). Nothing in this program is 2.0: INTL-IDS.3 lands in 1.0 (decision 3), and COPULA.4 is not
-needed because the standalone copula model is kept (decision 5).
+| 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (owner 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
+| 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
+| 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
+| 1.1 | Run in production pipelines | 64, 85, 41, BEHAVIOR-VERSION, SEAM-REASONS; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 25 | yes |
+| end of Section 1 | One benchmark sweep | every mask strategy and generate provider on every route | n/a | no |
+
+Detail for each release: [section-1.md](releases-1x/section-1.md).
+
+### Section 2: Enterprise ready (about 1.2 to 1.5)
+
+Source: the enterprise readiness record, findings E1 to E8 (CLI branch
+`claude/decoy-enterprise-issues-nsmb0y`,
+`docs/records/2026-12-10-enterprise-readiness-reconciliation.md`, pending merge; a fact check asked
+for corrections). This section takes the items the owner placed on 2026-12-10. It does not take the
+record's "Proposed order" table. Two parts of the record are not in this section: the database write
+target of E1 (Section 4) and the platform restart date of E4 (Section 4).
+
+| Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
+|---|---|---|---|---|
+| 1.2 | Secrets, keys and proof | 83, 79b, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT | about 15, plus 5 rows not sized | yes |
+| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; a certified row on a supported Python; scope cut: 58b, 61b, 74b; the support window | about 13, plus the certified row | yes |
+| 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
+| 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
+
+Detail for each release: [section-2.md](releases-1x/section-2.md).
+
+### Section 3: Breadth (about 1.6 to 1.13)
+
+The owner named six themes for this section: generate completeness, joint-distribution synthesis,
+more file formats, quality contracts and privacy risk, scan baselines, and nested data. They keep that
+order. Two old themes that the 2026-12-10 decision does not name stay in this section, next to their
+old neighbours: masking options and policy (old 1.7) and the rest of the evidence work (old 1.10).
+So the section runs to 1.13 for now. The owner named "about 1.6 to 1.10".
+
+| Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
+|---|---|---|---|---|
+| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed) | about 10 | yes |
+| 1.7 | Joint-distribution synthesis | COPULA.1 to COPULA.3, COPULA.5, COPULA.6 (COPULA.4 not needed); candidate F48 | about 10 (COPULA.5 and .6 not sized) | yes |
+| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2 | about 13 | yes |
+| 1.9 | Policy and masking options | 81 with 24zt; MASK-KEEP.1 to .3, DATE-ENTITY.1 | about 12 | yes |
+| 1.10 | Quality contracts and privacy risk | 69, 68 (without its slice 4 registry); ANON.1 to ANON.9 | about 17 | yes |
+| 1.11 | Evidence, the rest | 78, 70, then the 68 F36 slice 4 registry | about 9 | yes |
+| 1.12 | Scan baselines and drift | 31, 80 | about 6 | yes |
+| 1.13 | Nested data | 82; NESTED-NATIVE | about 7 | yes |
+
+Detail for each release: [section-3.md](releases-1x/section-3.md).
+
+### Section 4: Later
+
+Owner, 2026-12-10: database writes wait for a while. Reading comes first (Section 2).
+
+Detail for each release: [section-4.md](releases-1x/section-4.md).
 
 ## The upgrade path
 
@@ -790,10 +626,10 @@ when it is triaged.
 
 | Bucket | Themes | Goes to |
 |---|---|---|
-| 1.x minor (17) | generate options (renamed parent with `condition_on`, number-type inference, `unique_together`) | 1.2 fill |
+| 1.x minor (17) | generate options (renamed parent with `condition_on`, number-type inference, `unique_together`) | 1.6 fill |
 | | run and observability (chunked progress events, `RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
-| | connectors (one retry choke point, a readable-sink protocol for wrapper sinks) | 1.4 fill |
-| | scan and post-scan (multi-table drift baseline, all-null key columns, gate memory pressure read as out of memory) | 1.8 fill |
+| | connectors (one retry choke point, a readable-sink protocol for wrapper sinks) | 1.8 fill |
+| | scan and post-scan (multi-table drift baseline, all-null key columns, gate memory pressure read as out of memory) | 1.12 fill |
 | | library and layout (writer sentry edge cases, fsck repair of special files, hard-link-aware layout identity) | 1.3 fill (L3b, L5b) |
 | | web client `default_by` | [platform-parked.md](platform-parked.md) |
 | either | new refusals and changed reason strings | 1.x if they only warn or add a reason beside the old one, in the minor that touches the code; listed as a class in [2.0-holding.md](2.0-holding.md) |
@@ -803,6 +639,9 @@ when it is triaged.
 
 ## Not verified
 
+- The ahead and behind counts are from 2026-11-22. An audit on 2026-12-10 found that none of the built
+  1.x work is merged: the drafts and branches date from 2026-11-06 to 2026-11-22 and are 410 to 670
+  commits behind main.
 - No branch was tested or built against current main. Branches with no PR have no recent CI: MASK-KEEP,
   AVRO-ORC.1 and DATE-ENTITY.1 have no CI run at all; INTL-IDS.2, INTL-IDS.3 and EDGE-CASES.1 only runs
   from 2026-11-06 and 2026-11-07.

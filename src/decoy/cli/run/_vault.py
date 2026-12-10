@@ -1,21 +1,38 @@
 """The `--vault` transaction of `decoy run`: usage and write errors, and the durable commit."""
 
+from __future__ import annotations
+
+import binascii
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from decoy._atomic import destination_entry
+from decoy._safe_messages import SafeMessageError
+from decoy._safe_slots import count_slot
+from decoy.cli.run._context import ParameterRefusal
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 class _VaultUsageError(Exception):
     """--vault on a config that cannot vault; user error (exits EXIT_USAGE)."""
 
 
-VAULT_WRITE_FAILED = (
-    "vault_write_failed: the vault could not be written durably, so no masked output was "
-    "written. Check the vault's directory (free space, permissions) and re-run."
-)
+def vault_write_failed_text() -> SafeText:
+    """The one sentence of a vault that could not be made durable (exit 3)."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "vault_write_failed: the vault could not be written durably, so no masked output "
+            "was written. Check the vault's directory (free space, permissions) and re-run."
+        ),
+    )
 
 
-class _VaultWriteError(Exception):
+class _VaultWriteError(SafeMessageError):
     """The vault could not be made durable (exits EXIT_RUNTIME); its text is constant."""
 
 
@@ -75,4 +92,62 @@ def _commit_vault(vault_writer, vault: Path) -> None:
         failed = True
     if failed:
         # Raised outside the handler: an OSError's text names the path.
-        raise _VaultWriteError(VAULT_WRITE_FAILED)
+        raise _VaultWriteError(vault_write_failed_text())
+
+
+def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: dict | None, state):
+    """Construct the engine-facing ``derive_key`` resolver, or None when no
+    master key was supplied. Keeps the legacy seeded fallback default so
+    runs without a key behave exactly as before.
+
+    ``raw_cfg`` is accepted (and unused) for call-site symmetry with the
+    other pre-flight helpers that share the one parsed YAML dict; it used
+    to feed a top-level YAML ``key_label:`` reader. This function runs
+    early (the run() body calls it ~L307), BEFORE ``PipelineConfig
+    .model_validate`` (~L371), so that reader could observe a top-level
+    ``key_label:`` value -- but model_validate then runs on the same raw
+    dict and PipelineConfig's ``extra="forbid"`` rejects the unknown field,
+    so a config carrying it could never reach a successful run regardless
+    of what the reader returned. The reader was therefore dead and
+    misleading; it is removed. ``--key-label`` is the only live source
+    (doc/config mismatch fix, see `decoy explain keys`).
+    """
+    if not master_key_hex:
+        return None
+
+    raw = master_key_hex.strip()
+    if raw.lower().startswith("0x"):
+        raw = raw[2:]
+    from decoy_engine.safe_output import SafeText
+
+    try:
+        master = bytes.fromhex(raw)
+    except (ValueError, binascii.Error):
+        # Raised outside the handler. The parser's own detail is left out: it names a position.
+        master = None
+    if master is None:
+        raise ParameterRefusal(
+            SafeText.const(
+                "--master-key must be valid hex. Generate one via: "
+                "python -c 'import secrets; print(secrets.token_hex(32))'"
+            )
+        )
+    if len(master) != 32:
+        raise ParameterRefusal(
+            SafeText.literal_template(
+                "--master-key must decode to 32 bytes (got {size}).",
+                counts={"size": count_slot(len(master))},
+            )
+        )
+
+    if not key_label:
+        raise ParameterRefusal(
+            SafeText.const(
+                "--master-key requires a --key-label. Pick a stable namespace "
+                "string like 'customers_q4'."
+            )
+        )
+
+    from decoy_engine import make_key_resolver
+
+    return make_key_resolver(master, key_label)
