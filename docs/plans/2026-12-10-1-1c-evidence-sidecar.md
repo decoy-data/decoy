@@ -1,159 +1,193 @@
 Status: plan
 
-# Decoy 1.1c: the compiled pipeline beside the evidence manifest (LANG-SIDECAR, slice S7)
+# Decoy 1.1c: the compiled pipeline in run evidence, first cut (LANG-SIDECAR)
 
 Rules consulted: dev-rules `README.md`, `00-universal.md`, `risk-and-exceptions.md`, `development-loop.md` (PLAN, REMEDIATE round cap), `testing.md` (Test depth), `architecture.md`, `cross-cutting-concerns.md`, `proportionality.md`, `reuse-first.md`, `scope-discipline.md`, `api-and-compatibility.md`; CLI `CODEMAP.md` ("Where Things Go").
 
-Owner: Cam. Author: planner (Architect role). Date: 2026-12-10. Revision 1 of this file. It was section 10 of the 1.1 program plan, which Codex refused at `9c36ddf62`. Base: CLI `origin/main` `c893f958`.
+Owner: Cam. Author: planner (Architect role). Date: 2026-12-10. Revision 2 of this file (after Codex round 1 on it, NO-GO on `9b156f5d3`, eight V1). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
 
-Reviewed alone. Sibling plans: 1.1a `docs/plans/2026-12-10-1-1-production-pipelines.md` (the shared proof P0 and the file order), 1.1b (resume), 1.1d (behavior version).
+Reviewed alone. Sibling documents: 1.1a `docs/plans/2026-12-10-1-1-production-pipelines.md` (the shared proof P0, the release REL-A and the file order), 1.1b, 1.1d.
 
-Anchors: every path is in the CLI repo. Risk: R2, one slice, two reviewers in sequence.
+Anchors: a path that starts with `src/decoy/` or `tests/` is in the CLI repo. `E:` is the engine repo, and an `E:` path with no folder prefix is under `src/decoy_engine/`. Risk: R2 for both slices.
 
-## 0. Why this plan exists, and what it answers
+## 0. The design in one paragraph, and what it answers
 
-The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` ("What a run stores", `:310-332`; acceptance at `:744`). It writes `<manifest stem>.compiled.yaml` beside the manifest, sidecar first and manifest second, and removes the sidecar when the manifest write fails. Two blocking defects were found in that design. This file replaces the storage and failure rules of S7. The manifest fields, the verify rules and the card move stay as the row plan has them.
+Seven of the eight findings have one root: the row plan publishes a second file beside the manifest. A second file needs its own publication order, name, path rule, writer contract, routes and disclosure rule. This cut ships no second file. **The manifest of a `.decoy` run gains one optional field, `compiled_pipeline_fingerprint`: the SHA-256 of the YAML the compiler makes from the pipeline file.** A reviewer who has the `.decoy` file gets the same YAML from `decoy convert`, which exists, and compares its digest. The file sidecar is a later row (section 11), with the findings it must answer.
 
-| Codex R2 finding | Answer |
+The row plan is slice S7 of `docs/plans/2026-11-19-decoy-language-commands.md` ("What a run stores", `:310-332`). This file replaces it for 1.1.
+
+| Codex round 1 finding | Closed by |
 |---|---|
-| V1-4: a rerun to the same manifest path overwrites the old sidecar; when the manifest write then fails, cleanup removes it, and the old manifest points at a missing file. Two manifest names with one stem also share a sidecar | 2.1: the sidecar's name holds its own content hash, so no run ever overwrites one. It is written and published through the manifest's existing attempt path. Cleanup removes only files this attempt created |
-| V1-5: the sidecar reproduces the compiled YAML byte for byte, and a condition can hold a literal copied from a real row. Mode 0600 does not protect a file that is handed to a reviewer | 2.2: when the compiled config holds a value literal in an expression, no sidecar is written and the manifest gets neither field |
+| V1-1: a failed sidecar publish still lets the manifest publish (`src/decoy/cli/run/_evidence.py:187`) | no sidecar is published. The field is part of the manifest, so it is published with it or not at all |
+| V1-2: a table filter, subset keys, generator constants and categories put row values in the sidecar | no YAML is shipped. A digest of the full compiled document is the only new content. Test F-5 has a canary in each construct |
+| V1-3: the engine's `EvidencePayload` forbids the new fields, so the library evidence record is lost (`E:records/_payloads.py:126`) | 3: engine slice FP-E1 adds the optional field first; the CLI writer FP-C1 starts from the repin that carries it. Test F-4 |
+| V1-4: a sibling basename does not resolve from a nested or external evidence folder | no path is recorded |
+| V1-5: fixed-folder publication and reuse of an existing file | no file |
+| V1-6: the in-place tail and stream destinations such as `/dev/stdout` | 2.2: the field is set in the one manifest builder, so every route and destination that writes a manifest has it. Test F-3 |
+| V1-7: the sidecar name passes 255 bytes for a 240-byte manifest name | no file name |
+| V1-8: "an earlier bundle still verifies" promised more than verify can give | the promise is gone with the file. Section 2.4 says what is promised |
+| DESIGN: the disclosure decision belongs beside the lowering code; use `decoy.lang.emit_yaml` | 2.1 uses `emit_yaml`. The disclosure decision is a requirement on the later row (section 11) |
 
 ## 1. Goal and today
 
-**Goal.** A `.decoy` run with `--evidence-out` leaves the exact YAML that ran, so a reviewer can verify the run without the compiler. A bundle that verified before a later run still verifies after it, whatever happens to the later run.
+**Goal.** The evidence of a `.decoy` run identifies the exact YAML that the pipeline compiled to, so a reviewer can check it against the pipeline file.
 
-**Today on main.** The manifest names and hashes the `.decoy` file (`src/decoy/cli/evidence.py:114-115`, `src/decoy/cli/run/_evidence.py:62`). The manifest is written under an attempt name before the visibility point and published after a delivered receipt; an attempt is registered before its write, so a failed write is cleaned up (`src/decoy/cli/run/_evidence.py:106-120`, `:125`, `:176-187`). `report verify` and `decoy ci check` rehash stored files through `_stored_files` (`src/decoy/cli/evidence.py:546`) and resolve paths through `resolve_manifest_path` (`:635`). The compiler keeps the literals of a `when` condition in the compiled text (`tests/unit/lang/test_compile.py:261-270`). `evidence.py` is 771 lines.
+**Today on main.** The manifest names and hashes the `.decoy` file (`src/decoy/cli/evidence.py:114-115`, `src/decoy/cli/run/_evidence.py:62`). One builder makes every manifest and validates its own result (`src/decoy/cli/evidence.py:228`, `:408`). The reader tolerates extra top-level keys (`:100`). The manifest is written by the attempt path (`src/decoy/cli/run/_evidence.py:125`), by the direct writer on the in-place tail (`:78`, called at `src/decoy/cli/run/_flow.py:295`), and to write-through destinations such as `/dev/stdout`. The CLI stores the full disk manifest as the library evidence record (`src/decoy/cli/library/_run_records.py:86`), and a test requires the two to be equal (`tests/e2e/library/test_run_evidence_records.py:110`). The engine's `EvidencePayload` forbids fields it does not declare (`E:records/_payloads.py:126`). The compiler's serializer is public: `decoy.lang.emit_yaml` (`src/decoy/lang/__init__.py:110`), used by `decoy convert` (`src/decoy/cli/lang/_convert.py:163`). The manifest card already lives in the UI package; `report show` passes it `hash_ok` (`src/decoy/cli/report/_show.py:126`).
 
-## 2. Behavior: the simple choices, named
+## 2. Behavior
 
-### 2.1 A content-named sidecar, published with the manifest
+### 2.1 The field
 
-- Name: `<manifest stem>.<first 16 hex digits of the compiled YAML's SHA-256>.compiled.yaml`, beside the manifest. The manifest's `compiled_pipeline_path` records that name, and `compiled_pipeline_fingerprint` the full hash.
-- A sidecar is never overwritten and never edited. When the file already exists with the same bytes, the run uses it and does not write. When it exists with other bytes (a hash-prefix clash, or a tampered file), the run refuses the evidence write with the existing typed refusal and exit `EXIT_RUNTIME`; nothing is replaced.
-- Publication: the sidecar is one more attempt on the list the manifest already uses. It is registered before its write, written under an attempt name, and published in the same step as the manifest, sidecar first. In a fixed folder both are members of the batch, as the manifest is today.
-- Cleanup: a failed run removes only attempt files it registered. A sidecar that existed before this run is never on that list, so it is never removed.
-- An earlier manifest at the same path is replaced by the new manifest only at publication, as today. Its sidecar stays on disk under its own name.
-- Two manifests with one stem in one folder: each names its own sidecar by content. When the content is equal, they share one file, and both verify.
+- Name: `compiled_pipeline_fingerprint`. Value: 64 lowercase hex digits, the SHA-256 of the UTF-8 bytes of `decoy.lang.emit_yaml(config)`, where `config` is what the compiler returns for the pipeline file, before any run-time rewrite (resolved paths, a spool, `--rows`). So the value depends only on the pipeline text and the compiler, and equals the digest of what `decoy convert PIPELINE` prints with the same CLI.
+- Present only for a run of a `.decoy` pipeline. A YAML run's manifest is unchanged.
+- It is one more key of the manifest, so `manifest_hash` covers it like every other key.
+- `check_manifest` accepts the field when it has that form and reports `malformed` when it is present with another form. Absent is valid: old manifests verify unchanged.
 
-Not promised: removal of old sidecars. A folder that receives many runs with different compiled bytes collects one small file per distinct config. The docs say so.
+### 2.2 One place sets it
 
-### 2.2 No sidecar when an expression holds a value literal
+The run passes the compiled config's digest to the one manifest builder. Every route gets the field because every route calls that builder: the attempt path, the fixed-folder batch, the in-place tail, and a write-through destination. No route writes any other file.
 
-- One function, `has_value_literal(compiled_config)`, in the language command package. It walks the compiled config and returns true when any expression field holds a string or number literal. The expression fields are a closed list read from the compiler's own lowering tables: a column's `when`, a `formula` or `derived` expression, and a validator's condition.
-- When it returns true: no sidecar is written, the manifest gets neither `compiled_pipeline_path` nor `compiled_pipeline_fingerprint`, and the run prints one note on stderr with a fixed code, `evidence_sidecar_withheld`. The manifest then equals a 1.0 manifest: it names and hashes the `.decoy` file only. The exit code does not change.
-- When it returns false: the sidecar is written, as in 2.1.
+### 2.3 The library record
 
-This withholds the sidecar for many real pipelines, since conditions such as `status == 'active'` are common. That is the named cost of the simple rule. A later row can ship a redacted form (expressions replaced by their digest); it is not in 1.1.
+The disk manifest and the library evidence record stay equal. That needs the engine model to know the field. FP-E1 adds it as an optional string with the same form. FP-C1 starts from the CLI repin that carries FP-E1; until then the CLI does not write the field.
 
-### 2.3 Unchanged from the row plan
+### 2.4 Promised and not promised
 
-`check_manifest` requires both fields or neither; one alone is `malformed`. `report verify` and `ci check` report a missing or changed sidecar as `pipeline_missing` or `pipeline_fingerprint_changed`, naming it. A YAML run's manifest is unchanged. Old manifests verify unchanged. The sidecar is mode 0600. The manifest card moves to the UI package first, so `evidence.py` stays at most 800 lines.
+Promised: for a `.decoy` run, the manifest carries the digest of 2.1; no evidence file holds any part of the compiled YAML; a manifest written before this change, and every YAML-run manifest, verifies as before.
 
-## 3. Invariants
+Not promised: that `report verify` recomputes the digest. A later CLI can compile the same pipeline to different YAML bytes, so a mismatch at verify time is not proof of a changed run. A reviewer compares with `decoy convert` of the CLI version the manifest names in `cli_version`. Not promised: a copy of the compiled YAML in the evidence (section 11).
 
-- I-S1: a bundle that verified before a run verifies after it, for every outcome of that run. Structure: content-named sidecars that are never overwritten, and cleanup limited to this attempt's registered files. Test S-1.
-- I-S2: a manifest never names a sidecar that is not published. Structure: sidecar and manifest are attempts of one publication step, sidecar first. Test S-3.
-- I-S3: no shareable evidence file holds a value literal from an expression. Structure: `has_value_literal` is checked before the sidecar is built, and the sidecar builder is reached only through it. Test S-4. Mutation: write the sidecar always.
-- Corpus (P0 of plan 1.1a): `evidence_yaml` unchanged. `evidence_decoy` gains two manifest keys and one file. `evidence_rerun_same_path` gains the same on both runs, and its first bundle still verifies after the second run.
+## 3. Slices
 
-## 4. Slice
+| Slice | Repo | Src / test lines | Content |
+|---|---|---|---|
+| FP-E1 | engine | ~15 / ~60 | `EvidencePayload` gains the optional field `compiled_pipeline_fingerprint` with its form check; the compat corpus sample; in REL-A of plan 1.1a |
+| FP-C1 | CLI | ~60 / ~200 | the digest of 2.1 computed once in the run's prepare step for a `.decoy` pipeline; the field in the manifest builder and in `check_manifest`; the docs page on how to check it with `decoy convert`; CHANGELOG. After the repin of REL-A |
 
-S7, CLI, R2, about 170 source lines and 220 test lines: the card move (about 80 lines, no output change; the existing `report show` output tests are the proof and S7 does not edit them), the sidecar attempt in `run/_evidence.py`, the two fields in `evidence.py`, `has_value_literal`. It edits `run/_evidence.py` and `evidence.py`, which CC2b of plan 1.1a and BV-C1 of plan 1.1d also edit: one writer at a time (plan 1.1a, 14.2).
+About 75 source lines. FP-C1 edits `src/decoy/cli/evidence.py` (771 lines; it adds about 10) and `src/decoy/cli/run/_evidence.py`; no other 1.1 plan edits them now that the cloud lane is a stub.
 
-Named change N12: a `.decoy` run with `--evidence-out`, whose expressions hold no value literal, writes a second file and two manifest fields. Changelog: "Added: the compiled pipeline sidecar beside the evidence manifest".
+P0 budget (plan 1.1a), added by a tests-only PR when this plan passes: FP-C1 "`evidence_decoy`: one manifest key". `evidence_yaml` is in no budget.
+
+Named change N12: the manifest of a `.decoy` run gains `compiled_pipeline_fingerprint`. Changelog: "Added: run evidence records the fingerprint of the compiled pipeline".
+
+## 4. Invariants
+
+- I-F1: no evidence file holds compiled YAML or any literal from it. Structure: the only new content is a fixed-length digest. Test F-5.
+- I-F2: the field is in every manifest of a `.decoy` run, whatever route wrote it, and in none of a YAML run. Structure: one builder. Test F-3.
+- I-F3: the disk manifest equals the library evidence record. Structure: the engine model declares the field before the CLI writes it. Test F-4.
 
 ## 5. Acceptance tests, red first
 
 | Test | Asserts | Mutation |
 |---|---|---|
-| S-1 | seed a valid earlier bundle at `report.json`. Rerun to `report.json` with changed compiled bytes and make the manifest publication fail. The earlier manifest and its sidecar are byte-identical, and `report verify` passes on them. No attempt file is left | name the sidecar by stem only |
-| S-2 | the same rerun with a publication that works: the new manifest names the new sidecar and verifies; the old sidecar is still on disk | delete other `*.compiled.yaml` files of the stem |
-| S-3 | fail the sidecar publication: no manifest is published and the exit is `EXIT_RUNTIME` | publish the manifest first |
-| S-4 | a `.decoy` pipeline whose `when` condition holds a canary literal, run with `--evidence-out` and `--integrity-out`: the canary is in no shareable evidence file (manifest, integrity report, any sidecar); no sidecar exists; the manifest has neither field; stderr has `evidence_sidecar_withheld` | skip `has_value_literal` |
-| S-5 | `has_value_literal` is true for a literal in each expression field of the closed list, and false for a pipeline with no expression. The list is read from the compiler's tables: a test adds a fake expression field to the table and the function sees it | hard-code `when` only |
-| S-6 | two manifests `a.json` and `a.yaml.json`-style names with one stem and different configs: two sidecars, both verify | one sidecar per stem |
-| S-7 | an existing file at the sidecar name with other bytes: the evidence write is refused, the file is unchanged | overwrite |
-| S-8 | the row plan's cells that stay: one field alone is `malformed`; paths resolve through `resolve_manifest_path`; an edited or deleted sidecar is reported by `report verify` and `ci check`; a YAML run's manifest is unchanged; an old manifest verifies; `evidence.py` at most 800 lines | the row plan's mutations |
+| F-1 | a `.decoy` run with `--evidence-out`: the field equals the SHA-256 of the stdout of `decoy convert` for the same file; `report verify` and `decoy ci check` pass | hash the config after run-time rewrites |
+| F-2 | a YAML run's manifest has no such key (`evidence_yaml` unchanged); a manifest fixture written before this change verifies | write the key for every run |
+| F-3 | the field is present and equal on each route: run folder, `--out-dir`, the in-place tail, and `--evidence-out /dev/stdout`. In each case the evidence folder gains no file other than the manifest | set the field in the attempt path only |
+| F-4 | with the library on, an eligible `.decoy` run stores an evidence record whose payload equals the disk manifest, and the run-result record links it (the existing equality test, extended to a `.decoy` run) | write the field before the engine model has it |
+| F-5 | four `.decoy` pipelines, each with a canary row value in one construct: a `when` condition, a table `where` filter, a subset key list, a generator constant. With `--evidence-out` and `--integrity-out`: the canary is in no evidence file | add the compiled YAML to the manifest |
+| F-6 | `check_manifest`: a value that is not 64 lowercase hex digits is `malformed`; absent is valid | accept any string |
+| F-7 (engine) | `EvidencePayload` accepts a payload with the field and one without; it refuses a wrong form; existing corpus samples decode unchanged | make the field required |
+| F-8 | the same pipeline run from two working directories, and once with `--chunked`, gives the same value | hash absolute paths |
 
 ## 6. Failure modes: class table
 
 | # | Class | Where | Closing structure | Sentry or test | Mutation |
 |---|---|---|---|---|---|
-| 1 | Value-bearing output | the sidecar's bytes; the stderr note | `has_value_literal` before the builder; the note is a fixed code and text | S-4, S-5 | write the sidecar always |
-| 2 | Cleanup missing on an exit path | a failed publication | the attempt list; only registered files are removed | S-1, S-3 | remove by glob |
-| 3 | State that outlives its owner | old sidecars | never overwritten; kept on purpose; documented | S-2 | delete old sidecars of the stem |
-| 4 | Route parity and silent fallback | N/A: the slice adds no execution route and no fallback; a withheld sidecar is announced on stderr with a code | the note of 2.2 | S-4 checks the note | N/A: no route exists to mutate |
-| 5 | Referential integrity | N/A: no table data or key is read or written by this slice | none needed | none needed | N/A: no key path is edited |
-| 6 | Untrusted input | the sidecar path in a manifest; an existing file at the sidecar name | `resolve_manifest_path` containment; compare bytes before use | S-7, the S-8 path cell | accept a `..` path |
-| 7 | TOCTOU, check then use | "exists with the same bytes" then publish | the publish step uses create-only for a new sidecar; an existing one is compared by hash at publish | S-7 | check early, write late with replace |
-| 8 | Weak test or fixture | a failure test with no earlier bundle; a canary only in the manifest | S-1 seeds a valid earlier bundle; S-4 puts the canary in a condition and reads every evidence file | S-1, S-4 | start S-1 from an empty folder |
-| 9 | Refactor drift | the card move | the existing `report show` output tests, not edited | those tests | change a label in the moved card |
-| 10 | Frozen contract | the `cli-local-1` manifest | two optional fields, both or neither; old manifests unchanged | S-8 | require the fields |
+| 1 | Value-bearing output | the new manifest key | a digest of the full document; no YAML text | F-5 | add the compiled YAML to the manifest |
+| 2 | Cleanup missing on an exit path | N/A: the slice opens and writes no new file; the manifest's own attempt cleanup is unchanged | the existing attempt list | F-3 checks no extra file | N/A: no new resource to clean |
+| 3 | State that outlives its owner | a digest read with a later compiler | 2.4: verify does not recompute; the docs name `cli_version` | F-1, the docs page | recompute at verify and fail on a difference |
+| 4 | Route parity and silent fallback | four evidence routes | one builder sets the field | F-3 | set it in one route |
+| 5 | Referential integrity | N/A: no table data or key is read or written | none needed | none needed | N/A: no key path is edited |
+| 6 | Untrusted input | the field in a manifest that verify reads | the form check in `check_manifest` | F-6 | accept any string |
+| 7 | TOCTOU, check then use | N/A: the digest is computed once from the config in memory and never re-read from disk | one computation in prepare | F-8 | N/A: nothing is read twice |
+| 8 | Weak test or fixture | a canary only in a `when`; a route never reached | F-5 has four constructs; F-3 names four routes and checks each wrote | F-3, F-5 | drop the subset pipeline |
+| 9 | Refactor drift | the manifest builder edit | `evidence_yaml` in no budget; the existing evidence tests not edited | `check_run_boundary.py` | reorder manifest keys |
+| 10 | Frozen contract | the `cli-local-1` manifest; the engine evidence payload | one optional field in both; old documents unchanged | F-2, F-7 | make the field required |
 
 ## 7. Enumerations
 
 ### Exit paths
 
-- The run succeeds and evidence is published: exit as the run decides (`src/decoy/cli/exit_codes.py:45`).
-- The evidence write is refused or fails before the visibility point: exit `EXIT_RUNTIME` (`src/decoy/cli/exit_codes.py:66`), nothing delivered, as today (`src/decoy/cli/run/_evidence.py:125`).
-- The sidecar is withheld: the exit code does not change.
+- No new exit path. The manifest write succeeds or fails exactly as on main (`src/decoy/cli/run/_evidence.py:125`).
+- A manifest with a malformed field: `report verify` and `ci check` report `malformed`, with their existing exits.
 
 ### Routes
 
-N/A: evidence is written after the engine call on every route by the same code; the slice adds no route.
-
-- Fixed folder: sidecar and manifest are batch members.
-- Run folder: both are attempts, published after the delivered receipt (`src/decoy/cli/run/_evidence.py:176`).
+- Run folder: the attempt path (`src/decoy/cli/run/_evidence.py:125`, `:176`).
+- Fixed folder: the manifest is a batch member.
+- The in-place tail: the direct writer (`src/decoy/cli/run/_evidence.py:78`).
+- A write-through destination: the same manifest bytes.
 
 ### FK shapes
 
-N/A: the slice reads no table data and no relationship; the compiled config is copied as text or withheld.
+N/A: the slice reads no table data and no relationship. A subset key list in the pipeline is covered as text by F-5.
 
 ### Fields
 
-- `compiled_pipeline_path` and `compiled_pipeline_fingerprint` in the manifest, both or neither.
-- No config field and no `--json` field.
+- `compiled_pipeline_fingerprint` in the manifest and in the engine's `EvidencePayload`: optional, 64 lowercase hex digits.
+- No path field, no config field, no `--json` field.
 
 ### Output surfaces
 
-- The evidence folder: one content-named sidecar per distinct compiled config.
-- stderr: the code `evidence_sidecar_withheld`.
-- `report verify` and `decoy ci check` output: the existing issue codes, naming the sidecar.
+- The evidence manifest: one more key for a `.decoy` run.
+- The library evidence record: the same key.
+- No new file, no new stderr line, no change to `report show`.
 
 ## 8. Reuse inventory
 
 | Need | Reused | Where |
 |---|---|---|
-| Staged write and cleanup | the attempt list of the manifest | `src/decoy/cli/run/_evidence.py:106-120`, `:176-187` |
-| Path rule | `resolve_manifest_path` | `src/decoy/cli/evidence.py:635` |
-| Rehash on verify | `_stored_files` | `src/decoy/cli/evidence.py:546` |
-| The exact compiled text | `decoy.cli.lang.compiled_yaml` | row plan F2 |
-| Owner-only file | `decoy._private_file`, `_atomic` | CODEMAP "Private shared filesystem" row |
+| The compiled YAML text | `decoy.lang.emit_yaml` | `src/decoy/lang/__init__.py:110` |
+| The reviewer's way to get that text | `decoy convert` | `src/decoy/cli/lang/_convert.py:163` |
+| One manifest for every route | the manifest builder | `src/decoy/cli/evidence.py:228` |
+| Form checks | `check_manifest` and its field table | `src/decoy/cli/evidence.py:105-123`, `:457` |
+| The library record | `records.build` with `EvidencePayload` | `src/decoy/cli/library/_run_records.py:86` |
 
-New: `has_value_literal` (about 40 lines) in `src/decoy/cli/lang/`, beside `_convert.py`. Established source: content-addressed file names, as git objects and container image layers use, so that a write can never change what an earlier reference points at.
+New: nothing but the field. No new file, writer, resolver or module. Established source: recording a digest of a build input in a provenance record, as in-toto and SLSA provenance do; the digest identifies the input and the record does not carry it.
 
 ## 9. Frozen contracts touched
 
-The `cli-local-1` manifest gains two optional fields. Old manifests and YAML-run manifests are unchanged. One new stderr code.
+The `cli-local-1` manifest and the engine's `EvidencePayload` each gain one optional field. Old manifests, YAML-run manifests and old payloads are unchanged.
 
-## 10. Slices
+## 10. Slices and placement
 
-One slice, S7 (section 4). P0 budget, added by a tests-only PR when this plan passes: `evidence_decoy` and `evidence_rerun_same_path`: two manifest keys and one file per run.
+Two slices, FP-E1 then FP-C1 (section 3). No new file, so no placement entry. The docs text goes in the existing `docs/guides/decoy-language/` folder.
 
-## 11. Owner question
+## 11. V2-LOG: the file sidecar, and logged notes
 
-- **OQ-14.** The sidecar is withheld for any pipeline with a value literal in an expression (2.2). **Recommended: accept for 1.1**, and log a row for the redacted form.
+**Later row LANG-SIDECAR-FILE: a copy of the compiled YAML with the evidence.** It is out of 1.1. Its plan must answer the round 1 findings before review:
 
-## 12. Pre-mortem
+1. The manifest must depend on the sidecar's publication or its verified reuse; an unrelated integrity report stays independent (`src/decoy/cli/run/_evidence.py:187`, `tests/unit/test_evidence_publish_attempts.py:14`). After delivery, a failure is a cleanup warning on main, not `EXIT_RUNTIME` (`src/decoy/cli/io/_delivery.py:706`).
+2. Disclosure: withhold the YAML unless every value-bearing construct is certified safe. The decision sits beside the lowering code of each construct (`src/decoy/lang/_lower.py:281`, `src/decoy/lang/_subset.py:124`, the generator lowering) behind one public entry point, with a guard that fails when a new construct has no decision. No second inventory under `cli/lang`.
+3. The path: use the manifest writer's path-base convention or a sibling-relative field in the central resolver (`src/decoy/cli/evidence.py:208`, `:645`).
+4. The fixed-folder writer: create, verified reuse of a regular owner-only file, or refusal; the derived name joins the output collision inventory (`src/decoy/cli/io/_run_outputs.py:201`, `src/decoy/cli/io/_batch.py:355`, `:422`).
+5. The in-place tail and stream destinations (`src/decoy/cli/run/_flow.py:295`, `src/decoy/cli/io/_batch.py:482`).
+6. The name within 255 bytes, through `fit_name` (`src/decoy/_private_file.py:123`).
+7. What "an earlier bundle still verifies" can mean when verify rehashes the pipeline, inputs and outputs (`src/decoy/cli/evidence.py:546`, `:719`).
+8. A Placement table.
 
-1. An auditor's saved bundle stopped verifying after a later failed run. Guard: I-S1 and S-1.
-2. A reviewer read a customer value in a sidecar. Guard: I-S3 and S-4.
-3. A new expression field was added to the language and the check missed it. Guard: S-5 reads the compiler's table.
-4. Users expected a sidecar and got none. Guard: the stderr code, the docs, OQ-14.
+Logged notes:
 
-## 13. Not verified
+| Note | State |
+|---|---|
+| The manifest card move has shipped (`src/decoy/cli/report/_show.py:126`) | applied: it is not in this plan's scope or size |
+| S-6 used two names with different stems; S-2 did not test equal-content reuse | moot: no sidecar name in this cut; carried to the later row |
+| N12 named only the success case; `ci check` findings carry a safe message and the manifest location | applied: N12 is one manifest key, and no public `ci check` output changes |
 
-- No test was run. The names of the compiler's lowering tables that list expression fields: the builder finds them first and stops if no single table exists.
-- Whether the fixed-folder batch accepts a member that already exists with equal bytes. S-2 tests it in both root kinds.
+## 12. Owner question
+
+- **OQ-14.** 1.1 ships the fingerprint only; the YAML copy is a later row. Options: (a) as written; (b) hold LANG-SIDECAR out of 1.1 until the file sidecar is planned; (c) plan the file sidecar now, about 3 more slices and the eight answers of section 11. **Recommended: (a).** It gives the reviewer a check today with about 75 lines and no new file.
+
+## 13. Pre-mortem
+
+1. The library stopped storing evidence for `.decoy` runs. Guard: FP-E1 before FP-C1, and F-4.
+2. A reviewer's digest did not match and they suspected the run. Guard: 2.1 fixes the input of the digest; the docs name `cli_version`; F-1 and F-8.
+3. One evidence route had no field. Guard: one builder, F-3.
+4. A value reached evidence through the new field. Guard: a digest only, F-5.
+
+## 14. Not verified
+
+- No test was run. That the compiler's output for a pipeline file is available in the run's prepare step before run-time rewrites, as one dict. FP-C1's brief finds that point first; if the run only has the rewritten config, the slice stops and reports.
+- That `decoy convert` prints `emit_yaml` of the same dict with no added header or trailing text. F-1 tests it.
+- That `EvidencePayload` is the only engine model that sees the manifest.
 - The row plan was read at `:310-332` and `:744-756`.
