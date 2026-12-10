@@ -1,0 +1,42 @@
+# What each slice of the 1.1 program may change in the run boundary records.
+#
+# One table per slice id. `must_differ`: the slice has to change these, or the check fails.
+# `may_differ`: the slice is allowed to change these. An entry is "<scenario>:<path in the
+# record>", where the scenario `*` means every scenario and a path may stop at any prefix
+# (`json/native_route` covers the whole object). A slice with no entry changes no record.
+#
+# A change that touches src/ cannot edit this file (scripts/dev/check_run_boundary.py). Add the
+# table of a slice from another plan in a tests-only change, when that plan passes its gate.
+
+[P0]
+note = "adds the corpus and this file; nothing exists to differ from"
+
+[PG1]
+note = "none, or the progress events of the chunked run when the sink was not bound"
+may_differ = ["chunked_progress_events:progress_events"]
+
+[SR-C1]
+note = "N8: the card line and one added key in native_route"
+must_differ = ["route_decline_shown:json/native_route", "route_decline_shown:stdout_text"]
+may_differ = ["*:json/native_route"]
+
+[L2]
+note = "scan only; no run record changes"
+
+[M-3]
+note = "install hint text only; no run record changes"
+
+[REL-A]
+note = "the repin: version tokens hold, SR-E1 declines reach no record until SR-C1 shows them"
+
+[SR-E1]
+note = "engine slice: no CLI record changes"
+
+[M-A]
+note = "engine slice: no CLI record changes"
+
+[INTL-IDS.1]
+note = "engine slice: no CLI record changes"
+
+[82-E3b]
+note = "engine slice: no CLI record changes"

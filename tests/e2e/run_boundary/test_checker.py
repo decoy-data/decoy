@@ -1,0 +1,139 @@
+"""The checker of the corpus (P0-2, P0-3, P0-5): `scripts/dev/check_run_boundary.py`.
+
+Each case builds a scratch git repo that holds the comparator, a budget file and two records,
+changes it the way a slice would, and runs the real script against the base commit.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[3]
+SCRIPT = REPO / "scripts" / "dev" / "check_run_boundary.py"
+FOLDER = Path("tests") / "e2e" / "run_boundary"
+BUDGETS = """
+[L2]
+note = "none"
+[SR-C1]
+must_differ = ["alpha:json/native_route"]
+may_differ = ["*:json/native_route"]
+[PG1]
+may_differ = ["beta:progress_events"]
+"""
+ALPHA = {"exit_code": 0, "json": {"native_route": {"label": "x"}}, "tree": {"out/a.csv": "aa"}}
+BETA = {"exit_code": 0, "json": None, "tree": {"out/b.csv": "bb"}, "progress_events": ["e1"]}
+
+
+def git(root: Path, *args: str) -> None:
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@t"}  # fmt: skip
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "core.hooksPath=/dev/null",
+            "-c",
+            "commit.gpgsign=false",
+            "-C",
+            str(root),
+            *args,
+        ],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
+
+
+def write(root: Path, name: str, record: dict) -> None:
+    (root / FOLDER / "records").mkdir(parents=True, exist_ok=True)
+    (root / FOLDER / "records" / f"{name}.json").write_text(json.dumps(record), encoding="utf-8")
+
+
+@pytest.fixture
+def repo(tmp_path: Path) -> Path:
+    root = tmp_path / "scratch"
+    (root / FOLDER).mkdir(parents=True)
+    shutil.copy(REPO / FOLDER / "_diff.py", root / FOLDER / "_diff.py")
+    (root / FOLDER / "budgets.toml").write_text(BUDGETS, encoding="utf-8")
+    write(root, "alpha", ALPHA)
+    write(root, "beta", BETA)
+    (root / "src").mkdir()
+    (root / "src" / "mod.py").write_text("x = 1\n", encoding="utf-8")
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "base")
+    return root
+
+
+def check(root: Path, slice_id: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--root", str(root), "--base", "HEAD", "--slice", slice_id],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_no_change_passes(repo: Path) -> None:
+    assert check(repo, "L2").returncode == 0
+
+
+def test_a_seeded_digest_diff_fails(repo: Path) -> None:
+    """P0-2: one file digest changed by hand."""
+    write(repo, "alpha", {**ALPHA, "tree": {"out/a.csv": "ab"}})
+    done = check(repo, "L2")
+    assert done.returncode == 1
+    assert "alpha: tree/out/a.csv differs outside the budget" in done.stdout
+
+
+def test_a_diff_inside_the_budget_passes(repo: Path) -> None:
+    write(repo, "alpha", {**ALPHA, "json": {"native_route": {"label": "x", "declines": []}}})
+    assert check(repo, "SR-C1").returncode == 0
+
+
+def test_a_must_differ_entry_with_no_diff_fails(repo: Path) -> None:
+    done = check(repo, "SR-C1")
+    assert done.returncode == 1
+    assert "alpha:json/native_route has no diff" in done.stdout
+
+
+def test_a_deleted_scenario_fails(repo: Path) -> None:
+    """P0-3."""
+    (repo / FOLDER / "records" / "beta.json").unlink()
+    done = check(repo, "PG1")
+    assert done.returncode == 1
+    assert "beta: scenario deleted" in done.stdout
+
+
+def test_a_new_scenario_fails_when_the_change_touches_src(repo: Path) -> None:
+    write(repo, "gamma", ALPHA)
+    assert check(repo, "L2").returncode == 0  # a tests-only change may add one
+    (repo / "src" / "mod.py").write_text("x = 2\n", encoding="utf-8")
+    done = check(repo, "L2")
+    assert (
+        done.returncode == 1 and "gamma: new scenario in a change that touches src/" in done.stdout
+    )
+
+
+def test_a_slice_cannot_edit_its_own_budget(repo: Path) -> None:
+    """P0-5: the widened budget would cover the diff, and the edit is refused all the same."""
+    (repo / "src" / "mod.py").write_text("x = 2\n", encoding="utf-8")
+    write(repo, "alpha", {**ALPHA, "exit_code": 1})
+    (repo / FOLDER / "budgets.toml").write_text(
+        BUDGETS.replace('note = "none"', 'may_differ = ["alpha:exit_code"]'), encoding="utf-8"
+    )
+    done = check(repo, "L2")
+    assert done.returncode == 1
+    assert "budgets.toml is edited in a change that touches src/" in done.stdout
+    assert "alpha: exit_code differs outside the budget" in done.stdout  # the base budget rules
+
+
+def test_an_unknown_slice_is_a_setup_error(repo: Path) -> None:
+    assert check(repo, "NOPE").returncode == 2

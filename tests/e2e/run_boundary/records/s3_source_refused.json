@@ -1,0 +1,16 @@
+{
+  "exit_code": 1,
+  "json": null,
+  "latest": "absent",
+  "scenario": "s3_source_refused",
+  "stderr_codes": [
+    "warning:-",
+    "error:-"
+  ],
+  "stderr_text": [
+    "warning: 1 pre-run warning(s); run `decoy validate CONFIG` to list them.",
+    "error: the s3 source 't1' cannot run through `decoy run` or `decoy.mask()` yet: cloud sources/targets are not wired into the CLI's execution path, only local files are. Installing [cloud] adds the SDK dependency but not I/O support for either; tracked as a known gap.",
+    "hint: rerun with --verbose for the full traceback."
+  ],
+  "tree": {}
+}
