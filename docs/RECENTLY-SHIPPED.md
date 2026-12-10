@@ -11,9 +11,9 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
-## 2026-12-10 (row closes): 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK
+## 2026-12-10 (row closes): 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK, 63a RUN-STREAM
 
-Rows closed in this pass: 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT and ORACLE-SINK-LEAK. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
+Rows closed in this pass: 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK and 63a RUN-STREAM. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
 
 - 24zc CERT-PIN-CVES: engine #1000 (E1, the certified DP stack row) and CLI #546 (C0b, `d54f49e5`, the four pins). The CLI pins decoy-engine 0.28.14 in CLI #578.
 - NATIVE-THREADS-DEFAULT: S1 #905, S1b #985, S2a #998, S2t #1002, S2b #1017, S2c and S2d #1027, S2e #1030. S3 is dropped. S3-M measured the AES-CMAC gain on the Mac and the Dell, and both were under the 1.3x gate (vault record `native-threads-s3m-results-2026-12-06`).
