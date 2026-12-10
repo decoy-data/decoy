@@ -42,7 +42,7 @@ def test_replace_copies_the_bytes_and_leaves_the_source(pair: tuple[Path, Path])
 
     assert target.read_bytes() == b"new-bytes"
     assert source.read_bytes() == b"new-bytes"
-    assert os.stat(source).st_nlink == 1  # a copy, never a link into the stage
+    assert source.stat().st_nlink == 1  # a copy, never a link into the stage
     assert _names(target.parent) == ["t.parquet"]
 
 
@@ -63,7 +63,7 @@ def test_the_copy_is_owner_only(pair: tuple[Path, Path]) -> None:
 
     durable_copy(source, target, WriteMode.REPLACE)
 
-    assert stat.S_IMODE(os.stat(target).st_mode) == 0o600
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
 def test_create_only_publishes_a_new_name(pair: tuple[Path, Path]) -> None:

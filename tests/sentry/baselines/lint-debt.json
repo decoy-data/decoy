@@ -12,7 +12,7 @@
   },
   "src/decoy/_atomic.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 2
+   "count": 1
   },
   "src/decoy/_atomic.py::PLR0912": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -80,11 +80,7 @@
   },
   "src/decoy/_native_gate.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 2
-  },
-  "src/decoy/_native_gate.py::PLR0912": {
-   "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 2
+   "count": 1
   },
   "src/decoy/_outbound.py::ANN401": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -236,7 +232,7 @@
   },
   "src/decoy/cli/evidence.py::ANN401": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 6
+   "count": 5
   },
   "src/decoy/cli/evidence.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -562,10 +558,6 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
-  "src/decoy/cli/report/_compare.py::PLR0912": {
-   "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 1
-  },
   "src/decoy/cli/report/_compare.py::PLR0915": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
@@ -650,10 +642,6 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
-  "src/decoy/cli/run/_errors.py::ANN401": {
-   "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 1
-  },
   "src/decoy/cli/run/_errors.py::BLE001": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
@@ -667,10 +655,6 @@
    "count": 1
   },
   "src/decoy/cli/run/_errors.py::PLR0915": {
-   "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 1
-  },
-  "src/decoy/cli/run/_flow.py::BLE001": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
@@ -718,10 +702,6 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   },
-  "src/decoy/cli/run/_render.py::BLE001": {
-   "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 1
-  },
   "src/decoy/cli/run/_render.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
@@ -748,11 +728,11 @@
   },
   "src/decoy/cli/scan.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 3
+   "count": 2
   },
   "src/decoy/cli/scan.py::PLR0912": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 2
+   "count": 1
   },
   "src/decoy/cli/scan.py::PLR0915": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -1024,7 +1004,7 @@
   },
   "src/decoy/notify.py::BLE001": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 3
+   "count": 2
   },
   "src/decoy/telemetry.py::BLE001": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -1092,7 +1072,7 @@
   },
   "tests/e2e/first_user/test_fit_rows.py::ANN401": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 16
+   "count": 15
   },
   "tests/e2e/first_user/test_items_declared_columns.py::ANN401": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -1176,7 +1156,7 @@
   },
   "tests/e2e/project_layout/test_run_placement.py::PTH211": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 3
+   "count": 2
   },
   "tests/e2e/project_layout/test_run_surfaces.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -1256,7 +1236,7 @@
   },
   "tests/e2e/test_atomic_output.py::ANN401": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 12
+   "count": 8
   },
   "tests/e2e/test_ci_adapter_parity.py::ANN401": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
@@ -1642,61 +1622,5 @@
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
    "count": 1
   }
- },
- "moved_from": {
-  "src/decoy/cli/fit/_command.py::BLE001": "src/decoy/cli/fit.py::BLE001",
-  "src/decoy/cli/fit/_command.py::C901": "src/decoy/cli/fit.py::C901",
-  "src/decoy/cli/fit/_command.py::PLR0912": "src/decoy/cli/fit.py::PLR0912",
-  "src/decoy/cli/fit/_command.py::PLR0915": "src/decoy/cli/fit.py::PLR0915",
-  "src/decoy/cli/preflight/__init__.py::PLR0915": "src/decoy/cli/preflight.py::PLR0915",
-  "src/decoy/cli/preflight/_render.py::ANN401": "src/decoy/cli/preflight.py::ANN401"
- },
- "split_from": {
-  "src/decoy/cli/fit.py::ANN401": [
-   "src/decoy/cli/fit/_args.py::ANN401",
-   "src/decoy/cli/fit/_command.py::ANN401"
-  ],
-  "src/decoy/cli/preflight.py::C901": [
-   "src/decoy/cli/preflight/__init__.py::C901",
-   "src/decoy/cli/preflight/_capacity.py::C901",
-   "src/decoy/cli/preflight/_render.py::C901"
-  ],
-  "src/decoy/cli/preflight.py::PLR0912": [
-   "src/decoy/cli/preflight/_capacity.py::PLR0912",
-   "src/decoy/cli/preflight/_render.py::PLR0912"
-  ],
-  "src/decoy/cli/report.py::ANN401": [
-   "src/decoy/cli/report/_compare.py::ANN401",
-   "src/decoy/cli/report/_diff.py::ANN401",
-   "src/decoy/cli/report/_html.py::ANN401"
-  ],
-  "src/decoy/cli/report.py::BLE001": [
-   "src/decoy/cli/report/_fidelity.py::BLE001",
-   "src/decoy/cli/report/_integrity.py::BLE001"
-  ],
-  "src/decoy/cli/report.py::C901": [
-   "src/decoy/cli/report/_compare.py::C901",
-   "src/decoy/cli/report/_diff.py::C901",
-   "src/decoy/cli/report/_fidelity.py::C901",
-   "src/decoy/cli/report/_html.py::C901",
-   "src/decoy/cli/report/_integrity.py::C901",
-   "src/decoy/cli/report/_markdown.py::C901"
-  ],
-  "src/decoy/cli/report.py::PLR0912": [
-   "src/decoy/cli/report/_compare.py::PLR0912",
-   "src/decoy/cli/report/_diff.py::PLR0912",
-   "src/decoy/cli/report/_fidelity.py::PLR0912",
-   "src/decoy/cli/report/_html.py::PLR0912",
-   "src/decoy/cli/report/_integrity.py::PLR0912",
-   "src/decoy/cli/report/_markdown.py::PLR0912"
-  ],
-  "src/decoy/cli/report.py::PLR0915": [
-   "src/decoy/cli/report/_compare.py::PLR0915",
-   "src/decoy/cli/report/_diff.py::PLR0915",
-   "src/decoy/cli/report/_fidelity.py::PLR0915",
-   "src/decoy/cli/report/_html.py::PLR0915",
-   "src/decoy/cli/report/_integrity.py::PLR0915",
-   "src/decoy/cli/report/_markdown.py::PLR0915"
-  ]
  }
 }
