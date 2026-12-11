@@ -60,6 +60,24 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
     return False
 
 
+def _refused_source(exc: Exception, raw: dict[str, Any]) -> str | None:
+    """The declared source key an engine refusal names, or None.
+
+    The engine words these `<code>: source <key> <detail>` with a fixed detail and no value. The
+    key is matched against the config's own `sources` keys (longest first), never cut out of the
+    text, so a key that holds a space or a dot is found whole and an unknown word is not taken."""
+    sources = raw.get("sources")
+    if not isinstance(sources, dict):
+        return None
+    lead = f"{getattr(exc, 'code', None)}: source "
+    text = str(exc)
+    if not text.startswith(lead):
+        return None
+    rest = text[len(lead) :]
+    keys = sorted((k for k in sources if isinstance(k, str) and k), key=len, reverse=True)
+    return next((k for k in keys if rest == k or rest.startswith(k + " ")), None)
+
+
 def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccumulator) -> None:
     """Predict the out-of-core-FK memory-capacity gate before a run starts.
 
@@ -161,7 +179,9 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
             raise
         acc.add_fail(
             name="source.declared_columns",
-            message=render_failure(exc),
+            message=_text.declared_columns_refused(
+                str(exc.code), _refused_source(exc, raw), render_failure(exc)
+            ),
             location=config_place(exc.path, raw).location,
             code=exc.code,
         )

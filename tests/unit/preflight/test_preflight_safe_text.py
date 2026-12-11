@@ -442,3 +442,26 @@ def test_p9_every_check_message_comes_from_a_builder() -> None:
 )
 def test_p9_the_scan_sees_each_spelling(line: str) -> None:
     assert untyped_message_calls("def f(acc, y):\n    " + line.replace("\n", "\n    "))
+
+
+def test_a_declared_columns_refusal_keeps_its_code_and_withholds_a_credential_source_key() -> None:
+    """The run refusal reads `<code>: source <name> (<summary>)`; the name follows the display rule.
+
+    Mutation: pass the raw key to `name_slot`'s caller instead of the matched declared key."""
+    from decoy_engine import PipelineValidationError
+    from decoy_engine.safe_output import render_failure
+
+    from decoy.cli.preflight._capacity import _refused_source
+    from decoy.cli.preflight._text import declared_columns_refused
+
+    key = "https://user:DECOY_CANARY_F31_7R4V@example.org/data"
+    code = "source_file.nul_byte"
+    exc = PipelineValidationError(f"{code}: source {key} contains a NUL byte", code=code)
+    raw = {"sources": {key: {}, "people": {}}}
+    assert _refused_source(exc, raw) == key
+    text = str(declared_columns_refused(code, key, render_failure(exc)))
+    assert text.startswith(f"{code}: source <withheld> (")
+    assert "DECOY_CANARY" not in text
+    plain = PipelineValidationError(f"{code}: source people has a NUL byte", code=code)
+    assert _refused_source(plain, raw) == "people"
+    assert _refused_source(plain, {"sources": {}}) is None

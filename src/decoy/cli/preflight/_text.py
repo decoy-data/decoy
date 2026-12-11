@@ -106,6 +106,27 @@ def source_readable(path: str) -> SafeText:
     )
 
 
+def declared_columns_refused(code: str, source: str | None, summary: SafeText) -> SafeText:
+    """`<code>: source <name> (<summary>)`, the line `decoy run` has always given for a source
+    file the declared columns do not fit. The code is the engine's registry code, the name goes
+    through the display rule, and the summary is the catalog's fixed text."""
+    from decoy_engine.safe_output import SafeText
+
+    if source is None:
+        return _typed(
+            SafeText.literal_template(
+                "{code}: {summary}", names={"code": token_slot(code)}, texts={"summary": summary}
+            )
+        )
+    return _typed(
+        SafeText.literal_template(
+            "{code}: source {name} ({summary})",
+            names={"code": token_slot(code), "name": name_slot(source)},
+            texts={"summary": summary},
+        )
+    )
+
+
 def remote_columns_unchecked(table: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
