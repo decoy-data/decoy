@@ -206,7 +206,7 @@ class _Walk:
             name = fits[0]
             self.spans[self.pos + 1] = self.pos + 1 + len(name)
             self.pos += 1 + len(name)
-            self.attribute(word, None if _SLOTS[word] == "map" else name)
+            self.attribute(word, name if _SLOTS[word] == "list" and _printable(name) else None)
             self.end = self.pos
             self.node = names[name]
             return True

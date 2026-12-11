@@ -452,7 +452,7 @@ def test_r4_validate_compile_location_ends_at_the_last_declared_key(tmp_path: Pa
         app, ["validate", "compile", str(_join_group_config(tmp_path)), "--json"], env=secret_env()
     )
     error = _json(result)["error"]
-    assert "tables.*.columns.*.provider_config" in error
+    assert "tables[*].columns[*].provider_config" in error
     assert error.count(_JOIN_GROUP) == 0
 
 

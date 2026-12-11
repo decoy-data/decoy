@@ -59,7 +59,13 @@ def place(path: object, config: object = CONFIG) -> ConfigPlace:
         ("targets.people.layout.columns.C", None, None, "C", None),
         ("global_settings.dp", None, None, None, None),
         ("tables.people", None, "people", None, None),
-        ("tables.people.generate_columns.<name>", None, "people", None, None),
+        (
+            "tables.people.generate_columns.<name>",
+            "tables.people.generate_columns.<withheld>",
+            "people",
+            None,
+            None,
+        ),
     ],
 )
 def test_a_declared_path_is_kept_whole(
@@ -81,7 +87,7 @@ def test_a_declared_path_is_kept_whole(
         ("namespaces.{a,b}.declared_by", "namespaces"),
         (
             "tables.*.columns.*.provider_config.fpe_join_group." + CANARY,
-            "tables.*.columns.*.provider_config",
+            "tables[*].columns[*].provider_config",
         ),
     ],
 )
@@ -99,7 +105,7 @@ def test_without_a_config_only_schema_keys_remain() -> None:
     assert config_place("tables.people.columns.email", None).location == "tables"
     assert config_place("global_settings.dp", None).location == "global_settings.dp"
     assert config_place("tables.*.columns.*.provider_config", None).location == (
-        "tables.*.columns.*.provider_config"
+        "tables[*].columns[*].provider_config"
     )
     assert config_place("tables.people.columns.email", None).where() is None
 
@@ -126,7 +132,8 @@ def test_a_dotted_name_fails_the_display_rule_so_it_is_cut_even_alone() -> None:
     got = config_place(
         "tables.people.generate_columns.person.email.faker_type", _one("person.email")
     )
-    assert got == ConfigPlace("tables.people", "people", None, None)
+    assert got.location == "tables.people.generate_columns.<withheld>.faker_type"
+    assert (got.table, got.column, got.option) == ("people", None, None)
 
 
 def test_a_value_after_a_terminal_token_is_never_accepted() -> None:
@@ -233,17 +240,20 @@ URL = "postgres://dbuser:s3cretpass@db.example.com/prod"
 @pytest.mark.parametrize("slot", ["sources", "targets"])
 def test_a_declared_name_the_display_rule_refuses_is_cut_at_the_slot(slot: str) -> None:
     got = config_place(f"{slot}.{URL}.type", {slot: {URL: {"type": "x"}}})
-    assert got.location == slot
+    assert got.location == f"{slot}.<withheld>.type"
     assert "s3cretpass" not in (got.location or "")
+    assert got.location is not None and URL in got.location.lookup_text
 
 
 def test_a_refused_table_or_column_name_is_cut_and_not_attributed() -> None:
     cfg = {"tables": [{"name": URL, "columns": [{"name": "c"}]}]}
-    assert config_place(f"tables.{URL}.columns.c", cfg) == ConfigPlace("tables", None, None, None)
+    got = config_place(f"tables.{URL}.columns.c", cfg)
+    assert got.location == "tables.<withheld>.columns.c" and got.table is None
+    assert got.where() is None
     cols = {"tables": [{"name": "t", "columns": [{"name": URL}]}]}
-    assert config_place(f"tables.t.columns.{URL}.x", cols) == ConfigPlace(
-        "tables.t", "t", None, None
-    )
+    got = config_place(f"tables.t.columns.{URL}.x", cols)
+    assert (got.table, got.column) == ("t", None) and got.where() is None
+    assert "s3cretpass" not in (got.location or "")
 
 
 def test_several_fits_cut_even_when_the_printable_name_is_listed_first() -> None:
