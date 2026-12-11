@@ -657,8 +657,9 @@ def test_data_like_header_fails_closed_and_writes_nothing(
     result = _run(cfg, "--no-library")
     assert result.exit_code == 4, result.output
     assert not (tmp_path / "masked").exists()
-    # A year-like header must not match digits inside the run's timing numbers.
-    assert not re.search(rf"(?<![\d.]){re.escape(first)}(?!\d)", result.output), result.output
+    # A year-like header must not match digits inside a number (the run's timings); a
+    # dotted place such as ``customers.2024`` still counts.
+    assert not re.search(rf"(?<!\d)(?<!\d\.){re.escape(first)}(?!\d)", result.output), result.output
     assert "u0@example.org" not in result.output
 
 
