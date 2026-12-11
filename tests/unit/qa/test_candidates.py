@@ -340,3 +340,26 @@ def test_a_link_and_an_oversize_file_are_refused_through_the_descriptor(env: Env
     with pytest.raises(textio.Refused, match="size"):
         textio.read_inbox_file(big, 10)
     assert textio.read_inbox_file(big, 11) == b"x" * 11
+
+
+def test_a_store_error_on_one_id_is_a_refusal_and_the_intake_goes_on(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An id that raises `AlreadyPublished` with no record behind it (a clash on an artifact name)
+    once escaped `_same_record` as a `FileNotFoundError` and aborted the whole step."""
+    from scripts.qa import io
+
+    real = findings.write
+
+    def write(root, pass_id, candidate, *args, **kwargs):
+        if candidate["id"] == "p1-aaaaaa":
+            raise io.AlreadyPublished("clash")
+        return real(root, pass_id, candidate, *args, **kwargs)
+
+    monkeypatch.setattr(findings, "write", write)
+    files = {
+        "p1-aaaaaa.toml": candidate_text().encode(),
+        "p1-bbbbbb.toml": candidate_text(id="p1-bbbbbb").encode(),
+    }
+    assert candidates.publish(env.pub, files) == candidates.Counts(1, 1)
+    assert env.published() == ["p1-bbbbbb.toml"] and len(kept_refused(env)) == 1

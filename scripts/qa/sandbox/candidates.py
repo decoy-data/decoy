@@ -276,8 +276,9 @@ def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Cou
                 _publish_workflow(pub, ident, blobs)
             published += 1
         # A reader, size or id error is a refusal, and so is an id that is already published with
-        # other content. Any one candidate failing never stops the intake of the others.
-        except (ValueError, FileExistsError):
+        # other content or a store error for this one id. The bytes stay in `refused/`, and one
+        # candidate failing never stops the intake of the others.
+        except (ValueError, OSError):
             refused += 1
             _keep_refused(paths, blobs)
     for stray in loose:
