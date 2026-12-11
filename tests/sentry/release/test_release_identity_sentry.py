@@ -64,9 +64,7 @@ SCANNED = (
 )
 CONSUMERS = SCANNED[-3:]
 PENDING = {
-    ".github/workflows/release.yml": "S0a2",
-    "generated version.json": "S0a2",
-    "generated candidate.json": "S0a2",
+    ".github/workflows/release.yml": "S0a4",
 }
 IDENTITY_NAMES = frozenset(
     {
@@ -264,9 +262,8 @@ def test_a_changed_shell_literal_is_caught_by_the_agreement_check(tmp_path):
 
 def test_pending_files_are_still_missing_and_name_a_slice():
     for rel, slice_name in PENDING.items():
-        assert re.fullmatch(r"S0a[12]", slice_name), rel
-        if not rel.startswith("generated "):
-            assert not (ROOT / rel).exists(), f"{rel} landed: delete its PENDING row"
+        assert re.fullmatch(r"S0a[1-4]", slice_name), rel
+        assert not (ROOT / rel).exists(), f"{rel} landed: delete its PENDING row"
 
 
 @pytest.mark.parametrize(
@@ -311,3 +308,23 @@ def test_a_seeded_foreign_repo_in_each_release_consumer_is_red(rel):
     assert repo_findings(rel, seeded) != []
     forked = text.replace(release_identity.ENGINE_REPO, "someone/decoy-engine")
     assert repo_findings(rel, forked) != []
+
+
+def test_documents_made_by_sign_set_name_only_identity_repos(tmp_path, release_pins, monkeypatch):
+    """The generated `version.json` and `candidate.json` pass the repo check, and the same text
+    with another artifact base is found."""
+    from tests.unit.release._sign_fixture import build_run
+
+    run = build_run(tmp_path, release_pins, monkeypatch)
+    out = run.sign()
+    texts = {
+        name: (out / name).read_text(encoding="utf-8")
+        for name in ("version.json", "candidate.json")
+    }
+    assert "github.com" in texts["version.json"]
+    assert [f for name, text in texts.items() for f in repo_findings(name, text)] == []
+    swapped = texts["version.json"].replace(
+        release_identity.ARTIFACT_BASE, f"https://github.com/{OLD_ORG}/decoy/releases/download"
+    )
+    assert swapped != texts["version.json"]
+    assert repo_findings("version.json", swapped) != []

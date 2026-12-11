@@ -78,6 +78,7 @@ TARGET_TAGS: dict[str, _Target] = {
 _ALL_TAGS = frozenset(tag for t in TARGET_TAGS.values() for tag in t.platforms)
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 _PLATFORM_PROBE = "import sysconfig; print(sysconfig.get_platform())"
+_ENGINE_DEP = re.compile(r"decoy-engine==([0-9]+\.[0-9]+\.[0-9]+)")
 _ENGINE_LINE = re.compile(r"decoy-engine @ git\+https://github\.com/([^@\s]+)@(\S+)")
 _LOCK_HEADER = re.compile(r"--python-platform (\S+) --python-version (\d+\.\d+)")
 _PIP_HEAD = [
@@ -155,7 +156,26 @@ def _pip_download(a: Sequence[str]) -> bool:
     )
 
 
-def _git(a: Sequence[str]) -> bool:
+# Read-only shapes of the checkout's own state. They run with the checkout as the working directory.
+_GIT_READS = (["rev-parse", "--verify", "HEAD"], ["status", "--porcelain", "--untracked-files=no"])
+
+
+def sbom_script() -> Path:
+    """The SBOM script of the checkout, computed at call time so one `ROOT` decides every input."""
+    return ROOT / "scripts" / "release" / "sbom.sh"
+
+
+def _sbom_shape(tail: Sequence[str]) -> bool:
+    """`sbom.sh <pins> <out>` or `sbom.sh --validate <file>`, with this checkout's script."""
+    script, rest = str(sbom_script()), list(tail)
+    if len(rest) != 3 or rest[0] != script:
+        return False
+    return _path(rest[2]) and (rest[1] == "--validate" or _path(rest[1]))
+
+
+def _git(a: Sequence[str], cwd: Path | None = None) -> bool:
+    if list(a) in _GIT_READS:
+        return cwd is not None and _same_file(str(cwd), ROOT)
     if len(a) < 3 or a[0] != "-C" or not _path(a[1]):
         return False
     url = f"https://github.com/{release_identity.ENGINE_REPO}"
@@ -168,7 +188,9 @@ def _git(a: Sequence[str]) -> bool:
     return len(tail) == 6 and tail[:5] == fetch and bool(_SHA40.fullmatch(tail[5]))
 
 
-def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str, str] | None:
+def _env_for(
+    argv: Sequence[str], bundled_python: str | Path | None, cwd: Path | None = None
+) -> dict[str, str] | None:
     """The environment for an accepted argv, or None when no shape matches."""
     if not argv or not os.path.isabs(argv[0]):
         return None
@@ -188,7 +210,13 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
         ok = len(tail) == 7 and tail[:5] == ["-m", "build", "--wheel", "--no-isolation", "--outdir"]
         return build_bundle.child_env(bin_dir) if ok and _path(tail[5]) and _path(tail[6]) else None
     if _same_file(head, shutil.which("git")):
-        return build_bundle.child_env(bin_dir) if _git(tail) else None
+        return build_bundle.child_env(bin_dir) if _git(tail, cwd) else None
+    if _same_file(head, shutil.which("bash")) and _sbom_shape(tail):
+        uv = shutil.which("uv")
+        # sbom.sh needs uv on PATH and a home for uv's cache, and nothing else of the caller's.
+        if cwd is None or uv is None:
+            return None
+        return build_bundle.child_env(Path(uv).parent) | {"HOME": str(cwd)}
     return None
 
 
@@ -201,7 +229,7 @@ def _run_tool(
 ) -> subprocess.CompletedProcess[Any]:
     """Run one release tool. The result is returned unchecked. ``text=False`` returns the raw
     stdout bytes, for a caller that compares them exactly."""
-    env = _env_for(argv, bundled_python)
+    env = _env_for(argv, bundled_python, cwd)
     if env is None:
         raise StepFailed("release_tool_refused")
     return subprocess.run(list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, text=text)
@@ -326,9 +354,8 @@ def download_closure(
 # ---------------------------------------------------------------- engine source and CLI/engine wheels
 
 
-def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
-    """Check out the engine commit that ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
-    dest = _fresh_dir(dest)
+def engine_pin(dev_lock: Path) -> str:
+    """The one engine commit ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
     found = [
         m
         for m in map(_ENGINE_LINE.fullmatch, dev_lock.read_text(encoding="utf-8").splitlines())
@@ -339,10 +366,30 @@ def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
     repo, sha = found[0].groups()
     if repo != release_identity.ENGINE_REPO or not _SHA40.fullmatch(sha):
         raise StepFailed("release_identity_mismatch")
+    return sha
+
+
+def engine_tag(pyproject: Path) -> str:
+    """`v<X.Y.Z>` of the one exact ``decoy-engine==X.Y.Z`` dependency of ``pyproject.toml``."""
+    try:
+        deps = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["dependencies"]
+        engines = [d for d in deps if canonicalize_name(Requirement(d).name) == "decoy-engine"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise StepFailed("release_identity_mismatch") from None
+    match = _ENGINE_DEP.fullmatch(engines[0]) if len(engines) == 1 else None
+    if match is None:
+        raise StepFailed("release_identity_mismatch")
+    return f"v{match.group(1)}"
+
+
+def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
+    """Check out the engine commit that ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
+    dest = _fresh_dir(dest)
+    sha = engine_pin(dev_lock)
     git = shutil.which("git")
     if git is None:
         raise StepFailed("release_tool_failed")
-    url = f"https://github.com/{repo}"
+    url = f"https://github.com/{release_identity.ENGINE_REPO}"
     for tail in (
         ["init", "-q"],
         ["fetch", "-q", "--depth", "1", url, sha],
