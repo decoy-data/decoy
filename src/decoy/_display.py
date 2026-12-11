@@ -87,35 +87,16 @@ class Loc(str):
         pos = 0
         while pos < len(text):
             joined = pos > 0 and text[pos] == "."
-            if joined:
-                pos += 1
-            elif pos > 0 and text[pos] != "[":
+            if (pos > 0 and not joined and text[pos] != "[") or (pos + joined >= len(text)):
                 break
-            if pos >= len(text):
+            pos += joined
+            step = _step(text, pos, ordered, spans, at_name=pos == 0 or joined)
+            if step is None:
                 break
-            if pos == 0 or joined:
-                stop = _declared_stop(text, pos, ordered, spans)
-                if stop is not None:
-                    segments.append(text[pos:stop])
-                    pos = stop
-                    continue
-            index = _INDEX.match(text, pos)
-            if index is not None:
-                token = index.group(1)
-                segments.append(_STAR if token == _STAR else int(token))
-                pos = index.end()
-                continue
-            found = _TOKEN.match(text, pos)
-            if found is None:
+            segment, pos, more = step
+            segments.append(segment)
+            if not more:
                 break
-            word = found.group()
-            if spans is not None and word.isdigit():
-                segments.append(int(word))
-            else:
-                segments.append(word)
-                if spans is None and not _WORD.match(word):
-                    break  # an undeclared word that is not bare: its rest may hold the same text
-            pos = found.end()
         return cls(_display(segments), tuple(segments)) if segments else None
 
     @property
@@ -137,6 +118,36 @@ def _display(segments: Iterable[Segment]) -> str:
         else:
             out += f".{shown(seg)}" if out else shown(seg)
     return out
+
+
+def _step(
+    text: str,
+    pos: int,
+    ordered: list[str],
+    spans: Mapping[int, int] | None,
+    *,
+    at_name: bool,
+) -> tuple[Segment, int, bool] | None:
+    """The segment at `pos`, where it ends, and whether the path goes on. None ends the path.
+
+    A declared name comes first (only after a separator or at the start), then an index, then a
+    plain word. With `spans` the path is vetted, so every word goes on; without them a word that
+    is not bare ends the path, since the rest of it may hold the same text."""
+    if at_name:
+        stop = _declared_stop(text, pos, ordered, spans)
+        if stop is not None:
+            return text[pos:stop], stop, True
+    index = _INDEX.match(text, pos)
+    if index is not None:
+        token = index.group(1)
+        return (_STAR if token == _STAR else int(token)), index.end(), True
+    found = _TOKEN.match(text, pos)
+    if found is None:
+        return None
+    word = found.group()
+    if spans is not None and word.isdigit():
+        return int(word), found.end(), True
+    return word, found.end(), spans is not None or bool(_WORD.match(word))
 
 
 def _declared_stop(

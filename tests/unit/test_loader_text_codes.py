@@ -1,6 +1,6 @@
 """`problem_text` lets a loader problem keep its own text only for a named set of codes.
 
-The set is `CHECKED_TEXT_CODES`. Each member has one case below. A code the language adds, or a
+The set is `checked_text_codes()`. Each member has one case below. A code the language adds, or a
 code someone adds to the set, fails here until a decision and a case exist. `lang.config` is the
 code that once embedded the engine's prose; it gets the catalog summary and keeps the engine's code
 in `engine_code`.
@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from decoy._config_file import ConfigProblem
-from decoy._loader_text import CHECKED_TEXT_CODES
+from decoy._loader_text import checked_text_codes, is_checked_text_code
 from decoy.cli.gate import problem_text
 from decoy.lang._codes import CODES
 
@@ -26,16 +26,18 @@ LOADER_LITERALS = {
     "config.variable_token",
 }
 # One case per allowed code: the code and the message its producer builds from checked slots.
-CASES: dict[str, str] = {code: f"fixed text of {code}" for code in sorted(CHECKED_TEXT_CODES)}
+CASES: dict[str, str] = {code: f"fixed text of {code}" for code in sorted(checked_text_codes())}
 CANARY = "DECOY_CANARY_F31_2L8P"
 
 
 def test_the_set_is_the_language_codes_but_lang_config_plus_the_loader_literals() -> None:
-    assert CHECKED_TEXT_CODES == (set(CODES) - {"lang.config"}) | LOADER_LITERALS
+    assert checked_text_codes() == (set(CODES) - {"lang.config"}) | LOADER_LITERALS
 
 
 def test_every_allowed_code_has_a_case() -> None:
-    assert set(CASES) == set(CHECKED_TEXT_CODES)
+    assert set(CASES) == set(checked_text_codes())
+    assert all(is_checked_text_code(c) for c in CASES)
+    assert not is_checked_text_code("lang.config")
 
 
 @pytest.mark.parametrize("code", sorted(CASES))
