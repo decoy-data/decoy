@@ -12,6 +12,9 @@ refuse() {
     exit 78
 }
 
+# Second guard behind the launcher's --user flag and dropped capabilities: the agent never runs as root.
+[ "$(id -u)" != 0 ] || refuse "refusing to run as root"
+
 [ "$#" -ge 2 ] || refuse "usage: qa-entry <charter-file> <issued-id>..."
 charter=$1
 shift

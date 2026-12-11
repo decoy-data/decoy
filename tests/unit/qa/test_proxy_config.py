@@ -118,3 +118,30 @@ def test_the_entrypoint_holds_no_address_or_port_literal() -> None:
 @pytest.mark.parametrize("name", ["squid.conf", "pf.qa.conf"])
 def test_the_configs_are_not_empty(name: str) -> None:
     assert (QA_SCRIPTS / "proxy" / name).stat().st_size > 0
+
+
+def _run_entry(tmp_path, uid: str):
+    import os
+    import subprocess
+
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "id").write_text(f"#!/bin/sh\necho {uid}\n", encoding="utf-8")
+    (fake / "id").chmod(0o755)
+    env = {"PATH": f"{fake}:{os.environ['PATH']}", "QA_INBOX": "/nowhere"}
+    return subprocess.run(
+        ["/bin/sh", str(ENTRY), "charter.md", "f-tester1-001"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+def test_the_entrypoint_refuses_to_run_as_root(tmp_path) -> None:
+    root = _run_entry(tmp_path, "0")
+    assert root.returncode == 78
+    assert root.stderr.strip() == "qa-entry: refusing to run as root"
+    other = _run_entry(tmp_path, "1000")
+    assert other.returncode == 78
+    assert "root" not in other.stderr
