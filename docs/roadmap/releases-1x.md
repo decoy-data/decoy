@@ -131,7 +131,7 @@ their feat branches lack ([Cleanup](#cleanup-for-the-orchestrator)).
 | Category | 1.x ids | Group file | Release | Expansion candidate |
 |---|---|---|---|---|
 | Identifiers and generators | INTL-IDS.1 to .3, EDGE-CASES.1 | [mask](groups/mask.md), [generate](groups/generate.md) | 1.1 (INTL-IDS.1), 1.6 (INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1) | X-08, X-17 |
-| Masking options | MASK-KEEP.1 to .3, DATE-ENTITY.1 | [mask](groups/mask.md) | 1.9 | X-10, X-13 |
+| Masking options | MASK-KEEP.1 to .3, DATE-ENTITY.1 | [mask](groups/mask.md) | 1.1 (MASK-KEEP.1 to .3), 1.9 (DATE-ENTITY.1) | X-10, X-13 |
 | Formats and sources | AVRO-ORC.1, .2 | [connect](groups/connect.md) | 1.8 | X-01 |
 | Anonymity and privacy | ANON.1 to .9 | [trust](groups/trust.md) | 1.10 | X-12, F37 |
 | Nested data | 82-E3b, NESTED-NATIVE | [connect](groups/connect.md) | 1.0 (NESTED-FREEZE, the refusal half), 1.1 (82-E3b), 1.13 (NESTED-NATIVE) | X-02, F07 |
@@ -228,12 +228,13 @@ DATE-ENTITY.1 (candidate X-21).
 
 Landing steps:
 
-1. Port the three MASK-KEEP branches as one lane, in the order .1, .2, .3. They share the reason
-   registry, draw-site and sentry churn.
+1. Port the three MASK-KEEP branches as one lane, in the order .1, .2, .3, in release 1.1 (decided
+   2026-12-11; they were in 1.9). They share the reason registry, draw-site and sentry churn.
+   MASK-KEEP.2 and INTL-IDS.1 both touch `transforms/_fpe_checksum.py`; whichever lands second rebases.
 2. MASK-KEEP.1: its first CI run (the branch has never had one).
 3. MASK-KEEP.3: a re-review after the P1 fix (none is recorded). Check that the residual-PII verifier
    output does not change for configs that do not use `ip_prefix`.
-4. DATE-ENTITY.1: port, re-run against the current chunked and multi-table routes, then the re-review
+4. DATE-ENTITY.1 stays in 1.9: port, re-run against the current chunked and multi-table routes, then the re-review
    the branch is waiting for.
 
 ### Formats and sources
@@ -525,7 +526,8 @@ Dependencies across the sections:
 - 1.1 holds BEHAVIOR-VERSION, which 1.6 (FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE) needs.
 - 1.1 holds row 64 CLI-CLOUD, which 1.4 (CLOUD-CHUNKED, Azure Blob) and 1.8 (87 F02) need.
 - 1.1 holds row 36 L2-cli, which row 30 SCAN-LIB (1.2) needs.
-- 1.2 holds 79b, whose `key_version` CLIENT-KEYS (1.2) and the masking options of 1.9 need.
+- 1.2 holds 79b, whose `key_version` CLIENT-KEYS (1.2) and the policy rows of 1.9 need.
+- 1.1 holds PIPE-PARAMS, which CLIENT-KEYS (1.2) and RUN-PARAMS (1.2) need.
 - 1.2 holds row 32 DRIFT, which DRIFT-LIGHT (1.2) needs. DRIFT-LIGHT on cloud inputs also needs row
   87 (1.8), so its local inputs come first.
 - 1.5 holds 64b and its Postgres CI lane, which row 86 F01 (Section 4) needs.
@@ -542,7 +544,7 @@ Dependencies across the sections:
 | 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (owner 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
 | 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
-| 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 25 | yes |
+| 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus PIPE-PARAMS not sized | yes |
 | end of Section 1 | One benchmark sweep | every mask strategy and generate provider on every route | n/a | no |
 
 Detail for each release: [section-1.md](releases-1x/section-1.md).
@@ -558,7 +560,7 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.2 | Secrets, keys and proof | 83, 79b, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT | about 15, plus 5 rows not sized | yes |
+| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT | about 15, plus 5 rows not sized | yes |
 | 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; a certified row on a supported Python; scope cut: 58b, 61b, 74b; the support window | about 13, plus the certified row | yes |
 | 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
 | 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
@@ -578,7 +580,7 @@ So the section runs to 1.13 for now. The owner named "about 1.6 to 1.10".
 | 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed) | about 10 | yes |
 | 1.7 | Joint-distribution synthesis | COPULA.1 to COPULA.3, COPULA.5, COPULA.6 (COPULA.4 not needed); candidate F48 | about 10 (COPULA.5 and .6 not sized) | yes |
 | 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2 | about 13 | yes |
-| 1.9 | Policy and masking options | 81 with 24zt; MASK-KEEP.1 to .3, DATE-ENTITY.1 | about 12 | yes |
+| 1.9 | Policy and date options | 81 with 24zt; DATE-ENTITY.1 | about 8 | yes |
 | 1.10 | Quality contracts and privacy risk | 69, 68 (without its slice 4 registry); ANON.1 to ANON.9 | about 17 | yes |
 | 1.11 | Evidence, the rest | 78, 70, then the 68 F36 slice 4 registry | about 9 | yes |
 | 1.12 | Scan baselines and drift | 31, 80 | about 6 | yes |

@@ -66,7 +66,7 @@ column-level strategy set.
 | X-07 | Streaming and change-data-capture masking | I/O | XL | Far | F42 | none |
 | X-08 | International identifiers, generators and region disguises | Mask | M | Near (detectors), Mid (disguises) | F47, DETECT-PROFILES | INTL-IDS (1.1, 1.2) |
 | X-09 | Secrets detection | Mask | S | Near | none | none |
-| X-10 | Meaning-preserving masks | Mask | S each | Near | none | MASK-KEEP (1.7) |
+| X-10 | Meaning-preserving masks | Mask | S each | Near | none | MASK-KEEP (1.1) |
 | X-11 | Better free-text detection | Mask | L | Mid | F08, DETECT-PROFILES | none |
 | X-12 | Formal anonymity enforcement | Privacy | L | Mid | F37 | ANON (1.9) |
 | X-13 | Time-series and event masking | Mask | M | Mid | none | DATE-ENTITY (1.7) |
@@ -290,7 +290,7 @@ against false positives.
 
 ### X-10 Meaning-preserving masks
 
-**1.x program.** Email domain, card BIN and IP prefix are built (MASK-KEEP.1 to .3, release 1.7). See [releases-1x.md](releases-1x.md).
+**1.x program.** Email domain, card BIN and IP prefix are built (MASK-KEEP.1 to .3, release 1.1). See [releases-1x.md](releases-1x.md).
 
 **What.** Small strategies or options that keep the property a test or analysis depends on:
 

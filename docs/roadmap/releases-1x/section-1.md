@@ -66,9 +66,15 @@ storage, and need a failed run to restart without redoing finished tables.
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
 | LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7, moved from 1.0 (owner 2026-11-22) | 1 |
 | BEHAVIOR-VERSION | [releases-1x.md](../releases-1x.md) | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |
+| PIPE-PARAMS | [config](../groups/config.md) | step 1 `--param NAME=VALUE` and step 2 `--param-file`, in YAML and `.decoy`; moved from 1.2 (decided 2026-12-11); CLIENT-KEYS and RUN-PARAMS in 1.2 build on it | not sized |
+| MASK-KEEP.1 to .3 | [mask](../groups/mask.md) | built on branches; port as one lane (email domain, card BIN, IP prefix); moved from 1.9 (decided 2026-12-11) | about 4 |
 | 82-E3b (fill) | [connect](../groups/connect.md) | port #684 | 1 |
 | INTL-IDS.1 (fill) | [mask](../groups/mask.md) | merge #671 | 1 |
 | TARGET-DUP-REFUSE (fill) | [releases-1x.md](../releases-1x.md) | two tables written to one target: warn at compile (a new refusal would break configs valid today). Pending check, see below | 1 |
+
+Moved in on 2026-12-11: PIPE-PARAMS from 1.2 and MASK-KEEP.1 to .3 from 1.9. MASK-KEEP is opt-in and
+built, and no other release blocks it. PIPE-PARAMS must land before CLIENT-KEYS. If 1.1 does not fit,
+MASK-KEEP moves to 1.2 as fill; PIPE-PARAMS stays.
 
 Moved out on 2026-12-10: 64b CLI-DB-SRC (about 5 slices, with its Postgres CI lane) goes to 1.5,
 because the owner put the database sources in Section 2. Nothing moved back in its place. 1.1 was the

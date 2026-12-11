@@ -61,17 +61,17 @@ on one engine retry choke point (F02's retry executor is the same work). Once ro
 
 Depends on: 1.1 (CLI-CLOUD, for F02).
 
-## 1.9: policy and masking options
+## 1.9: policy and date options
 
-Theme: governance. A security team states rules once and picks masks that keep the parts of a value a
-test needs (an email domain, a card BIN, a subnet, the intervals between one patient's dates). Was
-1.7.
+Theme: governance. A security team states rules once and keeps the intervals between one patient's
+dates. Was 1.7. The masks that keep part of a value (MASK-KEEP) moved to 1.1 on 2026-12-11.
 
 | Row or item | Group | What is left | Slices |
 |---|---|---|---|
 | 81 F16, with 24zt | [mask](../groups/mask.md) | E2b (engine #642), E1, E3, release, C1, C2 | 5 |
-| MASK-KEEP.1 to .3 | [mask](../groups/mask.md) | port as one lane | about 4 |
 | DATE-ENTITY.1 | [mask](../groups/mask.md) | port and re-review | about 3 |
+
+Moved on 2026-12-11: MASK-KEEP.1 to .3 to 1.1.
 
 Moved on 2026-12-10: row 83 F13 external adapters moved to 1.2. Nothing moved back in its place. If
 1.9 does not fit the budget, DATE-ENTITY.1 moves to 1.10 as fill.

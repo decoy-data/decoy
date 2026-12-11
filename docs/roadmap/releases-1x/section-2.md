@@ -13,7 +13,7 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 |---|---|---|---|
 | 83 F13 external adapters | [mask](../groups/mask.md) | NOT STARTED. The engine has the F13 preflight and a HashiCorp Vault KV v2 adapter. The CLI scheme allowlist must also admit `vault:`. Then AWS and GCP Secret Manager and Azure Key Vault | about 4 |
 | 79b F09 rotation and remap | [mask](../groups/mask.md) | stays in 1.2; CLIENT-KEYS needs its `key_version` | about 4 |
-| PIPE-PARAMS, with RUN-PARAMS | [config](../groups/config.md) | one `params` mechanism (owner 2026-12-09); CLIENT-KEYS reads its secret name from a parameter | not sized |
+| RUN-PARAMS | [config](../groups/config.md) | dated input and output paths for scheduled jobs, on the `params` mechanism that PIPE-PARAMS builds in 1.1 (moved to 1.1, decided 2026-12-11); CLIENT-KEYS reads its secret name from a parameter | not sized |
 | CLIENT-KEYS | [mask](../groups/mask.md) | one mask key per client; no plan | not sized |
 | TOKEN-VAULT-MAC | [mask](../groups/mask.md) | keyed MAC and optional encryption at rest (owner 2026-11-24); a new stored-format tag beside the reader for the current format | not sized |
 | Crypto inventory | [releases-1x.md](../releases-1x.md) (docs) | one page: each primitive, where Decoy uses it, its standard and its validation status. It is an inventory, not a FIPS 140 validation | docs |
@@ -21,11 +21,13 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
 | DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
 
+Moved out on 2026-12-11: PIPE-PARAMS to 1.1.
+
 Moved in on 2026-12-10: 83 from 1.7, 72 from 1.10, and 30 and 32 from 1.8. 79b stays. The rest of
 the old 1.2 theme (generate completeness and identifiers) moved back to 1.6. If 1.2 does not fit, the
 proof part (72, 30, 32 and DRIFT-LIGHT) moves to 1.4 as one unit.
 
-Depends on: the 1.0 part of row 79 (the vault header); 1.1 (row 36, for row 30). The vault format is
+Depends on: the 1.0 part of row 79 (the vault header); 1.1 (row 36, for row 30; PIPE-PARAMS, for CLIENT-KEYS and RUN-PARAMS). The vault format is
 fixed for the life of 1.x.
 
 ## 1.3: more ways to install, and support policy
