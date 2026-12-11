@@ -4,7 +4,7 @@ Status: current
 
 Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the corrective list must live in the repo as retained future work). The order to work it in is in [future-work.md](future-work.md). New capability is in [feature-backlog.md](feature-backlog.md); `FB-nnn` ids in this file point to items there.
 
-This list holds findings that did not block V1: bugs, gaps, leaks, weak tests, cleanup and wrong docs. It is corrective only. Duplicates are merged. Most items land after 1.0. The exception is the pre-freeze breaking changes (decided 2026-12-11, see [future-work.md](future-work.md)): entries marked `[1.0: before the freeze]` land before the 1.0 freeze.
+This list holds findings that did not block V1: bugs, gaps, leaks, weak tests, cleanup and wrong docs. It is corrective only. Duplicates are merged. Most items land after 1.0. The exception is the pre-freeze breaking changes (decided 2026-12-11, see [future-work.md](future-work.md)): entries tagged `[bucket: 1.0, before the freeze]` land before the 1.0 freeze.
 
 Items: 1067.
 
@@ -546,7 +546,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [LIB, 2026-11-13] W4 writer-sentry rule does not follow a re-bound `DECOY_DIR` name; fsck `--repair` refuses symlink/FIFO objects instead of quarantining; corrupt index with a valid first page emptied after lock release; ref `foo` then `foo/bar` gives `library_write_failed`. [bucket: 1.x minor]
 - [LIB #209, 2026-11-13] index reset truncates before `BEGIN IMMEDIATE` (theoretical race between two resetters); relaxed `__context__` assertion (raise after the handler instead); docs/library.md "every library file" should exempt the index. [bucket: 1.x patch]
 - [LIB #210, 2026-11-15] _index inode read after open_database; _fs._lstat PermissionError escapes raw; linked .decoy root followed (trusted root); kind_of/walk_tree duplicate entry_of (corrective backlog 2026-11-15) [bucket: 1.x patch]
-- [M-2, 2026-12-11] exit codes 1 and 2 each carry two meanings (post-run SandboxError exits 2; uncaught errors during intake exit 1 with no hand-back line). Root fix: one "ran, no result written" exit code in result.py. [1.0: before the freeze]
+- [M-2, 2026-12-11] exit codes 1 and 2 each carry two meanings (post-run SandboxError exits 2; uncaught errors during intake exit 1 with no hand-back line). Root fix: one "ran, no result written" exit code in result.py. [bucket: 1.0, before the freeze]
 - [M-3, 2026-12-11] no preflight checks the live `qa-internal` network; the Dell network predates `--disable-dns`. Add a `podman network inspect` preflight or recreate the network.
 - [M5, 2026-11-10] `run --fidelity` and `report fidelity` infer column kinds differently (C versus A on one run). One type-inference path for both fidelity surfaces (`execution/_pipeline_finalize.py:157`; CLI `report.py:1816`). [bucket: either: 1.x if both fidelity surfaces keep current kinds with opt-in shared path, else 2.0]
 - [M6, 2026-11-10] `--parse-dates` on an unparseable column falls back to text with no message (`cli/fit.py:402`). [bucket: 1.x patch]
