@@ -237,8 +237,21 @@ def schema_findings(refusal: PipelineConfigError) -> list[GateFinding]:
     schema refusal in one shape.
     """
     return [
-        GateFinding("config", "error", p.code, p.text, p.location or None) for p in refusal.problems
+        GateFinding("config", "error", p.code, p.text, _schema_place(p.location))
+        for p in refusal.problems
     ]
+
+
+def _schema_place(location: str | None) -> str | None:
+    """A schema problem's location with every segment that is not a bare word withheld.
+
+    A source or target key can be a URL with a password, so the shared display rule
+    (`decoy._display.shown_path`) runs on each segment. A mistyped key that is a bare word still
+    shows, so the user sees which key the schema refused.
+    """
+    from decoy._display import shown_path
+
+    return shown_path(location) if location else None
 
 
 def _early_schema_codes() -> tuple[str, ...]:

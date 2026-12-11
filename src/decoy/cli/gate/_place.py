@@ -1,19 +1,23 @@
 """Where in the config an engine refusal points, as text that holds no config value.
 
 The engine's `path` is a dotted string that can carry a column name, a table name, and for a
-few checks a config value (`...fpe_join_group.<value>`). Splitting it on dots misreads a name
-that holds a dot. So this module is the one reader of an exception's `.path`: it walks the text
-left to right against the loaded config and keeps a token only when the token is
+few checks a config value (`...fpe_join_group.<value>`). So this module is the one reader of an
+exception's `.path`: it walks the text left to right against the loaded config and keeps only
+what the config declares, under four rules.
 
-- `*` or an integer index,
-- a property name of the pipeline schema,
-- a declared name, matched whole (the longest one wins): the `name` of an entry in `tables`,
-  `columns` or `generate_columns`, or a key under `sources` or `targets`, or
-- a key the config writes at that exact node, only on a column entry or on its
-  `provider_config` or `strategy_config`, never deeper.
+1. A name slot (after `tables`, `columns`, `generate_columns`, `sources`, `targets`) takes a
+   declared name only when exactly one declared name fits the rest of the path (equal to it, or
+   followed by `.` or `[`) and the name passes the name-slot display rule. Zero or several fits,
+   or a name the rule refuses, cut the path before the slot keyword, and no table or column is
+   set below that point.
+2. After a column, at most one `provider_config` or `strategy_config`, then ONE token (a schema
+   key, or a key written at that node). That token ends the path.
+3. An index (`[n]`, `.n`, `*`) is taken only directly at a `tables`, `columns` or
+   `generate_columns` slot. Elsewhere it ends the path.
+4. A declared name that is all digits or `*` cuts at the slot.
 
-The first token that fails ends the path, and the rest is dropped. With no config only the first
-two kinds pass.
+Anywhere else only schema keys (property names of the pipeline schema) pass. With no config
+there are no declared names, so only rule 3 and schema keys pass.
 """
 
 from __future__ import annotations
@@ -23,6 +27,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, cast
 
+from decoy._display import shown
 from decoy._safe_slots import name_slot
 
 if TYPE_CHECKING:
@@ -86,144 +91,186 @@ class ConfigPlace:
         )
 
 
-def _names(node: object) -> list[tuple[str, object]]:
-    """The (name, value) pairs a node declares: list entries by `name`, or the keys of a map."""
-    if isinstance(node, list):
-        return [
-            (e["name"], e) for e in node if isinstance(e, dict) and isinstance(e.get("name"), str)
-        ]
-    if isinstance(node, dict):
-        return [(k, v) for k, v in node.items() if isinstance(k, str)]
-    return []
-
-
-def _longest(text: str, names: list[tuple[str, object]]) -> tuple[str, object] | None:
-    best: tuple[str, object] | None = None
-    for name, value in names:
-        if name and (text == name or text.startswith((name + ".", name + "["))):
-            if best is None or len(name) > len(best[0]):
-                best = (name, value)
-    return best
-
-
-class _Walk:
-    """The cursor of one walk: the config node it stands on and what the names so far are."""
-
-    def __init__(self, config: object) -> None:
-        self.node: object = config if isinstance(config, dict) else None
-        self.kind = "root"
-        self.table: str | None = None
-        self.column: str | None = None
-        self.options: list[str] = []
-        self.table_end = 0
-
-    def enter(self, name: str | None, entry: object) -> None:
-        """Step into one entry of a list or map; `name` is its declared name when it has one."""
-        if self.kind == "table-list" and name is not None:
-            self.table = name
-        elif self.kind == "column-list" and name is not None:
-            self.column = name
-        self.kind = "column-entry" if self.kind == "column-list" else "entry"
-        self.node = entry
-
-    def step(self, token: str) -> bool:
-        """Take one bare token. False when it is not allowed here."""
-        if self.kind == "written":
-            return False  # a written value is the user's data: nothing below it is a name
-        if token.isdigit() or token == "*":
-            if self.kind not in ("table-list", "column-list") and not isinstance(self.node, list):
-                return False
-            entry = None
-            if isinstance(self.node, list) and token.isdigit() and int(token) < len(self.node):
-                entry = self.node[int(token)]
-            if self.kind in ("table-list", "column-list"):
-                name = entry.get("name") if isinstance(entry, dict) else None
-                self.enter(name if isinstance(name, str) else None, entry)
-                return True
-            self.node, self.kind = entry, "other"
-        elif self.kind in ("table-list", "column-list", "name-map"):
-            return False
-        elif token in _schema_keys():
-            self.node = self.node.get(token) if isinstance(self.node, dict) else None
-            self.kind = _KIND_OF_KEY.get(token, "other")
-        elif self.kind in ("column-entry", "options") and isinstance(self.node, dict):
-            if token not in self.node:
-                return False
-            self.node, self.kind = self.node[token], "written"
-        else:
-            return False
-        if self.column is not None:
-            self.options.append(token)
-        return True
-
-
-_KIND_OF_KEY = {
-    "tables": "table-list",
-    "columns": "column-list",
-    "generate_columns": "column-list",
-    "sources": "name-map",
-    "targets": "name-map",
-    "provider_config": "options",
-    "strategy_config": "options",
+_SLOTS = {
+    "tables": "list",
+    "columns": "list",
+    "generate_columns": "list",
+    "sources": "map",
+    "targets": "map",
 }
+_OPTION_NODES = ("provider_config", "strategy_config")
 
 
-def _ambiguous(text: str, names: list[tuple[str, object]]) -> bool:
-    """True when `text` could be an option of a short name or a longer declared name.
+def _printable(name: str) -> bool:
+    """True when the shared display rule prints `name` unchanged (a bare word)."""
+    return shown(name) == name
 
-    `person` and `person.opt` both fit `person.opt.x`. If `person` itself writes `opt`, the path
-    may be an option of `person`, so no single column can be named.
-    """
-    for name, value in names:
-        if name and text.startswith(name + ".") and isinstance(value, dict):
-            nxt = _TOKEN.match(text, len(name) + 1)
-            longer = (n for n, _ in names if len(n) > len(name) and _fits(text, n))
-            if nxt is not None and nxt.group() in value and any(longer):
-                return True
-    return False
+
+def _names(node: object) -> dict[str, object]:
+    """The declared names of a slot node: list entries by `name`, or the keys of a map."""
+    if isinstance(node, list):
+        return {
+            e["name"]: e
+            for e in reversed(node)
+            if isinstance(e, dict) and isinstance(e.get("name"), str)
+        }
+    if isinstance(node, dict):
+        return {k: v for k, v in node.items() if isinstance(k, str)}
+    return {}
 
 
 def _fits(text: str, name: str) -> bool:
-    return text == name or text.startswith((name + ".", name + "["))
+    return bool(name) and (text == name or text.startswith((name + ".", name + "[")))
+
+
+def _only(text: str, names: dict[str, object]) -> tuple[str, object] | None:
+    """The one declared name that fits `text`, or None when none or several fit."""
+    hits = [n for n in names if _fits(text, n)]
+    return (hits[0], names[hits[0]]) if len(hits) == 1 else None
+
+
+def _boundary(path: str, pos: int) -> bool:
+    return pos == len(path) or path[pos] in ".["
+
+
+class _Walk:
+    """One pass over a path: the accepted length and the names met."""
+
+    def __init__(self, path: str, config: object) -> None:
+        self.path = path
+        self.node: object = config if isinstance(config, dict) else None
+        self.pos = 0
+        self.end = 0
+        self.table: str | None = None
+        self.column: str | None = None
+        self.in_column = False
+        self.cut = 0
+        self.options: list[str] = []
+
+    def token(self) -> re.Match[str] | None:
+        """The next bare token, consuming its leading dot; None when the path does not go on."""
+        at = self.pos
+        if at >= len(self.path):
+            return None
+        if at:
+            if self.path[at] != ".":
+                return None
+            at += 1
+        found = _TOKEN.match(self.path, at)
+        return found if found is not None and found.group() else None
+
+    def run(self) -> None:
+        while self.pos < len(self.path):
+            found = self.token()
+            if found is None or found.group() not in _schema_keys():
+                return
+            word = found.group()
+            start = self.pos
+            self.pos = found.end()
+            if word in _SLOTS:
+                if not self.slot(word, start):
+                    return
+            else:
+                self.end = self.pos
+                self.node = self.node.get(word) if isinstance(self.node, dict) else None
+            if self.in_column:
+                self.option_part()
+                return
+
+    def slot(self, word: str, start: int) -> bool:
+        """Take the entry after a slot keyword. False when the walk stops."""
+        names = _names(self.node.get(word) if isinstance(self.node, dict) else None)
+        entries = self.node.get(word) if isinstance(self.node, dict) else None
+        before = start or self.pos  # a cut falls before the keyword, or after a leading one
+        self.cut = before
+        self.end = self.pos
+        if self.pos == len(self.path):
+            return False
+        if self.path[self.pos] == "[":
+            index = _INDEX.match(self.path, self.pos)
+            if index is None or _SLOTS[word] != "list":
+                self.end = before
+                return False
+            return self.entry(word, index.group(1), entries, index.end())
+        text = self.path[self.pos + 1 :]
+        if self.path[self.pos] != ".":
+            self.end = before
+            return False
+        fits = [n for n in names if _fits(text, n)]
+        if len(fits) > 1 or (fits and (fits[0] == "*" or fits[0].isdigit())):
+            self.end = before
+            return False
+        if fits:
+            name = fits[0]
+            if not _printable(name):
+                self.end = before
+                return False
+            self.pos += 1 + len(name)
+            self.attribute(word, None if _SLOTS[word] == "map" else name)
+            self.end = self.pos
+            self.node = names[name]
+            return True
+        found = _TOKEN.match(self.path, self.pos + 1)
+        tok = found.group() if found is not None else ""
+        if (
+            found is None
+            or _SLOTS[word] != "list"
+            or not (tok.isdigit() or tok in ("*", _REFUSED_NAME))
+        ):
+            self.end = before
+            return False
+        return self.entry(word, tok, entries, found.end())
+
+    def entry(self, word: str, tok: str, entries: object, stop: int) -> bool:
+        """Take an index, `*` or the engine's `<name>` stand-in as the entry of a list slot."""
+        if not _boundary(self.path, stop):
+            self.end = self.cut
+            return False
+        value = None
+        if tok.isdigit() and isinstance(entries, list) and int(tok) < len(entries):
+            value = entries[int(tok)]
+        name = value.get("name") if isinstance(value, dict) else None
+        self.pos = stop
+        self.attribute(word, name if isinstance(name, str) and _printable(name) else None)
+        self.end = stop
+        self.node = value
+        return True
+
+    def attribute(self, word: str, name: str | None) -> None:
+        if word == "tables":
+            self.table = name
+        elif word in ("columns", "generate_columns"):
+            self.column = name
+            self.in_column = True
+
+    def option_part(self) -> None:
+        """Rule 2: an optional option node, then one terminal token."""
+        for step in range(2):
+            found = self.token()
+            if found is None:
+                return
+            word = found.group()
+            if step == 0 and word in _OPTION_NODES:
+                self.accept(word)
+                self.node = self.node.get(word) if isinstance(self.node, dict) else None
+                continue
+            written = isinstance(self.node, dict) and word in self.node
+            if word in _schema_keys() or written:
+                self.accept(word)
+            return
+
+    def accept(self, word: str) -> None:
+        self.pos = self.end = self.pos + (1 if self.pos else 0) + len(word)
+        self.options.append(word)
 
 
 def config_place(path: object, config: object) -> ConfigPlace:
     """Walk `path` against `config` and return the accepted prefix and the names met."""
     if not isinstance(path, str) or not path:
         return ConfigPlace()
-    walk = _Walk(config)
-    pos = end = 0
-    while pos < len(path):
-        index = _INDEX.match(path, pos)
-        if index is not None:
-            if not walk.step(index.group(1)):
-                break
-            pos = index.end()
-        else:
-            if pos > 0:
-                if path[pos] != ".":
-                    break
-                pos += 1
-            text = path[pos:]
-            names = walk.kind in ("table-list", "column-list", "name-map")
-            if walk.kind == "column-list" and _ambiguous(text, _names(walk.node)):
-                end = walk.table_end
-                walk.column, walk.options = None, []
-                break
-            hit = _longest(text, _names(walk.node)) if names else None
-            if names and hit is None and _longest(text, [(_REFUSED_NAME, None)]) is not None:
-                hit = (_REFUSED_NAME, None)  # the engine's own stand-in for a name it withheld
-            if hit is not None:
-                name, value = hit
-                walk.enter(None if walk.kind == "name-map" or value is None else name, value)
-                pos += len(name)
-                if walk.kind == "entry" and walk.table == name:
-                    walk.table_end = pos
-            else:
-                found = _TOKEN.match(path, pos)
-                if found is None or not walk.step(found.group()):
-                    break
-                pos = found.end()
-        end = pos
-    option = ".".join(walk.options) if walk.column is not None and walk.options else None
-    return ConfigPlace(path[:end] or None, walk.table, walk.column, option)
+    walk = _Walk(path, config)
+    walk.run()
+    column = walk.column
+    option = ".".join(walk.options) if column is not None and walk.options else None
+    table = walk.table
+    return ConfigPlace(path[: walk.end] or None, table, column, option)

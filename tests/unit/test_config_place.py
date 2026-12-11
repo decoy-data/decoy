@@ -48,12 +48,12 @@ def place(path: object, config: object = CONFIG) -> ConfigPlace:
         (f"{PROVIDER}.fpe_join_group", None, "people", "email", "provider_config.fpe_join_group"),
         (
             "tables.people.columns.person.email.faker_type",
-            None,
+            "tables.people",
             "people",
-            "person.email",
-            "faker_type",
+            None,
+            None,
         ),
-        ("tables.people.columns.person.email", None, "people", "person.email", None),
+        ("tables.people.columns.person.email", "tables.people", "people", None, None),
         ("tables.people.columns.person", None, "people", "person", None),
         ("tables[0].columns[0].weigths", None, "people", "email", "weigths"),
         ("targets.people.layout.columns.C", None, None, "C", None),
@@ -75,7 +75,7 @@ def test_a_declared_path_is_kept_whole(
         (f"{PROVIDER}.fpe_join_group.{CANARY}", f"{PROVIDER}.fpe_join_group"),
         (f"{PROVIDER}.categories.{CANARY}", f"{PROVIDER}.categories"),
         ("tables.nosuch.columns.email", "tables"),
-        ("tables.people.columns.nosuch.faker_type", "tables.people.columns"),
+        ("tables.people.columns.nosuch.faker_type", "tables.people"),
         ("tables.people.columns.email.notakey", "tables.people.columns.email"),
         ("relationships[...].parent", "relationships"),
         ("namespaces.{a,b}.declared_by", "namespaces"),
@@ -108,13 +108,32 @@ def test_where_names_table_column_and_option_through_slots() -> None:
     text = place("tables.people.generate_columns.who.faker_type").where()
     assert text is not None
     assert str(text) == " At table 'people', column 'who', option 'faker_type'."
-    assert place("tables.people.columns.person.email").where() is not None
+    assert place("tables.people.columns.person.email").where() is None
     assert place("tables.people").where() is None
 
 
-def test_a_dotted_column_name_is_one_column_when_a_shorter_name_is_declared() -> None:
+def test_a_dotted_column_name_is_cut_when_a_shorter_name_is_declared() -> None:
     got = place("tables.people.columns.person.email.faker_type")
-    assert (got.column, got.option) == ("person.email", "faker_type")
+    assert (got.column, got.option) == (None, None)
+    assert got.location == "tables.people"
+
+
+def _one(name: str, **extra: object) -> dict:
+    return {"tables": [{"name": "people", "generate_columns": [{"name": name, **extra}]}]}
+
+
+def test_a_dotted_name_fails_the_display_rule_so_it_is_cut_even_alone() -> None:
+    got = config_place(
+        "tables.people.generate_columns.person.email.faker_type", _one("person.email")
+    )
+    assert got == ConfigPlace("tables.people", "people", None, None)
+
+
+def test_a_value_after_a_terminal_token_is_never_accepted() -> None:
+    assert place("tables.people.columns.email.weigths.provider_config").location == (
+        "tables.people.columns.email.weigths"
+    )
+    assert place(f"{PROVIDER}.charset.charset").location == f"{PROVIDER}.charset"
 
 
 AMBIG = {
@@ -136,9 +155,51 @@ def test_two_declared_names_that_both_fit_name_no_column() -> None:
     assert got.where() is None
 
 
-def test_a_dotted_name_is_kept_when_the_shorter_name_does_not_own_the_next_token() -> None:
+def test_a_missing_option_with_a_dotted_sibling_still_names_no_column() -> None:
+    cfg = {
+        "tables": [
+            {
+                "name": "people",
+                "generate_columns": [{"name": "person"}, {"name": "person.provider"}],
+            }
+        ]
+    }
+    got = config_place("tables.people.generate_columns.person.provider", cfg)
+    assert got == ConfigPlace("tables.people", "people", None, None)
+
+
+def test_a_dotted_name_with_a_shorter_sibling_is_cut_to_the_table() -> None:
     both = {"tables": [{"name": "t", "columns": [{"name": "p"}, {"name": "p.q", "x": 1}]}]}
-    assert config_place("tables.t.columns.p.q.x", both).column == "p.q"
+    got = config_place("tables.t.columns.p.q.x", both)
+    assert got == ConfigPlace("tables.t", "t", None, None)
+
+
+def test_two_tables_that_both_fit_end_at_tables_with_no_attribution() -> None:
+    cfg = {
+        "tables": [
+            {"name": "people", "generate_columns": [{"name": "person"}]},
+            {"name": "people.generate_columns.person"},
+        ]
+    }
+    got = config_place("tables.people.generate_columns.person.faker_type", cfg)
+    assert got == ConfigPlace("tables", None, None, None)
+
+
+@pytest.mark.parametrize("name", ["7", "*"])
+def test_an_all_digit_or_star_declared_name_is_cut_at_the_slot(name: str) -> None:
+    got = config_place(f"tables.people.generate_columns.{name}.faker_type", _one(name))
+    assert got == ConfigPlace("tables.people", "people", None, None)
+
+
+@pytest.mark.parametrize("tail", ["references.0", "references[0]"])
+def test_an_index_below_a_written_option_ends_at_the_option(tail: str) -> None:
+    got = place(f"tables.people.generate_columns.who.{tail}")
+    assert got.location == "tables.people.generate_columns.who.references"
+
+
+def test_an_index_off_a_slot_ends_the_path() -> None:
+    assert place("global_settings.0").location == "global_settings"
+    assert place("tables.people.row_count.0").location == "tables.people.row_count"
 
 
 def test_an_all_digit_value_key_is_never_printed_as_an_index() -> None:
@@ -150,9 +211,11 @@ def test_an_all_digit_value_key_is_never_printed_as_an_index() -> None:
             }
         ]
     }
+    cfg["tables"][0]["columns"][0]["provider_config"]["categories"] = ["90210"]
     for path in (
         "tables.t.columns.c.provider_config.categories.90210",
         "tables.t.columns.c.provider_config.categories.*",
+        "tables.t.columns.c.provider_config.categories.0",
     ):
         got = config_place(path, cfg)
         assert got.location == "tables.t.columns.c.provider_config.categories"
@@ -162,3 +225,37 @@ def test_an_all_digit_value_key_is_never_printed_as_an_index() -> None:
 def test_nothing_below_a_written_list_value_is_accepted() -> None:
     got = place("tables.people.columns.email.weigths.0")
     assert got.location == "tables.people.columns.email.weigths"
+
+
+URL = "postgres://dbuser:s3cretpass@db.example.com/prod"
+
+
+@pytest.mark.parametrize("slot", ["sources", "targets"])
+def test_a_declared_name_the_display_rule_refuses_is_cut_at_the_slot(slot: str) -> None:
+    got = config_place(f"{slot}.{URL}.type", {slot: {URL: {"type": "x"}}})
+    assert got.location == slot
+    assert "s3cretpass" not in (got.location or "")
+
+
+def test_a_refused_table_or_column_name_is_cut_and_not_attributed() -> None:
+    cfg = {"tables": [{"name": URL, "columns": [{"name": "c"}]}]}
+    assert config_place(f"tables.{URL}.columns.c", cfg) == ConfigPlace("tables", None, None, None)
+    cols = {"tables": [{"name": "t", "columns": [{"name": URL}]}]}
+    assert config_place(f"tables.t.columns.{URL}.x", cols) == ConfigPlace(
+        "tables.t", "t", None, None
+    )
+
+
+def test_several_fits_cut_even_when_the_printable_name_is_listed_first() -> None:
+    cfg = {
+        "tables": [
+            {
+                "name": "people",
+                "generate_columns": [{"name": "person.faker_type"}, {"name": "person"}],
+            }
+        ]
+    }
+    got = config_place("tables.people.generate_columns.person.faker_type", cfg)
+    assert got == ConfigPlace("tables.people", "people", None, None)
+    cfg["tables"][0]["generate_columns"].reverse()
+    assert config_place("tables.people.generate_columns.person.faker_type", cfg) == got
