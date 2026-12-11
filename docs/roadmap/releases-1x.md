@@ -488,7 +488,7 @@ The releases after 1.0 come in four sections, in this order:
 
 | Section | Releases | What it holds |
 |---|---|---|
-| [1. Fast and solid](#section-1-fast-and-solid-10x-to-11) | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches, the routing and native-speed program, 1.1 run in production pipelines, then one benchmark sweep |
+| [1. Fast and solid](#section-1-fast-and-solid-10x-to-11) | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches, the routing and native-speed program, 1.1 run in production pipelines, then the final benchmark sweep (the launch benchmark runs earlier, at step 3a) |
 | [2. Enterprise ready](#section-2-enterprise-ready-about-12-to-15) | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
 | [3. Breadth](#section-3-breadth-about-16-to-113) | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
 | [4. Later](#section-4-later) | after Section 3 | database write-back and application-ready databases, the platform restart, the pool, 2.0 |
@@ -501,8 +501,10 @@ Rules for all four sections:
 
 - The TNR placement of 2026-12-10 (CLI #583) stands. The TNR rows are fill. STRUCTURE-REVIEW comes
   last, after every other 1.x item.
-- Benchmarks come only after the speed and efficiency work is done. There is one benchmark sweep, at
-  the end of Section 1.
+- There are two benchmarks (decided 2026-12-11). Step 3a is the launch benchmark. It runs after QA and
+  before V1 is complete, measures V1 as shipped, fills the website tables, and makes no
+  strategy-by-route claims. Step 6 is the final sweep. It waits for the speed work to be complete, not
+  for every 1.1 row: 1.1 rows that are not speed work do not hold it.
 - Section 2 reads databases. It does not write to them. Database write-back waits for Section 4.
 
 How to read it:
@@ -548,7 +550,7 @@ Dependencies across the sections:
 | 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
 | 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus PIPE-PARAMS not sized | yes |
-| end of Section 1 | One benchmark sweep | every mask strategy and generate provider on every route | n/a | no |
+| end of Section 1 | Final benchmark sweep (step 6) | every mask strategy and generate provider on every route | n/a | no |
 
 Detail for each release: [section-1.md](releases-1x/section-1.md).
 

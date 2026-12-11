@@ -88,7 +88,7 @@ This order applies inside the [Sequence](#sequence) above: rows for speed, effic
 | 14 | SRC-PREFIX, then FB-020 | A folder of part files is the normal form of a large table. Local folders first; cloud prefixes after row 64. FB-020 (compare source and output, with a leak check) follows. Both are wave 1 (decided 2026-12-11). SRC-PREFIX is in release 1.2 as fill (see [groups/connect.md](groups/connect.md)); FB-020 is the row SRC-OUT-COMPARE in [groups/trust.md](groups/trust.md), with no release yet. |
 | 15 | FB-024 dry run and sample preview, then 36 L2-cli and 29 SCAN-MULTI S3-cli | A user can see the output before a full run. 36 and 29 are the 1.1 scope-cut rows and open the way to scan baselines and drift in 1.2. |
 
-After these, wave 2 starts with the Section 2 rows in the roadmap order: 83 and 79b (keys), 72 (signed evidence), 90a and PIP-NATIVE-EXTRA (install), then 64b (PostgreSQL source). FB-033 (subset from CSV) is wave 2 and goes beside them. The one benchmark sweep comes at the end of Section 1, after rows 3 to 9.
+After these, wave 2 starts with the Section 2 rows in the roadmap order: 83 and 79b (keys), 72 (signed evidence), 90a and PIP-NATIVE-EXTRA (install), then 64b (PostgreSQL source). FB-033 (subset from CSV) is wave 2 and goes beside them. The final benchmark sweep (step 6) comes at the end of Section 1, after the speed work in rows 3 to 9. The launch benchmark (step 3a) runs earlier.
 
 High-importance items that stay later (decided 2026-12-11): X-16 (generate from a schema) and FB-027 (relationship discovery from values) are wave 3. X-02 (JSON and JSONL files) stays in 1.13. DELTA-RUNS is not scheduled; it waits until a customer asks.
 

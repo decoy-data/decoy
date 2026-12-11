@@ -92,7 +92,9 @@ Depends on: 1.0 rows 61 (CLI delivery) and 59 (F22).
 
 ## The benchmark sweep (end of Section 1)
 
-One sweep, after the speed program and 1.1 are done (owner 2026-12-10). No benchmark round runs before
-it. The sweep measures every mask strategy and every generate provider on every route, and puts the
-numbers in the two strategy-by-route tables. The release notes and the proof manifest carry the
+Two benchmarks run (owner, decided 2026-12-11). The step 3a launch benchmark runs before the speed
+work, after QA and before V1 is complete. It measures V1 as shipped, fills the website tables, and makes
+no strategy-by-route claims. The step 6 final sweep, described here, is gated on the speed work being
+complete. It does not wait for 1.1 rows that are not speed work. The final sweep measures every mask
+strategy and every generate provider on every route, and puts the numbers in the two strategy-by-route tables. The release notes and the proof manifest carry the
 before and after numbers, as the named speed slots require ([post-1.0-plan.md](../post-1.0-plan.md)).
