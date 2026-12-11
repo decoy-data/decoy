@@ -60,22 +60,21 @@ def _file_sources_missing_on_disk(raw: dict[str, Any], base_dir: Path) -> bool:
     return False
 
 
-def _refused_source(exc: Exception, raw: dict[str, Any]) -> str | None:
-    """The declared source key an engine refusal names, or None.
+def _refused_source(raw: dict[str, Any]) -> str | None:
+    """The declared source key a `source_file.*` refusal belongs to, or None.
 
-    The engine words these `<code>: source <key> <detail>` with a fixed detail and no value. The
-    key is matched against the config's own `sources` keys (longest first), never cut out of the
-    text, so a key that holds a space or a dot is found whole and an unknown word is not taken."""
+    The refusal comes from reading a local file, and the engine's text is never read here. With
+    exactly one local file source the key is that source's; with several the refusal names none,
+    since the code alone cannot tell them apart."""
     sources = raw.get("sources")
     if not isinstance(sources, dict):
         return None
-    lead = f"{getattr(exc, 'code', None)}: source "
-    text = str(exc)
-    if not text.startswith(lead):
-        return None
-    rest = text[len(lead) :]
-    keys = sorted((k for k in sources if isinstance(k, str) and k), key=len, reverse=True)
-    return next((k for k in keys if rest == k or rest.startswith(k + " ")), None)
+    local = [
+        k
+        for k, v in sources.items()
+        if isinstance(k, str) and isinstance(v, dict) and v.get("type") in ("file", None)
+    ]
+    return local[0] if len(local) == 1 else None
 
 
 def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccumulator) -> None:
@@ -180,7 +179,7 @@ def _check_capacity(raw: dict[str, Any], config_path: Path, acc: _PreflightAccum
         acc.add_fail(
             name="source.declared_columns",
             message=_text.declared_columns_refused(
-                str(exc.code), _refused_source(exc, raw), render_failure(exc)
+                str(exc.code), _refused_source(raw), render_failure(exc)
             ),
             location=config_place(exc.path, raw).location,
             code=exc.code,
