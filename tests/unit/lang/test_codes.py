@@ -42,7 +42,7 @@ def _docstrings(tree: ast.AST) -> set[int]:
 
 def literal_findings(source: str, rel: str) -> list[str]:
     """`file:line` of each string literal, including the pieces of an f-string, with a code."""
-    if rel in ("lang/_codes.py", "_config_file.py"):
+    if rel in ("lang/_codes.py", "_text_codes.py", "_config_file.py"):
         return []
     tree = ast.parse(source)
     docs = _docstrings(tree)

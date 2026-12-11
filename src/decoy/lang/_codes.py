@@ -6,10 +6,13 @@
 language and the names the caller passes in, and never a config value. No module writes a `lang.`
 string or builds a `Diagnostic` itself; `tests/unit/lang/test_codes.py` fails when one does.
 
-This module imports nothing.
+This module imports only the neutral code table `decoy._text_codes`.
 """
 
 from __future__ import annotations
+
+from decoy._text_codes import CODES as CODES
+from decoy._text_codes import ENGINE_PROSE_CODE
 
 
 class Code:
@@ -21,60 +24,6 @@ class Code:
         self.code = code
         self.message = message
 
-
-CODES: dict[str, str] = {
-    "lang.block_arguments": "A statement was given more plain values than it takes",
-    "lang.block_repeated": "A statement that may appear once appears twice",
-    "lang.column_repeated": "A column has two rules, or two links",
-    "lang.config": "The engine refused the compiled pipeline; its own code is in `engine_code`",
-    "lang.connector_arguments": "A source or target was given the wrong number of plain values",
-    "lang.connector_option_required": "A `csv` source does not say `header: true` or `header: false`; the language has no default",
-    "lang.convert": "A YAML pipeline cannot be written as a `.decoy` program; the message names the block or gives the compiler's reason",
-    "lang.empty": "The pipeline file has no text",
-    "lang.expect_argument": "A check was given a plain value",
-    "lang.expression": "An expression cannot be held by the language",
-    "lang.format": "Formatting would have changed the program; the file is left alone",
-    "lang.format_unknown": "The format of an `s3` or `gcs` object cannot be told from its name",
-    "lang.generator_argument": "A generator was given a computed value, or written without its call",
-    "lang.generator_arguments": "A generator was given more plain values than it takes",
-    "lang.generator_in_masked_table": "A masked table defines a column with a generator",
-    "lang.group_too_small": "`{...}` has one column",
-    "lang.let_modified": "A `let` name was given options or words",
-    "lang.let_repeated": "A `let` name is defined twice",
-    "lang.let_shadows_strategy": "A `let` has a strategy's name",
-    "lang.link_arity": "The child and parent keys have different numbers of columns",
-    "lang.link_needs_namespace": "The parent key has no namespace",
-    "lang.link_unknown_column": "The parent table has no rule for that key",
-    "lang.link_unknown_table": "The parent table is not in the pipeline",
-    "lang.name_empty": "A quoted name is empty",
-    "lang.nesting": "Lists, maps or brackets are nested too deeply",
-    "lang.not_convertible": "`decoy convert` cannot write a YAML pipeline as a `.decoy` program; the message gives the reason",
-    "lang.not_utf8": "The pipeline file is not UTF-8 text",
-    "lang.number": "A number is too large to hold",
-    "lang.option_not_allowed": "The option has its own syntax, or is set by the statement itself",
-    "lang.option_repeated": "An option or map key is given twice",
-    "lang.orphans_missing": "The link does not say what happens to unmatched rows",
-    "lang.positional_after_option": "A plain value follows a `key: value`",
-    "lang.reference_not_allowed": "A `table.column` was given where the statement takes none",
-    "lang.sample_rows": "A row count is not a whole number",
-    "lang.seed_missing": "The pipeline has no seed",
-    "lang.setting_repeated": "A setting is given twice",
-    "lang.shape_not_read": "An `as` clause is on a strategy that does not read the value",
-    "lang.shape_unknown": "The word after `as` is not a shape, or a shape has the wrong arguments",
-    "lang.shape_wrong_family": "An `as` clause names a shape the strategy cannot read",
-    "lang.strategy_arguments": "A strategy was given more than one plain value",
-    "lang.string_escape": "A backslash sequence in double quotes is not one the language reads",
-    "lang.subset_condition": "A test uses an operator a subset cannot filter on",
-    "lang.syntax": "A word or symbol is not where the language expects one",
-    "lang.table_repeated": "Two tables have the same name",
-    "lang.unknown_connector": "The source or target is not one the language has",
-    "lang.unknown_generator": "The call is not a generator",
-    "lang.unknown_strategy": "The name after `:` is not a strategy or a `let`",
-    "lang.unprintable_name": "A name has a line break and cannot be written",
-    "lang.unprintable_number": "A number is not finite and cannot be written",
-    "lang.unreviewed": "A rule still ends with `?`",
-    "lang.version": "The first line is not `decoy 1`",
-}
 
 # Codes of the pipeline-file loader (`decoy._config_file`), which reads the bytes before any
 # language code can apply and so writes these two itself. It cannot import this module without
@@ -187,7 +136,7 @@ SAMPLE_ROWS = Code("lang.sample_rows", "a row count is a whole number")
 SUBSET_CONDITION = Code(
     "lang.subset_condition", "`{operator}` is not a comparison a subset can filter on"
 )
-CONFIG = Code("lang.config", "the engine refused the compiled pipeline")
+CONFIG = Code(ENGINE_PROSE_CODE, "the engine refused the compiled pipeline")
 EXPRESSION = Code("lang.expression", "this expression cannot be written in the language")
 UNREVIEWED = Code("lang.unreviewed", "this rule was inferred and has not been reviewed")
 FORMAT = Code("lang.format", "formatting would change this program; the file is left as it is")
@@ -328,8 +277,3 @@ DESCRIPTORS: tuple[Code, ...] = (
     UNPRINTABLE_NAME_CHARS,
     UNPRINTABLE_NUMBER,
 )
-
-
-# The codes whose message may be shown as written: every code but `lang.config`, which once
-# carried the engine's prose (its engine code now sits in `Diagnostic.engine_code`).
-CHECKED_TEXT_CODES: frozenset[str] = frozenset(CODES) - {CONFIG.code}

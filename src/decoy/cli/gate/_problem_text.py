@@ -29,7 +29,7 @@ def problem_text(problem: _CodedProblem) -> SafeText | str:
     """
     from decoy_engine.safe_output import SafeText, safe_reason_summary
 
-    from decoy._loader_text import is_checked_text_code
+    from decoy._text_codes import is_checked_text_code
 
     code = str(problem.code)
     if is_checked_text_code(code):

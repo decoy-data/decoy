@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 from decoy._config_file import ConfigProblem
-from decoy._loader_text import checked_text_codes, is_checked_text_code
+from decoy._text_codes import checked_text_codes, is_checked_text_code
 from decoy.cli.gate import problem_text
 from decoy.lang._codes import CODES
 
