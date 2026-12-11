@@ -2,14 +2,14 @@
 
 Status: current
 
-Roadmap row QA-BETA (release group, owner 2026-11-20). Plan: `docs/plans/2026-11-20-qa-beta-program.md`.
+Roadmap row QA-BETA (release group, decided 2026-11-20). Plan: `docs/plans/2026-11-20-qa-beta-program.md`.
 
 This file says how agent beta testing works in the V1 QA pass. Read it when a QA pass starts. It
 adds exploration, data breadth and one shared oracle to the scripted checks. It does not replace
 the [CLI checklist](cli-v1-checklist.md), the [journey](cli-v1-journey.md) or the engine
 checklist (`E:docs/qa/`). Those stay the scripted floor.
 
-The owner rule still applies: QA runs only on a feature group that is V1 complete (see "When a
+The standing rule still applies: QA runs only on a feature group that is V1 complete (see "When a
 group is ready for QA" in the checklist). Anything found in an unfinished group is filed against
 that group and held until its pass.
 
@@ -20,9 +20,9 @@ Some tooling named here is not built yet. Each such item says which slice of the
 
 | Layer | Who runs it | Input | Oracle | When |
 |---|---|---|---|---|
-| L1 Checklist pass | one Sonnet agent per checklist group | the group's checks, the corpus | the check's expected exit and output, plus the invariants | as each group becomes V1 complete |
-| L2 Doc walk | one Sonnet agent per set of public docs pages | every example in the public docs, run as written | the doc text, plus the invariants | as each group becomes V1 complete, for that group's pages |
-| L3 Persona beta testers | five Sonnet agents, one per persona | a charter, the public docs, the corpus | the docs and the invariants; the agent's judgement only for `usability`, `docs` and `performance` findings | after the V1 build is complete (personas cross groups) |
+| L1 Checklist pass | one agent per checklist group | the group's checks, the corpus | the check's expected exit and output, plus the invariants | as each group becomes V1 complete |
+| L2 Doc walk | one agent per set of public docs pages | every example in the public docs, run as written | the doc text, plus the invariants | as each group becomes V1 complete, for that group's pages |
+| L3 Persona beta testers | five agents, one per persona | a charter, the public docs, the corpus | the docs and the invariants; the agent's judgement only for `usability`, `docs` and `performance` findings | after the V1 build is complete (personas cross groups) |
 | L4 Matrix runs | the harness, no agent | the pairwise settings matrices over the corpus | the invariants only | after the V1 build is complete |
 
 L4 is a script because wide coverage is cheap and mechanical. Agents (L1 to L3) do the work that
@@ -53,13 +53,21 @@ L4 covers `decoy run` only. The other commands have these layers:
 Every tester works from the installed release bundle and reads only the public docs folder. A
 tester that reads the source tests the code's intent, not the user's experience.
 
-- Each tester runs as its own OS user on Linux and macOS. The user's home holds only the bundle,
-  the public docs and a read-only corpus mount. The user cannot read repository checkouts on the
-  node.
-- The owner runs `scripts/qa/setup-testers.sh` once on each node to create the tester users. The
-  launcher does not create users. (Built by slice S2.)
+- Each tester runs in a throwaway sandbox started from a clean image: a rootless Podman
+  container on Linux (plan section 10a); macOS testers are a later slice. No tester OS users exist. The
+  sandbox holds the bundle, the public docs and a read-only corpus mount, and no repository
+  checkout. Its only network route is a proxy that allows the model API.
 - The launcher captures tester stdout and stderr in a node-local file. The coordinator gets only
-  finding ids and counts. (Built by slice S2.)
+  finding ids and counts.
+- The tester starts in its own workspace. `decoy` must resolve inside the bundle at the bundle's
+  version, or the entry refuses to start the agent (exit 78).
+- The tester submits with `qa-submit` into its inbox (`QA_INBOX`), which sits outside the
+  throwaway layer. `qa-submit` checks names and sizes only. It holds no needles, no refusal set and
+  no token. After the sandbox exits, the launcher exports the inbox and passes each candidate to
+  `findings.write`, which holds them. Capture and issued ids are coordinator-only. Each run is a one-shot session. The launcher
+  exits 0 only when the agent finished and the inbox was taken in, 3 when a usage limit paused the
+  tester (the hand-back line carries `retry_after`; rerun it as a new session after that many
+  seconds) and 1 for any other failure. It does not retry or recover.
 - Briefs forbid values in messages.
 
 ## Corpus
@@ -87,7 +95,7 @@ columns; duplicate keys; a header-only file; an empty file; one malformed file p
 
 **Size tiers.** S is 1k rows, M is 100k, L is 1M. L runs only on the Dell or a GCP test node,
 never on the devbox. Nothing above L runs. Larger sizes are extrapolated from the S to L timings
-(owner decision A-2). `mask-big` (checklist RUN-07, RUN-08) covers large single runs.
+(decision A-2). `mask-big` (checklist RUN-07, RUN-08) covers large single runs.
 
 **Generated data.** The generator uses NumPy and the standard library, not Faker. The product
 masks with Faker, so data made by the same library could hide a defect that depends on Faker's
@@ -119,15 +127,17 @@ redistributed, committed or quoted in a record.
 
 Each charter states the persona, the mission, the time box (2 hours of agent time), the corpus
 items in scope, the node and the debrief questions. Charters go in `docs/qa/briefs/` with the
-checklist-pass, doc-walk and triager briefs. (Built by slice S2.)
+checklist-pass, doc-walk and triager briefs. The coordinator gives the launcher the time box in
+minutes with `--time-box`, which has no default (`--time-box 120` for a 2-hour charter). The
+launcher stops a tester 10 minutes after its time box ends.
 
 | Persona | Mission | Node |
 |---|---|---|
-| P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | Mac (macOS arm64), then Dell (Linux) |
+| P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | Dell (Linux) |
 | P2 Data engineer | DuckDB sources, subsetting a three-level FK chain, chunked and native runs on M and L items, scans of a new source; connector sources and targets once their group closes | Dell |
-| P3 CI engineer | Set Decoy up in CI the way a company would. Pin the install. Read secrets from the environment. Run `decoy ci check` and use exit codes as gates. Keep evidence and result files as artifacts. Write down every step a company needs. | GitHub-hosted runner in a private sandbox repo (owner question Q2; fallback is a shell script on a test node) |
+| P3 CI engineer | Set Decoy up in CI the way a company would. Pin the install. Read secrets from the environment. Run `decoy ci check` and use exit codes as gates. Keep evidence and result files as artifacts. Write down every step a company needs. | GitHub-hosted runner in a private sandbox repo (question Q2; fallback is a shell script on a test node) |
 | P4 Compliance reviewer | evidence records, `decoy report verify`, the vault and `decoy unmask` with and without the vault file and mask secret, post-scan reports, what an auditor can and cannot see | Dell |
-| P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | Dell, Mac |
+| P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | Dell |
 
 P3's notes become the draft of a "Running Decoy in CI" guide. After triage they go to REL-DOCS
 (row 92).
@@ -263,20 +273,38 @@ I6 classifies every exit the CLI can give. The registry is `src/decoy/cli/exit_c
 ## Finding record
 
 Each finding is one file at `findings/<pass>/<id>.toml` in the node-local pass folder, with
-`schema_version = 1`. The template is `docs/qa/finding-template.toml` (built by slice S2). The
-fields are:
+`schema_version = 1`. The template is `docs/qa/finding-template.toml`: one example record per
+kind. The kind rules live in one registry, `KINDS` in `scripts/qa/findings.py`, and the template is
+checked against it.
 
-- `schema_version`, `id`, `layer`, `persona`, `group`
-- `platform`, `cli_version`, `engine_version`, `bundle_digest`
-- `corpus_item`, `command`, `config` (with values removed)
-- `expected` (a doc path and line, or an invariant id), `actual`, `exit`
-- `repro`, `proposed_tier`
-- `kind` and the per-kind fields (`usability`, `docs`, `performance`) arrive with slice S2
+Every kind has the common fields `id`, `kind`, `layer`, `persona`, `group`, `platform`,
+`cli_version`, `engine_version`, `bundle_digest` and `command`, and may add `proposed_tier`. The
+kinds are:
+
+| Kind | Meaning | Also required | Optional | Repro |
+|---|---|---|---|---|
+| `bug` | the product contradicts the docs or an invariant | `corpus_item`, `config`, `expected`, `actual`, `exit`, `signature` | `coordinate`, `route`, `tier` | `<id>.repro.sh` required |
+| `usability` | a message, flag, default or step confused the tester; the product does what the docs say | `actual`, `expected` | `corpus_item`, `config`, `exit`, `route`, `tier` | none |
+| `docs` | guidance is missing or unclear and the product does not contradict it | `doc`, `actual` | `corpus_item`, `config` | none |
+| `performance` | a timing note, never pass or fail | `route`, `tier`, `wall_seconds`, `peak_rss_mib`, `felt_slow` | `corpus_item`, `config`, `actual` | none |
+
+`wall_seconds` is a float above 0 and at most 86,400, `peak_rss_mib` an integer from 1 to
+1,048,576, `felt_slow` a boolean, and `exit` an integer from 0 to 255. Numbers are metadata and skip
+the refusal-set lookup. Every text field still gets it. A document that says something the product
+does not do is a `bug`, not `docs`.
+
+Harness events (`stall`, `paused`, `failed`,
+`candidate-refused`, `publish-hit`) are not findings. They are separate records under
+`findings/<pass>/events/` and the pass record lists their counts.
+
+A persona P3 `workflow-candidate` is not a finding either: one `<id>.workflow.yml` file, scanned
+like a finding, stored under `<pass>/workflows/` and never triaged.
 
 Rules for writing a finding:
 
 - The launcher gives each tester its own ids before the tester starts. Each id can be used once.
-- `scripts/qa/findings.py write` is the only way a tester submits a finding. It refuses text that
+- A tester submits with `qa-submit`. The host then passes the candidate to `findings.write`, the
+  one choke point. It refuses text that
   holds a needle or any canonical scalar from the refusal set. It also refuses a coordinate id
   that holds marker text. `--tester` is required, and an id must start with it. The harness-filled fields (`layer`, `persona`, `group`, `platform`, the versions,
   `bundle_digest`, `corpus_item`) come from the launcher's context file (`--context`, outside the
@@ -298,7 +326,7 @@ failed.
 
 ## Triage
 
-The triager is an Opus agent. The steps are:
+The triager is an agent. The steps are:
 
 1. **Collect.** Read the finding records through `findings.py`. The coordinator hand-back has
    counts and finding ids only.
@@ -320,17 +348,16 @@ The triager is an Opus agent. The steps are:
    and row ids only.
 
 `findings.py publish` is the only QA function that writes under `docs/records/` or calls the
-Slack script. Remediation follows the owner rule: after the group's QA pass, through the normal
+Slack script. Remediation follows the standing rule: after the group's QA pass, through the normal
 dev loop.
 
 ## Capacity and nodes
 
 - Testers count against the builder cap (6 builders and 2 reviewers).
 - One QA pass runs at most 4 testers at once. That leaves 2 builder slots for remediation.
-- Tester agents are Sonnet. The triager is Opus.
-- Each charter has a time box. Usage is checked each tick.
+- - Each charter has a time box. Usage is checked each tick.
 - L runs use the Dell first, then the GCP test nodes.
-- macOS runs use the Mac.
+- macOS runs return with the Mac slice.
 - Windows cells wait for rows 89 (WIN-FEAS) and 6 (WIN-RUNNER), as in the checklist.
 - Each run has a timeout. A stall is recorded as a finding of type `stall`. The test stall guard
   and node-watch stay on.
