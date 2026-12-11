@@ -15,7 +15,9 @@ from pathlib import Path
 from tests.sentry._ratchet import load_allowlist
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / "scripts" / "release" / "_rel_inputs.py"
+SOURCES = tuple(
+    ROOT / "scripts" / "release" / name for name in ("_rel_inputs.py", "_rel_signset.py")
+)
 EXEMPT = frozenset(load_allowlist("fresh-dir-exempt"))
 WRITERS = frozenset(
     {"write_bytes", "write_text", "extractall", "extract", "copy", "copy2", "copyfile", "copytree"}
@@ -53,7 +55,8 @@ def violations(source: str) -> list[str]:
 
 
 def test_release_inputs_write_only_into_fresh_directories() -> None:
-    assert violations(SOURCE.read_text(encoding="utf-8")) == []
+    for source in SOURCES:
+        assert violations(source.read_text(encoding="utf-8")) == [], source.name
 
 
 def test_the_guard_reports_a_writer_without_the_helper() -> None:
