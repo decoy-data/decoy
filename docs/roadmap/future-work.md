@@ -77,10 +77,10 @@ This order applies inside the [Sequence](#sequence) above: rows for speed, effic
 | 3 | PER-COLUMN-ROUTING-S2, with SEAM-REASONS | Today one slow column takes the whole table off the fast path. This is the most common cause of a slow mask run. SEAM-REASONS tells the user why a job left the fast lane. |
 | 4 | UNIFIED-MULTI-TABLE | Several tables with no foreign key is the most common job. Each table gets the native slice. |
 | 5 | FK-CHUNKED-HASH-CHILD, then FK-CHUNKED-NATIVE | Foreign-key jobs on large tables are the next most common job. These keep them native. |
-| 6 | KEYED-ID-NATIVE | SSN, card number and the other keyed identifiers are in most masking configs. One Rust kernel serves the mask side and the generate side. |
-| 7 | RUST-DATE-TEXT | Dates and free text are in almost every table. |
-| 8 | CHUNK-PARALLEL | Uses all cores on large files. It comes after the routing rows so it runs the final routes in parallel, not routes that are about to change. |
-| 9 | GEN-ONE-DRAW, then GEN-ARROW-HANDOFF and GEN-VECTOR-DRAWS | The generation speed program in its planned order. GEN-ONE-DRAW means each later speed-up is built once. |
+| 6 | RUST-DATE-TEXT | Dates and free text are in almost every table. |
+| 7 | CHUNK-PARALLEL | Uses all cores on large files. It comes after the routing rows so it runs the final routes in parallel, not routes that are about to change. |
+| 8 | GEN-ONE-DRAW, then GEN-ARROW-HANDOFF and GEN-VECTOR-DRAWS | The generation speed program in its planned order. GEN-ONE-DRAW means each later speed-up is built once. |
+| 9 | KEYED-ID-NATIVE | SSN, card number and the other keyed identifiers are in most masking configs. One Rust kernel serves the mask side and the generate side, so it follows the generation program's order in the roadmap. |
 | 10 | 64 CLI-CLOUD | S3 and GCS are where production data sits. Three rows need it directly (87, FB-003, CLOUD-CHUNKED), and SRC-PREFIX needs it for cloud paths. |
 | 11 | 85 F23 resume | A large run that fails on its last table costs hours today. Resume keeps the finished tables. |
 | 12 | PIPE-PARAMS, then MASK-KEEP | Scheduled jobs need dated paths. Without parameters a user edits the YAML each night. It moved to 1.1 (decided 2026-12-11). MASK-KEEP (email domain, card BIN, IP prefix) is built on branches and also lands in 1.1 as one port lane. |
