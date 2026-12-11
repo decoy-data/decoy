@@ -40,6 +40,7 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._display import shown, shown_items
 from decoy._safe_messages import failure_text, render
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
@@ -158,7 +159,7 @@ def compile(
     # reusable write/H1/H2 helpers); import them rather than reimplement (S2).
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
-        find_first_unique_column_path,
+        find_first_unique_column,
         render_plan_artifact,
     )
 
@@ -228,15 +229,18 @@ def compile(
             _simple_error(
                 state,
                 config_path,
-                f"--profile {profile_path} did not parse as a Profile JSON: {exc}",
+                f"--profile {profile_path} did not parse as a Profile JSON.",
             )
             raise typer.Exit(code=EXIT_USAGE) from exc
     else:
         # H2 (reused from cli/plan.py): --no-profile cannot run the
         # pool-capacity pre-flight, so a cardinality_mode: unique column would
         # ship a plan whose runtime fails unpredictably. Hard-error here.
-        unique_column_path = find_first_unique_column_path(raw)
-        if unique_column_path is not None:
+        unique_column = find_first_unique_column(raw)
+        if unique_column is not None:
+            unique_column_path = (
+                f"tables.{shown(unique_column[0])}.columns.{shown(unique_column[1])}"
+            )
             _simple_error(
                 state,
                 config_path,
@@ -288,7 +292,7 @@ def compile(
     # Extract per-column info from the validated dump, so values show as the engine
     # read them (a `vault: "false"` string is Boolean false), not as the raw YAML had them.
     tables_info = _extract_tables_info(validated)
-    generation = gen.generation_info(raw)
+    generation = _shown_generation(gen.generation_info(raw))
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
     warnings_list = list(plan.plan_compile.warnings)
@@ -311,7 +315,8 @@ def compile(
         if explain:
             payload["tables"] = tables_info
             payload["ordering"] = [
-                {"table": n.table, "columns": list(n.columns)} for n in plan.ordering
+                {"table": shown(n.table), "columns": [shown(c) for c in n.columns]}
+                for n in plan.ordering
             ]
             if generation is not None:
                 payload["generation"] = generation
@@ -433,7 +438,7 @@ def _extract_tables_info(raw: dict) -> list[dict]:
             continue
         if table.get("generate_columns") and not table.get("columns"):
             continue  # a generate table is shown by the generation section
-        tname = table.get("name", "?")
+        tname = shown(str(table.get("name", "?")))
         columns = table.get("columns") or []
         col_records = []
         for col in columns:
@@ -443,18 +448,49 @@ def _extract_tables_info(raw: dict) -> list[dict]:
             rationale = _RATIONALE_DECLARED if strategy != "none" else _RATIONALE_NONE
             col_records.append(
                 {
-                    "name": col.get("name", "?"),
+                    "name": shown(str(col.get("name", "?"))),
                     "strategy": strategy,
                     "provider": col.get("provider"),
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
                     "vault": col.get("vault", False),
-                    "coherent_with": col.get("coherent_with") or [],
+                    "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,
                 }
             )
         result.append({"name": tname, "columns": col_records})
     return result
+
+
+def _shown_generation(info: dict | None) -> dict | None:
+    """`generation_info` with each table, column and parent name through the display rule."""
+    if info is None:
+        return None
+    return {
+        **info,
+        "tables": [
+            {
+                **t,
+                "name": shown(str(t["name"])),
+                "columns": [{**c, "name": shown(str(c["name"]))} for c in t["columns"]],
+            }
+            for t in info["tables"]
+        ],
+        "references": [
+            {
+                **r,
+                **{
+                    k: shown(str(r[k]))
+                    for k in ("table", "column", "reference_table", "reference_column")
+                },
+            }
+            for r in info["references"]
+        ],
+        "order": [
+            {**n, "table": shown(str(n["table"])), "parents": [shown(str(p)) for p in n["parents"]]}
+            for n in info["order"]
+        ],
+    }
 
 
 def _render_explain(state, tables_info: list[dict], plan, generation: dict | None) -> None:
@@ -482,7 +518,7 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
         state.console.print(accent("Execution order:"))
         order_table = make_table("Step", "Table", "Columns")
         for i, node in enumerate(plan.ordering, 1):
-            order_table.add_row(str(i), node.table, ", ".join(node.columns))
+            order_table.add_row(str(i), shown(node.table), shown_items(list(node.columns)))
         state.console.print(order_table)
         state.console.print()
     elif generation is None:

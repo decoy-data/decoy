@@ -473,10 +473,35 @@ def _dotted_config(tmp_path: Path, names: list[str]) -> Path:
 @pytest.mark.parametrize(
     "names", [["person.email"], ["person", "person.email"]], ids=["alone", "both"]
 )
-def test_r4_a_dotted_column_name_stays_one_column(tmp_path: Path, names: list[str]) -> None:
+def test_r4_a_dotted_column_name_is_never_misnamed(tmp_path: Path, names: list[str]) -> None:
     result = runner.invoke(app, ["validate", str(_dotted_config(tmp_path, names)), "--json"])
     assert result.exit_code == EXIT_USAGE, result.output
     _no_canary(result)
     hit = [m for m in _json(result)["messages"] if m["code"] == "generate_faker_type_unknown"]
     assert hit, result.output
-    assert "column 'person.email', option 'faker_type'" in hit[0]["message"]
+    # `person.email` is not a bare word, so it is never printed; no column is guessed either.
+    assert "column '" not in hit[0]["message"]
+
+
+_URL_KEY = "postgres://dbuser:S3cretPassword@db.example.com/prod"
+
+
+@pytest.mark.parametrize("words", [["validate"], ["validate", "compile"]], ids=" ".join)
+@pytest.mark.parametrize("flags", [[], ["--json"]], ids=lambda f: "json" if f else "text")
+def test_r6_a_source_key_that_is_a_credential_url_is_never_printed(
+    tmp_path: Path, words: list[str], flags: list[str]
+) -> None:
+    src = tmp_path / "in.csv"
+    pd.DataFrame({"a": ["1"]}).to_csv(src, index=False)
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "sources": {_URL_KEY: {**csv_source(src), "not_a_real_field": 1}},
+        "tables": [{"name": "people", "columns": [{"name": "a", "strategy": "passthrough"}]}],
+    }
+    path = tmp_path / "url.yaml"
+    path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    result = runner.invoke(app, [*words, str(path), *flags], env=secret_env())
+    assert result.exit_code != 0, result.output
+    assert "S3cretPassword" not in result.output
+    assert "dbuser" not in result.output

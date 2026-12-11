@@ -222,7 +222,7 @@ def preflight(
         acc.add_fail(
             name="schema.validation_error",
             message=failure_text(exc),
-            location=Loc.parse(config_place(getattr(exc, "path", None), raw).location, raw),
+            location=config_place(getattr(exc, "path", None), raw).location,
         )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)

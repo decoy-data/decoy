@@ -131,7 +131,7 @@ def test_a_same_code_capacity_error_at_another_path_stays_an_error(
     from decoy_engine.plan import PlanCompileError
 
     def _raise(*_args: object, **_kwargs: object) -> None:
-        raise PlanCompileError("namespace_missing", "relationships[9]", "SECRET-MSG-4e2a")
+        raise PlanCompileError("namespace_missing", "global_settings", "SECRET-MSG-4e2a")
 
     monkeypatch.setattr(engine_execution, "estimate_job_capacity", _raise)
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
@@ -141,7 +141,7 @@ def test_a_same_code_capacity_error_at_another_path_stays_an_error(
         ("compile", "error"),
         ("preflight", "error"),
     ]
-    assert [f.location for f in hits if f.layer == "preflight"] == ["relationships[9]"]
+    assert [f.location for f in hits if f.layer == "preflight"] == ["global_settings"]
 
 
 def test_a_namespaced_pipeline_still_passes_preflight(tmp_path: Path) -> None:

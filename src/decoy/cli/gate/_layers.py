@@ -28,7 +28,7 @@ from decoy._safe_messages import checked_or_legacy_str, label_of, render
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
-from decoy.cli.gate._place import ConfigPlace, config_place
+from decoy.cli.gate._place import config_place
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 if TYPE_CHECKING:
@@ -289,12 +289,6 @@ def early_schema_findings(raw: Any) -> list[GateFinding]:
     return []
 
 
-def _place_loc(place: ConfigPlace, raw: object) -> Loc | None:
-    """The location an engine path points at: the part `config_place` accepts, split by the
-    names the config declares."""
-    return Loc.parse(place.location, raw)
-
-
 def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateFinding:
     """The finding for a `SubsetError` from the engine split, the one conversion for both layers.
 
@@ -313,7 +307,7 @@ def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateF
     where = (
         Loc.of("subset", "edge_directions")
         if code in direction_codes
-        else _place_loc(config_place(getattr(subset_error, "path", None), raw), raw)
+        else config_place(getattr(subset_error, "path", None), raw).location
     )
     return GateFinding(layer, "error", code, plan_error_text(subset_error, raw), location=where)
 
@@ -352,7 +346,7 @@ def _run_config_base(
                     _exception_finding_text(
                         cast("SafeText", SafeText.const("pipeline validation failed")), exc
                     ),
-                    location=_place_loc(config_place(getattr(exc, "path", None), raw), raw),
+                    location=config_place(getattr(exc, "path", None), raw).location,
                 )
             ],
         )
@@ -366,7 +360,7 @@ def _run_config_base(
             "error",
             err_code,
             message,
-            location=_place_loc(config_place(exc.path, raw), raw),
+            location=config_place(exc.path, raw).location,
             extra=extra,
             hint=_plan_error_hint(err_code),
         )
@@ -506,7 +500,7 @@ def _run_compile_layer(
                 "error",
                 err_code,
                 message,
-                location=_place_loc(config_place(exc.path, raw), raw),
+                location=config_place(exc.path, raw).location,
                 extra=extra,
                 hint=_plan_error_hint(err_code),
             )
