@@ -224,7 +224,7 @@ def test_the_process_exit_code_is_the_session_results(
 ) -> None:
     done = result.SessionResult(state, 0, 0, (), retry)
     monkeypatch.setattr(launch, "launch", lambda args: ("line", done))
-    argv = ["run", "p1", "--brief", "p1-solo-developer", "--pass", "pass-1"]
+    argv = ["run", "p1", "--brief", "p1-solo-developer", "--pass", "pass-1", "--time-box", "120"]
     for flag in ("run-root", "findings-root", "context", "bundle", "docs"):
         argv += [f"--{flag}", "/x"]
     assert launch.main(argv) == code
