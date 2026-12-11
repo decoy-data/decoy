@@ -151,7 +151,7 @@ lane can run beside every other lane.
 | H3 | Safe-text gate and sentry completeness (leak), the receiver-type fix only; hand-built inputs skip checks (other); license and SBOM gates (release); observability spans and update check (other) | L, S each |
 
 The docs themes "Roadmap and shipped-log rows", "Changelog lines" and "Stale comments and docstrings"
-are not steps. They go in the next roadmap pull request, the next release-notes pass, or on touch.
+are not steps. They are done in the next roadmap pull request, the next release-notes pass, or on touch.
 
 ### Not in a lane (11 items)
 
