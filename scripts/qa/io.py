@@ -217,9 +217,11 @@ def open_read_nofollow(path: Path) -> int:
     """Open `path` read-only and return its fd; a symlink at the path is refused.
 
     The caller `fstat`s the fd, so a check made on the path earlier can be compared with what was
-    really opened. The fd is close-on-exec.
+    really opened. The fd is close-on-exec and non-blocking, so a FIFO planted at the path opens
+    at once and the caller's `fstat` then refuses it, instead of the open waiting for a writer.
     """
-    return os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    return os.open(path, flags)
 
 
 def append_private_line(path: Path, line: str) -> None:

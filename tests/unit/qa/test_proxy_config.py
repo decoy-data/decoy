@@ -100,9 +100,12 @@ def test_pf_blocks_everything_then_allows_only_the_proxy_and_dhcp() -> None:
     passes = [" ".join(r) for r in rows[2:]]
     assert len(passes) == 2
     assert any("proto tcp" in p and "to 192.168.64.1 port 3128" in p for p in passes)
-    assert any("proto udp" in p and "port 68" in p and "port 67" in p for p in passes)
+    dhcp = [p for p in passes if "proto udp" in p and "port 68" in p and "port 67" in p]
+    # DHCP goes to the host and the limited broadcast only, never "any" host (M2).
+    assert len(dhcp) == 1 and "to { 192.168.64.1, 255.255.255.255 } port 67" in dhcp[0]
     text = PF.read_text(encoding="utf-8")
-    assert set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text)) == {"192.168.64.1"}
+    addresses = set(re.findall(r"\b\d{1,3}(?:\.\d{1,3}){3}\b", text))
+    assert addresses == {"192.168.64.1", "255.255.255.255"}
 
 
 def test_the_entrypoint_holds_no_address_or_port_literal() -> None:

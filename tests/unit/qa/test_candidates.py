@@ -65,6 +65,11 @@ def env(tmp_path: Path) -> Env:
     return Env(tmp_path)
 
 
+def kept_refused(env: Env) -> list[Path]:
+    folder = env.paths.refused
+    return sorted(folder.iterdir()) if folder.exists() else []
+
+
 def test_a_clean_finding_is_published_through_findings_write(env: Env) -> None:
     files = {"p1-aaaaaa.toml": candidate_text().encode()}
     assert candidates.publish(env.pub, files) == candidates.Counts(1, 0)
@@ -79,8 +84,8 @@ def test_a_needle_the_token_or_a_refusal_scalar_is_refused_and_not_published(
     assert candidates.publish(env.pub, files) == candidates.Counts(0, 1)
     assert env.published() == []
     assert env.events() == ["p1-candidate-refused-1.toml"]
-    kept = env.paths.refused / "p1-aaaaaa.toml"
-    assert kept.is_file() and kept.stat().st_mode & 0o777 == 0o600
+    (kept,) = kept_refused(env)
+    assert kept.stat().st_mode & 0o777 == 0o600 and planted.encode() in kept.read_bytes()
 
 
 def test_the_token_in_a_repro_script_is_refused(env: Env) -> None:
@@ -216,3 +221,122 @@ def test_a_missing_or_extra_line_refuses_the_pass() -> None:
         check_module_copies(_sums().splitlines()[0])
     with pytest.raises(SandboxError):
         check_module_copies(_sums() + b"\n" + b"a" * 64 + b"  /opt/qa/extra.py")
+
+
+# B2 and B3: one candidate failing never stops the intake -------------------------------------
+def test_a_record_that_names_another_id_is_refused_and_not_published_under_it(env: Env) -> None:
+    """B3: the file name is the issued id; the record may not publish under any other id."""
+    files = {"p1-aaaaaa.toml": candidate_text(id="p1-made-up-id").encode()}
+    assert candidates.publish(env.pub, files) == candidates.Counts(0, 1)
+    assert env.published() == [] and len(env.events()) == 1
+
+
+def test_two_files_that_claim_one_record_id_publish_only_the_one_that_owns_it(env: Env) -> None:
+    files = {
+        "p1-aaaaaa.toml": candidate_text(id="p1-aaaaaa").encode(),
+        "p1-bbbbbb.toml": candidate_text(id="p1-aaaaaa", actual="second").encode(),
+    }
+    assert candidates.publish(env.pub, files) == candidates.Counts(1, 1)
+    assert env.published() == ["p1-aaaaaa.toml"]
+    stored = findings.read_record((env.paths.findings_root / PASS / "p1-aaaaaa.toml").read_text())
+    assert stored["actual"] == "output differs"
+
+
+def test_findings_write_refuses_a_record_id_that_is_not_the_expected_one(env: Env) -> None:
+    kwargs = dict(context=env.pub.context)
+    candidate = findings.read_candidate(candidate_text())
+    root = env.paths.findings_root
+    with pytest.raises(findings.Refused):
+        findings.write(root, PASS, candidate, env.pub.needles, env.pub.refusal,
+                       expected_id="p1-bbbbbb", **kwargs)  # fmt: skip
+    assert not (root / PASS / "p1-aaaaaa.toml").exists()
+    findings.write(root, PASS, candidate, env.pub.needles, env.pub.refusal,
+                   expected_id="p1-aaaaaa", **kwargs)  # fmt: skip
+    assert (root / PASS / "p1-aaaaaa.toml").is_file()
+
+
+def test_a_stray_file_sent_again_with_new_content_is_refused_twice_and_the_node_goes_on(
+    env: Env,
+) -> None:
+    """B2: the second `notes.md` once raised from the keep step and locked every later launch."""
+    assert candidates.publish(env.pub, {"notes.md": b"attempt one"}) == candidates.Counts(0, 1)
+    assert candidates.publish(env.pub, {"notes.md": b"attempt two"}) == candidates.Counts(0, 1)
+    assert sorted(p.read_bytes() for p in kept_refused(env)) == [b"attempt one", b"attempt two"]
+    assert not [p for p in kept_refused(env) if "notes" in p.name], "no name the tester chose"
+
+
+def test_a_refused_id_reissued_with_new_content_is_refused_again_without_an_error(env: Env) -> None:
+    first = {"p1-aaaaaa.toml": candidate_text(actual="qamark0042").encode()}
+    second = {"p1-aaaaaa.toml": candidate_text(actual="qamark0042 again").encode()}
+    assert candidates.publish(env.pub, first) == candidates.Counts(0, 1)
+    assert candidates.publish(env.pub, second) == candidates.Counts(0, 1)
+    assert len(kept_refused(env)) == 2 and len(env.events()) == 2
+
+
+def test_the_same_refused_bytes_again_are_kept_once(env: Env) -> None:
+    files = {"notes.md": b"same"}
+    candidates.publish(env.pub, files)
+    candidates.publish(env.pub, files)
+    assert len(kept_refused(env)) == 1
+
+
+def test_an_id_published_with_other_content_does_not_stop_the_next_candidate(env: Env) -> None:
+    assert candidates.publish(env.pub, {"p1-aaaaaa.toml": candidate_text().encode()}).published == 1
+    files = {
+        "p1-aaaaaa.toml": candidate_text(actual="changed").encode(),
+        "p1-bbbbbb.toml": candidate_text(id="p1-bbbbbb").encode(),
+    }
+    assert candidates.publish(env.pub, files) == candidates.Counts(1, 1)
+    assert env.published() == ["p1-aaaaaa.toml", "p1-bbbbbb.toml"]
+
+
+def test_a_workflow_id_taken_with_other_bytes_is_refused_without_an_error(env: Env) -> None:
+    assert candidates.publish(env.pub, {"p1-aaaaaa.workflow.yml": b"name: a\n"}).published == 1
+    got = candidates.publish(env.pub, {"p1-aaaaaa.workflow.yml": b"name: b\n"})
+    assert got == candidates.Counts(0, 1)
+
+
+def test_the_share_is_one_folder_per_tester(env: Env) -> None:
+    """H2: a guest's share is under its own tester folder, never a pass-wide one."""
+    other = candidates.Paths(env.paths.run_root, env.paths.findings_root, PASS, "p2")
+    assert env.paths.share == env.paths.tester_dir / "ro" and other.share != env.paths.share
+    assert other.share.parent == other.tester_dir
+
+
+# M3: the inbox is read through one descriptor ---------------------------------------------------
+@pytest.fixture()
+def alarm():
+    """A hang would stall the whole run, so a blocked open fails the test after 10 seconds."""
+    import signal
+
+    def boom(*_: object) -> None:
+        raise AssertionError("the open of an inbox entry blocked")
+
+    old = signal.signal(signal.SIGALRM, boom)
+    signal.alarm(10)
+    yield
+    signal.alarm(0)
+    signal.signal(signal.SIGALRM, old)
+
+
+def test_a_fifo_in_the_inbox_is_skipped_and_never_blocks_the_reader(env: Env, alarm) -> None:
+    os.mkfifo(env.paths.inbox / "p1-aaaaaa.toml")
+    (env.paths.inbox / "p1-bbbbbb.toml").write_text("ok")
+    files, skipped = candidates.read_inbox(env.paths.inbox)
+    assert files == {"p1-bbbbbb.toml": b"ok"} and skipped == 1
+
+
+def test_a_link_and_an_oversize_file_are_refused_through_the_descriptor(env: Env) -> None:
+    from scripts.qa import textio
+
+    target = env.paths.inbox.parent / "outside.txt"
+    target.write_text("secret")
+    link = env.paths.inbox / "l"
+    link.symlink_to(target)
+    big = env.paths.inbox / "big"
+    big.write_bytes(b"x" * 11)
+    with pytest.raises(textio.Refused):
+        textio.read_inbox_file(link, 100)
+    with pytest.raises(textio.Refused, match="size"):
+        textio.read_inbox_file(big, 10)
+    assert textio.read_inbox_file(big, 11) == b"x" * 11

@@ -15,6 +15,8 @@ import stat
 from collections.abc import Mapping
 from pathlib import Path
 
+from scripts.qa import io
+
 
 class Refused(ValueError):
     """A record or text was refused. The message never holds the offending text."""
@@ -110,14 +112,28 @@ def utf8(blob: bytes) -> str:
 def read_inbox_file(path: Path, limit: int) -> bytes:
     """Read one exported inbox file: a regular file, never a link, of at most `limit` bytes.
 
-    A tester controls the inbox, so a symlink or a device is not followed, and a file over its
-    limit is refused before it is held in memory in full. The sandbox has exited by the time the
-    host reads, so nothing races the check. Messages never name the file.
+    A tester controls the inbox, so the file is opened once without following a link and without
+    blocking (`io.open_read_nofollow`), then `fstat` on that descriptor decides: a FIFO, a device
+    or a folder is refused, and nothing swapped in after a path check can be read. A file over its
+    limit is refused before it is held in memory in full. Messages never name the file.
     """
-    if not stat.S_ISREG(os.lstat(path).st_mode):
-        raise Refused("an inbox file is not a regular file")
-    with open(path, "rb") as handle:
-        data = handle.read(limit + 1)
-    if len(data) > limit:
+    try:
+        fd = io.open_read_nofollow(path)
+    except OSError:
+        raise Refused("an inbox file cannot be opened as a regular file") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise Refused("an inbox file is not a regular file")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= limit:
+            chunk = os.read(fd, limit + 1 - total)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            total += len(chunk)
+    finally:
+        os.close(fd)
+    if total > limit:
         raise Refused("an inbox file is over its size limit")
-    return data
+    return b"".join(chunks)

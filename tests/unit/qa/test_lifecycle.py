@@ -96,7 +96,7 @@ class Linux(Node):
 def run_linux(env: Env, node: Linux) -> capacity.Exit:
     spec = argv.TesterSpec(
         "pass-1", "p1", IMAGE, 1000, 1000, "10.89.7.2", tuple(env.ids), Path("/b"), Path("/d"),
-        (), env.paths.inbox, Path("/t"), "p1-solo-developer",
+        (), env.paths.inbox, Path("/t"), "p1-solo-developer", Path("/br/p1-solo-developer.md"),
     )  # fmt: skip
     return podman.run_tester(env.pub, spec, TOPO, run=node, timeout=60)
 
@@ -148,12 +148,14 @@ def test_linux_when_the_name_lookup_fails_the_labels_find_the_container(env: Env
     assert "label=qa.pass=pass-1" in ps[0] and "label=qa.tester=p1" in ps[0]
 
 
-def test_linux_a_container_that_will_not_go_keeps_the_inbox_but_still_publishes(env: Env) -> None:
+def test_linux_a_container_that_will_not_go_keeps_the_inbox_and_publishes_nothing(env: Env) -> None:
+    """M3: a container still there could still write the inbox, so nothing is read or published."""
     node = Linux(env, finding_files())
     node.hook = lambda cmd: Result(0, b"abc123def456") if cmd[:2] == ["podman", "ps"] else None
     with pytest.raises(SandboxError, match="container is left"):
         run_linux(env, node)
-    assert env.published() == ["p1-aaaaaa.toml"] and env.paths.inbox.exists()
+    assert env.published() == [] and env.events() == []
+    assert (env.paths.inbox / "p1-aaaaaa.toml").exists()
 
 
 def test_linux_a_publish_failure_keeps_the_inbox(env: Env) -> None:
@@ -538,10 +540,76 @@ def test_tart_the_share_is_one_read_only_folder_copy(tmp_path: Path) -> None:
     run = tmp_path / "run"
     run.mkdir(mode=0o700)
     run.chmod(0o700)
-    tart.make_share(run / "ro", bundle, docs, (item,))
+    brief = tmp_path / "p1-solo-developer.md"
+    brief.write_text("mission")
+    tart.make_share(run / "ro", bundle, docs, (item,), brief)
     assert (run / "ro" / "bundle" / "f").is_file() and (run / "ro" / "corpus" / "c" / "f").is_file()
+    assert (run / "ro" / "briefs" / "p1-solo-developer.md").read_text() == "mission"
 
 
 def test_tart_a_cut_short_archive_is_not_complete() -> None:
     with pytest.raises(SandboxError):
         tart.parse_export(make_tar(finding_files(), keep=1536))
+
+
+# B2: recovery isolates each tester folder -----------------------------------------------------
+def _poisoned_tester(env: Env, name: str = "p0") -> candidates.Paths:
+    """A stale tester folder whose recovery fails: it has an inbox and no context file."""
+    paths = candidates.Paths(env.paths.run_root, env.paths.findings_root, PASS_ID, name)
+    paths.prepare()
+    (paths.inbox / f"{name}-aaaaaa.toml").write_text("x")
+    return paths
+
+
+PASS_ID = "pass-1"
+
+
+def test_linux_recovery_marks_a_failing_folder_and_still_recovers_the_others(
+    tmp_path: Path,
+) -> None:
+    env = Env(tmp_path)
+    (env.paths.inbox / "p1-aaaaaa.toml").write_bytes(finding_files()["p1-aaaaaa.toml"])
+    bad = _poisoned_tester(env)  # sorts before p1, so a raise would stop p1
+    root, found = env.paths.run_root, env.paths.findings_root
+    assert podman.recover(Node(), root, found, "tok-1") == ["pass-1/p1"]
+    assert env.published() == ["p1-aaaaaa.toml"] and bad.inbox.exists()
+    for _ in range(2):  # the third failed try marks the folder
+        assert podman.recover(Node(), root, found, "tok-1") == []
+    assert (bad.tester_dir / candidates.BLOCKED).exists()
+    assert "p0-recovery-blocked-1.toml" in env.events()
+    again = Node()
+    assert podman.recover(again, root, found, "tok-1") == [] and again.calls == []
+    assert bad.inbox.exists(), "nothing is deleted on a doubt"
+
+
+def test_linux_recovery_survives_a_folder_that_cannot_even_be_locked(tmp_path: Path) -> None:
+    env = Env(tmp_path)
+    (env.paths.inbox / "p1-aaaaaa.toml").write_bytes(finding_files()["p1-aaaaaa.toml"])
+    bad = _poisoned_tester(env)
+    (bad.tester_dir / f".{candidates.LOCK_KEY}.lock").mkdir()  # the claim raises an OSError
+    root, found = env.paths.run_root, env.paths.findings_root
+    assert podman.recover(Node(), root, found, "tok-1") == ["pass-1/p1"]
+    assert (bad.tester_dir / candidates.BLOCKED).exists() and bad.inbox.exists()
+
+
+def test_tart_recovery_marks_a_failing_folder_and_still_recovers_the_others(menv: Env) -> None:
+    mac = Mac(menv)
+    bad = _poisoned_tester(menv, "p0")
+    mac.clones = ["qa-pass-1-p0", NAME]
+    done = tart.recover(
+        mac, mac.spawn, lambda s: None, menv.paths.run_root, menv.paths.findings_root, "tok-1", TOPO
+    )
+    assert done == ["pass-1/p1"] and menv.published() == ["p1-aaaaaa.toml"]
+    assert (bad.tester_dir / "recovery-try-1").exists()
+
+
+def test_tart_run_and_recovery_use_the_one_share_of_the_tester(menv: Env) -> None:
+    """H2: both paths name `<tester folder>/ro`, never a pass-wide share."""
+    mac = Mac(menv)
+    run_mac(menv, mac)
+    mac.clones = [NAME]
+    tart.recover(
+        mac, mac.spawn, lambda s: None, menv.paths.run_root, menv.paths.findings_root, "tok-1", TOPO
+    )
+    runs = [c for c in mac.calls if c[:2] == ["tart", "run"]]
+    assert runs and {c[3] for c in runs} == {f"--dir=qa-ro:{menv.paths.tester_dir / 'ro'}:ro"}

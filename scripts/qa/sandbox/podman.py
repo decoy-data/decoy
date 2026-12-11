@@ -40,14 +40,15 @@ def _remove_container(run: Run, paths: candidates.Paths) -> list[str]:
 def finish(run: Run, pub: candidates.Publisher) -> candidates.Counts:
     """Steps 2 to 4 of 10a.2: remove the container, publish the inbox, delete it.
 
-    The same path serves a normal exit, a timeout, a signal and recovery after a kill.
+    The same path serves a normal exit, a timeout, a signal and recovery after a kill. Nothing is
+    read or published while a container is still left: it could still be writing the inbox, so the
+    inbox is kept whole for recovery.
     """
     paths = pub.paths
-    left = _remove_container(run, paths)
+    if _remove_container(run, paths):
+        raise SandboxError("a container is left; the inbox is kept for recovery")
     files, skipped = candidates.read_inbox(paths.inbox)
     counts = candidates.publish(pub, files, skipped)
-    if left:
-        raise SandboxError("a container is left; the inbox is kept for recovery")
     candidates.remove_tree(paths.inbox)
     return counts
 
@@ -96,15 +97,20 @@ def _record(paths: candidates.Paths, exit_: capacity.Exit, code: int) -> None:
 
 
 def recover(run: Run, run_root: Path, findings_root: Path, token: str) -> list[str]:
-    """Finish every stale Linux tester a kill left behind. Returns the tester folders handled."""
+    """Finish every stale Linux tester a kill left behind. Returns the tester folders handled.
+
+    One folder failing is recorded and marked `recovery-blocked` (`candidates.recover_folder`); it
+    never stops the others or the launch that called this.
+    """
     done: list[str] = []
     for paths in candidates.testers(run_root, findings_root):
-        if not paths.inbox.is_dir():
-            continue  # a Tart tester: its export is `inbox.tar`
-        try:
-            with io.exclusive_claim(paths.tester_dir / candidates.LOCK_KEY, wait=False):
-                finish(run, candidates.Publisher.load(paths, token))
-        except BlockingIOError:
-            continue  # its launcher is alive
-        done.append(f"{paths.pass_id}/{paths.tester}")
+        if not paths.inbox.is_dir() or candidates.blocked(paths):
+            continue  # a Tart tester has `inbox.tar` instead; a blocked one waits for a person
+
+        def attempt(paths: candidates.Paths = paths) -> bool:
+            finish(run, candidates.Publisher.load(paths, token))
+            return True
+
+        if candidates.recover_folder(paths, attempt):
+            done.append(f"{paths.pass_id}/{paths.tester}")
     return done

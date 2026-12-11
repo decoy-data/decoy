@@ -443,12 +443,14 @@ def write(
     *,
     context: HarnessContext,
     artifacts: Mapping[str, bytes] | None = None,
+    expected_id: str | None = None,
 ) -> Path:
     """Publish `root/<pass>/<id>.toml`, then its `repro.sh` artifact as `<id>.repro.sh`.
 
     The record is the tester's `candidate` plus the structural fields from `context`. The kind
     decides whether `repro.sh` is required (`bug`) or not allowed. `needles` should already hold
-    the subscription token (`with_token`).
+    the subscription token (`with_token`). A record whose id is not `expected_id`, the id issued
+    for the file it came from, is refused: no publishing under an id the tester was not given.
     """
     artifacts = artifacts or {}
     if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(context.tester) is None:
@@ -458,6 +460,8 @@ def write(
         raise Refused("the candidate sets a field that only the harness sets")
     record = {**candidate, **context.fields()}
     _check_record(record, context.tester)
+    if expected_id is not None and record["id"] != expected_id:
+        raise Refused("the record id is not the issued id of its file")
     spec = KINDS[str(record["kind"])]
     if (spec.repro == "required") != (REPRO in artifacts) or set(artifacts) - {REPRO}:
         raise Refused("the artifacts do not match the kind's repro policy")

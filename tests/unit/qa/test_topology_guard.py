@@ -42,6 +42,7 @@ SPEC_BASE = dict(
     inbox=Path("/srv/qa/inbox"),
     token_file=Path("/srv/qa/token"),
     charter="p1-solo-developer",
+    brief=Path("/srv/qa/briefs/p1-solo-developer.md"),
 )
 
 
@@ -78,12 +79,26 @@ def _squid(root: Path, topo: argv.Topology) -> list[str]:
     return bad
 
 
+BROADCAST = "255.255.255.255"  # DHCP's limited broadcast: a protocol constant, not a topology value
+
+
 def _pf(root: Path, topo: argv.Topology) -> list[str]:
     rule = re.compile(r"pass out quick proto tcp to (\S+) port (\d+) keep state")
-    found = [m.groups() for r in _rows(root / PF) if (m := rule.fullmatch(" ".join(r)))]
+    dhcp = re.compile(r"pass quick proto udp from any port 68 to \{ ([^}]*) \} port 67 keep state")
+    rows = [" ".join(r) for r in _rows(root / PF)]
+    found = [m.groups() for r in rows if (m := rule.fullmatch(r))]
+    bad = []
     if found != [(topo.mac_proxy_address, str(topo.proxy_port))]:
-        return ["pf allowed address and port"]
-    return []
+        bad.append("pf allowed address and port")
+    hosts = [
+        sorted(h.replace(",", " ").split())
+        for r in rows
+        if (m := dhcp.fullmatch(r))
+        for h in m.groups()
+    ]
+    if hosts != [sorted([topo.mac_proxy_address, BROADCAST])]:
+        bad.append("pf dhcp hosts")
+    return bad
 
 
 def _spec() -> argv.TesterSpec:
@@ -95,6 +110,8 @@ def _argv(topo: argv.Topology) -> list[str]:
     cmd = argv.network_internal(topo)
     if _flag(cmd, "--subnet") != [topo.linux_subnet]:
         bad.append("argv internal network subnet")
+    if "--disable-dns" not in cmd:
+        bad.append("argv internal network dns")
     mac = argv.exec_run("clone", "p1-solo-developer", ("p1-aaaaaa",), topo)
     env = [a for a in mac if a.startswith("HTTPS_PROXY=")]
     if [_proxy_url_parts(e.split("=", 1)[1]) for e in env] != [
@@ -143,7 +160,7 @@ def _nodes(root: Path, topo: argv.Topology) -> list[str]:
 
 def _everywhere(root: Path, topo: argv.Topology) -> list[str]:
     """Every address or subnet written in any guarded file, comments included, is a descriptor value."""
-    allowed = {topo.linux_subnet, topo.mac_subnet, topo.mac_proxy_address}
+    allowed = {topo.linux_subnet, topo.mac_subnet, topo.mac_proxy_address, BROADCAST}
     bad: list[str] = []
     for rel in (SQUID, PF, ENTRY, NODES, ARGV):
         # The proxy container address in the test spec is a runtime value, not a guarded one.
@@ -218,6 +235,8 @@ MUTATIONS = {
     "squid port acl": _edit(SQUID, "acl tls_port port 443", "acl tls_port port 8443"),
     "M7 pf address": _edit(PF, f"to {_descriptor('mac_proxy_address')} ", "to 192.168.64.2 "),
     "pf port": _edit(PF, f"port {_descriptor('proxy_port')} keep", "port 3129 keep"),
+    "pf dhcp any host": _edit(PF, "to { 192.168.64.1, 255.255.255.255 } port 67", "to any port 67"),
+    "pf dhcp other host": _edit(PF, "255.255.255.255 }", "192.168.64.77 }"),
     "entry address": _edit(
         ENTRY, '[ -n "${HTTPS_PROXY:-}"', 'p=192.168.64.1\n[ -n "${HTTPS_PROXY:-}"'
     ),

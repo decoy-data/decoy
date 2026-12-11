@@ -30,7 +30,10 @@ SPEC = argv.TesterSpec(
     inbox=Path("/home/u/decoy-qa-runs/pass-1/p1/inbox"),
     token_file=Path("/home/u/.config/decoy-qa/agent-token"),
     charter="p1-solo-developer",
+    brief=Path("/srv/qa/briefs/p1-solo-developer.md"),
 )
+BRIEF_IN_IMAGE = "/opt/qa/briefs/p1-solo-developer.md"
+BRIEF_IN_GUEST = "/Volumes/My Shared Files/qa-ro/briefs/p1-solo-developer.md"
 
 
 def _flag_values(cmd: list[str], flag: str) -> list[str]:
@@ -66,8 +69,10 @@ def test_the_descriptor_reader_fails_closed(tmp_path: Path, edit) -> None:
 def test_n1_the_internal_network_has_no_route_out_and_the_egress_one_does() -> None:
     internal = argv.network_internal(TOPO)
     assert internal == [
-        "podman", "network", "create", "--internal", "--subnet", TOPO.linux_subnet, "qa-internal",
+        "podman", "network", "create", "--internal", "--disable-dns",
+        "--subnet", TOPO.linux_subnet, "qa-internal",
     ]  # fmt: skip
+    assert "--disable-dns" in internal, "the tester network must have no name service"
     assert argv.network_egress() == ["podman", "network", "create", "qa-egress"]
 
 
@@ -111,7 +116,10 @@ def test_n4_the_tester_container_flags() -> None:
     assert "/fault:size=64m" not in _flag_values(cmd, "--tmpfs")
     for forbidden in ("-p", "--publish", "--privileged", "--net", "--network=host", "-P"):
         assert forbidden not in cmd
-    assert cmd[-3:] == [DIGEST, "/usr/local/bin/qa-entry", "p1-solo-developer"]
+    # The image has ENTRYPOINT qa-entry, so only its arguments follow the image: the brief file,
+    # then the issued ids. The entry is not named a second time.
+    assert cmd[cmd.index(DIGEST) :] == [DIGEST, BRIEF_IN_IMAGE, "p1-aaaaaa", "p1-bbbbbb"]
+    assert argv.ENTRY not in cmd
 
 
 def test_n4_mounts_are_read_only_except_the_inbox() -> None:
@@ -119,6 +127,7 @@ def test_n4_mounts_are_read_only_except_the_inbox() -> None:
     writable = [m for m in mounts if not m.endswith(":ro")]
     assert writable == [f"{SPEC.inbox}:/work/inbox"]
     assert f"{SPEC.token_file}:/run/qa/agent-token:ro" in mounts
+    assert f"{SPEC.brief}:{BRIEF_IN_IMAGE}:ro" in mounts
     assert "/srv/qa/bundle:/opt/qa/bundle:ro" in mounts
     assert "/srv/qa/docs:/opt/qa/docs:ro" in mounts
     assert "/srv/qa/corpus/single-csv-s:/opt/qa/corpus/single-csv-s:ro" in mounts
@@ -127,8 +136,8 @@ def test_n4_mounts_are_read_only_except_the_inbox() -> None:
 def test_n4_the_environment_is_structural_and_holds_no_secret() -> None:
     env = dict(e.split("=", 1) for e in _flag_values(argv.tester_run(SPEC, TOPO), "--env"))
     assert env["HTTPS_PROXY"] == f"http://10.89.7.2:{TOPO.proxy_port}"
-    assert env["QA_INBOX"] == "/work/inbox"
-    assert env["QA_FINDING_IDS"] == "p1-aaaaaa,p1-bbbbbb"
+    # `qa-entry` sets the inbox and the id list itself; the ids have one source, the arguments.
+    assert "QA_INBOX" not in env and "QA_FINDING_IDS" not in env
     assert not [k for k in env if re.search(r"KEY|TOKEN|SECRET|PASS(WORD)?$|AUTH", k)]
 
 
@@ -221,9 +230,20 @@ def test_t4_the_run_takes_the_token_on_stdin_and_the_proxy_from_the_topology() -
     assert cmd[:4] == ["tart", "exec", "-i", "qa-pass-1-p1"]
     assert cmd[4:9] == ["sudo", "-n", "-u", "qa", "-H"]
     assert f"HTTPS_PROXY=http://{TOPO.mac_proxy_address}:{TOPO.proxy_port}" in cmd
-    assert cmd[-4:] == ["/usr/local/bin/qa-entry", "p1-solo-developer", "p1-aaaaaa", "p1-bbbbbb"]
+    assert cmd[-4:] == ["/usr/local/bin/qa-entry", BRIEF_IN_GUEST, "p1-aaaaaa", "p1-bbbbbb"]
+    assert not [a for a in cmd if a.startswith(("QA_INBOX=", "QA_FINDING_IDS="))]
     with pytest.raises(SandboxError):
         argv.exec_run("qa-pass-1-p1", "x", ("a b",), TOPO)
+
+
+def test_the_entry_arguments_are_one_brief_path_then_the_ids() -> None:
+    assert argv.brief_path("p1-solo-developer", "/opt/qa") == BRIEF_IN_IMAGE
+    assert argv.entry_args("p1-solo-developer", ("p1-aaaaaa",), "/opt/qa") == [
+        BRIEF_IN_IMAGE, "p1-aaaaaa",
+    ]  # fmt: skip
+    linux = argv.tester_run(SPEC, TOPO)
+    mac = argv.exec_run("qa-pass-1-p1", "p1-solo-developer", SPEC.ids, TOPO)
+    assert linux[linux.index(DIGEST) + 1 :][1:] == mac[mac.index(argv.ENTRY) + 1 :][1:]
 
 
 def test_t5_the_export_is_a_tar_stream_of_the_inbox() -> None:

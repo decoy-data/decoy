@@ -1,5 +1,9 @@
 #!/bin/sh
-# The one command a tester sandbox runs: qa-entry <charter-file> <issued-id>...
+# The one command a tester sandbox runs: qa-entry <brief-file> <issued-id>...
+#
+# The contract is defined once, in scripts/qa/sandbox/argv.py (entry_args). The brief is a file
+# at a fixed read-only path, the issued ids come from the arguments only, and this script sets
+# QA_INBOX and QA_FINDING_IDS itself.
 #
 # It starts the agent CLI from an empty environment, so no API key, base URL, cloud credential or
 # alternate-provider variable can reach it. The proxy address comes from HTTPS_PROXY, which the
@@ -15,17 +19,19 @@ refuse() {
 # Second guard behind the launcher's --user flag and dropped capabilities: the agent never runs as root.
 [ "$(id -u)" != 0 ] || refuse "refusing to run as root"
 
-[ "$#" -ge 2 ] || refuse "usage: qa-entry <charter-file> <issued-id>..."
-charter=$1
+[ "$#" -ge 2 ] || refuse "usage: qa-entry <brief-file> <issued-id>..."
+brief=$1
 shift
 
+# The inbox is fixed per platform. A QA_INBOX that is already set must equal it.
 case "$(uname -s)" in
-    Darwin) inbox=/Users/qa/inbox ;;
-    *) inbox=/work/inbox ;;
+    Darwin) inbox=/Users/qa/inbox; token_file= ;;
+    *) inbox=/work/inbox; token_file=/run/qa/agent-token ;;
 esac
-[ "${QA_INBOX:-}" = "$inbox" ] || refuse "the inbox is not the fixed path"
+[ -z "${QA_INBOX:-}" ] || [ "$QA_INBOX" = "$inbox" ] || refuse "the inbox is not the fixed path"
 [ -n "${HTTPS_PROXY:-}" ] || refuse "no proxy is set"
-[ -f "$charter" ] || refuse "the charter file is missing"
+[ -f "$brief" ] || refuse "the brief file is missing"
+agent=$(command -v claude) || refuse "the agent CLI is missing"
 
 # The id grammar lives in one place, the submission descriptor, and qa-submit applies it.
 qa-submit --check-ids "$@" || refuse "an issued id does not fit the grammar"
@@ -40,14 +46,15 @@ done
 
 # Linux mounts the token file; the macOS launcher writes one line to stdin. Never in argv.
 token=
-if [ -f /run/qa/agent-token ]; then
-    IFS= read -r token < /run/qa/agent-token || true
+if [ -n "$token_file" ]; then
+    [ -f "$token_file" ] || refuse "the agent token is missing"
+    IFS= read -r token < "$token_file" || true
 else
     IFS= read -r token || true
 fi
 [ -n "$token" ] || refuse "the agent token is missing"
 
-prompt=$(cat "$charter")
+prompt=$(cat "$brief")
 
 exec env -i \
     PATH=/usr/local/bin:/usr/bin:/bin \
@@ -61,4 +68,4 @@ exec env -i \
     CLAUDE_CODE_OAUTH_TOKEN="$token" \
     QA_INBOX="$inbox" \
     QA_FINDING_IDS="$ids" \
-    claude -p "$prompt" --permission-mode bypassPermissions < /dev/null
+    "$agent" -p "$prompt" --permission-mode bypassPermissions < /dev/null

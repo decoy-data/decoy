@@ -18,10 +18,11 @@ system, never under `/mnt/c`, where file modes are not real.
    printf '[engine]\ncgroup_manager = "cgroupfs"\n' >> ~/.config/containers/containers.conf
    ```
 
-2. Create the two networks once. `qa-internal` has no route out. `qa-egress` is an ordinary bridge.
+2. Create the two networks once. `qa-internal` has no route out and no DNS (`--disable-dns`).
+   `qa-egress` is an ordinary bridge.
 
    ```
-   podman network create --internal --subnet 10.89.7.0/24 qa-internal
+   podman network create --internal --disable-dns --subnet 10.89.7.0/24 qa-internal
    podman network create qa-egress
    ```
 

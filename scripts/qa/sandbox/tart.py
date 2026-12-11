@@ -36,10 +36,7 @@ BOOT_POLLS = 36  # 36 polls of 5 seconds: the 180 second wait of step 3
 BOOT_INTERVAL = 5
 EXPORT_TIMEOUT = 300
 MAX_MEMBERS = 1000
-MAX_TRIES = 3
 VMNET_DEFAULTS = {"Shared_Net_Address": "192.168.64.1", "Shared_Net_Mask": "255.255.255.0"}
-TRY_PREFIX = "recovery-try-"
-BLOCKED = "recovery-blocked"
 END_OF_ARCHIVE = b"\0" * 1024
 
 
@@ -86,9 +83,15 @@ def preflight(run: Run, topo: argv.Topology) -> None:
         raise SandboxError(problem)
 
 
-def make_share(share: Path, bundle: Path, docs: Path, corpus: tuple[Path, ...]) -> None:
-    """The one read-only share: the bundle, the docs copy and the tester's corpus items."""
+def make_share(
+    share: Path, bundle: Path, docs: Path, corpus: tuple[Path, ...], brief: Path
+) -> None:
+    """The tester's one read-only share: the bundle, the docs copy, its corpus items and its brief.
+
+    The brief sits at `briefs/<name>`, the path `argv.brief_path` gives the entry.
+    """
     io.make_private_dir(share)
+    io.publish_or_same(share / "briefs" / brief.name, brief.read_bytes())
     io.copy_private_tree(bundle, share / "bundle")
     io.copy_private_tree(docs, share / "docs")
     for item in corpus:
@@ -263,10 +266,6 @@ def run_guest(
     return exit_
 
 
-def _tries(paths: candidates.Paths) -> int:
-    return sum(1 for n in os.listdir(paths.tester_dir) if n.startswith(TRY_PREFIX))
-
-
 def _recover_one(
     pub: candidates.Publisher,
     topo: argv.Topology,
@@ -306,23 +305,19 @@ def recover(
     """Recover the clones a kill left behind: boot, export, validate, publish, then delete.
 
     A boot or export failure keeps the clone and counts one try. The third failed try writes a
-    `recovery-blocked` event and marker, and the clone is left to the manual steps.
+    `recovery-blocked` event and marker, and the clone is left to the manual steps. A folder that
+    fails for any other reason is marked the same way and never stops the launch.
     """
     done: list[str] = []
     for paths in candidates.testers(run_root, findings_root):
         clone = argv.container_name(paths.pass_id, paths.tester)
-        if not _clone_listed(run, clone) or (paths.tester_dir / BLOCKED).exists():
+        if candidates.blocked(paths) or not _clone_listed(run, clone):
             continue
-        try:
-            with io.exclusive_claim(paths.tester_dir / candidates.LOCK_KEY, wait=False):
-                tries = _tries(paths) + 1
-                io.publish_private_once(paths.tester_dir / f"{TRY_PREFIX}{tries}", b"")
-                pub = candidates.Publisher.load(paths, token)
-                if _recover_one(pub, topo, paths.share, run=run, spawn=spawn, sleep=sleep):
-                    done.append(f"{paths.pass_id}/{paths.tester}")
-                elif tries >= MAX_TRIES:
-                    candidates.record_event(paths, "recovery-blocked", "recovery")
-                    io.publish_private_once(paths.tester_dir / BLOCKED, b"")
-        except BlockingIOError:
-            continue
+
+        def attempt(paths: candidates.Paths = paths) -> bool:
+            pub = candidates.Publisher.load(paths, token)
+            return _recover_one(pub, topo, paths.share, run=run, spawn=spawn, sleep=sleep)
+
+        if candidates.recover_folder(paths, attempt):
+            done.append(f"{paths.pass_id}/{paths.tester}")
     return done

@@ -14,8 +14,8 @@ from pathlib import Path
 
 import pytest
 from scripts.qa import findings, launch, sweep
-from scripts.qa.sandbox import Result, SandboxError, capacity, token
-from tests.unit.qa._paths import QA_SCRIPTS
+from scripts.qa.sandbox import Result, SandboxError, candidates, capacity, token
+from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
 from tests.unit.qa.test_lifecycle import IMAGE, Node, module_sums
 
@@ -37,8 +37,8 @@ class Podman(Node):
         if cmd[:3] == ["podman", "run", "--rm"]:
             vol = next(c for c in cmd if c.endswith(":/work/inbox"))
             inbox = Path(vol.split(":")[0])
-            ids = next(c for c in cmd if c.startswith("QA_FINDING_IDS=")).split("=")[1]
-            for ident in ids.split(","):
+            ids = cmd[cmd.index(IMAGE) + 2 :]  # the entry arguments: the brief, then the ids
+            for ident in ids:
                 text = candidate_text(id=ident, actual=f"saw {self.leak}" if self.leak else "x")
                 (inbox / f"{ident}.toml").write_text(text)
             os.write(kw["stdout_fd"], b"captured output with a value\n")  # type: ignore[arg-type]
@@ -66,6 +66,7 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
         tester="p1", brief="p1-solo-developer", pass_id="pass-1", run_root=run_root,
         findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml", platform="linux",
         image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
+        briefs=BRIEFS,
         ids=2, time_box=1,
     )  # fmt: skip
 
@@ -114,6 +115,40 @@ def test_a_context_file_for_another_tester_is_refused(args) -> None:
     args.tester = "p2"
     with pytest.raises(SandboxError, match="another tester"):
         launch.launch(args, run=Podman(), sleep=lambda s: None)
+    assert not (args.run_root / "pass-1" / "p2").exists(), "a bad context leaves no half state"
+
+
+@pytest.mark.parametrize("what", ["unreadable context", "missing brief"])
+def test_a_bad_context_or_brief_creates_no_folder_for_the_tester(args, what: str) -> None:
+    """B2: the inputs are checked before the tester folder or its inbox exist."""
+    if what == "unreadable context":
+        args.context.write_text("not = [toml")
+    else:
+        args.brief = "doc-walk"
+        args.briefs = args.run_root.parent
+    node = Podman()
+    with pytest.raises((SandboxError, findings.ReaderError)):
+        launch.launch(args, run=node, sleep=lambda s: None)
+    assert not (args.run_root / "pass-1" / "p1").exists() and node.calls == []
+
+
+def test_a_failing_stale_folder_does_not_stop_the_next_launch(args) -> None:
+    """B2: a poisoned folder from an earlier pass is marked and the launch still runs."""
+    stale = candidates.Paths(args.run_root, args.findings_root, "pass-1", "p0")
+    stale.prepare()  # an inbox and no context file
+    (stale.inbox / "p0-aaaaaa.toml").write_text("x")
+    line = launch.launch(args, run=Podman(), sleep=lambda s: None)
+    assert line.startswith("tester=p1 findings=2 issued=2 exit=ok")
+    assert stale.inbox.exists() and (stale.tester_dir / "recovery-try-1").exists()
+
+
+def test_the_brief_is_mounted_read_only_at_the_path_the_entry_is_given(args) -> None:
+    node = Podman()
+    launch.launch(args, run=node, sleep=lambda s: None)
+    run = next(c for c in node.calls if c[:3] == ["podman", "run", "--rm"] and "--name" in c)
+    brief = BRIEFS / "p1-solo-developer.md"
+    assert f"{brief}:/opt/qa/briefs/p1-solo-developer.md:ro" in run
+    assert run[run.index(IMAGE) + 1] == "/opt/qa/briefs/p1-solo-developer.md"
 
 
 def test_p5_gets_the_bounded_volume_and_others_do_not(args) -> None:

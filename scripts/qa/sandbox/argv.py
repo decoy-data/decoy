@@ -6,6 +6,15 @@ passed a grammar here, and none takes a secret: the token reaches a sandbox as a
 mount (Linux) or on stdin (Mac), never in an argument.
 
 Paths inside the container are fixed constants, so the image's entrypoint and this table agree.
+
+The entry contract (plan 10a.2 and 10a.3) is defined once, here, and `qa-entry.sh` follows it:
+
+    qa-entry <brief-file> <issued-id>...
+
+The brief is a file at a fixed read-only path (`brief_path`). The issued ids come from the
+arguments only, and the entry sets `QA_FINDING_IDS` and `QA_INBOX` itself, so no second source
+can disagree. The image already has `ENTRYPOINT qa-entry`, so Linux passes only these arguments
+after the image; macOS names `ENTRY` because `tart exec` runs a bare command.
 """
 
 from __future__ import annotations
@@ -55,6 +64,8 @@ IN_CORPUS = "/opt/qa/corpus"
 IN_EVIDENCE = "/opt/qa/evidence"
 IN_INBOX = "/work/inbox"
 IN_TOKEN = "/run/qa/agent-token"
+# `tart run --dir=qa-ro:...` shows the one read-only share at this path inside a guest.
+GUEST_SHARE = "/Volumes/My Shared Files/qa-ro"
 # Where the image and the base VM keep their exact copies of `io.py` and `submission.py` (AT-17).
 IMAGE_MODULES = "/opt/qa"
 GUEST_MODULES = "/usr/local/lib/qa"
@@ -163,6 +174,7 @@ def network_internal(topo: Topology) -> list[str]:
         "network",
         "create",
         "--internal",
+        "--disable-dns",
         "--subnet",
         topo.linux_subnet,
         NET_INTERNAL,
@@ -209,8 +221,19 @@ class TesterSpec:
     inbox: Path
     token_file: Path
     charter: str
+    brief: Path  # the host file `<charter>.md`, mounted read-only at `brief_path`
     evidence: Path | None = None  # P3 only: sanitized evidence of a hosted workflow run
     fault: bool = False  # P5 only: the 64 MiB volume
+
+
+def brief_path(charter: str, root: str) -> str:
+    """Where a sandbox finds its brief: `<root>/briefs/<charter>.md`, a read-only path."""
+    return f"{root}/briefs/{charter}.md"
+
+
+def entry_args(charter: str, ids: tuple[str, ...], share: str) -> list[str]:
+    """The arguments of `qa-entry`: the brief file, then every issued id. Nothing else."""
+    return [brief_path(charter, share), *ids]
 
 
 # N4: one tester container.
@@ -223,6 +246,7 @@ def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
     volumes = [
         _mount(spec.bundle, IN_BUNDLE),
         _mount(spec.docs, IN_DOCS),
+        _mount(spec.brief, brief_path(spec.charter, IMAGE_MODULES)),
         *(_mount(item, f"{IN_CORPUS}/{item.name}") for item in spec.corpus),
         _mount(spec.inbox, IN_INBOX, ""),
         _mount(spec.token_file, IN_TOKEN),
@@ -242,8 +266,8 @@ def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
     for volume in volumes:
         cmd += ["--volume", volume]
     cmd += ["--env", f"HTTPS_PROXY={proxy_url(spec.proxy_address, topo)}"]
-    cmd += ["--env", f"QA_INBOX={IN_INBOX}", "--env", f"QA_FINDING_IDS={','.join(spec.ids)}"]
-    return [*cmd, _by_digest(spec.image), ENTRY, spec.charter]
+    # The image's ENTRYPOINT is `qa-entry`, so only its arguments follow the image.
+    return [*cmd, _by_digest(spec.image), *entry_args(spec.charter, spec.ids, IMAGE_MODULES)]
 
 
 def image_hash(image: str) -> list[str]:
@@ -339,8 +363,8 @@ def exec_run(clone: str, charter: str, ids: tuple[str, ...], topo: Topology) -> 
         raise SandboxError("the charter or an issued id is not valid")
     proxy = f"HTTPS_PROXY={proxy_url(topo.mac_proxy_address, topo)}"
     return _exec(
-        clone, "sudo", "-n", "-u", GUEST_USER, "-H", "env", proxy, ENTRY, charter, *ids,
-        interactive=True,
+        clone, "sudo", "-n", "-u", GUEST_USER, "-H", "env", proxy, ENTRY,
+        *entry_args(charter, ids, GUEST_SHARE), interactive=True,
     )  # fmt: skip
 
 

@@ -4,8 +4,7 @@ macOS (QA-BETA plan 5.1, 5.6 and 10a). This file is the command line; the lifecy
 
     python -m scripts.qa.launch run p1 --brief p1-solo-developer --pass pass-1 --run-root DIR \
         --findings-root DIR --context FILE --image REF@sha256:... --bundle DIR --docs DIR
-    python -m scripts.qa.launch send-token NODE
-    python -m scripts.qa.launch remove-token NODE
+    python -m scripts.qa.launch send-token|remove-token NODE
 
 One pass runs on a node at a time. Before a tester starts, the launcher recovers what a killed run
 left behind. After a sandbox exits, every candidate goes through `findings.write` with the token as
@@ -37,6 +36,7 @@ from scripts.qa.sandbox import (
 )
 
 PF_CONF = Path(__file__).resolve().parent / "proxy" / "pf.qa.conf"
+BRIEF_DIR = Path(__file__).resolve().parents[2] / "docs" / "qa" / "briefs"
 BRIEFS = (
     "p1-solo-developer", "p2-data-engineer", "p3-ci-engineer", "p4-compliance-reviewer",
     "p5-careless-user", "checklist-pass", "doc-walk",
@@ -45,19 +45,13 @@ MAC = sys.platform == "darwin"
 GRACE = 600  # seconds past the time box
 
 
-def _store_context(paths: candidates.Paths, source: Path) -> None:
-    text = source.read_text(encoding="utf-8")
-    if findings.read_context(text).tester != paths.tester:
-        raise SandboxError("the context file names another tester")
-    io.publish_or_same(paths.context, text.encode("utf-8"))
-
-
 def _attempt(args, pub, ids, secret, topo, run, spawn, sleep) -> Callable[[int], capacity.Exit]:
     """The retry unit: a fresh sandbox for the ids not yet published."""
     paths, timeout = pub.paths, args.time_box * 60 + GRACE
+    brief = args.briefs / f"{args.brief}.md"
     if args.platform == "mac":
         if not paths.share.exists():
-            tart.make_share(paths.share, args.bundle, args.docs, tuple(args.corpus))
+            tart.make_share(paths.share, args.bundle, args.docs, tuple(args.corpus), brief)
         sha = hashlib.sha256(PF_CONF.read_bytes()).hexdigest()
 
         def mac(n: int) -> capacity.Exit:
@@ -72,7 +66,7 @@ def _attempt(args, pub, ids, secret, topo, run, spawn, sleep) -> Callable[[int],
     base = argv.TesterSpec(
         args.pass_id, args.tester, args.image, os.getuid(), os.getgid(), proxy, ids,
         args.bundle, args.docs, tuple(args.corpus), paths.inbox, token.TOKEN_PATH,
-        args.brief, args.evidence, args.brief == "p5-careless-user",
+        args.brief, brief, args.evidence, args.brief == "p5-careless-user",
     )  # fmt: skip
 
     def linux(n: int) -> capacity.Exit:
@@ -91,12 +85,15 @@ def launch(
     topo = argv.load_topology()
     paths = candidates.Paths(args.run_root, args.findings_root, args.pass_id, args.tester)
     secret = token.read_token()
+    context = candidates.checked_context(paths, args.context)  # before anything is created
+    if not (args.briefs / f"{args.brief}.md").is_file():
+        raise SandboxError("the brief file is missing")
     with capacity.node_lock(args.run_root):
         podman.recover(run, args.run_root, args.findings_root, secret)
         if args.platform == "mac":
             tart.recover(run, spawn, sleep, args.run_root, args.findings_root, secret, topo)
-        paths.prepare(inbox=args.platform != "mac")
-        _store_context(paths, args.context)
+        paths.prepare(inbox=False)  # `run_tester` makes the Linux inbox, after the context
+        io.publish_or_same(paths.context, context)
         ids = tuple(candidates.allocate_ids(paths, args.ids))
         pub = candidates.Publisher.load(paths, secret)  # after the ids: it reads the issued set
         attempt = _attempt(args, pub, ids, secret, topo, run, spawn, sleep)
@@ -115,6 +112,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--pass", dest="pass_id", required=True)
     for flag in ("run-root", "findings-root", "context", "bundle", "docs"):
         run.add_argument(f"--{flag}", type=Path, required=True)
+    run.add_argument("--briefs", type=Path, default=BRIEF_DIR)
     run.add_argument("--corpus", type=Path, action="append", default=[])
     run.add_argument("--evidence", type=Path)
     run.add_argument("--platform", choices=("linux", "mac"), default="mac" if MAC else "linux")

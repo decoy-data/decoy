@@ -12,13 +12,15 @@ Node-local layout, under `run_root` (`~/decoy-qa-runs`):
 
     <pass>/needles.txt, refusal.json, issued/<id>   host-only, never mounted into a sandbox
     <pass>/<tester>/inbox/                          the only writable host path of a sandbox
-    <pass>/<tester>/context.toml, capture-<n>.log, inbox.tar, refused/
+    <pass>/<tester>/context.toml, capture-<n>.log, inbox.tar, refused/, ro/ (macOS share)
 
 Messages are fixed and name no file.
 """
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import os
 import re
 import secrets
@@ -31,6 +33,11 @@ from scripts.qa.sandbox import SandboxError, argv
 from scripts.qa.sweep import RefusalSet, read_needles
 
 LOCK_KEY = "tester"  # `io.exclusive_claim` key inside the tester folder
+TRY_PREFIX = "recovery-try-"
+BLOCKED = "recovery-blocked"  # marker file: automatic recovery skips this tester folder
+MAX_TRIES = 3
+# What one tester folder's recovery may raise. It marks the folder and the launch goes on.
+RECOVERY_FAILURES = (SandboxError, OSError, ValueError)
 SAFE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 MAX_FILE = max(limit for kind in submission.TYPES.values() for limit in kind.limits.values())
 
@@ -80,7 +87,8 @@ class Paths:
 
     @property
     def share(self) -> Path:
-        return self.pass_dir / "ro"
+        """The macOS read-only share: one per tester, so a guest sees no sibling's files."""
+        return self.tester_dir / "ro"
 
     def prepare(self, *, inbox: bool = True) -> None:
         """Make the tester's folders, each private. `run_root` exists; a sibling's pass may too.
@@ -96,6 +104,14 @@ class Paths:
 class Counts:
     published: int
     refused: int
+
+
+def checked_context(paths: Paths, source: Path) -> bytes:
+    """The launcher's context file, read and checked before any folder is made for the tester."""
+    text = source.read_text(encoding="utf-8")
+    if findings.read_context(text).tester != paths.tester:
+        raise SandboxError("the context file names another tester")
+    return text.encode("utf-8")
 
 
 def allocate_ids(
@@ -186,7 +202,8 @@ def remove_tree(path: Path) -> None:
 
 def _same_record(pub: Publisher, ident: str, candidate: Mapping[str, object]) -> bool:
     """A rerun finds its own record already published: equal fields complete, others refuse."""
-    target = pub.paths.findings_root / pub.paths.pass_id / f"{ident}.toml"
+    # The path of the id the record is stored under, which `findings.write` took from the record.
+    target = pub.paths.findings_root / pub.paths.pass_id / f"{candidate['id']}.toml"
     existing = findings.read_record(target.read_text(encoding="utf-8"))
     return all(existing.get(k) == v for k, v in candidate.items())
 
@@ -199,6 +216,7 @@ def _publish_finding(pub: Publisher, ident: str, blobs: Mapping[str, bytes]) -> 
         findings.write(
             pub.paths.findings_root, pub.paths.pass_id, candidate, pub.needles, pub.refusal,
             context=pub.context, artifacts={findings.REPRO: repro} if repro is not None else {},
+            expected_id=ident,
         )  # fmt: skip
     except io.AlreadyPublished:
         if not _same_record(pub, ident, candidate):
@@ -220,11 +238,16 @@ def _publish_workflow(pub: Publisher, ident: str, blobs: Mapping[str, bytes]) ->
 
 
 def _keep_refused(paths: Paths, blobs: Mapping[str, bytes]) -> None:
-    """Keep refused bytes node-local for the pass record's owner; deleted when it is published."""
+    """Keep refused bytes node-local for the pass record's owner; deleted when it is published.
+
+    The stored name is a hash of the tester's file name and bytes, never the name itself, so a
+    tester cannot choose a name that is already taken (an earlier attempt's file, or a refused id
+    that is reissued with new content). The same bytes again are the same file.
+    """
     io.make_private_dir(paths.refused)
     for name, blob in blobs.items():
-        if SAFE_NAME.fullmatch(name):
-            io.publish_or_same(paths.refused / name, blob)
+        key = hashlib.sha256(name.encode("utf-8", "replace") + b"\0" + blob).hexdigest()
+        io.publish_or_same(paths.refused / f"{key}.refused", blob)
 
 
 def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Counts:
@@ -252,7 +275,9 @@ def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Cou
             else:
                 _publish_workflow(pub, ident, blobs)
             published += 1
-        except (findings.Refused, ValueError):  # a reader, size or id error is a refusal too
+        # A reader, size or id error is a refusal, and so is an id that is already published with
+        # other content. Any one candidate failing never stops the intake of the others.
+        except (ValueError, FileExistsError):
             refused += 1
             _keep_refused(paths, blobs)
     for stray in loose:
@@ -261,6 +286,48 @@ def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Cou
     for _ in range(refused):
         record_event(paths, "candidate-refused", "publish")
     return Counts(published, refused)
+
+
+def block(paths: Paths) -> None:
+    """Mark a tester folder `recovery-blocked`: an event and a marker, both best effort.
+
+    Automatic recovery skips a marked folder, so one bad folder never stops a launch. Marking
+    must not raise, or the failure it records would escape instead.
+    """
+    with contextlib.suppress(OSError, ValueError):
+        io.publish_private_once(paths.tester_dir / BLOCKED, b"")
+    with contextlib.suppress(OSError, ValueError):
+        record_event(paths, "recovery-blocked", "recovery")
+
+
+def recover_folder(paths: Paths, attempt: Callable[[], bool]) -> bool:
+    """One recovery try for one tester folder: its lock, a try marker, then `attempt()`.
+
+    True when `attempt` recovered the folder. A false result or any failure in `attempt` keeps
+    what was left and counts one try, and the third failed try blocks the folder (`block`). A
+    folder whose launcher is alive (lock held) is skipped. This never raises for a folder's own
+    state, so a bad folder cannot abort the launch that runs recovery first.
+    """
+    try:
+        with io.exclusive_claim(paths.tester_dir / LOCK_KEY, wait=False):
+            tries = sum(1 for n in os.listdir(paths.tester_dir) if n.startswith(TRY_PREFIX)) + 1
+            io.publish_private_once(paths.tester_dir / f"{TRY_PREFIX}{tries}", b"")
+            try:
+                done = attempt()
+            except RECOVERY_FAILURES:
+                done = False
+            if not done and tries >= MAX_TRIES:
+                block(paths)
+            return done
+    except BlockingIOError:
+        return False  # its launcher is alive
+    except RECOVERY_FAILURES:
+        block(paths)  # the lock or the try marker could not be made
+        return False
+
+
+def blocked(paths: Paths) -> bool:
+    return os.path.lexists(paths.tester_dir / BLOCKED)
 
 
 def testers(run_root: Path, findings_root: Path) -> Iterator[Paths]:
