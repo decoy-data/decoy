@@ -114,7 +114,8 @@ def record_event(pub: Publisher, event: str, step: str, count: int = 1) -> None:
 def read_inbox(inbox: Path) -> tuple[dict[str, bytes], int]:
     """The regular files of the inbox by name, and how many entries were not acceptable files.
 
-    A listing error stops the step and the inbox is kept: nothing is deleted on a doubt.
+    A listing error or a read fault stops the step and the inbox is kept: nothing is deleted on a
+    doubt. Only a structural refusal (a link, a folder, an oversize file) is counted as skipped.
     """
     files: dict[str, bytes] = {}
     skipped = 0
@@ -125,8 +126,10 @@ def read_inbox(inbox: Path) -> tuple[dict[str, bytes], int]:
     for entry in entries:
         try:
             files[entry.name] = textio.read_inbox_file(Path(entry.path), MAX_FILE)
-        except (OSError, textio.Refused):
+        except textio.Refused:
             skipped += 1
+        except OSError:
+            raise SandboxError("an inbox file could not be read") from None
     return files, skipped
 
 

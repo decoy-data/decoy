@@ -7,12 +7,14 @@ leaves no `result.toml`.
 
 from __future__ import annotations
 
+import errno
 import hashlib
 import os
 from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+from scripts.qa import io
 from scripts.qa.sandbox import (
     QA_DIR,
     Result,
@@ -214,6 +216,21 @@ def test_a_publish_failure_keeps_the_inbox_and_writes_no_result(
     with pytest.raises(SandboxError):
         run_linux(env, Linux(env, finding_files()))
     assert (env.session.inbox / "p1-aaaaaa.toml").exists() and not env.session.result.exists()
+
+
+def test_a_read_fault_on_a_submitted_file_keeps_the_inbox_and_writes_no_result(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An I/O error is not a refusal: the file is not moved to `refused/` and nothing is deleted."""
+
+    def denied(path: Path) -> int:
+        raise PermissionError(errno.EACCES, "denied")
+
+    monkeypatch.setattr(io, "open_read_nofollow", denied)
+    with pytest.raises(SandboxError, match="could not be read"):
+        run_linux(env, Linux(env, finding_files()))
+    assert (env.session.inbox / "p1-aaaaaa.toml").exists() and not env.session.result.exists()
+    assert not env.session.refused.exists() or not list(env.session.refused.iterdir())
 
 
 # The startup sweep -----------------------------------------------------------------------------

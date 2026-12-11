@@ -9,6 +9,7 @@ callers raise it outside any handler so it has no `__cause__` or `__context__`.
 
 from __future__ import annotations
 
+import errno
 import math
 import os
 import stat
@@ -16,6 +17,10 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from scripts.qa import io
+
+# What opening a submitted entry reports when it is a link, a socket or a device: the tester's
+# doing, so a refusal. Any other open error is the host's fault.
+NOT_A_FILE = frozenset({errno.ELOOP, errno.ENXIO, errno.ENODEV, errno.EISDIR})
 
 
 class Refused(ValueError):
@@ -116,10 +121,16 @@ def read_inbox_file(path: Path, limit: int) -> bytes:
     blocking (`io.open_read_nofollow`), then `fstat` on that descriptor decides: a FIFO, a device
     or a folder is refused, and nothing swapped in after a path check can be read. A file over its
     limit is refused before it is held in memory in full. Messages never name the file.
+
+    Only a structural problem is a `Refused`. An operational error (permission, I/O, a missing
+    file) is raised as the `OSError` it is, so a caller never treats a failed read as a refusal and
+    throws the submission away.
     """
     try:
         fd = io.open_read_nofollow(path)
-    except OSError:
+    except OSError as exc:
+        if exc.errno not in NOT_A_FILE:
+            raise  # a read fault is not a verdict on the file: the caller must not discard it
         raise Refused("an inbox file cannot be opened as a regular file") from None
     try:
         if not stat.S_ISREG(os.fstat(fd).st_mode):

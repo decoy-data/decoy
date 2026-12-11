@@ -7,11 +7,12 @@ one is an event and is kept node-local; it is never published.
 from __future__ import annotations
 
 import datetime
+import errno
 import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, io, sweep
+from scripts.qa import findings, io, sweep, textio
 from scripts.qa.sandbox import SandboxError, candidates, check_module_copies
 from scripts.qa.sandbox.session import Paths, Session, SessionConfig
 
@@ -205,6 +206,22 @@ def test_an_inbox_listing_error_stops_the_step_and_keeps_the_inbox(env: Env) -> 
         candidates.read_inbox(env.session.inbox)
 
 
+def test_a_read_fault_on_a_regular_file_stops_intake_and_is_not_a_refusal(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (env.session.inbox / "p1-aaaaaa.toml").write_text("ok")
+
+    def denied(path: Path) -> int:
+        raise PermissionError(errno.EACCES, "denied")
+
+    monkeypatch.setattr(io, "open_read_nofollow", denied)
+    with pytest.raises(SandboxError, match="could not be read"):
+        candidates.read_inbox(env.session.inbox)
+    with pytest.raises(PermissionError):
+        textio.read_inbox_file(env.session.inbox / "p1-aaaaaa.toml", 100)
+    assert (env.session.inbox / "p1-aaaaaa.toml").exists()
+
+
 def test_removing_the_inbox_removes_links_without_following_them(env: Env, tmp_path: Path) -> None:
     target = tmp_path / "keep.txt"
     target.write_text("keep")
@@ -357,8 +374,6 @@ def test_a_fifo_in_the_inbox_is_skipped_and_never_blocks_the_reader(env: Env, al
 
 
 def test_a_link_and_an_oversize_file_are_refused_through_the_descriptor(env: Env) -> None:
-    from scripts.qa import textio
-
     target = env.session.inbox.parent / "outside.txt"
     target.write_text("secret")
     link = env.session.inbox / "l"
