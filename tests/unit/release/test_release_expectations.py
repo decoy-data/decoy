@@ -324,3 +324,14 @@ def test_the_expectations_class_reads_no_directory():
     assert names == {"version", "identity", "policy", "stage_manifests", "sbom"}
     with pytest.raises(TypeError):
         ReleaseExpectations(Path("dist"))  # type: ignore[call-arg]
+
+
+@pytest.mark.parametrize("floor", ["1.0..0", "not-a-version", ""])
+def test_a_malformed_committed_floor_is_refused(fx, monkeypatch, tmp_path, floor):
+    assert len(verify(fx)) == 28
+    inputs = tmp_path / "release_inputs.toml"
+    inputs.write_text(f'min_supported = "{floor}"\n', encoding="utf-8")
+    monkeypatch.setattr(mvd, "_RELEASE_INPUTS", inputs)
+    with pytest.raises(ValueError, match=INVALID):
+        mvd.release_metadata(VERSION, fx.expected.policy, artifact_base=fx.base)
+    refuses(fx, "candidate_document_invalid")

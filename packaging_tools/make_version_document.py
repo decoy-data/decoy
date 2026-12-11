@@ -19,6 +19,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from packaging.version import InvalidVersion, Version
+
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
 from decoy.distribution import targets as targets_mod
@@ -76,9 +78,12 @@ def collect_artifacts(dist_dir: Path, *, version: str, base_url: str) -> dict[st
 def committed_min_supported() -> str:
     """The floor every release `version.json` carries, from ``release_inputs.toml``."""
     value = tomllib.loads(_RELEASE_INPUTS.read_text(encoding="utf-8"))["min_supported"]
-    if not isinstance(value, str):
-        raise ValueError("candidate_document_invalid")
-    return value
+    # `vd.below_floor` reads an unparsable floor as "not below", so the floor is checked here.
+    try:
+        Version(value)
+    except (InvalidVersion, TypeError):
+        raise ValueError("candidate_document_invalid") from None
+    return str(value)
 
 
 def _release_document(
