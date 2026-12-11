@@ -351,6 +351,43 @@ def test_engine_source_identity(rel, tmp_path, monkeypatch):
         assert len(spy.calls) == before
 
 
+def test_engine_pin_returns_the_sha_only(rel, tmp_path):
+    sha = "a" * 40
+    repo = release_identity.ENGINE_REPO
+    line = f"decoy-engine @ git+https://github.com/{repo}@{sha}\n"
+    lock = tmp_path / "ok.lock"
+    lock.write_text(line, encoding="utf-8")
+    got = rel.engine_pin(lock)
+    assert isinstance(got, str) and got == sha
+    bad = {
+        "none": "alpha==1.0\n",
+        "two": line + line,
+        "repo": f"decoy-engine @ git+https://github.com/decoy-data/decoy-platform@{sha}\n",
+        "short": f"decoy-engine @ git+https://github.com/{repo}@a178271\n",
+    }
+    for name, text in bad.items():
+        (tmp_path / f"{name}.lock").write_text(text, encoding="utf-8")
+        _refused("release_identity_mismatch", rel.engine_pin, tmp_path / f"{name}.lock")
+
+
+def test_engine_tag_reads_the_one_exact_pin(rel, tmp_path):
+    def project(*deps: str) -> Path:
+        path = tmp_path / f"p{len(list(tmp_path.glob('p*.toml')))}.toml"
+        listed = ", ".join(f'"{d}"' for d in deps)
+        path.write_text(f"[project]\nname = 'x'\ndependencies = [{listed}]\n", encoding="utf-8")
+        return path
+
+    assert rel.engine_tag(project("rich", "decoy-engine==0.28.14")) == "v0.28.14"
+    assert rel.engine_tag(ROOT / "pyproject.toml").startswith("v")
+    for deps in (
+        ("rich",),
+        ("decoy-engine==0.28.14", "decoy-engine==0.28.15"),
+        ("decoy-engine>=0.28",),
+        ("decoy-engine==0.29.0rc1",),
+    ):
+        _refused("release_identity_mismatch", rel.engine_tag, project(*deps))
+
+
 def _stage(
     rel, inputs, tmp_path, monkeypatch, *, version="Python 3.12.16", exit_code=0,
     target="linux-x86_64", platform="linux-x86_64", wheels=(),
