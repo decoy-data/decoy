@@ -222,7 +222,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [FF-NATIVE-SEAM] Native seam on the full-frame route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1}
 - [UNIFIED-MULTI-TABLE] Unified native slice per table in a multi-table job with no FK: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [PER-COLUMN-ROUTING-S2] Shared full-frame pass: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
-- [OOC-NATIVE-GAPS] Three native gaps on out-of-core and sequential FK routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
+- [OOC-NATIVE-GAPS] Three native gaps on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-QUARANTINE] Quarantine on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-DATE-BUCKET] Out-of-core `date_shift` and bucketize, so large FK jobs with dates stay on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-QUARANTINE}
 - [MIXED-ARROW-ECHO] Mixed route accepts generated nulls: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
@@ -230,7 +230,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [RUN-EVENTS] Value-free run events, one vocabulary on every route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1, needs: ROUTING-END-STATE}
 - [POSTMASK-KEYCHECK] Key counts during masking, not a second DuckDB read: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [OOC-FROM-PARENT] `from_parent` on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: OOC-QUARANTINE}
-- [FK-LINK-NO-LOOKUP] Child key from the source value with no parent lookup: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
+- [FK-LINK-NO-LOOKUP] Child key from the source value with no parent lookup: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: FK-FINAL-PARENT-READ}
 - [SEQ-RETIRE] Retire the sequential route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT, OOC-DATE-BUCKET}
 - [DATE-SHIFT-GLUE] Remove the Python glue around the `date_shift` kernel: see the row in [groups/run.md](groups/run.md) {imp: M, size: S, wave: 1, needs: RUST-DATE-TEXT}
 - [PARQUET-WRITE-TUNE] Parquet write tuning: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
@@ -242,7 +242,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [LINKED-CHECKS-BOUNDED] Fidelity report and output check on linked jobs without full_frame: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 2, needs: UNIFIED-MULTI-TABLE}
 - [ROUTE-SET] Three routes per table group, `mixed` retired, one byte rule and one memory budget: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
 - [OOC-SELF-REF] Self-referencing keys on out-of-core: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT}
-- [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
+- [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: WHOLE-COLUMN-PREPASS}
 - [GEN-FAKER-POOL] Default generated `faker` column draws from a pool; same-seed output may change, so it waits for BEHAVIOR-VERSION unless the plan proves equal bytes: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [ARROW-MOVE] Arrow `shuffle` and `bucketize`: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: M, wave: 2}
 - [EXPR-ENGINE] Expression engine: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: L, wave: 2}
@@ -262,7 +262,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [GEN-POOL-WIDEN] Wider Faker pools and pooled `address_full`, only for configs that set the behavior version (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 2, needs: BEHAVIOR-VERSION}
 - [GEN-POOL-CACHE] Faker pool cache: cache the pool build, only if a bench shows the build matters (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 3}
 - [FB-034] Multi-hop FK chains: composite multi-hop foreign-key chains run instead of a coded decline (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#6) {imp: M, size: L, wave: 2}
-- [FB-035] FK cycles on the bounded route: cross-table FK cycles run on the bounded sequential route (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#8) {imp: L, size: L, wave: 3}
+- [FB-035] Cross-table FK cycles use `full_frame` when they fit. Otherwise G28 calls for the R7 refusal. It gives the estimate, budget and host limit in bytes when priced, or only a registered reason code when unpriced. (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#8) {imp: L, size: L, wave: 3}
 - [FB-036] Bounded reorder for large parents: a partitioned join so very large parent tables stay bounded and fast (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#9) {imp: M, size: L, wave: 2}
 - [FB-037] Nested and arbitrary-N relationships out of core (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: L, size: L, wave: 3}
 - [FB-038] Mixed-job composite FK keys: composite keys in a generate-plus-mask job (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#phase-F) {imp: L, size: M, wave: 3}
