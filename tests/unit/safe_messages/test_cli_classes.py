@@ -368,9 +368,14 @@ def test_k1_a_nested_arrow_type_names_its_children_through_the_name_rule() -> No
         pa.list_(pa.field("item", pa.struct([(jwt, pa.string())]))),
         pa.list_(pa.field(jwt, pa.int64()), 3),
         pa.struct([("a", pa.dictionary(pa.int8(), pa.struct([(jwt, pa.int64())])))]),
+        pa.list_view(pa.field(jwt, pa.int64())),
+        pa.large_list_view(pa.field(jwt, pa.int64())),
+        pa.run_end_encoded(pa.int32(), pa.struct([(jwt, pa.int64())])),
     ]
     for kind in nested:
         assert jwt not in str(csv_unsupported_type("t", "c", kind)), kind
+    view = str(csv_unsupported_type("t", "c", pa.list_view(pa.field("x", pa.int8()))))
+    assert "<withheld>" in view and "x" not in view.split("Arrow type")[1].split(",")[0]
     plain = str(csv_unsupported_type("t", "c", pa.struct([("a", pa.int64()), ("b", pa.string())])))
     assert "struct<a: int64, b: string>" in plain
     assert "list<item: int64>" in str(csv_unsupported_type("t", "c", pa.list_(pa.int64())))

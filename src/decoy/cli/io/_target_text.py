@@ -147,8 +147,10 @@ def csv_unsupported_type(table: str, column: str, arrow_type: pa.DataType) -> Sa
 def _arrow_type(arrow_type: pa.DataType) -> SafeText:
     """An Arrow type as typed text, built from its parts. Arrow spells a nested type with its
     child names in one string, so a struct or list is rendered field by field and each name goes
-    through the name rule; a plain type goes through the closed-word rule, so a shape it refuses
-    shows `<withheld>`."""
+    through the name rule. Any other nested type (`list_view`, `run_end_encoded`, an extension of
+    a nested type) shows one fixed word, since Arrow prints its child names in a string we cannot
+    split. Only a leaf type, which has no child name, is passed as Arrow spells it; the engine's
+    text rule withholds a shape it refuses."""
     import pyarrow as pa
     from decoy_engine.safe_output import SafeText
 
@@ -189,6 +191,8 @@ def _arrow_type(arrow_type: pa.DataType) -> SafeText:
         if pa.types.is_large_list(arrow_type):
             return _const(SafeText.literal_template("large_list<{field}>", texts={"field": field}))
         return _const(SafeText.literal_template("list<{field}>", texts={"field": field}))
+    if arrow_type.num_fields > 0:
+        return _const(SafeText.const("<withheld>"))
     return token_text(str(arrow_type))
 
 
