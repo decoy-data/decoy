@@ -28,7 +28,7 @@ This order does not move any release row. Release slots stay as [releases-1x.md]
 
 There are two lists.
 
-- [feature-backlog.md](feature-backlog.md) holds 192 additive items: new capability beyond 1.0. Every item has a rank tag.
+- [feature-backlog.md](feature-backlog.md) holds the additive items: new capability beyond 1.0. Every item has a rank tag.
 - [corrective-backlog.md](corrective-backlog.md) holds 1070 corrective items: bugs, gaps, weak tests, cleanup and wrong docs that did not block V1. It is too large to rank line by line, so each area starts with a Themes block.
 
 Rules for both:

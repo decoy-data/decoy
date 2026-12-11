@@ -19,7 +19,7 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 
 Items with a release slot say so in the sentence ("planned for 1.2"). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite.
 
-Items on this page: 192 (75 of them point at an existing roadmap row).
+Items on this page: 210 (93 of them point at an existing roadmap row).
 
 Counts per area:
 
@@ -33,7 +33,7 @@ Counts per area:
 - Init and scan: 15
 - Local library and reports: 5
 - Run behavior and reliability: 12
-- Performance and scale: 39
+- Performance and scale: 57
 - Platform and UI: 9
 - Release and distribution: 5
 
@@ -240,10 +240,10 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [OOC-COLUMN-FALLBACK] A Python column on the out-of-core route without moving the table: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: OOC-QUARANTINE}
 - [OOC-TRANSFORMS] Table transforms on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-COLUMN-FALLBACK}
 - [LINKED-CHECKS-BOUNDED] Fidelity report and output check on linked jobs without full_frame: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 2, needs: UNIFIED-MULTI-TABLE}
-- [ROUTE-SET] Three routes per table group, `mixed` retired as a route name: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
+- [ROUTE-SET] Three routes per table group, `mixed` retired, one byte rule and one memory budget: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
 - [OOC-SELF-REF] Self-referencing keys on out-of-core: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT}
 - [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
-- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
+- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool; same-seed output may change, so it waits for BEHAVIOR-VERSION unless the plan proves equal bytes: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [ARROW-MOVE] Arrow `shuffle` and `bucketize`: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: M, wave: 2}
 - [EXPR-ENGINE] Expression engine: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: L, wave: 2}
 - [KEYED-ID-NATIVE] Native keyed identifiers: see the row in [groups/mask.md](groups/mask.md) {imp: H, size: M, wave: 1}
