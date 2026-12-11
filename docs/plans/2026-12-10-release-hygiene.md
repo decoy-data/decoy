@@ -601,7 +601,7 @@ N/A: the change reads paths and text and holds no relational data.
 | A small script job in `ci.yml` | `shape-changelog` in `C:.github/workflows/ci.yml` runs one script from `scripts/release/` | Same job style. The builder confirms what that job installs. |
 | A dated-decision grammar | `is_dated_owner_decision` in `C:src/decoy/distribution/release_identity.py`; `DECISION` in `E:tests/sentry/_ratchet.py:36` | Each is extended in place. No third grammar. |
 | A plan check at write time | `~/dev-loop-plugin/hooks/rules_gate.py` | One more call from it. |
-| A private repo with a backup | `louiskeep/agent-config` holds agent settings for the machine | Not reused: it is per machine, not per product. The companion repo is new. |
+| A private repo with a backup | A private machine-settings backup repo holds agent settings for the machine | Not reused: it is per machine, not per product. The companion repo is new. |
 
 ## 18. Frozen contracts
 
