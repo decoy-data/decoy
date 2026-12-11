@@ -488,7 +488,7 @@ The releases after 1.0 come in four sections, in this order:
 
 | Section | Releases | What it holds |
 |---|---|---|
-| [1. Fast and solid](#section-1-fast-and-solid-10x-to-11) | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches, the routing and native-speed program, 1.1 run in production pipelines, then the final benchmark sweep (the launch benchmark runs earlier, at step 3a) |
+| [1. Fast and solid](#section-1-fast-and-solid-10x-to-11) | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches, the routing and native-speed program, 1.1 run in production pipelines. The final benchmark sweep (step 6) runs when the speed program is done, not after every 1.1 row; the launch benchmark runs earlier, at step 3a |
 | [2. Enterprise ready](#section-2-enterprise-ready-about-12-to-15) | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
 | [3. Breadth](#section-3-breadth-about-16-to-113) | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
 | [4. Later](#section-4-later) | after Section 3 | database write-back and application-ready databases, the platform restart, the pool, 2.0 |
