@@ -410,19 +410,19 @@ http_access deny all
 
 The Dell is WSL2 Ubuntu 22.04 with rootless Podman 3.4.4 (installed and checked 2026-11-20). It has no systemd user session, so `~/.config/containers/containers.conf` sets `cgroup_manager = "cgroupfs"`. Podman 3.4 uses CNI networking. The plan assumes neither netavark nor pasta.
 
-Topology. Setup creates two networks once (`nodes.md`): `qa-internal` with `podman network create --internal --subnet 10.89.7.0/24`, which has no route out, and `qa-egress`, an ordinary bridge. The Squid container `qa-proxy` is dual-homed: it joins `qa-internal` and `qa-egress`. A tester container joins `qa-internal` only. Its one way out is the proxy, whose `qa-internal` address the launcher reads with `podman inspect` and passes as `HTTPS_PROXY`. No container publishes a port. If rootless Podman 3.4 refuses the dual-homed proxy, S3 stops. There is no fallback to host networking or `slirp4netns`.
+Topology. Setup creates two networks once (`nodes.md`): `qa-internal` with `podman network create --internal --disable-dns --subnet 10.89.7.0/24`, which has no route out and no name service, and `qa-egress`, an ordinary bridge. The Squid container `qa-proxy` is dual-homed: it joins `qa-internal` and `qa-egress`. A tester container joins `qa-internal` only. Its one way out is the proxy, whose `qa-internal` address the launcher reads with `podman inspect` and passes as `HTTPS_PROXY`. No container publishes a port. If rootless Podman 3.4 refuses the dual-homed proxy, S3 stops. There is no fallback to host networking or `slirp4netns`.
 
 One tester run. The image is `scripts/qa/image/Containerfile`: `ubuntu:22.04` by digest, the pinned the agent CLI version, and `scripts/qa/image/qa-entry.sh` as `/usr/local/bin/qa-entry`. The launcher runs it by digest with `podman run --rm` and:
 
 - `--network qa-internal`, `--userns=keep-id` and `--user <host uid>:<host gid>`, so the tester is the node user mapped into its own user namespace and can read the token file and write its inbox;
 - `--read-only` root file system, `--cap-drop=ALL`, `--security-opt no-new-privileges`, `--memory` and `--pids-limit`;
-- read-only bind mounts for the bundle, the docs copy and the tester's corpus items;
+- read-only bind mounts for the bundle, the docs copy, the tester's corpus items and its brief file;
 - `--tmpfs /work:size=2g` as HOME and cwd, and `--tmpfs /fault:size=64m` for P5 only;
 - the inbox as a private bind mount: host folder `~/decoy-qa-runs/<pass>/<tester>/inbox` (made 0700 by `io.make_private_dir`) on `/work/inbox`, read-write. It is the only writable host path;
 - the token file only, read-only, on `/run/qa/agent-token` (10a.4);
 - `--name qa-<pass>-<tester>`, built from ids that match `findings.PASS_ID` and the tester id pattern, so cleanup can find the container by name;
 - labels `qa.pass=<pass>` and `qa.tester=<tester>`, the recovery fallback when the name lookup fails;
-- `QA_INBOX=/work/inbox` and `QA_FINDING_IDS` (the issued ids, comma-separated, each checked against `findings.ID`), passed to the entrypoint.
+- the entry contract, defined once in `scripts/qa/sandbox/argv.py`: `qa-entry <brief-file> <issued-id>...`. The image already has `ENTRYPOINT qa-entry`, so only these arguments follow the image. The brief is the tester's one charter file, mounted read-only at `/opt/qa/briefs/<charter>.md`. The ids come from the arguments only, each checked against `findings.ID`, and `qa-entry` sets `QA_INBOX=/work/inbox` and `QA_FINDING_IDS` itself.
 
 The rest of `/work` stays on tmpfs and disappears with the container. The pass folder `~/decoy-qa-runs/<pass>/` also holds the node-local captures, the needles file and the refusal set. Only the inbox subfolder is mounted.
 
@@ -451,10 +451,10 @@ Host preflight. Before each pass, and before any `tart clone`, the launcher prov
 Order, with cleanup. The clone is `qa-<pass>-<tester>`. One `finally` path runs the cleanup named at each step. A clone is never deleted after step 5 starts until a complete, validated export has succeeded (step 8):
 
 1. Clone. `tart clone qa-macos15-base <clone>`. Failure: `tart delete <clone>` if it exists, release the lock, stop.
-2. Boot. `tart run --no-graphics --dir=qa-ro:<pass read-only folder>:ro <clone>` as a child process that the launcher owns (not a shell `&`). The read-only folder holds the bundle, the docs copy and the tester's corpus items. Failure: kill the child, `tart delete <clone>`.
+2. Boot. `tart run --no-graphics --dir=qa-ro:<pass read-only folder>:ro <clone>` as a child process that the launcher owns (not a shell `&`). The read-only folder is one per tester, `<run folder>/<pass>/<tester>/ro`. It holds the bundle, the docs copy, the tester's corpus items and its brief file. Failure: kill the child, `tart delete <clone>`.
 3. Wait. Poll `tart exec <clone> true` for up to 180 seconds. Failure: `tart stop <clone>`, kill the child, `tart delete <clone>`.
 4. Install pf. The guest's default gateway must equal `mac_proxy_address`. `tart exec <clone> sudo -n shasum -a 256 /etc/pf.qa.conf` must equal the repository file. Then `tart exec <clone> sudo -n pfctl -E -f /etc/pf.qa.conf`, and `pfctl -s info` must show it enabled. Then, as `qa` with the proxy variables unset, a direct `curl` to `https://<model_host>` must fail. Failure at any check: steps 7 and 9, and a `failed` event. The charter has not run yet, so no inbox exists and deleting the clone loses nothing.
-5. Run. `tart exec -i <clone> sudo -n -u qa -H /usr/local/bin/qa-entry <charter> <issued ids>`, with the token on stdin (10a.4); the entrypoint sets `QA_INBOX=/Users/qa/inbox` and `QA_FINDING_IDS` from its arguments after checking each id against the id pattern. The timeout is the time box plus 10 minutes. On timeout or a signal: go to step 6. The guest is still running.
+5. Run. `tart exec -i <clone> sudo -n -u qa -H env HTTPS_PROXY=... /usr/local/bin/qa-entry <brief-file> <issued ids>`, with the token on stdin (10a.4). The brief file is `briefs/<charter>.md` in the tester's read-only share. The entrypoint sets `QA_INBOX=/Users/qa/inbox` and `QA_FINDING_IDS` from its arguments after checking each id against the id pattern. The timeout is the time box plus 10 minutes. On timeout or a signal: go to step 6. The guest is still running.
 6. Export the inbox. The named channel is the `inbox` export stream: `tart exec <clone> sudo -n tar -C /Users/qa -cf - inbox`. The launcher writes it through `io.open_private_capture` to `~/decoy-qa-runs/<pass>/<tester>/inbox.tar`. Every shared folder stays read-only. The export is complete only when `tart exec` exits 0 and the tar stream ends with a valid end-of-archive. Failure or an incomplete stream: an `export-failed` event; go to step 7 and keep the clone for recovery. Steps 8 and 9 do not run.
 7. Shut down. `tart stop --timeout 60 <clone>`, then kill the child if it is still alive.
 8. Validate and publish. Read the tar as untrusted data with `tarfile`. Accept only regular files under `inbox/` in the artifact layout (5.6) for ids issued to this tester, within the size limits. Refuse links, absolute paths and `..`; a refused member writes a `candidate-refused` event. Then publish each id as in Linux step 3. The export counts as validated when every member is published or recorded. Delete `inbox.tar` after that.
@@ -488,7 +488,7 @@ Inside the sandbox the token is readable by the agent and by the CLI under test.
 | N1 | Dell, setup | `podman network create` | `--internal --subnet 10.89.7.0/24 qa-internal`; `qa-egress` without `--internal` |
 | N2 | Dell | `podman run -d` (proxy) | `--name qa-proxy`, `--network qa-internal,qa-egress`, stock Squid image by digest, `squid.conf` mounted read-only, `--read-only`, `--cap-drop=ALL --cap-add=SETUID,SETGID`, no `-p` |
 | N3 | Dell | `podman inspect` | proxy `qa-internal` address; image digests |
-| N4 | Dell | `podman run --rm` (tester) | every flag in 10a.2, including `--name qa-<pass>-<tester>` from validated ids; entrypoint `/usr/local/bin/qa-entry`; no `-p`, no `--privileged`, no other network |
+| N4 | Dell | `podman run --rm` (tester) | every flag in 10a.2, including `--name qa-<pass>-<tester>` from validated ids; the image's entrypoint takes `<brief-file> <issued ids>` as its arguments; no `-p`, no `--privileged`, no other network |
 | N5 | Dell | `podman stop`, `podman rm -f` | by `qa-<pass>-<tester>`, `--time 30`; fallback by the ids from N6 |
 | N6 | Dell | `podman ps -a` | `--filter label=qa.pass=<pass>` or `qa.tester=<tester>` |
 | H1 | Mac host | `security find-generic-password -a decoy-qa -s decoy-qa-keychain-probe -w` (stdin closed, output discarded, 10-second timeout), `defaults read` | login keychain unlocked; vmnet `Shared_Net_Address` and `Shared_Net_Mask` against the topology |
