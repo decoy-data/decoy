@@ -16,17 +16,17 @@ Section 5 is what is left.
 The backlog items that deserved an earlier place moved into Sections 1 to 3 on 2026-12-11
 ([decisions.md](../decisions.md), "backlog items get release slots"). Section 5 holds the rest:
 
-- 51 feature items in lanes, and 11 more that are not in a lane yet, and
+- 49 feature items in lanes, and 11 more that are not in a lane yet, and
 - 10 corrective themes (about 120 items) that no scheduled row needs first.
 
-By importance the 51 are 2 H, 16 M and 33 L. The two H items (X-16 and FB-027) come later by the
+By importance the 49 are 2 H, 16 M and 31 L. The two H items (X-16 and FB-027) come later by the
 decision of 2026-12-11. So nothing in this section is urgent: it is breadth and test health.
 
 It does not hold:
 
 - A feature item with a release. It stays in its minor.
 - A corrective theme with a "Do it before" row in Sections 1 to 4, or with a place of its own. It
-  ships there. The list is in [Themes that ship with an earlier section](#themes-that-ship-with-an-earlier-section).
+  ships there. The list is in [the placement table](#corrective-themes-placed-elsewhere).
 - The platform items and platform themes. They wait for the platform restart
   ([platform-parked.md](../platform-parked.md)).
 - The 2.0 items (F20, WIDE-SIGNATURES) and [2.0-holding.md](../2.0-holding.md).
@@ -77,7 +77,7 @@ Code: readers and writers. Group: [connect](../groups/connect.md).
 
 No user has asked for the A2 and A3 formats. Each waits for a request.
 
-### Lane B: commands and authoring (6 items)
+### Lane B: commands and authoring (5 items)
 
 Code: the CLI command layer and the `.decoy` language. Group: [config](../groups/config.md).
 
@@ -85,7 +85,7 @@ Code: the CLI command layer and the `.decoy` language. Group: [config](../groups
 |---|---|---|---|
 | B1 | none | F18 config composition (M, M) | PIPE-PARAMS (1.1) |
 | B2 | Formula and expression engine (engine masking), if EXPR-ENGINE has not closed it | F41 expression preview (L, S), FB-022 convert suggestions (L, S), F11 output ordering (M, M) | none |
-| B3 | File size and structure (CLI) | F19 semantic diff and repair (L, L), FB-055 hard-link layout identity (L, M) | none |
+| B3 | File size and structure (CLI) | F19 semantic diff and repair (L, L) | none |
 
 ### Lane C: scan and detection (3 items)
 
@@ -102,7 +102,7 @@ Code: strategies, Faker sources and keys. Group: [mask](../groups/mask.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| D1 | Formula and expression engine (engine masking), if EXPR-ENGINE has not closed it, for FB-012 | FB-009 wider `windowed_date` range (L, S), FB-010 conditional hashing of numbers (L, S), FB-012 sibling reads of the FK key (L, S) | the formula theme for FB-012 |
+| D1 | see placement | FB-009 wider `windowed_date` range (L, S), FB-010 conditional hashing of numbers (L, S), FB-012 sibling reads of the FK key (L, S) | see placement |
 | D2 | none | FB-014 cross-job joinable masking (M, M), FB-011 Faker pool snapshot (M, L) | 79b, 83 (1.2) for FB-014 |
 | D3 | Bucket, top-code and code_set (engine masking), the `code_set` cost fix | HC1-CORPORA (L, M), FB-008 NDC chapter derivation (L, S), F47 healthcare packs (L, L) | none |
 | D4 | none | X-08 region disguises and detectors (M, L), F08 coherent free-text identities (M, L), X-13 time-series masking (L, L) | INTL-IDS (1.6) for X-08 |
@@ -115,7 +115,7 @@ Code: the generate route and fit. Group: [generate](../groups/generate.md).
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
 | E1 | none | X-16 generate from a schema (H, M) | none |
-| E2 | Streamed generation memory pricing (generation), if the speed program has not closed it; Relational generation rules (generation, 1.6) for FB-038 | FB-019 streamed bounded generation (M, L), FB-038 mixed-job composite FK keys (L, M) | BEHAVIOR-VERSION; 1.6 for FB-038 |
+| E2 | Streamed generation memory pricing (generation), if the speed program has not closed it; see placement | FB-019 streamed bounded generation (M, L), FB-038 mixed-job composite FK keys (L, M) | BEHAVIOR-VERSION; see placement |
 | E3 | none | X-15 multi-table synthesis (M, XL), X-18 sequential and event synthesis (L, XL) | COPULA (1.7) |
 
 ### Lane F: large runs and routes (12 items)
@@ -125,20 +125,19 @@ Section 1, and after TNR-ROUTES moves the `execution/` package.
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| F1 | Test proof gaps (engine native) | FB-042 resident escape hatch (L, S), SEAM-EXPLAIN (L, M), FB-031 enforced capacity admission (L, S) | SEAM-REASONS |
+| F1 | Test proof gaps (engine native) | FB-042 resident escape hatch (L, S), SEAM-EXPLAIN (L, M), FB-031 enforced capacity admission (L, S) | see placement |
 | F2 | none | FB-034 multi-hop FK chains (M, L), FB-036 bounded reorder for large parents (M, L) | none |
 | F3 | none | FB-032 chunk-level resume (L, L), FB-035 FK cycles (L, L), FB-037 nested relationships out of core (L, L) | 85 (1.1) for FB-032 |
 | F4 | none | FB-039, FB-040, FB-041 (the out-of-core gaps), FB-050 native `text_mask` for partial overlap (L, M) | none |
 
-### Lane G: integrations and the local library (5 items)
+### Lane G: integrations and the local library (4 items)
 
 Code: sinks, exports and the library. Group: [connect](../groups/connect.md), [library](../groups/library.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| G1 | none | FB-054 readable-sink protocol (L, M) | none |
-| G2 | Library and records (CLI), if 1.1 has not closed it | FB-029 user-level library store (L, M), FB-030 local catalog (L, M) | 36 (1.1) |
-| G3 | none | F40 plugin SDK (M, XL), F50 native masking-policy export (L, L) | the connector SDK leaves the experimental tier |
+| G1 | Library and records (CLI), if 1.1 has not closed it | FB-029 user-level library store (L, M), FB-030 local catalog (L, M) | 36 (1.1) |
+| G2 | none | F40 plugin SDK (M, XL), F50 native masking-policy export (L, L) | the connector SDK leaves the experimental tier |
 
 ### Lane H: test and release health (corrective only)
 
@@ -173,55 +172,72 @@ A first cut, to show how the lanes combine. The choice is open.
 
 | Batch | Steps | Why together | Earliest place |
 |---|---|---|---|
-| S5-1 | D1, F1 | Lanes D and F hold almost half of the items and most of the M items. Small masking options with the first route steps | the first minor after Section 4, or fill once the routing program is done |
+| S5-1 | D1, F1 | The first small masking options with the first route steps. D and F hold 7 of the 16 medium-importance items, but D1 and F1 hold only low-importance ones | see placement for F1; then the first minor after Section 4, or fill |
 | S5-2 | A1, B1, C1, E1 | One step from each other lane, with the two H items | after S5-1, or when a user asks |
 | S5-3 | D2, F2 | The next step of lanes D and F. Each waits until D1 and F1 are merged | after S5-1 |
 | patches | H1, H2, H3 | No user-visible change | any patch release |
 
-Steps not in a batch (A2, A3, B2, B3, C2, D3 to D5, E2, E3, F3, F4, G1 to G3) wait for a later batch
+Steps not in a batch (A2, A3, B2, B3, C2, D3 to D5, E2, E3, F3, F4, G1 and G2) wait for a later batch
 or a user request.
 
-## Themes that ship with an earlier section
+## Corrective themes placed elsewhere
 
-These corrective themes are not Section 5 work. The first table holds the nine themes placed on 2026-12-11. It is the one complete placement table; the decision records point here.
-The second holds the themes that come before a row with a release, so each ships with that row
-([future-work.md](../future-work.md#top-corrective-themes-in-order)).
+This is the one placement table. Every placed item is here, and no other page repeats a release
+number for it (decided 2026-12-11). It holds the items that have a slot before Section 5, the
+nine corrective themes placed on 2026-12-11, the themes that ship with an earlier row, and the
+prerequisites that lane steps wait for. "Needs first" is the only place that lists a prerequisite.
+"Moves with" says what moves together if the slot does not fit.
 
-| Theme (area) | Place (decided 2026-12-11) |
-|---|---|
-| Signing keys and upgrade path (release) | 1.0.1 or the patch before it |
-| Contract, strategy and reference pages behind the code (docs) | the launch documentation update, step 3b |
-| Text splice kernel limits (engine native) | the speed program, before the final benchmark sweep |
-| Sentry scanners miss aliases and dynamic forms (tests) | 1.0.x fill, beside the TNR rows |
-| Exception context and frame locals; shared refusal builders (leak) | 1.0.x patch fill |
-| Post-mask comparison edge cases (other) | 1.2, before SRC-OUT-COMPARE |
-| Relational generation rules (generation) | 1.6, before FB-018 |
-| Pointers to other lists (other) | the next roadmap pull request |
+| Item | Slot | Moves with (fallback) | Needs first |
+|---|---|---|---|
+| SCAN-DELIMITER warning | a 1.0.x patch | none | none |
+| SCAN-DELIMITER flag, CSV-SOURCE-ENCODING, CSV-TARGET-DIALECT (fill) | 1.2 | 1.3, the three together (one plan) | none |
+| SRC-OUT-COMPARE (FB-020) | 1.2 | 1.3, with the post-mask comparison theme | Post-mask comparison edge cases (below); Post-scan gate modes and coverage (init) |
+| FB-051 | 1.2 | 1.4, with row 32 (the whole proof part moves as one unit) | rows 29 (1.1) and 32 |
+| SRC-PREFIX (fill) | 1.2 | 1.4 | row 64 (1.1) |
+| OPTIONAL-TABLES (fill) | 1.2 | 1.4 | PIPE-PARAMS (1.1) |
+| FB-024 | 1.3 | none | Command surface and refusal consistency (CLI) |
+| FB-023 (fill) | 1.3 | none | Command surface and refusal consistency (CLI) |
+| FB-055 (fill) | 1.3, with L3b and L5b | none | none |
+| FB-018 | 1.6 | none | Relational generation rules (below) |
+| FB-007 (fill) | 1.6 | none | none |
+| FB-033 | 1.8, as a row | none | none |
+| FB-054 (fill) | 1.8 | none | none |
+| Signing keys and upgrade path (release) | 1.0.1 or the patch before it | none | none |
+| Contract, strategy and reference pages behind the code (docs) | the launch documentation update, step 3b | none | none |
+| Text splice kernel limits (engine native) | the speed program, before the final benchmark sweep | none | none |
+| Sentry scanners miss aliases and dynamic forms (tests) | 1.0.x fill, beside the TNR rows | none | none |
+| Exception context and frame locals (leak) | 1.0.x patch fill | none | none |
+| Shared refusal builders (leak) | 1.0.x patch fill | none | none |
+| Post-mask comparison edge cases (other) | 1.2 | 1.3, with SRC-OUT-COMPARE | none |
+| Relational generation rules (generation) | 1.6 | none | none |
+| Pointers to other lists (other) | the next roadmap pull request | none | none |
+| Nested rules and strategy sites (engine masking) | with 82-E3b (1.1 fill) | wherever 82-E3b goes | none |
+| FB-009 (lane step D1) | Section 5 | none | Date range, sentinel and date edge cases (engine masking) |
+| FB-012 (lane step D1) | Section 5 | none | Formula and expression engine (engine masking) |
+| FB-038 (lane step E2) | Section 5 | none | Relational generation rules; BEHAVIOR-VERSION |
+| Lane step F1 (FB-042, SEAM-EXPLAIN, FB-031) | Section 5 | none | TNR-ROUTES; SEAM-REASONS (it can slip to 1.6) |
+| Flaky tests and shared-runner effects (tests) | before everything, Section 1 | none | none |
+| Route choice, hazard and evidence labels; companion presence; Rust crate hygiene; thread budget (engine native) | the routing and speed program, Section 1 | none | none |
+| Draw sites and determinism; streamed generation memory pricing (generation) | the generate speed catalog, Section 1 | none | none |
+| Bench and release-check tooling (performance) | before the final benchmark sweep | none | none |
+| Windows and odd filesystems (file access) | 1.0.1 | none | none |
+| Command surface and refusal consistency; library and records; `.decoy` language and convert (CLI) | 1.1 | none | none |
+| Delivery journal, publish and commit; cloud clients (file access) | 1.1 | none | none |
+| Date range, sentinel and date edge cases (engine masking) | RUST-DATE-TEXT, 1.1 | none | none |
+| User names and paths in messages (leak) | 1.1 and 1.3 | none | none |
+| Starter inference; rule files; scan set and saved-scan format (init) | 1.1 and 1.2 | none | none |
+| Vault, tokenize and key handling (engine masking) | 1.2 | none | none |
+| Post-scan gate modes and coverage (init) | 1.2 | none | none |
+| Scratch arena lifecycle and reclaim (file access) | 1.3 | none | none |
+| Release build script hardening; installer, doctor and update check (release) | 1.3 | none | none |
+| Fit quality and snapshot shape (generation) | 1.6 | none | none |
+| Type and label round trip (engine masking) | 1.8 | none | none |
+| Structure and maintainability program (other); engine seam and private imports (CLI); flat test folders (tests) | the TNR rows and STRUCTURE-REVIEW | none | none |
+| QA harness (tests) | the QA program | none | none |
 
-| Theme (area) | Ships with |
-|---|---|
-| Flaky tests and shared-runner effects (tests) | before everything, Section 1 |
-| Route choice, hazard and evidence labels; companion presence; Rust crate hygiene; thread budget (engine native) | the routing and speed program, Section 1 |
-| Draw sites and determinism; streamed generation memory pricing (generation) | the generate speed catalog, Section 1 |
-| Bench and release-check tooling (performance) | before the final benchmark sweep |
-| Windows and odd filesystems (file access) | 1.0.1 |
-| Command surface and refusal consistency; library and records; `.decoy` language and convert (CLI) | 1.1 |
-| Delivery journal, publish and commit; cloud clients (file access) | 1.1 |
-| Date range, sentinel and date edge cases (engine masking) | RUST-DATE-TEXT, 1.1 |
-| User names and paths in messages (leak) | 1.1 and 1.3 |
-| Starter inference; rule files; scan set and saved-scan format (init) | 1.1 and 1.2 |
-| Vault, tokenize and key handling (engine masking) | 1.2 |
-| Post-scan gate modes and coverage (init) | 1.2 |
-| Scratch arena lifecycle and reclaim (file access) | 1.3 |
-| Release build script hardening; installer, doctor and update check (release) | 1.3 |
-| Fit quality and snapshot shape (generation) | 1.6 |
-| Type and label round trip (engine masking) | 1.8 |
-| Nested rules and strategy sites (engine masking) | 1.13 |
-| Structure and maintainability program (other); engine seam and private imports (CLI); flat test folders (tests) | the TNR rows and STRUCTURE-REVIEW |
-| QA harness (tests) | the QA program |
-
-Where a lane step above names one of these themes, it says "if ... has not closed it". The earlier
-release owns the theme. The step only checks that it is closed.
+Where a lane step names one of these themes, it says "see placement". The earlier release owns the
+theme. The step only checks that it is closed.
 
 ## Open points
 
@@ -230,7 +246,7 @@ release owns the theme. The step only checks that it is closed.
 2. The corrective area files have 12 items tagged `[bucket: 1.x minor]` and 36 tagged `[bucket: either: ...]`.
    They have not been read one by one. Some are user-visible and may belong in a minor.
 3. FB-052 (progress events on the chunked mask route) looks covered by the 1.1 plan
-   (`docs/plans/2026-12-10-1-1-production-pipelines.md`, PG1). Confirm, then link the backlog line to it.
+   (plan item PG1 of the 1.1 production pipelines plan). Confirm, then link the backlog line to it.
 4. Six placed feature items have no row in a group file yet: FB-051, FB-024, FB-023, FB-018, FB-007 and
    FB-033. Each gets a row when its minor is planned.
 5. Whether a Section 5 batch gets its own minor number, or is always fill until Section 4 is done.

@@ -172,7 +172,7 @@ Size is added lines, source / tests, against the merge base.
 |---|---|---|---|---|---|---|
 | INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 PWC; code review round 2 PWC. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
 | INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 PWC; code review PWC (4 P2 handled). Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
-| INTL-IDS.3 | `feat/v1plus-p2.4-faker-locales`, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | plan rev 3; code review not recorded in the inventory | 354 / 336; S | no (changes capability rows) |
+| INTL-IDS.3 | a branch, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | n/a | 354 / 336; S | no (changes capability rows) |
 | EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code review round 2 PWC (3 advisory P2). Not run: the cross-model gate and the full suite | 862 / 707; S | no |
 
 What each does. INTL-IDS.1 adds nine national check-digit schemes (gb_nhs, ca_sin, in_aadhaar, au_tfn,
@@ -567,8 +567,8 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; SRC-OUT-COMPARE, FB-051; fill: SRC-PREFIX, CSV-SOURCE-ENCODING, SCAN-DELIMITER, CSV-TARGET-DIALECT, OPTIONAL-TABLES | about 16, plus 10 rows not sized | yes |
-| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; FB-024 dry run and sample preview, FB-023 helper commands (fill); the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13, plus FB-024 and FB-023 not sized (FB-023 is fill) | yes |
+| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 16, plus 10 rows not sized | yes |
+| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)); the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13, plus placed backlog items not sized | yes |
 | 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
 | 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
 
@@ -584,9 +584,9 @@ So the section runs to 1.13 for now. The owner named "about 1.6 to 1.10".
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed); FB-018 | about 10, plus FB-018 not sized | yes |
+| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed); plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 10, plus placed backlog items not sized | yes |
 | 1.7 | Joint-distribution synthesis | COPULA.1 to COPULA.3, COPULA.5, COPULA.6 (COPULA.4 not needed); candidate F48 | about 10 (COPULA.5 and .6 not sized) | yes |
-| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2; FB-033 | about 13, plus FB-033 not sized | yes |
+| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 13, plus placed backlog items not sized | yes |
 | 1.9 | Policy and date options | 81 with 24zt; DATE-ENTITY.1 | about 8 | yes |
 | 1.10 | Quality contracts and privacy risk | 69, 68 (without its slice 4 registry); ANON.1 to ANON.9 | about 17 | yes |
 | 1.11 | Evidence, the rest | 78, 70, then the 68 F36 slice 4 registry | about 9 | yes |
@@ -641,22 +641,8 @@ The update channel point from #321 is now 1.0 row UPGRADE-KEY ([release](groups/
 
 ## Corrective backlog by bucket and theme
 
-The vault file `handoffs/V2-CORRECTIVE-BACKLOG.md` holds the corrective backlog. Counts are in
-[post-1.0-plan.md](post-1.0-plan.md). This page does not copy the entries. It says where each theme goes
-when it is triaged.
-
-| Bucket | Themes | Goes to |
-|---|---|---|
-| 1.x minor (17) | generate options (renamed parent with `condition_on`, number-type inference, `unique_together`) | 1.6 fill |
-| | run and observability (`RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
-| | connectors (one retry choke point, a readable-sink protocol for wrapper sinks) | 1.8 fill |
-| | scan and post-scan (multi-table drift baseline, all-null key columns, gate memory pressure read as out of memory) | 1.12 fill |
-| | library and layout (writer sentry edge cases, fsck repair of special files, hard-link-aware layout identity) | 1.3 fill (L3b, L5b) |
-| | web client `default_by` | [platform-parked.md](platform-parked.md) |
-| either | new refusals and changed reason strings | 1.x if they only warn or add a reason beside the old one, in the minor that touches the code; listed as a class in [2.0-holding.md](2.0-holding.md) |
-| patch | review notes from POSTSCAN, DUP-FREEZE, F21, F22, H-1, CLI-CLOUD, SUB-RUN, LIB, the Rust companion audit, distribution-model QA, CI and tooling | 1.0.x patches, by theme |
-| V1 (16) | entries that say they stay V1 | check each against the three 1.0 tests; a live one becomes a 1.0 row, else it is 1.x |
-| check (10) | owner questions and missing facts | inbox at the next triage |
+The current corrective backlog is in [corrective-backlog.md](corrective-backlog.md), one file per area in [corrective/](corrective/).
+Where each theme goes, and the counts by bucket, are in the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 
 ## Not verified
 

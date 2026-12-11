@@ -19,14 +19,14 @@ Theme: synthetic and masked data that looks like the business, in more countries
 | INTL-IDS.2 | [mask](../groups/mask.md) | port | 1 |
 | INTL-IDS.3 | [mask](../groups/mask.md) | port; it changes the Faker capability rows and run-metadata hashes in this minor, not in the 1.0 act ([Flagged items](../releases-1x.md#flagged-items)) | 1 |
 | EDGE-CASES.1 | [generate](../groups/generate.md) | port | 1 |
-| FB-018 generate columns on a masked table | [generate](../groups/generate.md), candidate in [feature-backlog.md](../feature-backlog.md) | add generated columns beside masked ones in one table; placed here on 2026-12-11 (decided). The corrective theme "Relational generation rules" ([corrective/generation.md](../corrective/generation.md)) comes first. No plan and no row yet | not sized |
+| FB-018 generate columns on a masked table | [generate](../groups/generate.md), candidate in [feature-backlog.md](../feature-backlog.md) | add generated columns beside masked ones in one table; placed here on 2026-12-11 (decided). Prerequisites are in the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
 
 Moved on 2026-12-10: this theme was 1.2. 79b F09 rotation and remap stayed in 1.2, because
 CLIENT-KEYS needs its `key_version`. RUST-DATE-TEXT moved to the speed program in Section 1, because
 all speed work comes before the benchmark sweep. INTL-IDS.3 joined from 1.0. 24r and 24n are closed,
 so their slices left the estimate.
 
-Fill: FB-007 temporal and decimal Faker sources (placed 2026-12-11); the generate candidates for per-provider options and `unique`, and HC5-FIT-CLI; the
+Fill: FB-007 temporal and decimal Faker sources (placed 2026-12-11, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)); the generate candidates for per-provider options and `unique`, and HC5-FIT-CLI; the
 corrective-backlog minors on `condition_on` with a renamed parent, number-type inference for computed
 columns, and `unique_together` on a subset of a composite key.
 
@@ -55,7 +55,7 @@ Theme: read files from where they are, in the format they are in. Was 1.4.
 | 87 F02 | [connect](../groups/connect.md) | E2 to E5, release, C1 to C4 | about 9 |
 | AVRO-ORC.1 | [connect](../groups/connect.md) | port, code review, compatibility check | 2 |
 | AVRO-ORC.2 | [connect](../groups/connect.md) | plan and build the CLI half | about 2 |
-| FB-033 subset from non-Parquet sources | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy subset` on CSV and other sources; it was fill here and is a row since 2026-12-11 (decided), because its importance is H. No plan and no row yet | not sized |
+| FB-033 subset from non-Parquet sources | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy subset` on CSV and other sources; it is a row since 2026-12-11 (decided), because its importance is H; see the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
 
 Fill: SFTP host-key pinning; the corrective-backlog minor
 on one engine retry choke point (F02's retry executor is the same work). Once row 87 ships, DRIFT-LIGHT
