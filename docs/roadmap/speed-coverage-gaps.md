@@ -20,11 +20,12 @@ Every mask strategy and every generation provider runs its fastest path on every
 | Generate | 48 provider and strategy rows by 4 routes | 192 | 26 | `E:docs/plans/2026-12-10-generate-speed-catalog.md` section 2 |
 
 The routing plan makes 11 more mask cells native (slices F1 and P2). The other 93 mask cells and all
-166 generation gap cells belong to rows that have no plan.
+166 generation gap cells are outside those slices.
 
-## 1. Mask rows that are on no roadmap file
+## 1. Mask rows with no dedicated group row
 
-The routing plan names these four in its section 2.3. No file under `C:docs/` mentions them.
+The routing plan names these four in section 2.3. They have no dedicated group row. SEQ-RETIRE in
+[groups/run.md](groups/run.md) already names OOC-WHOLE-COLUMN.
 
 | Row to add | Cells | Scope | Waits for |
 |---|---|---|---|
@@ -61,10 +62,9 @@ One existing row needs a wider scope. Section 6.1 of the catalog asks GEN-PER-CO
 completion condition, and that deleting the legacy route is conditional. The row in
 [groups/generate.md](groups/generate.md) still has its old one-line scope.
 
-## 3. Rows that exist and have no plan
+## 3. Existing rows that need implementation plans
 
-Each has a row in a group file. Its State cell says "NOT STARTED" and "plan not written". They are
-listed here so the count of open planning work is in one place.
+These group rows still need implementation plans for their 1.x work.
 
 | Row | Group | Cells |
 |---|---|---|
@@ -75,20 +75,19 @@ listed here so the count of open planning work is in one place.
 | NESTED-JSON-NATIVE | mask | 7 |
 | ARROW-MOVE | mask | 5 |
 | TOKENIZE-BATCH | mask | 3 |
-| OOC-DATE-BUCKET | run | 3 |
-| OOC-NATIVE-GAPS | run | 1 |
 | GEN-PER-COLUMN-REST | generate | 32 |
 | GEN-EXPR-ENGINE | generate | 14 |
 | GEN-VECTOR-DRAWS | generate | 12 |
 | KEYED-ID-NATIVE | mask | 3 generation cells, plus keyed identifiers on the mask side |
 
+The routing end-state plan covers OOC-DATE-BUCKET (3 cells, G14) and OOC-NATIVE-GAPS (1 cell, G16).
+
 Rows that close no cell and still gate the program:
 
-- ROUTE-RULES with TNR-PLAN. The router rewrite has no current plan. Section 8 of the routing plan
-  says it is written after slice U3b merges. The design of record is revision 2 of that file at
-  `14867b98`.
+- ROUTE-RULES with TNR-PLAN. The written ROUTE-RULES plan (`E:docs/plans/route-rules.md`) waits for
+  re-anchoring after PER-COLUMN-ROUTING and ROUTE-LABEL-TRUTH merge.
 - Routing slice C0 and GEN-BOUNDARY-CORPUS. One boundary checker serves both. Neither is built.
-- CHUNK-PARALLEL, FK-CHUNKED-HASH-CHILD, RUST-DATE-TEXT and MIXED-ARROW-ECHO. None has a plan.
+- CHUNK-PARALLEL, FK-CHUNKED-HASH-CHILD, RUST-DATE-TEXT and MIXED-ARROW-ECHO. Each still needs an implementation plan.
 - BEHAVIOR-VERSION. Its plan is `C:docs/plans/2026-12-10-1-1d-behavior-version.md`. It gates every
   generation lever that changes bytes.
 
@@ -97,8 +96,7 @@ Rows that close no cell and still gate the program:
 - [post-1.0-plan.md](post-1.0-plan.md) and [releases-1x/section-1.md](releases-1x/section-1.md) say the
   generate speed catalog is "planned, not written" on `E:plan/gen-speed`. It is written and on engine
   main.
-- The routing plan cites the strategy and route matrix in the vault
-  (`10_Projects/decoy/STRATEGY-ROUTE-MATRIX.md`). Neither repo holds a copy.
+- The routing plan cites the strategy and route matrix. Neither repo holds a copy.
 
 ## 5. Cells that stay off the fast path by decision
 
@@ -117,8 +115,10 @@ These are not gaps. They are listed so nobody adds a row for them by mistake.
 1. Add the four rows of section 1 to [groups/run.md](groups/run.md) or [groups/mask.md](groups/mask.md),
    and the eight rows of section 2 to [groups/generate.md](groups/generate.md), each as 1.x NOT STARTED.
 2. Widen the OOC-DATE-BUCKET and GEN-PER-COLUMN-REST rows.
-3. Add each new row to the index table and the counts in [ROADMAP.md](../ROADMAP.md), to
-   [feature-backlog.md](feature-backlog.md) and to [releases-1x/section-1.md](releases-1x/section-1.md).
+3. Reconcile each row one by one with the Later index in [ROADMAP.md](../ROADMAP.md),
+   [feature-backlog.md](feature-backlog.md) and [releases-1x/section-1.md](releases-1x/section-1.md).
+   Seven of the eight generation rows are already in Later. Only GEN-POOL-CACHE needs a new generation
+   entry there. Take the roadmap counts from the group files.
 4. Fix the two stale pointers of section 4.
 5. Check the cell counts against the two engine plans as they are on main that day. The plans may have
    moved.
