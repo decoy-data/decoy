@@ -254,11 +254,20 @@ class CommittedPins:
 _CHECKOUT_PACKAGE = Path(__file__).resolve().parents[1] / "src" / "decoy"
 
 
-def own_package() -> bool:
-    """True when the imported `decoy` trust modules are this checkout's. The one check behind
-    `committed_pins` and the release key boundary."""
+def own_package(expected_root: Path | None = None) -> bool:
+    """True when the imported `decoy` trust modules are one checkout's. With no argument that
+    is the checkout this file is in. A caller that must not trust where this file was imported
+    from passes its own repo root: `decoy` and `packaging_tools` must both resolve under it."""
+    if expected_root is None:
+        package = _CHECKOUT_PACKAGE
+        tools: Path | None = None
+    else:
+        root = Path(expected_root).resolve()
+        package, tools = root / "src" / "decoy", root / "packaging_tools"
+    if tools is not None and not Path(__file__).resolve().is_relative_to(tools):
+        return False
     return all(
-        Path(module.__file__ or "").resolve().is_relative_to(_CHECKOUT_PACKAGE)
+        Path(module.__file__ or "").resolve().is_relative_to(package)
         for module in (release_key, key_rotation_mod)
     )
 

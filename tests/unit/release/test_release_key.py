@@ -14,7 +14,7 @@ from tests.conftest import ReleasePins, public_pem
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._stage_fixture import ROOT
 
-from decoy.distribution import release_identity, release_key
+from decoy.distribution import key_rotation, release_identity, release_key
 
 rel_key = load_rel("_rel_key")
 RELEASE_DIR = ROOT / "scripts" / "release"
@@ -177,6 +177,26 @@ def test_a_decoy_package_of_another_checkout_is_refused(
     other = tmp_path / "other-worktree" / "src" / "decoy" / "distribution"
     other.mkdir(parents=True)
     monkeypatch.setattr(release_key, "__file__", str(other / "x.py"))
+    monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", _private_pem(release_pins.k1))
+    _refused("candidate_rotation_mismatch")
+    assert (calls.pin, calls.loader) == (0, 0)
+
+
+def test_another_worktree_first_on_the_import_path_is_refused(
+    release_pins: ReleasePins, calls: Calls, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Worktree B wins the import of both `candidate` and `decoy`, so every module agrees with
+    itself; only the script's own root can tell."""
+    from packaging_tools import candidate
+
+    other = tmp_path / "worktree-b"
+    for sub in ("src/decoy/distribution", "packaging_tools"):
+        (other / sub).mkdir(parents=True)
+    monkeypatch.setattr(candidate, "__file__", str(other / "packaging_tools" / "candidate.py"))
+    monkeypatch.setattr(candidate, "_CHECKOUT_PACKAGE", other / "src" / "decoy")
+    for module in (release_key, key_rotation):
+        monkeypatch.setattr(module, "__file__", str(other / "src/decoy/distribution/x.py"))
+    assert candidate.own_package()  # the old check is satisfied by B alone
     monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", _private_pem(release_pins.k1))
     _refused("candidate_rotation_mismatch")
     assert (calls.pin, calls.loader) == (0, 0)

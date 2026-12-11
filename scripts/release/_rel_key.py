@@ -8,6 +8,8 @@ dropped, because it can name the key file.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import _rel_inputs  # noqa: F401  (puts the repo root on sys.path)
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -17,6 +19,8 @@ from packaging_tools.verified_install import StepFailed
 from decoy.distribution import release_identity, signing
 from decoy.distribution import release_key as pin
 
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
 
 def release_key() -> Ed25519PrivateKey:
     """The release private key, after its public half is shown to be the committed main pin."""
@@ -24,7 +28,8 @@ def release_key() -> Ed25519PrivateKey:
         release_identity.validate()
     except release_identity.ReleaseIdentityError:
         raise StepFailed("release_identity_mismatch") from None
-    if not candidate.own_package():  # the pin must be this checkout's, not another worktree's
+    # The pin must come from the checkout this script is in, however the imports resolved.
+    if not candidate.own_package(_REPO_ROOT):
         raise StepFailed("candidate_rotation_mismatch")
     try:
         pinned = pin.committed_main_pem()
