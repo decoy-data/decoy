@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING, Final
 from decoy import _private_file
 from decoy._atomic import AtomicWriteError, describe, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
+from decoy._display import Loc
 from decoy._private_file import PrivateFileError
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import _pointer
@@ -217,8 +218,8 @@ class NoLocalOutput:
 class Split:
     """Two outputs in two roots; `first` and `second` are their config locations."""
 
-    first: str
-    second: str
+    first: Loc
+    second: Loc
 
 
 DeliveryRoot = Relative | Fixed | NoLocalOutput | Split
@@ -256,7 +257,7 @@ def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
     `--out-dir` an absolute output directly in that folder shares with the relative ones.
     """
     relative_key = _destination_key(fixed) if fixed is not None else ("relative",)
-    roots: list[tuple[str, tuple]] = []
+    roots: list[tuple[Loc, tuple]] = []
     folders: list[Path] = []
     placed = False
     for location, raw in relative_outputs(config_dict):
@@ -421,20 +422,20 @@ def _protected_collision(
     return None
 
 
-def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[str, str]]:
+def fixed_target_overwrites(config_dict: dict, directory: Path) -> list[tuple[str, Loc]]:
     """`(table, location)` for each relative file target that already exists in `directory`."""
-    found: list[tuple[str, str]] = []
+    found: list[tuple[str, Loc]] = []
     for location, raw in relative_outputs(config_dict):
-        if location.startswith("targets.") and is_placed_relative(raw):
+        if location.raw[0] == "targets" and is_placed_relative(raw):
             placed = contained_path(directory, raw)
             if placed is not None and placed.exists():
-                found.append((location.removeprefix("targets.").removesuffix(".path"), location))
+                found.append((str(location.raw[1]), location))
     return found
 
 
 def layout_issues(
     config: Path, config_dict: dict, placement: OutputPlacement = OutputPlacement()
-) -> list[tuple[str | None, LayoutError]]:
+) -> list[tuple[Loc | None, LayoutError]]:
     """The layout refusals the gate can find without writing (plan 3.14), with locations.
 
     Escape is judged on the text alone. With a relative output the project marker is read
@@ -455,7 +456,7 @@ def layout_issues(
         for location, raw in outputs
         if not is_placed_relative(raw) and not Path(raw).is_absolute()
     ]
-    issues: list[tuple[str | None, LayoutError]] = []
+    issues: list[tuple[Loc | None, LayoutError]] = []
     fixed = placement.directory if placement.kind == "fixed" else None
     folder: Path | None = None
     project_out: Path | None = None
@@ -553,7 +554,10 @@ def layout_issues(
         if clash is not None:
             first_location = next((c for c in clash if not c.startswith("--")), None)
             issues.append(
-                (first_location, OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]))
+                (
+                    Loc.parse(first_location, config_dict),
+                    OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]),
+                )
             )
         elif placement.result_allowlist and any(
             flag == "--result" and result_not_replaceable(path) for flag, path in placement.typed
@@ -595,7 +599,7 @@ def result_not_replaceable(path: Path) -> bool:
     return found.data != RESULT_PREFIX
 
 
-def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, str | None]]:
+def layout_failures(config: Path, config_dict: dict) -> list[tuple[str, str, Loc | None]]:
     """`layout_issues` as plain `(code, message, location)` rows for the preflight gate."""
     return [(err.code, err.message, loc) for loc, err in layout_issues(config, config_dict)]
 

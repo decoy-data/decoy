@@ -65,6 +65,7 @@ _VARIABLE_TOKEN_MESSAGE = (
 )
 _LOADER_CODE_PREFIXES = ("yaml.", "lang.")
 
+
 Locate = Callable[[str | None], Position | None]
 
 
@@ -229,7 +230,9 @@ def _problem(diagnostic: Any) -> ConfigProblem:
     place = None
     if span is not None:
         place = Position(span.line, span.column, span.end_line, span.end_column)
-    return ConfigProblem(diagnostic.code, diagnostic.message, place, diagnostic.hint)
+    engine = getattr(diagnostic, "engine_code", None)
+    message = f"{diagnostic.message} [{engine}]" if engine else diagnostic.message
+    return ConfigProblem(diagnostic.code, message, place, diagnostic.hint)
 
 
 def _load_decoy(text: str) -> PipelineFile:

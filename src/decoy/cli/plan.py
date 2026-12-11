@@ -76,13 +76,9 @@ def empty_profile_for_no_profile(config_dict: dict, engine_version: str):
     )
 
 
-def find_first_unique_column_path(config_dict: dict) -> str | None:
-    """Return the dotted path of the first column with cardinality_mode: unique,
-    or None if no such column exists.
-
-    Used by the --no-profile guard (H2). Path format matches the planner's
-    error-rendering convention: `tables.<name>.columns.<name>`.
-    """
+def find_first_unique_column(config_dict: dict) -> tuple[str, str] | None:
+    """Return `(table, column)` of the first column with cardinality_mode: unique,
+    or None if no such column exists. Used by the --no-profile guard (H2)."""
     tables = config_dict.get("tables", [])
     if not isinstance(tables, list):
         return None
@@ -95,5 +91,14 @@ def find_first_unique_column_path(config_dict: dict) -> str | None:
                 continue
             if col_entry.get("cardinality_mode") == "unique":
                 col_name = col_entry.get("name", "?")
-                return f"tables.{table_name}.columns.{col_name}"
+                return str(table_name), str(col_name)
     return None
+
+
+def find_first_unique_column_path(config_dict: dict) -> str | None:
+    """The dotted path of the first column with cardinality_mode: unique, or None.
+
+    Path format matches the planner's error-rendering convention:
+    `tables.<name>.columns.<name>`."""
+    found = find_first_unique_column(config_dict)
+    return None if found is None else f"tables.{found[0]}.columns.{found[1]}"

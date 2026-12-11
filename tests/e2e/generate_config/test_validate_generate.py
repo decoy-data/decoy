@@ -129,7 +129,7 @@ _PLAN_CELLS = [
     pytest.param([_faker(faker_kwargs={f"{_CANARY}_k": f"{_CANARY}_v"})], "generate_faker_kwargs_unknown",
                  "who", "faker_kwargs", id="faker-kwargs"),
     pytest.param([{**_SEQ, "name": "a"}, _formula(f"ghost + 1  # {_CANARY}", references=["ghost"])],
-                 "generate_formula_reference_unknown", "twice", "references.0",
+                 "generate_formula_reference_unknown", "twice", "references",
                  id="formula-reference-unknown"),
     pytest.param([{**_SEQ, "name": "a"}, _formula(f"a * 2  # {_CANARY}")],
                  "generate_formula_reference_missing", "twice", "formula",

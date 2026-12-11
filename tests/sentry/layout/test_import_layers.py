@@ -55,6 +55,7 @@ LAYERS: tuple[str, ...] = (
     "_source_positions | _stability",
     "_safe_messages",
     "_safe_slots",
+    "_display | _text_codes",
 )
 
 

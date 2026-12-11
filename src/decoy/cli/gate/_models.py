@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from decoy._display import Loc
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
@@ -47,7 +48,6 @@ def model_finding(status: ModelStatus, block: str = "post_scan") -> GateFinding:
         "error",
         reason.rpartition(".")[2],
         message,
-        f"{block}.detectors",
-        logical_path=f"{block}.detectors",
+        Loc.of(block, "detectors"),
         extra="ner" if status.source == "ner" else None,
     )

@@ -24,7 +24,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import message_of, name_text
+from decoy._safe_messages import message_of, token_text
 from decoy.cli import gen
 from decoy.cli.io import (
     OUTPUT_PATH_ESCAPES,
@@ -99,7 +99,7 @@ def _project_refusal_text(failure: LayoutError) -> SafeText:
         "SafeText",
         SafeText.literal_template(
             "{code}: the pipeline's project folder cannot be used.",
-            texts={"code": name_text(failure.code)},
+            texts={"code": token_text(failure.code)},
         ),
     )
 

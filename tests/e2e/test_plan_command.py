@@ -271,7 +271,26 @@ def test_rejects_unknown_provider(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", "compile", str(config_path), "--no-profile"])
     assert result.exit_code == 1
     assert "unknown_provider" in result.output
-    assert "totally_fake_provider" in result.output
+    # F31 AC1c: the provider name is a config value, so the CLI no longer echoes it. The engine
+    # still raises it with the name in its message (the control), and the output stays without it.
+    import decoy_engine
+    import pytest
+    from decoy_engine.plan import PlanCompileError
+
+    from decoy.cli.gate import compile_plan, validated_dump
+    from decoy.cli.plan import empty_profile_for_no_profile
+
+    with pytest.raises(PlanCompileError) as upstream:
+        compile_plan(
+            config,
+            empty_profile_for_no_profile(config, decoy_engine.__version__),
+            decoy_engine_version=decoy_engine.__version__,
+            base_dir=tmp_path,
+            no_profile=True,
+            validated=validated_dump(config),
+        )
+    assert "totally_fake_provider" in upstream.value.message
+    assert "totally_fake_provider" not in result.output
 
 
 def test_rejects_malformed_yaml(tmp_path: Path) -> None:

@@ -40,6 +40,8 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._display import shown, shown_items
+from decoy._safe_messages import failure_text, render
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
@@ -157,7 +159,7 @@ def compile(
     # reusable write/H1/H2 helpers); import them rather than reimplement (S2).
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
-        find_first_unique_column_path,
+        find_first_unique_column,
         render_plan_artifact,
     )
 
@@ -187,10 +189,18 @@ def compile(
     from decoy_engine import PipelineValidationError
     from decoy_engine.config import refuse_unreleased_delivery
 
+    from decoy.cli.gate._place import config_place
+
     try:
         refuse_unreleased_delivery(raw)
     except PipelineValidationError as exc:
-        _simple_error(state, config_path, str(exc), code=exc.code, location=exc.path)
+        _simple_error(
+            state,
+            config_path,
+            str(exc),
+            code=exc.code,
+            location=config_place(exc.path, raw).location,
+        )
         raise typer.Exit(code=EXIT_USAGE)
 
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
@@ -199,7 +209,7 @@ def compile(
 
     shared = early_schema_findings(raw)
     if shared:
-        lines = "\n".join(f"{f.location}: {f.message} [{f.code}]" for f in shared)
+        lines = "\n".join(f"{f.location}: {f.text} [{f.code}]" for f in shared)
         _simple_error(state, config_path, lines, code=shared[0].code)
         raise typer.Exit(code=EXIT_USAGE)
 
@@ -215,19 +225,22 @@ def compile(
     if use_profile:
         try:
             profile = profile_from_json(profile_path.read_text(encoding="utf-8"))
-        except (ValueError, KeyError) as exc:
+        except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
             _simple_error(
                 state,
                 config_path,
-                f"--profile {profile_path} did not parse as a Profile JSON: {exc}",
+                f"--profile {profile_path} did not parse as a Profile JSON.",
             )
             raise typer.Exit(code=EXIT_USAGE) from exc
     else:
         # H2 (reused from cli/plan.py): --no-profile cannot run the
         # pool-capacity pre-flight, so a cardinality_mode: unique column would
         # ship a plan whose runtime fails unpredictably. Hard-error here.
-        unique_column_path = find_first_unique_column_path(raw)
-        if unique_column_path is not None:
+        unique_column = find_first_unique_column(raw)
+        if unique_column is not None:
+            unique_column_path = (
+                f"tables.{shown(unique_column[0])}.columns.{shown(unique_column[1])}"
+            )
             _simple_error(
                 state,
                 config_path,
@@ -261,7 +274,7 @@ def compile(
             validated=validated,
         )
     except Exception as exc:
-        _compile_error(state, config_path, exc)
+        _compile_error(state, config_path, exc, raw)
         raise typer.Exit(code=EXIT_USAGE)
 
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).
@@ -282,7 +295,7 @@ def compile(
     generation = gen.generation_info(raw)
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
-    warnings_list = list(plan.plan_compile.warnings)
+    warning_count = len(plan.plan_compile.warnings)
 
     if state.mode is OutputMode.json:
         payload: dict = {
@@ -294,7 +307,7 @@ def compile(
             "compile_checks": {
                 "passed": checks_passed,
                 "skipped": checks_skipped,
-                "warnings": warnings_list,
+                "warning_count": warning_count,
             },
         }
         if out is not None:
@@ -302,10 +315,11 @@ def compile(
         if explain:
             payload["tables"] = tables_info
             payload["ordering"] = [
-                {"table": n.table, "columns": list(n.columns)} for n in plan.ordering
+                {"table": shown(n.table), "columns": [shown(c) for c in n.columns]}
+                for n in plan.ordering
             ]
             if generation is not None:
-                payload["generation"] = generation
+                payload["generation"] = _shown_generation(generation)
             payload["honesty_note"] = (
                 "Strategies are declared in the pipeline config by the user. "
                 "compile --explain verifies those declarations; it does not "
@@ -325,7 +339,7 @@ def compile(
     if explain:
         _render_explain(state, tables_info, plan, generation)
     else:
-        _render_summary(state, checks_passed, checks_skipped, warnings_list)
+        _render_summary(state, checks_passed, checks_skipped, warning_count)
 
     if out is not None:
         state.console.print(hint("Wrote plan artifact:"), code(str(out)))
@@ -341,11 +355,17 @@ def _simple_error(
     emit_error(state, "validate compile", msg, code=code, context=context)
 
 
-def _compile_error(state, config: Path, exc: Exception) -> None:
+def _compile_error(state, config: Path, exc: Exception, raw: object) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
+    from decoy_engine import DecoyError
+    from decoy_engine.config import PipelineConfigError
     from decoy_engine.plan import PlanCompileError
+
+    from decoy.cli.gate._place import config_place
+    from decoy.cli.gate._plan_text import plan_error_text
+    from decoy.ui.output import is_reason_code
 
     if isinstance(exc, PlanCompileError):
         # Shared with run/validate/preflight/plan: a spaCy-missing NER
@@ -353,10 +373,26 @@ def _compile_error(state, config: Path, exc: Exception) -> None:
         # engine's decoy-engine[ner] install line.
         from decoy.cli.extras import plan_compile_error_fields
 
-        err_code, message = plan_compile_error_fields(exc)
-        msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
+        err_code, message = plan_compile_error_fields(exc, raw)
+        msg = (
+            f"[{err_code}] {config_place(exc.path, raw).location or '<global>'}: {render(message)}"
+        )
+    elif isinstance(exc, PipelineConfigError):
+        # The schema runs first, so a schema error lands here. Its problems name fields and
+        # codes, the same lines `validate` prints for them.
+        from decoy.cli.gate import schema_findings
+
+        # No top-level `code`: a schema failure is not a coded refusal in the JSON document.
+        msg = "\n".join(
+            f"{f.location or '(root)'}: {f.text} [{f.code}]" for f in schema_findings(exc, raw)
+        )
     else:
-        msg = str(exc)
+        # An engine error shows its typed text or catalog summary; any other class, its label.
+        # Never `str(exc)`. A coded engine error also shows its code, as a plan error does.
+        msg = render(failure_text(exc))
+        shown = getattr(exc, "code", None)
+        if isinstance(exc, DecoyError) and is_reason_code(shown):
+            msg = f"[{shown}] {render(plan_error_text(exc, raw))}"
 
     from decoy.ui.output import OutputMode
 
@@ -402,28 +438,60 @@ def _extract_tables_info(raw: dict) -> list[dict]:
             continue
         if table.get("generate_columns") and not table.get("columns"):
             continue  # a generate table is shown by the generation section
-        tname = table.get("name", "?")
+        tname = shown(str(table.get("name", "?")))
         columns = table.get("columns") or []
         col_records = []
         for col in columns:
             if not isinstance(col, dict):
                 continue
-            strategy = col.get("strategy") or "none"
-            rationale = _RATIONALE_DECLARED if strategy != "none" else _RATIONALE_NONE
+            declared = str(col.get("strategy") or "none")
+            strategy = shown(declared)
+            rationale = _RATIONALE_DECLARED if declared != "none" else _RATIONALE_NONE
             col_records.append(
                 {
-                    "name": col.get("name", "?"),
+                    "name": shown(str(col.get("name", "?"))),
                     "strategy": strategy,
                     "provider": col.get("provider"),
                     "cardinality_mode": col.get("cardinality_mode"),
                     "deterministic": col.get("deterministic", False),
                     "vault": col.get("vault", False),
-                    "coherent_with": col.get("coherent_with") or [],
+                    "coherent_with": [shown(str(c)) for c in col.get("coherent_with") or []],
                     "rationale": rationale,
                 }
             )
         result.append({"name": tname, "columns": col_records})
     return result
+
+
+def _shown_generation(info: dict | None) -> dict | None:
+    """`generation_info` with each table, column and parent name through the display rule."""
+    if info is None:
+        return None
+    return {
+        **info,
+        "tables": [
+            {
+                **t,
+                "name": shown(str(t["name"])),
+                "columns": [{**c, "name": shown(str(c["name"]))} for c in t["columns"]],
+            }
+            for t in info["tables"]
+        ],
+        "references": [
+            {
+                **r,
+                **{
+                    k: shown(str(r[k]))
+                    for k in ("table", "column", "reference_table", "reference_column")
+                },
+            }
+            for r in info["references"]
+        ],
+        "order": [
+            {**n, "table": shown(str(n["table"])), "parents": [shown(str(p)) for p in n["parents"]]}
+            for n in info["order"]
+        ],
+    }
 
 
 def _render_explain(state, tables_info: list[dict], plan, generation: dict | None) -> None:
@@ -451,7 +519,7 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
         state.console.print(accent("Execution order:"))
         order_table = make_table("Step", "Table", "Columns")
         for i, node in enumerate(plan.ordering, 1):
-            order_table.add_row(str(i), node.table, ", ".join(node.columns))
+            order_table.add_row(str(i), shown(node.table), shown_items(list(node.columns)))
         state.console.print(order_table)
         state.console.print()
     elif generation is None:
@@ -479,28 +547,35 @@ def _render_explain(state, tables_info: list[dict], plan, generation: dict | Non
 def _render_generation(state, generation: dict) -> None:
     """The generate tables, their references and the order they are built in."""
     for table_info in generation["tables"]:
+        name = table_info["name"]
         state.console.print(
-            accent(f"Generate table: {table_info['name']}"), f"({table_info['rows']} rows)"
+            accent(f"Generate table: {shown(str(name))}"), f"({table_info['rows']} rows)"
         )
+        # Keyed by the original names: two columns that both display as `<withheld>` must not
+        # share a row. `shown` is applied only when a row is printed.
         refs = {
-            (r["table"], r["column"]): f"{r['reference_table']}.{r['reference_column']}"
+            (r["table"], r["column"]): (
+                f"{shown(str(r['reference_table']))}.{shown(str(r['reference_column']))}"
+            )
             for r in generation["references"]
         }
         table = make_table("Column", "Type", "References")
         for col in table_info["columns"]:
-            table.add_row(col["name"], col["type"], refs.get((table_info["name"], col["name"]), ""))
+            table.add_row(shown(str(col["name"])), col["type"], refs.get((name, col["name"]), ""))
         state.console.print(table)
         state.console.print()
     state.console.print(accent("Generation order:"), "parents are built first.")
     order_table = make_table("Step", "Table", "Parents")
     for i, node in enumerate(generation["order"], 1):
-        order_table.add_row(str(i), node["table"], ", ".join(node["parents"]) or "-")
+        order_table.add_row(
+            str(i), shown(str(node["table"])), shown_items([str(p) for p in node["parents"]]) or "-"
+        )
     state.console.print(order_table)
     state.console.print()
 
 
 def _render_summary(
-    state, checks_passed: list[str], checks_skipped: list[str], warnings: list[str]
+    state, checks_passed: list[str], checks_skipped: list[str], warning_count: int
 ) -> None:
     """Render a compact compile pass/fail summary."""
     state.console.print(
@@ -508,9 +583,7 @@ def _render_summary(
         f"{len(checks_passed)} checks passed,",
         f"{len(checks_skipped)} skipped (--no-profile).",
     )
-    if warnings:
-        for w in warnings:
-            state.console.print(warn("warning:"), w)
+    _render_warnings(state, warning_count)
     state.console.print()
     state.console.print(
         hint("Tip:"),
@@ -524,7 +597,7 @@ def _render_checks(state, plan) -> None:
     """Render the compile checks section."""
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
-    warnings_list = list(plan.plan_compile.warnings)
+    warning_count = len(plan.plan_compile.warnings)
 
     state.console.print(
         accent(
@@ -538,10 +611,16 @@ def _render_checks(state, plan) -> None:
     for c in checks_skipped:
         tbl.add_row(c, "skipped")
     state.console.print(tbl)
-    if warnings_list:
-        for w in warnings_list:
-            state.console.print(warn("warning:"), w)
+    _render_warnings(state, warning_count)
     state.console.print()
+
+
+def _render_warnings(state, count: int) -> None:
+    """One fixed line per warning. The engine's warning text can name a group or a column."""
+    from decoy.cli.gate import compile_warning_text
+
+    for _ in range(count):
+        state.console.print(warn("warning:"), render(compile_warning_text()))
 
 
 COMPILE_EPILOG = _COMPILE_EPILOG

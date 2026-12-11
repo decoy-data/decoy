@@ -91,7 +91,7 @@ def test_at_c3_validate_exits_capacity(tmp_path: Path) -> None:
     hits = [m for m in json.loads(result.stdout)["messages"] if m["code"] == _CODE]
     assert hits and hits[0]["severity"] == "error", result.stdout
     text = hits[0]["message"]
-    assert f"'{_TABLE}'" in text, text
+    assert text.startswith("INSUFFICIENT -- Generation budget exceeded."), text
     assert "row_count" in text, text
     assert "full-frame" not in text, text
     _no_canary(result)
@@ -102,7 +102,7 @@ def test_at_c3_validate_human_output(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", str(_config(tmp_path, _HUGE_ROWS))], env=_WIDE)
     assert result.exit_code == EXIT_CAPACITY, result.output
     text = " ".join(result.output.split())
-    assert "resident generation needs at least" in text, text
+    assert "INSUFFICIENT -- Generation budget exceeded." in text, text
     assert "full-frame" not in text, text
     _no_canary(result)
 

@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Any
+from dataclasses import dataclass, field, replace
+from typing import TYPE_CHECKING, Any
 
+from decoy._display import Loc
 from decoy._safe_messages import checked_or_legacy_str, render
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # The capacity check's name; `decoy.cli.gate` keys its chunked-route rule on it.
 CAPACITY_CHECK = "capacity.out_of_core_fk"
@@ -14,25 +18,47 @@ CAPACITY_CHECK = "capacity.out_of_core_fk"
 PLAN_UNCOMPILABLE_CHECK = "capacity.plan_uncompilable"
 
 
+def _checked(message: SafeText | str) -> SafeText | str:
+    """The message after the safe-text check, still typed when it came typed."""
+    return checked_or_legacy_str(message, site="preflight.check_result")
+
+
 @dataclass
 class _CheckResult:
     name: str
     status: str  # "pass" | "warn" | "fail"
-    message: str
+    message: SafeText | str
     location: str | None = None
     # OOM checker v1: the engine's capacity-refusal code (a member of its capacity set),
     # carried as its own field so a --json caller can assert on it directly
     # instead of parsing `message` text (R9).
     code: str | None = None
+    # The capacity text without its verdict prefix, kept so the chunked route can rebuild the
+    # advisory from typed text instead of cutting a prefix off a string.
+    detail: SafeText | None = None
 
     def __post_init__(self) -> None:
-        self.message = render(checked_or_legacy_str(self.message, site="preflight.check_result"))
+        # The one constructor of a check. A source or target key can be a URL with a password, so
+        # a location is built from its segments (`Loc.of`) and a plain string is refused. A name
+        # or code that carries a key is built the same way.
+        self.message = _checked(self.message)
+        if self.location is not None and not isinstance(self.location, Loc):
+            raise TypeError("a check location is built with Loc.of or Loc.parse")
+
+    @property
+    def text(self) -> str:
+        """The plain text for a sink, after the safe-text check. The one reader of `message`."""
+        return render(self.message)
+
+    def plain(self) -> _CheckResult:
+        """This check with its message as plain text, for a sink that prints a `str`."""
+        return replace(self, message=self.text)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
             "name": self.name,
             "status": self.status,
-            "message": self.message,
+            "message": self.text,
         }
         if self.location is not None:
             d["location"] = self.location
@@ -51,24 +77,44 @@ class _PreflightAccumulator:
     capacity_insufficient: bool = False
 
     def add_pass(
-        self, name: str, message: str, location: str | None = None, code: str | None = None
+        self,
+        name: str,
+        message: SafeText | str,
+        location: str | None = None,
+        code: str | None = None,
     ) -> None:
         self.checks.append(
             _CheckResult(name=name, status="pass", message=message, location=location, code=code)
         )
 
     def add_warn(
-        self, name: str, message: str, location: str | None = None, code: str | None = None
+        self,
+        name: str,
+        message: SafeText | str,
+        location: str | None = None,
+        code: str | None = None,
     ) -> None:
         self.checks.append(
             _CheckResult(name=name, status="warn", message=message, location=location, code=code)
         )
 
     def add_fail(
-        self, name: str, message: str, location: str | None = None, code: str | None = None
+        self,
+        name: str,
+        message: SafeText | str,
+        location: str | None = None,
+        code: str | None = None,
+        detail: SafeText | None = None,
     ) -> None:
         self.checks.append(
-            _CheckResult(name=name, status="fail", message=message, location=location, code=code)
+            _CheckResult(
+                name=name,
+                status="fail",
+                message=message,
+                location=location,
+                code=code,
+                detail=detail,
+            )
         )
 
     @property

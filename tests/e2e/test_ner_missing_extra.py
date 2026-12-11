@@ -89,16 +89,16 @@ class TestNerMissingExtraThroughRealCompile:
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # spaCy present, just not the requested model: the fix is `spacy
-        # download <model>`, not an extra -- the engine's own message (it names the wheel URL)
-        # should reach the operator unchanged (translate_ner_unavailable
-        # only rewrites ner_spacy_not_installed).
+        # download <model>`, not an extra, so `translate_ner_unavailable` leaves it alone and the
+        # finding keeps the engine's code. Its text is the catalog summary (F31 AC1c): the
+        # engine's message names a wheel URL, and the engine owns giving that raise typed text.
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: True)
         monkeypatch.setattr("decoy_engine.detection.ner.model_installed", lambda model: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg)])
         assert result.exit_code == EXIT_USAGE, result.output
         collapsed = " ".join(result.output.split())
-        assert "NER model 'en_core_web_sm' is not installed: install " in collapsed, result.output
+        assert "ner_model_not_installed: NER model not installed." in collapsed, result.output
         assert "decoy models install ner" not in collapsed, result.output
 
 

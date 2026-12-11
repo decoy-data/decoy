@@ -14,7 +14,7 @@ import logging
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot
+from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot, token_slot
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText as SafeText
@@ -39,6 +39,18 @@ def label_of(exc: BaseException) -> SafeText:
     if isinstance(name, SafeName):
         return cast("SafeText", SafeText.literal_template("{name}", names={"name": name}))
     return safe_error_label(exc)
+
+
+def failure_text(exc: BaseException) -> SafeText:
+    """The outbound text for an exception caught at a command boundary.
+
+    An engine error shows its own typed text or catalog summary (`render_failure`); any other
+    class shows its closed label. Never `str(exc)`, `args` or `.message`.
+    """
+    from decoy_engine import DecoyError
+    from decoy_engine.safe_output import render_failure
+
+    return render_failure(exc) if isinstance(exc, DecoyError) else label_of(exc)
 
 
 def record_sink_miss(site: str, exc: BaseException | None = None) -> SafeText:
@@ -97,6 +109,47 @@ def name_text(name: str) -> SafeText:
     return cast("SafeText", SafeText.literal_template("{name}", names={"name": name_slot(name)}))
 
 
+def token_text(token: str) -> SafeText:
+    """One closed-vocabulary word (a reason code, a version) as typed text."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.literal_template("{t}", names={"t": token_slot(token)}))
+
+
+def loc_text(loc: str) -> SafeText:
+    """A location as typed text. A `Loc` is rebuilt segment by segment through the name rule, so
+    a key withheld in its display text is withheld here too."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._display import Loc
+
+    raw = loc.raw if isinstance(loc, Loc) else (str(loc),)
+    out: SafeText | None = None
+    for seg in raw:
+        if isinstance(seg, int):
+            part = cast(
+                "SafeText", SafeText.literal_template("[{n}]", counts={"n": count_slot(seg)})
+            )
+            glue = "{head}{tail}"
+        elif seg == "*":
+            part, glue = cast("SafeText", SafeText.const("[*]")), "{head}{tail}"
+        else:
+            part, glue = name_text(seg), "{head}.{tail}"
+        if out is None:
+            out = part
+        elif glue == "{head}{tail}":
+            out = cast(
+                "SafeText",
+                SafeText.literal_template("{head}{tail}", texts={"head": out, "tail": part}),
+            )
+        else:
+            out = cast(
+                "SafeText",
+                SafeText.literal_template("{head}.{tail}", texts={"head": out, "tail": part}),
+            )
+    return out if out is not None else cast("SafeText", SafeText.const(""))
+
+
 def joined(parts: Sequence[SafeText]) -> SafeText:
     """`parts` joined with `, `. Every part is already typed text."""
     from decoy_engine.safe_output import SafeText
@@ -143,7 +196,7 @@ def atomic_write_text(code: str, number: int | None) -> SafeText:
     """
     from decoy_engine.safe_output import SafeText
 
-    shown = name_text(code)
+    shown = token_text(code)
     if not number:
         return shown
     reason = _errno_reason(number)

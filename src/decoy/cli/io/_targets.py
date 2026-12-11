@@ -35,6 +35,7 @@ from decoy._atomic import (
     staged_local_target,
     staged_private_target,
 )
+from decoy._display import shown
 from decoy.cli._sources import resolve_path
 from decoy.cli.io._compression import (
     PRIVATE_MEMBER_MODE,
@@ -142,7 +143,7 @@ def sample_target_format(table: str, entry: object) -> str:
     if fmt is None:
         raise TargetFormatError(
             FORMAT_UNKNOWN,
-            f"targets.{table}: unsupported target format; expected csv, parquet or fixed_width",
+            f"targets.{shown(table)}: unsupported target format; expected csv, parquet or fixed_width",
         )
     return fmt
 
@@ -169,7 +170,7 @@ def _entry_issue(
         return TargetFormatIssue(
             table,
             FORMAT_UNKNOWN,
-            f"targets.{table}: unsupported target format; expected csv, parquet or fixed_width",
+            f"targets.{shown(table)}: unsupported target format; expected csv, parquet or fixed_width",
         )
     path = Path(entry["path"])
     claimed = claimed_format(path)
@@ -177,17 +178,17 @@ def _entry_issue(
         return TargetFormatIssue(
             table,
             SUFFIX_MISMATCH,
-            f"targets.{table}: declared format '{fmt}' does not match the path suffix "
+            f"targets.{shown(table)}: declared format '{fmt}' does not match the path suffix "
             f"'{_format_suffix(path)}'; rename the file or change the format",
         )
-    message = _uncompressed_only_message(f"targets.{table}", fmt, path)
+    message = _uncompressed_only_message(f"targets.{shown(table)}", fmt, path)
     if message is not None:
         return TargetFormatIssue(table, SUFFIX_MISMATCH, message)
     if chunked and (fmt == "fixed_width" or is_archive_csv(fmt, path)):
         return TargetFormatIssue(
             table,
             STREAMING_UNSUPPORTED,
-            f"targets.{table}: --chunked cannot stream declared format '{fmt}' to this "
+            f"targets.{shown(table)}: --chunked cannot stream declared format '{fmt}' to this "
             "path (fixed_width, or CSV in a zip or tar archive); run without --chunked",
         )
     return None

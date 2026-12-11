@@ -8,6 +8,7 @@ type error on the expression that caused it rather than on the generated code.
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from decoy_engine import parse_pipeline_config
@@ -32,10 +33,11 @@ def validate(config: dict[str, Any], spans: SourceMap) -> None:
         for problem in error.problems:
             parts = segments(problem.location) or ()
             hint = _WHEN_HINT if parts and parts[-1] == "when" else None
-            text = f"{problem.text} [{problem.code}]"
             # A location that names no place (a wildcard) still has to land somewhere: the program.
             span = span_at(config, spans, problem.location) or nearest((), spans)
-            problems.append(diagnostic(CONFIG, span, hint, text=text))
+            problems.append(
+                dataclasses.replace(diagnostic(CONFIG, span, hint), engine_code=str(problem.code))
+            )
     else:
         return
     # Raised outside the handler so the engine error is not attached as context.

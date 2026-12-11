@@ -23,6 +23,7 @@ from typing import Any
 from decoy_engine import parse_pipeline_config
 from decoy_engine.config import PipelineConfigError
 
+from decoy._display import shown
 from decoy.lang import _ast as nodes
 from decoy.lang._codes import (
     CONVERT_DIFFERS,
@@ -116,7 +117,8 @@ def typed(value: Any) -> Any:
 
 def _options(items: dict[str, Any], path: str) -> tuple[nodes.Option, ...]:
     return tuple(
-        nodes.Option(_name(key), _value(item, f"{path}.{key}")) for key, item in items.items()
+        nodes.Option(_name(key), _value(item, f"{path}.{shown(str(key))}"))
+        for key, item in items.items()
     )
 
 
@@ -200,7 +202,7 @@ def _treatment(column: dict[str, Any], path: str) -> nodes.Treatment:
     provider_config = rest.pop("provider_config", {})
     clash = sorted(set(provider_config) & (column_fields() | set(COLUMN_SYNTAX)))
     if clash:
-        raise ConvertError(CONVERT_PROVIDER_CLASH, f"{path}.provider_config.{clash[0]}")
+        raise ConvertError(CONVERT_PROVIDER_CLASH, f"{path}.provider_config.{shown(str(clash[0]))}")
     call = _call(
         strategy, [] if provider is None else [provider], {**rest, **provider_config}, path
     )
@@ -306,8 +308,8 @@ def _mask_table(
         statements.extend(link for first, link in links if first == column_name)
     return nodes.Table(
         _name(name),
-        _connector(config["sources"][name], is_source=True, path=f"sources.{name}"),
-        _connector(config["targets"][name], is_source=False, path=f"targets.{name}"),
+        _connector(config["sources"][name], is_source=True, path=f"sources.{shown(str(name))}"),
+        _connector(config["targets"][name], is_source=False, path=f"targets.{shown(str(name))}"),
         tuple(statements),
         NOWHERE,
     )
@@ -395,7 +397,7 @@ def _generate_table(table: dict[str, Any], index: int, config: dict[str, Any]) -
     return nodes.Generate(
         _name(name),
         _value(_row_count(**table), f"{path}.row_count"),
-        _connector(config["targets"][name], is_source=False, path=f"targets.{name}"),
+        _connector(config["targets"][name], is_source=False, path=f"targets.{shown(str(name))}"),
         tuple(statements),
         NOWHERE,
     )
@@ -431,7 +433,7 @@ def _blocks(config: dict[str, Any]) -> tuple[nodes.Block, ...]:
     for name, entry in config.get("namespaces", {}).items():
         declared = [item.split(".", 1) for item in entry.get("declared_by", [])]
         if not declared or any(len(parts) != 2 for parts in declared):
-            raise ConvertError(CONVERT_NAMESPACE, f"namespaces.{name}")
+            raise ConvertError(CONVERT_NAMESPACE, f"namespaces.{shown(str(name))}")
         refs = tuple(nodes.Ref(_name(table), _name(column), NOWHERE) for table, column in declared)
         blocks.append(nodes.Block("namespace", _name(name), (), refs, (), NOWHERE))
     return tuple(blocks)
@@ -529,7 +531,7 @@ def _program(
     for block in ("sources", "targets"):
         stray = sorted(set(config.get(block, {})) - known)
         if stray:
-            raise ConvertError(CONVERT_STRAY, f"{block}.{stray[0]}")
+            raise ConvertError(CONVERT_STRAY, f"{block}.{shown(str(stray[0]))}")
     leftover = {key: item for key, item in config.items() if key not in BLOCK_SYNTAX}
     return nodes.Program(
         _name(config["name"]) if config.get("name") else None,
