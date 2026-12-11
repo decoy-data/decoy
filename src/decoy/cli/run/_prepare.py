@@ -146,7 +146,7 @@ def refuse_preview(ctx: RunContext) -> None:
 
     assert ctx.rows is not None
     flags = [
-        name_text(name)
+        token_text(name)
         for name, given in (
             ("--chunked", ctx.chunked),
             ("--chunk-size", ctx.chunk_size is not None),

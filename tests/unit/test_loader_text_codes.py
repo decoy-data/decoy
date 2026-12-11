@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from decoy._config_file import CHECKED_TEXT_CODES, ConfigProblem
+from decoy._config_file import ConfigProblem
+from decoy._loader_text import CHECKED_TEXT_CODES
 from decoy.cli.gate import problem_text
 from decoy.lang._codes import CODES
 

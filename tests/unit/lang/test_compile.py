@@ -273,7 +273,8 @@ def test_when_condition_becomes_one_line_of_canonical_text() -> None:
 def test_a_condition_the_engine_refuses_is_reported_on_the_condition() -> None:
     text = _with_rule("ssn : redact when country + 1 == 2")
     [problem] = _errors(text)
-    assert "when_outside_closed_grammar" in problem.message
+    assert problem.engine_code == "when_outside_closed_grammar"
+    assert "when_outside_closed_grammar" not in problem.message
     assert (problem.span.line, problem.span.column) == (
         7,
         text.splitlines()[6].index("country") + 1,

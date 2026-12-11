@@ -63,10 +63,10 @@ class Loc(str):
         cannot be cut in the middle. A segment the config does not declare shows only when it is
         a bare word, and the path ends there when it is not: what follows could be the rest of
         the same text. Returns None for no path."""
-        return cls.split(text, names=_declared(config))
+        return cls.tokenize(text, names=_declared(config))
 
     @classmethod
-    def split(
+    def tokenize(
         cls,
         text: str | None,
         *,

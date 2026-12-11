@@ -129,9 +129,9 @@ def test_two_withheld_columns_keep_their_own_reference_row(tmp_path: Path) -> No
         app, ["validate", "compile", str(_generate_config(tmp_path)), "--explain"]
     )
     assert result.exit_code == 0, result.output
-    rows = [r for r in result.output.splitlines() if "<withheld>" in r and "│" in r]
-    with_ref = [r for r in rows if "ids.n" in r]
-    assert len(with_ref) == 1, result.output
+    rows = [r for r in result.output.splitlines() if "<withheld>" in r]
+    assert len(rows) == 2, result.output
+    assert [("ids.n" in r) for r in rows] == [True, False], result.output
 
 
 def test_an_empty_array_profile_keeps_the_json_error_envelope(tmp_path: Path) -> None:

@@ -274,4 +274,4 @@ def config_place(path: object, config: object) -> ConfigPlace:
     option = ".".join(walk.options) if column is not None and walk.options else None
     table = walk.table
     # A declared name is one segment: the walk's own spans go to the one tokenizer.
-    return ConfigPlace(Loc.split(path[: walk.end], spans=walk.spans), table, column, option)
+    return ConfigPlace(Loc.tokenize(path[: walk.end], spans=walk.spans), table, column, option)

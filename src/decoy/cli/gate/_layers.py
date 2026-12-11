@@ -14,7 +14,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, NamedTuple, cast
+from typing import TYPE_CHECKING, Any, NamedTuple, Protocol, cast
 
 from decoy._config_file import (
     ConfigFileError,
@@ -248,7 +248,17 @@ def _exception_finding_text(what: SafeText, error: BaseException) -> SafeText:
     )
 
 
-def problem_text(problem: Any) -> SafeText | str:
+class _CodedProblem(Protocol):
+    """What `problem_text` reads: the code, and the text only for a checked loader code."""
+
+    @property
+    def code(self) -> str: ...
+
+    @property
+    def text(self) -> str: ...
+
+
+def problem_text(problem: _CodedProblem) -> SafeText | str:
     """The text of one config problem: its code's fixed catalog summary, never the engine's prose.
 
     The engine writes a table, column or source name into the prose of some refusals, so only
@@ -259,7 +269,7 @@ def problem_text(problem: Any) -> SafeText | str:
     """
     from decoy_engine.safe_output import SafeText, safe_reason_summary
 
-    from decoy._config_file import CHECKED_TEXT_CODES
+    from decoy._loader_text import CHECKED_TEXT_CODES
 
     code = str(problem.code)
     if code in CHECKED_TEXT_CODES:
@@ -561,7 +571,7 @@ def _run_compile_layer(
         )
         return findings
 
-    for _warning in plan.plan_compile.warnings:
+    for _ in range(len(plan.plan_compile.warnings)):
         # The engine's warning string is not shown: it can name a value. One fixed message.
         findings.append(
             GateFinding(

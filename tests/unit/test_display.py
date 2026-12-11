@@ -154,10 +154,10 @@ def test_parse_consumes_a_declared_key_whole_before_its_punctuation(key: str) ->
 
 
 def test_one_tokenizer_serves_parse_and_the_config_place_walk() -> None:
-    """Finding 7: `config_place` builds its `Loc` through `Loc.split`, not a copy of it."""
+    """Finding 7: `config_place` builds its `Loc` through `Loc.tokenize`, not a copy of it."""
     import inspect
 
     from decoy.cli.gate import _place
 
-    assert "Loc.split" in inspect.getsource(_place)
+    assert "Loc.tokenize" in inspect.getsource(_place)
     assert not hasattr(_place, "_loc")
