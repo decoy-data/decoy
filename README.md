@@ -49,7 +49,7 @@ Decoy ships as a signed bundle for Linux and macOS: a managed Python, the matchi
 native Rust companion and the CLI. One command installs it and puts `decoy` on your `PATH`:
 
 ```sh
-curl -LsSf https://decoy.dev/cli/install.sh | sh
+curl -LsSf https://trydecoy.com/cli/install.sh | sh
 decoy --version
 decoy doctor
 ```

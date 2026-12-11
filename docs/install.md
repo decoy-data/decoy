@@ -15,7 +15,7 @@ dropping to the slow path.
 Linux / macOS:
 
 ```sh
-curl -LsSf https://decoy.dev/cli/install.sh | sh
+curl -LsSf https://trydecoy.com/cli/install.sh | sh
 ```
 
 Windows is **not supported at launch** (see Supported platforms below).
