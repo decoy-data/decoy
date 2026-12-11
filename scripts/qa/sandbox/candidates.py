@@ -30,11 +30,24 @@ from scripts.qa.sandbox.session import Paths, Session, SessionConfig
 MAX_FILE = max(limit for kind in submission.TYPES.values() for limit in kind.limits.values())
 
 
+LINUX_TARGET = "linux-x86_64"  # the tester image and the bundle it runs are this target only
+
+
 def checked_context(paths: Paths, source: Path) -> findings.HarnessContext:
-    """The launcher's context file, read and checked before any folder is made for the tester."""
+    """The launcher's context file, read and checked before any folder is made for the tester.
+
+    Every structural value goes through the one registry `findings.write` uses, so a value that
+    would refuse each finding later refuses the session now. The platform must be the Linux target
+    the sandbox runs, or the findings would carry another platform's label.
+    """
     context = findings.read_context(source.read_text(encoding="utf-8"))
     if context.tester != paths.tester:
         raise SandboxError("the context file names another tester")
+    for name, value in context.fields().items():
+        if not findings.STRUCTURAL[name](str(value)):
+            raise SandboxError(f"the context file has a value the registry refuses: {name}")
+    if context.platform != LINUX_TARGET:
+        raise SandboxError("the context file names a platform the sandbox does not run")
     return context
 
 

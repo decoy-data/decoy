@@ -191,6 +191,42 @@ def test_skipped_entries_each_make_one_refused_event(env: Env) -> None:
     assert env.events() == ["p1-candidate-refused-1.toml", "p1-candidate-refused-2.toml"]
 
 
+def _context_file(env: Env, tmp_path: Path, **over: str) -> Path:
+    base = {
+        "tester": TESTER, "layer": "L1", "persona": "P1", "group": "run",
+        "platform": "linux-x86_64", "cli_version": "1.0.0", "engine_version": "1.0.0",
+        "bundle_digest": "sha256:ab", "corpus_item": "single-csv-s",
+    } | over  # fmt: skip
+    path = tmp_path / "context.toml"
+    path.write_bytes(findings._render(base))
+    return path
+
+
+def test_a_good_context_is_accepted(env: Env, tmp_path: Path) -> None:
+    got = candidates.checked_context(env.paths, _context_file(env, tmp_path))
+    assert got.platform == "linux-x86_64" and got.group == "run"
+
+
+@pytest.mark.parametrize(
+    ("over", "match"),
+    [
+        ({"platform": "macos-arm64"}, "platform"),  # a supported target, but not the Linux one
+        ({"platform": "linux-aarch64"}, "platform"),
+        ({"group": "no-such-group"}, "group"),
+        ({"layer": "L9"}, "layer"),
+        ({"cli_version": "1.0"}, "cli_version"),
+        ({"bundle_digest": "ab"}, "bundle_digest"),
+        ({"corpus_item": "no-such-item"}, "corpus_item"),
+        ({"tester": "p9"}, "another tester"),
+    ],
+)
+def test_a_context_the_registry_refuses_stops_the_launch_before_the_tester(
+    env: Env, tmp_path: Path, over: dict[str, str], match: str
+) -> None:
+    with pytest.raises(SandboxError, match=match):
+        candidates.checked_context(env.paths, _context_file(env, tmp_path, **over))
+
+
 def test_the_inbox_reader_skips_links_and_folders_and_keeps_regular_files(env: Env) -> None:
     inbox = env.session.inbox
     (inbox / "p1-aaaaaa.toml").write_text("ok")
