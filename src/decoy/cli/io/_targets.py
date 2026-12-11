@@ -29,13 +29,14 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.csv as pacsv
 
+import decoy.cli.io._target_text as _text
 from decoy._atomic import (
     ATOMIC_SYNC_FAILED,
     AtomicWriteError,
     staged_local_target,
     staged_private_target,
 )
-from decoy._display import shown
+from decoy._safe_messages import message_of, store_text
 from decoy.cli._sources import resolve_path
 from decoy.cli.io._compression import (
     PRIVATE_MEMBER_MODE,
@@ -50,6 +51,8 @@ from decoy.cli.io.resident._target_set import file_targets
 
 if TYPE_CHECKING:
     import pandas as pd
+
+    from decoy._safe_messages import SafeText
 
 SUFFIX_MISMATCH = "target_format_suffix_mismatch"
 STREAMING_UNSUPPORTED = "target_format_streaming_unsupported"
@@ -71,17 +74,16 @@ _CSV_BODY_OPTIONS = pacsv.WriteOptions(include_header=False, delimiter=",", quot
 _EXHAUSTED = object()  # a yielded chunk is never mistaken for the end
 _INT64_MIN, _INT64_MAX = -(2**63), 2**63 - 1
 _CANONICAL_INT = re.compile(r"0|-?[1-9][0-9]*")
-_STREAMING_REFUSAL = (
-    "--chunked cannot write a fixed_width target or a CSV inside a zip or tar archive; "
-    "run without --chunked"
-)
 
 
 class TargetFormatError(ValueError):
-    """A target the CLI refuses to write. The message never holds a path or a value."""
+    """A target the CLI refuses to write. The message is typed text and never holds a path or a
+    value; `str(exc)` reads the same."""
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
+    def __init__(self, code: str, message: SafeText) -> None:
+        store_text(self, message)
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))
         self.code = code
 
 
@@ -91,10 +93,10 @@ class TargetFormatIssue:
 
     table: str
     code: str
-    message: str
+    message: SafeText
 
 
-def _uncompressed_only_message(label: str, fmt: str, path: Path) -> str | None:
+def _uncompressed_only_message(label: SafeText, fmt: str, path: Path) -> SafeText | None:
     """Message for a Parquet or fixed-width file under a compression suffix, else None.
 
     Those writers never compress, so a `.gz` name would hold an uncompressed file.
@@ -105,15 +107,12 @@ def _uncompressed_only_message(label: str, fmt: str, path: Path) -> str | None:
     stem, method = split_compression(path)
     if method is None:
         return None
-    return (
-        f"{label}: declared format '{fmt}' cannot be written under the compression "
-        f"suffix '{name[len(stem) :]}'; rename the file or change the format"
-    )
+    return _text.uncompressed_only(label, fmt, name[len(stem) :])
 
 
 def check_output_path(path: Path) -> None:
     """Refuse a vault-reversal output (`-o`) whose suffix the writer cannot honour."""
-    message = _uncompressed_only_message("output", format_for_path(path), path)
+    message = _uncompressed_only_message(_text.output_label(), format_for_path(path), path)
     if message is not None:
         raise TargetFormatError(SUFFIX_MISMATCH, message)
 
@@ -141,10 +140,7 @@ def sample_target_format(table: str, entry: object) -> str:
         return "parquet"
     fmt = declared_format(declared)
     if fmt is None:
-        raise TargetFormatError(
-            FORMAT_UNKNOWN,
-            f"targets.{shown(table)}: unsupported target format; expected csv, parquet or fixed_width",
-        )
+        raise TargetFormatError(FORMAT_UNKNOWN, _text.unsupported_format(_text.target_label(table)))
     return fmt
 
 
@@ -170,7 +166,7 @@ def _entry_issue(
         return TargetFormatIssue(
             table,
             FORMAT_UNKNOWN,
-            f"targets.{shown(table)}: unsupported target format; expected csv, parquet or fixed_width",
+            _text.unsupported_format(_text.target_label(table)),
         )
     path = Path(entry["path"])
     claimed = claimed_format(path)
@@ -178,18 +174,16 @@ def _entry_issue(
         return TargetFormatIssue(
             table,
             SUFFIX_MISMATCH,
-            f"targets.{shown(table)}: declared format '{fmt}' does not match the path suffix "
-            f"'{_format_suffix(path)}'; rename the file or change the format",
+            _text.suffix_mismatch(_text.target_label(table), fmt, _format_suffix(path)),
         )
-    message = _uncompressed_only_message(f"targets.{shown(table)}", fmt, path)
+    message = _uncompressed_only_message(_text.target_label(table), fmt, path)
     if message is not None:
         return TargetFormatIssue(table, SUFFIX_MISMATCH, message)
     if chunked and (fmt == "fixed_width" or is_archive_csv(fmt, path)):
         return TargetFormatIssue(
             table,
             STREAMING_UNSUPPORTED,
-            f"targets.{shown(table)}: --chunked cannot stream declared format '{fmt}' to this "
-            "path (fixed_width, or CSV in a zip or tar archive); run without --chunked",
+            _text.streaming_unsupported(_text.target_label(table), fmt),
         )
     return None
 
@@ -224,7 +218,9 @@ def check_target_formats(config_dict: dict, *, chunked: bool) -> None:
     first = issues[0]
     message = first.message
     if first.code == STREAMING_UNSUPPORTED:
-        message = "; ".join(i.message for i in issues if i.code == STREAMING_UNSUPPORTED)
+        message = _text.joined_issues(
+            [i.message for i in issues if i.code == STREAMING_UNSUPPORTED]
+        )
     raise TargetFormatError(first.code, message)
 
 
@@ -241,9 +237,9 @@ def resolve_target_format(table: str, entry: Mapping[str, Any]) -> str:
 
 def _unreadable(fmt: object, layout: object) -> TargetFormatError | None:
     if not is_target_format(fmt):
-        return TargetFormatError(UNREADABLE, "the file's format cannot be determined")
+        return TargetFormatError(UNREADABLE, _text.unreadable_format())
     if fmt == "fixed_width" and (not isinstance(layout, Mapping) or not layout):
-        return TargetFormatError(UNREADABLE, "the file's format cannot be determined")
+        return TargetFormatError(UNREADABLE, _text.unreadable_format())
     return None
 
 
@@ -301,11 +297,7 @@ def entry_format(recorded: Mapping[str, Any]) -> tuple[str, Mapping[str, Any] | 
     format or fixed_width without a layout.
     """
     if "format" not in recorded:
-        raise TargetFormatError(
-            UNRECORDED,
-            "the evidence manifest entry records no format (written before format recording); "
-            "re-run the pipeline to write a new manifest",
-        )
+        raise TargetFormatError(UNRECORDED, _text.unrecorded_format())
     layout = recorded.get("layout")
     error = _unreadable(recorded["format"], layout)
     if error is not None:
@@ -445,14 +437,12 @@ def check_csv_types(
         if not _csv_type_allowed(field.type):
             raise TargetFormatError(
                 CSV_UNSUPPORTED_TYPE,
-                f"table {table_name!r} column {field.name!r} has Arrow type {field.type}, "
-                "which a CSV target cannot write; write a Parquet target instead",
+                _text.csv_unsupported_type(table_name, field.name, field.type),
             )
     if expected_schema is not None and schema.names != expected_schema.names:
         raise TargetFormatError(
             CSV_SCHEMA_DRIFT,
-            f"table {table_name!r} changed its columns between chunks: "
-            f"{expected_schema.names} became {schema.names}",
+            _text.csv_schema_drift(table_name, expected_schema.names, schema.names),
         )
 
 
@@ -534,7 +524,7 @@ def _write_fixed_width(table: pa.Table, layout: Mapping[str, Any] | None, path: 
     from decoy_engine import write_fixed_width
 
     if layout is None:
-        raise TargetFormatError(FORMAT_UNKNOWN, "a fixed_width target needs a layout")
+        raise TargetFormatError(FORMAT_UNKNOWN, _text.fixed_width_needs_layout())
     frame = _coerce_int_columns(table.to_pandas(), layout)
     write_fixed_width(frame, dict(layout), path)
 
@@ -566,7 +556,7 @@ def _write_table(
     import pyarrow.parquet as pq
     from decoy_engine import output_table
 
-    message = _uncompressed_only_message("output", fmt, path)
+    message = _uncompressed_only_message(_text.output_label(), fmt, path)
     if message is not None:
         raise TargetFormatError(SUFFIX_MISMATCH, message)
     frame = isinstance(data, pd.DataFrame)
@@ -576,7 +566,7 @@ def _write_table(
         _write_fixed_width(data, layout, path)
         return
     if fmt not in ("csv", "parquet"):
-        raise TargetFormatError(FORMAT_UNKNOWN, "unsupported target format")
+        raise TargetFormatError(FORMAT_UNKNOWN, _text.unsupported_plain())
     if fmt == "csv" and not isinstance(data, pd.DataFrame):
         check_csv_types("output", data.schema)
     named = _MEMBER_NAME.get() or path
@@ -629,7 +619,7 @@ def write_private_table(
     Fixed width is refused: the engine writer stages by itself and would not apply 0600.
     """
     if fmt == "fixed_width":
-        raise TargetFormatError(FORMAT_UNKNOWN, "a private output cannot be fixed_width")
+        raise TargetFormatError(FORMAT_UNKNOWN, _text.private_not_fixed_width())
     _MEMBER_NAME.set(None)
     _write_table(data, fmt, path, layout, PRIVATE_TARGET)
 
@@ -718,7 +708,7 @@ def write_chunked_output(
 
     out_path = layout.place_target(raw_path)
     if fmt not in ("csv", "parquet") or is_archive_csv(fmt, out_path):
-        raise TargetFormatError(STREAMING_UNSUPPORTED, _STREAMING_REFUSAL)
+        raise TargetFormatError(STREAMING_UNSUPPORTED, _text.streaming_refusal())
     chunks = iter(masked_iter)
     first = next(chunks, _EXHAUSTED)
     schema = None

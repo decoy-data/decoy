@@ -70,7 +70,7 @@ def test_k1_out_dir_error_keeps_the_code_and_the_message_contract() -> None:
     assert str(exc) == exc.message == OUTPUT_DIR_UNUSABLE.message()
     assert exc.args == (OUTPUT_DIR_UNUSABLE.message(),)
     assert exc.code == OUTPUT_DIR_UNUSABLE.code
-    assert str(message_of(exc)) == f"{exc.code}: {exc.message}"
+    assert str(message_of(exc)) == exc.message
 
 
 def test_k1_target_table_missing_names_each_table_as_a_name() -> None:
@@ -182,3 +182,122 @@ def test_k5_a_malformed_project_marker_keeps_its_path_and_remedy_for_sample(
         f"{marker} is not a valid Decoy project marker: it must be a small YAML file with "
         "`kind: decoy-project/v1`, owned by you and not a link."
     )
+
+
+# --- AC1f1: the io classes and the layout descriptors ---------------------------------------
+
+
+def test_k1_every_layout_descriptor_builds_typed_text_with_a_matching_str() -> None:
+    import inspect
+    from pathlib import Path as _Path
+
+    from decoy.cli.io import _layout_errors as registry
+
+    shown = {
+        "known": ("alpha", "beta"),
+        "close": "alpha",
+        "limit": 3,
+        "length": 300,
+        "rule": "key",
+        "name": "orders",
+        "declared": "orders",
+    }
+    descriptors = [*registry.GATE_DESCRIPTORS, *registry.WARNING_DESCRIPTORS]
+    assert len(descriptors) >= 29
+    for descriptor in descriptors:
+        fields = {
+            name: shown.get(name, _Path("a/b"))
+            for name in inspect.signature(descriptor.typed).parameters
+        }
+        with strict_checks():
+            error = descriptor.error(**fields)
+        typed = message_of(error)
+        assert type(typed) is SafeText, descriptor.code
+        assert str(error) == error.message == str(typed) == descriptor.message(**fields)
+        assert error.code == descriptor.code
+
+
+def test_k1_a_layout_slot_that_is_not_a_plain_name_or_path_shows_withheld() -> None:
+    from decoy.cli.io import PIPELINE_NAME_INVALID, PROJECT_ROOT_REFUSED
+
+    url = f"https://user:{CANARY}@host.example/x"
+    assert CANARY not in PIPELINE_NAME_INVALID.error(name=url).message
+    assert "<withheld>" in PIPELINE_NAME_INVALID.error(name=url).message
+    assert CANARY not in PROJECT_ROOT_REFUSED.error(path=url).message
+
+
+def test_k1_target_format_error_keeps_typed_text_and_reads_as_before() -> None:
+    from decoy.cli.io import TargetFormatError
+    from decoy.cli.io._target_text import unreadable_format
+
+    exc = TargetFormatError("target_format_unreadable", unreadable_format())
+    assert message_of(exc) == unreadable_format()
+    assert str(exc) == "the file's format cannot be determined"
+    assert exc.code == "target_format_unreadable"
+    with strict_checks(), pytest.raises(SinkMissError):
+        TargetFormatError("target_format_unreadable", CANARY)  # type: ignore[arg-type]
+    assert CANARY not in str(TargetFormatError("c", CANARY))  # type: ignore[arg-type]
+
+
+def test_k1_target_format_issue_text_names_the_table_through_the_display_rule() -> None:
+    from decoy.cli.io import target_format_issues
+
+    cfg = {"targets": {f"https://u:{CANARY}@h/x": {"type": "file", "path": "a.csv", "format": "x"}}}
+    (issue,) = target_format_issues(cfg, chunked=False)
+    assert type(issue.message) is SafeText
+    assert CANARY not in str(issue.message)
+    assert str(issue.message) == (
+        "targets.<withheld>: unsupported target format; expected csv, parquet or fixed_width"
+    )
+
+
+def test_k1_scan_set_format_error_keeps_text_and_prefixes_the_code_once() -> None:
+    from decoy.cli.io import ScanSetFormatError, scan_set_from_data
+
+    with strict_checks(), pytest.raises(ScanSetFormatError) as caught:
+        scan_set_from_data({"x": CANARY})
+    assert str(caught.value) == "scan.saved_scan_schema_unsupported: " + (
+        "the file has no scan_schema tag (expected scan-set/v1); "
+        "rerun decoy scan --output to save a new one"
+    )
+    assert type(message_of(caught.value)) is SafeText
+    with strict_checks(), pytest.raises(SinkMissError):
+        ScanSetFormatError(CANARY)  # type: ignore[arg-type]
+    with strict_checks(), pytest.raises(ScanSetFormatError) as odd:
+        scan_set_from_data({"scan_schema": f"scan-set/v9 {CANARY}"})
+    assert CANARY not in str(odd.value)
+
+
+def test_k1_scan_set_table_names_go_through_the_display_rule() -> None:
+    from decoy.cli.io import ScanSetFormatError, select_table
+
+    scan = {"tables": [{"name": "a"}, {"name": f"s3://u:{CANARY}@h/k"}]}
+    with pytest.raises(ScanSetFormatError) as caught:
+        select_table(scan, "other")
+    assert str(caught.value) == "the scan has no table other; it holds: a, <withheld>"
+
+
+def test_k1_duckdb_source_error_never_echoes_the_flag_value() -> None:
+    from decoy.cli._duckdb_source import DuckDBSourceError, parse_flag
+
+    for value in (
+        f"https://user:{CANARY}@host.example/db",
+        f"s3://user:{CANARY}@host.example/b=db.duckdb",
+        f"x y:{CANARY}=db.duckdb",
+    ):
+        with pytest.raises(DuckDBSourceError) as caught:
+            parse_flag(value)
+        assert CANARY not in str(caught.value)
+        assert type(message_of(caught.value)) is SafeText
+    with strict_checks(), pytest.raises(SinkMissError):
+        DuckDBSourceError(CANARY)  # type: ignore[arg-type]
+
+
+def test_k1_a_layout_refusal_is_a_typed_gate_finding(tmp_path: Path) -> None:
+    from decoy.cli.gate._layers import layout_findings
+
+    config = tmp_path / "pipeline.yaml"
+    raw = {"targets": {"t": {"type": "file", "format": "csv", "path": "../escape.csv"}}}
+    findings = layout_findings(config, raw)
+    assert findings
+    assert all(type(f.message) is SafeText for f in findings)

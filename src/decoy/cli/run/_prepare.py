@@ -356,18 +356,14 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     # over the staged Parquet unchanged.
     if ctx.duckdb_source:
         if ctx.evidence_out is not None:
-            raise DuckDBSourceError(
-                "--duckdb-source is not supported with --evidence-out yet "
-                "(the manifest's input fingerprint for a transient snapshot "
-                "is unspecified); run them separately."
-            )
+            raise DuckDBSourceError.with_evidence_out()
         if not isinstance(ctx.raw, dict):
-            raise DuckDBSourceError("--duckdb-source needs a mapping pipeline config")
+            raise DuckDBSourceError.needs_mapping_config()
         _raw_sources = ctx.raw.get("sources")
         if _raw_sources is None:
             _raw_sources = ctx.raw["sources"] = {}
         elif not isinstance(_raw_sources, dict):
-            raise DuckDBSourceError("pipeline `sources:` must be a mapping to use --duckdb-source")
+            raise DuckDBSourceError.sources_not_mapping()
         # Build the declared-table set defensively: a malformed `tables:`
         # (not a list, or non-string names) must NOT crash here with a
         # TypeError. When it is malformed, skip the flag's membership check
@@ -385,9 +381,8 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         _flags = parse_flags(ctx.duckdb_source)
         for _flag in _flags:
             if _tables_wellformed and _flag.table not in _declared:
-                raise DuckDBSourceError(
-                    f"--duckdb-source: {_flag.table!r} is not a table in the pipeline "
-                    f"`tables:` ({sorted(n for n in _declared if n)})"
+                raise DuckDBSourceError.table_not_declared(
+                    _flag.table, sorted(n for n in _declared if n)
                 )
         # The source-independent gate layers (config, compile) run on the placeholder config
         # first (r13): an invalid config keeps the gate's own error, and no database is opened.

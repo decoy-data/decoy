@@ -27,9 +27,14 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-_NOT_A_SCAN = "not a saved scan Decoy can read"
+import decoy.cli.io._scan_set_text as _text
+from decoy._safe_messages import coded, message_of, store_text
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 _SCHEMA_MAJOR = "scan-set/v1"
 # Only the exact version syntax is echoed: a looser shape admits values such as an SSN.
 _TAG_SHAPE = re.compile(r"^scan-set/v[0-9]{1,4}(?:\.[0-9]{1,4})?\Z")
@@ -44,9 +49,24 @@ SAVED_SCAN_SCHEMA_UNSUPPORTED = "scan.saved_scan_schema_unsupported"
 class ScanSetFormatError(ValueError):
     """The input is not a saved scan this CLI can read. The message is fixed text."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
-        super().__init__(message if code is None else f"{code}: {message}")
+    def __init__(self, message: SafeText, code: str | None = None) -> None:
+        text = message if code is None else coded(code, message)
+        store_text(self, text)
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))
         self.code = code
+
+    @classmethod
+    def no_library(cls) -> ScanSetFormatError:
+        return cls(_text.no_library())
+
+    @classmethod
+    def no_record(cls) -> ScanSetFormatError:
+        return cls(_text.no_record())
+
+    @classmethod
+    def too_few_records(cls) -> ScanSetFormatError:
+        return cls(_text.too_few_records())
 
 
 def load_scan_set(path_or_dash: str) -> dict[str, Any]:
@@ -70,13 +90,9 @@ def load_scan_set(path_or_dash: str) -> dict[str, Any]:
 def scan_set_from_data(data: object) -> dict[str, Any]:
     """The same interpretation for an already-parsed document."""
     if not isinstance(data, dict) or _has_non_finite(data):
-        raise ScanSetFormatError(_NOT_A_SCAN)
+        raise ScanSetFormatError(_text.not_a_scan())
     if "scan_schema" not in data:
-        raise ScanSetFormatError(
-            f"the file has no scan_schema tag (expected {_SCHEMA_MAJOR}); "
-            "rerun decoy scan --output to save a new one",
-            SAVED_SCAN_SCHEMA_UNSUPPORTED,
-        )
+        raise ScanSetFormatError(_text.no_schema_tag(), SAVED_SCAN_SCHEMA_UNSUPPORTED)
     return _from_core(data)
 
 
@@ -106,13 +122,11 @@ def select_table(scan_set: dict[str, Any], table: str | None) -> dict[str, Any]:
     if table is None:
         if len(tables) == 1:
             return dict(tables[0])
-        raise ScanSetFormatError(
-            f"the scan holds {len(tables)} tables ({', '.join(names)}); pass --table NAME"
-        )
+        raise ScanSetFormatError(_text.several_tables(names))
     for t in tables:
         if t["name"] == table:
             return dict(t)
-    raise ScanSetFormatError(f"the scan has no table {table!r}; it holds: {', '.join(names)}")
+    raise ScanSetFormatError(_text.no_such_table(table, names))
 
 
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:
@@ -120,15 +134,8 @@ def _from_core(data: dict[str, Any]) -> dict[str, Any]:
 
     tag = data.get("scan_schema")
     if not (isinstance(tag, str) and (tag == _SCHEMA_MAJOR or tag.startswith(_SCHEMA_MAJOR + "."))):
-        shown = (
-            f"scan_schema {tag} is not supported"
-            if isinstance(tag, str) and _TAG_SHAPE.fullmatch(tag)
-            else "unsupported scan_schema value"
-        )
-        raise ScanSetFormatError(
-            f"{shown} (expected {_SCHEMA_MAJOR})",
-            SAVED_SCAN_SCHEMA_UNSUPPORTED,
-        )
+        echoed = tag if isinstance(tag, str) and _TAG_SHAPE.fullmatch(tag) else None
+        raise ScanSetFormatError(_text.schema_unsupported(echoed), SAVED_SCAN_SCHEMA_UNSUPPORTED)
     failed = False
     try:
         model = ScanSetCoreRead.model_validate({**data, "scan_schema": _SCHEMA_MAJOR})
@@ -136,7 +143,7 @@ def _from_core(data: dict[str, Any]) -> dict[str, Any]:
         failed = True
     # Raised outside the handler: a validation error carries the input and must not chain.
     if failed:
-        raise ScanSetFormatError(_NOT_A_SCAN)
+        raise ScanSetFormatError(_text.not_a_scan())
     dumped: dict[str, Any] = model.model_dump()
     return dumped
 
@@ -159,13 +166,11 @@ def _from_record(raw: str, path: Path | None) -> dict[str, Any]:
     except records.RecordError:
         failed = True
     if failed:
-        raise ScanSetFormatError("the record is corrupt or cannot be read", runtime.RECORD_CORRUPT)
+        raise ScanSetFormatError(_text.record_corrupt(), runtime.RECORD_CORRUPT)
     if isinstance(decoded, records.RecordNeedsNewer):
-        raise ScanSetFormatError("the record was written by a newer Decoy; upgrade to read it")
+        raise ScanSetFormatError(_text.record_newer())
     if decoded.kind != _RECORD_KIND:
-        raise ScanSetFormatError("the record is not a scan record")
+        raise ScanSetFormatError(_text.record_not_scan())
     if path is not None and not object_file_matches_id(path, decoded.id):
-        raise ScanSetFormatError(
-            "the record file name does not match its id", runtime.RECORD_CORRUPT
-        )
+        raise ScanSetFormatError(_text.record_name_mismatch(), runtime.RECORD_CORRUPT)
     return scan_set_from_data(dict(decoded.raw["payload"]))

@@ -190,8 +190,8 @@ def test_the_depth_refusal_names_the_table_and_the_limit_and_no_value(tmp_path: 
     ((code, message, location),) = layout_failures(yml, cfg)
     assert code == "layout.delivery_member_too_deep"
     assert location is not None and "t1" in location
-    assert str(_placement.STRICT_MEMBER_DEPTH) in message
-    assert "secret-folder" not in message
+    assert str(_placement.STRICT_MEMBER_DEPTH) in str(message)
+    assert "secret-folder" not in str(message)
 
 
 # --- the sink opens on a root it knows ------------------------------------------------------

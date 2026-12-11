@@ -33,9 +33,6 @@ if TYPE_CHECKING:
     from decoy.cli.library import Library
 
 KIND = "scan-set"
-_NO_LIBRARY = "no library is available here to read a scan record from"
-_NO_RECORD = "no scan record matches that id or ref (or the id is ambiguous)"
-_FEW = "the library holds fewer than two scan records with the same tables"
 
 
 def _open(flag: str | None) -> Library:
@@ -49,7 +46,7 @@ def _open(flag: str | None) -> Library:
         failed = True
         library = None
     if failed or library is None:
-        raise ScanSetFormatError(_NO_LIBRARY)
+        raise ScanSetFormatError.no_library()
     return library
 
 
@@ -78,7 +75,7 @@ def saved_scan_path(text: str, library: str | None) -> str:
     except (TargetError, LibraryError):
         found = None
     if found is None:
-        raise ScanSetFormatError(_NO_RECORD)
+        raise ScanSetFormatError.no_record()
     return str(found)
 
 
@@ -88,14 +85,14 @@ def latest_pair(library: str | None) -> tuple[str, str]:
     lib = _open(library)
     rows = lib.rows(kind=KIND)
     if not rows:
-        raise ScanSetFormatError(_FEW)
+        raise ScanSetFormatError.too_few_records()
     newest = rows[-1]
     same = [r for r in rows if r.tables == newest.tables]
     if len(same) < 2:
-        raise ScanSetFormatError(_FEW)
+        raise ScanSetFormatError.too_few_records()
     paths = [lib.object_path(r.id) for r in (same[-2], same[-1])]
     if None in paths:
-        raise ScanSetFormatError(_FEW)
+        raise ScanSetFormatError.too_few_records()
     return str(paths[0]), str(paths[1])
 
 

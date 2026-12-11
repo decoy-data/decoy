@@ -25,7 +25,10 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable
 from pathlib import Path
-from typing import NamedTuple, overload
+from typing import TYPE_CHECKING, NamedTuple, cast, overload
+
+from decoy._safe_messages import SafeMessageError, joined, label_of, name_text
+from decoy._safe_slots import path_slot
 
 # A relation name we will interpolate into `COPY (SELECT * FROM <name>)`. The
 # allowlist is exactly a simple SQL identifier, so the name cannot carry a
@@ -34,10 +37,31 @@ from typing import NamedTuple, overload
 _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
-class DuckDBSourceError(Exception):
+class DuckDBSourceError(SafeMessageError):
     """A `--duckdb-source` the operator can fix: a malformed flag value, a
     missing database file, an unknown relation, or an unreadable database.
-    `decoy run` maps it to EXIT_USAGE and never prints a traceback."""
+    `decoy run` maps it to EXIT_USAGE and never prints a traceback. The text is typed and holds
+    no part of the flag value."""
+
+    @classmethod
+    def with_evidence_out(cls) -> DuckDBSourceError:
+        return cls(_text_with_evidence_out())
+
+    @classmethod
+    def needs_mapping_config(cls) -> DuckDBSourceError:
+        return cls(_text_needs_mapping_config())
+
+    @classmethod
+    def sources_not_mapping(cls) -> DuckDBSourceError:
+        return cls(_text_sources_not_mapping())
+
+    @classmethod
+    def table_not_declared(cls, table: str, declared: list[str]) -> DuckDBSourceError:
+        return cls(_text_table_not_declared(table, declared))
+
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 class DuckDBFlag(NamedTuple):
@@ -60,16 +84,13 @@ def parse_flag(value: str) -> tuple[str, str]:
     """
     table, sep, db_path = value.partition("=")
     if not sep:
-        raise DuckDBSourceError(f"--duckdb-source: expected TABLE=DB_PATH, got {value!r}")
+        raise DuckDBSourceError(_text_expected_table_eq_path())
     table = table.strip()
     db_path = db_path.strip()
     if not _IDENT_RE.match(table):
-        raise DuckDBSourceError(
-            f"--duckdb-source: table name {table!r} is not a simple identifier "
-            "(letters, digits, underscore; not starting with a digit)"
-        )
+        raise DuckDBSourceError(_text_not_an_identifier(table))
     if not db_path:
-        raise DuckDBSourceError(f"--duckdb-source: {table!r} has an empty DB_PATH")
+        raise DuckDBSourceError(_text_empty_path(table))
     return table, db_path
 
 
@@ -97,20 +118,18 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
     it is already constrained to a simple identifier by `parse_flag`.
     """
     if not db_path.exists() or not db_path.is_file():
-        raise DuckDBSourceError(f"--duckdb-source: database file not found: {db_path}")
+        raise DuckDBSourceError(_text_file_not_found(db_path))
     if not _IDENT_RE.match(relation):
         # Defensive: callers pass a parse_flag-validated name, but never trust a
         # raw identifier into the COPY below.
-        raise DuckDBSourceError(f"--duckdb-source: invalid relation name {relation!r}")
+        raise DuckDBSourceError(_text_invalid_relation(relation))
 
     import duckdb
 
     try:
         conn = duckdb.connect(str(db_path), read_only=True)
     except Exception as exc:
-        raise DuckDBSourceError(
-            f"--duckdb-source: cannot open {db_path} read-only ({type(exc).__name__})"
-        ) from None
+        raise DuckDBSourceError(_text_cannot_open(db_path, exc)) from None
     try:
         # Match only the default (current) schema, so the lookup agrees with the
         # unqualified COPY below: a table that exists ONLY in a non-default schema
@@ -123,9 +142,7 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
             [relation],
         ).fetchone()
         if not row:
-            raise DuckDBSourceError(
-                f"--duckdb-source: relation {relation!r} not found in {db_path}"
-            )
+            raise DuckDBSourceError(_text_relation_not_found(relation, db_path))
         # Use the catalog's exact-case name, double-quoted, so a table whose name
         # is a SQL reserved word (e.g. ``order``) or a case variant reads correctly.
         # The name comes from the catalog (not the caller), the caller's name
@@ -141,9 +158,155 @@ def acquire_relation(db_path: Path, relation: str, dest_dir: Path | None) -> Pat
     except DuckDBSourceError:
         raise
     except Exception as exc:
-        raise DuckDBSourceError(
-            f"--duckdb-source: failed reading {relation!r} from {db_path} ({type(exc).__name__})"
-        ) from None
+        raise DuckDBSourceError(_text_read_failed(relation, db_path, exc)) from None
     finally:
         conn.close()
     return dest
+
+
+# --- the fixed text of each refusal, as typed text ------------------------------------
+
+
+def _db_text(path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template("{path}", paths={"path": path_slot(str(path))}),
+    )
+
+
+def _text_expected_table_eq_path() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("--duckdb-source: expected TABLE=DB_PATH"))
+
+
+def _text_not_an_identifier(table: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: table name {table} is not a simple identifier "
+            "(letters, digits, underscore; not starting with a digit)",
+            texts={"table": name_text(table)},
+        ),
+    )
+
+
+def _text_empty_path(table: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: {table} has an empty DB_PATH", texts={"table": name_text(table)}
+        ),
+    )
+
+
+def _text_file_not_found(path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: database file not found: {path}", texts={"path": _db_text(path)}
+        ),
+    )
+
+
+def _text_invalid_relation(relation: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: invalid relation name {relation}",
+            texts={"relation": name_text(relation)},
+        ),
+    )
+
+
+def _text_cannot_open(path: object, error: BaseException) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: cannot open {path} read-only ({label})",
+            texts={"path": _db_text(path), "label": label_of(error)},
+        ),
+    )
+
+
+def _text_relation_not_found(relation: str, path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: relation {relation} not found in {path}",
+            texts={"relation": name_text(relation), "path": _db_text(path)},
+        ),
+    )
+
+
+def _text_read_failed(relation: str, path: object, error: BaseException) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: failed reading {relation} from {path} ({label})",
+            texts={
+                "relation": name_text(relation),
+                "path": _db_text(path),
+                "label": label_of(error),
+            },
+        ),
+    )
+
+
+def _text_with_evidence_out() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "--duckdb-source is not supported with --evidence-out yet "
+            "(the manifest's input fingerprint for a transient snapshot "
+            "is unspecified); run them separately."
+        ),
+    )
+
+
+def _text_needs_mapping_config() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("--duckdb-source needs a mapping pipeline config"))
+
+
+def _text_sources_not_mapping() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const("pipeline `sources:` must be a mapping to use --duckdb-source"),
+    )
+
+
+def _text_table_not_declared(table: str, declared: list[str]) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--duckdb-source: {table} is not a table in the pipeline `tables:` ({declared})",
+            texts={
+                "table": name_text(table),
+                "declared": joined([name_text(n) for n in declared]),
+            },
+        ),
+    )

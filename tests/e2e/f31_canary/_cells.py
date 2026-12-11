@@ -155,6 +155,11 @@ def _weak_secret(p: Path) -> Scenario:
     )
 
 
+def _duckdb_flag(p: Path, value: str) -> Scenario:
+    cfg = _config(p, [_ID], keyed=False)
+    return Scenario(["run", str(cfg), "--no-native", "--duckdb-source", value], 1)
+
+
 def _subset_expr(p: Path) -> Path:
     pq = p / "t.parquet"
     import polars as pl
@@ -376,6 +381,16 @@ CELLS: list[Cell] = [
         lambda p, _: Scenario(["run", str(_cfg_default(p)), "--no-native"], 1),
     ),
     Cell("run-notify", "run", _notify),
+    Cell(
+        "run-duckdb-flag-url",
+        "run",
+        lambda p, _: _duckdb_flag(p, f"https://user:{PW}@host.example/data.duckdb"),
+    ),
+    Cell(
+        "run-duckdb-flag-url-table",
+        "run",
+        lambda p, _: _duckdb_flag(p, f"s3://user:{PW}@host.example/b=data.duckdb"),
+    ),
     Cell("run-weak-secret", "run", lambda p, _: _weak_secret(p)),
     Cell(
         "subset-expression",

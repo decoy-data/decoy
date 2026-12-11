@@ -65,7 +65,7 @@ def test_validate_reports_the_contradiction(tmp_path: Path) -> None:
     assert finding["severity"] == "error"
     assert finding["location"] == "targets.people.format"
     expected = _targets.target_format_issues(yaml.safe_load(config.read_text()), chunked=False)
-    assert finding["message"] == expected[0].message
+    assert finding["message"] == str(expected[0].message)
     # The envelope's own `config` key echoes the path the caller passed; the finding must not.
     assert str(tmp_path) not in json.dumps(finding)
 

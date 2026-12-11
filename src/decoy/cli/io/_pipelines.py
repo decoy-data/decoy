@@ -264,8 +264,8 @@ def _by_name(token: PipelineToken) -> PipelineRef:
         raise PIPELINE_UNKNOWN.error(
             name=name,
             root=project.root,
-            known=", ".join(names) or "none",
-            close=f" Did you mean {close[0]}?" if close else "",
+            known=names,
+            close=close[0] if close else None,
         )
     return member_ref(project, name)
 
@@ -279,7 +279,7 @@ def member_ref(project: Project, name: str) -> PipelineRef:
     """
     yaml = member_file(project.root, name)
     if yaml is None:
-        raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known="none", close="")
+        raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known=(), close=None)
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, project.root):
         raise PROJECT_MISMATCH.error(

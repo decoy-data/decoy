@@ -122,11 +122,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
             issues.append(
                 (
                     Loc.of("targets", table, field),
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject,
-                        rule=f"has a {field} that is not a plain object path (no leading or "
-                        "trailing slash, empty or dot segment, or control character)",
-                    ),
+                    CLOUD_TARGET_INVALID.error(subject=subject, rule="key", field=field),
                 )
             )
             continue
@@ -135,9 +131,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
             issues.append(
                 (
                     Loc.of("targets", table, field),
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject, rule="uses the reserved file name MANIFEST"
-                    ),
+                    CLOUD_TARGET_INVALID.error(subject=subject, rule="reserved"),
                 )
             )
         elif basename in seen:
@@ -145,7 +139,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
                 (
                     Loc.of("targets", table, field),
                     CLOUD_TARGET_INVALID.error(
-                        subject=subject, rule=f"shares its file name with table {seen[basename]}"
+                        subject=subject, rule="shared", other=seen[basename]
                     ),
                 )
             )
