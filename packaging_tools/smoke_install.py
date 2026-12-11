@@ -328,7 +328,7 @@ def _make_no_native_bundle(work: Path, dist: Path, key_path: Path) -> Path:
     (stage / m.MANIFEST_SIG_NAME).write_text(sign_bytes(man_bytes, k))
     tarball = out / "decoy-0.1.0-linux-x86_64.tar.gz"
     _deterministic_tar_gz(stage, tarball)
-    (tarball.with_name(tarball.name + ".sha256")).write_text(f"{m.sha256_file(tarball)}  {tarball.name}\n")
+    (tarball.with_name(tarball.name + ".sha256")).write_bytes(m.checksum_line(m.sha256_file(tarball), tarball.name))
     sign_file(tarball, k)
     return out
 

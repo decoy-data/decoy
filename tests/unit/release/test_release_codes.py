@@ -18,18 +18,21 @@ ROOT = Path(__file__).resolve().parents[3]
 # Modules that emit release codes. A later slice that adds one adds its glob here.
 WALKED = (
     "packaging_tools/candidate.py",
+    "packaging_tools/release_expectations.py",
     "packaging_tools/smoke_install.py",
     "packaging_tools/_verified_install.py",
     "packaging_tools/smoke_*.py",
     "packaging_tools/smoke/*.py",
     "scripts/release/_rel_*.py",
 )
+# Files that raise their codes as `ValueError("<code>")` instead of `StepFailed`.
+VALUE_ERROR_FILES = {"candidate.py", "release_expectations.py"}
 SHAPE = re.compile(r"[a-z][a-z0-9]*(_[a-z0-9]+)+")
 _FAIL_LINE = re.compile(r"\bFAIL (\w+)")
 
 
 def emitted_codes(source: str, *, value_error: bool) -> set[str]:
-    """Codes one module emits: `StepFailed("code")`, in `candidate.py` also `ValueError("code")`,
+    """Codes one module emits: `StepFailed("code")`, in `VALUE_ERROR_FILES` also `ValueError("code")`,
     and the `FAIL code` lines the smoke harness writes itself."""
     emitters = {"StepFailed"} | ({"ValueError"} if value_error else set())
     found: set[str] = set()
@@ -64,7 +67,7 @@ def live_emitted() -> set[str]:
     found: set[str] = set()
     for path in walked_files():
         found |= emitted_codes(
-            path.read_text(encoding="utf-8"), value_error=path.name == "candidate.py"
+            path.read_text(encoding="utf-8"), value_error=path.name in VALUE_ERROR_FILES
         )
     return found
 

@@ -254,16 +254,29 @@ def _cmd_pubkeys(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_inject_keys(args: argparse.Namespace) -> int:
-    text = Path(args.infile).read_text(encoding="utf-8")
+# The committed installer template, with both key placeholders still in it.
+INSTALLER_TEMPLATE = Path(__file__).resolve().parent / "install" / "install.sh"
+
+
+def render_installer(template: str, public_pem: str) -> str:
+    """``template`` with both placeholders replaced by the two pinned forms of ``public_pem``,
+    then `check_keys`. No private key is needed, so a checking host can render the installer."""
     # Exactly one of each: replacing a second copy (a literal in a case pattern, say) would make
     # the released installer read its own real key as a placeholder.
-    if text.count(_PEM_PLACEHOLDER) != 1 or text.count(_SSH_PLACEHOLDER) != 1:
+    if template.count(_PEM_PLACEHOLDER) != 1 or template.count(_SSH_PLACEHOLDER) != 1:
         raise ValueError("placeholder missing or repeated")
-    pem, ssh = pinned_forms(_key_file(args.key))
-    text = text.replace(_PEM_PLACEHOLDER, pem).replace(_SSH_PLACEHOLDER, ssh)
+    public = serialization.load_pem_public_key(public_pem.encode("ascii"))
+    if not isinstance(public, Ed25519PublicKey):
+        raise ValueError("not an Ed25519 key")
+    pem, ssh = _public_forms(public)
+    text = template.replace(_PEM_PLACEHOLDER, pem).replace(_SSH_PLACEHOLDER, ssh)
     check_keys(text)
-    _write_atomic(args.out, text)
+    return text
+
+
+def _cmd_inject_keys(args: argparse.Namespace) -> int:
+    template = Path(args.infile).read_text(encoding="utf-8")
+    _write_atomic(args.out, render_installer(template, public_key_pem(_key_file(args.key))))
     return 0
 
 
