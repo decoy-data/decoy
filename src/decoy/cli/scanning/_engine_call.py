@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Final
 
+from decoy.ui.output import json_cell
+
 if TYPE_CHECKING:
     from decoy_engine import PreparedDeclaredSources, PreScanConfig, ScanSet
 
@@ -93,7 +95,7 @@ def scan_descriptors(
 
 def core_bytes(core: Mapping[str, Any]) -> bytes:
     """A saved scan file: the one serializer for `--output FILE` and the demo's `scan.json`."""
-    return json.dumps(core, indent=2, default=str).encode("utf-8")
+    return json.dumps(core, indent=2, default=json_cell).encode("utf-8")
 
 
 def detail_document(result: ScanSet) -> dict[str, Any]:

@@ -9,7 +9,6 @@ parent. The run itself stays in `cli/run/`; this module holds the pure parts.
 from __future__ import annotations
 
 import copy
-import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
@@ -89,7 +88,7 @@ def sample_tables(
     out = []
     for name in names:
         table = outputs[name]
-        sample = json.loads(json.dumps(table.slice(0, rows).to_pylist(), default=str))
+        sample = table.slice(0, rows).to_pylist()
         out.append(
             {
                 "name": name,

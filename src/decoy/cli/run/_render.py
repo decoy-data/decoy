@@ -1,7 +1,6 @@
 """The success tail of `decoy run`: JSON payload, summary card, report sections and the
 `--post-validate-enforce` exit."""
 
-import datetime as dt
 from pathlib import Path
 from typing import Any
 
@@ -26,25 +25,6 @@ from decoy.ui.summary import (
     warning_records,
 )
 from decoy.ui.theme import warn
-
-
-def _json_safe(value: Any) -> Any:
-    """`value` with every cell in a form `json.dumps` writes.
-
-    The engine's report blocks (`quality_summary.sampled_values` above all) hold raw cell
-    values, so a date, timestamp or decimal column reaches the envelope as a Python object that
-    the JSON encoder refuses. Dates and timestamps become ISO text and a decimal becomes its
-    exact text, so no precision is lost; any other non-JSON type becomes its text.
-    """
-    if value is None or isinstance(value, (bool, int, float, str)):
-        return value
-    if isinstance(value, dict):
-        return {str(k): _json_safe(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return [_json_safe(v) for v in value]
-    if isinstance(value, (dt.date, dt.time)):  # `datetime` is a `date`
-        return value.isoformat()
-    return str(value)  # `Decimal` keeps its exact digits this way
 
 
 def _seed_warnings(raw_cfg: dict | None, *, key_in_effect: bool) -> list[dict]:
@@ -224,7 +204,7 @@ def finish(ctx: RunContext) -> None:
                 if not withheld_sample:
                     report["quality_summary"] = _qm.get("quality_summary")
                 report["post_validation_enforce"] = ctx.post_validate_enforce
-            payload["report"] = _json_safe(report)
+            payload["report"] = report
         _result.finish(ctx, document, payload)
         return
 

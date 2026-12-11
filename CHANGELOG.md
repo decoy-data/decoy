@@ -58,7 +58,7 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Fixed
 
-- **`decoy run --json --post-validate` no longer exits 1 with `internal error (TypeError)` on a date column.** The report block held raw date, timestamp and decimal cell values, which the JSON encoder refused; they are now written as ISO text and exact decimal text.
+- **`decoy run --json --post-validate` no longer exits 1 with `internal error (TypeError)` on a date column.** The report block held raw date, timestamp and decimal cell values, which the JSON encoder refused; every `--json` writer now spells them with one shared encoder (the `str()` form, so a timestamp keeps its space and offset and a decimal keeps its trailing zeros).
 - **Two mask-secret refusals now say what to fix (QA-MASK-3, QA-MASK-4).** The `weak_mask_secret` refusal in `decoy run`, `tokenize`, `unmask` and `report vault` ends with `Reference: env:NAME` for an `env:` reference, never the value read from it; a `file:` reference is still not printed. A reference with a scheme the CLI has no provider for (`vault://x`, `ftp:x`) now prints `secret_provider_unknown` in the text and in `--json`, not the generic "Invalid global_settings.mask_secret_ref" text. `decoy.mask()` raises the same text.
 - **A declared target table the engine did not return now refuses the run (PROP-FALLBACK A8b).** `decoy run`, `decoy demo`, `decoy tokenize` and `decoy.mask()` exit 3 (or raise `TargetTableMissingError`) with `target.table_missing` and the table name, where a run used to exit 0 with that file missing. The check runs before the vault commit, before the token mappings commit and before any table or quarantine file is published.
 
