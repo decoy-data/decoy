@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 import pandas as pd
+import pytest
 import yaml
 from typer.testing import CliRunner, Result
 
@@ -146,20 +147,28 @@ def test_an_empty_array_profile_keeps_the_json_error_envelope(tmp_path: Path) ->
     assert doc["status"] == "error" and "did not parse as a Profile JSON" in doc["error"]
 
 
-def test_a_compile_warning_prints_no_engine_prose(tmp_path: Path) -> None:
-    """Finding 1: an FPE join group's warning names its members; only a fixed line shows."""
+def test_a_compile_warning_prints_no_engine_prose(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Finding 1: the engine's warning text names a group; only a fixed line and a count show.
+
+    Mutation: print `plan.plan_compile.warnings` items again."""
+    import decoy.cli.gate as gate
+
+    real = gate.compile_plan
+
+    def with_warning(*args: object, **kwargs: object) -> object:
+        plan = real(*args, **kwargs)
+        object.__setattr__(plan.plan_compile, "warnings", [f"group grp_{PW} joins email"])
+        return plan
+
+    monkeypatch.setattr(gate, "compile_plan", with_warning)
     config = _config(tmp_path, "customers", "email")
-    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
-    doc["tables"][0]["columns"][0].update(
-        {
-            "strategy": "fpe",
-            "provider_config": {"fpe_join_group": f"grp_{PW}", "fpe_alphabet": "alphanumeric"},
-        }
-    )
-    config.write_text(yaml.dump(doc), encoding="utf-8")
     as_json, human = _both(["validate", "compile", str(config)])
     for result in (as_json, human):
         assert PW not in result.output, result.output
+    assert "The plan compiled with a warning." in human.output
+    assert json.loads(as_json.output)["compile_checks"]["warning_count"] == 1
 
 
 def test_a_schema_error_under_a_dotted_source_key_never_prints_the_key(tmp_path: Path) -> None:

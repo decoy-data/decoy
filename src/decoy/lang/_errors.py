@@ -33,6 +33,9 @@ class Diagnostic:
     message: str
     span: Span | None = None
     hint: str | None = None
+    # The engine's own code when the engine refused the compiled pipeline (`lang.config`); the
+    # message never carries the engine's prose.
+    engine_code: str | None = None
 
 
 class LangError(Exception):
@@ -89,7 +92,8 @@ def render(diagnostic: Diagnostic, filename: str = "<input>") -> str:
     where = filename
     if diagnostic.span is not None:
         where = f"{filename}:{diagnostic.span.line}:{diagnostic.span.column}"
-    lines = [f"{where}: error[{diagnostic.code}]: {diagnostic.message}"]
+    engine = f" [{diagnostic.engine_code}]" if diagnostic.engine_code else ""
+    lines = [f"{where}: error[{diagnostic.code}]: {diagnostic.message}{engine}"]
     if diagnostic.hint:
         lines.append(f"  hint: {diagnostic.hint}")
     return "\n".join(lines)

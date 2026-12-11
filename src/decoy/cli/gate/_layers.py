@@ -253,14 +253,16 @@ def problem_text(problem: Any) -> SafeText | str:
 
     The engine writes a table, column or source name into the prose of some refusals, so only
     the catalog entry for the code shows; the place is the finding's `Loc`. A code the catalog
-    does not know gets one fixed line. Loader problems (`yaml.*`, `lang.*`) are the CLI's own
-    text, written from checked slots with the line and column, and pass through.
-    This is the only reader of a config problem's `.text`.
+    does not know gets one fixed line. Only the loader codes in `CHECKED_TEXT_CODES` pass their
+    own text: it is built from checked slots, with the line and column. `lang.config` is not
+    one of them. This is the only reader of a config problem's `.text`.
     """
     from decoy_engine.safe_output import SafeText, safe_reason_summary
 
+    from decoy._config_file import CHECKED_TEXT_CODES
+
     code = str(problem.code)
-    if code.startswith(("yaml.", "lang.")):
+    if code in CHECKED_TEXT_CODES:
         return str(problem.text)
     namespace, _, rest = code.partition(".")
     summary = safe_reason_summary("config", code) or (

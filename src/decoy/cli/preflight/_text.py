@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, cast
 
 from decoy._safe_messages import label_of
-from decoy._safe_slots import count_slot, name_slot, path_slot
+from decoy._safe_slots import count_slot, name_slot, path_slot, token_slot
 
 if TYPE_CHECKING:
     from decoy_engine import CapacityEstimate
@@ -161,7 +161,7 @@ def native_healthy(version: object) -> SafeText:
     return _typed(
         SafeText.literal_template(
             "native companion present and healthy (v{version}).",
-            names={"version": name_slot(str(version))},
+            names={"version": token_slot(str(version))},
         )
     )
 
@@ -174,9 +174,9 @@ def native_unusable(reason: object, expected: object, actual: object) -> SafeTex
             "native companion present but not usable ({reason}) -- expected ABI {expected}, got "
             "'{actual}'. A default run falls back to Python; --native refuses.",
             names={
-                "reason": name_slot(str(reason)),
-                "expected": name_slot(str(expected)),
-                "actual": name_slot(str(actual)),
+                "reason": token_slot(str(reason)),
+                "expected": token_slot(str(expected)),
+                "actual": token_slot(str(actual)),
             },
         )
     )
@@ -234,14 +234,14 @@ def capacity_plan_uncompilable(code: str, namespace_hint: bool) -> SafeText:
             SafeText.literal_template(
                 "Cannot estimate capacity -- the plan does not compile ({code}). Run `decoy "
                 "explain pipeline` for how namespaces are resolved.",
-                names={"code": name_slot("".join(code))},
+                names={"code": token_slot("".join(code))},
             )
         )
     return _typed(
         SafeText.literal_template(
             "Cannot estimate capacity -- the plan does not compile ({code}). Run `decoy validate "
             "compile` for the compile error.",
-            names={"code": name_slot("".join(code))},
+            names={"code": token_slot("".join(code))},
         )
     )
 

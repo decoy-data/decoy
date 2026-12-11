@@ -15,10 +15,10 @@ from decoy._safe_messages import (
     checked,
     label_of,
     message_of,
-    name_text,
     store_text,
+    token_text,
 )
-from decoy._safe_slots import name_slot
+from decoy._safe_slots import token_slot
 from decoy.cli import exit_codes as _exit_codes
 from decoy.cli import gen
 from decoy.cli.extras import (
@@ -92,7 +92,7 @@ class OutDirUsageError(LayoutError):
             self,
             SafeText.literal_template(
                 "{code}: {message}",
-                texts={"code": name_text(error.code), "message": message_of(error)},
+                texts={"code": token_text(error.code), "message": message_of(error)},
             ),
         )
 
@@ -173,14 +173,14 @@ def _coded_summary(namespace: str, code: str) -> SafeText | None:
         return None
     return _typed(
         SafeText.literal_template(
-            "{code}: {summary}", names={"code": name_slot(_plain(code))}, texts={"summary": text}
+            "{code}: {summary}", names={"code": token_slot(_plain(code))}, texts={"summary": text}
         )
     )
 
 
 def _plain(code: str) -> str:
     """An exact `str` of a registry code. The engine's `ReasonCode` is a `str` subclass, and
-    `name_slot` takes an exact `str` only."""
+    `token_slot` takes an exact `str` only."""
     return "".join(code)
 
 
@@ -243,7 +243,7 @@ def _safe_error_text(
         return _typed(
             SafeText.literal_template(
                 "the job needs more memory than this host has ({code}).",
-                names={"code": name_slot(_plain(capacity_code))},
+                names={"code": token_slot(_plain(capacity_code))},
             )
         )
     if carries_message(exc):

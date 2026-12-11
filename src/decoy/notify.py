@@ -59,7 +59,7 @@ from typing import Any, Callable, Literal
 from decoy_engine.safe_output import SafeRecordFilter, SafeText
 
 from decoy import _outbound
-from decoy._safe_messages import checked, name_text, render, store_text
+from decoy._safe_messages import checked, render, store_text, token_text
 from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
@@ -157,7 +157,7 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
     if not target:
         raise NotifySpecError(
             SafeText.literal_template(
-                "--notify {kind}: target is empty.", texts={"kind": name_text(kind)}
+                "--notify {kind}: target is empty.", texts={"kind": token_text(kind)}
             )
         )
     if kind != "email":
@@ -172,7 +172,7 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
             raise NotifySpecError(
                 SafeText.literal_template(
                     "--notify {kind}: the URL scheme is not allowed (use {allowed}).",
-                    texts={"kind": name_text(kind), "allowed": name_text(allowed)},
+                    texts={"kind": token_text(kind), "allowed": token_text(allowed)},
                 ),
                 code="notify_url_scheme_refused",
             )

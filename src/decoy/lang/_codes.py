@@ -26,7 +26,7 @@ CODES: dict[str, str] = {
     "lang.block_arguments": "A statement was given more plain values than it takes",
     "lang.block_repeated": "A statement that may appear once appears twice",
     "lang.column_repeated": "A column has two rules, or two links",
-    "lang.config": "The engine refused the compiled pipeline; its own code is in brackets",
+    "lang.config": "The engine refused the compiled pipeline; its own code is in `engine_code`",
     "lang.connector_arguments": "A source or target was given the wrong number of plain values",
     "lang.connector_option_required": "A `csv` source does not say `header: true` or `header: false`; the language has no default",
     "lang.convert": "A YAML pipeline cannot be written as a `.decoy` program; the message names the block or gives the compiler's reason",
@@ -187,7 +187,7 @@ SAMPLE_ROWS = Code("lang.sample_rows", "a row count is a whole number")
 SUBSET_CONDITION = Code(
     "lang.subset_condition", "`{operator}` is not a comparison a subset can filter on"
 )
-CONFIG = Code("lang.config", "{text}")
+CONFIG = Code("lang.config", "the engine refused the compiled pipeline")
 EXPRESSION = Code("lang.expression", "this expression cannot be written in the language")
 UNREVIEWED = Code("lang.unreviewed", "this rule was inferred and has not been reviewed")
 FORMAT = Code("lang.format", "formatting would change this program; the file is left as it is")

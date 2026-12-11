@@ -12,7 +12,7 @@ from collections.abc import Collection
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import checked, message_of, name_text, store_text
+from decoy._safe_messages import checked, loc_text, message_of, store_text
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_CAPACITY
 from decoy.cli.gate._layers import (
@@ -154,7 +154,7 @@ def _summary(count: int, first: GateFinding) -> SafeText | str:
     shown = checked(first.message, site="gate.refusal")
     head = checked(shown.clipped(ERROR_TEXT_CAP), site="gate.refusal")
     place = (
-        SafeText.literal_template(" (at {place})", texts={"place": name_text(str(first.location))})
+        SafeText.literal_template(" (at {place})", texts={"place": loc_text(first.location)})
         if first.location
         else SafeText.const("")
     )
