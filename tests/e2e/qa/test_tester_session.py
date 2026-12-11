@@ -29,6 +29,7 @@ from tests.unit.qa.test_candidates import candidate_text
 pytestmark = pytest.mark.skipif(shutil.which("podman") is None, reason="needs rootless Podman")
 
 TOPO = argv.load_topology()
+STUB_TAG = "localhost/qa-e2e-stub"
 STUB_AGENT = """#!/bin/sh
 set -eu
 decoy --version > /dev/null
@@ -63,49 +64,61 @@ def use_cni_0_4(conflist: Path) -> None:
     conflist.write_text(json.dumps(doc, indent=2))
 
 
+def busy_reason() -> str:
+    """Why this node is not ours to use, or an empty string. The test makes a proxy stand-in and a
+    network under the names the launcher reads, so it never starts where a real one exists."""
+    if podman("ps", "-a", "-q", "--filter", "label=qa.tester", check=False).stdout.strip():
+        return "a QA session is running on this node; the sweep would remove it"
+    if podman("container", "exists", argv.PROXY_NAME, check=False).returncode == 0:
+        return "this node has its own qa-proxy; the test would collide with it"
+    if podman("network", "exists", argv.NET_INTERNAL, check=False).returncode == 0:
+        return "this node has its own internal network; the test would collide with it"
+    if podman("image", "exists", STUB_TAG, check=False).returncode == 0:
+        return "an image named like the test's stub already exists on this node"
+    return ""
+
+
 @pytest.fixture(scope="module")
 def node(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]]:
-    """Image, networks and a stand-in proxy. Everything the test made is removed at the end."""
+    """Image, network and a stand-in proxy. Only what the test created is removed, by its id."""
     work = tmp_path_factory.mktemp("qa-e2e")
     conf = work / "containers.conf"  # the build needs cgroupfs where no systemd user session exists
     conf.write_text('[engine]\ncgroup_manager = "cgroupfs"\n')
     os.environ["CONTAINERS_CONF"] = str(conf)
-    if podman("ps", "-a", "-q", "--filter", "label=qa.tester", check=False).stdout.strip():
-        pytest.skip("a QA session is running on this node; the sweep would remove it")
-    made: list[list[str]] = []
+    reason = busy_reason()
+    if reason:
+        os.environ.pop("CONTAINERS_CONF", None)
+        pytest.skip(reason)
+    containers: list[str] = []
+    networks: list[str] = []
+    images: list[str] = []
     try:
-        podman(
-            "build",
-            "-f",
-            "scripts/qa/image/Containerfile",
-            "-t",
-            "localhost/qa-e2e-base",
-            ".",
-            cwd=REPO,
-        )
+        base = podman("build", "-q", "-f", "scripts/qa/image/Containerfile", ".", cwd=REPO)
+        images.append(base.stdout.strip().splitlines()[-1])
         stub = work / "stub"
         stub.mkdir()
         (stub / "claude").write_text(STUB_AGENT)
         (stub / "claude").chmod(0o755)
         text = candidate_text(id="PLACEHOLDER_ID", command="decoy run shop")
         (stub / "finding.toml").write_text(text)
-        (stub / "Containerfile").write_text(STUB_CONTAINERFILE.format(base="localhost/qa-e2e-base"))
-        podman("build", "-f", "Containerfile", "-t", "localhost/qa-e2e-stub", ".", cwd=stub)
-        digest = podman(
-            "image", "inspect", "--format", "{{.Digest}}", "localhost/qa-e2e-stub"
-        ).stdout.strip()
-        if podman("network", "exists", argv.NET_INTERNAL, check=False).returncode != 0:
-            created = podman(*argv.network_internal(TOPO)[1:])
-            use_cni_0_4(Path(created.stdout.strip().splitlines()[-1]))
-            made.append(["network", "rm", argv.NET_INTERNAL])
-        podman("run", "-d", "--name", argv.PROXY_NAME, "--network", argv.NET_INTERNAL,
-               "docker.io/library/alpine:3.20", "sleep", "3600")  # fmt: skip
-        yield {"image": f"localhost/qa-e2e-stub@{digest}"}
+        (stub / "Containerfile").write_text(STUB_CONTAINERFILE.format(base=images[0]))
+        built = podman("build", "-q", "-f", "Containerfile", "-t", STUB_TAG, ".", cwd=stub)
+        images.append(built.stdout.strip().splitlines()[-1])
+        digest = podman("image", "inspect", "--format", "{{.Digest}}", images[1]).stdout.strip()
+        created = podman(*argv.network_internal(TOPO)[1:])
+        networks.append(argv.NET_INTERNAL)  # this call made it: the check above found none
+        use_cni_0_4(Path(created.stdout.strip().splitlines()[-1]))
+        proxy = podman("run", "-d", "--name", argv.PROXY_NAME, "--network", argv.NET_INTERNAL,
+                       "docker.io/library/alpine:3.20", "sleep", "3600")  # fmt: skip
+        containers.append(proxy.stdout.strip().splitlines()[-1])
+        yield {"image": f"{STUB_TAG}@{digest}"}
     finally:
-        podman("rm", "-f", argv.PROXY_NAME, check=False)
-        for cmd in made:
-            podman(*cmd, check=False)
-        podman("rmi", "-f", "localhost/qa-e2e-stub", "localhost/qa-e2e-base", check=False)
+        for ident in containers:
+            podman("rm", "-f", ident, check=False)
+        for name in networks:
+            podman("network", "rm", name, check=False)
+        for ident in reversed(images):
+            podman("rmi", ident, check=False)
         os.environ.pop("CONTAINERS_CONF", None)
 
 

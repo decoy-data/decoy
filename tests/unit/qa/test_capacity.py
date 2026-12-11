@@ -22,8 +22,8 @@ def test_a_node_offers_one_slot_per_podman_user() -> None:
     """The node lock lets one launch run per user, so two slots on one user would only queue."""
     assert capacity.PODMAN_USERS == 1
     assert capacity.capacity(10).total == 1
-    assert capacity.capacity(10, users=3).total == 3
-    assert capacity.capacity(10, users=0).total == 0
+    assert capacity.capacity(10, 9, users=3).total == 3
+    assert capacity.capacity(10, 9, users=0).total == 0
 
 
 def test_a_second_launch_for_the_user_refuses_and_the_lock_frees_on_exit() -> None:
