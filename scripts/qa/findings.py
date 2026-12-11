@@ -1,14 +1,14 @@
 """Finding records: the host-side choke point for a tester's candidate, and the one publisher
 (plan 5.6, 5.7).
 
-    python -m scripts.qa.findings write --root DIR --pass ID --needles F --refusal F --record R \
+    python -m scripts.qa.findings write --root DIR --pass ID --pass-dir DIR --record R \
         --context C [--artifact repro.sh=PATH]
-    python -m scripts.qa.findings publish --root DIR --pass ID --needles F --refusal F
+    python -m scripts.qa.findings publish --root DIR --pass ID --pass-dir DIR
 
-A tester inside the sandbox never runs this module: it submits with `qa-submit`, which checks
-structure only through `submission.py`. After the sandbox exits, the launcher passes each candidate
-from the exported inbox to `write` (or `write_workflow`), with the host-only needles, the refusal
-set and the subscription token as one more in-memory needle (`with_token`).
+`--root` is the findings store and `--pass-dir` is the run pass folder with `needles.txt` and
+`refusal.json`. A tester never runs this module: it submits with `qa-submit`, which checks structure
+only. After the sandbox exits, the launcher passes each candidate to `write` (or `write_workflow`).
+Every write path scans with `ScanInputs.load`: the needles, the refusal set and the agent token.
 
 Every kind rule lives in one registry, `KINDS`: a record's required, optional and forbidden fields,
 its repro policy and its triage destination. `EVENTS` is the registry of harness events, which are
@@ -60,12 +60,13 @@ else:
 from scripts.qa import submission
 from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.io import AlreadyPublished, exclusive_claim, publish_or_same, publish_private_once
+from scripts.qa.scan import ScanInputs as ScanInputs  # the one scan-input loader (plan 5.6)
+from scripts.qa.scan import with_token as with_token
 from scripts.qa.sweep import (
     NothingRead,
     RefusalSet,
     RefusalSetError,
     hits,
-    read_needles,
     require_input,
 )
 from scripts.qa.textio import (
@@ -181,12 +182,10 @@ KINDS: dict[str, FindingKind] = {
 }
 # Harness and process events are not findings and have no kind. An event record holds the event
 # name, the tester, the lifecycle step and a count, never narrative text.
-EVENTS = frozenset(
-    {
-        "stall", "paused", "failed", "export-failed", "recovery-blocked", "candidate-refused",
-        "publish-hit",
-    }
-)  # fmt: skip
+EVENTS = frozenset({"stall", "paused", "failed", "candidate-refused", "publish-hit"})
+# Events an earlier launcher wrote. They are no longer emitted, but a pass that holds one still reads
+# and publishes.
+READ_ONLY_EVENTS = frozenset({"export-failed", "recovery-blocked"})
 EVENT_FIELDS: dict[str, type] = {"event": str, "tester": str, "step": str, "count": int}
 MAX_EVENT_COUNT = 1_000_000
 
@@ -202,6 +201,11 @@ PERSONA = re.compile(r"|P[1-9][0-9]?")
 DIGEST = re.compile(r"sha256:[0-9a-f]{2,64}")
 TIERS = frozenset({"V1", "V2-LOG"})
 SIZE_TIERS = frozenset({"S", "M", "L"})
+# The route enumeration (plan 15.2.2). A performance note's route is one of these labels, so a
+# pasted line or a table separator can never reach the pass record's Markdown.
+ROUTES = frozenset(
+    ("pandas", "native", "chunked", "out-of-core", "subset-on", "subset-off", "bundle-linux-x86-64")
+)
 STEP = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
 
@@ -238,6 +242,7 @@ STRUCTURAL: dict[str, Callable[[str], bool]] = {
     "proposed_tier": lambda value: value in TIERS,
     "kind": lambda value: value in KINDS,
     "tier": lambda value: value in SIZE_TIERS,
+    "route": lambda value: value in ROUTES,
     "corpus_item": lambda value: value in _corpus_ids(),
 }
 CONTEXT_FIELDS = (
@@ -377,7 +382,7 @@ def _validate_event(doc: Mapping[str, object], *, reading: bool) -> None:
     EVENT.check(doc, reading=reading)
     count = doc["count"]
     if (
-        doc["event"] not in EVENTS
+        doc["event"] not in EVENTS | (READ_ONLY_EVENTS if reading else frozenset())
         or STEP.fullmatch(str(doc["step"])) is None
         or PASS_ID.fullmatch(str(doc["tester"])) is None
         or not isinstance(count, int)
@@ -398,19 +403,6 @@ def _check_record(record: Mapping[str, object], tester: str | None) -> None:
         bad = str(exc)
     if bad is not None:  # raised outside the handler so no __context__ rides along
         raise Refused(bad)
-
-
-def with_token(needles: Sequence[bytes], token: str | bytes) -> tuple[bytes, ...]:
-    """The pass needles plus the subscription token, as one in-memory needle.
-
-    The token is a pass secret: it is checked in memory only and is never written to the needles
-    file or the refusal set. An empty token would match nothing and read as clean, so it is refused.
-    """
-    blob = token.encode("utf-8") if isinstance(token, str) else bytes(token)
-    blob = blob.strip()
-    if not blob:
-        raise Refused("the token needle is empty")
-    return (*needles, blob)
 
 
 def _scan_blob(
@@ -728,8 +720,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("action", choices=("write", "publish"))
     ap.add_argument("--root", type=Path, required=True)
     ap.add_argument("--pass", dest="pass_id", required=True)
-    ap.add_argument("--needles", type=Path, required=True)
-    ap.add_argument("--refusal", type=Path, required=True)
+    ap.add_argument("--pass-dir", type=Path, required=True, help="the run pass folder")
     ap.add_argument("--record", type=Path)
     ap.add_argument("--context", type=Path, help="the launcher's context file (write)")
     ap.add_argument("--artifact", action="append", default=[], metavar="repro.sh=PATH")
@@ -737,11 +728,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--no-slack", action="store_true", help="publish without posting to Slack")
     args = ap.parse_args(argv)
     try:
-        needles = read_needles(args.needles.read_text(encoding="utf-8"))
-        refusal = RefusalSet.loads(args.refusal.read_text(encoding="utf-8"))
+        scan = ScanInputs.load(args.pass_dir, _agent_token())
         if args.action == "publish":
-            return _publish_cli(args, needles, refusal)
-        return _write_cli(args, needles, refusal)
+            return _publish_cli(args, scan.needles, scan.refusal)
+        return _write_cli(args, scan.needles, scan.refusal)
     except NothingRead as exc:
         sys.stderr.write(f"not run: {exc}\n")
         return 2
@@ -754,6 +744,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (Refused, ReaderError, RefusalSetError) as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return 1
+
+
+def _agent_token() -> str:
+    """The checked token file. Imported late: the sandbox package imports this module."""
+    from scripts.qa.sandbox import SandboxError, token
+
+    try:
+        return token.read_token()
+    except SandboxError:
+        raise NothingRead("the agent token file is not usable") from None
 
 
 def _publish_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: RefusalSet) -> int:

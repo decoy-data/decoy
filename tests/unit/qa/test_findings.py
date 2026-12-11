@@ -408,8 +408,8 @@ def _cli(tmp_path: Path, *extra: str) -> int:
     if not needles.exists():
         needles.write_text("qamark0042\n")
         refusal.write_text(REFUSAL.dumps())
-    args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--needles", str(needles)]
-    args += ["--refusal", str(refusal), "--records-dir", str(tmp_path / "rec"), *extra]
+    args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--pass-dir", str(tmp_path)]
+    args += ["--records-dir", str(tmp_path / "rec"), *extra]
     return findings.main(args)
 
 
@@ -463,12 +463,7 @@ def test_the_cli_exits_2_when_the_input_sets_are_empty(tmp_path: Path) -> None:
     (tmp_path / "needles.txt").write_text("\n")
     (tmp_path / "refusal.json").write_text(sweep.RefusalSet.build([]).dumps())
     args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--no-slack"]
-    args += [
-        "--needles",
-        str(tmp_path / "needles.txt"),
-        "--refusal",
-        str(tmp_path / "refusal.json"),
-    ]
+    args += ["--pass-dir", str(tmp_path)]
     assert findings.main(args) == 2
 
 
@@ -577,7 +572,7 @@ def _cli_write(
     """Argv for `write`: a candidate in an inbox folder and the launcher's context elsewhere."""
     names = findings.CONTEXT_FIELDS
     tmp_path.mkdir(exist_ok=True)
-    needles, refusal = tmp_path / "n.txt", tmp_path / "r.json"
+    needles, refusal = tmp_path / "needles.txt", tmp_path / "refusal.json"
     needles.write_text("qamark0042\n")
     refusal.write_text(REFUSAL.dumps())
     inbox = tmp_path / "inbox"
@@ -589,8 +584,8 @@ def _cli_write(
     ctx_file = tmp_path / "launcher" / "context.toml"
     ctx_file.parent.mkdir(exist_ok=True)
     ctx_file.write_bytes(ctx.dumps())
-    base = ["write", "--root", str(tmp_path / "root"), "--pass", "pass-1", "--needles", str(needles),
-            "--refusal", str(refusal), "--record", str(rec)]  # fmt: skip
+    base = ["write", "--root", str(tmp_path / "root"), "--pass", "pass-1", "--pass-dir", str(tmp_path),
+            "--record", str(rec)]  # fmt: skip
     return [*base, "--context", str(ctx_file)] if context else base
 
 
@@ -797,7 +792,7 @@ def test_publish_with_numbers_in_the_refusal_set_is_not_blocked_by_counts_or_ids
 
 # AT-7 additions (S2): kinds, metric fields, the token needle, artifacts, workflow candidates -------
 VALUES: dict[str, object] = {
-    "signature": "exit-1-crash", "doc": "docs/cli-reference.md:10", "route": "native-fast",
+    "signature": "exit-1-crash", "doc": "docs/cli-reference.md:10", "route": "native",
     "tier": "S", "wall_seconds": 1.5, "peak_rss_mib": 512, "felt_slow": False,
     "coordinate": "c-12", "exit": 1, "actual": "output differs", "expected": "docs/x.md:1",
     "config": "values removed", "corpus_item": "single-csv-s", "proposed_tier": "V1",
@@ -931,7 +926,7 @@ def test_the_same_number_is_a_metric_but_refused_as_text(tmp_path: Path) -> None
         )  # fmt: skip
     findings.write_triage(tmp_path, "pass-1", "t1-001", "confirmed")
     out = findings.publish(tmp_path, "pass-1", NEEDLES, refusal, records_dir=tmp_path / "rec")
-    assert "| t1-001 | native-fast | S | 1.5 | 512 | false |" in out.read_text()
+    assert "| t1-001 | native | S | 1.5 | 512 | false |" in out.read_text()
 
 
 def test_a_float_metric_round_trips_exactly(tmp_path: Path) -> None:

@@ -193,12 +193,10 @@ def test_the_scan_sees_a_copy_in_a_synthetic_module() -> None:
 
 
 # Events ---------------------------------------------------------------------------------------
-def test_the_event_registry_names_the_seven_events() -> None:
-    assert set(findings.EVENTS) == {
-        "stall", "paused", "failed", "export-failed", "recovery-blocked", "candidate-refused",
-        "publish-hit",
-    }  # fmt: skip
-    assert not set(findings.EVENTS) & set(findings.KINDS)
+def test_the_event_registry_names_the_emitted_events_and_the_read_only_ones() -> None:
+    assert set(findings.EVENTS) == {"stall", "paused", "failed", "candidate-refused", "publish-hit"}
+    assert findings.READ_ONLY_EVENTS == {"export-failed", "recovery-blocked"}
+    assert not set(findings.EVENTS) & set(findings.KINDS | dict.fromkeys(findings.READ_ONLY_EVENTS))
 
 
 def test_an_event_has_no_kind_and_no_narrative_field() -> None:

@@ -36,7 +36,7 @@ actual = "exit 1, internal error"    # what happened, value free, coordinates by
 exit = 1                             # 0 to 255
 signature = "internal-error"         # the failure signature the repro must show again
 coordinate = "c-12"                  # optional, an opaque id
-route = "native"                     # optional
+route = "native"                     # optional: pandas, native, chunked, out-of-core, subset-on, subset-off, bundle-linux-x86-64
 tier = "S"                           # optional, the corpus size tier: S, M or L
 proposed_tier = "V1"                 # optional, V1 or V2-LOG
 
