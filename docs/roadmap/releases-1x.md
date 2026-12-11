@@ -566,7 +566,7 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
 | 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; SRC-PREFIX (fill) | about 15, plus 5 rows not sized | yes |
-| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; a certified row on a supported Python; scope cut: 58b, 61b, 74b; the support window | about 13, plus the certified row | yes |
+| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13 | yes |
 | 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
 | 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
 

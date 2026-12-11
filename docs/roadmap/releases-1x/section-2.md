@@ -42,7 +42,7 @@ lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
 |---|---|---|---|
 | 90a REL-IMAGE | [release](../groups/release.md) | needs a plan | about 3 |
 | PIP-NATIVE-EXTRA, PYPI, PY-VERSIONS | [release](../groups/release.md) | publish on PyPI with companion wheels; add Python 3.13 | about 3 |
-| A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | the certified DP stack is pinned to CPython 3.10, which reached end of life in October 2026. Add a second certified row on a supported interpreter. This is a minor item, not a patch: a DP fit on that interpreter is refused today (`dp_stack_uncertified`), and the row turns the refusal into a success | not sized |
+| A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | moved to 1.0 (decided 2026-12-11): PY-FLOOR adds the CPython 3.12 certified row and raises the Python minimum to 3.12 before the freeze, so 1.3 adds no interpreter row | none in 1.3 |
 | 38 L3b-cli, 42 L5b-cli | [library](../groups/library.md) | plans passed | 2 |
 | 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, owner 2026-11-22) | about 1 |
 | 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, owner 2026-11-22) | 1 |
@@ -60,7 +60,8 @@ Policy items (findings E6, E7 and E8). They cost no slices in a minor:
 - The minor where the connector SDK leaves the experimental tier: to decide.
 
 Moved out on 2026-12-10: CHUNK-PARALLEL went to the speed program in Section 1, because all speed work
-comes before the benchmark sweep. The certified row moved in. 58b still sits next to CHUNK-PARALLEL's
+comes before the benchmark sweep. The certified row moved in on 2026-12-10 and moved out again on
+2026-12-11, to 1.0 as PY-FLOOR. 58b still sits next to CHUNK-PARALLEL's
 memory budget, which is then already in place.
 
 L3b and L5b depend on how the release gate settles the `decoy library` commands (row EXPERIMENTAL-TIER).
