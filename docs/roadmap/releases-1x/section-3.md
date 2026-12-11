@@ -55,7 +55,7 @@ Theme: read files from where they are, in the format they are in. Was 1.4.
 | AVRO-ORC.1 | [connect](../groups/connect.md) | port, code review, compatibility check | 2 |
 | AVRO-ORC.2 | [connect](../groups/connect.md) | plan and build the CLI half | about 2 |
 
-Fill: SFTP host-key pinning, subset from non-Parquet sources, SRC-PREFIX; the corrective-backlog minor
+Fill: SFTP host-key pinning, subset from non-Parquet sources; the corrective-backlog minor
 on one engine retry choke point (F02's retry executor is the same work). Once row 87 ships, DRIFT-LIGHT
 (1.2) can take cloud inputs.
 

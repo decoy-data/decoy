@@ -20,6 +20,7 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | 72 F33 | [trust](../groups/trust.md) | C1a and C1b (CLI verification) and the release slice that repins the certified stack. No engine route writes a signed bundle yet, so a signing producer is still missing. Plan the producer before the release calls its evidence signed | 3, plus the producer (not sized) |
 | 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
 | DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
+| SRC-PREFIX (fill) | [connect](../groups/connect.md) | a folder, glob or cloud prefix of part files as one table; moved from the pool (decided 2026-12-11); needs row 64 (1.1); plan it with the WAREHOUSE.1 multi-part reader; if 1.2 does not fit, it moves to 1.4 | not sized |
 
 Moved out on 2026-12-11: PIPE-PARAMS to 1.1.
 
@@ -78,8 +79,8 @@ safe, but a refusal on the main table ends an evaluation.
 | Azure Blob storage | no row yet | Azure Blob as a source and a target, like S3 and GCS, through the object-store seam of row 64. Add a row at the next triage | not sized |
 
 Moved on 2026-12-10: the old 1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The four items above
-moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX stays in
-the pool.
+moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX moved to 1.2 as fill
+on 2026-12-11.
 
 Depends on: 1.1 (64 CLI-CLOUD).
 
