@@ -145,8 +145,10 @@ def csv_unsupported_type(table: str, column: str, arrow_type: pa.DataType) -> Sa
 
 
 def _arrow_type(arrow_type: pa.DataType) -> SafeText:
-    """An Arrow type as typed text. A dictionary type is spelled from its parts; any other type
-    goes through the closed-word rule, so a shape it refuses shows `<withheld>`."""
+    """An Arrow type as typed text, built from its parts. Arrow spells a nested type with its
+    child names in one string, so a struct or list is rendered field by field and each name goes
+    through the name rule; a plain type goes through the closed-word rule, so a shape it refuses
+    shows `<withheld>`."""
     import pyarrow as pa
     from decoy_engine.safe_output import SafeText
 
@@ -161,7 +163,44 @@ def _arrow_type(arrow_type: pa.DataType) -> SafeText:
                 counts={"ordered": count_slot(int(arrow_type.ordered))},
             )
         )
+    if pa.types.is_struct(arrow_type):
+        fields = joined([_arrow_field(arrow_type.field(i)) for i in range(arrow_type.num_fields)])
+        return _const(SafeText.literal_template("struct<{fields}>", texts={"fields": fields}))
+    if pa.types.is_map(arrow_type):
+        return _const(
+            SafeText.literal_template(
+                "map<{key}, {item}>",
+                texts={
+                    "key": _arrow_type(arrow_type.key_type),
+                    "item": _arrow_type(arrow_type.item_type),
+                },
+            )
+        )
+    if pa.types.is_fixed_size_list(arrow_type):
+        return _const(
+            SafeText.literal_template(
+                "fixed_size_list<{field}>[{size}]",
+                texts={"field": _arrow_field(arrow_type.value_field)},
+                counts={"size": count_slot(arrow_type.list_size)},
+            )
+        )
+    if pa.types.is_list(arrow_type) or pa.types.is_large_list(arrow_type):
+        field = _arrow_field(arrow_type.value_field)
+        if pa.types.is_large_list(arrow_type):
+            return _const(SafeText.literal_template("large_list<{field}>", texts={"field": field}))
+        return _const(SafeText.literal_template("list<{field}>", texts={"field": field}))
     return token_text(str(arrow_type))
+
+
+def _arrow_field(field: pa.Field) -> SafeText:
+    """`name: type`, with `not null` when the field is required; the name is a display name."""
+    from decoy_engine.safe_output import SafeText
+
+    kind = _arrow_type(field.type)
+    texts = {"name": name_text(field.name), "kind": kind}
+    if field.nullable:
+        return _const(SafeText.literal_template("{name}: {kind}", texts=texts))
+    return _const(SafeText.literal_template("{name}: {kind} not null", texts=texts))
 
 
 def csv_schema_drift(table: str, before: Sequence[str], after: Sequence[str]) -> SafeText:

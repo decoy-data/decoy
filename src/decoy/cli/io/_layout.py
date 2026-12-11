@@ -331,12 +331,12 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
         ensure_unambiguous(root, folder)
         if declared is not None and declared != folder:
             raise PIPELINE_NAME_MISMATCH.error(
-                path=RawPath(yaml_rel), declared=str(declared), folder=folder
+                path=RawPath(yaml_rel), declared=declared, folder=folder
             )
         return PipelineName(folder, True, yaml_rel)
     if declared is not None:
         if not is_valid_name(declared):
-            raise PIPELINE_NAME_INVALID.error(name=str(declared))
+            raise PIPELINE_NAME_INVALID.error(name=declared)
         assert isinstance(declared, str)
         other = _taken(root, declared, yaml_rel)
         if other is not None:

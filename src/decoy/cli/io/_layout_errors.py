@@ -105,6 +105,7 @@ class Phrase(Enum):
     VAULT = "--vault"
     DUCKDB_SOURCE = "--duckdb-source"
     CHUNKED = "--chunked"
+    QUARANTINE_ENABLED = "quarantine.enabled"
     SCAFFOLD_OUT = "-o"
 
     def text(self) -> SafeText:
@@ -133,6 +134,7 @@ class Phrase(Enum):
             Phrase.VAULT: SafeText.const("--vault"),
             Phrase.DUCKDB_SOURCE: SafeText.const("--duckdb-source"),
             Phrase.CHUNKED: SafeText.const("--chunked"),
+            Phrase.QUARANTINE_ENABLED: SafeText.const("quarantine.enabled"),
             Phrase.SCAFFOLD_OUT: SafeText.const("-o"),
         }
         return cast("SafeText", words[self])
@@ -181,6 +183,16 @@ def _name(value: object) -> SafeText:
     if type(value) is not str:
         return record_sink_miss("layout.operand")
     return name_text(value)
+
+
+def _declared(value: object) -> SafeText:
+    """A name the YAML declared, which may not be text: text goes through the name rule, any
+    other value shows only that it is not text, never its content."""
+    from decoy_engine.safe_output import SafeText
+
+    if type(value) is str:
+        return name_text(value)
+    return cast("SafeText", SafeText.const("a value that is not text"))
 
 
 def run_id_folder(name: str) -> SafeText:
@@ -283,7 +295,7 @@ def _project_mismatch(*, path: Place, actual: Place, given: Place) -> SafeText:
     )
 
 
-def _pipeline_name_invalid(*, name: str) -> SafeText:
+def _pipeline_name_invalid(*, name: object) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -291,12 +303,12 @@ def _pipeline_name_invalid(*, name: str) -> SafeText:
         SafeText.literal_template(
             "{name} is not a valid pipeline name: use 1 to 64 letters, digits, `_`, `.` or `-`, "
             "start with a letter or digit, do not end with `.`, and avoid Windows device names.",
-            texts={"name": _name(name)},
+            texts={"name": _declared(name)},
         ),
     )
 
 
-def _pipeline_name_mismatch(*, path: Place, declared: str, folder: str) -> SafeText:
+def _pipeline_name_mismatch(*, path: Place, declared: object, folder: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -304,7 +316,7 @@ def _pipeline_name_mismatch(*, path: Place, declared: str, folder: str) -> SafeT
         SafeText.literal_template(
             "{path} declares the name {declared}, but its folder is {folder}. "
             "Change `name:` or rename the folder.",
-            texts={"path": _where(path), "declared": _name(declared), "folder": _name(folder)},
+            texts={"path": _where(path), "declared": _declared(declared), "folder": _name(folder)},
         ),
     )
 
@@ -424,7 +436,7 @@ def _side_file_in_out(*, flag: Place, base: Place) -> SafeText:
 
 
 def _cloud_target_invalid(
-    *, table: str, rule: str, field: Label | None = None, other: str | None = None
+    *, table: str, rule: str, field: str | None = None, other: str | None = None
 ) -> SafeText:
     """`rule` is `key`, `reserved` or `shared`; `field` is the key location, `other` the table
     that already uses the file name."""
@@ -432,7 +444,7 @@ def _cloud_target_invalid(
 
     texts = {
         "table": _name(table),
-        "field": _where(field) if field is not None else _none(),
+        "field": _name(field) if field is not None else _none(),
         "other": _name(other) if other is not None else _none(),
     }
     if rule == "key":
@@ -459,14 +471,17 @@ def _cloud_target_invalid(
     )
 
 
-def _cloud_target_unsupported(*, field: Label, table: str) -> SafeText:
+def _cloud_target_unsupported(*, field: str | Phrase, table: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
         SafeText.literal_template(
             "Cloud delivery does not support {field} for table {table} in this release.",
-            texts={"field": _where(field), "table": _name(table)},
+            texts={
+                "field": field.text() if isinstance(field, Phrase) else _name(field),
+                "table": _name(table),
+            },
         ),
     )
 

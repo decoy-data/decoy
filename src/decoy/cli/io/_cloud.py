@@ -90,7 +90,7 @@ def _key_is_plain(raw: object) -> bool:
     )
 
 
-def _unsupported(table: str, field: Loc | Phrase) -> Issue:
+def _unsupported(table: str, field: str | Phrase) -> Issue:
     return None, CLOUD_TARGET_UNSUPPORTED.error(table=table, field=field)
 
 
@@ -99,13 +99,13 @@ def _unsupported_issues(config_dict: dict, cloud: dict[str, dict], chunked: bool
     first = next(iter(cloud))
     for table, entry in cloud.items():
         if entry["type"] in _UNSUPPORTED_TYPES:
-            issues.append(_unsupported(table, Loc.of("targets", table, "type")))
+            issues.append(_unsupported(table, "type"))
         # endpoint_url stays allowed on sources: reads need no preconditions (Q-C).
         for field in ("credentials_ref", "endpoint_url"):
             if entry.get(field) is not None:
-                issues.append(_unsupported(table, Loc.of("targets", table, field)))
+                issues.append(_unsupported(table, field))
     if quarantine_enabled(config_dict):
-        issues.append(_unsupported(first, Loc.of("quarantine", "enabled")))
+        issues.append(_unsupported(first, Phrase.QUARANTINE_ENABLED))
     if chunked:
         issues.append(_unsupported(first, Phrase.CHUNKED))
     return issues
@@ -122,9 +122,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
             issues.append(
                 (
                     Loc.of("targets", table, field),
-                    CLOUD_TARGET_INVALID.error(
-                        table=table, rule="key", field=Loc.of("targets", table, field)
-                    ),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="key", field=field),
                 )
             )
             continue

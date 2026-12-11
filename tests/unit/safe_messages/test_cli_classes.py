@@ -202,7 +202,7 @@ def _layout_fields(descriptor: object, plain: str | None = None) -> dict:
             fields[name] = "key"
         elif name == "known":
             fields[name] = ("alpha", "beta")
-        elif note.startswith("str"):
+        elif note.startswith("str") or note == "object":
             fields[name] = "alpha"
         elif note == "int":
             fields[name] = 3
@@ -300,7 +300,7 @@ def test_k1_scan_set_table_names_go_through_the_display_rule() -> None:
     scan = {"tables": [{"name": "a"}, {"name": f"s3://u:{CANARY}@h/k"}]}
     with pytest.raises(ScanSetFormatError) as caught:
         select_table(scan, "other")
-    assert str(caught.value) == "the scan has no table other; it holds: a, <withheld>"
+    assert str(caught.value) == "the scan has no table 'other'; it holds: a, <withheld>"
 
 
 def test_k1_duckdb_source_error_never_echoes_the_flag_value() -> None:
@@ -353,3 +353,26 @@ def test_k1_a_layout_refusal_is_a_typed_gate_finding(tmp_path: Path) -> None:
     findings = layout_findings(config, raw)
     assert findings
     assert all(type(f.message) is SafeText for f in findings)
+
+
+def test_k1_a_nested_arrow_type_names_its_children_through_the_name_rule() -> None:
+    import pyarrow as pa
+
+    from decoy.cli.io._target_text import csv_unsupported_type
+
+    jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+    nested = [
+        pa.struct([(jwt, pa.int64())]),
+        pa.list_(pa.field(jwt, pa.int64())),
+        pa.large_list(pa.field(jwt, pa.int64())),
+        pa.list_(pa.field("item", pa.struct([(jwt, pa.string())]))),
+        pa.list_(pa.field(jwt, pa.int64()), 3),
+        pa.struct([("a", pa.dictionary(pa.int8(), pa.struct([(jwt, pa.int64())])))]),
+    ]
+    for kind in nested:
+        assert jwt not in str(csv_unsupported_type("t", "c", kind)), kind
+    plain = str(csv_unsupported_type("t", "c", pa.struct([("a", pa.int64()), ("b", pa.string())])))
+    assert "struct<a: int64, b: string>" in plain
+    assert "list<item: int64>" in str(csv_unsupported_type("t", "c", pa.list_(pa.int64())))
+    required = pa.struct([pa.field("a", pa.int64(), nullable=False)])
+    assert "struct<a: int64 not null>" in str(csv_unsupported_type("t", "c", required))

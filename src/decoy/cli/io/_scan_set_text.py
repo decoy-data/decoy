@@ -67,7 +67,7 @@ def no_such_table(table: str, names: Sequence[str]) -> SafeText:
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "the scan has no table {table}; it holds: {names}",
+            "the scan has no table '{table}'; it holds: {names}",
             texts={"table": name_text(table), "names": joined([name_text(n) for n in names])},
         ),
     )
