@@ -172,8 +172,11 @@ def _holds(target: Path, data: bytes) -> bool:
 
 
 @contextlib.contextmanager
-def exclusive_claim(key: Path) -> Iterator[None]:
+def exclusive_claim(key: Path, *, wait: bool = True) -> Iterator[None]:
     """Hold an exclusive claim on `key` (usually a target path) while the body runs.
+
+    With `wait=False` a claim someone else holds raises `BlockingIOError` at once instead of
+    waiting, for the node-wide pass lock and for recovery, which skips a tester still running.
 
     It is an advisory `flock` on a private `.<name>.lock` file next to `key`. The kernel drops the
     claim when the process dies, so a killed writer leaves no stale reservation to clean up. A
@@ -191,7 +194,7 @@ def exclusive_claim(key: Path) -> Iterator[None]:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
                 raise PermissionError(f"refused: {lock} is not our private lock file")
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
             try:
                 current = os.stat(lock).st_ino
             except FileNotFoundError:
@@ -208,6 +211,15 @@ def exclusive_claim(key: Path) -> Iterator[None]:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(lock)
         os.close(fd)
+
+
+def open_read_nofollow(path: Path) -> int:
+    """Open `path` read-only and return its fd; a symlink at the path is refused.
+
+    The caller `fstat`s the fd, so a check made on the path earlier can be compared with what was
+    really opened. The fd is close-on-exec.
+    """
+    return os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
 
 
 def append_private_line(path: Path, line: str) -> None:
