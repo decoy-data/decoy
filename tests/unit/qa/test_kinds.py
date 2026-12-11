@@ -130,7 +130,7 @@ def test_each_template_example_is_a_valid_record(kind: str) -> None:
 def test_the_template_names_the_submit_tool_and_holds_no_secret_shape() -> None:
     text = TEMPLATE.read_text(encoding="utf-8")
     assert "qa-submit" in text and "findings.py write" not in text
-    assert "qamark" not in text.lower() and "—" not in text
+    assert "qamark" not in text.lower() and "\u2014" not in text
 
 
 # No second copy of the registry --------------------------------------------------------------------

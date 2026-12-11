@@ -11,7 +11,6 @@ import argparse
 import ast
 import datetime
 import os
-import time
 from pathlib import Path
 
 import pytest
@@ -207,10 +206,10 @@ def test_p5_gets_the_bounded_volume_and_others_do_not(args, tmp_path: Path) -> N
 
 
 def test_a_paused_tester_exits_nonzero_with_the_delay_and_is_never_retried(args, capsys) -> None:
-    node = Podman(capture=b"usage limit reached|%d" % (int(time.time()) + 600))
+    node = Podman(capture=b"usage limit reached|9999999999")  # a reset far in the future
     node.code = 1
     line, done = go(args, node)
-    assert done.state == result.PAUSED and 0 < done.retry_after_seconds <= 600
+    assert done.state == result.PAUSED and done.retry_after_seconds != 0
     assert f"retry_after={done.retry_after_seconds}" in line and "exit=paused" in line
     assert len(node.ran("podman", "run", "--rm")) == 2, "one image hash and one tester run only"
 

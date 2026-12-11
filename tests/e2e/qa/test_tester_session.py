@@ -64,6 +64,25 @@ def use_cni_0_4(conflist: Path) -> None:
     conflist.write_text(json.dumps(doc, indent=2))
 
 
+def not_the_qa_node() -> str:
+    """Why this is not the QA node, or an empty string. The test patches a CNI network config, so
+    it needs rootless Podman on the CNI backend (the Dell). A host without Podman, or with the
+    netavark backend, skips before any container or network command runs."""
+    try:
+        done = subprocess.run(
+            ["podman", "info", "--format", "json"], check=False, capture_output=True, text=True,
+            timeout=120,
+        )  # fmt: skip
+        host = json.loads(done.stdout).get("host", {}) if done.returncode == 0 else {}
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return "podman is not usable on this host"
+    if not host:
+        return "podman is not usable on this host"
+    if host.get("networkBackend", "cni") != "cni":
+        return "this host does not use the CNI network backend the test patches"
+    return ""
+
+
 def busy_reason() -> str:
     """Why this node is not ours to use, or an empty string. The test makes a proxy stand-in and a
     network under the names the launcher reads, so it never starts where a real one exists."""
@@ -85,7 +104,7 @@ def node(tmp_path_factory: pytest.TempPathFactory) -> Iterator[dict[str, str]]:
     conf = work / "containers.conf"  # the build needs cgroupfs where no systemd user session exists
     conf.write_text('[engine]\ncgroup_manager = "cgroupfs"\n')
     os.environ["CONTAINERS_CONF"] = str(conf)
-    reason = busy_reason()
+    reason = not_the_qa_node() or busy_reason()
     if reason:
         os.environ.pop("CONTAINERS_CONF", None)
         pytest.skip(reason)

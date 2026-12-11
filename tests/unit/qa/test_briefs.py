@@ -110,7 +110,7 @@ def test_p1_installs_offline_and_p3_submits_a_workflow_candidate() -> None:
 @pytest.mark.parametrize("name", ALL_BRIEFS)
 def test_briefs_have_no_em_dash_and_no_marker_text(name: str) -> None:
     text = _text(name)
-    assert "—" not in text
+    assert "\u2014" not in text
     assert "qamark" not in text.lower()
 
 
@@ -124,7 +124,7 @@ def test_the_finding_template_is_version_one() -> None:
 def test_the_finding_template_holds_no_marker_text_or_secret_shape() -> None:
     text = (REPO / "docs" / "qa" / "finding-template.toml").read_text(encoding="utf-8")
     assert "qamark" not in text.lower()
-    assert "—" not in text
+    assert "\u2014" not in text
 
 
 @pytest.mark.parametrize("name", [n for n in ALL_BRIEFS if n != "triager"])
