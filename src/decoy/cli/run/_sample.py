@@ -35,6 +35,7 @@ from decoy.cli.io import (
     explicit_project,
     find_project,
     is_portable_component,
+    layout_phrase,
     quarantine_enabled,
     sample_target_format,
 )
@@ -68,7 +69,9 @@ def sample_config(config_dict: dict) -> dict:
     if isinstance(targets, dict):
         for table in targets:
             if not is_portable_component(table):
-                raise OUTPUT_PATH_ESCAPES.error(path=f"the table name {table!r}", base=_SAMPLE_BASE)
+                raise OUTPUT_PATH_ESCAPES.error(
+                    path=layout_phrase("table_name", table), base=_SAMPLE_BASE
+                )
         config["targets"] = {table: _sample_target(table, spec) for table, spec in targets.items()}
     if quarantine_enabled(config):
         config["quarantine"]["output_path"] = QUARANTINE_FILE
@@ -117,7 +120,7 @@ def require_project(ctx: RunContext) -> None:
     except LayoutError as exc:
         failure = exc
     if failure is None and project is not None and project.implicit:
-        failure = PROJECT_NOT_FOUND.error(where="the pipeline's folder")
+        failure = PROJECT_NOT_FOUND.error(where=layout_phrase("pipeline_folder"))
     if failure is not None:
         raise UsageRefusal(_project_refusal_text(failure), code=failure.code)
     ctx._sample_project = project

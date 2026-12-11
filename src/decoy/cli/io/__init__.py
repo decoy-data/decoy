@@ -113,6 +113,7 @@ from decoy.cli.io._layout_errors import (
     Descriptor,
     LayoutError,
     LayoutWarning,
+    layout_phrase,
 )
 from decoy.cli.io._lazy import lazy_sources
 from decoy.cli.io._member_file import (
@@ -325,6 +326,7 @@ __all__ = [
     "is_valid_name",
     "layout_failures",
     "layout_issues",
+    "layout_phrase",
     "lazy_sources",
     "leftover_scratch",
     "list_pipelines",

@@ -430,7 +430,8 @@ def test_a_malformed_flag_refuses_before_any_relation_is_acquired(
         app, ["run", str(config), "--duckdb-source", f"people={db}", "--duckdb-source", "nope"]
     )
     assert result.exit_code == 1
-    assert "--duckdb-source: expected TABLE=DB_PATH, got 'nope'" in result.output
+    assert "--duckdb-source: expected TABLE=DB_PATH" in result.output
+    assert "nope" not in result.output
     assert spies.untouched()
 
 
@@ -445,7 +446,8 @@ def test_an_undeclared_flag_table_refuses_before_any_relation_is_acquired(
         ["run", str(config), "--duckdb-source", f"people={db}", "--duckdb-source", f"ghost={db}"],
     )
     assert result.exit_code == 1
-    assert "'ghost' is not a table in the pipeline" in result.output
+    assert "names a table that is not in the pipeline `tables:`" in result.output
+    assert "ghost" not in result.output
     assert spies.untouched()
 
 

@@ -381,9 +381,7 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
         _flags = parse_flags(ctx.duckdb_source)
         for _flag in _flags:
             if _tables_wellformed and _flag.table not in _declared:
-                raise DuckDBSourceError.table_not_declared(
-                    _flag.table, sorted(n for n in _declared if n)
-                )
+                raise DuckDBSourceError.table_not_declared()
         # The source-independent gate layers (config, compile) run on the placeholder config
         # first (r13): an invalid config keeps the gate's own error, and no database is opened.
         _probe = check_static_before_acquire(

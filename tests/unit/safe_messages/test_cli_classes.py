@@ -284,6 +284,8 @@ def test_k1_duckdb_source_error_never_echoes_the_flag_value() -> None:
         f"https://user:{CANARY}@host.example/db",
         f"s3://user:{CANARY}@host.example/b=db.duckdb",
         f"x y:{CANARY}=db.duckdb",
+        f"{CANARY}=",  # a table the name mint accepts, with an empty path
+        f"{CANARY}",  # no `=`
     ):
         with pytest.raises(DuckDBSourceError) as caught:
             parse_flag(value)
@@ -291,6 +293,30 @@ def test_k1_duckdb_source_error_never_echoes_the_flag_value() -> None:
         assert type(message_of(caught.value)) is SafeText
     with strict_checks(), pytest.raises(SinkMissError):
         DuckDBSourceError(CANARY)  # type: ignore[arg-type]
+
+
+def _raise(error: Exception) -> None:
+    raise error
+
+
+def test_k1_every_duckdb_refusal_is_a_fixed_text_with_no_flag_operand(tmp_path: Path) -> None:
+    from decoy.cli._duckdb_source import DuckDBSourceError, acquire_relation, parse_flag
+
+    missing = tmp_path / f"{CANARY}.duckdb"
+    (tmp_path / "t.duckdb").write_bytes(b"")
+    cases = [
+        lambda: parse_flag(f"{CANARY}="),
+        lambda: parse_flag(f"{CANARY}"),
+        lambda: parse_flag("a-b.c=x.duckdb"),
+        lambda: acquire_relation(missing, "t", tmp_path),
+        lambda: acquire_relation(tmp_path / "t.duckdb", f"{CANARY}$", tmp_path),
+        lambda: _raise(DuckDBSourceError.table_not_declared()),
+    ]
+    for run in cases:
+        with strict_checks(), pytest.raises(DuckDBSourceError) as caught:
+            run()
+        assert CANARY not in str(caught.value)
+        assert str(tmp_path) not in str(caught.value)
 
 
 def test_k1_a_layout_refusal_is_a_typed_gate_finding(tmp_path: Path) -> None:

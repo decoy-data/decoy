@@ -52,6 +52,7 @@ from decoy.cli.io._layout_errors import (
     SIDE_FILE_IN_OUT,
     LayoutError,
     LayoutWarning,
+    layout_phrase,
 )
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
@@ -471,7 +472,7 @@ def layout_issues(
         try:
             found, pn = pipeline_identity(config, config_dict.get("name"))
             name = pn.name
-            folder, base = pipeline_folder(found.root, name), f"out/{name}/<run-id>"
+            folder, base = pipeline_folder(found.root, name), layout_phrase("run_id_folder", name)
             project_out = folder.parent
         except LayoutError as exc:
             issues.append((None, exc))
@@ -494,7 +495,7 @@ def layout_issues(
                 issues.append((None, exc))
         issues.extend(cloud_root_issues(config_dict, chunked=placement.chunked))
     for location, _raw in urls:
-        issues.append((location, OUTPUT_PATH_ESCAPES.error(path="a URL", base=base)))
+        issues.append((location, OUTPUT_PATH_ESCAPES.error(path=layout_phrase("url"), base=base)))
     # The strict stage is the one with a member depth limit and its own files in the run folder.
     root = delivery_root(config_dict, fixed)
     strict = strict_route(root)
@@ -503,7 +504,7 @@ def layout_issues(
             fixed is not None and fixed.exists() and contained_path(folder or fixed, raw) is None
         ):
             issues.append(
-                (location, OUTPUT_PATH_ESCAPES.error(path=raw or "an empty path", base=base))
+                (location, OUTPUT_PATH_ESCAPES.error(path=raw or layout_phrase("empty"), base=base))
             )
         elif folder is not None:
             try:
@@ -524,12 +525,12 @@ def layout_issues(
                         )
                     )
     issues.extend(
-        (location, OUTPUT_PATH_ESCAPES.error(path="a path with a NUL byte", base=base))
+        (location, OUTPUT_PATH_ESCAPES.error(path=layout_phrase("nul_path"), base=base))
         for location, raw in outputs
         if Path(raw).is_absolute() and "\x00" in raw
     )
     issues.extend(
-        (None, OUTPUT_PATH_ESCAPES.error(path=f"the {flag} path (it has a NUL byte)", base=base))
+        (None, OUTPUT_PATH_ESCAPES.error(path=layout_phrase("flag_nul", flag), base=base))
         for flag, typed in placement.typed
         if "\x00" in os.fspath(typed)
     )
@@ -540,7 +541,7 @@ def layout_issues(
         and project_out is not None
         and (flag := _side_file_in_out(project_out, placement.typed))
     ):
-        issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base="the project's out/ folder")))
+        issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base=layout_phrase("project_out"))))
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
         clash = resolved_output_collisions(
@@ -570,7 +571,7 @@ def layout_issues(
                 (
                     None,
                     OUTPUT_PATH_COLLISION.error(
-                        first="a file that is not a previous run result", second="--result"
+                        first=layout_phrase("previous_result"), second="--result"
                     ),
                 )
             )

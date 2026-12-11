@@ -71,6 +71,8 @@ def _where(value: object) -> SafeText:
     through the path rule (a spelling it refuses shows `<withheld>`)."""
     from decoy_engine.safe_output import SafeText
 
+    if type(value) is SafeText:  # fixed prose built by `layout_phrase`
+        return value
     if isinstance(value, int):
         return cast("SafeText", SafeText.literal_template("{n}", counts={"n": count_slot(value)}))
     if isinstance(value, Loc):
@@ -82,6 +84,39 @@ def _where(value: object) -> SafeText:
             paths={"where": path_slot(value if isinstance(value, os.PathLike) else str(value))},
         ),
     )
+
+
+def layout_phrase(kind: str, value: str | None = None) -> SafeText:
+    """Fixed prose that a layout refusal names in place of a path, written as a literal here so
+    no sentence goes through the path rule. `value` is the one variable part, in its own slot."""
+    from decoy_engine.safe_output import SafeText
+
+    if kind == "run_id_folder":
+        return cast(
+            "SafeText",
+            SafeText.literal_template("out/{name}/<run-id>", texts={"name": _name(value)}),
+        )
+    if kind == "flag_nul":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "the {name} path (it has a NUL byte)", texts={"name": _where(value)}
+            ),
+        )
+    if kind == "table_name":
+        return cast(
+            "SafeText",
+            SafeText.literal_template("the table name {name}", texts={"name": _name(value)}),
+        )
+    fixed = {
+        "project_out": SafeText.const("the project's out/ folder"),
+        "url": SafeText.const("a URL"),
+        "empty": SafeText.const("an empty path"),
+        "nul_path": SafeText.const("a path with a NUL byte"),
+        "previous_result": SafeText.const("a file that is not a previous run result"),
+        "pipeline_folder": SafeText.const("the pipeline's folder"),
+    }
+    return cast("SafeText", fixed[kind])
 
 
 def _name(value: object) -> SafeText:

@@ -386,6 +386,8 @@ CELLS: list[Cell] = [
         "run",
         lambda p, _: _duckdb_flag(p, f"https://user:{PW}@host.example/data.duckdb"),
     ),
+    Cell("run-duckdb-flag-empty-path", "run", lambda p, _: _duckdb_flag(p, f"{PW}=")),
+    Cell("run-duckdb-flag-undeclared", "run", lambda p, _: _duckdb_flag(p, f"{PW}=x.duckdb")),
     Cell(
         "run-duckdb-flag-url-table",
         "run",
