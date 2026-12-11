@@ -34,7 +34,7 @@ from packaging_tools._verified_install import StepFailed
 
 _TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?)")
 _CLI_DIST = canonicalize_name("decoy-cli")
-_INSTALLED = re.compile(r"decoy ([^\s]+)\n")
+_INSTALLED = re.compile(rb"decoy ([0-9][0-9A-Za-z.]*)\n")
 _STAGE_FILES = ("BUNDLE_INFO.json", "manifest.json")
 
 
@@ -62,24 +62,30 @@ def _tree_pyproject(tree: Path, expected: str) -> bool:
 
 
 def _tree_version_file(tree: Path, expected: str) -> bool:
-    """Read the one `__version__` assignment as a literal. The module is never imported."""
+    """`_version.py` passes only in one form: an optional docstring, then the one plain
+    assignment `__version__ = "<expected>"`. Any other statement fails. Never imported."""
     try:
-        module = ast.parse((tree / "src" / "decoy" / "_version.py").read_text(encoding="utf-8"))
-        found = []
-        for node in module.body:
-            if isinstance(node, ast.Assign):
-                names = node.targets
-            elif isinstance(node, ast.AnnAssign):
-                names = [node.target]
-            else:
-                continue
-            if any(isinstance(t, ast.Name) and t.id == "__version__" for t in names):
-                if node.value is None:
-                    return False
-                found.append(ast.literal_eval(node.value))
+        body = ast.parse((tree / "src" / "decoy" / "_version.py").read_text(encoding="utf-8")).body
     except (OSError, SyntaxError, ValueError):
         return False
-    return len(found) == 1 and found[0] == expected
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+    if len(body) != 1 or not isinstance(body[0], ast.Assign):
+        return False
+    node = body[0]
+    return (
+        len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "__version__"
+        and isinstance(node.value, ast.Constant)
+        and type(node.value.value) is str
+        and node.value.value == expected
+    )
 
 
 def _wheel_version(wheel: Path) -> str | None:
@@ -112,7 +118,8 @@ def _wheels_match(wheels: Sequence[Path], expected: str) -> bool:
         if dist != _CLI_DIST:
             continue
         seen += 1
-        if str(named) != expected or _wheel_version(Path(wheel)) != expected:
+        raw = Path(wheel).name.split("-")[1]  # the filename's own spelling, not the parsed one
+        if raw != expected or str(named) != expected or _wheel_version(Path(wheel)) != expected:
             return False
     return seen > 0
 
@@ -196,15 +203,16 @@ def check_version(
 
 
 def installed_version(stage_python: Path | str) -> str:
-    """Link 6: the version the bundled interpreter's `decoy` prints."""
+    """Link 6: the version the bundled interpreter's `decoy` prints. The output must be exactly
+    `decoy <version>` and one line feed, as bytes, so the version is read from the line and compared as is."""
     argv = [str(stage_python), "-I", "-B", "-m", "decoy", "--version"]
     try:
-        done = _rel_inputs._run_tool(argv, bundled_python=stage_python)
-    except (OSError, UnicodeDecodeError):
+        done = _rel_inputs._run_tool(argv, bundled_python=stage_python, text=False)
+    except OSError:
         raise StepFailed("release_tool_failed") from None
     if done.returncode != 0:
         raise StepFailed("release_tool_failed")
     match = _INSTALLED.fullmatch(done.stdout)
     if match is None:
         raise _refuse(6)
-    return match.group(1)
+    return match.group(1).decode("ascii")

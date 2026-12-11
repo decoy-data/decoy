@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 import zipfile
 from pathlib import Path
@@ -194,7 +195,7 @@ def test_the_version_file_is_never_imported(tmp_path: Path) -> None:
     (tree / "src" / "decoy" / "_version.py").write_text(
         f'raise RuntimeError("imported")\n__version__ = "{V}"\n'
     )
-    assert chain.bad_link(V, tree=tree) is None
+    assert chain.bad_link(V, tree=tree) == 3  # refused by its form, and nothing ran
 
 
 # ---- link 6: the stub interpreter
@@ -312,23 +313,70 @@ def test_link_five_reads_strict_utf8_json(good: Good) -> None:
     assert chain.bad_link(V, stages=good.stages) == 5
 
 
-def test_two_version_bindings_fail_link_three(tmp_path: Path) -> None:
-    tree = _tree(tmp_path / "a")
-    (tree / "src" / "decoy" / "_version.py").write_text(
-        f'__version__ = "{V}"\n__version__: str = "1.0.1"\n'
-    )
+@pytest.mark.parametrize(
+    "text",
+    [
+        f'__version__ = "{V}"\n__version__: str = "1.0.1"\n',
+        f'__version__ = "{V}"\n__version__ += "rc1"\n',
+        f'__version__: str = "{V}"\n',
+        "__version__: str\n",
+        f'import os\n__version__ = "{V}"\n',
+        f'__version__ = "{V}"\nprint("x")\n',
+        f'__version__ = "{V}"\n__version__ = "{V}"\n',
+        f'__version__ = __v = "{V}"\n',
+        f'__version__, other = "{V}", 1\n',
+        f'"""doc"""\n"""second"""\n__version__ = "{V}"\n',
+        "",
+    ],
+    ids=lambda t: repr(t)[:40],
+)
+def test_version_file_outside_the_one_form_fails_link_three(tmp_path: Path, text: str) -> None:
+    tree = _tree(tmp_path)
+    (tree / "src" / "decoy" / "_version.py").write_text(text)
     assert chain.bad_link(V, tree=tree) == 3
-    only = _tree(tmp_path / "b")
-    (only / "src" / "decoy" / "_version.py").write_text(f'__version__: str = "{V}"\n')
-    assert chain.bad_link(V, tree=only) is None
-    bare = _tree(tmp_path / "c")
-    (bare / "src" / "decoy" / "_version.py").write_text("__version__: str\n")
-    assert chain.bad_link(V, tree=bare) == 3
 
 
-def test_non_utf8_child_output_is_a_tool_failure(tmp_path: Path) -> None:
+def test_version_file_in_the_main_shape_passes(tmp_path: Path) -> None:
+    tree = _tree(tmp_path)
+    (tree / "src" / "decoy" / "_version.py").write_text(
+        f'"""The version."""\n\n__version__ = "{V}"\n'
+    )
+    assert chain.bad_link(V, tree=tree) is None
+    real = Path(__file__).resolve().parents[3] / "src" / "decoy" / "_version.py"
+    real_text = real.read_text(encoding="utf-8")
+    version = ast.literal_eval(
+        next(n for n in ast.parse(real_text).body if isinstance(n, ast.Assign)).value
+    )
+    tree = _tree(tmp_path / "real", pyproject=version, module=version)
+    (tree / "src" / "decoy" / "_version.py").write_text(real_text)
+    assert chain.bad_link(version, tree=tree) is None
+
+
+def test_a_zero_padded_wheel_name_is_link_four(tmp_path: Path) -> None:
+    path = _wheel(tmp_path / "w", V, named="01.0.0")
+    assert path.name == "decoy_cli-01.0.0-py3-none-any.whl"
+    assert chain.bad_link(V, wheels=[path]) == 4
+
+
+@pytest.mark.parametrize(
+    "out",
+    [
+        b"decoy 1.0.0\r",
+        b"decoy 1.0.0\r\n",
+        b"decoy 1.0.0\n\n",
+        b"decoy \xff\xfe\n",
+        b" decoy 1.0.0\n",
+    ],
+)
+def test_child_output_must_be_the_exact_bytes(tmp_path: Path, out: bytes) -> None:
     stub = _stub(tmp_path / "x", "")
-    (tmp_path / "x" / "ctl" / "out").write_bytes(b"decoy \xff\xfe\n")
+    (tmp_path / "x" / "ctl" / "out").write_bytes(out)
     with pytest.raises(StepFailed) as raised:
         chain.installed_version(stub)
-    assert raised.value.code == "release_tool_failed"
+    assert raised.value.code == "version_chain_mismatch"
+
+
+def test_exact_child_bytes_pass(tmp_path: Path) -> None:
+    stub = _stub(tmp_path / "x", "")
+    (tmp_path / "x" / "ctl" / "out").write_bytes(b"decoy 1.0.0\n")
+    assert chain.installed_version(stub) == V
