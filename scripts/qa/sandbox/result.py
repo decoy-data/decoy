@@ -23,7 +23,6 @@ OK, PAUSED, FAILED = "ok", "paused", "failed"
 STATES = (OK, PAUSED, FAILED)
 EXIT_OK, EXIT_FAILED, EXIT_PAUSED = 0, 1, 3  # 2 stays the launcher's "refused before it started"
 FALLBACK_RETRY = 60 * 60  # a limit message with no reset time
-MAX_RETRY = 6 * 60 * 60
 
 # A fixed list. The first group, when present, is the reset time as epoch seconds.
 USAGE_LIMIT_PATTERNS = (
@@ -52,7 +51,7 @@ def classify(code: int, capture: bytes, now: float | None = None) -> AgentExit:
         if not found.groups():
             return AgentExit(PAUSED, FALLBACK_RETRY)
         wait = int(int(found.group(1)) - (time.time() if now is None else now))
-        return AgentExit(PAUSED, min(max(wait, 0), MAX_RETRY))
+        return AgentExit(PAUSED, max(wait, 0))  # the real delay: a weekly reset is days away
     return AgentExit(OK if code == 0 else FAILED)
 
 

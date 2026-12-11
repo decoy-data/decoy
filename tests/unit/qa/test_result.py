@@ -39,12 +39,16 @@ def test_a_usage_limit_with_a_reset_time_pauses_until_then() -> None:
     assert got == result.AgentExit(result.PAUSED, 3600)
 
 
-def test_a_limit_without_a_reset_uses_the_fixed_delay_and_the_delay_is_clamped() -> None:
+def test_a_limit_without_a_reset_uses_the_fixed_delay_and_a_past_reset_is_zero() -> None:
     assert result.classify(1, b"usage limit reached").retry_after_seconds == result.FALLBACK_RETRY
     old = result.classify(1, b"usage limit reached|1600000000", now=1700000000)
     assert old.retry_after_seconds == 0
-    far = result.classify(1, b"usage limit reached|9999999999", now=1700000000)
-    assert far.retry_after_seconds == result.MAX_RETRY
+
+
+def test_a_reset_a_day_away_is_reported_in_full() -> None:
+    day = 24 * 60 * 60
+    got = result.classify(1, f"usage limit reached|{1700000000 + day}".encode(), now=1700000000)
+    assert got == result.AgentExit(result.PAUSED, day)
 
 
 def test_a_usage_limit_pauses_even_when_the_exit_was_zero() -> None:
