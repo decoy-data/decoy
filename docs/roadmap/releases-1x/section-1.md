@@ -66,7 +66,7 @@ storage, and need a failed run to restart without redoing finished tables.
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
 | LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7, moved from 1.0 (owner 2026-11-22) | 1 |
 | BEHAVIOR-VERSION | [releases-1x.md](../releases-1x.md) | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |
-| PIPE-PARAMS | [config](../groups/config.md) | step 1 `--param NAME=VALUE` and step 2 `--param-file`, in YAML and `.decoy`; moved from 1.2 (decided 2026-12-11); CLIENT-KEYS and RUN-PARAMS in 1.2 build on it | not sized |
+| PIPE-PARAMS | [config](../groups/config.md) | step 1 `--param NAME=VALUE` and step 2 `--param-file`, in YAML and `.decoy`; moved from 1.2 (decided 2026-12-11); CLIENT-KEYS and RUN-PARAMS in 1.2 build on it. The [slice plan](../../plans/2026-12-10-1-2a-secret-stores-params.md) was written for 1.2 and its release split is superseded: a re-plan of the 1.1 lane is pending, so the row is not ready to build | not sized |
 | MASK-KEEP.1 to .3 | [mask](../groups/mask.md) | built on branches; port as one lane (email domain, card BIN, IP prefix); moved from 1.9 (decided 2026-12-11) | about 4 |
 | 82-E3b (fill) | [connect](../groups/connect.md) | port #684 | 1 |
 | INTL-IDS.1 (fill) | [mask](../groups/mask.md) | merge #671 | 1 |

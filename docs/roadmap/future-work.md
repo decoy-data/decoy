@@ -8,6 +8,22 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-1
 
 The roadmap ([ROADMAP.md](../ROADMAP.md), [releases-1x.md](releases-1x.md)) stays the source of truth for release slots. This guide ranks the two lists against it and says where it differs.
 
+## Sequence
+
+This is the master development order (decided 2026-12-11). The roadmap and both backlogs are planned from it.
+
+1. Finish V1.
+2. QA.
+3. Launch preparation, in two parts. 3a: benchmark for the initial launch and update the website benchmark tables. 3b: documentation update.
+4. V1 complete.
+5. Speed, efficiency and code health: router consolidation, each column on its own fastest strategy, and single factories for cross-cutting concerns.
+6. Final benchmark, after all speed work.
+7. Engine complete.
+
+Other 1.x feature rows and corrective rows that do not affect speed or efficiency come after step 7.
+
+This order does not move any release row. Release slots stay as [releases-1x.md](releases-1x.md) gives them. Where a ranking below conflicts with this order, this order wins.
+
 ## How to use the two lists
 
 There are two lists.
@@ -17,7 +33,7 @@ There are two lists.
 
 Rules for both:
 
-1. Nothing here lands before 1.0.0 ships. This is the land rule in [releases-1x.md](releases-1x.md).
+1. Nothing here lands before 1.0.0 ships. This is the land rule in [releases-1x.md](releases-1x.md). One exception (decided 2026-12-11): breaking changes land before the 1.0 freeze, as 1.0 work. They are the exit-code fix (corrective item M-2), the Python 3.12 floor, the CLI flag renames and the `validate --json` shape. See decision 5 below.
 2. Before you plan a feature row, read the themes that name it under "Do it before". Fix first, then build, when both touch the same code.
 3. Before you plan any row, check it against [2.0-holding.md](2.0-holding.md).
 4. A new feature idea goes to [feature-backlog.md](feature-backlog.md) with a tag. A new finding goes to [corrective-backlog.md](corrective-backlog.md). Both go in through a docs PR; there is no separate inbox file.
@@ -52,7 +68,7 @@ An item marked `(likely fixed)` looked fixed on origin/main in a quick check (10
 
 ## Recommended sequence: the first feature rows
 
-This order follows the four sections set on 2026-12-10. It starts with Section 1 (fast and solid). Corrective themes that must come first are named in the next section.
+This order applies inside the [Sequence](#sequence) above: rows for speed, efficiency and code health are built in step 5, and the other rows here come after step 7. Within that, it follows the four sections set on 2026-12-10 and starts with Section 1 (fast and solid). Corrective themes that must come first are named in the next section.
 
 | Order | Row | Why now |
 |---|---|---|
@@ -118,7 +134,7 @@ Corrective items that are 2.0 or may be:
 - The 38 entries tagged `[bucket: either: ...]`. Most are a new refusal or a changed reason string. Each stays 1.x only if it warns or adds a reason beside the old one.
 - The freeze-surface audit notes (CLI area): dead environment variables, six output-flag spellings, the `--native` and `--no-native` pair, legacy wire codes. Removing any of them after 1.0 is 2.0.
 - Exit codes 1 and 2 each carry two meanings (QA note M-2). Changing a meaning after 1.0 is 2.0, so the fix is made before the freeze (decided 2026-12-11, see below).
-- Dropping Python 3.10. The floor is sized before the freeze (decided 2026-12-11, see below).
+- Dropping Python 3.10 and 3.11. The floor moves to 3.12 before the freeze (decided 2026-12-11, see below).
 
 ## Decisions (decided 2026-12-11)
 
@@ -126,7 +142,7 @@ Corrective items that are 2.0 or may be:
 2. SRC-PREFIX and FB-020 get early slots, wave 1 (decided 2026-12-11). SRC-PREFIX is in 1.2 as fill, the earliest release after 1.1, which holds row 64 and is full. FB-020 (compare source and output) is the new row SRC-OUT-COMPARE with no release yet. FB-033 is wave 2. X-16 and FB-027 come later, wave 3.
 3. MASK-KEEP moves from 1.9 to 1.1 (decided 2026-12-11). It is built, opt-in, and nothing blocks it. If 1.1 is too full, it drops to 1.2 as fill. X-02 stays in 1.13.
 4. DELTA-RUNS stays unscheduled (decided 2026-12-11). It waits until a customer asks.
-5. Pre-freeze cleanups (decided 2026-12-11): fix the two meanings of exit codes 1 and 2 before the 1.0 freeze, size the Python 3.10 floor, and review the freeze-surface list (the dead environment variables, the six output-flag spellings, the `--native` and `--no-native` pair, the legacy wire codes). A planning note for the review is in progress.
+5. Pre-freeze breaks (decided 2026-12-11). These land before the 1.0 freeze: the fix for the two meanings of exit codes 1 and 2, the Python 3.12 floor, the CLI flag renames (the six output-flag spellings, the `--native` and `--no-native` pair) and the `validate --json` shape. The other entries of the freeze-surface list (the dead environment variables, the legacy wire codes) are checked in the same work. A planning note is in progress.
 6. Standing direction (decided 2026-12-11): make breaking changes as early as possible, so they land before the freeze and not in 2.0.
 
 The roadmap carries these moves: PIPE-PARAMS and MASK-KEEP in [section-1.md](releases-1x/section-1.md), SRC-PREFIX in [section-2.md](releases-1x/section-2.md), and the row SRC-OUT-COMPARE in [groups/trust.md](groups/trust.md).

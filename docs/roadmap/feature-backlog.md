@@ -154,7 +154,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 
 - [LANG-SIDECAR] Compiled-YAML sidecar: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: L, size: S, wave: 1}
 - [PIPE-PARAMS] Pipeline parameters: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: H, size: M, wave: 1}
-- [OPTIONAL-TABLES] Optional tables and columns: see the row in [groups/config.md](groups/config.md) {imp: M, size: M, wave: 2}
+- [OPTIONAL-TABLES] Optional tables and columns: see the row in [groups/config.md](groups/config.md) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
 - [INIT-RULES] User rule files for init: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: M, size: M, wave: 1}
 - [PROJECT-LAYOUT] Project folder layout: see the row in [groups/config.md](groups/config.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
 - [BEHAVIOR-VERSION] Behavior version key: one key for generation, detection and profiling; no key means 1.0 behavior (planned for 1.1) (sources: releases-1x/section-1.md#1.1) {imp: H, size: M, wave: 1}

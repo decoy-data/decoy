@@ -66,6 +66,9 @@ Nothing in this program lands before the 1.0.0 release. This is the build-ahead 
 repeated by the owner on 2026-11-22. Draft PRs stay draft. No branch is rebased for landing until 1.0.0
 ships.
 
+The pre-freeze breaking changes (decided 2026-12-11) are 1.0 work and are not part of this program;
+see decision 5 in [future-work.md](future-work.md).
+
 There is no exception. Decision 3 planned to land INTL-IDS.3 (Faker locale capability rows) before
 the 1.0 freeze, together with row FAKER-MIGRATE, so that the capability rows and run-metadata hashes
 changed once, before the freeze. The owner closed FAKER-MIGRATE without it on 2026-12-03. INTL-IDS.3 is
