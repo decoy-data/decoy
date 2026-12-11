@@ -1,6 +1,6 @@
 """AT-Q1 to AT-Q8: the CLI QA checklist keeps its shape and names an exit code for each command.
 
-`docs/qa/cli-v1-checklist.md` lists 205 checks in 16 groups. This sentry fails on a table row with
+`docs/qa/cli-v1-checklist.md` lists 208 checks in 16 groups. This sentry fails on a table row with
 the wrong number of cells, an unknown or miscounted exit code, a broken id sequence, a wrong count,
 a row-index entry that names no check, a fixture value in a check cell, a DOC-05 that does not point
 at the journey, and a run template without the `Exit observed` column.
@@ -22,17 +22,18 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from scripts.qa.checklist import Check, parse_checks, parse_groups_table
+from scripts.qa.checklist import cells as _cells
 from tests.cli_journey import allowed_exit_codes, parse_commands
 
 ROOT = Path(__file__).resolve().parents[3]
 CHECKLIST = ROOT / "docs" / "qa" / "cli-v1-checklist.md"
 RUN_TEMPLATE = ROOT / "docs" / "qa" / "cli-v1-run-template.md"
 
-EXPECTED_CHECKS = 205
+EXPECTED_CHECKS = 208
 EXPECTED_GROUPS = 16
 CHECK_HEADER = ("Id", "Command", "Exit", "Expected", "Rows", "Pass/fail")
 TEMPLATE_HEADER = ("Id", "Platform", "Exit observed", "Result", "Notes (value-free)")
@@ -63,66 +64,6 @@ _VALUE_PATTERNS = (
     re.compile(r"@example\.invalid"),
     re.compile(r"QA_SECRET="),
 )
-
-
-@dataclass(frozen=True)
-class Check:
-    group: int
-    id: str
-    cells: tuple[str, ...]
-
-    @property
-    def command(self) -> str:
-        return self.cells[1]
-
-    @property
-    def exit(self) -> str:
-        return self.cells[2]
-
-    @property
-    def expected(self) -> str:
-        return self.cells[3]
-
-    @property
-    def rows(self) -> str:
-        return self.cells[4]
-
-
-def _cells(line: str) -> tuple[str, ...]:
-    return tuple(cell.strip() for cell in line.strip()[1:-1].split(" | "))
-
-
-def parse_checks(text: str) -> tuple[list[Check], list[tuple[int, str]]]:
-    """Every table row under the numbered group headings (so a malformed row is seen), and each table's group and header line.
-
-    Rows are kept whole, so a wrong cell count is a test failure, not a parse error.
-    """
-    checks: list[Check] = []
-    headers: list[tuple[int, str]] = []
-    group = 0
-    for line in text.splitlines():
-        if line.startswith("## "):
-            heading = _GROUP_HEADING.match(line)
-            group = int(heading.group(1)) if heading else 0
-            continue
-        if not group or not line.startswith("| "):
-            continue
-        if line.startswith("| Id |"):
-            headers.append((group, line))
-        elif not line.startswith("|---"):
-            cells = _cells(line)
-            checks.append(Check(group, cells[0], cells))
-    return checks, headers
-
-
-def parse_groups_table(text: str) -> dict[int, tuple[str, str]]:
-    """Group number to the first and last id its `Ids` cell names."""
-    groups: dict[int, tuple[str, str]] = {}
-    for line in text.splitlines():
-        match = re.fullmatch(r"\| (\d+) \| \[[^\]]+\]\(#[^)]+\) \| (\S+) to (\S+) \| .*\|", line)
-        if match:
-            groups[int(match.group(1))] = (match.group(2), match.group(3))
-    return groups
 
 
 def parse_row_index(text: str) -> dict[str, set[str]]:
@@ -252,7 +193,8 @@ def test_ids_and_counts(text: str, checks: list[Check]) -> None:
 
     ids = [c.id for c in checks]
     assert not [i for i, n in Counter(ids).items() if n > 1], "duplicate ids"
-    for number, (first, last) in groups.items():
+    for number, group in groups.items():
+        first, last = group.first, group.last
         own = [c.id for c in checks if c.group == number]
         prefix, low = first.rsplit("-", 1)
         _, high = last.rsplit("-", 1)
@@ -305,3 +247,20 @@ def test_run_template_has_exit_column() -> None:
     results = template[template.index("## Results") :]
     header = next(line for line in results.splitlines() if line.startswith("| Id |"))
     assert _cells(header) == TEMPLATE_HEADER
+
+
+# ---- AT-31 ----------------------------------------------------------------------------------
+
+
+def test_every_checklist_group_names_one_existing_roadmap_group(text: str) -> None:
+    groups = parse_groups_table(text)
+    assert sorted(groups) == list(range(1, EXPECTED_GROUPS + 1))
+    roadmap = {p.stem for p in (ROOT / "docs" / "roadmap" / "groups").glob("*.md")}
+    unknown = {g.prefix: g.roadmap for g in groups.values() if g.roadmap not in roadmap}
+    assert not unknown, unknown
+    assert len({g.prefix for g in groups.values()}) == EXPECTED_GROUPS
+
+
+def test_a_groups_row_without_a_roadmap_cell_is_not_a_group_row() -> None:
+    row = "| 1 | [Install](#1-install) | INST-01 to INST-19 | 18, 47 |"
+    assert parse_groups_table(row) == {}

@@ -260,3 +260,24 @@ def test_n4_a_root_user_is_refused() -> None:
     for change in ({"uid": 0}, {"gid": -1}):
         with pytest.raises(SandboxError):
             argv.tester_run(dataclasses.replace(SPEC, **change), TOPO)
+
+
+# S3a: the proxy mounts a copy of its config, and preflight can read what it mounted ------------
+
+
+def test_the_proxy_start_row_mounts_the_given_copy(tmp_path: Path) -> None:
+    copy = tmp_path / "squid.conf"
+    cmd = argv.proxy_run(SQUID, copy)
+    assert f"{copy}:{argv.PROXY_CONF_DEST}:ro" in _flag_values(cmd, "--volume")
+
+
+def test_the_proxy_start_row_refuses_the_repository_config_itself() -> None:
+    with pytest.raises(SandboxError, match="copy"):
+        argv.proxy_run(SQUID, argv.PROXY_CONF)
+
+
+def test_the_inspect_rows_read_the_proxy_state_and_the_config_mount_source() -> None:
+    assert argv.inspect_proxy_running()[-1] == argv.PROXY_NAME
+    cmd = argv.inspect_proxy_conf_source()
+    assert cmd[:2] == ["podman", "inspect"] and cmd[-1] == argv.PROXY_NAME
+    assert argv.PROXY_CONF_DEST in cmd[3]

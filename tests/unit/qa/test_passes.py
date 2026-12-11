@@ -1,0 +1,419 @@
+"""AT-18 and AT-19: `passes init` makes a checked pass folder, `passes preflight` checks the node.
+
+The commands run against the real manifest and the real generator (S tier items, a small docs
+folder) and a fake command runner, so no container starts.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import stat
+import zipfile
+from pathlib import Path
+
+import pytest
+from scripts.qa import checklist, findings, passes
+from scripts.qa.corpus import generate
+from scripts.qa.corpus.manifest import Item, load_manifest
+from scripts.qa.sandbox import QA_DIR, Result, SandboxError, argv, candidates, preflight
+from scripts.qa.sandbox.session import Paths
+from scripts.qa.sweep import RefusalSet, read_needles
+from scripts.qa.textio import Refused
+
+SEED = 7
+ITEM = "single-csv-s"
+LINES = 5
+SPEC_TEXT = f"""
+pass_id = "pass-1"
+platform = "linux-x86_64"
+bundle_digest = "sha256:00ab"
+cli_version = "1.0.0"
+engine_version = "1.0.0"
+corpus_seed = {SEED}
+corpus_items = ["{ITEM}"]
+
+[[testers]]
+id = "l1-lib"
+layer = "L1"
+persona = ""
+group = "library"
+brief = "checklist-pass"
+checklist_group = "LIB"
+
+[[testers]]
+id = "l2-docs"
+layer = "L2"
+persona = ""
+group = "run"
+brief = "doc-walk"
+pages = ["docs/cli-reference.md"]
+"""
+MANIFEST = {i.id: i for i in load_manifest(findings.MANIFEST)}
+
+
+@pytest.fixture
+def world(tmp_path: Path) -> dict[str, Path]:
+    run_root = tmp_path / "runs"
+    run_root.mkdir(mode=0o700)
+    corpus = tmp_path / "corpus"
+    generate.generate_item(MANIFEST[ITEM], corpus, SEED)
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "cli-reference.md").write_text("".join(f"line {n}\n" for n in range(1, LINES + 1)))
+    return {"run": run_root, "corpus": corpus, "docs": docs, "tmp": tmp_path}
+
+
+def spec(text: str = SPEC_TEXT, **swap: str) -> passes.PassSpec:
+    for old, new in swap.items():
+        assert old in text
+        text = text.replace(old, new)
+    return passes.load_spec(text)
+
+
+def init(world: dict[str, Path], **kw: object) -> Path:
+    the_spec = kw.pop("spec", None) or spec()
+    return passes.init(the_spec, world["run"], world["corpus"], world["docs"], **kw)  # type: ignore[arg-type]
+
+
+def mode(path: Path) -> int:
+    return stat.S_IMODE(path.stat().st_mode)
+
+
+# AT-18: init ----------------------------------------------------------------------------------
+
+
+def test_init_writes_private_files_and_the_scan_inputs(world: dict[str, Path]) -> None:
+    folder = init(world)
+    assert mode(folder) == 0o700
+    for name in ("needles.txt", "refusal.json", "assignments.json", "contexts/l1-lib.toml"):
+        assert mode(folder / name) == 0o600, name
+    needles = read_needles((folder / "needles.txt").read_text())
+    built = generate.build_item(MANIFEST[ITEM], SEED)
+    markers = {v for t in built.tables for c in t.columns for v in c.values if isinstance(v, str)}
+    wanted = {m.encode() for m in passes.MARKER.findall(" ".join(markers))}
+    assert wanted and wanted <= set(needles)
+    assert RefusalSet.loads((folder / "refusal.json").read_text()).found_in(sorted(markers)[0])
+
+
+def test_a_planted_item_scalar_is_refused_in_free_text_by_the_writer(
+    world: dict[str, Path],
+) -> None:
+    folder = init(world)
+    refusal = RefusalSet.loads((folder / "refusal.json").read_text())
+    ctx = spec().testers[0].context(spec())
+    ids = [
+        v
+        for t in generate.build_item(MANIFEST[ITEM], SEED).tables
+        for c in t.columns
+        for v in c.values
+    ]
+    one_char = next(str(v) for v in ids if isinstance(v, int) and len(str(v)) == 1)
+    candidate = {
+        "id": "l1-lib-0001", "kind": "usability", "actual": f"step {one_char} failed",
+        "expected": "a clear message", "command": "decoy run",
+    }  # fmt: skip
+    needles = read_needles((folder / "needles.txt").read_text())
+    with pytest.raises(Refused):
+        findings.write(world["tmp"] / "out", "pass-1", candidate, needles, refusal, context=ctx,
+                       docs=folder / findings.DOCS_SNAPSHOT)  # fmt: skip
+
+
+def test_each_context_file_passes_the_launchers_check(world: dict[str, Path]) -> None:
+    folder = init(world)
+    for tester in ("l1-lib", "l2-docs"):
+        got = candidates.checked_context(
+            Paths(world["run"], "pass-1", tester), folder / "contexts" / f"{tester}.toml"
+        )
+        assert got.tester == tester
+    assert got.layer == "L2" and got.checklist_group == ""
+
+
+def test_each_brief_is_the_checked_in_brief_plus_one_assignment_line(
+    world: dict[str, Path],
+) -> None:
+    folder = init(world)
+    for tester, brief, line in (
+        ("l1-lib", "checklist-pass", "Assignment: checklist group LIB, LIB-01 to LIB-10."),
+        (
+            "l2-docs",
+            "doc-walk",
+            "Assignment: walk these pages in this order: docs/cli-reference.md.",
+        ),
+    ):
+        source = (passes.BRIEF_DIR / f"{brief}.md").read_text().rstrip("\n")
+        assert (folder / "briefs" / tester / f"{brief}.md").read_text() == f"{source}\n\n{line}\n"
+
+
+def test_assignments_hold_the_checks_and_pages(world: dict[str, Path]) -> None:
+    saved = passes.read_assignments(init(world))
+    assert saved["l1-lib"]["checks"] == list(checklist.checks_of("LIB"))
+    assert saved["l2-docs"]["pages"] == ["docs/cli-reference.md"]
+
+
+def test_the_docs_copy_is_the_one_the_writer_checks_against(world: dict[str, Path]) -> None:
+    folder = init(world)
+    snapshot = folder / findings.DOCS_SNAPSHOT
+    (world["docs"] / "cli-reference.md").write_text("changed\n")  # the source moves on
+    assert findings.doc_ref_ok(f"docs/cli-reference.md:{LINES}", snapshot)
+    assert not findings.doc_ref_ok(f"docs/cli-reference.md:{LINES + 1}", snapshot)
+
+
+def refuses(world: dict[str, Path], **kw: object) -> None:
+    with pytest.raises(Refused) as caught:
+        init(world, **kw)
+    assert caught.value.__cause__ is None
+    assert not (world["run"] / "pass-1").exists(), "a refusal leaves no partial folder"
+
+
+def test_a_generated_item_that_differs_from_its_render_refuses(world: dict[str, Path]) -> None:
+    target = next((world["corpus"] / ITEM).iterdir())
+    target.write_bytes(target.read_bytes() + b"x")
+    refuses(world)
+
+
+def test_a_missing_generated_item_refuses(world: dict[str, Path]) -> None:
+    for p in (world["corpus"] / ITEM).iterdir():
+        p.unlink()
+    refuses(world)
+
+
+def test_a_public_item_with_a_wrong_hash_refuses(world: dict[str, Path]) -> None:
+    item = MANIFEST["synthea-csv-apr2020"]
+    path = world["corpus"] / item.id / "synthea_sample_data_csv_apr2020.zip"
+    path.parent.mkdir()
+    path.write_bytes(b"not the file")
+    the_spec = spec(**{f'["{ITEM}"]': f'["{ITEM}", "{item.id}"]'})
+    refuses(world, spec=the_spec)
+
+
+def test_an_item_that_still_needs_conversion_refuses(world: dict[str, Path]) -> None:
+    the_spec = spec(**{f'["{ITEM}"]': f'["{ITEM}", "chinook-sqlite"]'})
+    refuses(world, spec=the_spec)
+
+
+@pytest.mark.parametrize(
+    "swap",
+    [
+        {'group = "library"': 'group = "nope"'},
+        {'layer = "L1"': 'layer = "L9"'},
+        {'platform = "linux-x86_64"': 'platform = "windows-x86_64"'},
+        {'checklist_group = "LIB"': 'checklist_group = "SCAN"'},  # SCAN maps to scan, not library
+        {'checklist_group = "LIB"': 'checklist_group = "ZZZ"'},
+        {'pages = ["docs/cli-reference.md"]': 'pages = ["docs/missing.md"]'},
+        {'pages = ["docs/cli-reference.md"]': 'pages = ["docs/../cli-reference.md"]'},
+        {'corpus_items = ["single-csv-s"]': 'corpus_items = ["no-such-item"]'},
+        {'brief = "doc-walk"': 'brief = "checklist-pass"'},
+        {'layer = "L2"': 'layer = "L4"'},
+    ],
+)
+def test_a_bad_spec_value_refuses_and_leaves_no_folder(
+    world: dict[str, Path], swap: dict[str, str]
+) -> None:
+    refuses(world, spec=spec(**swap))
+
+
+def test_a_spec_with_an_unknown_or_mistyped_member_is_refused() -> None:
+    for text in (
+        SPEC_TEXT + "extra = 1\n",
+        SPEC_TEXT.replace("corpus_seed = 7", 'corpus_seed = "7"'),
+        SPEC_TEXT.replace("corpus_seed = 7", "corpus_seed = true"),
+        SPEC_TEXT.replace('persona = ""\ngroup = "library"', 'group = "library"'),
+        "not toml [",
+    ):
+        with pytest.raises(Refused):
+            passes.load_spec(text)
+
+
+def test_a_second_init_of_the_same_pass_refuses_and_keeps_the_first(world: dict[str, Path]) -> None:
+    folder = init(world)
+    before = (folder / "needles.txt").read_bytes()
+    with pytest.raises(Refused):
+        init(world)
+    assert (folder / "needles.txt").read_bytes() == before
+
+
+def test_a_secrets_file_adds_needles_only_when_it_is_private(world: dict[str, Path]) -> None:
+    secrets = world["tmp"] / "secrets.txt"
+    secrets.write_text("S3cretValueXYZ\n")
+    secrets.chmod(0o644)
+    refuses(world, secrets=secrets)
+    secrets.chmod(0o600)
+    folder = init(world, secrets=secrets)
+    assert b"S3cretValueXYZ" in read_needles((folder / "needles.txt").read_text())
+
+
+def test_the_zip_reader_returns_scalars_and_checks_the_hash(tmp_path: Path) -> None:
+    archive = tmp_path / "x.zip"
+    with zipfile.ZipFile(archive, "w") as z:
+        z.writestr("people.csv", "name,age\nZelda,31\n")
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    item = Item(
+        "pub", "https://example.invalid/x.zip", "MIT", digest, "S", "csv-zip", ("single",), (),
+        max_bytes=1000,
+    )  # fmt: skip
+    (tmp_path / "pub").mkdir()
+    (tmp_path / "pub" / "x.zip").write_bytes(archive.read_bytes())
+    assert list(passes.check_item(item, tmp_path, SEED)) == ["Zelda", "31"]  # no header row
+    (tmp_path / "pub" / "x.zip").write_bytes(b"changed")
+    with pytest.raises(ValueError):
+        passes.check_item(item, tmp_path, SEED)
+
+
+def test_an_item_format_init_cannot_read_refuses(tmp_path: Path) -> None:
+    (tmp_path / "pub").mkdir()
+    (tmp_path / "pub" / "x.bin").write_bytes(b"data")
+    digest = hashlib.sha256(b"data").hexdigest()
+    item = Item(
+        "pub", "https://example.invalid/x.bin", "MIT", digest, "S", "weird", (), (), max_bytes=9
+    )
+    with pytest.raises(ValueError):
+        passes.check_item(item, tmp_path, SEED)
+
+
+# AT-19: preflight -----------------------------------------------------------------------------
+
+BUNDLE = Path("/srv/qa/bundle")
+IMAGE = "registry.invalid/qa@sha256:" + "ab" * 32
+
+
+def module_lines() -> bytes:
+    out = []
+    for name in argv.MODULE_NAMES:
+        digest = hashlib.sha256((QA_DIR / name).read_bytes()).hexdigest()
+        out.append(f"{digest}  {argv.IMAGE_MODULES}/{name}")
+    return ("\n".join(out) + "\n").encode()
+
+
+class Node:
+    """A fake command runner that answers the preflight's commands."""
+
+    def __init__(self, tmp: Path) -> None:
+        self.copy = tmp / "squid-copy.conf"
+        self.copy.write_bytes(argv.PROXY_CONF.read_bytes())
+        self.running = b"true\n"
+        self.source = str(self.copy)
+        self.modules = module_lines()
+        self.version = b"decoy 1.0.0\n"
+        self.calls: list[list[str]] = []
+
+    def __call__(self, cmd: list[str], **_kw: object) -> Result:
+        self.calls.append(cmd)
+        if cmd == argv.inspect_proxy_running():
+            return Result(0 if self.running else 1, self.running)
+        if cmd == argv.inspect_proxy_conf_source():
+            return Result(0, self.source.encode() + b"\n")
+        if cmd[:2] == ["podman", "run"] and "sha256sum" in cmd:
+            return Result(0, self.modules)
+        if cmd[-1] == "--version":
+            return Result(0, self.version)
+        raise AssertionError(cmd)
+
+
+@pytest.fixture
+def token(tmp_path: Path) -> Path:
+    folder = tmp_path / "tok"
+    folder.mkdir(mode=0o700)
+    path = folder / "agent-token"
+    path.write_text("tok-preflight-secret\n")
+    path.chmod(0o600)
+    return path
+
+
+def run_preflight(world: dict[str, Path], node: Node, token: Path, **kw: object) -> list[str]:
+    return preflight.preflight(
+        spec(), world["run"], kw.pop("image", IMAGE), BUNDLE, world["tmp"] / "findings",  # type: ignore[arg-type]
+        run=node, token_path=token, corpus_root=world["corpus"], **kw,  # type: ignore[arg-type]
+    )  # fmt: skip
+
+
+def test_a_ready_node_prints_one_launch_line_per_tester_and_no_token(
+    world: dict[str, Path], token: Path
+) -> None:
+    folder = init(world)
+    lines = run_preflight(world, Node(world["tmp"]), token)
+    assert len(lines) == 2 and all(
+        line.startswith("python -m scripts.qa.launch run ") for line in lines
+    )
+    assert all("tok-preflight-secret" not in line for line in lines)
+    assert all(str(folder / findings.DOCS_SNAPSHOT) in line for line in lines)
+    assert f"--briefs {folder}/briefs/l1-lib" in lines[0] and "--brief checklist-pass" in lines[0]
+
+
+@pytest.mark.parametrize(
+    "break_it",
+    [
+        lambda n: setattr(n, "running", b"false\n"),
+        lambda n: setattr(n, "source", str(argv.PROXY_CONF)),  # the repository file itself
+        lambda n: n.copy.write_bytes(b"http_access allow all\n"),
+        lambda n: setattr(n, "modules", b"f" * 64 + n.modules[64:]),
+        lambda n: setattr(n, "version", b"decoy 9.9.9\n"),
+    ],
+    ids=["no-proxy", "repo-file-mounted", "stale-config", "module-differs", "bundle-version"],
+)
+def test_preflight_refuses_each_node_fault(world: dict[str, Path], token: Path, break_it) -> None:
+    init(world)
+    node = Node(world["tmp"])
+    break_it(node)
+    with pytest.raises((Refused, SandboxError)) as caught:
+        run_preflight(world, node, token)
+    assert caught.value.__cause__ is None and "tok-preflight-secret" not in str(caught.value)
+
+
+def test_preflight_refuses_an_image_not_named_by_digest(
+    world: dict[str, Path], token: Path
+) -> None:
+    init(world)
+    with pytest.raises(SandboxError):
+        run_preflight(world, Node(world["tmp"]), token, image="registry.invalid/qa:latest")
+
+
+def test_preflight_refuses_a_token_file_with_the_wrong_mode(
+    world: dict[str, Path], token: Path
+) -> None:
+    init(world)
+    token.chmod(0o640)
+    with pytest.raises(Exception, match="mode"):
+        run_preflight(world, Node(world["tmp"]), token)
+
+
+def test_preflight_refuses_empty_scan_inputs(world: dict[str, Path], token: Path) -> None:
+    folder = init(world)
+    (folder / "needles.txt").write_text("")
+    with pytest.raises(Exception, match="empty"):
+        run_preflight(world, Node(world["tmp"]), token)
+
+
+def test_preflight_refuses_testers_that_are_not_the_saved_ones(
+    world: dict[str, Path], token: Path
+) -> None:
+    init(world)
+    other = spec().testers[0]
+    smaller = passes.PassSpec(**{**spec().__dict__, "testers": (other,)})
+    with pytest.raises(Refused):
+        preflight.preflight(
+            smaller,
+            world["run"],
+            IMAGE,
+            BUNDLE,
+            world["tmp"],
+            run=Node(world["tmp"]),
+            token_path=token,
+        )
+
+
+def test_the_pass_folder_and_private_files_belong_to_this_user(world: dict[str, Path]) -> None:
+    folder = init(world)
+    assert folder.stat().st_uid == os.getuid()
+
+
+def test_preflight_refuses_a_platform_the_sandbox_does_not_run(
+    world: dict[str, Path], token: Path
+) -> None:
+    init(world, spec=spec(**{'platform = "linux-x86_64"': 'platform = "macos-arm64"'}))
+    the_spec = spec(**{'platform = "linux-x86_64"': 'platform = "macos-arm64"'})
+    with pytest.raises(Refused, match="Linux"):
+        preflight.preflight(
+            the_spec, world["run"], IMAGE, BUNDLE, world["tmp"], run=Node(world["tmp"]),
+            token_path=token,
+        )  # fmt: skip

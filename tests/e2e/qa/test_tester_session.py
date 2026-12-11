@@ -164,7 +164,7 @@ def args(
     refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
     (run / "pass-1" / "refusal.json").write_text(refusal.dumps())
     ctx = findings.HarnessContext(
-        tester="p2", layer="L1", persona="P2", group="run", platform="linux-x86_64",
+        tester="p2", layer="L3", persona="P2", group="run", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
     )  # fmt: skip
     (tmp_path / "ctx.toml").write_bytes(ctx.dumps())

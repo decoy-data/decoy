@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import shutil
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -326,3 +327,12 @@ def open_private_capture(path: Path, *, inheritable: bool = False) -> int:
             os.unlink(path)
         raise
     return fd
+
+
+def discard_tree(path: Path) -> None:
+    """Remove a folder this process just made, after a failed step, so no partial pass is left.
+
+    Errors are ignored: it runs on a failure path, and a leftover is found by the next `init`,
+    which refuses an existing pass folder.
+    """
+    shutil.rmtree(path, ignore_errors=True)

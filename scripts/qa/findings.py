@@ -51,7 +51,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import submission
+from scripts.qa import checklist, submission
 from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.io import AlreadyPublished, exclusive_claim, publish_or_same, publish_private_once
 from scripts.qa.scan import ScanInputs as ScanInputs  # the one scan-input loader (plan 5.6)
@@ -82,7 +82,7 @@ FIELDS: dict[str, type] = {
         (
             "id", "kind", "layer", "persona", "group", "platform", "cli_version", "engine_version",
             "bundle_digest", "corpus_item", "command", "config", "expected", "actual", "doc",
-            "signature", "proposed_tier", "coordinate", "route", "tier",
+            "signature", "proposed_tier", "coordinate", "route", "tier", "checklist_group",
         ),
         str,
     ),
@@ -103,7 +103,7 @@ COMMON = (
     "id", "kind", "layer", "persona", "group", "platform", "cli_version", "engine_version",
     "bundle_digest", "command",
 )  # fmt: skip
-COMMON_OPTIONAL = ("proposed_tier",)
+COMMON_OPTIONAL = ("proposed_tier", "checklist_group")
 TRIAGE_DESTINATIONS = frozenset({"group-row", "docs-row", "timing-table"})
 REPRO = "repro.sh"
 
@@ -234,13 +234,21 @@ STRUCTURAL: dict[str, Callable[[str], bool]] = {
     "tier": lambda value: value in SIZE_TIERS,
     "route": lambda value: value in ROUTES,
     "corpus_item": lambda value: value in _corpus_ids(),
+    "checklist_group": lambda value: value in checklist.prefixes(),
 }
 CONTEXT_FIELDS = (
     "layer", "persona", "group", "platform", "cli_version", "engine_version", "bundle_digest",
-    "corpus_item",
+    "corpus_item", "checklist_group",
 )  # fmt: skip
 # `corpus_item` is optional for some kinds, so the launcher sets it only when it has one.
-CONTEXT_OPTIONAL = frozenset({"corpus_item"})
+# `checklist_group` is set for layer L1 only (`checklist_problem`).
+CONTEXT_OPTIONAL = frozenset({"corpus_item", "checklist_group"})
+# The invariants of `scripts/qa/invariants/`, one module each. A finding may cite one as its source.
+INVARIANT_IDS = frozenset(f"I{n}" for n in range(1, 8))
+DOC_REF = re.compile(r"(docs/[A-Za-z0-9_./-]+):([1-9][0-9]*)")
+# The pass folder keeps a read-only copy of the public docs the testers read. A `doc` reference
+# is checked against it, so a line that exists in a checkout but not in the copy is refused.
+DOCS_SNAPSHOT = "docs-snapshot"
 # The triager's vocabulary. A tester never writes a verdict on their own finding.
 TRIAGE = ("confirmed", "not-reproduced", "duplicate", "v1", "v2-log", "docs-only")
 # The verdict file's descriptor. A verdict is written and read through it, as a record is.
@@ -314,6 +322,7 @@ class HarnessContext:
     engine_version: str
     bundle_digest: str
     corpus_item: str = ""
+    checklist_group: str = ""
 
     def fields(self) -> dict[str, object]:
         """The fields the harness sets: `corpus_item` only when the launcher has one."""
@@ -340,6 +349,56 @@ def _in_range(name: str, value: float) -> bool:
     return (low < value if low_exclusive else low <= value) and value <= high
 
 
+def checklist_problem(doc: Mapping[str, object], *, reading: bool = False) -> str | None:
+    """The one rule for `checklist_group`: layer L1 has one that maps to the record's group, any
+    other layer has none. A stored record read back may lack it (a pass from before the field)."""
+    group = doc.get("checklist_group")
+    if doc.get("layer") != "L1":
+        return "checklist_group is only for layer L1" if group is not None else None
+    if group is None:
+        return None if reading else "checklist_group is missing for layer L1"
+    if checklist.roadmap_of(str(group)) != doc.get("group"):
+        return "checklist_group does not map to the group"
+    return None
+
+
+def context_problem(context: HarnessContext) -> str | None:
+    """Why a launcher context is refused, or None. Every structural value fits its registry and
+    the checklist group agrees with the layer and the roadmap group (checked before a session)."""
+    fields = context.fields()
+    for name, value in fields.items():
+        if not STRUCTURAL[name](str(value)):
+            return f"the context has a value the registry refuses: {name}"
+    return checklist_problem(fields)
+
+
+def docs_page(docs: Path | None, name: str) -> Path | None:
+    """The file of page `name` (`docs/<path>`) in the pass docs copy, or None when there is no
+    such regular file. The path must fit the grammar and may not climb out of the copy."""
+    if docs is None or re.fullmatch(r"docs/[A-Za-z0-9_./-]+", name) is None:
+        return None
+    parts = name.split("/")[1:]
+    if any(p in ("", ".", "..") for p in parts):
+        return None
+    page = Path(docs).joinpath(*parts)
+    return page if page.is_file() and not page.is_symlink() else None
+
+
+def doc_ref_ok(value: str, docs: Path | None) -> bool:
+    """True for an invariant id, or `docs/<page>:<line>` where the page is in the pass docs copy
+    and has that line (counting from one). The whole string must match."""
+    if value in INVARIANT_IDS:
+        return True
+    found = DOC_REF.fullmatch(value)
+    page = docs_page(docs, found.group(1)) if found else None
+    if found is None or page is None:
+        return False
+    try:
+        return int(found.group(2)) <= len(page.read_text(encoding="utf-8").splitlines())
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def _validate(doc: Mapping[str, object], *, reading: bool, tester: str | None = None) -> None:
     spec = _kind_of(doc)
     for name in spec.forbidden:
@@ -352,6 +411,9 @@ def _validate(doc: Mapping[str, object], *, reading: bool, tester: str | None = 
     for name in RANGES:
         if name in doc and not _in_range(name, doc[name]):  # type: ignore[arg-type]
             raise _Invalid(f"{name} is out of range")
+    problem = checklist_problem(doc, reading=reading)
+    if problem is not None:
+        raise _Invalid(problem)
     ident = str(doc["id"])
     if ID.fullmatch(ident) is None or (tester is not None and not ident.startswith(f"{tester}-")):
         raise _Invalid("id is not a tester-scoped id")
@@ -426,6 +488,7 @@ def write(
     context: HarnessContext,
     artifacts: Mapping[str, bytes] | None = None,
     expected_id: str | None = None,
+    docs: Path | None = None,
 ) -> Path:
     """Publish `root/<pass>/<id>.toml`, then its `repro.sh` artifact as `<id>.repro.sh`.
 
@@ -433,6 +496,7 @@ def write(
     decides whether `repro.sh` is required (`bug`) or not allowed. `needles` should already hold
     the subscription token (`with_token`). A record whose id is not `expected_id`, the id issued
     for the file it came from, is refused: no publishing under an id the tester was not given.
+    `docs` is the pass's docs copy (`DOCS_SNAPSHOT`); without it no page reference can match.
     """
     artifacts = artifacts or {}
     if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(context.tester) is None:
@@ -447,10 +511,14 @@ def write(
     spec = KINDS[str(record["kind"])]
     if (spec.repro == "required") != (REPRO in artifacts) or set(artifacts) - {REPRO}:
         raise Refused("the artifacts do not match the kind's repro policy")
+    if "doc" in record and not doc_ref_ok(str(record["doc"]), docs):
+        raise Refused("doc is not an invariant id or a page and line of the pass docs")
     for name, value in record.items():
         for text in strings(value):
             # Structural fields passed their grammar above; only free text gets the scalar lookup.
-            _guard(text, name, needles, None if name in STRUCTURAL else refusal)
+            # A reference that matches the doc rule is metadata like a version: needles only.
+            plain = name in STRUCTURAL or (name in ("doc", "expected") and doc_ref_ok(text, docs))
+            _guard(text, name, needles, None if plain else refusal)
     ident = str(record["id"])
     rendered = _render(record)
     _check_files(
@@ -581,10 +649,27 @@ def read_candidate(text: str) -> dict[str, object]:
     return _read(text, lambda d: _kind_of(d).schema(candidate=True).check(d, reading=False))
 
 
+CONTEXT_KEYS = frozenset({"schema_version", "tester", *CONTEXT_FIELDS})
+
+
+def context_from_doc(doc: Mapping[str, object]) -> HarnessContext:
+    """The context members of a parsed file, checked: exact types, no member the context does not
+    define. The session file calls this with its context members only."""
+    bad = None
+    try:
+        CONTEXT.check(doc, reading=True)
+        if set(doc) - CONTEXT_KEYS:
+            raise _Invalid("the context has a field it does not define")
+    except _Invalid as exc:
+        bad = str(exc)
+    if bad is not None:
+        raise ReaderError(bad)
+    return HarnessContext(**{k: str(doc[k]) for k in ("tester", *CONTEXT_FIELDS) if k in doc})  # type: ignore[arg-type]
+
+
 def read_context(text: str) -> HarnessContext:
     """Strict reader for the launcher's context file: the same descriptor machinery as a record."""
-    doc = _read(text, lambda d: CONTEXT.check(d, reading=True))
-    return HarnessContext(**{k: str(doc[k]) for k in ("tester", *CONTEXT_FIELDS) if k in doc})  # type: ignore[arg-type]
+    return context_from_doc(_read(text, lambda _doc: None))
 
 
 def read_triage(text: str) -> dict[str, object]:

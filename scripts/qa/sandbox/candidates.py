@@ -43,9 +43,9 @@ def checked_context(paths: Paths, source: Path) -> findings.HarnessContext:
     context = findings.read_context(source.read_text(encoding="utf-8"))
     if context.tester != paths.tester:
         raise SandboxError("the context file names another tester")
-    for name, value in context.fields().items():
-        if not findings.STRUCTURAL[name](str(value)):
-            raise SandboxError(f"the context file has a value the registry refuses: {name}")
+    problem = findings.context_problem(context)  # names a field, never a value
+    if problem is not None:
+        raise SandboxError(problem)
     if context.platform != LINUX_TARGET:
         raise SandboxError("the context file names a platform the sandbox does not run")
     return context
@@ -164,7 +164,7 @@ def _publish_finding(pub: Publisher, ident: str, blobs: Mapping[str, bytes]) -> 
     findings.write(
         pub.findings_root, pub.paths.pass_id, candidate, pub.scan.needles, pub.scan.refusal,
         context=pub.config.context, artifacts={findings.REPRO: repro} if repro is not None else {},
-        expected_id=ident,
+        expected_id=ident, docs=pub.paths.pass_dir / findings.DOCS_SNAPSHOT,
     )  # fmt: skip
 
 

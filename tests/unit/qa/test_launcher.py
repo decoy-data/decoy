@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 from scripts.qa import findings, launch, sweep, tokenfile
-from scripts.qa.sandbox import Result, SandboxError, result, token
+from scripts.qa.sandbox import Result, SandboxError, candidates, result, session, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
 from tests.unit.qa.test_lifecycle import IMAGE, Node, module_sums
@@ -71,7 +71,7 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
 
 def write_context(path: Path, persona: str) -> None:
     ctx = findings.HarnessContext(
-        tester="p1", layer="L1", persona=persona, group="run", platform="linux-x86_64",
+        tester="p1", layer="L3", persona=persona, group="run", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
     )  # fmt: skip
     path.write_bytes(ctx.dumps())
@@ -304,3 +304,69 @@ def test_only_argv_builds_container_guest_ssh_or_squid_commands() -> None:
             if isinstance(n, ast.List) and n.elts:
                 first = n.elts[0]
                 assert not (isinstance(first, ast.Constant) and first.value in families), path
+
+
+# AT-31: the checklist group in the context, and the session envelope ------------------------------
+
+
+def context_with(tmp_path: Path, **over: str) -> findings.HarnessContext:
+    base = dict(
+        tester="p1", layer="L1", persona="", group="library", platform="linux-x86_64",
+        cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
+        checklist_group="LIB",
+    )  # fmt: skip
+    return findings.HarnessContext(**{**base, **over})
+
+
+def check(tmp_path: Path, **over: str) -> findings.HarnessContext:
+    (tmp_path / "c.toml").write_bytes(context_with(tmp_path, **over).dumps())
+    paths = session.Paths(tmp_path / "runs", "pass-1", "p1")
+    return candidates.checked_context(paths, tmp_path / "c.toml")
+
+
+def test_an_l1_context_with_a_checklist_group_that_maps_to_its_group_is_accepted(tmp_path) -> None:
+    assert check(tmp_path).checklist_group == "LIB"
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"checklist_group": ""},  # L1 needs one
+        {"checklist_group": "SCAN"},  # maps to scan, not library
+        {"checklist_group": "NOPE"},
+        {"layer": "L2", "checklist_group": "LIB"},  # only L1 has one
+        {"layer": "L3", "persona": "P1", "checklist_group": "LIB"},
+    ],
+)
+def test_a_context_whose_checklist_group_does_not_fit_is_refused(tmp_path, over) -> None:
+    with pytest.raises(SandboxError):
+        check(tmp_path, **over)
+
+
+def test_a_context_file_with_an_unknown_field_is_refused(tmp_path) -> None:
+    text = context_with(tmp_path).dumps().decode() + 'extra = "x"\n'
+    with pytest.raises(findings.ReaderError):
+        findings.read_context(text)
+
+
+def test_a_launch_writes_a_session_file_that_reloads_as_written(args) -> None:
+    go(args)
+    saved = (args.run_root / "pass-1" / "p1" / "s1" / "session.toml").read_text()
+    config = session.SessionConfig.loads(saved)
+    assert config.dumps().decode() == saved and config.charter == "p1-solo-developer"
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda t: t + 'extra = "x"\n',
+        lambda t: t.replace("charter = ", "charter = 1\nold = "),
+        lambda t: t.replace('charter = "p1-solo-developer"', 'charter = "P1 Solo/../"'),
+        lambda t: t.replace("allowed = ", "allowed = 3\nold = "),
+    ],
+)
+def test_a_session_file_with_an_unknown_or_malformed_member_is_refused(args, edit) -> None:
+    go(args)
+    saved = (args.run_root / "pass-1" / "p1" / "s1" / "session.toml").read_text()
+    with pytest.raises((SandboxError, findings.ReaderError)):
+        session.SessionConfig.loads(edit(saved))

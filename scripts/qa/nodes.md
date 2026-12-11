@@ -26,15 +26,22 @@ system, never under `/mnt/c`, where file modes are not real.
    podman network create qa-egress
    ```
 
-3. Start the proxy. It joins both networks, publishes no port and reads the checked-in config
-   read-only. Run it from a checkout at the commit the pass uses.
+3. Start the proxy. It joins both networks, publishes no port and reads a copy of the checked-in
+   config read-only. Make the copy at proxy start, from a checkout at the commit the pass uses, in a
+   node-local folder. `passes preflight` hashes the file the running proxy mounted, so a later change
+   in the checkout shows as a mismatch. The start row refuses to mount the repository file itself.
 
    ```
+   mkdir -p ~/.config/decoy-qa && cp scripts/qa/proxy/squid.conf ~/.config/decoy-qa/squid.conf
    podman run -d --name qa-proxy --network qa-internal,qa-egress \
      --read-only --cap-drop=ALL --cap-add=SETUID,SETGID \
-     -v "$PWD/scripts/qa/proxy/squid.conf:/etc/squid/squid.conf:ro" \
+     -v "$HOME/.config/decoy-qa/squid.conf:/etc/squid/squid.conf:ro" \
      docker.io/ubuntu/squid:6.6-24.04_beta@sha256:6a097f68bae708cedbabd6188d68c7e2e7a38cedd05a176e1cc0ba29e3bbe029
    ```
+
+   After a node reboot the container is stopped. Start it again with `podman start qa-proxy`, or
+   remove it and repeat this step with a fresh copy when the checked-in config changed. Then run
+   `passes preflight` again.
 
    If rootless Podman refuses a container on two networks, stop. There is no fallback to host
    networking.
@@ -58,6 +65,26 @@ system, never under `/mnt/c`, where file modes are not real.
 5. Place the agent token on the node. It arrives over `ssh` on stdin at pass start, in a 0700
    folder as a 0600 file, at `~/.config/decoy-qa/agent-token`. It is never in argv and never in
    this file.
+
+## Starting and ending a pass
+
+Start. Write the pass spec (the pass id, the bundle digest, the versions, the corpus seed and item
+ids, one entry per tester). Build the corpus (`python -m scripts.qa.corpus.generate`, then `fetch`).
+Then:
+
+```
+python -m scripts.qa.passes init --spec SPEC --run-root RUNS --corpus-root CORPUS --docs DOCS
+python -m scripts.qa.passes preflight --spec SPEC --run-root RUNS --findings-root FINDINGS \
+  --image REF@sha256:... --bundle BUNDLE --corpus-root CORPUS
+```
+
+`init` makes the pass folder once: the needles, the refusal set, a private copy of the docs, one
+context file and one brief per tester. `preflight` refuses a node that is not ready and prints one
+launcher line per tester. Run the printed lines. A pass folder is never reused: a new pass gets a
+new id.
+
+End. Triage the findings, run `python -m scripts.qa.findings publish`, then remove the token with
+`python -m scripts.qa.launch remove-token NODE`.
 
 ## Mac testers (later slice)
 

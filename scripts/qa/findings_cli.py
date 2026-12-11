@@ -21,6 +21,7 @@ from pathlib import Path
 
 from scripts.qa import submission, tokenfile
 from scripts.qa.findings import (
+    DOCS_SNAPSHOT,
     RECORDS,
     ReaderError,
     ScanInputs,
@@ -122,7 +123,16 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
         if f".{name}" not in finding.limits or name == "toml":
             raise Refused("an artifact name is not valid")
         arts[name] = read_inbox_file(Path(path), finding.limits[f".{name}"])
-    write(args.root, args.pass_id, candidate, needles, refusal, context=context, artifacts=arts)
+    write(
+        args.root,
+        args.pass_id,
+        candidate,
+        needles,
+        refusal,
+        context=context,
+        artifacts=arts,
+        docs=args.pass_dir / DOCS_SNAPSHOT,
+    )
     return 0
 
 

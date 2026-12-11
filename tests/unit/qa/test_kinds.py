@@ -112,7 +112,9 @@ def test_the_template_lists_exactly_the_kinds_and_their_fields() -> None:
     assert set(template) == set(findings.KINDS)
     for kind, spec in findings.KINDS.items():
         fields = set(template[kind])
-        extras = set(findings.COMMON_OPTIONAL)
+        # `checklist_group` is stamped for layer L1 only; the template examples are layer L3.
+        extras = set(findings.COMMON_OPTIONAL) - {"checklist_group"}
+        assert template[kind]["layer"] == "L3" and "checklist_group" in findings.COMMON_OPTIONAL
         assert fields == COMMON | set(spec.required) | set(spec.optional) | extras, kind
         assert not fields & set(spec.forbidden), kind
         assert template[kind]["kind"] == kind

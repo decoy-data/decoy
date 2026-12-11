@@ -179,11 +179,16 @@ class SessionConfig:
         except tomllib.TOMLDecodeError:
             raise SandboxError("the session file is not valid") from None
         names = ("charter", "findings_root", "ids", "allowed")
-        if not all(type(doc.get(k)) is str for k in names):
+        known = {*names, *findings.CONTEXT_KEYS}
+        if not all(type(doc.get(k)) is str for k in names) or set(doc) - known:
+            raise SandboxError("the session file is not valid")
+        if argv.CHARTER.fullmatch(doc["charter"]) is None:
             raise SandboxError("the session file is not valid")
         ids = tuple(i for i in doc["ids"].split(",") if i)
         if not all(submission.ID.fullmatch(i) for i in ids):
             raise SandboxError("the session file is not valid")
-        context = findings.read_context(text)
+        context = findings.context_from_doc(
+            {k: v for k, v in doc.items() if k in findings.CONTEXT_KEYS}
+        )
         allowed = tuple(doc["allowed"].split(","))
         return cls(doc["charter"], Path(doc["findings_root"]), ids, allowed, context)
