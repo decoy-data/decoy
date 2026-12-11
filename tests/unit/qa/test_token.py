@@ -10,7 +10,7 @@ import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import io
+from scripts.qa import io, tokenfile
 from scripts.qa.sandbox import SandboxError, token
 
 SECRET = "tok-9f2c4e7a1b"
@@ -29,15 +29,15 @@ def make(
 
 
 def refusal(path: Path, **kw: object) -> str:
-    with pytest.raises(SandboxError) as info:
-        token.read_token(path, **kw)  # type: ignore[arg-type]
+    with pytest.raises(tokenfile.TokenError) as info:
+        tokenfile.read_token(path, **kw)  # type: ignore[arg-type]
     assert SECRET not in str(info.value) and str(path) not in str(info.value)
     assert info.value.__cause__ is None and info.value.__context__ is None
     return str(info.value)
 
 
 def test_a_private_token_file_in_a_private_directory_is_read(tmp_path: Path) -> None:
-    assert token.read_token(make(tmp_path, text=f"{SECRET}\n")) == SECRET
+    assert tokenfile.read_token(make(tmp_path, text=f"{SECRET}\n")) == SECRET
 
 
 @pytest.mark.parametrize("mode", [0o644, 0o640, 0o660, 0o400, 0o700, 0o601])
@@ -112,7 +112,7 @@ def test_an_empty_or_oversize_file_is_refused(tmp_path: Path) -> None:
     assert "empty" in refusal(make(tmp_path, text="  \n"))
     folder = tmp_path / "big"
     folder.mkdir()
-    assert "empty or too large" in refusal(make(folder, text="x" * (token.MAX_BYTES + 1)))
+    assert "empty or too large" in refusal(make(folder, text="x" * (tokenfile.MAX_BYTES + 1)))
 
 
 def test_a_missing_file_is_a_fixed_message(tmp_path: Path) -> None:

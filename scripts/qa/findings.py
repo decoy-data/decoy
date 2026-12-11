@@ -57,7 +57,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import submission
+from scripts.qa import submission, tokenfile
 from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.io import AlreadyPublished, exclusive_claim, publish_or_same, publish_private_once
 from scripts.qa.scan import ScanInputs as ScanInputs  # the one scan-input loader (plan 5.6)
@@ -747,12 +747,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 def _agent_token() -> str:
-    """The checked token file. Imported late: the sandbox package imports this module."""
-    from scripts.qa.sandbox import SandboxError, token
-
+    """The checked token file."""
     try:
-        return token.read_token()
-    except SandboxError:
+        return tokenfile.read_token()
+    except tokenfile.TokenError:
         raise NothingRead("the agent token file is not usable") from None
 
 

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, launch, sweep
+from scripts.qa import findings, launch, sweep, tokenfile
 from scripts.qa.sandbox import Result, SandboxError, result, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
@@ -257,6 +257,15 @@ def test_an_error_prints_a_fixed_message_and_exits_two(monkeypatch, capsys) -> N
     )
     assert launch.main(["send-token", "qa-node"]) == 2
     assert "secret" not in capsys.readouterr().err
+
+
+def test_a_token_file_refusal_exits_two_with_its_fixed_message(monkeypatch, capsys) -> None:
+    def refuse(*a, **k):
+        raise tokenfile.TokenError("the token file mode is not 0600")
+
+    monkeypatch.setattr(token, "read_token", refuse)
+    assert launch.main(["send-token", "qa-node"]) == 2
+    assert "0600" in capsys.readouterr().err
 
 
 def test_the_launcher_is_a_command_line_over_the_sandbox_package() -> None:

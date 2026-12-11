@@ -22,7 +22,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.qa import findings, io
+from scripts.qa import findings, io, tokenfile
 from scripts.qa.sandbox import (
     SandboxError,
     argv,
@@ -111,7 +111,7 @@ def main(argv_: Sequence[str] | None = None) -> int:
             line, done = launch(args)
             print(line)
             return done.exit_code()
-    except SandboxError as exc:
+    except (SandboxError, tokenfile.TokenError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     except (findings.Refused, findings.ReaderError, NothingRead, RefusalSetError, OSError) as exc:
