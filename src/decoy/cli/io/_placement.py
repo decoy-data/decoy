@@ -218,8 +218,8 @@ class NoLocalOutput:
 class Split:
     """Two outputs in two roots; `first` and `second` are their config locations."""
 
-    first: str
-    second: str
+    first: Loc
+    second: Loc
 
 
 DeliveryRoot = Relative | Fixed | NoLocalOutput | Split
@@ -257,7 +257,7 @@ def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
     `--out-dir` an absolute output directly in that folder shares with the relative ones.
     """
     relative_key = _destination_key(fixed) if fixed is not None else ("relative",)
-    roots: list[tuple[str, tuple]] = []
+    roots: list[tuple[Loc, tuple]] = []
     folders: list[Path] = []
     placed = False
     for location, raw in relative_outputs(config_dict):
@@ -554,7 +554,10 @@ def layout_issues(
         if clash is not None:
             first_location = next((c for c in clash if not c.startswith("--")), None)
             issues.append(
-                (first_location, OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]))
+                (
+                    Loc.parse(first_location, config_dict),
+                    OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1]),
+                )
             )
         elif placement.result_allowlist and any(
             flag == "--result" and result_not_replaceable(path) for flag, path in placement.typed
