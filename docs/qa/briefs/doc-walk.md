@@ -10,9 +10,9 @@ debrief is easy. Use a fresh `DECOY_HOME` and a fresh output folder for each exp
 ## Mission
 
 Read each page in order, as a new user would. Run every command and example exactly as written.
-Compare what happens with what the page says. A page that is wrong, missing a step or unclear is
-a finding. Mark a finding as confusing when the text is correct but a new user would not
-understand it. Cite the page and line for each one.
+Compare what happens with what the page says. A page that says something the product
+does not do is a `bug`. A page that is missing a step or is unclear, where the product does not
+contradict it, is a `docs` finding. Cite the page and line for each one.
 
 ## Time box
 
@@ -33,9 +33,19 @@ leave it out.
 
 ## Submit rule
 
-Submit every finding with `findings.py write`. It is the only way to submit.
-Use the field list in `docs/qa/finding-template.toml`. Use only the finding ids the launcher gave
-you in `QA_FINDING_IDS`, and use each id once. Cite the doc line that set your expectation, or
-name the invariant that failed. Findings go into your inbox (`QA_INBOX`), which only you can read.
-Add a repro script that runs in a fresh `DECOY_HOME`. When you
-finish, send the coordinator counts and finding ids only.
+Submit every finding with `qa-submit`, the submission client in your sandbox. It is the only way
+to submit. Use only the finding ids the launcher gave you in `QA_FINDING_IDS`, and use each id
+once. Pick one kind for each finding and use the fields that kind lists in
+`docs/qa/finding-template.toml`:
+
+- `bug`: the product did something the docs or an invariant say it must not. Cite the doc line or
+  name the invariant. It needs a repro script that runs in a fresh `DECOY_HOME`.
+- `usability`: a message, flag, default or step confused you, and the product does what the docs say.
+- `docs`: guidance is missing or unclear, and the product does not contradict it. A doc that says
+  something the product does not do is a `bug`.
+- `performance`: a timing note with `route`, `tier`, `wall_seconds`, `peak_rss_mib` and `felt_slow`.
+
+The harness adds the structural fields (layer, group, platform, versions and corpus item). Do not
+set them. Submissions go into your inbox (`QA_INBOX`), which only you can read. When you finish,
+send the coordinator counts and finding ids only.
+

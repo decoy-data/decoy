@@ -1,24 +1,99 @@
 # Finding record template (QA-BETA plan 5.6 and 15.2.4). Status: current.
 #
-# One file per finding. Testers never edit a copy by hand: `findings.py write` builds the record
-# and refuses any value, marker or secret. Every example below is a placeholder, not data.
+# One table per kind. Each table is a complete example record for that kind: the common fields,
+# the fields the kind requires and the fields it may add. `tests/unit/qa/test_kinds.py` checks
+# this file against the `KINDS` registry in `scripts/qa/findings.py`, so the lists cannot drift.
+#
+# Testers never write a record by hand and never set the harness fields. You describe a finding
+# in a candidate file and send it with `qa-submit`. The host adds `layer`, `persona`, `group`,
+# `platform`, the versions, `bundle_digest` and `corpus_item`, then publishes the record through
+# `findings.write`, which refuses any value, marker or secret. Every value below is a placeholder.
 # The id comes from the launcher (`QA_FINDING_IDS`). Coordinates are opaque ids.
+#
+# bug         the product did something the docs or an invariant say it must not. It needs a
+#             repro script, sent as `<id>.repro.sh`, that runs in a fresh `DECOY_HOME`.
+# usability   a message, flag, default or step confused you and the product does what the docs say.
+# docs        guidance is missing or unclear and the product does not contradict it.
+# performance a timing note with typed metrics. It is a note, never pass or fail.
 
 schema_version = 1
-id = "f-p1-0123456789ab"             # launcher-issued, tester-scoped, used once
+
+[bug]
+id = "t1-0123456789ab"               # launcher-issued, tester-scoped, used once
+kind = "bug"
 layer = "L3"                         # L1 checklist, L2 doc walk, L3 persona, L4 matrix
-persona = "p1"                       # p1 to p5, or the brief name for L1 and L2
-group = "run"                        # the checklist feature group
+persona = "P1"                       # P1 to P5, or empty for L1 and L2
+group = "run"                        # a roadmap group key
 platform = "linux-x86_64"            # or macos-arm64
 cli_version = "0.0.0"
 engine_version = "0.0.0"
-bundle_digest = "sha256:0000"        # digest of the installed bundle
-corpus_item = "item-id"              # manifest id, never file content
+bundle_digest = "sha256:00ab"        # digest of the installed bundle
 command = "decoy run"                # the command line with every value removed
+corpus_item = "single-csv-s"         # manifest id, never file content
 config = "strategy: hash"            # the config with every value removed
 expected = "docs/cli-reference.md:1" # a doc path and line, or an invariant id such as I1
 actual = "exit 1, internal error"    # what happened, value free, coordinates by opaque id only
-exit = 1
-repro = "repro.sh"                   # a script that runs in a fresh DECOY_HOME
-proposed_tier = "V1"                 # V1 or V2-LOG
-confusing = false                    # true when the doc is correct but unclear to a new user
+exit = 1                             # 0 to 255
+signature = "internal-error"         # the failure signature the repro must show again
+coordinate = "c-12"                  # optional, an opaque id
+route = "native"                     # optional
+tier = "S"                           # optional, the corpus size tier: S, M or L
+proposed_tier = "V1"                 # optional, V1 or V2-LOG
+
+[usability]
+id = "t1-0123456789ac"
+kind = "usability"
+layer = "L3"
+persona = "P1"
+group = "run"
+platform = "linux-x86_64"
+cli_version = "0.0.0"
+engine_version = "0.0.0"
+bundle_digest = "sha256:00ab"
+command = "decoy run"
+actual = "the message did not say which file was wrong"
+expected = "a message that names the missing input"   # what you expected
+corpus_item = "single-csv-s"         # optional
+config = "strategy: hash"            # optional
+exit = 1                             # optional
+route = "native"                     # optional
+tier = "S"                           # optional
+proposed_tier = "V2-LOG"             # optional
+
+[docs]
+id = "t1-0123456789ad"
+kind = "docs"
+layer = "L3"
+persona = "P1"
+group = "run"
+platform = "linux-x86_64"
+cli_version = "0.0.0"
+engine_version = "0.0.0"
+bundle_digest = "sha256:00ab"
+command = "decoy run"
+doc = "docs/cli-reference.md:1"      # the page and line, or the page that lacks it
+actual = "the page does not say where the output goes"
+corpus_item = "single-csv-s"         # optional
+config = "strategy: hash"            # optional
+proposed_tier = "V2-LOG"             # optional
+
+[performance]
+id = "t1-0123456789ae"
+kind = "performance"
+layer = "L3"
+persona = "P2"
+group = "run"
+platform = "linux-x86_64"
+cli_version = "0.0.0"
+engine_version = "0.0.0"
+bundle_digest = "sha256:00ab"
+command = "decoy run"
+route = "native"
+tier = "M"
+wall_seconds = 12.5                  # a float, above 0 and at most 86400
+peak_rss_mib = 640                   # an integer from 1 to 1048576
+felt_slow = false                    # true when it felt slow to use
+corpus_item = "single-csv-s"         # optional
+config = "strategy: hash"            # optional
+actual = "the run took longer than the docs suggest"   # optional
+proposed_tier = "V2-LOG"             # optional

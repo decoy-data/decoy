@@ -13,15 +13,25 @@ out of logs and treat exit codes as gates. You write down every step so a teamma
 
 ## Mission
 
-Set up Decoy the way a company would in CI. Pin the install. Read the mask secret from
-the test secret file named by `QA_SECRET_FILE`. It holds a random test secret, never a real one.
-Read it only inside your CI steps. Never print it, never put it on a command line and never copy it
-into a finding. Run `decoy validate config`, `compile` and `preflight`, then `decoy ci check`.
-Use the exit codes as gates. Keep the evidence and result files as artifacts. Write down every
-step a company would need, in order, with the exact command. Those notes become the draft of a
-"Running Decoy in CI" guide, so write them for a reader who has not seen Decoy. Submit the notes through `findings.py write`,
-one finding for each step the docs leave out. Set `confusing = true`, start `actual` with `doc-gap:`
-and keep every value out of it.
+You set Decoy up the way a company would in CI. Areas to explore: a pinned install, the mask
+secret read from the test secret file named by `QA_SECRET_FILE` (a random test secret, never a
+real one; read it only inside your CI steps, never print it, never put it on a command line and
+never copy it into a finding), `decoy validate config`, `compile`, `preflight` and `decoy ci
+check`, exit codes used as gates, and evidence and result files kept as artifacts. Write a CI
+workflow and note every step a company would need, with the exact command, for a reader who has
+not seen Decoy. Those notes become the draft of a "Running Decoy in CI" guide.
+
+Pipeline source: start from a YAML config.
+
+Workflow route: you cannot run the workflow yourself. Submit it with `qa-submit` as a workflow
+candidate: one `<id>.workflow.yml` file under an id issued for it, with no finding record. It is
+not a finding. The orchestrator runs it on hosted runners and returns sanitized evidence (the run
+conclusion, each step's name and exit code, and artifact names and sizes) on a read-only mount in
+a follow-up session, where you may submit a revised candidate. There are at most three rounds.
+Only something you notice about the evidence is a finding, of its own kind. Use only demo data or
+data the workflow generates.
+
+You decide what to try and in what order. Follow what looks odd and go back to what was slow or confusing. Besides bugs, report how the product felt: speed on each size tier you ran (`performance`), confusing messages, flags or defaults (`usability`), and places where the docs did not get you to your goal (`docs`).
 
 ## Time box
 
@@ -64,9 +74,22 @@ leave it out.
 
 ## Submit rule
 
-Submit every finding with `findings.py write`. It is the only way to submit.
-Use the field list in `docs/qa/finding-template.toml`. Use only the finding ids the launcher gave
-you in `QA_FINDING_IDS`, and use each id once. Cite the doc line that set your expectation, or
-name the invariant that failed. Findings go into your inbox (`QA_INBOX`), which only you can read.
-Add a repro script that runs in a fresh `DECOY_HOME`. When you
-finish, send the coordinator counts and finding ids only.
+Submit every finding with `qa-submit`, the submission client in your sandbox. It is the only way
+to submit. Use only the finding ids the launcher gave you in `QA_FINDING_IDS`, and use each id
+once. Pick one kind for each finding and use the fields that kind lists in
+`docs/qa/finding-template.toml`:
+
+- `bug`: the product did something the docs or an invariant say it must not. Cite the doc line or
+  name the invariant. It needs a repro script that runs in a fresh `DECOY_HOME`.
+- `usability`: a message, flag, default or step confused you, and the product does what the docs say.
+- `docs`: guidance is missing or unclear, and the product does not contradict it. A doc that says
+  something the product does not do is a `bug`.
+- `performance`: a timing note with `route`, `tier`, `wall_seconds`, `peak_rss_mib` and `felt_slow`.
+
+The harness adds the structural fields (layer, group, platform, versions and corpus item). Do not
+set them. Submissions go into your inbox (`QA_INBOX`), which only you can read. When you finish,
+send the coordinator counts and finding ids only.
+
+A workflow candidate is submitted the same way but is not a finding: it has no kind and no
+record. Send the coordinator its id in the counts.
+

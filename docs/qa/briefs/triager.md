@@ -38,4 +38,5 @@ leave it out.
 
 Read records with `findings.py` and nothing else. Publish with `findings.py publish`, which is
 the only path that writes the pass record or posts to Slack. Slack text carries counts and row ids
-only. Testers submit with `findings.py write`. You never edit a tester's record by hand.
+only. Testers submit with `qa-submit`, and the host publishes each candidate through `findings.write`.
+You never edit a tester's record by hand.

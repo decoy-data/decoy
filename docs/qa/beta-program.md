@@ -53,22 +53,19 @@ L4 covers `decoy run` only. The other commands have these layers:
 Every tester works from the installed release bundle and reads only the public docs folder. A
 tester that reads the source tests the code's intent, not the user's experience.
 
-- Each tester runs as its own OS user on Linux and macOS. The user's home holds only the bundle,
-  the public docs and a read-only corpus mount. The user cannot read repository checkouts on the
-  node.
-- An administrator runs `scripts/qa/setup-testers.sh` once on each node to create the tester users. The
-  launcher does not create users.
+- Each tester runs in a throwaway sandbox started from a clean image: a Podman container on
+  Linux and a Tart virtual machine on macOS (plan section 10a). No tester OS users exist. The
+  sandbox holds the bundle, the public docs and a read-only corpus mount, and no repository
+  checkout. Its only network route is a proxy that allows the model API.
 - The launcher captures tester stdout and stderr in a node-local file. The coordinator gets only
   finding ids and counts.
-- Tester files live in `/var/lib/decoy-qa/testers/qatester-<slug>` (plan section 10a). The
-  bundle, docs and corpus come from `/var/lib/decoy-qa/src/`, which only an administrator can write.
-  Setup copies them as whole trees and refuses links that point outside a tree.
-- The tester starts in its own workspace, `<home>/work`. As the tester, `decoy` must resolve
-  inside the bundle at the bundle's version, or the launcher refuses to start. The launcher also
-  refuses without the marker file that the S3 sandbox probe writes for the node and tester.
-- Each tester submits into its own inbox, `<home>/work/inbox`, which the tester owns. The launcher
-  makes no folder as the tester, lists the inbox, and fails closed when the listing fails. Capture
-  and issued ids are coordinator-only. The launcher exits nonzero when the tester does.
+- The tester starts in its own workspace. `decoy` must resolve inside the bundle at the bundle's
+  version, or the launcher refuses to start.
+- The tester submits with `qa-submit` into its inbox (`QA_INBOX`), which sits outside the
+  throwaway layer. `qa-submit` checks names and sizes only. It holds no needles, no refusal set and
+  no token. After the sandbox exits, the launcher exports the inbox and passes each candidate to
+  `findings.write`, which holds them. Capture and issued ids are coordinator-only. The launcher
+  exits nonzero when the tester does.
 - Briefs forbid values in messages.
 
 ## Corpus
@@ -272,20 +269,38 @@ I6 classifies every exit the CLI can give. The registry is `src/decoy/cli/exit_c
 ## Finding record
 
 Each finding is one file at `findings/<pass>/<id>.toml` in the node-local pass folder, with
-`schema_version = 1`. The template is `docs/qa/finding-template.toml`. The
-fields are:
+`schema_version = 1`. The template is `docs/qa/finding-template.toml`: one example record per
+kind. The kind rules live in one registry, `KINDS` in `scripts/qa/findings.py`, and the template is
+checked against it.
 
-- `schema_version`, `id`, `layer`, `persona`, `group`
-- `platform`, `cli_version`, `engine_version`, `bundle_digest`
-- `corpus_item`, `command`, `config` (with values removed)
-- `expected` (a doc path and line, or an invariant id), `actual`, `exit`
-- `repro`, `proposed_tier`
-- `kind` and the per-kind fields (`usability`, `docs`, `performance`) arrive with slice S2
+Every kind has the common fields `id`, `kind`, `layer`, `persona`, `group`, `platform`,
+`cli_version`, `engine_version`, `bundle_digest` and `command`, and may add `proposed_tier`. The
+kinds are:
+
+| Kind | Meaning | Also required | Optional | Repro |
+|---|---|---|---|---|
+| `bug` | the product contradicts the docs or an invariant | `corpus_item`, `config`, `expected`, `actual`, `exit`, `signature` | `coordinate`, `route`, `tier` | `<id>.repro.sh` required |
+| `usability` | a message, flag, default or step confused the tester; the product does what the docs say | `actual`, `expected` | `corpus_item`, `config`, `exit`, `route`, `tier` | none |
+| `docs` | guidance is missing or unclear and the product does not contradict it | `doc`, `actual` | `corpus_item`, `config` | none |
+| `performance` | a timing note, never pass or fail | `route`, `tier`, `wall_seconds`, `peak_rss_mib`, `felt_slow` | `corpus_item`, `config`, `actual` | none |
+
+`wall_seconds` is a float above 0 and at most 86,400, `peak_rss_mib` an integer from 1 to
+1,048,576, `felt_slow` a boolean, and `exit` an integer from 0 to 255. Numbers are metadata and skip
+the refusal-set lookup. Every text field still gets it. A document that says something the product
+does not do is a `bug`, not `docs`.
+
+Harness events (`stall`, `paused`, `failed`, `export-failed`, `recovery-blocked`,
+`candidate-refused`, `publish-hit`) are not findings. They are separate records under
+`findings/<pass>/events/` and the pass record lists their counts.
+
+A persona P3 `workflow-candidate` is not a finding either: one `<id>.workflow.yml` file, scanned
+like a finding, stored under `<pass>/workflows/` and never triaged.
 
 Rules for writing a finding:
 
 - The launcher gives each tester its own ids before the tester starts. Each id can be used once.
-- `scripts/qa/findings.py write` is the only way a tester submits a finding. It refuses text that
+- A tester submits with `qa-submit`. The host then passes the candidate to `findings.write`, the
+  one choke point. It refuses text that
   holds a needle or any canonical scalar from the refusal set. It also refuses a coordinate id
   that holds marker text. `--tester` is required, and an id must start with it. The harness-filled fields (`layer`, `persona`, `group`, `platform`, the versions,
   `bundle_digest`, `corpus_item`) come from the launcher's context file (`--context`, outside the
