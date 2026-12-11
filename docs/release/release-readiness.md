@@ -28,7 +28,7 @@ hex digits) and the date (YYYY-MM-DD).
 | 10 | G5 | `scripts/release/sbom.sh` | SBOM produced and its digest recorded. Evidence: run URL | | | worker |
 | 11 | G7 | `readiness_check.py --release` licensor checks | Green (5.6). Evidence: run URL | | | orchestrator |
 | 12 | G7 | Claims checkpoint (B-3): `CLAIMS-AUDIT.md` complete and `/proof` synced to the catalog | Manual: reviewer, decoy-web commit read, date | | | decoy-web |
-| 13 | G7 | Docs honesty: CHANGELOG 1.0.0 section, release notes draft, security contact | All present. Evidence: commit SHA | | | worker |
+| 13 | G7 | Docs honesty: CHANGELOG 1.0.0 section, release notes draft, security contact | All present. The install docs (`README.md`, `docs/install.md`) no longer carry "The download is not published yet" above the install command, and `trydecoy.com` serves the install script. Evidence: commit SHA | | | worker |
 | 14 | G7 | Local gates and the worker-bootstrap gates (R1-d) | Manual: gates run, host, head SHA and date | | | orchestrator |
 | 15 | G7 | GA flip (Q3) | Done, or explicitly deferred by Cam. Evidence: record path | | | Cam |
 | 16 | G7 | CLA status (Q2) | The owner's answer is recorded. Evidence: record path | | | Cam |
