@@ -474,7 +474,7 @@ group. It is the last 1.x item and merges on its own.
 ## Release schedule
 
 Carried from #321, updated on 2026-11-22 and cut into four sections on 2026-12-10 (owner,
-[decisions.md](decisions.md)). Changes from #321: rows 24p, 24q and 24s left 1.2 (24p and 24q became
+[decisions.md](decisions.md)). Section 5 was added on 2026-12-11. Changes from #321: rows 24p, 24q and 24s left 1.2 (24p and 24q became
 1.0 rows on 2026-11-19, and 24s closed); row 84 closed; the named speed slots of 2026-11-19
 ([post-1.0-plan.md](post-1.0-plan.md)) are placed; the seven categories above are slotted; two new
 minors (databases and copula) were added on 2026-11-22.
@@ -484,7 +484,8 @@ Order history. On 2026-11-22, after the V2-to-V1 evaluation (vault
 before the copula and anonymity releases, and moved the copula from 1.10 to 1.6. On 2026-12-10 the
 owner cut the releases into the four sections below. Each section says which rows moved.
 
-The releases after 1.0 come in four sections, in this order:
+The releases after 1.0 come in five sections. Sections 1 to 4 are in this order; Section 5 runs beside
+them:
 
 | Section | Releases | What it holds |
 |---|---|---|
@@ -492,12 +493,14 @@ The releases after 1.0 come in four sections, in this order:
 | [2. Enterprise ready](#section-2-enterprise-ready-about-12-to-15) | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
 | [3. Breadth](#section-3-breadth-about-16-to-113) | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
 | [4. Later](#section-4-later) | after Section 3 | database write-back and application-ready databases, the platform restart, the pool, 2.0 |
+| [5. Backlog releases](#section-5-backlog-releases) | beside Sections 1 to 4 as fill, then after Section 4 | the feature-backlog items with no release and the corrective themes that no scheduled row needs first, in parallel lanes |
 
-The sections and their order are the owner's call of 2026-12-10. The minor numbers inside a section
+The sections and their order are the owner's call of 2026-12-10; Section 5 is the owner's call of
+2026-12-11. The minor numbers inside a section
 may still shift: under the pre-release rule, no product decision is locked until the release is
 called.
 
-Rules for all four sections:
+Rules for Sections 1 to 4:
 
 - The TNR placement of 2026-12-10 (CLI #583) stands. The TNR rows are fill. STRUCTURE-REVIEW comes
   last, after every other 1.x item.
@@ -598,6 +601,17 @@ Detail for each release: [section-3.md](releases-1x/section-3.md).
 Owner, 2026-12-10: database writes wait for a while. Reading comes first (Section 2).
 
 Detail for each release: [section-4.md](releases-1x/section-4.md).
+
+### Section 5: Backlog releases
+
+Owner, 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
+the work flows and can run in parallel. Section 5 holds the feature-backlog items with no release and
+the corrective themes that no scheduled row needs first. The work is cut into lanes by code area, each
+lane into ordered steps (fix first, then build), and a release batch takes the next step from several
+lanes. A batch ships as fill in an earlier minor or as its own minor after Section 4. It never delays a
+row of Sections 1 to 4. No release is called and no row has moved.
+
+Detail: [section-5.md](releases-1x/section-5.md).
 
 ## The upgrade path
 

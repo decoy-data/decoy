@@ -37,6 +37,7 @@ Rules for both:
 2. Before you plan a feature row, read the themes that name it under "Do it before". Fix first, then build, when both touch the same code.
 3. Before you plan any row, check it against [2.0-holding.md](2.0-holding.md).
 4. A new feature idea goes to [feature-backlog.md](feature-backlog.md) with a tag. A new finding goes to the matching area file listed in [corrective-backlog.md](corrective-backlog.md). Both go in through a docs PR; there is no separate inbox file.
+5. How backlog items become releases is in [releases-1x/section-5.md](releases-1x/section-5.md): lanes by code area, ordered steps, and release batches.
 
 ### Feature tags
 

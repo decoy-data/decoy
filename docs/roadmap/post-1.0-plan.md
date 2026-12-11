@@ -46,9 +46,10 @@ Where the source says "V2", "V2-LOG", "post-V1" or "V1+", read the bucket on thi
 | 1.x patch | "Maintenance candidates" in [groups/health.md](groups/health.md) |
 | 2.0, and "2.0 only if built the other way" | [2.0-holding.md](2.0-holding.md) |
 
-## The four sections of 1.x
+## The five sections of 1.x
 
-Owner, 2026-12-10: the releases after 1.0 are cut into four sections, in this order. The minors of each
+Owner, 2026-12-10: the releases after 1.0 are cut into four sections, in this order. Section 5 was
+added on 2026-12-11 for the two backlogs. The minors of each
 section are in the release schedule of [releases-1x.md](releases-1x.md#release-schedule). Minor numbers
 inside a section may still shift, because no product decision is locked until the release is called.
 
@@ -58,6 +59,7 @@ inside a section may still shift, because no product decision is locked until th
 | 2. Enterprise ready | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
 | 3. Breadth | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
 | 4. Later | after Section 3 | database write-back (row 86 F01) and application-ready databases, the platform restart, 2.0 |
+| 5. Backlog releases | beside Sections 1 to 4, then after Section 4 | the feature-backlog items with no release and the corrective themes that no scheduled row needs first, cut into lanes that can be built in parallel ([section-5.md](releases-1x/section-5.md)) |
 
 There are two benchmarks, in the order of the [development sequence](future-work.md) (decided
 2026-12-11): the step 3a launch benchmark after QA, and the step 6 final sweep once the speed work is
