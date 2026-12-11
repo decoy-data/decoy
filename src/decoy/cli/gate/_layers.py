@@ -546,6 +546,7 @@ def _run_preflight_layer(
         chunked_advisory,
         plan_not_compiled_note,
         remote_columns_unchecked,
+        shown,
     )
 
     acc = _PreflightAccumulator()
@@ -562,10 +563,10 @@ def _run_preflight_layer(
     _check_source_files(raw, config.parent, acc)
     for name in remote_source_names(raw):
         acc.add_warn(
-            name=f"source.{name}.declared_columns",
+            name=f"source.{shown(name)}.declared_columns",
             code="source.declared_columns_not_checked",
             message=remote_columns_unchecked(name),
-            location=f"sources.{name}",
+            location=f"sources.{shown(name)}",
         )
     _check_capacity(capacity_raw, config, acc)
     _check_native(raw, acc)

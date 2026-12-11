@@ -8,6 +8,7 @@ compiler reports that refusal on the option's source line.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,6 +23,16 @@ from decoy.lang._codes import (
     UNKNOWN_CONNECTOR,
 )
 from decoy.lang._errors import SourceMap, fail
+
+_WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}\Z")
+
+
+def _shown(text: str) -> str:
+    """A connector or option word as the program wrote it, when it is a plain word.
+
+    The parser also reads a quoted string in that position (a URL with a password, say), so
+    anything that is not a short bare word shows as `<withheld>`."""
+    return text if _WORD.match(text) else "<withheld>"
 
 
 @dataclass(frozen=True)
@@ -56,7 +67,7 @@ def lower_connector(
             UNKNOWN_CONNECTOR,
             call.name.span,
             "use one of: " + ", ".join(sorted(CONNECTORS)),
-            connector=call.name.text,
+            connector=_shown(call.name.text),
             role=role,
         )
     if len(call.positional) != len(connector.positional):
@@ -64,7 +75,7 @@ def lower_connector(
         raise fail(
             CONNECTOR_ARGUMENTS,
             call.span,
-            connector=call.name.text,
+            connector=_shown(call.name.text),
             count=len(connector.positional),
             wanted=wanted,
         )
@@ -83,11 +94,11 @@ def lower_connector(
             raise fail(
                 OPTION_SET_BY_CONNECTOR,
                 option.key.span,
-                key=option.key.text,
-                connector=call.name.text,
+                key=_shown(option.key.text),
+                connector=_shown(call.name.text),
             )
         if key in given:
-            raise fail(OPTION_REPEATED, option.key.span, key=option.key.text)
+            raise fail(OPTION_REPEATED, option.key.span, key=_shown(option.key.text))
         given.add(key)
         out[key] = plain(option.value)
         spans[(*path, key)] = option.value.span
@@ -98,7 +109,7 @@ def lower_connector(
             CONNECTOR_OPTION_REQUIRED,
             call.span,
             "the file either starts with a row of column names or it does not",
-            connector=call.name.text,
+            connector=_shown(call.name.text),
             written=written,
         )
     if "format" not in out:

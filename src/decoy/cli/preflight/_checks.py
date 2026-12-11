@@ -24,9 +24,10 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
     if not isinstance(sources, dict):
         return
 
-    for table_name, src in sources.items():
+    for raw_name, src in sources.items():
         if not isinstance(src, dict):
             continue
+        table_name = _text.shown(str(raw_name))
 
         src_type = src.get("type") or "file"
         if src_type != "file":
@@ -34,7 +35,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
             # Non-file sources (database, API) are not checkable here.
             acc.add_pass(
                 name=f"source.{table_name}.type",
-                message=_text.source_not_file_type(str(table_name), str(src_type)),
+                message=_text.source_not_file_type(str(raw_name), str(src_type)),
                 location=f"sources.{table_name}.type",
             )
             continue
@@ -43,7 +44,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
         if not src_path_str:
             acc.add_fail(
                 name=f"source.{table_name}.path",
-                message=_text.source_no_path(str(table_name)),
+                message=_text.source_no_path(str(raw_name)),
                 location=f"sources.{table_name}.path",
             )
             continue
@@ -97,9 +98,10 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
 
     layout = RunLayout.fixed(base)
     targets = raw.get("targets")
-    for table_name, target in targets.items() if isinstance(targets, dict) else ():
+    for raw_name, target in targets.items() if isinstance(targets, dict) else ():
         if not isinstance(target, dict) or target.get("type") not in ("file", None):
             continue
+        table_name = _text.shown(str(raw_name))
         out_path_str = target.get("path")
         if not is_absolute_local(out_path_str):
             continue
@@ -109,7 +111,7 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
             exists = out_path.exists()
             writable = exists or target_parent_writable(out_path)
         except (ValueError, OSError, LayoutError):
-            msg = _text.target_path_invalid(str(table_name))
+            msg = _text.target_path_invalid(str(raw_name))
             acc.add_warn(f"target.{table_name}.path_invalid", msg, location)
             continue
         if exists:
@@ -118,7 +120,7 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
                 name=f"target.{table_name}.would_overwrite", message=msg, location=location
             )
         elif not writable:
-            msg = _text.target_parent_unwritable(str(table_name))
+            msg = _text.target_parent_unwritable(str(raw_name))
             acc.add_warn(f"target.{table_name}.parent_unwritable", msg, location)
 
 
