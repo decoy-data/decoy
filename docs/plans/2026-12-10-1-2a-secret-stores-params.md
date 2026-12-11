@@ -2,6 +2,8 @@ Status: plan
 
 # Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2)
 
+Update (decided 2026-12-11): PIPE-PARAMS, the parameter foundation (slices PP-E1, PP-C1, PP-C1b), moved from 1.2 to 1.1. The 1.2 slices for RUN-PARAMS and CLIENT-KEYS (PP-C2, PP-C3) consume it. Slice contents are unchanged; only the release changed.
+
 Owner: Cam. Author: Fable (Architect). Date: 2026-12-10. Risk: R2 (secrets, config loader, frozen
 contracts). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
 
@@ -23,7 +25,7 @@ rules the plan is now split. Each sub-plan is reviewed alone.
 
 | Sub-plan | Rows | State | Slices |
 |---|---|---|---|
-| 1.2a (this file) | 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | full plan, ready for review | 10 |
+| 1.2a (this file) | 83, RUN-PARAMS, CLIENT-KEYS parts 1 and 2 (PIPE-PARAMS is in 1.1, decided 2026-12-11) | full plan, ready for review | 10 |
 | [1.2b](stubs/1-2b-token-vault-mac.md) | TOKEN-VAULT-MAC | stub | about 3 |
 | [1.2c](stubs/1-2c-rotation-and-key-id.md) | 79b, CLIENT-KEYS part 3 (`key_id`) | stub | about 6 (4 without remap apply) |
 | [1.2d](stubs/1-2d-evidence-and-signing.md) | EV-0 evidence registry, 72, crypto inventory | stub | about 8, plus a producer-facts slice |
@@ -501,7 +503,7 @@ call site).
 | Row | Slices | Count |
 |---|---|---|
 | 83 | 83-E1, 83-C1, 83-E2, 83-E3, 83-C2 | 5 |
-| PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b, PP-C2, PP-C3 | 5 |
+| PIPE-PARAMS (1.1, decided 2026-12-11), RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b (1.1 foundation); PP-C2, PP-C3 (1.2 consumers) | 5 |
 | **1.2a** | | **10** |
 
 About 2,520 source lines and 4,130 test lines, summed from the slice tables. These are estimates.

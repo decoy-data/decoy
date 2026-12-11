@@ -14,7 +14,7 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 |---|---|
 | `imp` | Importance. How many common users the item helps and how much, judged against the V1 goal: the fastest engine for the most common scenarios. H helps most users or removes a blocker. M helps a clear group. L helps few users or is a nice extra. |
 | `size` | Rough build effort. S is under 2 days. M is up to a week. L is up to 3 weeks. XL is larger. |
-| `wave` | Order. 1 is the next 1.x rows (Section 1, 1.0.x to 1.1). 2 comes after (mostly Section 2 and the top of Section 3). 3 is later. 2.0 needs a compatibility break under [post-1.0-plan.md](post-1.0-plan.md). |
+| `wave` | Build priority, independent of release. 1 is built first, 2 next, 3 later. 2.0 needs a compatibility break under [post-1.0-plan.md](post-1.0-plan.md). An item can be wave 1 and still have a later release, or none. Ship order comes from the release tables in [releases-1x.md](releases-1x.md) and `releases-1x/section-*.md`. |
 | `needs` | Items that must ship first. |
 
 Items with a release slot say so in the sentence ("planned for 1.2"). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite.
@@ -51,7 +51,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [X-03] Excel workbooks: read sheets from `.xlsx` as tables and write a masked workbook (sources: groups/connect.md#candidates) {imp: M, size: M, wave: 3}
 - [X-04] XML with path masking: mask XML files by path, including attributes, with safe parsing of untrusted input (sources: groups/connect.md#candidates) {imp: L, size: L, wave: 3}
 - [X-05] Delta Lake and Apache Iceberg tables: read a table version and write a masked table as a new commit (sources: groups/connect.md#candidates) {imp: M, size: L, wave: 3}
-- [SRC-PREFIX] Part files as one table: see the row in [groups/connect.md](groups/connect.md) (planned for 1.2 as fill, decided 2026-12-11) {imp: H, size: M, wave: 1}
+- [SRC-PREFIX] Part files as one table: see the row in [groups/connect.md](groups/connect.md) (planned for 1.2 as fill, decided 2026-12-11) {imp: H, size: M, wave: 1, needs: 64}
 - [F05] Fixed-width streaming: process large fixed-width files without loading them whole (sources: groups/connect.md#F05) {imp: L, size: M, wave: 3}
 - [CSV-SOURCE-ENCODING] Non-UTF-8 CSV sources: see the row in [groups/connect.md](groups/connect.md) {imp: H, size: S, wave: 1}
 - [CSV-TARGET-DIALECT] CSV target options: see the row in [groups/connect.md](groups/connect.md) {imp: M, size: S, wave: 1}
@@ -113,7 +113,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [83] F13 external key stores: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: H, size: L, wave: 2}
 - [81] F16 policy selectors: see the row in [groups/mask.md](groups/mask.md) (planned for 1.9) {imp: M, size: L, wave: 3}
 - [TOKEN-VAULT-MAC] Token vault integrity and encryption: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: M, size: M, wave: 2}
-- [CLIENT-KEYS] One mask key per client: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: 79b}
+- [CLIENT-KEYS] One mask key per client: see the row in [groups/mask.md](groups/mask.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS, 83, 79b}
 - [VAULT-STREAM] Reversible vault on large runs: `--vault` on chunked, out-of-core and sink runs through a staged two-step publish (planned for 1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#1.4) {imp: M, size: L, wave: 2}
 - [TOKENIZE-CHUNKED] Tokenize on chunked routes: run `decoy tokenize` on tables too large for memory (planned for 1.4) (sources: groups/mask.md#candidates; releases-1x/section-2.md#1.4) {imp: M, size: M, wave: 2, needs: VAULT-STREAM}
 - [FB-013] De-tokenize: let permitted users map a token back to the original, after an auth-model decision (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#1) {imp: M, size: L, wave: 3}
