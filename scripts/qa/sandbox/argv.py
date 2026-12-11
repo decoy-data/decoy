@@ -30,7 +30,7 @@ else:
     import tomli as tomllib
 
 from scripts.qa import submission
-from scripts.qa.findings import PASS_ID
+from scripts.qa.findings import PASS_ID, VERSION
 from scripts.qa.sandbox import SandboxError
 
 TOPOLOGY = Path(__file__).resolve().parents[1] / "proxy" / "topology.toml"
@@ -49,7 +49,12 @@ TOKEN_COPY = (
 )
 
 # Mount points inside the tester container. `qa-entry` reads the same names.
+# The guest layout, defined once. `IN_BUNDLE` is the folder that holds the release builder's
+# `decoy` launcher and `python/`, so it leads the clean PATH that both the entry preflight and the
+# agent use. `IN_DIST` holds the signed release inputs P1 installs from.
 IN_BUNDLE = "/opt/qa/bundle"
+IN_DIST = "/qa/dist"
+GUEST_PATH = f"{IN_BUNDLE}:/usr/local/bin:/usr/bin:/bin"
 IN_DOCS = "/opt/qa/docs"
 IN_CORPUS = "/opt/qa/corpus"
 IN_EVIDENCE = "/opt/qa/evidence"
@@ -119,9 +124,10 @@ def check_ids(pass_id: str, tester: str) -> None:
         raise SandboxError("the pass id or the tester id is not valid")
 
 
-def container_name(pass_id: str, tester: str) -> str:
+def container_name(pass_id: str, tester: str, session: str) -> str:
+    check_ids(pass_id, session)
     check_ids(pass_id, tester)
-    return f"qa-{pass_id}-{tester}"
+    return f"qa-{pass_id}-{tester}-{session}"
 
 
 def proxy_url(address: str, topo: Topology) -> str:
@@ -210,6 +216,9 @@ class TesterSpec:
     token_file: Path
     charter: str
     brief: Path  # the host file `<charter>.md`, mounted read-only at `brief_path`
+    session: str = "s1"
+    cli_version: str = "0.0.0"  # the trusted version `qa-entry` compares with `decoy --version`
+    dist: Path | None = None  # P1 only: the signed release inputs, mounted at `IN_DIST`
     evidence: Path | None = None  # P3 only: sanitized evidence of a hosted workflow run
     fault: bool = False  # P5 only: the 64 MiB volume
 
@@ -226,9 +235,11 @@ def entry_args(charter: str, ids: tuple[str, ...], share: str) -> list[str]:
 
 # N4: one tester container.
 def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
-    name = container_name(spec.pass_id, spec.tester)
+    name = container_name(spec.pass_id, spec.tester, spec.session)
     if min(spec.uid, 1) < 1 or spec.gid < 0 or _CHARTER.fullmatch(spec.charter) is None:
         raise SandboxError("the user or the charter is not valid")
+    if VERSION.fullmatch(spec.cli_version) is None:
+        raise SandboxError("the expected CLI version is not valid")
     if not all(submission.ID.fullmatch(i) for i in spec.ids):
         raise SandboxError("an issued id is not valid")
     volumes = [
@@ -241,12 +252,15 @@ def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
     ]
     if spec.evidence is not None:
         volumes.append(_mount(spec.evidence, IN_EVIDENCE))
+    if spec.dist is not None:
+        volumes.append(_mount(spec.dist, IN_DIST))
     cmd = [
         "podman", "run", "--rm", "--name", name,
         "--network", NET_INTERNAL, "--userns=keep-id", "--user", f"{spec.uid}:{spec.gid}",
         "--read-only", "--cap-drop=ALL", "--security-opt", "no-new-privileges",
         "--memory", MEMORY, "--pids-limit", PIDS,
         "--label", f"qa.pass={spec.pass_id}", "--label", f"qa.tester={spec.tester}",
+        "--label", f"qa.session={spec.session}",
         "--tmpfs", "/work:size=2g", "--workdir", "/work", "--env", "HOME=/work",
     ]  # fmt: skip
     if spec.fault:
@@ -254,6 +268,7 @@ def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
     for volume in volumes:
         cmd += ["--volume", volume]
     cmd += ["--env", f"HTTPS_PROXY={proxy_url(spec.proxy_address, topo)}"]
+    cmd += ["--env", f"QA_CLI_VERSION={spec.cli_version}"]
     # The image's ENTRYPOINT is `qa-entry`, so only its arguments follow the image.
     return [*cmd, _by_digest(spec.image), *entry_args(spec.charter, spec.ids, IMAGE_MODULES)]
 
@@ -276,12 +291,21 @@ def rm(target: str) -> list[str]:
     return ["podman", "rm", "-f", _target(target)]
 
 
-def ps(pass_id: str, tester: str | None = None) -> list[str]:
-    check_ids(pass_id, tester or pass_id)
-    filters = ["--filter", f"label=qa.pass={pass_id}"]
-    if tester is not None:
-        filters += ["--filter", f"label=qa.tester={tester}"]
-    return ["podman", "ps", "-a", "-q", *filters]
+def ps(pass_id: str, tester: str, session: str) -> list[str]:
+    """The containers of one session, stopped ones included: the final check before intake."""
+    check_ids(pass_id, tester)
+    check_ids(pass_id, session)
+    filters = [
+        f"label=qa.pass={pass_id}",
+        f"label=qa.tester={tester}",
+        f"label=qa.session={session}",
+    ]
+    return ["podman", "ps", "-a", "-q", *[a for f in filters for a in ("--filter", f)]]
+
+
+def ps_labelled() -> list[str]:
+    """Every tester container of this user, stopped ones included: the startup sweep."""
+    return ["podman", "ps", "-a", "-q", "--filter", "label=qa.tester"]
 
 
 # K1 and K2: the token on a node.

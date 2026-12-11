@@ -297,6 +297,16 @@ def make_private_dir(path: Path, mode: int = PRIVATE_DIR) -> None:
         raise FileExistsError(f"refused: {path} exists with another type, owner or mode")
 
 
+def new_private_dir(path: Path, mode: int = PRIVATE_DIR) -> None:
+    """Create one directory level with exactly `mode`; a path that exists is `FileExistsError`.
+
+    The exclusive form of `make_private_dir`: two launchers racing for a session folder cannot
+    both get it.
+    """
+    os.mkdir(path, mode)
+    os.chmod(path, mode)  # mkdir applies the umask; the caller asked for exact bits
+
+
 def open_private_capture(path: Path, *, inheritable: bool = False) -> int:
     """Create `path` once as a 0600 append-only file and return its fd (a symlink is refused).
 

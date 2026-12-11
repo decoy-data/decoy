@@ -31,6 +31,8 @@ SPEC = argv.TesterSpec(
     token_file=Path("/home/u/.config/decoy-qa/agent-token"),
     charter="p1-solo-developer",
     brief=Path("/srv/qa/briefs/p1-solo-developer.md"),
+    session="s1",
+    cli_version="1.0.0",
 )
 BRIEF_IN_IMAGE = "/opt/qa/briefs/p1-solo-developer.md"
 
@@ -104,13 +106,13 @@ def test_n4_the_tester_container_flags() -> None:
     cmd = argv.tester_run(SPEC, TOPO)
     assert cmd[:3] == ["podman", "run", "--rm"]
     assert _flag_values(cmd, "--network") == ["qa-internal"]
-    assert _flag_values(cmd, "--name") == ["qa-pass-1-p1"]
+    assert _flag_values(cmd, "--name") == ["qa-pass-1-p1-s1"]
     assert _flag_values(cmd, "--userns") == ["keep-id"] or "--userns=keep-id" in cmd
     assert _flag_values(cmd, "--user") == ["1000:1000"]
     assert "--read-only" in cmd and "--cap-drop=ALL" in cmd
     assert _flag_values(cmd, "--security-opt") == ["no-new-privileges"]
     assert _flag_values(cmd, "--memory") and _flag_values(cmd, "--pids-limit")
-    assert _flag_values(cmd, "--label") == ["qa.pass=pass-1", "qa.tester=p1"]
+    assert _flag_values(cmd, "--label") == ["qa.pass=pass-1", "qa.tester=p1", "qa.session=s1"]
     assert "--tmpfs" in cmd and "/work:size=2g" in _flag_values(cmd, "--tmpfs")
     assert "/fault:size=64m" not in _flag_values(cmd, "--tmpfs")
     for forbidden in ("-p", "--publish", "--privileged", "--net", "--network=host", "-P"):
@@ -137,7 +139,16 @@ def test_n4_the_environment_is_structural_and_holds_no_secret() -> None:
     assert env["HTTPS_PROXY"] == f"http://10.89.7.2:{TOPO.proxy_port}"
     # `qa-entry` sets the inbox and the id list itself; the ids have one source, the arguments.
     assert "QA_INBOX" not in env and "QA_FINDING_IDS" not in env
+    assert env["QA_CLI_VERSION"] == "1.0.0"
     assert not [k for k in env if re.search(r"KEY|TOKEN|SECRET|PASS(WORD)?$|AUTH", k)]
+
+
+def test_the_guest_layout_is_one_set_of_constants() -> None:
+    assert argv.GUEST_PATH.split(":")[0] == argv.IN_BUNDLE == "/opt/qa/bundle"
+    assert argv.IN_DIST == "/qa/dist"
+    assert "/qa/dist" not in " ".join(argv.tester_run(SPEC, TOPO)), "dist is opt-in (P1)"
+    dist = argv.tester_run(dataclasses.replace(SPEC, dist=Path("/srv/qa/dist")), TOPO)
+    assert "/srv/qa/dist:/qa/dist:ro" in _flag_values(dist, "--volume")
 
 
 def test_n4_the_fault_volume_and_the_evidence_mount_are_opt_in() -> None:
@@ -161,6 +172,8 @@ def test_n4_the_fault_volume_and_the_evidence_mount_are_opt_in() -> None:
         {"inbox": Path("/a:b/inbox")},
         {"uid": -1},
         {"uid": 0},
+        {"cli_version": "1.0"},
+        {"session": "S 1"},
     ],
 )
 def test_n4_invalid_ids_and_values_are_refused(change: dict[str, object]) -> None:
@@ -169,8 +182,8 @@ def test_n4_invalid_ids_and_values_are_refused(change: dict[str, object]) -> Non
 
 
 def test_n5_stop_and_remove_name_one_container() -> None:
-    assert argv.stop("qa-pass-1-p1") == ["podman", "stop", "--time", "30", "qa-pass-1-p1"]
-    assert argv.rm("qa-pass-1-p1") == ["podman", "rm", "-f", "qa-pass-1-p1"]
+    assert argv.stop("qa-pass-1-p1-s1") == ["podman", "stop", "--time", "30", "qa-pass-1-p1-s1"]
+    assert argv.rm("qa-pass-1-p1-s1") == ["podman", "rm", "-f", "qa-pass-1-p1-s1"]
     for bad in ("", "-a", "--all", "x y", "a;b"):
         with pytest.raises(SandboxError):
             argv.stop(bad)
@@ -178,13 +191,18 @@ def test_n5_stop_and_remove_name_one_container() -> None:
             argv.rm(bad)
 
 
-def test_n6_the_label_lookup_names_the_pass_and_the_tester() -> None:
-    both = argv.ps("pass-1", "p1")
+def test_n6_the_label_lookup_names_the_pass_the_tester_and_the_session() -> None:
+    both = argv.ps("pass-1", "p1", "s1")
     assert both[:4] == ["podman", "ps", "-a", "-q"]
-    assert _flag_values(both, "--filter") == ["label=qa.pass=pass-1", "label=qa.tester=p1"]
-    assert _flag_values(argv.ps("pass-1"), "--filter") == ["label=qa.pass=pass-1"]
+    assert _flag_values(both, "--filter") == [
+        "label=qa.pass=pass-1", "label=qa.tester=p1", "label=qa.session=s1",
+    ]  # fmt: skip
     with pytest.raises(SandboxError):
-        argv.ps("a b")
+        argv.ps("a b", "p1", "s1")
+
+
+def test_n6_the_sweep_lists_every_tester_container_by_the_label_key() -> None:
+    assert argv.ps_labelled() == ["podman", "ps", "-a", "-q", "--filter", "label=qa.tester"]
 
 
 def test_the_entry_arguments_are_one_brief_path_then_the_ids() -> None:

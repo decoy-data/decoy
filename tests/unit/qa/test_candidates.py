@@ -11,8 +11,9 @@ import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, sweep
+from scripts.qa import findings, io, sweep
 from scripts.qa.sandbox import SandboxError, candidates, check_module_copies
+from scripts.qa.sandbox.session import Paths, Session, SessionConfig
 
 TOKEN = "tok-9f2c4e7a1b"
 NEEDLE = "qamark0042"
@@ -30,31 +31,39 @@ def candidate_text(**over: object) -> str:
 
 
 class Env:
-    def __init__(self, tmp: Path, *, inbox: bool = True) -> None:
+    """One session of tester `p1`: the real session folder, session file and scan inputs."""
+
+    def __init__(
+        self, tmp: Path, *, persona: str = "P1", charter: str = "p1-solo-developer"
+    ) -> None:
         run = tmp / "run"
         run.mkdir(mode=0o700)
         run.chmod(0o700)
-        self.paths = candidates.Paths(run, tmp / "findings", PASS, TESTER)
-        self.paths.prepare(inbox=inbox)
+        self.findings_root = tmp / "findings"
+        self.paths = Paths(run, PASS, TESTER)
+        self.paths.prepare()
         (self.paths.pass_dir / "needles.txt").write_text(f"{NEEDLE}\n")
         refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
         (self.paths.pass_dir / "refusal.json").write_text(refusal.dumps())
         ctx = findings.HarnessContext(
-            tester=TESTER, layer="L1", persona="", group="run", platform="linux-x86_64",
+            tester=TESTER, layer="L1", persona=persona, group="run", platform="linux-x86_64",
             cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab", corpus_item="single-csv-s",
         )  # fmt: skip
-        self.paths.context.write_bytes(ctx.dumps())
+        self.session = Session.create(self.paths)
         self.ids = ["p1-aaaaaa", "p1-bbbbbb"]
         for i in self.ids:
             (self.paths.issued / i).write_text("")
-        self.pub = candidates.Publisher.load(self.paths, TOKEN)
+        config = SessionConfig.for_launch(charter, self.findings_root, tuple(self.ids), ctx)
+        io.publish_private_once(self.session.config, config.dumps())
+        io.make_private_dir(self.session.inbox)
+        self.pub = candidates.Publisher.load(self.session, TOKEN)
 
     def events(self) -> list[str]:
-        folder = self.paths.findings_root / PASS / "events"
+        folder = self.findings_root / PASS / "events"
         return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
 
     def published(self) -> list[str]:
-        folder = self.paths.findings_root / PASS
+        folder = self.findings_root / PASS
         return (
             sorted(p.name for p in folder.iterdir() if p.name.endswith(".toml"))
             if folder.exists()
@@ -68,7 +77,7 @@ def env(tmp_path: Path) -> Env:
 
 
 def kept_refused(env: Env) -> list[Path]:
-    folder = env.paths.refused
+    folder = env.session.refused
     return sorted(folder.iterdir()) if folder.exists() else []
 
 
@@ -104,26 +113,48 @@ def test_a_finding_with_a_repro_publishes_both_files(env: Env) -> None:
     rec = candidate_text(kind="bug", signature="exit-1-crash")
     files = {"p1-aaaaaa.toml": rec.encode(), "p1-aaaaaa.repro.sh": b"decoy run shop\n"}
     assert candidates.publish(env.pub, files).published == 1
-    assert (env.paths.findings_root / PASS / "p1-aaaaaa.repro.sh").is_file()
+    assert (env.findings_root / PASS / "p1-aaaaaa.repro.sh").is_file()
+
+
+@pytest.fixture()
+def p3(tmp_path: Path) -> Env:
+    (tmp_path / "p3").mkdir()
+    return Env(tmp_path / "p3", persona="P3", charter="p3-ci-engineer")
+
+
+WORKFLOW = {"p1-aaaaaa.workflow.yml": b"name: ci\non: push\n"}
+
+
+def test_a_workflow_is_accepted_from_p3_and_refused_from_p1_with_the_same_bytes(
+    env: Env, p3: Env
+) -> None:
+    got = candidates.publish(p3.pub, WORKFLOW)
+    assert got == candidates.Counts(1, 0) and got.ids == ("p1-aaaaaa",)
+    assert candidates.publish(env.pub, WORKFLOW) == candidates.Counts(0, 1)
+    assert (p3.paths.pass_dir / "workflows" / "p1-aaaaaa.workflow.yml").is_file()
+    assert not (env.paths.pass_dir / "workflows").exists()
 
 
 def test_a_workflow_only_candidate_is_stored_under_workflows_and_never_as_a_finding(
-    env: Env,
+    p3: Env,
 ) -> None:
+    env = p3
     files = {"p1-aaaaaa.workflow.yml": b"name: ci\non: push\n"}
-    assert candidates.publish(env.pub, files) == candidates.Counts(1, 0)
+    assert candidates.publish(env.pub, files) == candidates.Counts(1, 0, ("p1-aaaaaa",))
     assert (env.paths.pass_dir / "workflows" / "p1-aaaaaa.workflow.yml").is_file()
-    assert env.published() == [] and not (env.paths.findings_root / PASS / "workflows").exists()
+    assert env.published() == [] and not (env.findings_root / PASS / "workflows").exists()
 
 
 @pytest.mark.parametrize("planted", [NEEDLE, TOKEN])
-def test_a_workflow_holding_a_needle_or_the_token_is_refused(env: Env, planted: str) -> None:
+def test_a_workflow_holding_a_needle_or_the_token_is_refused(p3: Env, planted: str) -> None:
+    env = p3
     files = {"p1-aaaaaa.workflow.yml": f"run: echo {planted}\n".encode()}
     assert candidates.publish(env.pub, files) == candidates.Counts(0, 1)
     assert not (env.paths.pass_dir / "workflows").exists()
 
 
-def test_a_workflow_id_that_also_carries_a_record_is_refused(env: Env) -> None:
+def test_a_workflow_id_that_also_carries_a_record_is_refused(p3: Env) -> None:
+    env = p3
     files = {
         "p1-aaaaaa.workflow.yml": b"name: ci\n",
         "p1-aaaaaa.toml": candidate_text().encode(),
@@ -143,12 +174,15 @@ def test_an_unreadable_record_and_an_oversize_file_are_refused(env: Env) -> None
     assert candidates.publish(env.pub, files) == candidates.Counts(0, 2)
 
 
-def test_a_rerun_with_the_same_record_completes_and_a_changed_one_is_refused(env: Env) -> None:
+def test_an_id_that_already_exists_is_refused_even_with_the_same_record(env: Env) -> None:
+    """No replay: the second publish of an id is a refusal, whoever sends it and whatever it holds."""
     files = {"p1-aaaaaa.toml": candidate_text().encode()}
     assert candidates.publish(env.pub, files).published == 1
-    assert candidates.publish(env.pub, files) == candidates.Counts(1, 0)
+    assert candidates.publish(env.pub, files) == candidates.Counts(0, 1)
     changed = {"p1-aaaaaa.toml": candidate_text(actual="something else").encode()}
     assert candidates.publish(env.pub, changed) == candidates.Counts(0, 1)
+    stored = findings.read_record((env.findings_root / PASS / "p1-aaaaaa.toml").read_text())
+    assert stored["actual"] == "output differs"
 
 
 def test_skipped_entries_each_make_one_refused_event(env: Env) -> None:
@@ -157,7 +191,7 @@ def test_skipped_entries_each_make_one_refused_event(env: Env) -> None:
 
 
 def test_the_inbox_reader_skips_links_and_folders_and_keeps_regular_files(env: Env) -> None:
-    inbox = env.paths.inbox
+    inbox = env.session.inbox
     (inbox / "p1-aaaaaa.toml").write_text("ok")
     (inbox / "link.toml").symlink_to("/etc/hostname")
     (inbox / "sub").mkdir()
@@ -166,19 +200,19 @@ def test_the_inbox_reader_skips_links_and_folders_and_keeps_regular_files(env: E
 
 
 def test_an_inbox_listing_error_stops_the_step_and_keeps_the_inbox(env: Env) -> None:
-    env.paths.inbox.rmdir()
+    env.session.inbox.rmdir()
     with pytest.raises(SandboxError, match="listed"):
-        candidates.read_inbox(env.paths.inbox)
+        candidates.read_inbox(env.session.inbox)
 
 
 def test_removing_the_inbox_removes_links_without_following_them(env: Env, tmp_path: Path) -> None:
     target = tmp_path / "keep.txt"
     target.write_text("keep")
-    (env.paths.inbox / "l").symlink_to(target)
-    (env.paths.inbox / "d").mkdir()
-    (env.paths.inbox / "d" / "f").write_text("x")
-    candidates.remove_tree(env.paths.inbox)
-    assert not env.paths.inbox.exists() and target.read_text() == "keep"
+    (env.session.inbox / "l").symlink_to(target)
+    (env.session.inbox / "d").mkdir()
+    (env.session.inbox / "d" / "f").write_text("x")
+    candidates.remove_tree(env.session.inbox)
+    assert not env.session.inbox.exists() and target.read_text() == "keep"
 
 
 def test_ids_are_tester_scoped_opaque_unique_and_retried_on_collision(env: Env) -> None:
@@ -190,7 +224,7 @@ def test_ids_are_tester_scoped_opaque_unique_and_retried_on_collision(env: Env) 
 def test_bad_pass_or_tester_ids_are_refused(tmp_path: Path) -> None:
     for pass_id, tester in [("Bad", "p1"), ("pass-1", "p/1"), ("../x", "p1")]:
         with pytest.raises(SandboxError):
-            candidates.Paths(tmp_path, tmp_path, pass_id, tester)
+            Paths(tmp_path, pass_id, tester)
 
 
 # AT-17: the image copies must equal the repository files -------------------------------------
@@ -240,19 +274,19 @@ def test_two_files_that_claim_one_record_id_publish_only_the_one_that_owns_it(en
     }
     assert candidates.publish(env.pub, files) == candidates.Counts(1, 1)
     assert env.published() == ["p1-aaaaaa.toml"]
-    stored = findings.read_record((env.paths.findings_root / PASS / "p1-aaaaaa.toml").read_text())
+    stored = findings.read_record((env.findings_root / PASS / "p1-aaaaaa.toml").read_text())
     assert stored["actual"] == "output differs"
 
 
 def test_findings_write_refuses_a_record_id_that_is_not_the_expected_one(env: Env) -> None:
-    kwargs = dict(context=env.pub.context)
+    kwargs = dict(context=env.pub.config.context)
     candidate = findings.read_candidate(candidate_text())
-    root = env.paths.findings_root
+    root = env.findings_root
     with pytest.raises(findings.Refused):
-        findings.write(root, PASS, candidate, env.pub.needles, env.pub.refusal,
+        findings.write(root, PASS, candidate, env.pub.scan.needles, env.pub.scan.refusal,
                        expected_id="p1-bbbbbb", **kwargs)  # fmt: skip
     assert not (root / PASS / "p1-aaaaaa.toml").exists()
-    findings.write(root, PASS, candidate, env.pub.needles, env.pub.refusal,
+    findings.write(root, PASS, candidate, env.pub.scan.needles, env.pub.scan.refusal,
                    expected_id="p1-aaaaaa", **kwargs)  # fmt: skip
     assert (root / PASS / "p1-aaaaaa.toml").is_file()
 
@@ -292,7 +326,8 @@ def test_an_id_published_with_other_content_does_not_stop_the_next_candidate(env
     assert env.published() == ["p1-aaaaaa.toml", "p1-bbbbbb.toml"]
 
 
-def test_a_workflow_id_taken_with_other_bytes_is_refused_without_an_error(env: Env) -> None:
+def test_a_workflow_id_taken_with_other_bytes_is_refused_without_an_error(p3: Env) -> None:
+    env = p3
     assert candidates.publish(env.pub, {"p1-aaaaaa.workflow.yml": b"name: a\n"}).published == 1
     got = candidates.publish(env.pub, {"p1-aaaaaa.workflow.yml": b"name: b\n"})
     assert got == candidates.Counts(0, 1)
@@ -315,20 +350,20 @@ def alarm():
 
 
 def test_a_fifo_in_the_inbox_is_skipped_and_never_blocks_the_reader(env: Env, alarm) -> None:
-    os.mkfifo(env.paths.inbox / "p1-aaaaaa.toml")
-    (env.paths.inbox / "p1-bbbbbb.toml").write_text("ok")
-    files, skipped = candidates.read_inbox(env.paths.inbox)
+    os.mkfifo(env.session.inbox / "p1-aaaaaa.toml")
+    (env.session.inbox / "p1-bbbbbb.toml").write_text("ok")
+    files, skipped = candidates.read_inbox(env.session.inbox)
     assert files == {"p1-bbbbbb.toml": b"ok"} and skipped == 1
 
 
 def test_a_link_and_an_oversize_file_are_refused_through_the_descriptor(env: Env) -> None:
     from scripts.qa import textio
 
-    target = env.paths.inbox.parent / "outside.txt"
+    target = env.session.inbox.parent / "outside.txt"
     target.write_text("secret")
-    link = env.paths.inbox / "l"
+    link = env.session.inbox / "l"
     link.symlink_to(target)
-    big = env.paths.inbox / "big"
+    big = env.session.inbox / "big"
     big.write_bytes(b"x" * 11)
     with pytest.raises(textio.Refused):
         textio.read_inbox_file(link, 100)

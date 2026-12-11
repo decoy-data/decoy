@@ -1,20 +1,15 @@
-"""Tester capacity and subscription usage limits (plan 5.8).
+"""Tester capacity and the node lock (plan 5.8).
 
 Capacity is one total across Linux nodes, `min(4, free worker slots, subscription concurrency)`.
-A tester that ends
-on a recognized usage-limit message is paused, never reported as a product finding: the launcher
-keeps its safe artifacts, waits for the reset and tries again in a fresh sandbox.
-
-The usage-limit patterns are matched on the node-local capture only. A capture is data about the
-run, so nothing here returns a piece of it: the one number read out is the reset time.
+The node lock is one private lock per rootless Podman user, kept under the user's own state
+folder and never under a run root: the startup sweep removes every labelled container of that
+user, so two launches with different run roots must still exclude each other.
 """
 
 from __future__ import annotations
 
 import contextlib
-import re
-import time
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -23,20 +18,7 @@ from scripts.qa.sandbox import SandboxError
 
 TOTAL_CAP = 4  # leaves 2 builder slots for remediation
 SUBSCRIPTION_CONCURRENCY = 2  # one constant; raise it when the subscription allows more
-MAX_RETRIES = 6
-DEFAULT_WAIT = 60 * 60
-MAX_WAIT = 6 * 60 * 60
-
-# A fixed list. The first group, when present, is the reset time as epoch seconds.
-USAGE_LIMIT_PATTERNS = (
-    re.compile(rb"usage limit reached\|(\d{9,11})", re.IGNORECASE),
-    re.compile(rb"usage limit reached", re.IGNORECASE),
-    re.compile(
-        rb"you(?:'|\xe2\x80\x99)ve hit your (?:session |weekly |usage )?limit", re.IGNORECASE
-    ),
-)
-
-OK, PAUSED, FAILED = "ok", "paused", "failed"
+NODE_LOCK_DIR = Path("~/.local/state/decoy-qa").expanduser()
 
 
 @dataclass(frozen=True)
@@ -45,60 +27,21 @@ class Capacity:
 
 
 def capacity(free_slots: int, concurrency: int = SUBSCRIPTION_CONCURRENCY) -> Capacity:
-    total = max(0, min(TOTAL_CAP, free_slots, concurrency))
-    return Capacity(total)
-
-
-@dataclass(frozen=True)
-class Exit:
-    state: str  # ok, paused or failed
-    wait: int = 0  # seconds until the reset when paused
-
-
-def classify(code: int, capture: bytes, now: float | None = None) -> Exit:
-    """One tester exit: ok, a usage-limit pause with its wait, or a harness failure."""
-    for pattern in USAGE_LIMIT_PATTERNS:
-        found = pattern.search(capture)
-        if found is None:
-            continue
-        reset = int(found.group(1)) if found.groups() else None
-        if reset is None:
-            return Exit(PAUSED, DEFAULT_WAIT)
-        wait = int(reset - (time.time() if now is None else now))
-        return Exit(PAUSED, min(max(wait, 0), MAX_WAIT))
-    return Exit(OK if code == 0 else FAILED)
-
-
-def with_retries(
-    attempt: Callable[[int], Exit],
-    sleep: Callable[[float], None] = time.sleep,
-) -> Exit:
-    """Run `attempt(n)` and, while it pauses on a usage limit, wait and run it again.
-
-    Stops after `MAX_RETRIES` retries and returns the last exit, still paused, so the caller
-    records it. Each attempt starts a fresh sandbox, so nothing carries over between tries.
-    """
-    result = attempt(0)
-    for n in range(1, MAX_RETRIES + 1):
-        if result.state != PAUSED:
-            break
-        sleep(result.wait)
-        result = attempt(n)
-    return result
+    return Capacity(max(0, min(TOTAL_CAP, free_slots, concurrency)))
 
 
 @contextlib.contextmanager
-def node_lock(run_root: Path) -> Iterator[None]:
-    """The node-wide pass lock: a second pass on this node refuses to start.
+def node_lock(directory: Path | None = None) -> Iterator[None]:
+    """The per-user node lock: a second launch for this user refuses to start.
 
-    The kernel drops it when the launcher dies, so a killed pass never blocks the next one, and
-    token removal and label cleanup run while it is held.
+    The kernel drops it when the launcher dies, so a killed launch never blocks the next one. It
+    is held from before the sweep until the session result is written.
     """
-    claim = io.exclusive_claim(Path(run_root) / "node", wait=False)
+    claim = io.exclusive_claim((directory or NODE_LOCK_DIR) / "node", wait=False)
     try:
         claim.__enter__()
     except BlockingIOError:
-        raise SandboxError("another pass is running on this node") from None
+        raise SandboxError("another launch is running for this user") from None
     try:
         yield
     finally:

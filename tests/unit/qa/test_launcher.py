@@ -1,7 +1,8 @@
-"""AT-10 (launcher): the command line over fakes. No container or guest starts.
+"""AT-10 (launcher): the command line over fakes. No container starts.
 
-The launcher takes the node lock, recovers, issues tester-scoped ids, runs the lifecycle, sends
-every candidate through `findings.write` with the token as a needle and prints counts and ids.
+The launcher takes the node lock, sweeps, makes a one-shot session, issues tester-scoped ids, runs
+the lifecycle, sends every candidate through `findings.write` with the token as a needle and
+prints counts and ids. The process exit code is the session result's.
 """
 
 from __future__ import annotations
@@ -10,11 +11,12 @@ import argparse
 import ast
 import datetime
 import os
+import time
 from pathlib import Path
 
 import pytest
 from scripts.qa import findings, launch, sweep
-from scripts.qa.sandbox import Result, SandboxError, candidates, capacity, token
+from scripts.qa.sandbox import Result, SandboxError, result, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
 from tests.unit.qa.test_lifecycle import IMAGE, Node, module_sums
@@ -25,9 +27,9 @@ TOKEN = "tok-9f2c4e7a1b"
 class Podman(Node):
     """Writes one clean finding per issued id into the mounted inbox, like a good tester."""
 
-    def __init__(self, leak: str = "") -> None:
+    def __init__(self, leak: str = "", capture: bytes = b"captured output with a value\n") -> None:
         super().__init__()
-        self.leak = leak
+        self.leak, self.capture, self.code = leak, capture, 0
 
     def default(self, cmd: list[str], kw: dict[str, object]) -> Result:
         if cmd[:2] == ["podman", "inspect"]:
@@ -41,8 +43,10 @@ class Podman(Node):
             for ident in ids:
                 text = candidate_text(id=ident, actual=f"saw {self.leak}" if self.leak else "x")
                 (inbox / f"{ident}.toml").write_text(text)
-            os.write(kw["stdout_fd"], b"captured output with a value\n")  # type: ignore[arg-type]
-        return Result(0)
+            os.write(kw["stdout_fd"], self.capture)  # type: ignore[arg-type]
+            self.listed = ["abc123def456"]
+            return Result(self.code)
+        return super().default(cmd, kw)
 
 
 @pytest.fixture()
@@ -57,134 +61,174 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
     (pass_dir / "needles.txt").write_text("qamark0042\n")
     refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
     (pass_dir / "refusal.json").write_text(refusal.dumps())
-    ctx = findings.HarnessContext(
-        tester="p1", layer="L1", persona="", group="run", platform="linux-x86_64",
-        cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
-    )  # fmt: skip
-    (tmp_path / "ctx.toml").write_bytes(ctx.dumps())
+    write_context(tmp_path / "ctx.toml", persona="P1")
     return argparse.Namespace(
         tester="p1", brief="p1-solo-developer", pass_id="pass-1", run_root=run_root,
-        findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml",         image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
-        briefs=BRIEFS,
-        ids=2, time_box=1,
+        findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml",
+        image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
+        dist=tmp_path / "dist", briefs=BRIEFS, ids=2, time_box=1,
     )  # fmt: skip
+
+
+def write_context(path: Path, persona: str) -> None:
+    ctx = findings.HarnessContext(
+        tester="p1", layer="L1", persona=persona, group="run", platform="linux-x86_64",
+        cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
+    )  # fmt: skip
+    path.write_bytes(ctx.dumps())
+
+
+def go(args, node: Node | None = None):
+    return launch.launch(args, run=node or Podman())
 
 
 def test_a_run_publishes_every_candidate_and_prints_only_counts_and_ids(args) -> None:
-    line = launch.launch(args, run=Podman(), sleep=lambda s: None)
-    assert line.startswith("tester=p1 findings=2 issued=2 exit=ok ids=p1-")
-    assert "value" not in line and "captured" not in line
+    line, done = go(args)
+    assert line.startswith(
+        "tester=p1 findings=2 issued=2 refused=0 exit=ok session=s1 retry_after=0 ids=p1-"
+    )
+    assert "value" not in line and "captured" not in line and done.exit_code() == 0
     assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 2
-    capture = args.run_root / "pass-1" / "p1" / "capture-0.log"
-    assert capture.read_bytes().startswith(b"captured") and capture.stat().st_mode & 0o777 == 0o600
-    assert not (args.run_root / "pass-1" / "p1" / "inbox").exists()
+    folder = args.run_root / "pass-1" / "p1" / "s1"
+    assert folder.joinpath("capture.log").read_bytes().startswith(b"captured")
+    assert folder.joinpath("capture.log").stat().st_mode & 0o777 == 0o600
+    assert not (folder / "inbox").exists() and (folder / "session.toml").is_file()
+    assert (folder / "result.toml").read_bytes() == done.dumps()
 
 
 @pytest.mark.parametrize("leak", ["qamark0042", TOKEN])
 def test_a_candidate_with_a_needle_or_the_token_is_refused_and_counted_out(args, leak: str) -> None:
-    line = launch.launch(args, run=Podman(leak=leak), sleep=lambda s: None)
-    assert line.startswith("tester=p1 findings=0 issued=2")
+    line, _ = go(args, Podman(leak=leak))
+    assert line.startswith("tester=p1 findings=0 issued=2 refused=2")
     events = [p.name for p in (args.findings_root / "pass-1" / "events").iterdir()]
     assert len(events) == 2 and all("candidate-refused" in e for e in events)
 
 
 def test_ids_are_tester_scoped(args) -> None:
-    line = launch.launch(args, run=Podman(), sleep=lambda s: None)
+    line, _ = go(args)
     ids = line.rsplit("ids=", 1)[1].split(",")
     assert all(i.startswith("p1-") for i in ids) and len(set(ids)) == 2
+
+
+def test_a_second_session_for_the_same_tester_succeeds_with_disjoint_ids(args) -> None:
+    _, first = go(args)
+    first_result = (args.run_root / "pass-1" / "p1" / "s1" / "result.toml").read_bytes()
+    second_line, second = go(args)
+    assert "session=s2" in second_line and second.exit_code() == 0
+    assert not set(first.ids) & set(second.ids)
+    assert (args.run_root / "pass-1" / "p1" / "s1" / "result.toml").read_bytes() == first_result
+    assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 4
 
 
 def test_the_launcher_refuses_to_run_as_root(args, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(os, "geteuid", lambda: 0)
     node = Podman()
     with pytest.raises(SandboxError, match="root"):
-        launch.launch(args, run=node, sleep=lambda s: None)
+        go(args, node)
     assert node.calls == []
 
 
-def test_a_second_pass_on_the_node_is_refused_before_anything_runs(args) -> None:
+def test_a_second_launch_with_another_run_root_is_refused_and_removes_nothing(
+    args, tmp_path: Path
+) -> None:
+    """The node lock is per user, not per run root: the sweep must not kill a running tester."""
+    other = argparse.Namespace(**{**vars(args), "run_root": tmp_path / "run2"})
+    (tmp_path / "run2").mkdir(mode=0o700)
+    second = Podman()
+    outcome: list[str] = []
+    first = Podman()
+    inner = first.default
+
+    def during_the_run(cmd: list[str], kw: dict[str, object]) -> Result:
+        if cmd[:3] == ["podman", "run", "--rm"] and "sha256sum" not in cmd:
+            try:
+                go(other, second)
+            except SandboxError as exc:
+                outcome.append(str(exc))
+        return inner(cmd, kw)
+
+    first.default = during_the_run  # type: ignore[method-assign]
+    go(args, first)
+    assert outcome and "another launch" in outcome[0]
+    assert second.calls == [], "the second launch ran no sweep and removed nothing"
+
+
+def test_a_failing_sweep_refuses_the_launch_before_any_folder_is_made(args) -> None:
     node = Podman()
-    with capacity.node_lock(args.run_root):
-        with pytest.raises(SandboxError, match="another pass"):
-            launch.launch(args, run=node, sleep=lambda s: None)
-    assert node.calls == []
+    node.hook = lambda cmd: Result(125) if cmd[:2] == ["podman", "ps"] else None
+    with pytest.raises(SandboxError, match="launch is refused"):
+        go(args, node)
+    assert not (args.run_root / "pass-1" / "p1").exists()
 
 
 def test_a_context_file_for_another_tester_is_refused(args) -> None:
     args.tester = "p2"
     with pytest.raises(SandboxError, match="another tester"):
-        launch.launch(args, run=Podman(), sleep=lambda s: None)
+        go(args)
     assert not (args.run_root / "pass-1" / "p2").exists(), "a bad context leaves no half state"
 
 
-@pytest.mark.parametrize("what", ["unreadable context", "missing brief"])
-def test_a_bad_context_or_brief_creates_no_folder_for_the_tester(args, what: str) -> None:
-    """B2: the inputs are checked before the tester folder or its inbox exist."""
+@pytest.mark.parametrize("what", ["unreadable context", "missing brief", "persona", "no dist"])
+def test_a_bad_input_creates_no_folder_for_the_tester(args, what: str, tmp_path: Path) -> None:
     if what == "unreadable context":
         args.context.write_text("not = [toml")
-    else:
+    elif what == "missing brief":
         args.brief = "doc-walk"
         args.briefs = args.run_root.parent
+    elif what == "persona":
+        write_context(args.context, persona="P3")  # the brief is P1's
+    else:
+        args.dist = None
     node = Podman()
     with pytest.raises((SandboxError, findings.ReaderError)):
-        launch.launch(args, run=node, sleep=lambda s: None)
+        go(args, node)
     assert not (args.run_root / "pass-1" / "p1").exists() and node.calls == []
 
 
-def test_a_failing_stale_folder_does_not_stop_the_next_launch(args) -> None:
-    """B2: a poisoned folder from an earlier pass is marked and the launch still runs."""
-    stale = candidates.Paths(args.run_root, args.findings_root, "pass-1", "p0")
-    stale.prepare()  # an inbox and no context file
-    (stale.inbox / "p0-aaaaaa.toml").write_text("x")
-    line = launch.launch(args, run=Podman(), sleep=lambda s: None)
-    assert line.startswith("tester=p1 findings=2 issued=2 exit=ok")
-    assert stale.inbox.exists() and (stale.tester_dir / "recovery-try-1").exists()
-
-
-def test_the_brief_is_mounted_read_only_at_the_path_the_entry_is_given(args) -> None:
+def test_the_brief_and_the_dist_are_mounted_read_only(args) -> None:
     node = Podman()
-    launch.launch(args, run=node, sleep=lambda s: None)
+    go(args, node)
     run = next(c for c in node.calls if c[:3] == ["podman", "run", "--rm"] and "--name" in c)
     brief = BRIEFS / "p1-solo-developer.md"
     assert f"{brief}:/opt/qa/briefs/p1-solo-developer.md:ro" in run
+    assert f"{args.dist}:/qa/dist:ro" in run and "QA_CLI_VERSION=1.0.0" in run
     assert run[run.index(IMAGE) + 1] == "/opt/qa/briefs/p1-solo-developer.md"
 
 
-def test_p5_gets_the_bounded_volume_and_others_do_not(args) -> None:
+def test_p5_gets_the_bounded_volume_and_others_do_not(args, tmp_path: Path) -> None:
     node = Podman()
-    launch.launch(args, run=node, sleep=lambda s: None)
+    go(args, node)
     assert not any("/fault:size=64m" in c for c in node.calls)
     args.brief = "p5-careless-user"
-    args.pass_id = "pass-2"
-    (args.run_root / "pass-2").mkdir(mode=0o700)
-    for name in ("needles.txt", "refusal.json"):
-        (args.run_root / "pass-2" / name).write_bytes(
-            (args.run_root / "pass-1" / name).read_bytes()
-        )
-    (args.run_root / "pass-2").chmod(0o700)
+    write_context(args.context, persona="P5")
     node5 = Podman()
-    launch.launch(args, run=node5, sleep=lambda s: None)
+    go(args, node5)
     assert any("/fault:size=64m" in c for c in node5.calls)
 
 
-def test_a_paused_tester_is_retried_after_the_wait_and_only_for_unpublished_ids(args) -> None:
-    node = Podman()
-    runs = {"n": 0}
-    inner = node.default
+def test_a_paused_tester_exits_nonzero_with_the_delay_and_is_never_retried(args, capsys) -> None:
+    node = Podman(capture=b"usage limit reached|%d" % (int(time.time()) + 600))
+    node.code = 1
+    line, done = go(args, node)
+    assert done.state == result.PAUSED and 0 < done.retry_after_seconds <= 600
+    assert f"retry_after={done.retry_after_seconds}" in line and "exit=paused" in line
+    assert len(node.ran("podman", "run", "--rm")) == 2, "one image hash and one tester run only"
 
-    def default(cmd: list[str], kw: dict[str, object]) -> Result:
-        got = inner(cmd, kw)
-        if cmd[:3] == ["podman", "run", "--rm"] and "sha256sum" not in cmd:
-            runs["n"] += 1
-            if runs["n"] == 1:
-                os.write(kw["stdout_fd"], b"usage limit reached")  # type: ignore[arg-type]
-                return Result(1)
-        return got
 
-    node.default = default  # type: ignore[method-assign]
-    sleeps: list[float] = []
-    line = launch.launch(args, run=node, sleep=sleeps.append)
-    assert runs["n"] == 2 and sleeps == [3600] and "findings=2" in line
+@pytest.mark.parametrize(
+    ("state", "retry", "code"),
+    [(result.OK, 0, 0), (result.PAUSED, 60, 3), (result.FAILED, 0, 1)],
+)
+def test_the_process_exit_code_is_the_session_results(
+    monkeypatch: pytest.MonkeyPatch, capsys, state: str, retry: int, code: int
+) -> None:
+    done = result.SessionResult(state, 0, 0, (), retry)
+    monkeypatch.setattr(launch, "launch", lambda args: ("line", done))
+    argv = ["run", "p1", "--brief", "p1-solo-developer", "--pass", "pass-1"]
+    for flag in ("run-root", "findings-root", "context", "bundle", "docs"):
+        argv += [f"--{flag}", "/x"]
+    assert launch.main(argv) == code
+    assert capsys.readouterr().out.strip() == "line"
 
 
 def test_the_node_token_commands_use_the_ssh_rows(monkeypatch: pytest.MonkeyPatch, capsys) -> None:

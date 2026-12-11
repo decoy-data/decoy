@@ -39,6 +39,11 @@ system, never under `/mnt/c`, where file modes are not real.
    If rootless Podman refuses a container on two networks, stop. There is no fallback to host
    networking.
 
+   Podman 3.4 writes the network config with CNI version 1.0.0. If the node's `firewall` plugin
+   rejects it (`plugin firewall does not support config version "1.0.0"`), set `cniVersion` to
+   `0.4.0` in `~/.config/cni/net.d/qa-internal.conflist`, as the default network has it. The Dell
+   needs this.
+
 4. Build the tester image from the repository root. The Containerfile copies exactly
    `scripts/qa/io.py` and `scripts/qa/submission.py`, so the launcher can compare their SHA-256
    with the repository files.

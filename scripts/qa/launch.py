@@ -1,13 +1,16 @@
-"""Start QA testers in throwaway rootless Podman containers (QA-BETA plan 5.1, 5.6 and 10a). This
-file is the command line; the lifecycle is in `scripts/qa/sandbox/`.
+"""Start one QA tester in a throwaway rootless Podman container (QA-BETA plan 5.1, 5.6 and 10a).
+This file is the command line; the lifecycle is in `scripts/qa/sandbox/`.
 
     python -m scripts.qa.launch run p1 --brief p1-solo-developer --pass pass-1 --run-root DIR \
-        --findings-root DIR --context FILE --image REF@sha256:... --bundle DIR --docs DIR
+        --findings-root DIR --context FILE --image REF@sha256:... --bundle DIR --docs DIR \
+        [--dist DIR]
     python -m scripts.qa.launch send-token|remove-token NODE
 
-One pass runs on a node at a time. Before a tester starts, the launcher recovers what a killed run
-left behind. After a sandbox exits, every candidate goes through `findings.write` with the token as
-an in-memory needle, and the coordinator gets one line of counts and ids, never a record.
+Each run is a one-shot session: the launcher sweeps old tester containers under the per-user node
+lock, runs the tester, takes its inbox in only after the container is gone, and writes one result.
+The exit code is that result's: 0 only when the agent finished and intake completed, 3 for a usage
+limit pause (the hand-back line carries `retry_after`), 1 for a failed run, 2 when it did not start.
+The coordinator gets one line of counts and ids, never a record.
 """
 
 from __future__ import annotations
@@ -16,9 +19,7 @@ import argparse
 import os
 import signal
 import sys
-import time
-from collections.abc import Callable, Sequence
-from dataclasses import replace
+from collections.abc import Sequence
 from pathlib import Path
 
 from scripts.qa import findings, io
@@ -28,9 +29,12 @@ from scripts.qa.sandbox import (
     candidates,
     capacity,
     podman,
+    result,
     run_command,
     token,
 )
+from scripts.qa.sandbox.session import Paths, Session, SessionConfig, persona_of
+from scripts.qa.sweep import NothingRead, RefusalSetError
 
 BRIEF_DIR = Path(__file__).resolve().parents[2] / "docs" / "qa" / "briefs"
 BRIEFS = (
@@ -40,47 +44,42 @@ BRIEFS = (
 GRACE = 600  # seconds past the time box
 
 
-def _attempt(args, pub, ids, secret, topo, run) -> Callable[[int], capacity.Exit]:
-    """The retry unit: a fresh sandbox for the ids not yet published."""
-    paths, timeout = pub.paths, args.time_box * 60 + GRACE
-    brief = args.briefs / f"{args.brief}.md"
-    proxy = run(argv.inspect_proxy_address()).out.decode("utf-8", "replace").strip()
-    base = argv.TesterSpec(
-        args.pass_id, args.tester, args.image, os.getuid(), os.getgid(), proxy, ids,
-        args.bundle, args.docs, tuple(args.corpus), paths.inbox, token.TOKEN_PATH,
-        args.brief, brief, args.evidence, args.brief == "p5-careless-user",
-    )  # fmt: skip
-
-    def linux(n: int) -> capacity.Exit:
-        left = candidates.unpublished(paths, ids)
-        spec = replace(base, ids=left)
-        return podman.run_tester(pub, spec, topo, run=run, timeout=timeout, attempt=n)
-
-    return linux
-
-
-def launch(args: argparse.Namespace, *, run=run_command, sleep=time.sleep) -> str:
+def launch(args: argparse.Namespace, *, run=run_command) -> tuple[str, result.SessionResult]:
+    """One session: the hand-back line and the result that sets the exit code."""
     if os.geteuid() == 0:
         raise SandboxError("the launcher must not run as root")
     topo = argv.load_topology()
-    paths = candidates.Paths(args.run_root, args.findings_root, args.pass_id, args.tester)
+    paths = Paths(args.run_root, args.pass_id, args.tester)
     secret = token.read_token()
     context = candidates.checked_context(paths, args.context)  # before anything is created
-    if not (args.briefs / f"{args.brief}.md").is_file():
+    brief = args.briefs / f"{args.brief}.md"
+    if not brief.is_file():
         raise SandboxError("the brief file is missing")
-    with capacity.node_lock(args.run_root):
-        podman.recover(run, args.run_root, args.findings_root, secret)
-        paths.prepare(inbox=False)  # `run_tester` makes the Linux inbox, after the context
-        io.publish_or_same(paths.context, context)
+    SessionConfig.for_launch(args.brief, args.findings_root, (), context)  # persona vs brief, early
+    if persona_of(args.brief) == "P1" and args.dist is None:
+        raise SandboxError("P1 needs --dist: the signed release inputs")
+    with capacity.node_lock():
+        podman.sweep(run)
+        paths.prepare()
+        session = Session.create(paths)
         ids = tuple(candidates.allocate_ids(paths, args.ids))
-        pub = candidates.Publisher.load(paths, secret)  # after the ids: it reads the issued set
-        attempt = _attempt(args, pub, ids, secret, topo, run)
-        result = capacity.with_retries(attempt, sleep)
-    return candidates.handback(args.tester, ids, paths, result.state)
+        config = SessionConfig.for_launch(args.brief, args.findings_root, ids, context)
+        io.publish_private_once(session.config, config.dumps())
+        pub = candidates.Publisher.load(session, secret)  # the scan inputs, before the agent runs
+        proxy = run(argv.inspect_proxy_address()).out.decode("utf-8", "replace").strip()
+        spec = argv.TesterSpec(
+            args.pass_id, args.tester, args.image, os.getuid(), os.getgid(), proxy, ids,
+            args.bundle, args.docs, tuple(args.corpus), session.inbox, token.TOKEN_PATH,
+            args.brief, brief, session.name, context.cli_version, args.dist, args.evidence,
+            args.brief == "p5-careless-user",
+        )  # fmt: skip
+        done = podman.run_session(pub, spec, topo, run=run, timeout=args.time_box * 60 + GRACE)
+    line = candidates.handback(args.tester, session.name, len(ids), done)
+    return line, done
 
 
 def _parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(description="Start QA testers (see docs/qa/beta-program.md).")
+    ap = argparse.ArgumentParser(description="Start a QA tester (see docs/qa/beta-program.md).")
     sub = ap.add_subparsers(dest="action", required=True)
     for name in ("send-token", "remove-token"):
         sub.add_parser(name).add_argument("node")
@@ -93,6 +92,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--briefs", type=Path, default=BRIEF_DIR)
     run.add_argument("--corpus", type=Path, action="append", default=[])
     run.add_argument("--evidence", type=Path)
+    run.add_argument("--dist", type=Path, help="signed release inputs, mounted at /qa/dist (P1)")
     run.add_argument("--image")
     for flag, default in (("ids", 20), ("time-box", 30)):  # the time box is in minutes
         run.add_argument(f"--{flag}", type=int, default=default)
@@ -108,11 +108,13 @@ def main(argv_: Sequence[str] | None = None) -> int:
         elif args.action == "remove-token":
             token.remove_from_node(run_command, args.node)
         else:
-            print(launch(args))
+            line, done = launch(args)
+            print(line)
+            return done.exit_code()
     except SandboxError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
-    except (findings.Refused, findings.ReaderError, OSError) as exc:
+    except (findings.Refused, findings.ReaderError, NothingRead, RefusalSetError, OSError) as exc:
         print(f"error: {type(exc).__name__}", file=sys.stderr)  # the class only, never a message
         return 2
     return 0
