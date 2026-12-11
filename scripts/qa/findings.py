@@ -52,10 +52,10 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-try:
+if sys.version_info >= (3, 11):
     import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
+else:
+    import tomli as tomllib
 
 from scripts.qa import submission
 from scripts.qa.corpus.manifest import load_manifest
@@ -78,7 +78,8 @@ from scripts.qa.textio import (
     utf8,
 )
 
-from decoy.distribution.targets import SUPPORTED_TARGETS
+# The engine ships no py.typed marker, so mypy cannot type this one import.
+from decoy.distribution.targets import SUPPORTED_TARGETS  # type: ignore[import-untyped]
 
 SCHEMA_VERSION = 1
 # The one descriptor of a record's fields and their types. `KINDS` below says which of them each

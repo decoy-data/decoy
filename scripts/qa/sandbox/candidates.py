@@ -255,9 +255,9 @@ def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Cou
         except (findings.Refused, ValueError):  # a reader, size or id error is a refusal too
             refused += 1
             _keep_refused(paths, blobs)
-    for blobs in loose:
+    for stray in loose:
         refused += 1
-        _keep_refused(paths, blobs)
+        _keep_refused(paths, stray)
     for _ in range(refused):
         record_event(paths, "candidate-refused", "publish")
     return Counts(published, refused)
