@@ -44,6 +44,13 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   and keep the old public key in a documented trust set for one deprecation window so
   in-flight installers still verify prior releases.
 
+- **Signing pass:** `scripts/release/_rel_signset.py` (`sign_set`) turns the packed stages of
+  the three release targets into one signed set. Every check that needs no key runs first: the
+  clean checkout, the version chain, the pins, the strict stage rules and the SBOM. It then loads
+  the key once through `_rel_key.release_key()`, signs, and ends in `candidate.verify_release_set`
+  with the expectations it signed from. A refused run leaves no `candidate.json`. It has no
+  command line yet.
+
 Generate a dev/bootstrap keypair:
 
 ```sh

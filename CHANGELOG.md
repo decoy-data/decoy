@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **Release signing pass `sign_set` (CLI-REL S0a3c).** `scripts/release/_rel_signset.py` signs the packed stages into one release set in a fixed order, with every key-free check before the first key use, and returns the directory only when `verify_release_set` passes. `install.ps1` stays out of the 1.0.0 set until a Windows bundle ships (decided 2026-12-06). No command line yet.
+
 - **`decoy scan --save` keeps the scan in the project library (1.1a L2).** It writes one value-free `scan-set` record and prints its id; `--json` gains a `library` member (`status`, `root`, `record_id`) when `--save` is given. A plain `decoy scan` still writes nothing. Local files only, and a delimited file only as `--no-header --column-names`, so a saved record never holds a field name read from a row of the file; anything else is refused with exit 1 before any read. `--library DIR` picks the library folder, and `--output-detail` writes the value-bearing per-table detail to protected library scratch for 24 hours. `decoy scan diff` takes `--latest`, record ids, id prefixes and refs, and `scan fields`, `show` and `diff` read a record file.
 
 - **`decoy validate compile --explain --json` reports `compile_checks.warning_count` instead of the warning list (F31 AC1d).** A compile warning is one fixed line, because the engine's own warning text can name a table, column or value. The list `compile_checks.warnings` is gone from the `--json` document and the shape snapshot; the count replaces it. `decoy validate preflight`, `validate`, `run` and the compile explain name a config place only as a checked location, and a name that fails the display rule prints as `<withheld>`.
