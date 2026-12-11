@@ -199,9 +199,14 @@ def test_p4_a_declared_column_error_shows_no_message(
     assert as_json.exit_code == EXIT_USAGE
     row = _check(as_json, "source.declared_columns")
     assert row["code"] == "source_file.column_missing"
-    assert row["message"] == "PipelineValidationError"
+    # The line `decoy run` prints: the engine code first, then the type label. The engine's own
+    # message (the canary) never shows, in the JSON message or in the human output.
+    assert row["message"] == "source_file.column_missing: PipelineValidationError"
     assert row["location"] == "sources.customers.columns"
     assert "(sources.customers.columns)" in _flat(human)
+    assert CANARY not in row["message"]
+    assert CANARY not in as_json.output
+    assert CANARY not in human.output
 
 
 def test_p4_an_unparsed_source_shows_the_cause_label(
