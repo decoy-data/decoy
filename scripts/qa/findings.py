@@ -193,7 +193,7 @@ MAX_EVENT_COUNT = 1_000_000
 # Each grammar is defined once and the structural registry points at it. The id grammar is the
 # submission descriptor's, so the sandbox and the host cannot disagree.
 ID_PATTERN = submission.ID_PATTERN
-VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+.][0-9A-Za-z.-]{1,31})?"
+VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?(?:[-+.][0-9A-Za-z.-]{1,31})?"
 ID = submission.ID
 VERSION = re.compile(VERSION_PATTERN)
 LAYER = re.compile(r"L[1-4]")

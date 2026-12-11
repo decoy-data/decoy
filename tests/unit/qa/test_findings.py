@@ -1163,3 +1163,10 @@ def test_a_bug_in_a_pass_needs_its_repro_file_to_publish(tmp_path: Path) -> None
     (tmp_path / "pass-1" / "t1-001.repro.sh").unlink()
     with pytest.raises(findings.Refused, match="repro"):
         findings.publish(tmp_path, "pass-1", NEEDLES, REFUSAL, records_dir=tmp_path / "rec")
+
+
+@pytest.mark.parametrize("shown", ["1.0.0rc1", "1.0.0a2", "1.0.0b3", "1.0.0rc1.dev4", "1.0.0-rc.1"])
+def test_a_release_candidate_version_is_a_version(shown: str) -> None:
+    # Python packages spell a pre-release with no separator (PEP 440), and the 1.0 rc is QA'd.
+    assert findings.STRUCTURAL["cli_version"](shown)
+    assert not findings.STRUCTURAL["cli_version"]("1.0.0rc")
