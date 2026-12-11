@@ -42,26 +42,26 @@ row's plan and are corrected here when the row merges, before the group's pass.
 
 ## Groups
 
-Sixteen groups, 205 checks.
+Sixteen groups, 208 checks.
 
-| # | Group | Ids | Waits on rows |
-|---|---|---|---|
-| 1 | [Install, version and upgrade](#1-install-version-and-upgrade) | INST-01 to INST-19 | 18, 47, 76, 78, 88, 90, 90a, 91 |
-| 2 | [Projects, init and layout](#2-projects-init-and-layout) | PROJ-01 to PROJ-18 | 24, 24e, 24o, 24t, 32b |
-| 3 | [Validate and the pre-run gate](#3-validate-and-the-pre-run-gate) | GATE-01 to GATE-19 | 19, 20, 20b, 22, 23, 24a, 24b, 24e, 24k, 24o, 24zf |
-| 4 | [Scan](#4-scan) | SCAN-01 to SCAN-17 | 22, 24c, 24e, 27, 30, 31, 32, 32a, 56, 80, 81 (29 and 36 are 1.x) |
-| 5 | [Mask run](#5-mask-run) | RUN-01 to RUN-21 | 19, 20, 21b, 24d, 24e, 24zb, 24zd, 24zh, 38, 57, 61a, 62, 63, 63a, 90, 95 |
-| 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | 24t, 61, 62, 64, 64b, 66, 85, 86, 87 |
-| 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | 24zb, 65, 73, 79, 83 |
-| 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-12 | 21, 24e, 24zh, 79 |
-| 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-16 | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
-| 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | 21, 24e, 24o, 37, 39, 65, 66, 70, 72 |
-| 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | 17, 24a, 24zf, 61, 62 |
-| 12 | [Local record library and job logs](#12-local-record-library-and-job-logs) | LIB-01 to LIB-10 | 30, 34, 35, 37, 38, 39, 40, 41, 42 (36 is 1.x) |
-| 13 | [CI integration](#13-ci-integration) | CI-01 to CI-06 | 20b, 24e, 62 |
-| 14 | [Settings, notifications and telemetry](#14-settings-notifications-and-telemetry) | OPS-01 to OPS-06 | 63a, 65, 66, 71 |
-| 15 | [Help, explain and docs truth](#15-help-explain-and-docs-truth) | DOC-01 to DOC-10 | 24e, 24o, 56, 75, 92 |
-| 16 | [Release build and repo health](#16-release-build-and-repo-health) | BLD-01 to BLD-08 | 5, 5b, 5c, 7, 18, 24ze, 46, 53, 76 |
+| # | Group | Ids | Roadmap group | Waits on rows |
+|---|---|---|---|---|
+| 1 | [Install, version and upgrade](#1-install-version-and-upgrade) | INST-01 to INST-20 | release | 18, 47, 76, 78, 88, 90, 90a, 91 |
+| 2 | [Projects, init and layout](#2-projects-init-and-layout) | PROJ-01 to PROJ-19 | config | 24, 24e, 24o, 24t, 32b |
+| 3 | [Validate and the pre-run gate](#3-validate-and-the-pre-run-gate) | GATE-01 to GATE-20 | config | 19, 20, 20b, 22, 23, 24a, 24b, 24e, 24k, 24o, 24zf |
+| 4 | [Scan](#4-scan) | SCAN-01 to SCAN-17 | scan | 22, 24c, 24e, 27, 30, 31, 32, 32a, 56, 80, 81 (29 and 36 are 1.x) |
+| 5 | [Mask run](#5-mask-run) | RUN-01 to RUN-21 | run | 19, 20, 21b, 24d, 24e, 24zb, 24zd, 24zh, 38, 57, 61a, 62, 63, 63a, 90, 95 |
+| 6 | [Delivery, run result, resume and connectors](#6-delivery-run-result-resume-and-connectors) | DLV-01 to DLV-12 | connect | 24t, 61, 62, 64, 64b, 66, 85, 86, 87 |
+| 7 | [Keys and secrets](#7-keys-and-secrets) | KEY-01 to KEY-09 | mask | 24zb, 65, 73, 79, 83 |
+| 8 | [Unmask, tokenize and the vault](#8-unmask-tokenize-and-the-vault) | REV-01 to REV-12 | mask | 21, 24e, 24zh, 79 |
+| 9 | [Fit and generation](#9-fit-and-generation) | GEN-01 to GEN-16 | generate | 24e, 24f, 24g, 24j, 24l, 24m, 24o, 24s, 24w, 24x, 24y, 24zc |
+| 10 | [Evidence and reports](#10-evidence-and-reports) | EVD-01 to EVD-13 | trust | 21, 24e, 24o, 37, 39, 65, 66, 70, 72 |
+| 11 | [Exit codes and the output contract](#11-exit-codes-and-the-output-contract) | EXIT-01 to EXIT-09 | run | 17, 24a, 24zf, 61, 62 |
+| 12 | [Local record library and job logs](#12-local-record-library-and-job-logs) | LIB-01 to LIB-10 | library | 30, 34, 35, 37, 38, 39, 40, 41, 42 (36 is 1.x) |
+| 13 | [CI integration](#13-ci-integration) | CI-01 to CI-06 | health | 20b, 24e, 62 |
+| 14 | [Settings, notifications and telemetry](#14-settings-notifications-and-telemetry) | OPS-01 to OPS-06 | config | 63a, 65, 66, 71 |
+| 15 | [Help, explain and docs truth](#15-help-explain-and-docs-truth) | DOC-01 to DOC-10 | health | 24e, 24o, 56, 75, 92 |
+| 16 | [Release build and repo health](#16-release-build-and-repo-health) | BLD-01 to BLD-08 | health | 5, 5b, 5c, 7, 18, 24ze, 46, 53, 76 |
 
 The row index at the end lists every track row that touches the CLI and the checks that cover
 it, and the rows no check covers.
@@ -176,6 +176,7 @@ row 94 after publication.
 | INST-17 | INST-01 to INST-06 and INST-14 on the build that carries the `installer.py` split | none | Same results as before the split | 47 | |
 | INST-18 | The CLI environment report from F10 on two hosts | tbd | **Not built.** Prints engine compatibility, seed protocol, provider and pool digests; comparing two hosts names each difference | 78 | |
 | INST-19 | `decoy doctor`, then `decoy doctor --json`, on a healthy install; then `decoy doctor` and `decoy doctor --json` again after removing the native companion | 0, 0, 3, 3 | Each requirement listed. After the removal both forms are refused by the runtime guard before `doctor` runs: exit 3, a plain-text `decoy: native companion check FAILED ...` line on stderr naming `decoy upgrade --force`, and nothing on stdout, `--json` included (`src/decoy/distribution/runtime_guard.py:23,38-42`, `src/decoy/__main__.py:252-255`). See the EXIT-04 open point | 88, 90 | |
+| INST-20 | `decoy models list`, then `decoy models install --help` | 0, 0 | The models are listed; the install help names its options; nothing is downloaded | 88 | |
 
 Open points:
 
@@ -208,6 +209,7 @@ What it covers: projects (`decoy project`), `decoy init` and its wizard, where a
 | PROJ-16 | `decoy init` with no argument in a terminal inside the project; then with `--json` | tbd | **Not built.** The wizard scans the source with the selected detectors, writes the YAML and walks each section and column to confirm or reject; `--json` with no name exits 1 | 32b | |
 | PROJ-17 | After a run with post-scan findings, the wizard's findings step | tbd | **Not built.** Each finding is shown to confirm or reject | 32b | |
 | PROJ-18 | `stat` every file Decoy wrote in groups 2 to 10 that can hold values: outputs, vault, token store, `--include-values` snapshot, evidence, records | none | Files 0600 and folders 0700 on Linux and macOS; on Windows, owner-only ACLs (Windows cell per rows 6 and 89) | 24, 89 | |
+| PROJ-19 | In `qa-proj`: `decoy convert pipelines/mask-basic/pipeline.yaml -o pipelines/mask-basic/pipeline.decoy`, then `decoy fmt pipelines/mask-basic/pipeline.decoy` | 0, 0 | Convert writes the program; fmt prints it in the canonical layout; the YAML is unchanged | 24t | |
 
 ## 3. Validate and the pre-run gate
 
@@ -236,6 +238,7 @@ explicit-config rules and value-free errors. Engine sections 01 and 04 own the r
 | GATE-17 | `decoy validate list.yaml`, `decoy run list.yaml`, `decoy tokenize list.yaml`, `decoy unmask list.yaml` and `decoy report fidelity --config list.yaml` with a YAML file that is a list, not a mapping | 1, 1, 1, 1, 1 | The same refusal and the same message from every command (one config loader) | 24zf | |
 | GATE-18 | `decoy validate mask-basic` with `DECOY_DEBUG=maybe` on the EXIT-03 crash setup | 1 | Debug stays off: the one-line internal error, no traceback (one flag truthiness rule) | 24zf | |
 | GATE-19 | `decoy validate` on a config whose relative target folder does not exist yet | 0 | No "output directory does not exist" warning: the run creates it | 24e | |
+| GATE-20 | `decoy validate config pipelines/mask-basic/pipeline.yaml`, then `decoy validate preflight mask-basic` | 0, 0 | Each stage passes on its own for the pipeline that GATE-01 passes | 23 | |
 
 ## 4. Scan
 
@@ -440,12 +443,12 @@ of the surface is **Not built.** Command names come from the LIB plan.
 |---|---|---|---|---|---|
 | LIB-01 | Write records while killing the process mid-write | none | No torn record; the store opens | 34 | |
 | LIB-02 | After any run, list scratch under `.decoy/` | none | Scratch removed on every exit path, on each OS lane | 34, 38 | |
-| LIB-03 | Corrupt one record, then run the library check | tbd | **Not built.** The check names the record; the library lists the rest in degraded mode | 35 | |
+| LIB-03 | Corrupt one record, then run `decoy library fsck` | tbd | **Not built.** The check names the record; the library lists the rest in degraded mode | 35 | |
 | LIB-04 | Save two scans to the library | tbd | **Not built.** **1.x.** Both stored as scan snapshots and listed | 30, 36 | |
 | LIB-05 | A run with evidence | tbd | **Not built.** An evidence record and a run-result record are stored | 37 | |
 | LIB-06 | A sample run | tbd | **Not built.** A sample-run record; its scratch is removed | 38 | |
-| LIB-07 | `decoy library list`, `show`, `diff`, `ref`, `export` | tbd | **Not built.** Each works on the records from LIB-04 to LIB-06; sweep clean | 39 | |
-| LIB-08 | `decoy library prune` and `clean` | tbd | **Not built.** A record another record references is kept | 40 | |
+| LIB-07 | `decoy library list`, `decoy library show`, `decoy library diff`, `decoy library ref`, `decoy library export`, `decoy library path` | tbd | **Not built.** Each works on the records from LIB-04 to LIB-06; sweep clean | 39 | |
+| LIB-08 | `decoy library prune` and `decoy library clean` | tbd | **Not built.** A record another record references is kept | 40 | |
 | LIB-09 | `decoy run mask-big` in a terminal, then with `--json` | tbd | **Not built.** Progress on stderr from the engine progress events; stdout unchanged under `--json` | 41 | |
 | LIB-10 | Any run, then read its job log | tbd | **Not built.** One log per run; sweep clean and no secret | 42 | |
 
@@ -537,7 +540,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 21 | CLI-FMT B | REV-01 to REV-06, REV-11, REV-12, EVD-01 to EVD-04 |
 | 21b | ATOMIC-OUTPUT | RUN-03 |
 | 22 | CONFIG-EXPLICIT | GATE-02 to GATE-04, SCAN-02 |
-| 23 | VALIDATE-ALWAYS | GATE-01, GATE-08, GATE-09 |
+| 23 | VALIDATE-ALWAYS | GATE-01, GATE-08, GATE-09, GATE-20 |
 | 24 | X7c | PROJ-18 |
 | 24a | VALUE-FREE-ERRORS | GATE-11, EXIT-08 |
 | 24b | QA-GATE | GATE-05 to GATE-07 |
@@ -552,7 +555,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 24m | GEN-UNIQUE | GEN-10 |
 | 24o | GEN-CLI | PROJ-05, GATE-13, GATE-14, GEN-11 to GEN-13, GEN-15, EVD-05, DOC-03 |
 | 24s | GEN-CATALOG | GEN-14 |
-| 24t | PROJECT-LAYOUT | PROJ-01 to PROJ-15, DLV-03 |
+| 24t | PROJECT-LAYOUT | PROJ-01 to PROJ-15, PROJ-19, DLV-03 |
 | 24w | GEN-COND-CAP | GEN-06 |
 | 24x | FIT-ROWS | GEN-03 |
 | 24y | GEN-FORMULA-SEQ | GEN-08 |
@@ -608,7 +611,7 @@ checks wait on them. Rows 6, 77, 89, 93 and 94 never hold a group (see "When a g
 | 85 | F23 resume, CLI half | DLV-07 |
 | 86 | F01 | DLV-10 |
 | 87 | F02 | DLV-11 |
-| 88 | F44 CLI half | INST-03, INST-06 to INST-10, INST-13, INST-19 |
+| 88 | F44 CLI half | INST-03, INST-06 to INST-10, INST-13, INST-19, INST-20 |
 | 89 | WIN-FEAS | INST-02, PROJ-18, BLD-08 (Windows cells) |
 | 90 | REL-PKG | INST-01 to INST-05, INST-10, INST-12 to INST-14, INST-19, RUN-09 |
 | 90a | REL-IMAGE | INST-16 |
