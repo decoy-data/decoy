@@ -22,7 +22,20 @@ In order:
 4. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
    FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING, FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are
    1.0 rows (owner 2026-11-22, fast path), not 1.0.x. Output bytes must not change.
-5. The patch entries of the corrective backlog, by theme, when a builder is free.
+5. The patch entries of the corrective backlog, by theme, when a builder is free. Four themes and one
+   warning have a place here (decided 2026-12-11), in this order:
+   - Signing keys and upgrade path ([corrective/release.md](../corrective/release.md)): in 1.0.1 or the
+     patch before it. 1.0.1 is the first upgrade a user does, and a broken upgrade path locks users out.
+   - The SCAN-DELIMITER warning ([scan](../groups/scan.md)): `decoy scan` and `decoy init` warn on
+     stderr when a delimited file reads as one column whose header holds `;`, a tab or a vertical bar.
+     A new stderr warning is not a contract change. The `--delimiter` flag is in 1.2.
+   - Sentry scanners miss aliases and dynamic forms ([corrective/tests.md](../corrective/tests.md)): one
+     shared AST scan helper, as fill beside the TNR rows. Every later row adds sentries.
+   - Exception context and frame locals, and shared refusal builders
+     ([corrective/leak.md](../corrective/leak.md)): fill.
+6. The corrective theme "Contract, strategy and reference pages behind the code"
+   ([corrective/docs.md](../corrective/docs.md)) is not patch work. It goes in the launch documentation
+   update, step 3b of the [development sequence](../future-work.md#sequence) (decided 2026-12-11).
 
 ## The speed program (1.0.x and 1.1)
 
@@ -36,6 +49,7 @@ generate providers. Each table has one row per strategy or provider and one colu
 | Generate speed catalog: engine branch `E:plan/gen-speed` | planned; not written | the generate strategy-by-route table and the rows that close its gaps |
 | CHUNK-PARALLEL ([run](../groups/run.md)) | not planned | several chunks in flight under the memory budget. Moved from 1.3 (owner 2026-12-10), so that all speed work comes before the benchmark sweep |
 | RUST-DATE-TEXT ([mask](../groups/mask.md)) | not planned | Rust date parse and format, full-Unicode text paths, batch-level hash, index and group_key kernels. Moved from the old 1.2, so that all speed work comes before the benchmark sweep. About 3 slices |
+| Text splice kernel limits ([corrective/engine-native.md](../corrective/engine-native.md)) | not planned | corrective theme, placed here on 2026-12-11: the row bound and the offset limit move inside the splice helper, and the speed floor is measured again before the final benchmark sweep |
 | FK-CHUNKED-HASH-CHILD ([run](../groups/run.md)) | not planned | the native hash child key on the chunked FK lane. FK-CHUNKED-NATIVE extends it, so it lands before or inside FK-CHUNKED-NATIVE in the routing program. It was "on demand" in the pool |
 | Run-path audit rows ([run](../groups/run.md), [generate](../groups/generate.md)) | not planned | ROUTING-END-STATE (plan `E:plan/routing-end-state`, in progress), RUN-EVENTS, POSTMASK-KEYCHECK, OOC-FROM-PARENT, FK-LINK-NO-LOOKUP, SEQ-RETIRE, DATE-SHIFT-GLUE, PARQUET-WRITE-TUNE, EVIDENCE-HASH-NATIVE, ROUTE-PROBE-WORKER, ROUTE-RECORD, OOC-COLUMN-FALLBACK, OOC-TRANSFORMS, LINKED-CHECKS-BOUNDED, ROUTE-SET, OOC-SELF-REF, BOUNDED-PRICE and GEN-FAKER-POOL. From the 2026-12-11 audit of the 10M standard run (decided 2026-12-11). They sit in step 5 (speed and code health, after V1) and before the final benchmark sweep |
 

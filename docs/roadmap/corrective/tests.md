@@ -7,7 +7,7 @@ Part of the corrective backlog: [index](../corrective-backlog.md). Item format a
 Themes (added 2026-12-11; the counts come from keyword matching, so read them as rough):
 
 1. Flaky tests and shared-runner effects: about 36 items, imp H, size M. One slot per node for tests marked serial, companion lanes that fail when the companion is missing, and a short quarantine list with an owner for each flaky test. Pipeline speed comes before feature rows, so do this early.
-2. Sentry scanners miss aliases and dynamic forms: about 55 items, imp M, size L. One shared AST scan helper with import and alias resolution that every sentry uses, in place of name matching in each sentry. Count-valued allowlists become keyed entries. Do not chase hostile forms (`getattr`, `eval`): they are outside the threat model. RATCHET-BURNDOWN fits here.
+2. Sentry scanners miss aliases and dynamic forms: about 55 items, imp M, size L. One shared AST scan helper with import and alias resolution that every sentry uses, in place of name matching in each sentry. Count-valued allowlists become keyed entries. Do not chase hostile forms (`getattr`, `eval`): they are outside the threat model. RATCHET-BURNDOWN fits here. Placed 2026-12-11: 1.0.x fill, beside the TNR rows.
 3. QA harness (QA-BETA): about 17 items, imp M, size M. Fix inside the QA program before the 1.x break-testing rounds start.
 4. Dev loop and gate tooling: about 12 items, imp M, size S. Move the five loop scripts into the plugin repo, and have the tick read the gate run result, not only the verdict file.
 5. Flat test folders and oversize test files: about 4 items, imp L, size S. Regroup with TNR-TEST-SIZE.

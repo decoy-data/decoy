@@ -21,6 +21,10 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
 | DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
 | SRC-PREFIX (fill) | [connect](../groups/connect.md) | a folder, glob or cloud prefix of part files as one table; moved from the pool (decided 2026-12-11); needs row 64 (1.1); plan it with the WAREHOUSE.1 multi-part reader; if 1.2 does not fit, it moves to 1.4 | not sized |
+| SRC-OUT-COMPARE | [trust](../groups/trust.md) | a command that compares a source with its masked output and reports changed, unchanged and leaked cells; moved from "no release" (decided 2026-12-11), because 1.2 is the proof minor. The corrective theme "Post-mask comparison edge cases" ([corrective/other.md](../corrective/other.md)) comes first; if 1.2 does not fit, both move to 1.3 | not sized |
+| FB-051 multi-table drift baseline in CI | [scan](../groups/scan.md), candidate in [feature-backlog.md](../feature-backlog.md) | the CI drift check accepts a multi-table baseline through a `table:` key; right after row 32; needs row 29 (1.1) (decided 2026-12-11) | about 1 |
+| CSV-SOURCE-ENCODING, SCAN-DELIMITER (the flag), CSV-TARGET-DIALECT (fill) | [connect](../groups/connect.md), [scan](../groups/scan.md) | one plan for the three: `encoding` on CSV sources, `--delimiter` and `--encoding` on scan and init, `header` and `delimiter` on CSV targets; moved from "1.x" (decided 2026-12-11); if 1.2 does not fit, they move to 1.3. The SCAN-DELIMITER warning is a 1.0.x patch | not sized |
+| OPTIONAL-TABLES (fill) | [config](../groups/config.md) | a table or column marked `optional` is skipped with a coded note when a client's source lacks it; beside CLIENT-KEYS for the multi-client refresh scenario; needs PIPE-PARAMS (1.1); moved from the pool (decided 2026-12-11); if 1.2 does not fit, it moves to 1.4 | not sized |
 
 Moved out on 2026-12-11: PIPE-PARAMS to 1.1.
 
@@ -47,6 +51,8 @@ lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
 | 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, owner 2026-11-22) | about 1 |
 | 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, owner 2026-11-22) | 1 |
 | 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, owner 2026-11-22) | about 3 |
+| FB-024 dry run and sample preview | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy run --dry-run` and a deterministic sample preview, so a user sees the output before a full run; placed here on 2026-12-11 (decided). Needs the CLI corrective theme "Command surface and refusal consistency" (1.1). No plan and no row yet | not sized |
+| FB-023 helper commands (fill) | [config](../groups/config.md), candidate in [feature-backlog.md](../feature-backlog.md) | `secret generate`, `ci init`, `subset init`, `report summary` and help panels; placed here on 2026-12-11 (decided). No plan and no row yet | not sized |
 
 Policy items (findings E6, E7 and E8). They cost no slices in a minor:
 

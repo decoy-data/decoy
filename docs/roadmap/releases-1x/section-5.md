@@ -2,26 +2,31 @@
 
 Status: plan
 
-The release plan for the two backlogs: [feature-backlog.md](../feature-backlog.md) and
+The release plan for what is left of the two backlogs: [feature-backlog.md](../feature-backlog.md) and
 [corrective-backlog.md](../corrective-backlog.md). The overview, the section tables and the rules are in
 [releases-1x.md](../releases-1x.md#release-schedule). Started 2026-12-11 as a planner's first pass. No
-release is called and no row has moved.
+Section 5 release is called.
 
 Owner, 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
-the work flows and can run in parallel.
+the work flows and can run in parallel. First move the items that belong earlier into the 1.x releases;
+Section 5 is what is left.
 
 ## What this section holds
 
-Section 5 holds the backlog work that Sections 1 to 4 do not place:
+The backlog items that deserved an earlier place moved into Sections 1 to 3 on 2026-12-11
+([decisions.md](../decisions.md), "backlog items get release slots"). Section 5 holds the rest:
 
-- feature items with no release slot (about 90 of the 210), and
-- corrective themes that no scheduled row needs first (about 20 of the 75 themes).
+- 51 feature items in lanes, and 11 more that are not in a lane yet, and
+- 10 corrective themes (about 120 items) that no scheduled row needs first.
+
+By importance the 51 are 2 H, 16 M and 33 L. The two H items (X-16 and FB-027) come later by the
+decision of 2026-12-11. So nothing in this section is urgent: it is breadth and test health.
 
 It does not hold:
 
 - A feature item with a release. It stays in its minor.
-- A corrective theme with a "Do it before" row in Sections 1 to 4. It ships with that row. The list is
-  in [Themes that ship with an earlier section](#themes-that-ship-with-an-earlier-section).
+- A corrective theme with a "Do it before" row in Sections 1 to 4, or with a place of its own. It
+  ships there. The list is in [Themes that ship with an earlier section](#themes-that-ship-with-an-earlier-section).
 - The platform items and platform themes. They wait for the platform restart
   ([platform-parked.md](../platform-parked.md)).
 - The 2.0 items (F20, WIDE-SIGNATURES) and [2.0-holding.md](../2.0-holding.md).
@@ -60,118 +65,102 @@ The master order of [future-work.md](../future-work.md#sequence) still wins: not
 Tags are from the backlogs: importance (H, M, L) and size (S, M, L, XL). "Theme" means a Themes entry
 in the named area file of [corrective/](../corrective/).
 
-### Lane A: files and first run
+### Lane A: files and formats (8 items)
 
-Code: readers, writers and the scan inputs. Group: [connect](../groups/connect.md), [scan](../groups/scan.md).
-
-| Step | Corrective first | Features | Needs |
-|---|---|---|---|
-| A1 | none | CSV-SOURCE-ENCODING (H, S), SCAN-DELIMITER (M, S), CSV-TARGET-DIALECT (M, S) | none |
-| A2 | Test and sentry gaps (file access), for the readers touched | FB-033 subset from CSV (H, M), F42 stdin and stdout (M, M) | none |
-| A3 | Type and label round trip (engine masking), if 1.8 has not closed it | X-03 Excel (M, M), F05 fixed-width streaming (L, M), FB-001 copybook import (L, M) | none |
-| A4 | none | X-05 Delta Lake and Iceberg (M, L), X-04 XML (L, L), F38 metadata preserve (L, M), X-19 metadata scrubbing (L, M) | none |
-
-### Lane B: commands and authoring
-
-Code: the CLI command layer and the `.decoy` language. Group: [config](../groups/config.md), [run](../groups/run.md).
+Code: readers and writers. Group: [connect](../groups/connect.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| B1 | Command surface and refusal consistency (CLI), if 1.1 has not closed it | FB-024 dry run and sample preview (H, M), FB-052 progress events on the chunked route (M, S), FB-023 helper commands (M, S) | none |
-| B2 | none | OPTIONAL-TABLES (M, M), F18 config composition (M, M) | PIPE-PARAMS (1.1) |
-| B3 | Formula and expression engine (engine masking), if EXPR-ENGINE has not closed it | F41 expression preview (L, S), FB-022 convert suggestions (L, S), F11 output ordering (M, M) | none |
-| B4 | File size and structure (CLI) | F19 semantic diff and repair (L, L), FB-055 hard-link layout identity (L, M) | none |
+| A1 | Test and sentry gaps (file access), for the readers touched | F42 stdin and stdout (M, M) | none |
+| A2 | Type and label round trip (engine masking), if 1.8 has not closed it | X-03 Excel (M, M), F05 fixed-width streaming (L, M), FB-001 copybook import (L, M) | none |
+| A3 | none | X-05 Delta Lake and Iceberg (M, L), X-04 XML (L, L), F38 metadata preserve (L, M), X-19 metadata scrubbing (L, M) | none |
 
-### Lane C: trust and leak safety
+No user has asked for the A2 and A3 formats. Each waits for a request.
 
-Code: the post-mask comparison, reasons and error text. Group: [trust](../groups/trust.md).
+### Lane B: commands and authoring (6 items)
+
+Code: the CLI command layer and the `.decoy` language. Group: [config](../groups/config.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| C1 | Post-mask comparison edge cases (other) | SRC-OUT-COMPARE, was FB-020 (H, M) | the post-scan gate theme (1.2) |
-| C2 | Exception context and frame locals (leak); shared refusal builders (leak) | none: corrective only | none |
-| C3 | Safe-text gate and sentry completeness (leak), the receiver-type fix only | FB-031 enforced capacity admission (L, S), FB-021 support bundle as Parquet (L, S) | 70 (1.11) for FB-021 |
+| B1 | none | F18 config composition (M, M) | PIPE-PARAMS (1.1) |
+| B2 | Formula and expression engine (engine masking), if EXPR-ENGINE has not closed it | F41 expression preview (L, S), FB-022 convert suggestions (L, S), F11 output ordering (M, M) | none |
+| B3 | File size and structure (CLI) | F19 semantic diff and repair (L, L), FB-055 hard-link layout identity (L, M) | none |
 
-### Lane D: scan and detection
+### Lane C: scan and detection (3 items)
 
 Code: detectors, profiling and relationship discovery. Group: [scan](../groups/scan.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| D1 | Starter inference and key strategy (init), if 1.1 has not closed it | FB-027 relationship discovery from values (H, M), FB-051 multi-table drift baseline in CI (M, S) | 29 (1.1), 32 (1.2) for FB-051 |
-| D2 | none | X-11 better free-text detection (M, L), FB-025 whole-file profiling aggregates (L, M) | FB-028 (1.12 fill), BEHAVIOR-VERSION |
+| C1 | Starter inference and key strategy (init), if 1.1 has not closed it | FB-027 relationship discovery from values (H, M) | none |
+| C2 | none | X-11 better free-text detection (M, L), FB-025 whole-file profiling aggregates (L, M) | the detector set version (1.12 fill), BEHAVIOR-VERSION |
 
-### Lane E: masking options
+### Lane D: masking options (12 items)
 
 Code: strategies, Faker sources and keys. Group: [mask](../groups/mask.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| E1 | none | FB-007 temporal and decimal Faker sources (M, S), FB-009 wider `windowed_date` range (L, S), FB-010 conditional hashing of numbers (L, S), FB-012 sibling reads of the FK key (L, S) | none |
-| E2 | none | FB-014 cross-job joinable masking (M, M), FB-011 Faker pool snapshot (M, L) | 79b, 83 (1.2) for FB-014 |
-| E3 | Bucket, top-code and code_set (engine masking), the `code_set` cost fix | HC1-CORPORA (L, M), FB-008 NDC chapter derivation (L, S), F47 healthcare packs (L, L) | none |
-| E4 | none | X-08 region disguises and detectors (M, L), F08 coherent free-text identities (M, L), X-13 time-series masking (L, L) | INTL-IDS (1.6) for X-08 |
-| E5 | none | FB-013 de-tokenize (M, L) | an owner decision on the auth model |
+| D1 | none | FB-009 wider `windowed_date` range (L, S), FB-010 conditional hashing of numbers (L, S), FB-012 sibling reads of the FK key (L, S) | none |
+| D2 | none | FB-014 cross-job joinable masking (M, M), FB-011 Faker pool snapshot (M, L) | 79b, 83 (1.2) for FB-014 |
+| D3 | Bucket, top-code and code_set (engine masking), the `code_set` cost fix | HC1-CORPORA (L, M), FB-008 NDC chapter derivation (L, S), F47 healthcare packs (L, L) | none |
+| D4 | none | X-08 region disguises and detectors (M, L), F08 coherent free-text identities (M, L), X-13 time-series masking (L, L) | INTL-IDS (1.6) for X-08 |
+| D5 | none | FB-013 de-tokenize (M, L) | an owner decision on the auth model |
 
-### Lane F: generation
+### Lane E: generation (5 items)
 
 Code: the generate route and fit. Group: [generate](../groups/generate.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| F1 | Relational generation rules (generation) | FB-018 generate columns on a masked table (M, M), X-16 generate from a schema (H, M) | none |
-| F2 | Streamed generation memory pricing (generation), if the speed program has not closed it | FB-019 streamed bounded generation (M, L), FB-038 mixed-job composite FK keys (L, M) | BEHAVIOR-VERSION |
-| F3 | none | X-15 multi-table synthesis (M, XL), X-18 sequential and event synthesis (L, XL) | COPULA (1.7) |
+| E1 | none | X-16 generate from a schema (H, M) | none |
+| E2 | Streamed generation memory pricing (generation), if the speed program has not closed it | FB-019 streamed bounded generation (M, L), FB-038 mixed-job composite FK keys (L, M) | BEHAVIOR-VERSION |
+| E3 | none | X-15 multi-table synthesis (M, XL), X-18 sequential and event synthesis (L, XL) | COPULA (1.7) |
 
-### Lane G: large runs and routes
+### Lane F: large runs and routes (12 items)
 
 Code: the execution routes. Group: [run](../groups/run.md). This lane starts after the routing program of
 Section 1, and after TNR-ROUTES moves the `execution/` package.
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| G1 | Test proof gaps (engine native); text splice kernel limits (engine native) | FB-042 resident escape hatch (L, S), SEAM-EXPLAIN (L, M) | SEAM-REASONS |
-| G2 | none | FB-034 multi-hop FK chains (M, L), FB-036 bounded reorder for large parents (M, L) | none |
-| G3 | none | FB-032 chunk-level resume (L, L), FB-035 FK cycles (L, L), FB-037 nested relationships out of core (L, L) | 85 (1.1) for FB-032 |
-| G4 | none | FB-039, FB-040, FB-041 (the out-of-core gaps), FB-050 native `text_mask` for partial overlap (L, M) | none |
+| F1 | Test proof gaps (engine native) | FB-042 resident escape hatch (L, S), SEAM-EXPLAIN (L, M), FB-031 enforced capacity admission (L, S) | SEAM-REASONS |
+| F2 | none | FB-034 multi-hop FK chains (M, L), FB-036 bounded reorder for large parents (M, L) | none |
+| F3 | none | FB-032 chunk-level resume (L, L), FB-035 FK cycles (L, L), FB-037 nested relationships out of core (L, L) | 85 (1.1) for FB-032 |
+| F4 | none | FB-039, FB-040, FB-041 (the out-of-core gaps), FB-050 native `text_mask` for partial overlap (L, M) | none |
 
-DELTA-RUNS (H, XL) and F28 (L, L) are not in a step. DELTA-RUNS waits until a customer asks (decided
-2026-12-11).
-
-### Lane H: tests, docs and release health
-
-Corrective only. Every step is a 1.x patch and can ship between minors. The steps do not depend on each
-other, so this lane can run beside every other lane.
-
-| Step | Theme (area) | Tags |
-|---|---|---|
-| H1 | Contract, strategy and reference pages behind the code (docs): generate the tables from the registries | H, M |
-| H2 | Signing keys and upgrade path (release) | H, M |
-| H3 | Sentry scanners miss aliases and dynamic forms (tests): one shared AST scan helper | M, L |
-| H4 | Weak assertions and missing cases (tests), with mutation runs for plan compile | M, M |
-| H5 | Dev loop and gate tooling (tests); license and SBOM gates (release); observability spans and update check (other) | M to L, S |
-| H6 | Pointers to other lists (other): fold the four finding notes into the corrective list | M, S |
-
-The docs themes "Roadmap and shipped-log rows", "Changelog lines" and "Stale comments and docstrings"
-are not steps. They go in the next roadmap pull request, the next release notes pass, or on touch.
-
-### Lane I: integrations and the local library
+### Lane G: integrations and the local library (5 items)
 
 Code: sinks, exports and the library. Group: [connect](../groups/connect.md), [library](../groups/library.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| I1 | none | FB-006 job-outcome notifications (L, S), FB-002 SFTP host-key pinning (L, S), FB-054 readable-sink protocol (L, M) | 87 (1.8) for FB-002 |
-| I2 | Library and records (CLI), if 1.1 has not closed it | FB-029 user-level library store (L, M), FB-030 local catalog (L, M) | 36 (1.1) |
-| I3 | none | F40 plugin SDK (M, XL), F50 native masking-policy export (L, L) | the connector SDK leaves the experimental tier |
+| G1 | none | FB-054 readable-sink protocol (L, M) | none |
+| G2 | Library and records (CLI), if 1.1 has not closed it | FB-029 user-level library store (L, M), FB-030 local catalog (L, M) | 36 (1.1) |
+| G3 | none | F40 plugin SDK (M, XL), F50 native masking-policy export (L, L) | the connector SDK leaves the experimental tier |
 
-Database items that need row 86 or a database target (FB-004, F49, GREENMASK-PARITY) follow Section 4
-and are not placed here. X-07 streaming and CDC (L, XL) is not in a step.
+### Lane H: test and release health (corrective only)
 
-### On request only
+Every step is a 1.x patch and can ship between minors. The steps do not depend on each other, so this
+lane can run beside every other lane.
 
-Documents and media: X-20 document redaction, X-21 DICOM, X-22 OCR, X-23 faces and plates, X-24 audio.
-Each is XL and importance L. None is in a lane. Each needs a user request and its own plan.
+| Step | Theme (area) | Tags |
+|---|---|---|
+| H1 | Weak assertions and missing cases (tests), with mutation runs for plan compile | M, M |
+| H2 | Dev loop and gate tooling (tests) | M, S |
+| H3 | Safe-text gate and sentry completeness (leak), the receiver-type fix only; hand-built inputs skip checks (other); license and SBOM gates (release); observability spans and update check (other) | L, S each |
+
+The docs themes "Roadmap and shipped-log rows", "Changelog lines" and "Stale comments and docstrings"
+are not steps. They go in the next roadmap pull request, the next release notes pass, or on touch.
+
+### Not in a lane (11 items)
+
+- On request only: X-20 document redaction, X-21 DICOM, X-22 OCR, X-23 faces and plates, X-24 audio.
+  Each is XL and importance L, and needs a user request and its own plan.
+- No step: DELTA-RUNS (H, XL; it waits until a customer asks, decided 2026-12-11), F28 local execution
+  node (L, L), X-07 streaming and CDC (L, XL).
+- After Section 4: FB-004, F49 and GREENMASK-PARITY need row 86 or a database target.
 
 ## Single notes
 
@@ -184,17 +173,29 @@ A first cut, to show how the lanes combine. The owner picks.
 
 | Batch | Steps | Why together | Earliest place |
 |---|---|---|---|
-| S5-1 | A1, B1, C1, H1 | The wave 1 items that have no release. Four lanes, no shared files. Real CSV files load, a user sees output before a full run, and can check an output for leaks | fill in 1.1 or 1.2 |
-| S5-2 | A2, D1, E1, F1, H2 | The other H items (FB-033, FB-027, X-16) with the small masking options | fill in Section 2, or the first minor after Section 4 |
-| S5-3 | B2, C2, G1, G2, H3 | Config for many clients, the leak themes, and the first route steps after the routing program | after Section 3 |
+| S5-1 | D1, D2, F1, F2 | Lanes D and F hold almost half of the items and most of the M items. Small masking options with the first route steps | the first minor after Section 4, or fill once the routing program is done |
+| S5-2 | A1, B1, C1, E1 | One step from each other lane, with the two H items | after S5-1, or when a user asks |
+| patches | H1, H2, H3 | No user-visible change | any patch release |
 
-Steps not in a batch (A3, A4, B3, B4, C3, D2, E2 to E5, F2, F3, G3, G4, H4 to H6, I1 to I3) wait for a
-later batch.
+Steps not in a batch (A2, A3, B2, B3, C2, D3 to D5, E2, E3, F3, F4, G1 to G3) wait for a later batch
+or a user request.
 
 ## Themes that ship with an earlier section
 
-These corrective themes are not Section 5 work. Each one comes before a row that already has a release,
-so it ships with that row ([future-work.md](../future-work.md#top-corrective-themes-in-order)).
+These corrective themes are not Section 5 work. The first table holds the themes placed on 2026-12-11.
+The second holds the themes that come before a row with a release, so each ships with that row
+([future-work.md](../future-work.md#top-corrective-themes-in-order)).
+
+| Theme (area) | Place (decided 2026-12-11) |
+|---|---|
+| Signing keys and upgrade path (release) | 1.0.1 or the patch before it |
+| Contract, strategy and reference pages behind the code (docs) | the launch documentation update, step 3b |
+| Text splice kernel limits (engine native) | the speed program, before the final benchmark sweep |
+| Sentry scanners miss aliases and dynamic forms (tests) | 1.0.x fill, beside the TNR rows |
+| Exception context and frame locals; shared refusal builders (leak) | 1.0.x patch fill |
+| Post-mask comparison edge cases (other) | 1.2, before SRC-OUT-COMPARE |
+| Relational generation rules (generation) | 1.6, before FB-018 |
+| Pointers to other lists (other) | the next roadmap pull request |
 
 | Theme (area) | Ships with |
 |---|---|
@@ -223,7 +224,12 @@ release owns the theme. The step only checks that it is closed.
 
 ## Open points
 
-1. Which batch goes first, and whether S5-1 rides as fill in 1.1 or 1.2 or waits.
-2. Whether a Section 5 minor gets its own number or a batch is always fill until Section 4 is done.
-3. The first-pass counts ("about 90", "about 20") come from matching ids against the section files.
-   Confirm each item when its step is picked.
+1. The counts come from matching ids against the section files. Confirm each item when its step is
+   picked.
+2. The corrective list has 17 items tagged `[bucket: 1.x minor]` and 38 tagged `[bucket: either: ...]`.
+   They have not been read one by one. Some are user-visible and may belong in a minor.
+3. FB-052 (progress events on the chunked mask route) looks covered by the 1.1 plan
+   (`docs/plans/2026-12-10-1-1-production-pipelines.md`, PG1). Confirm, then link the backlog line to it.
+4. Six placed feature items have no row in a group file yet: FB-051, FB-024, FB-023, FB-018, FB-007 and
+   FB-033. Each gets a row when its minor is planned.
+5. Whether a Section 5 batch gets its own minor number, or is always fill until Section 4 is done.

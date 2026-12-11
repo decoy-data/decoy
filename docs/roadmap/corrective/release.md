@@ -7,7 +7,7 @@ Part of the corrective backlog: [index](../corrective-backlog.md). Item format a
 Themes (added 2026-12-11; the counts come from keyword matching, so read them as rough):
 
 1. Release build script hardening: about 10 items, imp M, size S. One pass over the bundle script: clean the destination first, return only the wheels the build made, pass proxy variables through. Do it before 90a and PIP-NATIVE-EXTRA reuse the script.
-2. Signing keys and upgrade path: about 13 items, imp H, size M. Generate the key runbook from a step table, call `check-keys` from a CI workflow, and run the BSD and macOS fingerprint path on the Mac. A broken upgrade path locks users out, so this ranks high.
+2. Signing keys and upgrade path: about 13 items, imp H, size M. Generate the key runbook from a step table, call `check-keys` from a CI workflow, and run the BSD and macOS fingerprint path on the Mac. A broken upgrade path locks users out, so this ranks high. Placed 2026-12-11: 1.0.1 or the patch before it.
 3. License and SBOM gates: about 5 items, imp L, size S. Pin a hash of the license text and widen the license-id pattern.
 4. Installer, doctor and update check: about 3 items, imp H, size S. DOCTOR-NATIVE: `decoy doctor` must report the companion, because the companion is required. Small and user-facing. Do it before PIP-NATIVE-EXTRA.
 5. Single notes: about 3 items, imp L, size S each. Notes that fit no theme. Fix each one when its file is next touched, or close it as a record.

@@ -568,8 +568,8 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; SRC-PREFIX (fill) | about 15, plus 5 rows not sized | yes |
-| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13 | yes |
+| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; SRC-OUT-COMPARE, FB-051; fill: SRC-PREFIX, CSV-SOURCE-ENCODING, SCAN-DELIMITER, CSV-TARGET-DIALECT, OPTIONAL-TABLES | about 16, plus 10 rows not sized | yes |
+| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; FB-024 dry run and sample preview, FB-023 helper commands (fill); the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13 | yes |
 | 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
 | 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
 
@@ -585,9 +585,9 @@ So the section runs to 1.13 for now. The owner named "about 1.6 to 1.10".
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed) | about 10 | yes |
+| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed); FB-018 | about 10, plus FB-018 not sized | yes |
 | 1.7 | Joint-distribution synthesis | COPULA.1 to COPULA.3, COPULA.5, COPULA.6 (COPULA.4 not needed); candidate F48 | about 10 (COPULA.5 and .6 not sized) | yes |
-| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2 | about 13 | yes |
+| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2; FB-033 | about 13, plus FB-033 not sized | yes |
 | 1.9 | Policy and date options | 81 with 24zt; DATE-ENTITY.1 | about 8 | yes |
 | 1.10 | Quality contracts and privacy risk | 69, 68 (without its slice 4 registry); ANON.1 to ANON.9 | about 17 | yes |
 | 1.11 | Evidence, the rest | 78, 70, then the 68 F36 slice 4 registry | about 9 | yes |
@@ -609,7 +609,8 @@ the work flows and can run in parallel. Section 5 holds the feature-backlog item
 the corrective themes that no scheduled row needs first. The work is cut into lanes by code area, each
 lane into ordered steps (fix first, then build), and a release batch takes the next step from several
 lanes. A batch ships as fill in an earlier minor or as its own minor after Section 4. It never delays a
-row of Sections 1 to 4. No release is called and no row has moved.
+row of Sections 1 to 4. The backlog items that belong earlier moved into Sections 1 to 3 on the same
+day ([decisions.md](decisions.md)); Section 5 is what is left. No Section 5 release is called.
 
 Detail: [section-5.md](releases-1x/section-5.md).
 
