@@ -20,7 +20,6 @@ from tests.unit.qa.test_argv import BRIEF_IN_IMAGE, DIGEST, SPEC, TOPO
 ENTRY_SH = QA_SCRIPTS / "image" / "qa-entry.sh"
 TOKEN = "tok-9f2c4e7a1b"
 BRIEF = "Mission: explore the install.\nSecond line.\n"
-RECORDED = ("QA_INBOX", "QA_FINDING_IDS", "CLAUDE_CODE_OAUTH_TOKEN", "HTTPS_PROXY", "HOME")
 FAKE_AGENT = """#!/bin/sh
 out={out}
 : > "$out/args"
@@ -30,6 +29,8 @@ printf '%s' "${{QA_FINDING_IDS-UNSET}}" > "$out/QA_FINDING_IDS"
 printf '%s' "${{CLAUDE_CODE_OAUTH_TOKEN-UNSET}}" > "$out/CLAUDE_CODE_OAUTH_TOKEN"
 printf '%s' "${{HTTPS_PROXY-UNSET}}" > "$out/HTTPS_PROXY"
 printf '%s' "${{HOME-UNSET}}" > "$out/HOME"
+printf '%s' "${{PATH-UNSET}}" > "$out/PATH"
+printf '%s' "${{QA_CLI_VERSION-UNSET}}" > "$out/QA_CLI_VERSION"
 """
 
 
@@ -74,12 +75,19 @@ def box(tmp_path: Path) -> Box:
     for name, text in fakes.items():
         (tmp_path / name).write_text(text)
         (tmp_path / name).chmod(0o755)
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    (bundle / "decoy").write_text('#!/bin/sh\necho "decoy 1.0.0"\n')
+    (bundle / "decoy").chmod(0o755)
     token_file = tmp_path / "agent-token"
     token_file.write_text(TOKEN + "\n")
     text = ENTRY_SH.read_text()
     assert argv.IN_TOKEN in text, "the entry reads the token path the argv table mounts"
     script = tmp_path / "qa-entry.sh"
-    script.write_text(text.replace(argv.IN_TOKEN, str(token_file)))
+    assert argv.IN_BUNDLE in text, "the entry puts the bundle folder on its PATH"
+    script.write_text(
+        text.replace(argv.IN_TOKEN, str(token_file)).replace(argv.IN_BUNDLE, str(bundle))
+    )
     return Box(tmp_path, script, token_file)
 
 
@@ -120,6 +128,30 @@ def test_the_entry_constants_match_the_argv_table() -> None:
     text = ENTRY_SH.read_text()
     assert f"inbox={argv.IN_INBOX}\n" in text
     assert argv.IN_TOKEN in text
+    assert f"guest_path={argv.GUEST_PATH}\n" in text
+
+
+def test_the_agent_runs_with_the_bundle_first_on_a_clean_path(box: Box) -> None:
+    args, env = linux_call()
+    assert box.run(box.local(args, "/opt/qa"), env).returncode == 0
+    path = box.got("PATH").split(":")
+    assert path[0] == str(box.root / "bundle") and path[1:] == argv.GUEST_PATH.split(":")[1:]
+    assert box.got("QA_CLI_VERSION") == "UNSET", "the expected version is not passed to the agent"
+
+
+@pytest.mark.parametrize("what", ["wrong version", "no decoy", "no version set"])
+def test_a_bundle_that_does_not_run_or_is_another_version_refuses_with_78_before_the_agent(
+    box: Box, what: str
+) -> None:
+    args, env = linux_call()
+    if what == "wrong version":
+        env = {**env, "QA_CLI_VERSION": "2.0.0"}
+    elif what == "no decoy":
+        (box.root / "bundle" / "decoy").unlink()
+    else:
+        env = {k: v for k, v in env.items() if k != "QA_CLI_VERSION"}
+    done = box.run(box.local(args, "/opt/qa"), env)
+    assert done.returncode == 78 and not (box.root / "out" / "args").exists()
 
 
 def test_a_missing_token_a_missing_brief_and_a_wrong_inbox_each_refuse_with_78(box: Box) -> None:

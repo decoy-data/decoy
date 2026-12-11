@@ -43,7 +43,8 @@ Find the item ids in `docs/qa/corpus/manifest.toml`. Use only items that match t
 
 ## Node
 
-Mac (macOS arm64) first. Repeat the install and the demo on the Dell (Linux).
+Dell (Linux). Install from the signed release inputs in `/qa/dist`, then repeat the install
+and the demo.
 
 ## Debrief questions
 
@@ -57,8 +58,8 @@ Answer these at the end as counts and finding ids only. Put any detail into find
 
 ## Sandbox rule
 
-Work from the installed release bundle in your home folder. Read only the public docs
-folder in your home. Do not read source code, tests or any repository checkout, and do not look
+Work from the installed release bundle at `/opt/qa/bundle` (`decoy` is on your PATH). Read only the
+public docs at `/opt/qa/docs`. Do not read source code, tests or any repository checkout, and do not look
 for one. Your shell starts in your own workspace. Stay in it. If you find you can read a checkout, stop and report that as a process finding.
 
 ## No-values rule

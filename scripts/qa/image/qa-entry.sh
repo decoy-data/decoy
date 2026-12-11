@@ -26,10 +26,23 @@ shift
 # The inbox is fixed. A QA_INBOX that is already set must equal it.
 inbox=/work/inbox
 token_file=/run/qa/agent-token
+# The guest layout is defined once, in argv.py. The bundle folder leads the clean PATH that the
+# preflight and the agent both use.
+guest_path=/opt/qa/bundle:/usr/local/bin:/usr/bin:/bin
 [ -z "${QA_INBOX:-}" ] || [ "$QA_INBOX" = "$inbox" ] || refuse "the inbox is not the fixed path"
 [ -n "${HTTPS_PROXY:-}" ] || refuse "no proxy is set"
 [ -f "$brief" ] || refuse "the brief file is missing"
 agent=$(command -v claude) || refuse "the agent CLI is missing"
+
+# The launcher passes the version it expects from the trusted launch context. A bundle that does
+# not run, or runs another version, refuses before the agent starts.
+[ -n "${QA_CLI_VERSION:-}" ] || refuse "no expected CLI version is set"
+shown=$(env -i PATH="$guest_path" HOME=/tmp decoy --version 2>/dev/null) \
+    || refuse "the bundled decoy does not run"
+case $shown in
+    *"$QA_CLI_VERSION"*) ;;
+    *) refuse "the bundled decoy is not the expected version" ;;
+esac
 
 # The id grammar lives in one place, the submission descriptor, and qa-submit applies it.
 qa-submit --check-ids "$@" || refuse "an issued id does not fit the grammar"
@@ -49,7 +62,7 @@ IFS= read -r token < "$token_file" || true
 prompt=$(cat "$brief")
 
 exec env -i \
-    PATH=/usr/local/bin:/usr/bin:/bin \
+    PATH="$guest_path" \
     HOME="$home" \
     LANG=C.UTF-8 \
     HTTPS_PROXY="$HTTPS_PROXY" \

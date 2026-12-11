@@ -20,8 +20,8 @@ One page set per session. Stop at 2 hours of agent time and report the pages you
 
 ## Sandbox rule
 
-Work from the installed release bundle in your home folder. Read only the public docs
-folder in your home. Do not read source code, tests or any repository checkout, and do not look
+Work from the installed release bundle at `/opt/qa/bundle` (`decoy` is on your PATH). Read only the
+public docs at `/opt/qa/docs`. Do not read source code, tests or any repository checkout, and do not look
 for one. Your shell starts in your own workspace. Stay in it. If you find you can read a checkout, stop and report that as a process finding.
 
 ## No-values rule

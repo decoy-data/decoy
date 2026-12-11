@@ -53,19 +53,21 @@ L4 covers `decoy run` only. The other commands have these layers:
 Every tester works from the installed release bundle and reads only the public docs folder. A
 tester that reads the source tests the code's intent, not the user's experience.
 
-- Each tester runs in a throwaway sandbox started from a clean image: a Podman container on
-  Linux and a Tart virtual machine on macOS (plan section 10a). No tester OS users exist. The
+- Each tester runs in a throwaway sandbox started from a clean image: a rootless Podman
+  container on Linux (plan section 10a); macOS testers are a later slice. No tester OS users exist. The
   sandbox holds the bundle, the public docs and a read-only corpus mount, and no repository
   checkout. Its only network route is a proxy that allows the model API.
 - The launcher captures tester stdout and stderr in a node-local file. The coordinator gets only
   finding ids and counts.
 - The tester starts in its own workspace. `decoy` must resolve inside the bundle at the bundle's
-  version, or the launcher refuses to start.
+  version, or the entry refuses to start the agent (exit 78).
 - The tester submits with `qa-submit` into its inbox (`QA_INBOX`), which sits outside the
   throwaway layer. `qa-submit` checks names and sizes only. It holds no needles, no refusal set and
   no token. After the sandbox exits, the launcher exports the inbox and passes each candidate to
-  `findings.write`, which holds them. Capture and issued ids are coordinator-only. The launcher
-  exits nonzero when the tester does.
+  `findings.write`, which holds them. Capture and issued ids are coordinator-only. Each run is a one-shot session. The launcher
+  exits 0 only when the agent finished and the inbox was taken in, 3 when a usage limit paused the
+  tester (the hand-back line carries `retry_after`; rerun it as a new session after that many
+  seconds) and 1 for any other failure. It does not retry or recover.
 - Briefs forbid values in messages.
 
 ## Corpus
@@ -129,11 +131,11 @@ checklist-pass, doc-walk and triager briefs.
 
 | Persona | Mission | Node |
 |---|---|---|
-| P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | Mac (macOS arm64), then Dell (Linux) |
+| P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | Dell (Linux) |
 | P2 Data engineer | DuckDB sources, subsetting a three-level FK chain, chunked and native runs on M and L items, scans of a new source; connector sources and targets once their group closes | Dell |
 | P3 CI engineer | Set Decoy up in CI the way a company would. Pin the install. Read secrets from the environment. Run `decoy ci check` and use exit codes as gates. Keep evidence and result files as artifacts. Write down every step a company needs. | GitHub-hosted runner in a private sandbox repo (question Q2; fallback is a shell script on a test node) |
 | P4 Compliance reviewer | evidence records, `decoy report verify`, the vault and `decoy unmask` with and without the vault file and mask secret, post-scan reports, what an auditor can and cannot see | Dell |
-| P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | Dell, Mac |
+| P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | Dell |
 
 P3's notes become the draft of a "Running Decoy in CI" guide. After triage they go to REL-DOCS
 (row 92).
@@ -289,7 +291,7 @@ kinds are:
 the refusal-set lookup. Every text field still gets it. A document that says something the product
 does not do is a `bug`, not `docs`.
 
-Harness events (`stall`, `paused`, `failed`, `export-failed`, `recovery-blocked`,
+Harness events (`stall`, `paused`, `failed`,
 `candidate-refused`, `publish-hit`) are not findings. They are separate records under
 `findings/<pass>/events/` and the pass record lists their counts.
 
@@ -353,7 +355,7 @@ dev loop.
 - One QA pass runs at most 4 testers at once. That leaves 2 builder slots for remediation.
 - - Each charter has a time box. Usage is checked each tick.
 - L runs use the Dell first, then the GCP test nodes.
-- macOS runs use the Mac.
+- macOS runs return with the Mac slice.
 - Windows cells wait for rows 89 (WIN-FEAS) and 6 (WIN-RUNNER), as in the checklist.
 - Each run has a timeout. A stall is recorded as a finding of type `stall`. The test stall guard
   and node-watch stay on.
