@@ -9,7 +9,6 @@ pipeline entry point calls them.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -41,7 +40,6 @@ from packaging.version import Version  # noqa: E402
 from packaging_tools import build_bundle, candidate  # noqa: E402
 from packaging_tools._verified_install import StepFailed  # noqa: E402
 
-from decoy.distribution import manifest as manifest_mod  # noqa: E402
 from decoy.distribution import release_identity, signing  # noqa: E402
 from decoy.distribution.targets import SUPPORTED_TARGETS  # noqa: E402
 
@@ -426,17 +424,6 @@ def pack_stage(stage: Path, tar_path: Path) -> Path:
     return tar_path
 
 
-def _runnable(root: Path) -> bool:
-    """The launcher and the resolved interpreter are executable files inside ``root``. The manifest
-    holds no modes, so a lost exec bit would otherwise pass and be archived as 0644."""
-    root = root.resolve()
-    interpreter = (root / "python" / "bin" / "python3").resolve()
-    return all(
-        path.is_file() and bool(path.stat().st_mode & 0o100) and root in path.parents
-        for path in (root / "decoy", interpreter)
-    )
-
-
 def open_stage(tar_path: Path, dest: Path) -> Path:
     """Unpack a packed stage into ``dest`` and prove it is the stage that was manifested."""
     dest = _fresh_dir(dest)
@@ -451,18 +438,7 @@ def open_stage(tar_path: Path, dest: Path) -> Path:
             tar.extractall(dest, members=members, filter="data")
         except tarfile.FilterError:
             raise StepFailed("stage_member_unsafe") from None
-    try:
-        shipped = (dest / manifest_mod.MANIFEST_NAME).read_bytes()
-        doc = json.loads(shipped)
-        fresh = signing.canonical_bytes(
-            manifest_mod.compute_manifest(dest, version=doc["version"], target=doc["target"])
-        )
-        # compute_manifest skips bytecode caches, so the verifier must still reject any on disk.
-        clean = fresh == shipped and not manifest_mod.verify_manifest(doc, dest)
-        clean = clean and _runnable(dest)
-    except (OSError, ValueError, KeyError, TypeError):
-        clean = False
-    if not clean:
+    if not build_bundle.stage_tree_clean(dest):
         raise StepFailed("stage_manifest_mismatch")
     # The recompute above trusts the manifest's own version and target, so compare them with the stage.
     build_bundle.check_stage_identity(dest)

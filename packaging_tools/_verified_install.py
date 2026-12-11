@@ -18,6 +18,7 @@ import sys
 from collections.abc import Iterator
 from pathlib import Path
 
+from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import targets as targets_mod
 from packaging_tools.candidate import INSTALL_STEPS
 
@@ -143,7 +144,9 @@ class VerifiedInstall:
         tarball = self.copy / name
         # The sidecar carries the digest the candidate step verified, not a fresh one, so a
         # tarball swapped after that step fails the installer's checksum.
-        tarball.with_name(f"{name}.sha256").write_text(f"{self.listing[name]}  {name}\n")
+        tarball.with_name(f"{name}.sha256").write_bytes(
+            manifest_mod.checksum_line(self.listing[name], name)
+        )
         run = subprocess.run(
             ["sh", str(self.copy / "install.sh"), "--version", self.record["cli_version"]],
             cwd=self.root,

@@ -17,6 +17,7 @@ import datetime as _dt
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
@@ -24,6 +25,7 @@ from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import InstallError
 from packaging_tools import candidate
+from packaging_tools.release_expectations import DocumentPolicy, ReleaseExpectations
 
 try:
     import tomllib
@@ -36,6 +38,16 @@ _RELEASE_INPUTS = Path(__file__).resolve().parent / "release_inputs.toml"
 def _read_sha256(sha_path: Path) -> str:
     # sha256sum format: "<hex>  <filename>"
     return sha_path.read_text(encoding="utf-8").split()[0]
+
+
+def _artifact_entry(version: str, target: str, base_url: str, sha256: str) -> dict[str, str]:
+    """The {url, sha256, sig} of one bundle: the one place an artifact URL is made for a document."""
+    name = targets_mod.bundle_name(version, target)
+    return {
+        "url": release_identity.artifact_url(version, name, base_url),
+        "sha256": sha256,
+        "sig": release_identity.artifact_url(version, name + ".sig", base_url),
+    }
 
 
 def collect_artifacts(dist_dir: Path, *, version: str, base_url: str) -> dict[str, dict[str, str]]:
@@ -57,11 +69,7 @@ def collect_artifacts(dist_dir: Path, *, version: str, base_url: str) -> dict[st
         declared = _read_sha256(sha_path)
         if actual != declared:
             raise ValueError(f"{name}: sidecar sha256 {declared} != actual {actual}")
-        artifacts[target] = {
-            "url": release_identity.artifact_url(version, name, base_url),
-            "sha256": actual,
-            "sig": release_identity.artifact_url(version, name + ".sig", base_url),
-        }
+        artifacts[target] = _artifact_entry(version, target, base_url, actual)
     return artifacts
 
 
@@ -73,40 +81,56 @@ def committed_min_supported() -> str:
     return value
 
 
-def release_document_bytes(
-    dist: Path,
-    *,
-    version: str,
-    artifact_base: str,
-    serial: int,
-    generated: str,
-    expires: str,
-    yanked: tuple[str, ...] | list[str] = (),
-    message: str = "",
-) -> bytes:
-    """The one writer of a release ``version.json``: the canonical bytes of a document with one
-    artifact per release target found in ``dist``, the committed floor and the committed rotation
-    statement. The verifier calls it again with the values of the file it checks, so a file that
-    differs from this output in any byte is refused. Any failure is ``candidate_document_invalid``."""
+def _release_document(
+    version: str, policy: DocumentPolicy, artifacts: dict[str, dict[str, str]]
+) -> dict[str, Any]:
+    """The one place a release document is built. ``expires`` is not passed, so `vd.build_document`
+    derives it from ``generated``. The floor and yank refusals are the installer's own predicates.
+    Any failure is ``candidate_document_invalid``."""
     try:
-        if version in yanked:
-            raise ValueError("yanked")
-        artifacts = collect_artifacts(dist, version=version, base_url=artifact_base)
-        if set(artifacts) != candidate.release_targets():
-            raise ValueError("artifacts")
         document = vd.build_document(
             latest=version,
             min_supported=committed_min_supported(),
             artifacts=artifacts,
-            serial=serial,
-            yanked=list(yanked),
-            message=message,
-            generated=generated,
-            expires=expires,
+            serial=policy.serial,
+            yanked=list(policy.yanked),
+            message=policy.message,
+            generated=policy.generated,
         )
-        return vd.canonical_document_bytes(document)
+        stamp = _dt.datetime.strptime(policy.generated, vd.TIME_FORMAT).strftime(vd.TIME_FORMAT)
+        if stamp != policy.generated or vd.below_floor(version, document):
+            raise ValueError("document")
+        if vd.is_yanked(document, version):
+            raise ValueError("document")
+        return document
     except (ValueError, KeyError, TypeError, OSError, InstallError):
         raise ValueError("candidate_document_invalid") from None
+
+
+def release_metadata(version: str, policy: DocumentPolicy, *, artifact_base: str) -> dict[str, Any]:
+    """The document check a caller can run before any bundle is signed. It builds the document
+    over a planned artifact map (a digest is always 64 hex characters), so its size, floor and yank
+    answers equal those of the final document."""
+    planned = {
+        target: _artifact_entry(version, target, artifact_base, "0" * 64)
+        for target in sorted(candidate.release_targets())
+    }
+    return _release_document(version, policy, planned)
+
+
+def release_document_bytes(dist: Path, *, expected: ReleaseExpectations, artifact_base: str) -> bytes:
+    """The one writer of a release ``version.json``: the canonical bytes of a document with one
+    artifact per release target found in ``dist``, the committed floor and the committed rotation
+    statement, and the policy of ``expected``. The verifier calls it again, so a file that differs
+    from this output in any byte is refused. Any failure is ``candidate_document_invalid``."""
+    try:
+        artifacts = collect_artifacts(dist, version=expected.version, base_url=artifact_base)
+        if set(artifacts) != candidate.release_targets():
+            raise ValueError("artifacts")
+    except (ValueError, KeyError, TypeError, OSError, InstallError):
+        raise ValueError("candidate_document_invalid") from None
+    document = _release_document(expected.version, expected.policy, artifacts)
+    return vd.canonical_document_bytes(document)
 
 
 def main(argv: list[str] | None = None) -> int:

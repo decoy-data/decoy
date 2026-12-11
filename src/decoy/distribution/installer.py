@@ -320,11 +320,16 @@ def extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
         members = tar.getmembers()
         tops: set[str] = set()
         symlinks: dict[str, str] = {}
+        seen: set[str] = set()
         for m in members:
             p = Path(m.name)
             if p.is_absolute() or ".." in p.parts:
                 raise InstallError(f"bundle archive has an unsafe path: {m.name!r}")
             rel = PurePosixPath(m.name).as_posix()
+            # A path written twice, by name or after normalization, is refused before any write.
+            if rel == "." or rel in seen:
+                raise InstallError(f"bundle archive repeats a member path: {m.name!r}")
+            seen.add(rel)
             # A member must not be written THROUGH a symlink extracted earlier.
             parent = PurePosixPath(rel).parent.as_posix()
             if (

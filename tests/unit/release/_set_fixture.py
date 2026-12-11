@@ -22,6 +22,11 @@ from pathlib import Path
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
+from packaging_tools.release_expectations import (
+    DocumentPolicy,
+    ReleaseExpectations,
+    SetIdentity,
+)
 from tests.conftest import ReleasePins, public_pem
 from tests.unit.distribution._helpers import INSTALL_SH
 
@@ -46,6 +51,12 @@ def installer_text(key: Ed25519PrivateKey, ssh_key: Ed25519PrivateKey | None = N
     return text.replace(
         "__DECOY_RELEASE_SSH_PUBLIC_KEY__", sign_release.pinned_forms(ssh_key or key)[1]
     )
+
+
+def sbom_document(version: str) -> dict:
+    """A minimal CycloneDX SBOM whose root component is the release."""
+    component = {"type": "application", "name": "decoy-cli", "version": version}
+    return {"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": component}}
 
 
 def read_tar(path: Path) -> list[Member]:
@@ -83,10 +94,13 @@ class SetFixture:
     targets: tuple[str, ...] = TARGETS
     serial: int = 7
     generated: str = "2026-12-01T00:00:00Z"
-    expires: str = "2027-12-01T00:00:00Z"
     yanked: tuple[str, ...] = ()
     message: str = ""
     extra: dict[str, bytes] = field(default_factory=dict)
+    # The manifest bytes each `make_bundle` call wrote, and the expectations `make_set` builds once
+    # from them. A cell never refreshes `expected`: the fixture must not vouch for its own change.
+    manifests: dict[str, bytes] = field(default_factory=dict)
+    expected: ReleaseExpectations | None = None
 
     # ---- names
     def bundle(self, target: str) -> str:
@@ -119,15 +133,20 @@ class SetFixture:
         main_pin: bytes | None = None,
         backup_pin: bytes | None = ...,  # type: ignore[assignment]
         statement: bytes | None = ...,  # type: ignore[assignment]
+        mutate: Callable[[Path], None] | None = None,
     ) -> Path:
-        """One bundle at its file name. The pin files default to the committed ones."""
+        """One bundle at its file name. The pin files default to the committed ones. ``mutate``
+        edits the stage tree after every file is written and before the manifest is computed."""
         version, tgt = declared_version or self.version, declared_target or target
         stage = Path(tempfile.mkdtemp(prefix=f"stage-{target}-", dir=self.work))
         pin_dir = stage / PIN_DIR
         pin_dir.mkdir(parents=True)
         (stage / "payload.txt").write_bytes(b"payload\n")
-        info = {"schema_version": "cli-bundle-info/v1", "version": version, "target": tgt}
-        (stage / "BUNDLE_INFO.json").write_bytes(canonical_bytes(info))
+        (stage / "BUNDLE_INFO.json").write_bytes(build_bundle.bundle_info_bytes(version, tgt))
+        for runnable in (stage / "decoy", stage / "python" / "bin" / "python3"):
+            runnable.parent.mkdir(parents=True, exist_ok=True)
+            runnable.write_bytes(b"#!/bin/sh\n")
+            runnable.chmod(0o755)
         (pin_dir / "release_key.pub.pem").write_bytes(
             self.pins.main_file.read_bytes() if main_pin is None else main_pin
         )
@@ -141,8 +160,11 @@ class SetFixture:
             )
         if statement is not None:
             (pin_dir / "key_rotation.json").write_bytes(statement)
+        if mutate is not None:
+            mutate(stage)
         manifest = manifest_mod.compute_manifest(stage, version=version, target=tgt)
         (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(manifest))
+        self.manifests[target] = canonical_bytes(manifest)
         done = build_bundle.finish_bundle(
             stage, out_dir=self.work / "out", private_key=manifest_key or self.key
         )
@@ -155,7 +177,7 @@ class SetFixture:
         key = key or self.key
         file = self.path(name)
         digest = manifest_mod.sha256_file(file)
-        self.path(name + ".sha256").write_text(f"{digest}  {name}\n", encoding="utf-8")
+        self.path(name + ".sha256").write_bytes(manifest_mod.checksum_line(digest, name))
         sign_release.sign_file(file, key)
         sign_release.sshsig_file(file, self.path(name + ".sshsig"), key)
 
@@ -173,7 +195,6 @@ class SetFixture:
             yanked=list(self.yanked),
             message=self.message,
             generated=self.generated,
-            expires=self.expires,
         )
         doc.update(edits)
         return doc
@@ -293,13 +314,18 @@ def make_set(
     for target in targets:
         fx.make_bundle(target)
     fx.path("install.sh").write_text(installer_text(key), encoding="utf-8")
-    fx.path(fx.sbom).write_text(
-        json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5"}), encoding="utf-8"
-    )
+    fx.path(fx.sbom).write_text(json.dumps(sbom_document(version)), encoding="utf-8")
     for name in (*fx.bundles(), "install.sh", fx.sbom):
         fx.sidecars(name)
     fx.write_document()
     fx.sidecars("version.json")
     fx.write_candidate()
     fx.sign_candidate()
+    fx.expected = ReleaseExpectations(
+        version=version,
+        identity=SetIdentity(SHA, ENGINE_TAG, ENGINE_COMMIT),
+        policy=DocumentPolicy(fx.serial, fx.generated, yanked, message),
+        stage_manifests=dict(fx.manifests),
+        sbom=fx.path(fx.sbom).read_bytes(),
+    )
     return fx
