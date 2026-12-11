@@ -102,7 +102,7 @@ Code: strategies, Faker sources and keys. Group: [mask](../groups/mask.md).
 
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
-| D1 | none | FB-009 wider `windowed_date` range (L, S), FB-010 conditional hashing of numbers (L, S), FB-012 sibling reads of the FK key (L, S) | none |
+| D1 | Formula and expression engine (engine masking), if EXPR-ENGINE has not closed it, for FB-012 | FB-009 wider `windowed_date` range (L, S), FB-010 conditional hashing of numbers (L, S), FB-012 sibling reads of the FK key (L, S) | the formula theme for FB-012 |
 | D2 | none | FB-014 cross-job joinable masking (M, M), FB-011 Faker pool snapshot (M, L) | 79b, 83 (1.2) for FB-014 |
 | D3 | Bucket, top-code and code_set (engine masking), the `code_set` cost fix | HC1-CORPORA (L, M), FB-008 NDC chapter derivation (L, S), F47 healthcare packs (L, L) | none |
 | D4 | none | X-08 region disguises and detectors (M, L), F08 coherent free-text identities (M, L), X-13 time-series masking (L, L) | INTL-IDS (1.6) for X-08 |
@@ -115,7 +115,7 @@ Code: the generate route and fit. Group: [generate](../groups/generate.md).
 | Step | Corrective first | Features | Needs |
 |---|---|---|---|
 | E1 | none | X-16 generate from a schema (H, M) | none |
-| E2 | Streamed generation memory pricing (generation), if the speed program has not closed it | FB-019 streamed bounded generation (M, L), FB-038 mixed-job composite FK keys (L, M) | BEHAVIOR-VERSION |
+| E2 | Streamed generation memory pricing (generation), if the speed program has not closed it; Relational generation rules (generation, 1.6) for FB-038 | FB-019 streamed bounded generation (M, L), FB-038 mixed-job composite FK keys (L, M) | BEHAVIOR-VERSION; 1.6 for FB-038 |
 | E3 | none | X-15 multi-table synthesis (M, XL), X-18 sequential and event synthesis (L, XL) | COPULA (1.7) |
 
 ### Lane F: large runs and routes (12 items)
@@ -173,8 +173,9 @@ A first cut, to show how the lanes combine. The choice is open.
 
 | Batch | Steps | Why together | Earliest place |
 |---|---|---|---|
-| S5-1 | D1, D2, F1, F2 | Lanes D and F hold almost half of the items and most of the M items. Small masking options with the first route steps | the first minor after Section 4, or fill once the routing program is done |
+| S5-1 | D1, F1 | Lanes D and F hold almost half of the items and most of the M items. Small masking options with the first route steps | the first minor after Section 4, or fill once the routing program is done |
 | S5-2 | A1, B1, C1, E1 | One step from each other lane, with the two H items | after S5-1, or when a user asks |
+| S5-3 | D2, F2 | The next step of lanes D and F. Each waits until D1 and F1 are merged | after S5-1 |
 | patches | H1, H2, H3 | No user-visible change | any patch release |
 
 Steps not in a batch (A2, A3, B2, B3, C2, D3 to D5, E2, E3, F3, F4, G1 to G3) wait for a later batch
@@ -182,7 +183,7 @@ or a user request.
 
 ## Themes that ship with an earlier section
 
-These corrective themes are not Section 5 work. The first table holds the themes placed on 2026-12-11.
+These corrective themes are not Section 5 work. The first table holds the nine themes placed on 2026-12-11. It is the one complete placement table; the decision records point here.
 The second holds the themes that come before a row with a release, so each ships with that row
 ([future-work.md](../future-work.md#top-corrective-themes-in-order)).
 
@@ -226,7 +227,7 @@ release owns the theme. The step only checks that it is closed.
 
 1. The counts come from matching ids against the section files. Confirm each item when its step is
    picked.
-2. The corrective list has 17 items tagged `[bucket: 1.x minor]` and 38 tagged `[bucket: either: ...]`.
+2. The corrective area files have 12 items tagged `[bucket: 1.x minor]` and 36 tagged `[bucket: either: ...]`.
    They have not been read one by one. Some are user-visible and may belong in a minor.
 3. FB-052 (progress events on the chunked mask route) looks covered by the 1.1 plan
    (`docs/plans/2026-12-10-1-1-production-pipelines.md`, PG1). Confirm, then link the backlog line to it.

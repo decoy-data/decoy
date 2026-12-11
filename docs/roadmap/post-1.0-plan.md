@@ -75,7 +75,7 @@ before and after numbers.
 
 Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b), F25 quotas (58b), the GEN-TYPES distribution families (24qb), DELIV best-effort (61b), F26 `decoy cleanup` (74b) and the DECOY-LANG sidecar (LANG-SIDECAR) moved from 1.0 to the slots below. They are not speed slots, but they keep the same rule: a 1.0 config or run keeps its result.
 
-Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 1.0. Engine fast-path gaps are due in early 2027 (decided 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
+(decided 2026-11-22): the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 1.0. Engine fast-path gaps are due in early 2027 (decided 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
 
 | Release | Slot | Group |
 |---|---|---|

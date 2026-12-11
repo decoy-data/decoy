@@ -22,7 +22,7 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
 | SRC-PREFIX (fill) | [connect](../groups/connect.md) | a folder, glob or cloud prefix of part files as one table; moved from the pool (decided 2026-12-11); needs row 64 (1.1); plan it with the WAREHOUSE.1 multi-part reader; if 1.2 does not fit, it moves to 1.4 | not sized |
 | SRC-OUT-COMPARE | [trust](../groups/trust.md) | a command that compares a source with its masked output and reports changed, unchanged and leaked cells; moved from "no release" (decided 2026-12-11), because 1.2 is the proof minor. The corrective theme "Post-mask comparison edge cases" ([corrective/other.md](../corrective/other.md)) comes first; if 1.2 does not fit, both move to 1.3 | not sized |
-| FB-051 multi-table drift baseline in CI | [scan](../groups/scan.md), candidate in [feature-backlog.md](../feature-backlog.md) | the CI drift check accepts a multi-table baseline through a `table:` key; right after row 32; needs row 29 (1.1) (decided 2026-12-11) | about 1 |
+| FB-051 multi-table drift baseline in CI | [scan](../groups/scan.md), candidate in [feature-backlog.md](../feature-backlog.md) | the CI drift check accepts a multi-table baseline through a `table:` key; right after row 32 and moves with it if the proof part slips to 1.4; needs row 29 (1.1) (decided 2026-12-11) | about 1 |
 | CSV-SOURCE-ENCODING, SCAN-DELIMITER (the flag), CSV-TARGET-DIALECT (fill) | [connect](../groups/connect.md), [scan](../groups/scan.md) | one plan for the three: `encoding` on CSV sources, `--delimiter` and `--encoding` on scan and init, `header` and `delimiter` on CSV targets; moved from "1.x" (decided 2026-12-11); if 1.2 does not fit, they move to 1.3. The SCAN-DELIMITER warning is a 1.0.x patch | not sized |
 | OPTIONAL-TABLES (fill) | [config](../groups/config.md) | a table or column marked `optional` is skipped with a coded note when a client's source lacks it; beside CLIENT-KEYS for the multi-client refresh scenario; needs PIPE-PARAMS (1.1); moved from the pool (decided 2026-12-11); if 1.2 does not fit, it moves to 1.4 | not sized |
 
@@ -30,7 +30,7 @@ Moved out on 2026-12-11: PIPE-PARAMS to 1.1.
 
 Moved in on 2026-12-10: 83 from 1.7, 72 from 1.10, and 30 and 32 from 1.8. 79b stays. The rest of
 the old 1.2 theme (generate completeness and identifiers) moved back to 1.6. If 1.2 does not fit, the
-proof part (72, 30, 32 and DRIFT-LIGHT) moves to 1.4 as one unit.
+proof part (72, 30, 32, DRIFT-LIGHT and FB-051) moves to 1.4 as one unit. FB-051 needs row 32, so it never stays behind.
 
 Depends on: the 1.0 part of row 79 (the vault header); 1.1 (row 36, for row 30; PIPE-PARAMS, for CLIENT-KEYS and RUN-PARAMS). The vault format is
 fixed for the life of 1.x.

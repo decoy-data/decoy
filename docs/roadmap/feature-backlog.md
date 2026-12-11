@@ -19,7 +19,7 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 
 Items with a release slot say so in the sentence ("planned for 1.2"). Items with no slot are grouped for release in [releases-1x/section-5.md](releases-1x/section-5.md). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite.
 
-Items on this page: 210 (93 of them point at an existing roadmap row).
+Items on this page: 210 (94 of them point at an existing roadmap row).
 
 Counts per area:
 

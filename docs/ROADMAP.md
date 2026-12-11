@@ -127,7 +127,7 @@ candidates that have no plan yet (91 in all), and the health file lists 31 maint
 
 GEN-POOL-CACHE is a candidate, built only if a bench shows the pool build matters.
 
-Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the owner moved the date from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1. The named pandas exceptions in 1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the owner 2026-12-02); they show on the run card.
+Engine fast-path gaps are due in early 2027 (decided 2026-11-22; the owner moved the date from 2026-12-15 on 2026-12-02). Every masking strategy and generation provider runs its fastest path by default in V1. The named pandas exceptions in 1.0 are shuffle, geo_generalize, joint_mask, nested, tokenize, formula, derived, derived_aggregate, grouped_series and windowed_date (the last five added by the decided 2026-12-02); they show on the run card.
 
 Build order inside 1.0 follows each row's After column and the sequencing rules in
 [roadmap/working-rules.md](roadmap/working-rules.md). The release rows (90 to 94) come last.
