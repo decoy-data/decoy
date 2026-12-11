@@ -51,6 +51,9 @@ def proj(tmp_path: Path) -> Path:
         "tests/sentry/_ratchet.py",
         "tests/sentry/ratchet/_integrity.py",
         "tests/sentry/ratchet/_bounds.py",
+        "tests/sentry/ratchet/_identity.py",
+        "tests/sentry/ratchet/_move_check.py",
+        "tests/sentry/layout/_moves.py",
         "src/decoy/distribution/release_identity.py",
     ):
         (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)

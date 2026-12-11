@@ -1,8 +1,8 @@
 """Layout sentries: fitness functions for how a package is cut into modules, and where files go.
 
 Other sentry modules import the shared helpers through this package, never another package's
-private module. ``_layout.py`` and ``_ratchet_cases.py`` are vendored from the engine (see
-``test_vendored_files.py``).
+private module. ``_layout.py``, ``_moves.py`` and ``_ratchet_cases.py`` are vendored from the
+engine (see ``test_vendored_files.py``).
 """
 
 from tests.sentry.layout._layout import (
@@ -16,11 +16,12 @@ from tests.sentry.layout._layout import (
     ratchet_verdict,
     section,
 )
-from tests.sentry.layout._ratchet_cases import MAX_VALUE_CASES, REGISTRY_PATH_CASES
+from tests.sentry.layout._ratchet_cases import MAX_VALUE_CASES, MOVE_CASES, REGISTRY_PATH_CASES
 
 __all__ = [
     "FANOUT_TERMS",
     "MAX_VALUE_CASES",
+    "MOVE_CASES",
     "REGISTRY_PATH_CASES",
     "SIZE_TERMS",
     "Terms",

@@ -373,6 +373,10 @@ run_steps() {  # $1 label, $2 tree
       echo "gates: [$label] $name ..." >&2
       (cd "$tree" && PYTHONPATH=$(pypath "$tree") ${cmd[@]+"${cmd[@]}"}) >"$OUT/$label-$name.log" 2>&1
       rc=$?
+      if [ "$name" = sentry ]; then
+        # Decision, waiver and moved-key lines go to the gate's stderr even when the step passes.
+        grep -E '^ratchet: (decision |.*waived by checker_change|[a-z0-9-]+: moved [^ ]+ -> [^ ]+ \()' "$OUT/$label-$name.log" | sed "s/^/  $label sentry| /" >&2 || true
+      fi
       if [ "$name" = tests ]; then  # raw argv and status of each executed pass, for the T3 proof
         printf '%s\t%s\t%s\n' "$([ ${#cmd2[@]} -gt 0 ] && echo parallel || echo plain)" "$rc" "$(printf '%q ' ${cmd[@]+"${cmd[@]}"})" >"$OUT/$label-tests.passes"
       fi
