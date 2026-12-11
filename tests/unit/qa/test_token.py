@@ -58,7 +58,7 @@ def test_the_owner_must_be_the_effective_user(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     path = make(tmp_path)
-    monkeypatch.setattr(os, "geteuid", lambda: os.stat(path).st_uid + 1)
+    monkeypatch.setattr(os, "geteuid", lambda: path.stat().st_uid + 1)
     assert "owned" in refusal(path)
 
 
@@ -102,7 +102,7 @@ def test_a_file_swapped_between_the_check_and_the_open_is_refused(tmp_path: Path
         other = p.with_name("other")
         other.write_text("another secret")
         other.chmod(0o600)
-        os.replace(other, p)  # a different file, same mode and owner
+        other.replace(p)  # a different file, same mode and owner
         return io.open_read_nofollow(p)
 
     assert "changed" in refusal(path, opener=swap)

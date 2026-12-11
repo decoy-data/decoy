@@ -51,12 +51,14 @@ class Env:
 
     def events(self) -> list[str]:
         folder = self.paths.findings_root / PASS / "events"
-        return sorted(os.listdir(folder)) if folder.exists() else []
+        return sorted(p.name for p in folder.iterdir()) if folder.exists() else []
 
     def published(self) -> list[str]:
         folder = self.paths.findings_root / PASS
         return (
-            sorted(n for n in os.listdir(folder) if n.endswith(".toml")) if folder.exists() else []
+            sorted(p.name for p in folder.iterdir() if p.name.endswith(".toml"))
+            if folder.exists()
+            else []
         )
 
 

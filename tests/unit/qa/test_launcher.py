@@ -75,7 +75,7 @@ def test_a_run_publishes_every_candidate_and_prints_only_counts_and_ids(args) ->
     line = launch.launch(args, run=Podman(), sleep=lambda s: None)
     assert line.startswith("tester=p1 findings=2 issued=2 exit=ok ids=p1-")
     assert "value" not in line and "captured" not in line
-    assert len([n for n in os.listdir(args.findings_root / "pass-1") if n.endswith(".toml")]) == 2
+    assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 2
     capture = args.run_root / "pass-1" / "p1" / "capture-0.log"
     assert capture.read_bytes().startswith(b"captured") and capture.stat().st_mode & 0o777 == 0o600
     assert not (args.run_root / "pass-1" / "p1" / "inbox").exists()
@@ -85,7 +85,7 @@ def test_a_run_publishes_every_candidate_and_prints_only_counts_and_ids(args) ->
 def test_a_candidate_with_a_needle_or_the_token_is_refused_and_counted_out(args, leak: str) -> None:
     line = launch.launch(args, run=Podman(leak=leak), sleep=lambda s: None)
     assert line.startswith("tester=p1 findings=0 issued=2")
-    events = os.listdir(args.findings_root / "pass-1" / "events")
+    events = [p.name for p in (args.findings_root / "pass-1" / "events").iterdir()]
     assert len(events) == 2 and all("candidate-refused" in e for e in events)
 
 
