@@ -26,6 +26,7 @@ from tests.unit.distribution._helpers import (
 )
 
 from decoy.distribution import version_document as vd
+from decoy.distribution.release_identity import SIGNING_PRINCIPAL, SITE_ORIGIN
 
 RAW = (serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 CONTRACT = REPO_ROOT / "docs" / "distribution" / "version-endpoint-contract.md"
@@ -175,11 +176,11 @@ def test_at_k4_known_answer_constants_verify_with_real_ssh_keygen(tmp_path):
 def test_at_c1_contract_names_sshsig_urls_namespace_identity_and_command():
     text = CONTRACT.read_text()
     for needle in (
-        "https://decoy.dev/cli/version.json.sshsig",
-        "https://decoy.dev/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig",
-        "decoy-release@decoy.dev",
+        f"{SITE_ORIGIN}/cli/version.json.sshsig",
+        f"{SITE_ORIGIN}/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig",
+        SIGNING_PRINCIPAL,
         'namespaces="decoy-release"',
-        "ssh-keygen -Y verify -f allowed_signers -I decoy-release@decoy.dev "
+        f"ssh-keygen -Y verify -f allowed_signers -I {SIGNING_PRINCIPAL} "
         "-n decoy-release -s version.json.sshsig < version.json",
     ):
         assert needle in text
@@ -214,7 +215,7 @@ def test_at_c1_generated_artifacts_carry_no_sshsig_field(tmp_path):
 
     (tmp_path / f"{name}.sig").write_text("c2ln\n")
     (tmp_path / f"{name}.sha256").write_text(hashlib.sha256(b"x").hexdigest() + f"  {name}\n")
-    art = mvd.collect_artifacts(tmp_path, version="1.0.0", base_url="https://decoy.dev/cli")
+    art = mvd.collect_artifacts(tmp_path, version="1.0.0", base_url=f"{SITE_ORIGIN}/cli")
     assert {k for entry in art.values() for k in entry} == {"url", "sha256", "sig"}
 
 

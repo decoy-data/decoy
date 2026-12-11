@@ -12,18 +12,18 @@ than crashing.
 ## Location
 
 ```
-https://decoy.dev/cli/version.json        the signed document (canonical JSON)
-https://decoy.dev/cli/version.json.sig    detached Ed25519 signature (base64) over the file bytes
-https://decoy.dev/cli/version.json.sshsig the same key's signature in SSHSIG format (armored)
+https://trydecoy.com/cli/version.json        the signed document (canonical JSON)
+https://trydecoy.com/cli/version.json.sig    detached Ed25519 signature (base64) over the file bytes
+https://trydecoy.com/cli/version.json.sshsig the same key's signature in SSHSIG format (armored)
 ```
 
 Per-version bundles live under the same base:
 
 ```
-https://decoy.dev/cli/<version>/decoy-<version>-<target>.tar.gz
-https://decoy.dev/cli/<version>/decoy-<version>-<target>.tar.gz.sha256
-https://decoy.dev/cli/<version>/decoy-<version>-<target>.tar.gz.sig
-https://decoy.dev/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig
+https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz
+https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz.sha256
+https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz.sig
+https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig
 ```
 
 ## SSHSIG sidecars
@@ -35,13 +35,13 @@ schema does not change: a bundle's `.sshsig` URL is its artifact `url` plus `.ss
 document carries no `sshsig` field.
 
 - Namespace: `decoy-release`
-- Identity: `decoy-release@decoy.dev`
+- Identity: `decoy-release@trydecoy.com`
 - `allowed_signers` holds one line, with the release key as a base64 `ssh-ed25519` blob:
-  `decoy-release@decoy.dev namespaces="decoy-release" ssh-ed25519 <base64 key blob>`
+  `decoy-release@trydecoy.com namespaces="decoy-release" ssh-ed25519 <base64 key blob>`
 - Verify (exit 0 means the signature is good):
 
 ```
-ssh-keygen -Y verify -f allowed_signers -I decoy-release@decoy.dev -n decoy-release -s version.json.sshsig < version.json
+ssh-keygen -Y verify -f allowed_signers -I decoy-release@trydecoy.com -n decoy-release -s version.json.sshsig < version.json
 ```
 
 ## Document shape

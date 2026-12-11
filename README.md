@@ -46,10 +46,14 @@ Some of this is not on `main` yet. Planned and in progress, with their roadmap r
 ## Install
 
 Decoy ships as a signed bundle for Linux and macOS: a managed Python, the matching engine, the
-native Rust companion and the CLI. One command installs it and puts `decoy` on your `PATH`:
+native Rust companion and the CLI. One command installs it and puts `decoy` on your `PATH`.
+Once the download is live, the command fetches the signed install script from `trydecoy.com`,
+which checks the bundle checksum and signature, installs the bundle and adds `decoy` to your `PATH`.
+
+The download is not published yet. The command below does not work until it is.
 
 ```sh
-curl -LsSf https://decoy.dev/cli/install.sh | sh
+curl -LsSf https://trydecoy.com/cli/install.sh | sh
 decoy --version
 decoy doctor
 ```

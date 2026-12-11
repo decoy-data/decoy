@@ -12,10 +12,14 @@ dropping to the slow path.
 
 ## Quick install
 
-Linux / macOS:
+Linux / macOS: once the download is live, this command fetches the install script from
+`trydecoy.com`, checks the bundle checksum and signature, installs the bundle and prints the
+directory to add to your `PATH`.
+
+The download is not published yet. The command below does not work until it is.
 
 ```sh
-curl -LsSf https://decoy.dev/cli/install.sh | sh
+curl -LsSf https://trydecoy.com/cli/install.sh | sh
 ```
 
 Windows is **not supported at launch** (see Supported platforms below).

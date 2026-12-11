@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://decoy.dev/schemas/decoy-error-v1.schema.json",
+  "$id": "https://github.com/decoy-data/decoy/blob/main/docs/schemas/decoy-error-v1.schema.json",
   "title": "Decoy CLI error object (version 1)",
   "description": "The one object a command writes to stdout under --json when it fails. The five named members are fixed. Any other member is per-command context (for example config, source, output, mode, or run's error_kind) and must hold JSON values only. No member carries data values.",
   "type": "object",
