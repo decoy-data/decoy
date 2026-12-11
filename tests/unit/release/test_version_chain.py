@@ -28,13 +28,18 @@ def _tree(root: Path, *, pyproject: str = V, module: str = V) -> Path:
 
 
 def _wheel(
-    root: Path, version: str = V, *, dist: str = "decoy_cli", meta: str | None = None
+    root: Path,
+    version: str = V,
+    *,
+    dist: str = "decoy_cli",
+    meta: str | None = None,
+    named: str = V,
 ) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    path = root / f"{dist}-{V}-py3-none-any.whl"
+    path = root / f"{dist}-{named}-py3-none-any.whl"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(
-            f"{dist}-{V}.dist-info/METADATA",
+            f"{dist}-{named}.dist-info/METADATA",
             meta
             if meta is not None
             else f"Metadata-Version: 2.1\nName: {dist}\nVersion: {version}\n",
@@ -259,7 +264,7 @@ def test_a_missing_interpreter_is_a_refusal(tmp_path: Path) -> None:
 def test_a_release_candidate_tag_passes_every_link(tmp_path: Path) -> None:
     rc = "1.0.0rc1"
     tree = _tree(tmp_path / "t", pyproject=rc, module=rc)
-    wheel = _wheel(tmp_path / "w", rc)
+    wheel = _wheel(tmp_path / "w", rc, named=rc)
     stage = _stage(tmp_path / "s", "a", info=rc, manifest=rc)
     assert chain.check_version(f"v{rc}", tree=tree, wheels=[wheel], stages=[stage]) == rc
 
@@ -287,3 +292,43 @@ def test_a_bad_tag_is_a_link_one_refusal(tag: str, capsys: pytest.CaptureFixture
     with pytest.raises(StepFailed):
         chain.check_version(tag)
     assert capsys.readouterr().err == "version chain: link 1\n"
+
+
+def test_a_wheel_named_for_another_version_is_link_four(tmp_path: Path) -> None:
+    rc = "1.0.0rc1"
+    mismatched = _wheel(tmp_path / "w", rc, named=V)  # METADATA rc, filename 1.0.0
+    assert chain.bad_link(rc, wheels=[mismatched]) == 4
+    assert chain.bad_link(V, wheels=[mismatched]) == 4
+    renamed = _wheel(tmp_path / "w2", V, named=rc)  # METADATA 1.0.0, filename rc
+    assert chain.bad_link(V, wheels=[renamed]) == 4
+
+
+def test_link_five_reads_strict_utf8_json(good: Good) -> None:
+    stage = good.stages[0]
+    (stage / "manifest.json").write_bytes(json.dumps({"version": V}).encode("utf-16"))
+    assert chain.bad_link(V, stages=good.stages) == 5
+    (stage / "manifest.json").write_text(json.dumps({"version": V}))
+    (stage / "BUNDLE_INFO.json").write_text(f'{{"version": "{BAD}", "version": "{V}"}}')
+    assert chain.bad_link(V, stages=good.stages) == 5
+
+
+def test_two_version_bindings_fail_link_three(tmp_path: Path) -> None:
+    tree = _tree(tmp_path / "a")
+    (tree / "src" / "decoy" / "_version.py").write_text(
+        f'__version__ = "{V}"\n__version__: str = "1.0.1"\n'
+    )
+    assert chain.bad_link(V, tree=tree) == 3
+    only = _tree(tmp_path / "b")
+    (only / "src" / "decoy" / "_version.py").write_text(f'__version__: str = "{V}"\n')
+    assert chain.bad_link(V, tree=only) is None
+    bare = _tree(tmp_path / "c")
+    (bare / "src" / "decoy" / "_version.py").write_text("__version__: str\n")
+    assert chain.bad_link(V, tree=bare) == 3
+
+
+def test_non_utf8_child_output_is_a_tool_failure(tmp_path: Path) -> None:
+    stub = _stub(tmp_path / "x", "")
+    (tmp_path / "x" / "ctl" / "out").write_bytes(b"decoy \xff\xfe\n")
+    with pytest.raises(StepFailed) as raised:
+        chain.installed_version(stub)
+    assert raised.value.code == "release_tool_failed"

@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import ast
 import email.parser
-import json
 import re
 import sys
 import zipfile
@@ -66,12 +65,18 @@ def _tree_version_file(tree: Path, expected: str) -> bool:
     """Read the one `__version__` assignment as a literal. The module is never imported."""
     try:
         module = ast.parse((tree / "src" / "decoy" / "_version.py").read_text(encoding="utf-8"))
-        found = [
-            ast.literal_eval(node.value)
-            for node in module.body
-            if isinstance(node, ast.Assign)
-            and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets)
-        ]
+        found = []
+        for node in module.body:
+            if isinstance(node, ast.Assign):
+                names = node.targets
+            elif isinstance(node, ast.AnnAssign):
+                names = [node.target]
+            else:
+                continue
+            if any(isinstance(t, ast.Name) and t.id == "__version__" for t in names):
+                if node.value is None:
+                    return False
+                found.append(ast.literal_eval(node.value))
     except (OSError, SyntaxError, ValueError):
         return False
     return len(found) == 1 and found[0] == expected
@@ -96,17 +101,18 @@ def _wheel_version(wheel: Path) -> str | None:
 
 
 def _wheels_match(wheels: Sequence[Path], expected: str) -> bool:
-    """Every `decoy-cli` wheel carries `expected`, and there is at least one."""
+    """Every `decoy-cli` wheel is named for `expected` and its METADATA says the same, and there
+    is at least one. The installer asks pip for `decoy-cli==<version>`, so the name counts."""
     seen = 0
     for wheel in wheels:
         try:
-            dist, _version, _build, _tags = parse_wheel_filename(Path(wheel).name)
+            dist, named, _build, _tags = parse_wheel_filename(Path(wheel).name)
         except InvalidWheelFilename:
             return False
         if dist != _CLI_DIST:
             continue
         seen += 1
-        if _wheel_version(Path(wheel)) != expected:
+        if str(named) != expected or _wheel_version(Path(wheel)) != expected:
             return False
     return seen > 0
 
@@ -117,7 +123,7 @@ def _stages_match(stages: Sequence[Path], expected: str) -> bool:
     for stage in stages:
         for name in _STAGE_FILES:
             try:
-                doc = json.loads((Path(stage) / name).read_bytes())
+                doc = candidate_mod.strict_json((Path(stage) / name).read_bytes())
                 if doc["version"] != expected:
                     return False
             except (OSError, ValueError, KeyError, TypeError):
@@ -194,7 +200,7 @@ def installed_version(stage_python: Path | str) -> str:
     argv = [str(stage_python), "-I", "-B", "-m", "decoy", "--version"]
     try:
         done = _rel_inputs._run_tool(argv, bundled_python=stage_python)
-    except OSError:
+    except (OSError, UnicodeDecodeError):
         raise StepFailed("release_tool_failed") from None
     if done.returncode != 0:
         raise StepFailed("release_tool_failed")
