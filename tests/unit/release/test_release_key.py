@@ -9,7 +9,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import sign_release
-from packaging_tools._verified_install import StepFailed
+from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins, public_pem
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._stage_fixture import ROOT
@@ -169,3 +169,14 @@ def test_a_bad_pin_refuses_before_the_key_is_read(
     monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", _private_pem(Ed25519PrivateKey.generate()))
     _refused("sign_key_mismatch")
     assert calls.loader == 0
+
+
+def test_a_decoy_package_of_another_checkout_is_refused(
+    release_pins: ReleasePins, calls: Calls, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    other = tmp_path / "other-worktree" / "src" / "decoy" / "distribution"
+    other.mkdir(parents=True)
+    monkeypatch.setattr(release_key, "__file__", str(other / "x.py"))
+    monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", _private_pem(release_pins.k1))
+    _refused("candidate_rotation_mismatch")
+    assert (calls.pin, calls.loader) == (0, 0)

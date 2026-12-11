@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import candidate
-from packaging_tools._verified_install import StepFailed
+from packaging_tools.verified_install import StepFailed
 from tests.unit.release._rel_loader import load_rel
 
 chain = load_rel("_rel_chain")

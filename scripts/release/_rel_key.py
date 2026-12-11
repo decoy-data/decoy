@@ -11,8 +11,8 @@ from __future__ import annotations
 import _rel_inputs  # noqa: F401  (puts the repo root on sys.path)
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from packaging_tools import sign_release
-from packaging_tools._verified_install import StepFailed
+from packaging_tools import candidate, sign_release
+from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import release_identity, signing
 from decoy.distribution import release_key as pin
@@ -24,6 +24,8 @@ def release_key() -> Ed25519PrivateKey:
         release_identity.validate()
     except release_identity.ReleaseIdentityError:
         raise StepFailed("release_identity_mismatch") from None
+    if not candidate.own_package():  # the pin must be this checkout's, not another worktree's
+        raise StepFailed("candidate_rotation_mismatch")
     try:
         pinned = pin.committed_main_pem()
     except pin.NoPinnedKeyError:

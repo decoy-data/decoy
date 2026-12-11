@@ -254,7 +254,9 @@ class CommittedPins:
 _CHECKOUT_PACKAGE = Path(__file__).resolve().parents[1] / "src" / "decoy"
 
 
-def _own_package() -> bool:
+def own_package() -> bool:
+    """True when the imported `decoy` trust modules are this checkout's. The one check behind
+    `committed_pins` and the release key boundary."""
     return all(
         Path(module.__file__ or "").resolve().is_relative_to(_CHECKOUT_PACKAGE)
         for module in (release_key, key_rotation_mod)
@@ -273,7 +275,7 @@ def committed_pins() -> CommittedPins:
     """The committed pins, each equal to the canonical form of its own text, and the committed
     statement, checked by `key_rotation.check_release_pins`. No argument: a set is only ever
     checked against the pins of this checkout. No key is loaded."""
-    if not _own_package():
+    if not own_package():
         raise ValueError("candidate_rotation_mismatch")
     main_text = _pin_text(release_key._KEY_FILE)
     if release_key.PLACEHOLDER_MARKER in main_text:

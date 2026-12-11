@@ -31,7 +31,7 @@ import _rel_inputs
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
 from packaging.version import InvalidVersion, Version
 from packaging_tools import candidate as candidate_mod
-from packaging_tools._verified_install import StepFailed
+from packaging_tools.verified_install import StepFailed
 
 _TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?)")
 _CLI_DIST = canonicalize_name("decoy-cli")
