@@ -48,7 +48,7 @@ def test_show_template_dumps_raw_yaml_to_stdout():
     """CLI.3 (2026-06-02): templates rewritten to V2 shape; the body now
     declares `version: 2` + `tables[].columns` instead of V1 `masking_rules`.
     """
-    result = runner.invoke(app, ["show", "template", "minimal"])
+    result = runner.invoke(app, ["show", "template", "minimal", "--yaml"])
     assert result.exit_code == 0
     parsed = yaml.safe_load(result.stdout)
     assert parsed is not None
@@ -61,7 +61,7 @@ def test_show_template_dumps_raw_yaml_to_stdout():
 def test_show_template_each_bundled_template_parses_as_yaml():
     """Every bundled template must round-trip through PyYAML."""
     for name in template_names():
-        result = runner.invoke(app, ["show", "template", name])
+        result = runner.invoke(app, ["show", "template", name, "--yaml"])
         assert result.exit_code == 0, f"{name} exited {result.exit_code}"
         parsed = yaml.safe_load(result.stdout)
         assert parsed is not None, f"{name} parsed to None"
@@ -75,7 +75,7 @@ def test_show_template_unknown_suggests_close_match():
 
 
 def test_show_template_json_envelope():
-    result = runner.invoke(app, ["show", "template", "hipaa", "--json"])
+    result = runner.invoke(app, ["show", "template", "hipaa", "--json", "--yaml"])
     assert result.exit_code == 0
     payload = _json.loads(result.stdout)
     assert payload["command"] == "show template"
@@ -99,9 +99,10 @@ def test_show_template_pipe_to_file_then_validate(tmp_path):
     `decoy validate` is concerned.
     """
     for name in ("minimal", "hipaa", "pci", "gdpr"):
-        result = runner.invoke(app, ["show", "template", name])
-        assert result.exit_code == 0
-        out = tmp_path / f"{name}.yaml"
-        out.write_text(result.stdout, encoding="utf-8")
-        validated = runner.invoke(app, ["validate", "config", str(out)])
-        assert validated.exit_code == 0, f"{name} failed validate: {validated.output}"
+        for flags, suffix in (([], "decoy"), (["--yaml"], "yaml")):
+            result = runner.invoke(app, ["show", "template", name, *flags])
+            assert result.exit_code == 0
+            out = tmp_path / f"{name}.{suffix}"
+            out.write_text(result.stdout, encoding="utf-8")
+            validated = runner.invoke(app, ["validate", "config", str(out)])
+            assert validated.exit_code == 0, f"{name}.{suffix} failed validate: {validated.output}"

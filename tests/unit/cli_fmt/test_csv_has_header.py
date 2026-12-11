@@ -77,24 +77,6 @@ def test_api_path_source_states_has_header(tmp_path: Path) -> None:
     assert _stage_source_entry("t", tmp_path / "a.csv", [], None)["has_header"] is True
 
 
-@pytest.mark.parametrize("delimiter", [None, "\t"])
-def test_init_scaffold_yaml_states_has_header(tmp_path: Path, delimiter: str | None) -> None:
-    from decoy.cli._init_inference import Inference
-    from decoy.cli.init import _build_scaffold_yaml
-
-    body = _build_scaffold_yaml(
-        input_path=tmp_path / "in.csv",
-        output_path=tmp_path / "out.csv",
-        column_names=["a"],
-        inferences={"a": Inference(strategy="redact", review="redact a")},
-        file_format="csv",
-        delimiter=delimiter,
-    )
-    sources = _csv_sources(yaml.safe_load(body))
-    assert sources
-    assert all(s.get("has_header") is True for s in sources)
-
-
 def _engine_has_column_names_file() -> bool:
     from decoy_engine.config import FileSource
 

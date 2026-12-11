@@ -14,7 +14,7 @@ refuse. Both call sites route through the two functions here instead:
   under `--native`, or `--native` on a shape that can never route through
   the unified slice).
 - `post_run_verify`: after `run_pipeline` returns and BEFORE either write
-  point (the CLI's `_write_mask_outputs` / `mask()`'s own return), asserts
+  point (the delivery sink / `mask()`'s own return), asserts
   that `--native` actually got a compiled kernel to run. Raises
   `NativeGateError` otherwise, so nothing is written.
 
@@ -46,7 +46,10 @@ design decision to hide.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
+
+if TYPE_CHECKING:
+    from decoy_engine import ExecutionResult, NativeCompanionStatus
 
 NativeIntent = Literal["default", "require", "disable"]
 
@@ -55,30 +58,6 @@ NativeIntent = Literal["default", "require", "disable"]
 # so it is untrusted for direct display (known failure mode: an over-long or
 # non-printable value; see the plan's "Known failure modes" section).
 _ABI_DISPLAY_MAX_LEN = 200
-
-# The full native-admitted strategy set, mirroring the engine's CURRENT
-# `ALLOWED_OPERATOR_IDS` (`_unified_slice_admission.py`) via
-# `OPERATOR_ID_BY_STRATEGY`'s strategy-name keys. Remediation round 1: the
-# original build hardcoded a 4-strategy set (passthrough/redact/truncate/
-# hash) per the plan's own build-time correction #3, which was accurate when
-# the plan's PLAN-gate ran but had already been overtaken by engine main
-# landing native_categorical/native_bucket_perturb/native_group_key days
-# earlier -- a stale-plan-fact bug, not a build mistake, but the CLI must
-# match the engine it actually ships against, not a snapshot of it. Keep
-# this set in lockstep with the engine's admission allowlist; a mismatch
-# either falsely blocks an admitted shape (this set too narrow) or
-# falsely offers eligibility for a shape the engine declines (too wide).
-_NATIVE_STRATEGIES = frozenset(
-    {"passthrough", "redact", "truncate", "hash", "categorical", "bucket_perturb", "group_key"}
-)
-
-# The subset of `_NATIVE_STRATEGIES` whose native execution needs the
-# compiled companion loadable at all (mirrors
-# `_COMPANION_DEPENDENT_OPERATOR_IDS`): passthrough/redact/truncate run
-# native via the coordinator alone, with no companion involvement (state
-# (b), "unified slice (no compiled kernel)"). A table needs company health
-# only when it uses one of THESE.
-_COMPANION_DEPENDENT_STRATEGIES = frozenset({"hash", "categorical", "bucket_perturb", "group_key"})
 
 
 class NativeGateError(Exception):
@@ -96,6 +75,13 @@ class NativeGateError(Exception):
     def __init__(self, message: str, *, code: str) -> None:
         self.code = code
         super().__init__(message)
+
+
+CHUNKED_NATIVE_REFUSAL = (
+    "--native is not supported with --chunked: the chunked route does not verify "
+    "compiled-kernel evidence before it publishes. Drop --native; the route label shows "
+    "whether a compiled kernel ran."
+)
 
 
 @dataclass(frozen=True)
@@ -170,19 +156,11 @@ def _remediation(reason: str) -> str:
 def is_unified_slice_candidate(*, chunked: bool, any_generate: bool) -> bool:
     """The COARSE, pre-run candidate check: non-chunked and mask-only.
 
-    This is deliberately cheaper than `static_native_eligibility` -- it is
+    This is deliberately cheap: it is
     what Stage 0 uses to reject `--native --chunked` and `--native` on a
     generate/mixed config before any dispatch (plan approach 2), without
     knowing yet whether the shape will actually be admitted."""
     return not chunked and not any_generate
-
-
-def _has_when_gate(column: dict[str, Any]) -> bool:
-    """Mirrors the engine's own `_has_when_gate` (`_unified_slice_admission.py`):
-    a `when:` predicate gates masking to matching rows only, which the
-    coordinator does not implement, so any column carrying one declines."""
-    when = column.get("when")
-    return when is not None and when != {}
 
 
 def source_is_materialized(entry: Any) -> bool:
@@ -193,102 +171,44 @@ def source_is_materialized(entry: Any) -> bool:
     return isinstance(entry, dict) and isinstance(entry.get("path"), str)
 
 
-# Mirrors the engine's `_ADMITTED_SOURCE_FORMATS` (unified-slice admission).
-_NATIVE_SOURCE_FORMATS = frozenset({"parquet", "csv", "fixed_width"})
+def _code_token(reason: str) -> str:
+    """The engine's companion reason as a reason-code token: `-` becomes `_`.
 
-
-def static_native_eligibility(config_dict: dict[str, Any]) -> bool:
-    """Config-shape-only static approximation of "would this job's admission
-    even reach the companion-health gate": a single non-FK csv/parquet/fixed_width
-    file mask table, every column strategy in the set the unified slice currently
-    admits (`_NATIVE_STRATEGIES`), at least one companion-dependent column
-    (hash/categorical/bucket_perturb/group_key -- the only strategies
-    admission gates on companion health for for `_COMPANION_DEPENDENT_
-    STRATEGIES`), and none of the config-visible declines
-    `cheap_admission`/`resident_contract_admission` check: validators,
-    quarantine, post-scan integrity, a `vault: true` column, table-level `transforms`,
-    or a per-column `when:` gate.
-
-    This is the SAME "config-shape half" of the eligibility predicate
-    `decoy validate preflight`'s labeled-static-possibility line uses (plan approach
-    4, open question 5): it cannot see the resolved route, the source
-    profile, the resident Arrow table, or a live `--vault` writer (that
-    needs the caller's own runtime state -- see `pre_execution_gate`'s
-    `vault_active` parameter), so it is an approximation, not a guarantee.
-    Used to scope the default-intent broken-companion fail-closed check
-    (and the absent-companion info hint) to jobs that could plausibly have
-    wanted native, so an unrelated FK, transform, quarantine, or
-    passthrough-only job never trips on a broken companion it was never
-    going to use.
+    The engine spells some reasons with hyphens (`kat-corrupt`), which `emit_error` refuses in
+    a `code`. The message text keeps the engine's own spelling.
     """
-    from decoy_engine.config import post_scan_integrity_requested
+    return reason.replace("-", "_")
 
-    tables = config_dict.get("tables")
-    if not isinstance(tables, list) or len(tables) != 1:
-        return False
-    table = tables[0]
-    if not isinstance(table, dict) or not table.get("columns"):
-        return False
-    if config_dict.get("relationships"):
-        return False
-    if config_dict.get("validators"):
-        return False
-    if config_dict.get("quarantine"):
-        return False
-    if post_scan_integrity_requested(config_dict):
-        return False
-    if table.get("transforms"):
-        return False
-    columns = table.get("columns")
-    if not isinstance(columns, list) or not columns:
-        return False
-    if not all(isinstance(c, dict) for c in columns):
-        return False
-    if any(c.get("vault") for c in columns):
-        return False
-    if any(_has_when_gate(c) for c in columns):
-        return False
-    if any(
-        c.get("strategy") == "categorical"
-        and not (c.get("deterministic") or c.get("allow_collisions"))
-        for c in columns
-    ):
-        # Mirrors `is_deterministic_categorical` (`_operator_config_
-        # rejections.py`): a categorical column defaults to the RANDOM path
-        # (`deterministic: false`), which the compiler's own
-        # `categorical_not_deterministic` rejection declines from native
-        # regardless of companion health -- a plain `strategy: categorical`
-        # column (no `deterministic`/`allow_collisions` override) is common
-        # and must not be treated as eligible.
-        return False
-    strategies = {c.get("strategy") for c in columns}
-    if not strategies <= _NATIVE_STRATEGIES:
-        return False
-    if not strategies & _COMPANION_DEPENDENT_STRATEGIES:
-        return False
-    name = table.get("name")
-    sources = config_dict.get("sources")
-    if not isinstance(sources, dict):
-        return False
-    materialized = {key for key, entry in sources.items() if source_is_materialized(entry)}
-    if materialized != {name}:
-        # Admission requires the resident sources to be EXACTLY {table}
-        # (`_unified_slice_admission.py`'s `set(caller_sources) != {table}`
-        # decline). `caller_sources` is what the CLI loader actually
-        # materialized, not every declared key: a declared entry the loader
-        # skips (no `path`, e.g. a cloud reference) never reaches admission,
-        # so comparing raw declared keys here would wrongly decline.
-        return False
-    source = sources[name]
-    if not isinstance(source, dict):
-        return False
-    if source.get("type") != "file":
-        return False
-    # Exact match on the declared format, matching admission's own check
-    # (`source_descriptor.get("format") not in _ADMITTED_SOURCE_FORMATS`) --
-    # no path-suffix fallback, so the extension never decides eligibility
-    # (the engine goes by the declared format, not the extension).
-    return source.get("format") in _NATIVE_SOURCE_FORMATS
+
+def require_companion(
+    *, intent: NativeIntent, opt_out: str, status: NativeCompanionStatus | None = None
+) -> None:
+    """COMPANION-REQUIRED: a default-intent run needs a healthy companion.
+
+    Returns at once for `require` (Stage 1 checks it) and `disable` (the opt-out). For
+    `default`, probes once (or uses the injected `status`) and raises `NativeGateError`
+    with code `native_required_<reason>` unless `status.ok`. `opt_out` is the caller's own
+    spelling of the opt-out: "--no-native" for the CLI, "native=False" for mask().
+
+    The message holds fixed text and the engine's reason token only. It never carries
+    `status.cause`, `abi_actual` or a path: those come from the installed artifact."""
+    if intent != "default":
+        return
+    if status is None:
+        status = _probe_status()
+    if status.ok:
+        return
+    token = _code_token(status.reason)
+    if status.present:
+        problem = f"the installed one is not usable ({token}). Reinstall Decoy"
+    else:
+        problem = "it is not installed. Install Decoy"
+    raise NativeGateError(
+        f"decoy needs the decoy-engine-native companion, and {problem} from the signed "
+        "bundle, which includes it (see `decoy explain native`), or rerun with "
+        f"{opt_out} to run on the Python path.",
+        code=f"native_required_{token}",
+    )
 
 
 def pre_execution_gate(
@@ -302,24 +222,24 @@ def pre_execution_gate(
 ) -> PreGateResult:
     """Resolve `intent` + the companion probe into what to pass
     `run_pipeline`, before it is ever called. May raise `NativeGateError`
-    (Stage 0/1 of approach 2, and the broken-companion classification of
-    approach 3). `status` is accepted for test injection; omit it to probe
-    the real companion. `vault_active` is whether the CALLER actually built
-    a vault writer for this run (`decoy run --vault`) -- admission declines
-    a live vault writer regardless of config shape, so the default-intent
-    scoping below needs this precise runtime fact, not just a `vault: true`
-    column marker (`static_native_eligibility` already checks that marker
-    as its own config-shape proxy; this ANDs the exact answer on top)."""
+    (Stage 0/1 of approach 2) and only under `--native`. A default run is
+    never refused here: `require_companion` makes that call earlier. `status` is
+    accepted for test injection; omit it to probe the real companion. `vault_active` is whether the CALLER actually
+    built a vault writer for this run (`decoy run --vault`): admission
+    declines a live vault writer regardless of config shape, so `--native`
+    refuses it. `config_dict` is kept for the callers' signature; the gate
+    holds no copy of the engine's native rules."""
     candidate = is_unified_slice_candidate(chunked=chunked, any_generate=any_generate)
 
     if intent == "require":
         if not candidate:
+            if chunked and not any_generate:
+                raise NativeGateError(CHUNKED_NATIVE_REFUSAL, code="native_require_not_a_candidate")
             raise NativeGateError(
-                "--native applies only to a non-chunked, mask-only run: this "
-                "invocation is chunked or includes a generate table, neither of "
-                "which ever routes through the unified slice, so it could never "
-                "show compiled-kernel evidence. Drop --native, or drop --chunked "
-                "/ the generate table.",
+                "--native applies only to a mask-only run: this invocation includes a "
+                "generate table, which never routes through the unified slice, so it could "
+                "never show compiled-kernel evidence. Drop --native, or drop the generate "
+                "table.",
                 code="native_require_not_a_candidate",
             )
         if vault_active:
@@ -339,7 +259,7 @@ def pre_execution_gate(
             raise NativeGateError(
                 "--native requires a healthy decoy-engine-native companion, but "
                 f"the probe reports {status.reason!r} ({_remediation(status.reason)}).",
-                code=f"native_require_{status.reason}",
+                code=f"native_require_{_code_token(status.reason)}",
             )
         return PreGateResult(unified_slice_enabled=True)
 
@@ -357,33 +277,79 @@ def pre_execution_gate(
         return PreGateResult(unified_slice_enabled=False, warn_message=warn_message)
 
     # intent == "default": inherit the engine's own default (unified slice
-    # stays enabled; admission decides). Only scope the companion
-    # classification to a job that could plausibly have wanted native, so an
-    # unrelated job is never blocked (or hinted at) by an install it would
-    # never touch.
-    if vault_active or not candidate or not static_native_eligibility(config_dict):
-        return PreGateResult(unified_slice_enabled=True)
-    if status is None:
-        status = _probe_status()
-    if status.reason == "absent":
-        return PreGateResult(
-            unified_slice_enabled=True,
-            info_message=(
-                "native acceleration is not installed; run `decoy explain native` "
-                "for current install status. Running on the Python fallback."
-            ),
-        )
-    if not status.ok:
-        # Present but broken (abi-mismatch / kat-corrupt / load-error): a
-        # deployment defect, not portable-package operation -- fail closed by
-        # default rather than silently degrade to the pandas oracle (plan
-        # approach 3's rationale). `--no-native` is the documented rollback.
-        raise NativeGateError(
-            "the decoy-engine-native companion is present but not usable "
-            f"({status.reason}); {_remediation(status.reason)}.",
-            code=f"native_companion_{status.reason}",
-        )
+    # stays enabled; admission decides). The CLI keeps no copy of the native
+    # rules. The companion requirement runs earlier, in `require_companion`; a default run
+    # that reaches this point has a healthy companion.
     return PreGateResult(unified_slice_enabled=True)
+
+
+FALLBACK_HINT = (
+    "Compiled kernels come with the signed bundle; run `decoy explain native` "
+    "to see what is missing."
+)
+
+
+def fallback_notice(result: ExecutionResult, *, intent: NativeIntent) -> str | None:
+    """The line to print after a run, or None. Only the default intent prints.
+
+    The text is the engine's registered summary plus one fixed hint; an
+    unregistered code (a newer engine) prints nothing.
+    """
+    if intent != "default":
+        return None
+    from decoy_engine import reasons
+
+    spec = reasons.find("warning", result.native_fallback_code)
+    if spec is None:
+        return None
+    return f"{spec.summary} {FALLBACK_HINT}"
+
+
+def _chunked_table_blocks(quality_metrics: dict[str, Any]) -> list[dict[str, Any]]:
+    """The per-table `chunked_route` evidence blocks of a streamed run, one per routed table.
+
+    The engine writes one block for a single table, one per table for a multi-table split
+    (`chunked_route_by_table`) and one per mask table for the mixed route. The same blocks
+    `route_summary` reads for its run-wide view.
+    """
+    by_table = quality_metrics.get("chunked_route_by_table")
+    if isinstance(by_table, dict) and by_table:
+        found = list(by_table.values())
+    else:
+        mixed = (quality_metrics.get("mixed_route") or {}).get("mask_tables")
+        if isinstance(mixed, dict) and mixed:
+            found = [m.get("chunked_route") for m in mixed.values() if isinstance(m, dict)]
+        else:
+            found = [quality_metrics.get("chunked_route")]
+    return [b for b in found if isinstance(b, dict)]
+
+
+def _chunked_route_label(quality_metrics: dict[str, Any]) -> str:
+    """The label of a `--chunked` run, from the engine's executed-backend evidence per table.
+
+    One table counts as native when a compiled kernel ran and nothing else did, as mixed when a
+    kernel ran beside Python or Arrow columns, and as pandas otherwise (an Arrow-plus-Python
+    table is pandas: no kernel ran). The evidence is what executed, not what was admitted, because
+    a run can finish with nothing executed. A table the engine declined as `empty_input` ran
+    nothing and is left out. The engine's `route_summary` answers each table, so the CLI keeps no
+    copy of the backend names.
+    """
+    from decoy_engine import reasons, route_summary
+
+    states: list[str] = []
+    for block in _chunked_table_blocks(quality_metrics):
+        if block.get("reroute_reason") == reasons.route.EMPTY_INPUT:
+            continue
+        summary = route_summary({"chunked_route": block})
+        if not summary.compiled_kernel_ran:
+            states.append("pandas")
+        else:
+            states.append("native" if summary.backend_mix == "compiled" else "mixed")
+    if states and all(s == "native" for s in states):
+        return "chunked stream (native)"
+    if any(s != "pandas" for s in states):
+        return "chunked stream (mixed)"
+    return "chunked stream (pandas)"
 
 
 def classify_route(
@@ -397,15 +363,14 @@ def classify_route(
     `compiled_kernel_executed`), never the requested flag, so a rerouted job
     is never mislabeled.
 
-    `--chunked` runs have no `ExecutionResult` (the chunked path streams
-    per-chunk and returns nothing to classify), so `quality_metrics` is
-    `None` for them; the engine has one execution adapter, so their label
-    is fixed."""
+    A `--chunked` run is the strict stream of the same `run_pipeline` call, so its label comes
+    from the executed-backend evidence of each routed table in `quality_metrics`. It is never a
+    unified-slice candidate, so `applicable` is `False` and `state` is `None` whatever ran."""
     if chunked:
         return RouteClassification(
             applicable=False,
             state=None,
-            label="pandas chunked stream",
+            label=_chunked_route_label(quality_metrics or {}),
         )
 
     qm = quality_metrics or {}
@@ -422,6 +387,19 @@ def classify_route(
 
     activation = qm.get("unified_slice_activation")
     if activation is None:
+        # The streamed lane runs its own native chunked core and records no unified-slice block;
+        # the engine's route summary says whether a compiled kernel executed (E5).
+        from decoy_engine import route_summary
+
+        summary = route_summary(qm)
+        if summary.route == "auto_chunk":
+            return RouteClassification(
+                applicable=True,
+                state="native" if summary.native_executed else "pandas",
+                label="native (compiled kernel)"
+                if summary.native_executed
+                else "pandas (streamed lane)",
+            )
         return RouteClassification(applicable=True, state="pandas", label="pandas (legacy adapter)")
 
     nodes = activation.get("nodes") or {}
@@ -472,8 +450,8 @@ __all__ = [
     "is_unified_slice_candidate",
     "post_run_verify",
     "pre_execution_gate",
+    "require_companion",
     "run_pipeline_kwargs",
     "sanitize_abi",
     "source_is_materialized",
-    "static_native_eligibility",
 ]

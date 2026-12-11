@@ -17,6 +17,9 @@ from tests.command_tree import json_leaf_commands
 from tests.e2e.release_freeze.write_shapes import SNAPSHOT
 from tests.sentry.layout import map_paths, section
 from tests.sentry.release import _tags
+from tests.sentry.release._census import classify, experimental_names, live
+
+from decoy._stability import EXPERIMENTAL_COMMANDS
 
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "docs" / "release" / "frozen-surfaces.md"
@@ -24,6 +27,10 @@ VERSIONING = ROOT / "docs" / "release" / "versioning.md"
 HEADER = ("Surface", "Completeness source", "Owning code", "Pinning test or snapshot")
 SURFACE, SOURCE, OWNER, TEST = range(4)
 KNOWN_LIMIT = re.compile(r"accepted-known-limit: \S+")
+FROZEN_HEADING = "## Frozen surfaces table"
+EXPERIMENTAL_HEADING = "## Experimental surfaces"
+TIERS_HEADING = "## Stability tiers"
+ENGINE_ROW = "Engine experimental surfaces"
 
 
 def rows(text: str) -> list[list[str]]:
@@ -38,16 +45,25 @@ def public_surface_items(text: str) -> list[int]:
     return [int(n) for n in re.findall(r"^(\d+)\. ", stable, flags=re.M)]
 
 
-def lazy_exports() -> set[str]:
-    tree = ast.parse((ROOT / "src" / "decoy" / "__init__.py").read_text(encoding="utf-8"))
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "_LAZY_API":
-            return {
-                c.value
-                for c in ast.walk(node.value)
-                if isinstance(c, ast.Constant) and isinstance(c.value, str)
-            }
-    raise AssertionError("src/decoy/__init__.py lost _LAZY_API")
+def registry_experimental() -> set[str]:
+    """The experimental names the registry gives the live surface."""
+    return experimental_names(classify(live()[0])[0])
+
+
+def experimental_table_names(table: list[list[str]]) -> list[str]:
+    """The code spans of each `Python API:` row's surface cell, one entry per occurrence."""
+    return [
+        n
+        for r in table
+        if r[SURFACE].startswith("Python API:")
+        for n in re.findall(r"`([^`]+)`", r[SURFACE])
+    ]
+
+
+def tier_list(versioning: str) -> set[str]:
+    """The lines of the code block under "Stability tiers" in versioning.md."""
+    block = re.search(r"```\n(.*?)```", section(versioning, TIERS_HEADING), flags=re.S)
+    return set(block.group(1).split()) if block else set()
 
 
 def exit_code_names() -> list[str]:
@@ -58,19 +74,22 @@ def exit_code_names() -> list[str]:
     raise AssertionError("exit_codes.py lost __all__")
 
 
-def findings(text: str) -> list[str]:
+def findings(text: str, versioning: str | None = None) -> list[str]:
     """Why ``text`` is not a true frozen-surface map; empty when it is."""
-    table = rows(text)
+    if versioning is None:
+        versioning = VERSIONING.read_text(encoding="utf-8")
+    table = rows(section(text, FROZEN_HEADING))
+    experimental = rows(section(text, EXPERIMENTAL_HEADING))
     found = [f"missing path: {m}" for m in map_paths(text, ROOT, (OWNER, TEST))]
     found += [
         f"row without a test: {r[SURFACE]}"
-        for r in table
+        for r in table + experimental
         if "/" not in r[TEST] and not KNOWN_LIMIT.search(r[TEST])
     ]
     sources = " ".join(r[SOURCE] for r in table)
     found += [
         f"no row for versioning.md item {n}"
-        for n in public_surface_items(VERSIONING.read_text(encoding="utf-8"))
+        for n in public_surface_items(versioning)
         if f"item {n}" not in sources
     ]
     exit_row = " ".join(" ".join(r) for r in table if "exit_codes" in r[SOURCE])
@@ -79,8 +98,29 @@ def findings(text: str) -> list[str]:
         for n in exit_code_names()
         if (n not in exit_row if not n.startswith("EXIT_") else "`EXIT_*`" not in exit_row)
     ]
-    api_row = " ".join(" ".join(r) for r in table if "_LAZY_API" in r[SOURCE])
-    found += [f"no row for lazy export {n}" for n in sorted(lazy_exports()) if n not in api_row]
+    names = registry_experimental()
+    listed = experimental_table_names(experimental)
+    found += [f"experimental table: missing {n}" for n in sorted(names - set(listed))]
+    found += [f"experimental table: stray {n}" for n in sorted(set(listed) - names)]
+    found += [
+        f"experimental table: {n} listed {listed.count(n)} times"
+        for n in sorted(names)
+        if listed.count(n) > 1
+    ]
+    found += [
+        f"experimental table: missing command {c}"
+        for c in EXPERIMENTAL_COMMANDS
+        if f"`decoy {c}`" not in "\n".join(" ".join(r) for r in experimental)
+    ]
+    if not any(r[SURFACE].startswith(ENGINE_ROW) for r in experimental):
+        found.append("experimental table: no engine row")
+    frozen_text = " ".join(" ".join(r) for r in table)
+    found += [
+        f"frozen table names experimental {n}" for n in sorted(names) if f"`{n}`" in frozen_text
+    ]
+    tiers = tier_list(versioning)
+    found += [f"versioning.md: missing {n}" for n in sorted(names - tiers)]
+    found += [f"versioning.md: stray {n}" for n in sorted(tiers - names)]
     for schema in sorted((ROOT / "docs" / "schemas").glob("*.json")):
         if schema.name not in text:
             found.append(f"no row for docs/schemas/{schema.name}")
@@ -89,6 +129,8 @@ def findings(text: str) -> list[str]:
     found += [f"no row for tag {tag}" for tag in sorted(_tags.source_tags()) if tag not in tagged]
     needles = ("src/decoy/distribution/", "cli-local-1", "src/decoy/_version.py", snapshot)
     needles += ("S7B-KL-1", "docs/release/public-renames.md")
+    needles += ("tests/sentry/release/test_hidden_names.py",)
+    needles += ("src/decoy/cli/io/_member_file.py",)
     for needle in needles:
         if needle not in text:
             found.append(f"no row for {needle}")
@@ -146,3 +188,60 @@ def test_a_row_with_no_test_cell_is_found() -> None:
     cells[TEST] = " none "
     lines[first + 2] = "|" + "|".join(cells) + "|"
     assert any(f.startswith("row without a test") for f in findings("\n".join(lines)))
+
+
+def _without(text: str, marker: str) -> str:
+    kept = [ln for ln in text.splitlines() if not ln.startswith(marker)]
+    assert len(kept) < len(text.splitlines()), f"no row starts with {marker}"
+    return "\n".join(kept)
+
+
+def test_a_dropped_frozen_row_is_named() -> None:
+    seeded = _without(MAP.read_text(encoding="utf-8"), "| Exit-code integers")
+    assert any(f.startswith("no row for exit_codes.__all__ name") for f in findings(seeded))
+
+
+def test_a_dropped_experimental_row_is_named() -> None:
+    seeded = _without(MAP.read_text(encoding="utf-8"), "| Python API: `mask` |")
+    assert "experimental table: missing mask" in findings(seeded)
+
+
+def test_the_engine_row_is_required() -> None:
+    seeded = _without(MAP.read_text(encoding="utf-8"), "| Engine experimental surfaces")
+    assert "experimental table: no engine row" in findings(seeded)
+
+
+def test_a_stray_experimental_row_is_named() -> None:
+    text = MAP.read_text(encoding="utf-8")
+    row = next(ln for ln in text.splitlines() if ln.startswith("| Python API: `mask` |"))
+    seeded = text.replace(row, row + "\n" + row.replace("`mask`", "`demo`"))
+    assert "experimental table: stray demo" in findings(seeded)
+
+
+def test_a_duplicated_experimental_name_is_named() -> None:
+    text = MAP.read_text(encoding="utf-8")
+    row = next(
+        ln for ln in text.splitlines() if ln.startswith("| Python API: `ConfigValidationError`")
+    )
+    seeded = text.replace(
+        row, row.replace("`ConfigValidationError`", "`ConfigValidationError`, `scan`", 1), 1
+    )
+    assert "experimental table: scan listed 2 times" in findings(seeded)
+
+
+def test_an_experimental_name_in_the_frozen_table_is_named() -> None:
+    text = MAP.read_text(encoding="utf-8")
+    row = "| Python API: `mask` | `_LAZY_API` | `src/decoy/api.py` | `tests/unit/test_api.py` |"
+    seeded = text.replace("## Experimental surfaces", row + "\n\n## Experimental surfaces", 1)
+    assert "frozen table names experimental mask" in findings(seeded)
+
+
+def test_without_the_frozen_heading_every_row_is_missing() -> None:
+    seeded = MAP.read_text(encoding="utf-8").replace(FROZEN_HEADING, "## Table", 1)
+    assert any(f.startswith("no row for exit_codes.__all__ name") for f in findings(seeded))
+
+
+def test_a_dropped_tier_list_line_is_named() -> None:
+    text = VERSIONING.read_text(encoding="utf-8")
+    seeded = text.replace("\nmask\n", "\n", 1)
+    assert "versioning.md: missing mask" in findings(MAP.read_text(encoding="utf-8"), seeded)

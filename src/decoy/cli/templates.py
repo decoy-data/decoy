@@ -4,7 +4,8 @@ and `decoy show template NAME`).
 Lets users see what templates ship without running `decoy init`, and
 pipe a template directly to a file:
 
-    decoy show template hipaa > pipeline.yaml
+    decoy show template hipaa > pipeline.decoy
+    decoy show template hipaa --yaml > pipeline.yaml
 
 The same templates back the preset prompts in `decoy init`.
 """
@@ -46,9 +47,7 @@ def _list(
             {
                 "command": "list templates",
                 "status": "ok",
-                "templates": [
-                    {"name": t.name, "summary": t.summary} for t in templates
-                ],
+                "templates": [{"name": t.name, "summary": t.summary} for t in templates],
             },
         )
         return
@@ -78,7 +77,12 @@ def _show(
     json_: bool = typer.Option(
         False,
         "--json",
-        help="Wrap the body in a JSON envelope instead of printing raw YAML.",
+        help="Wrap the body in a JSON envelope instead of printing the raw text.",
+    ),
+    yaml_: bool = typer.Option(
+        False,
+        "--yaml",
+        help="Print the YAML body instead of the .decoy body.",
     ),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress stdout. Errors still go to stderr."
@@ -89,9 +93,10 @@ def _show(
 ) -> None:
     """Print one bundled template to stdout.
 
-    Default mode prints raw YAML so it pipes cleanly to a file:
-    `decoy show template hipaa > pipeline.yaml`. Wrap in --json when a
-    script needs the metadata too.
+    Default mode prints the raw `.decoy` body so it pipes cleanly to a file:
+    `decoy show template hipaa > pipeline.decoy`. `--yaml` prints the YAML
+    body of the same config instead. Wrap in --json when a script needs the
+    metadata too; its `body` follows the same choice.
     """
     state = setup_output(json_, quiet, verbose)
 
@@ -112,9 +117,7 @@ def _show(
         elif state.mode is not OutputMode.quiet:
             state.err_console.print(error("error:"), f"unknown template {name!r}.")
             if guess:
-                state.err_console.print(
-                    " ", hint("hint:"), "did you mean", code(guess[0]) + "?"
-                )
+                state.err_console.print(" ", hint("hint:"), "did you mean", code(guess[0]) + "?")
             else:
                 state.err_console.print(
                     " ",
@@ -124,6 +127,7 @@ def _show(
                 )
         raise typer.Exit(code=EXIT_USAGE)
 
+    body = template.body if yaml_ else template.decoy_body
     if state.mode is OutputMode.json:
         emit_json(
             state,
@@ -132,7 +136,7 @@ def _show(
                 "status": "ok",
                 "name": template.name,
                 "summary": template.summary,
-                "body": template.body,
+                "body": body,
             },
         )
         return
@@ -140,9 +144,9 @@ def _show(
     if state.mode is OutputMode.quiet:
         return
 
-    # Default mode: raw YAML to stdout. Skipping state.console.print here
-    # keeps Rich from wrapping/highlighting the YAML body so users can pipe
-    # it straight into a file with `decoy show template hipaa > p.yaml`.
-    sys.stdout.write(template.body)
-    if not template.body.endswith("\n"):
+    # Default mode: the raw body to stdout. Skipping state.console.print here
+    # keeps Rich from wrapping/highlighting it so users can pipe it straight
+    # into a file with `decoy show template hipaa > p.decoy`.
+    sys.stdout.write(body)
+    if not body.endswith("\n"):
         sys.stdout.write("\n")

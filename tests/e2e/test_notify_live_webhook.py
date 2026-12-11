@@ -81,9 +81,7 @@ def _start_echo_server() -> tuple[HTTPServer, threading.Thread, int]:
 
 def _write_tiny_pipeline(tmp_path: Path) -> Path:
     src = tmp_path / "in.csv"
-    pd.DataFrame({"customer_id": ["1", "2", "3"], "name": ["a", "b", "c"]}).to_csv(
-        src, index=False
-    )
+    pd.DataFrame({"customer_id": ["1", "2", "3"], "name": ["a", "b", "c"]}).to_csv(src, index=False)
     cfg = {
         "version": 2,
         "global_settings": {"seed": 7, "mask_secret_ref": TEST_MASK_SECRET_REF},
@@ -130,6 +128,7 @@ def test_notify_webhook_live_round_trip_over_a_real_socket(tmp_path: Path):
                 "-m",
                 "decoy",
                 "run",
+                "--no-native",
                 str(pipeline),
                 "--notify",
                 f"webhook:http://127.0.0.1:{port}/hook",
@@ -149,7 +148,7 @@ def test_notify_webhook_live_round_trip_over_a_real_socket(tmp_path: Path):
         envelope = json.loads(proc.stdout)
         assert envelope["status"] == "ok"
         assert envelope["notify"] == [
-            {"kind": "webhook", "delivered": True, "target_host": f"127.0.0.1:{port}"}
+            {"kind": "webhook", "delivered": True, "target_host": "127.0.0.1"}
         ]
     finally:
         server.shutdown()

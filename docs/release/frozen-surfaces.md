@@ -4,11 +4,21 @@ Status: current
 
 What freezes at 1.0.0 and which test or snapshot pins it. `tests/sentry/release/test_frozen_surface_map.py`
 reads this table: every path in the last two columns must exist, every item of the "Public surface" list in
-[versioning.md](versioning.md) must have a row, and so must each name in `exit_codes.__all__`, each lazy export of
-`src/decoy/__init__.py` and each file in `docs/schemas/`. A row with no test says
+[versioning.md](versioning.md) must have a row, and so must each name in `exit_codes.__all__` and each file in
+`docs/schemas/`. The names of the Python API are experimental, so they sit in the second table, which
+`tests/sentry/release/test_public_census.py` and `tests/sentry/release/test_experimental_marker.py` hold equal to
+the registry in `src/decoy/_stability.py`. A row with no test says
 `accepted-known-limit: <V2-LOG id>` instead, and the readiness record lists it.
 
+The "Hidden commands and options" row lists each hidden command and option as `name: tier`, with tier `internal` (a `_` command, outside the contract, except the default commands behind `decoy scan` and `decoy validate`, which are `frozen-hidden`) or `frozen-hidden` (frozen like a visible name). The sentry for that row walks the live command tree and fails on a hidden name with no span or a span with no hidden name.
+
+The "Environment variables" row lists each `DECOY_*` name the CLI or its installer reads, as `name: tier`. A `public` name keeps its spelling and meaning for the life of 1.x. An `internal` name is for tests and release staging and may change in any release. The engine's names are in the engine map. `tests/sentry/release/test_env_names.py` reads the code and fails on a name with no span or a span with no name.
+
 The engine's own map is `docs/frozen-surfaces.md` in the engine repo.
+
+The Decoy language (the grammar text, the `lang.*` codes and the supported versions) is frozen by `tests/unit/lang/test_language_freeze.py` against `tests/fixtures/release_freeze/lang-surface.json`; it is not a table row because no census can tell a dropped row from a kept one. COLUMN-SHAPE-RULE C2 added the `as <shape>` clause on a mask rule and the codes `lang.shape_unknown`, `lang.shape_not_read` and `lang.shape_wrong_family`. A new construct may only take a place where the grammar gave a syntax error before.
+
+## Frozen surfaces table
 
 | Surface | Completeness source | Owning code | Pinning test or snapshot |
 |---|---|---|---|
@@ -19,17 +29,39 @@ The engine's own map is `docs/frozen-surfaces.md` in the engine repo.
 | `--json` error object | versioning.md item 4, `docs/schemas/decoy-error-v1.schema.json` | `src/decoy/ui/output.py` | `tests/unit/test_ui_emit_error.py`, `tests/e2e/first_user/test_items_error_envelope.py`; gate and warning reason codes (`GATE_CODES`, `WARNING_CODES`, `_CLI_GATE_CODES`, owned by `src/decoy/cli/io/_layout_errors.py` and `src/decoy/ci/rule_codes.py`): `tests/sentry/io_policy/test_layout_errors.py`, every other reason code, including `CLI_WARNING_CODES`, is not pinned (a known limit) |
 | Bundled template set | versioning.md item 5 | `src/decoy/templates/` | `tests/e2e/test_release_smoke.py`, `tests/unit/test_bundled_templates.py` |
 | CI manifest | `docs/schemas/decoy-ci-v1.schema.json` | `src/decoy/ci/` | `tests/unit/test_ci_manifest.py` |
-| Python API: `mask`, `scan`, `MaskSecretConfigError`, `ConfigValidationError`, `UnsupportedCloudEndpointError` | `_LAZY_API` in `src/decoy/__init__.py` | `src/decoy/api.py` | `tests/unit/test_api.py` (the signature tests pin `mask` and `scan`) |
 | Version document and installer contract (tags `cli-version-document/v1`, `cli-bundle-manifest/v1`) | `src/decoy/distribution/` | `src/decoy/distribution/` | `tests/unit/test_distribution.py`, `tests/unit/test_distribution_acceptance.py`, `tests/unit/test_version_document_schema.py` |
+| `cli-key-rotation/v1` rotation statement tag, carried in the version document's `key_rotation` field (an opaque base64 string); the `trust_state.json` fields `serial`, `latest`, `key_epoch`, `main_key` and `revoked_keys`; the D12 rules for later versions (a new field per statement version, no nested `serial`) | tag census | `src/decoy/distribution/key_rotation.py`, `src/decoy/distribution/trust_state.py` | `tests/unit/distribution/test_key_rotation.py`, `tests/sentry/release/test_key_rotation_docs.py` |
 | `cli-local-1` evidence payload | the evidence writer | `src/decoy/cli/evidence.py` | `tests/unit/test_evidence.py` |
 | CLI version literal | `src/decoy/_version.py` | `src/decoy/_version.py` | `tests/unit/release/test_version_agreement.py` |
 | `decoy-ci/v1` CI manifest tag | tag census | `src/decoy/ci/contracts.py` | `tests/unit/test_ci_manifest.py` |
 | `decoy-ci-report/v1` CI report tag | tag census | `src/decoy/ci/__init__.py` | `tests/unit/test_ci_reporting.py` |
 | `primary/v1` SARIF fingerprint key | tag census | `src/decoy/ci/reporting.py` | `tests/e2e/test_ci_sarif.py` |
 | `decoy-project/v1` project marker kind | tag census | `src/decoy/cli/io/_project.py` | `tests/unit/project_layout/test_layout.py` |
+| Project member file names `pipeline.yaml` and `pipeline.decoy`, and `layout.pipeline_file_ambiguous` for a folder holding both | `src/decoy/cli/io/_member_file.py` | `src/decoy/cli/io/_member_file.py` | `tests/sentry/io_policy/project_layout/test_member_file_names.py`, `tests/e2e/project_layout/test_member_decoy.py` |
 | `scan-set/v1` saved scan tag | tag census | `src/decoy/cli/io/_scan_set.py` | `tests/e2e/test_scan_command.py` |
 | Tag literals built with f-strings or concatenation | tag census | `tests/sentry/release/_tags.py` | accepted-known-limit: S7B-KL-1 |
+| F06 parse format ids `integer/ascii/v1` and `decimal/plain/v1`, written into a config by `as integer` and `as decimal(...)` (engine-owned) | tag census | `src/decoy/lang/_shapes.py` | `tests/unit/lang/test_shapes.py` |
+| Hidden commands and options | `scan _scan: frozen-hidden`; `validate _gate: frozen-hidden`; `upgrade --url: frozen-hidden`; `ci check --unsafe-debug-log: frozen-hidden` | `src/decoy/cli/scan.py`, `src/decoy/cli/validate.py`, `src/decoy/cli/upgrade.py`, `src/decoy/cli/ci.py`, `src/decoy/cli/run/__init__.py` | `tests/sentry/release/test_hidden_names.py` |
+| Environment variables | versioning.md item 6; `DECOY_HOME: public`; `DECOY_BIN_DIR: public`; `DECOY_LOCAL_BUNDLE: public`; `DECOY_DEBUG: public`; `DECOY_NO_UPDATE_CHECK: public`; `DECOY_PROJECT: public`; `DECOY_LIBRARY: public`; `DECOY_MASTER_KEY: public`; `DECOY_MAX_MEMORY: public`; `DECOY_THREADS: public`; `DECOY_NOTIFY_WEBHOOK_SECRET: public`; `DECOY_NOTIFY_SMTP_HOST: public`; `DECOY_NOTIFY_SMTP_PORT: public`; `DECOY_NOTIFY_SMTP_USER: public`; `DECOY_NOTIFY_SMTP_PASS: public`; `DECOY_NOTIFY_SMTP_FROM: public`; `DECOY_OTEL_ENDPOINT: public`; `DECOY_OTEL_HEADERS: public`; `DECOY_VERSION_URL: internal`; `DECOY_BUNDLE_BASE: internal`; `DECOY_RELEASE_PUBKEY_FILE: internal`; `DECOY_RELEASE_BACKUP_PUBKEY_FILE: internal` | `src/decoy/_env_flags.py`, `packaging_tools/install/install.sh` | `tests/sentry/release/test_env_names.py` |
 | Public renames before 1.0 (pointer to the engine contract) | the engine taxonomy rename | `docs/release/public-renames.md` | `tests/sentry/release/test_retired_name_residual.py` |
+
+## Experimental surfaces
+
+These ship and work, and their names and shape may change in a 1.x minor release (see "Stability tiers" in
+[versioning.md](versioning.md)). Each is an experimental object in `src/decoy/_stability.py`; its docstring starts with
+`Experimental:`.
+
+| Surface | Completeness source | Owning code | Pinning test or snapshot |
+|---|---|---|---|
+| Python API: `mask` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/api.py` | `tests/unit/test_api.py` (the signature tests pin `mask`), `tests/sentry/release/test_public_census.py` |
+| Python API: `scan` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/api.py` | `tests/unit/api_scan/` (`scan` returns the same document as `decoy scan --output`), `tests/sentry/release/test_public_census.py` |
+| Python API: `MaskSecretConfigError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/api.py` | `tests/unit/test_api.py`, `tests/sentry/release/test_experimental_marker.py` |
+| Python API: `ConfigValidationError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/api.py` | `tests/unit/test_api.py`, `tests/sentry/release/test_experimental_marker.py` |
+| Python API: `UnsupportedCloudEndpointError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | `src/decoy/cli/extras.py` | `tests/unit/test_api.py`, `tests/sentry/release/test_experimental_marker.py` |
+| Python API: `PreScanWarning` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
+| Python API: `PreScanBlockedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
+| Python API: `PreScanFailedError` | `SURFACE_MODULES` in `src/decoy/_stability.py` | engine `decoy_engine.profiling` (re-exported by `src/decoy/api.py`) | `tests/e2e/pre_scan_run/test_mask_api.py`, `tests/sentry/release/test_public_census.py` |
+| Engine experimental surfaces in the bundle: the connector SDK (`decoy_engine.sdk`) and the provider registration functions | engine contract 3.6, engine `decoy_engine.contracts.stability` | engine `decoy_engine.sdk` | `tests/sentry/release/test_public_census.py` (no frozen CLI name is an engine experimental object, decided by the engine seam) |
 
 ## Limits of the `--json` snapshot
 

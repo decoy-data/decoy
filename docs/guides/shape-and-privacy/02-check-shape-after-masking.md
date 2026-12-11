@@ -195,7 +195,7 @@ This exits with code 4.
 | `--min-grade A\|B\|C\|D` | Minimum letter grade. Use this or `--min-score`, not both. |
 | `--min-score 0.9` | Minimum overall score. |
 | `--policy FILE` | A YAML or JSON policy file. Overrides the three flags above. |
-| `--report-out FILE` | Write the full JSON report to disk. |
+| `--output FILE` | Write the full JSON report to disk. `--report-out` is the older spelling and still works. |
 | `--json` | Print the full JSON report. |
 
 ### Policy file

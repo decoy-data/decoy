@@ -53,7 +53,7 @@ def test_preset_to_stdout_is_yaml_the_validator_accepts(
 ) -> None:
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-"])
+    res = runner.invoke(app, ["init", "--preset", "generate", "--yaml", "-o", "-"])
 
     assert res.exit_code == 0, res.output
     assert not (tmp_path / "-").exists()
@@ -64,12 +64,15 @@ def test_preset_to_stdout_is_yaml_the_validator_accepts(
     assert check.exit_code == 0, check.output
 
 
-def test_stdout_carries_only_the_yaml(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(("flags", "first"), [([], ("decoy 1",)), (["--yaml"], ("#", "version"))])
+def test_stdout_carries_only_the_pipeline_text(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flags: list[str], first: tuple[str, ...]
+) -> None:
     monkeypatch.chdir(tmp_path)
 
-    res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-"])
+    res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-", *flags])
 
-    assert res.stdout.startswith(("#", "version")), res.stdout[:80]
+    assert res.stdout.startswith(first), res.stdout[:80]
     assert "wrote" not in res.stdout and "Next:" not in res.stdout
 
 
@@ -296,7 +299,7 @@ def test_a_sensitive_categorical_column_fails_validation_and_writes_nothing(tmp_
 
     assert res.exit_code == EXIT_USAGE, res.output
     text = _flat(res.output)
-    assert "does not validate" in text and "email" in text
+    assert "does not validate" in text and "Statistical snapshot values redacted" in text
     assert "ann@example.com" not in res.output
     hint_text = text.split("hint:", 1)[1]  # the gate's own finding may name the flag
     assert "generator type" in hint_text and "--include-values" not in hint_text
@@ -418,7 +421,7 @@ def test_a_categorical_column_publishes_with_a_notice_and_run_then_refuses(
     run = runner.invoke(app, ["run", "p.yaml"])
 
     assert run.exit_code == EXIT_USAGE, run.output
-    assert "allow_real_categories" in run.output and "city" in run.output
+    assert "Statistical real categories not allowed" in run.output
 
 
 def test_a_categorical_column_notice_is_in_the_json_envelope(tmp_path: Path) -> None:

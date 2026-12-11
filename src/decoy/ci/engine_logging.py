@@ -15,7 +15,6 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
-from typing import Any
 
 
 @contextmanager
@@ -23,20 +22,18 @@ def engine_logging_silenced() -> Iterator[None]:
     logger = logging.getLogger("decoy_engine")
     before = list(logger.handlers)
     saved = (logger.level, logger.propagate)
-    engine_log: Any = None
-    try:
-        import decoy_engine.internal.logging as engine_log
-    except ImportError:
-        pass
+    import decoy_engine.internal.logging as engine_log
+    from decoy_engine.safe_output import SafeRecordFilter
+
     created = [h for h in logger.handlers if h not in before]
     try:
-        prior_instance = None
-        if engine_log is not None:
-            prior_instance = getattr(engine_log, "_LOGGER_INSTANCE", None)
-            engine_log._LOGGER_INSTANCE = None
-            quiet = engine_log.get_logger({"file": None, "console": False, "level": "critical"})
-            quiet.addHandler(logging.NullHandler())
-            quiet.propagate = False  # root's last-resort handler would print WARNING+
+        prior_instance = getattr(engine_log, "_LOGGER_INSTANCE", None)
+        engine_log._LOGGER_INSTANCE = None
+        quiet = engine_log.get_logger({"file": None, "console": False, "level": "critical"})
+        sink = logging.NullHandler()
+        sink.addFilter(SafeRecordFilter())
+        quiet.addHandler(sink)
+        quiet.propagate = False  # root's last-resort handler would print WARNING+
         yield
     finally:
         for handler in list(logger.handlers):
@@ -45,8 +42,7 @@ def engine_logging_silenced() -> Iterator[None]:
             logger.addHandler(handler)
         logger.setLevel(saved[0])
         logger.propagate = saved[1]
-        if engine_log is not None:
-            engine_log._LOGGER_INSTANCE = prior_instance
+        engine_log._LOGGER_INSTANCE = prior_instance
         for handler in created:
             with suppress(Exception):
                 handler.close()

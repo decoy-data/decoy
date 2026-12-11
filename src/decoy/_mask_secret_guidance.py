@@ -12,7 +12,8 @@ from __future__ import annotations
 CODE = "keyed_strategy_requires_secret"
 
 _FORMS = "an env:NAME or file:/PATH reference to a secret of at least 32 bytes (hex or base64)"
-_LOCAL = "For local development: export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
+_EXPORT = "export DECOY_MASK_SECRET=$(openssl rand -hex 32)"
+_LOCAL = f"For local development: {_EXPORT}"
 
 RUN = (
     f"{CODE}: this pipeline uses a keyed masking strategy and no mask secret was supplied. "
@@ -46,36 +47,6 @@ API = (
     "config (one place, not both). See `decoy explain keys`."
 )
 
-# The installed engine predates keyed masking (no `keyprovider` module), so it would ignore a mask
-# secret and emit unkeyed output. One fixed text per surface, each naming its own remedy.
-_OLD_ENGINE_HEAD = (
-    "the installed decoy-engine is too old to honor it: it has no keyed-masking support, "
-    "so it would silently emit "
-)
-_OLD_ENGINE_TAIL = ". Upgrade decoy-engine to 0.4.0 or later."
-
-OLD_ENGINE_RUN = (
-    "a mask secret is configured (mask_secret_ref or --mask-secret) but "
-    + _OLD_ENGINE_HEAD
-    + "UNKEYED output"
-    + _OLD_ENGINE_TAIL
-    + " See `decoy explain keys`."
-)
-
-OLD_ENGINE_TOKENIZE = (
-    "a mask secret is configured but "
-    + _OLD_ENGINE_HEAD
-    + "UNKEYED (forgeable) tokens"
-    + _OLD_ENGINE_TAIL
-)
-
-OLD_ENGINE_API = (
-    "a mask secret is configured (mask_secret= or mask_secret_ref) but "
-    + _OLD_ENGINE_HEAD
-    + "UNKEYED output"
-    + _OLD_ENGINE_TAIL
-)
-
 INIT_HINT = (
     "this pipeline uses keyed strategies, so `decoy run` needs a mask secret: "
     "--mask-secret env:DECOY_MASK_SECRET (or file:/PATH), or "
@@ -92,6 +63,25 @@ YAML_COMMENT = (
     "# See `decoy explain keys`.\n"
 )
 
+# The same block for a `.decoy` scaffold: the secret is a `secret` line of the pipeline.
+DECOY_COMMENT = (
+    "# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with\n"
+    f"# {CODE} (there is no seed fallback). Supply a >=32-byte secret:\n"
+    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+    "#   decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET\n"
+    '# or add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.\n'
+    "# See `decoy explain keys`.\n"
+)
+
+# The comment block of the bundled example that declares the reference. On the current engine pin
+# its faker rules draw from the seed, but its `hash` column is keyed and a declared reference is
+# always read first, so the run needs the variable set.
+YAML_COMMENT_DECLARED = (
+    "# This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable\n"
+    "# unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:\n"
+    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+    '# or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.\n'
+)
 
 # Every other secret refusal: fixed text by registered code. The engine's own message is never
 # printed, so nothing a provider, a ref or a path put in it can reach the terminal or --json.
@@ -102,7 +92,10 @@ SECRET_REMEDIES = {
     ),
     "missing_mask_secret": (
         "missing_mask_secret: the referenced mask secret is not set (an unset env: variable or "
-        "a missing or empty file: path). Check the reference. See `decoy explain keys`."
+        "a missing or empty file: path). Check the reference. To reverse or read earlier "
+        "output, set the same secret the mask run used: a new secret cannot read it. "
+        f"For a new key only: {_EXPORT}. "
+        "See `decoy explain keys`."
     ),
     "bad_secret_ref": (
         f"bad_secret_ref: the mask secret reference is malformed; use {_FORMS}. "
@@ -135,10 +128,8 @@ def secret_error_text(exc: BaseException, keyed_remedy: str) -> str:
 
 def is_keyed_secret_refusal(exc: BaseException) -> bool:
     """The engine's keyed-secret refusal, matched by its registered code."""
-    try:
-        from decoy_engine.keyprovider import MaskSecretError
-    except ImportError:
-        return False
+    from decoy_engine.keyprovider import MaskSecretError
+
     return isinstance(exc, MaskSecretError) and getattr(exc, "code", None) == CODE
 
 

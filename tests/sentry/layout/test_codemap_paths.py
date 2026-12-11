@@ -23,6 +23,8 @@ HEADER = ("Kind", "Goes in", "File naming", "Tests", "Sentries and registries")
 KINDS = frozenset(
     {
         "Command module",
+        "Benchmark tooling (not shipped)",
+        "Decoy language compiler (one module per compile stage; statement kinds lower in their own module)",
         "Command-private helpers",
         "Local record library (LIB): root rule, store, and later refs, index, scratch and logs; commands import the facade, never its `_` modules",
         "Generation CLI helpers (the exact fit shared by `fit` and `init`, the `run --rows` preview, the CSV generate scaffold; the flat `cli/` is frozen)",
@@ -59,14 +61,9 @@ KINDS = frozenset(
         "QA checklists and run templates",
     }
 )
-# Paths the map marks `(target)`. A new or misspelled target is red. The QA-BETA slices S1a, S1b
-# and S2 (docs/plans/2026-11-20-qa-beta-program.md) create these and drop them from this set.
-TARGETS: frozenset[str] = frozenset(
-    {
-        "docs/qa/corpus/",
-        "docs/qa/matrix.toml",
-    }
-)
+# Paths the map marks `(target)`. A new or misspelled target is red. The QA-BETA slices
+# (docs/plans/2026-11-20-qa-beta-program.md) have created theirs, so the set is empty.
+TARGETS: frozenset[str] = frozenset()
 _TARGET = re.compile(r"`([^`]+)` \(target\)")
 
 

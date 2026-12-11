@@ -31,18 +31,14 @@ work; the plan decides.
 `P:docs/plans/2026-11-04-cross-cutting-v1-foundations.md` (Codex GO `04b92412`). Engine and CLI
 slices merged: X0a ratchet and manifest (engine #378, #379), X0a self-hosted gate (engine #380), X4d
 (engine #384, #385), X7b (engine #382), CLI X0a (CLI #81, #82). Open here: X7c (row 24). X0a-h E1,
-E2, C1, C2 (row 9) are deferred off the V1 path. Test trust (owner, 2026-11-05): a green suite counts only when each test was seen
+E2, C1, C2 (row 9) were deferred off the V1 path; owner 2026-11-24 brought them back to 1.0 as row
+RATCHET-GROWTH ([health](groups/health.md)). Test trust (owner, 2026-11-05): a green suite counts only when each test was seen
 red under a named mutation; the platform test-trust slices are parked; the CLI journey row is 75.
 The dev-rule `cross-cutting-concerns.md` is the standing rule (ROADMAP section 4).
 
-**STORM concept reframe (2026-10-29).** STORM is removed as a concept. Decoy is a data-manipulation
-compiler pipeline with phase-bound scans: pre-scan (profile and detect), transform (mask and
-generate), post-scan (verify, leak and fidelity). The STORM wire, config, route, CLI and doc surfaces
-(`run_storm`, `decoy storm` verbs, `storm.scan`, `storm-post-mask/v1`) are renamed in one pre-GA
-wave. Rules the wave honours: permission flags are deny-only rows, so a rename without a row
-migration fails open; lenient request models silently drop old keys; the scheduler filters on the
-stored mode `storm.scan`. The after-publish STORM post-mask hook retires once DELIV lands one in-run
-post-scan path. Earlier engine parts MERGED (engine #329, #349).
+**Retired product name (owner 2026-10-29, 2026-11-16).** Decoy is a compiler pipeline with
+phase-bound scans: pre-scan, transform, post-scan. The old name is removed from every CLI and engine
+surface (rows 16 and 56); history is in the archived roadmap snapshot.
 
 **Phase 1 slice 0 (owner, 2026-10-30; before F31).** 11.1 vault writer seed fallback (`vault.py:349-355`
 falls back to the 8-byte `job_seed`; reproduced) plus the 12.3 simpleeval floor (housekeeping): row
@@ -63,7 +59,8 @@ findings: `str(exc)`-style sites route through one exception-capture policy; phy
 stack. Owner 2026-11-02 O1 to O3: no ban on except-bound text inside `raise`, but a ratchet so the
 count cannot grow; no debug opt-out, only frame locals are cleared. Owner 2026-11-12 (F31 Q1 and Q2):
 the row closes for CLI V1; E0b and the platform slices move to Platform V1 (ROADMAP section 6.3);
-V2-LOG: the `decoy run` error text capped at 500 characters is not a V1 fix.
+V2-LOG: the `decoy run` error text capped at 500 characters is not a V1 fix. Owner 2026-11-24: the engine and CLI half
+returns to 1.0 as row F31-AUDIT ([health](groups/health.md)), audit first; E0b and the platform slices stay parked.
 
 **F29 (rows 62, 66).** Engine half MERGED (engine #336: versioned registry, `RetryClass`, bytes,
 retry and checkpoint progress); C0 record MERGED (engine #367). FRAME findings: the CLI maps
@@ -71,7 +68,7 @@ retry and checkpoint progress); C0 record MERGED (engine #367). FRAME findings: 
 raw exception text (closes 13.7 on the CLI side); if free, a `warning` event on native-kernel silent
 fallback (G11). The CLI does not retry or self-orchestrate.
 
-**F25 (row 58).** A scratch manager (job-owned 0700 dirs plus byte quotas that every spool, temp
+**F25 (row 58; quotas are row 58b, 1.3).** A scratch manager (job-owned 0700 dirs plus byte quotas that every spool, temp
 Parquet, subset and DB spill registers with), at-rest encryption, lease-checked orphan sweep. FRAME
 findings: the three temp roots register with the one scratch manager (G6); cloud reads go through a
 bounded reader (G7); the isolated route caps staged-table materialization (G7); spill encryption is
@@ -86,7 +83,7 @@ key on it. Superseded branch `claude/wizardly-allen-8ymekg`.
 (`E:verification/postmask/runner.py:38-43`), so routing forces full-frame
 (`E:execution/_pipeline_routing.py:140-142`); PK uniqueness and FK link checks are full-frame only.
 
-**CLI delivery (row 61).** UX map sections 5.1 to 5.3a: a `delivery:` YAML key owned by the engine;
+**CLI delivery (row 61; best-effort is row 61b, 1.3, and 1.0 refuses it at validate).** UX map sections 5.1 to 5.3a: a `delivery:` YAML key owned by the engine;
 every run writes into an immutable per-run delivery root; post-scan runs on the staged output; the
 attempt vault is made durable; one publication record is published last. Strict delivers nothing if
 any table fails; best-effort delivers the good tables and drops failed ones and their FK dependents.
@@ -97,12 +94,13 @@ strict mode a post-scan `fail` finding (F34) or a failed contract (F35) blocks d
 
 **RESULT and SAMPLE (rows 62, 63).** UX map section 5.4: one result document per run and an
 additive exit code 6 for partial delivery (Q5). SAMPLE runs the first N rows through the subset so FKs
-link; Q9 and Q19 apply.
+link; Q9 and Q19 apply. Owner 2026-11-24: G6 and G7 are on row 58's acceptance list.
 
 **F34 (row 67).** A canary-driven text-span scanner (bounded canary set, shared scanner,
 normalized-span rules, safe match-mode, location and count report). FRAME finding: the post-mask
 identity helper tells "no signal" from "comparison failed", and a failed comparison is a finding
-(G8). The F34 release must precede the F32 release.
+(G8). The F34 release must precede the F32 release. Owner 2026-11-24: G8 is 1.0 row POSTMASK-FAIL-CLOSED
+([trust](groups/trust.md)).
 
 **F36 (row 68).** `pk_uniqueness` exists (`validation/post/_checks/_pk_uniqueness.py`); add a bounded
 invariant language (equality, inequality, ordering, null), a join-cardinality-change metric, stable
@@ -130,7 +128,7 @@ signing key joins the backup and custody list (G22).
 `run`, `unmask` and `report vault` MERGED (CLI #78). Remaining: plan revision for 3b and 5; slice 3a
 is platform provider injection (parked). Live Vault tests UNVERIFIED.
 
-**F26 (row 74).** Sweeper for expired uploads, outputs, snapshots, staging and checkpoints; dry-run
+**F26 (row 74; `decoy cleanup` and stage reclaim are row 74b, 1.3; V1 keeps the E3 arena sweep).** Sweeper for expired uploads, outputs, snapshots, staging and checkpoints; dry-run
 inventory; hold- and dependency-aware audited cleanup; a CLI local-cleanup command. The inventory
 includes the F25 scratch roots (G6). LIB L4b `prune` and `clean` overlap it; the re-scope settles the
 boundary.
@@ -152,7 +150,7 @@ digests, generator logic, deps). FRAME: `runtime_identity` includes Faker and pr
 digests; the engine's wide dependency floors (G12) are what it must pin. Source
 `P:docs/plans/2026-10-24-upgrade-determinism-gate.md`.
 
-**F09 (row 79).** The immutable domain-version object {input type, canon, namespace, transform, key
+**F09 (row 79; rotation and remap are row 79b, 1.2).** The immutable domain-version object {input type, canon, namespace, transform, key
 version, output format, collision policy}, three rotation modes, impact preview, remap manifest;
 reduced scope defers the advanced UI. FRAME: `key_version` on the Plan and in evidence for every keyed
 strategy. B-6 existing-vault compatibility is a hard cut; the CLI refuses to overwrite an existing
@@ -163,8 +161,10 @@ in reframe-C; `DetectorMatch` carries the detector version. F16's 5-level preced
 expansion fingerprint. F07 has depth, array-expansion and cell-size bounds with declared failure
 behavior; complex nested formats and XML defer.
 
-**F24 (row 84).** Advisory per section CAP; enforced admission is V2. The deployment contract states
-that admission is measure-only in V1 and names the operator mitigation.
+**F24 (row 84).** Advisory per section CAP. Enforced admission is 1.x if it is opt-in or only warns,
+else 2.0 ([2.0-holding.md](2.0-holding.md)). It is a candidate for V1 under the owner rule of
+2026-11-22, pending the evaluation in vault `V2-TO-V1-EVALUATION-2026-11-22.md`. The deployment contract
+states that admission is measure-only in V1 and names the operator mitigation.
 
 **F23 (row 85).** Table-level resume skips tables already staged; about 8 to 12 slices (UNVERIFIED
 until FRAME). Chunk-level resume (continuation tokens, sink state, chunk digests) is post-V1. FRAME:

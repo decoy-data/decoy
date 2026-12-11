@@ -23,7 +23,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from tests.sentry._ratchet import load_allowlist
+from tests.sentry._ratchet import _integrity, load_allowlist
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import _baseline_sources as bs
@@ -33,7 +33,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-LIST_NAME = re.compile(r"ALLOW|EXEMPT|WAIVER|BASELINE|EXCEPTIONS|OMIT", re.IGNORECASE)
+LIST_NAME = re.compile(r"ALLOW|EXEMPT|WAIVER|BASELINE|EXCEPTIONS|OMIT|LIMITS", re.IGNORECASE)
 COLLECTION_CALLS = frozenset({"frozenset", "set", "tuple", "list", "dict"})
 DATA_LITERAL = re.compile(r"[\w.\-]+\.(?:json|toml)$")
 SENTRIES: tuple[str, ...] = bs.load_module(bs.SENTRY / "test_sentry_manifest.py").SENTRIES
@@ -45,6 +45,7 @@ CREATED_IN = {
     "root-help-omitted": "X0a",
     "readme-table-omitted": "X0a",
     "atomic-writer-allow": "L1b.1",
+    "serial-resources": "CLI-PAR-S1",
     "gate-single-entry-allow": "VALIDATE-ALWAYS-P1",
     "csv-read-allow": "CLI-DIALECT-C",
     "scan-call-allow": "FREEZE-ITEM3-C1",
@@ -61,17 +62,28 @@ CREATED_IN = {
     "import-layers": "LAYOUT-C3",
     "canonical-json-allow": "L1b.2",
     "library-writer-allow": "L1b.2",
+    "member-file-names-allow": "DECOY-LANG-S4",
+    "member-name-sites-allow": "DECOY-LANG-S4",
     "kind-canary-pending": "L1c.2",
     "one-error-emitter": "CL0",
+    "cli-exception-text-copies": "F31-AC3a",
     "run-exit-owners": "RESULT-C-DOC2",
     "run-exit-owners-io": "SCAN-ML-C2a",
     "env-reads": "CL2",
     "json-stdout-writes": "CL2",
     "exit-code-owner": "CL3",
     "config-load-allow": "CL3",
-    "retired-name-pending": "NAME-REMOVAL-C1",
     "banned-text-allow": "PROP-C-G1",
     "outbound-network-owners": "FREEZE-S6",
+    "old-org-refs": "CLI-REL-S0id",
+    "lint-debt": "LINTDEBT-A1",
+    "config-field-readers": "PRE-SCAN-RUN-C0",
+    "source-facts-allow": "COLUMN-SHAPE-RULE-C1a",
+    "init-exists-allow": "INIT-SCAN-SCAFFOLD-C3a",
+    "strategy-literal-allow": "INIT-SCAN-SCAFFOLD-C3c",
+    "fresh-dir-exempt": "CLI-REL-S0a2",
+    "sentry-limits": "RG-C1b",
+    "f31-canary-exceptions": "AC4a",
 }
 SNAPSHOT = json.loads(
     (bs.SENTRY / "allowlist-before.json").read_text(encoding="utf-8")
@@ -96,10 +108,15 @@ def _doc(sentry_id: str) -> dict[str, object]:
 def test_every_baseline_has_its_header_and_file_name(row: dict[str, str]) -> None:
     """The one header check: ``sentry_id`` is the registry id and ``created_in`` is named."""
     assert row["baseline"] == f"tests/sentry/baselines/{row['id']}.json"
-    assert row.get("kind") in bs.KINDS, "registry row has no known kind"
     doc = _doc(row["id"])
     assert doc["sentry_id"] == row["id"]
     assert doc["created_in"] == CREATED_IN[row["id"]]
+
+
+def test_every_row_has_a_known_kind_and_the_consumer_its_kind_needs() -> None:
+    """The schema is the ratchet's own: ``validate_registry`` is the one copy."""
+    _, problems = _integrity().validate_registry(bs.REGISTRY.read_text(encoding="utf-8"))
+    assert problems == []
 
 
 def test_created_in_table_covers_every_row_and_no_other() -> None:
@@ -119,9 +136,30 @@ def test_only_recomputed_sentries_have_a_reader() -> None:
 
 @pytest.mark.parametrize("sentry_id", sorted(bs.READERS))
 def test_recomputed_keys_match_the_registered_baseline(sentry_id: str) -> None:
-    live, recorded = bs.READERS[sentry_id](), set(_doc(sentry_id)["entries"])  # type: ignore[call-overload]
+    reader = bs.READERS[sentry_id]
+    live, recorded = reader(), set(_doc(sentry_id)["entries"])  # type: ignore[call-overload]
     assert live - recorded == set(), "live entries missing from the baseline"
     assert recorded - live == set(), "stale baseline entries (shrink the baseline)"
+    if isinstance(reader, bs.FromLimits):
+        entries = _doc(sentry_id)["entries"]
+        assert limit_problems(entries, reader.bounds()) == []  # type: ignore[arg-type]
+
+
+def limit_problems(
+    entries: dict[str, dict[str, object]], live: dict[str, tuple[str, int]]
+) -> list[str]:
+    """``sentry-limits`` entries against the live bounds: each key holds exactly the one field its
+    direction names (``max`` for a cap, ``min`` for a floor) with the live integer, never a bool."""
+    out = []
+    for key, (kind, value) in sorted(live.items()):
+        entry = entries.get(key, {})
+        got = {f: entry[f] for f in ("max", "min") if f in entry}
+        recorded = got.get(kind)
+        if set(got) != {kind}:
+            out.append(f"{key}: expected only a {kind} field, found {sorted(got) or 'none'}")
+        elif type(recorded) is not int or recorded != value:
+            out.append(f"{key}: recorded {kind} does not match the live constant")
+    return out
 
 
 def _is_collection(value: ast.expr | None) -> bool:
@@ -254,7 +292,8 @@ def test_the_scan_reaches_helper_modules_and_the_tests_unit_sentries() -> None:
 
 
 def test_no_sentry_holds_an_inline_allowlist() -> None:
-    assert inline_allowlists(_scanned_sources(), set(bs.NOT_A_LIST_CONSTS)) == []
+    closed = set(bs.NOT_A_LIST_CONSTS) | set(bs.READER_CONSTS)
+    assert inline_allowlists(_scanned_sources(), closed) == []
 
 
 def test_no_sentry_reads_an_unregistered_baseline() -> None:
@@ -299,10 +338,7 @@ def consumer_findings(
 
 
 def _json_consumers() -> dict[str, str]:
-    rows = [r for r in registry_rows() if r["kind"] == "json"]
-    assert all(r.get("consumer") for r in rows), "a json row has no consumer file"
-    assert not [r["id"] for r in registry_rows() if r["kind"] != "json" and "consumer" in r]
-    return {r["id"]: r["consumer"] for r in rows}
+    return {r["id"]: r["consumer"] for r in registry_rows() if r["kind"] == "json"}
 
 
 def test_every_json_row_is_loaded_by_its_consumer_and_by_no_one_else() -> None:
@@ -413,3 +449,54 @@ def test_a_helper_module_holding_an_allowlist_is_caught() -> None:
     assert inline_allowlists(helper, set()) == [
         "tests/sentry/cli_text/_helper.py: constant ALLOWLIST"
     ]
+
+
+ADDITIVE_SPLIT_ROWS = frozenset({"lint-debt"})
+
+
+def test_only_additive_rows_may_split() -> None:
+    """``split = true`` is for counts that add across files; a module-size ``max`` never does."""
+    flagged = {r["id"] for r in registry_rows() if r.get("split") is True}
+    assert flagged == ADDITIVE_SPLIT_ROWS
+    for row in registry_rows():
+        if row["id"] not in ADDITIVE_SPLIT_ROWS:
+            assert "split_from" not in _doc(row["id"])
+
+
+def test_limits_list_is_seen_by_the_reader_scan() -> None:
+    """A second ``LIMITS`` map outside the registered reader is an inline allowlist."""
+    seeded = {"tests/sentry/layout/_new.py": "LIMITS: dict[str, str] = {'a.py': 'max'}\n"}
+    assert inline_allowlists(seeded, set(bs.READER_CONSTS)) == [
+        "tests/sentry/layout/_new.py: constant LIMITS"
+    ]
+
+
+def test_live_limit_constants_match_recorded_bounds() -> None:
+    """The ``sentry-limits`` baseline records each live scalar bound, caps as ``max``, floors as
+    ``min``. It collects on main as a standalone check of the reader and its baseline."""
+    reader = bs.READERS["sentry-limits"]
+    assert isinstance(reader, bs.FromLimits)
+    assert limit_problems(_doc("sentry-limits")["entries"], reader.bounds()) == []  # type: ignore[arg-type]
+
+
+def test_a_mirror_names_a_constant_raised_or_lowered_without_its_baseline() -> None:
+    live = {"a.py::CAP": ("max", 10), "a.py::FLOOR": ("min", 5)}
+    ok = {"a.py::CAP": {"max": 10}, "a.py::FLOOR": {"min": 5}}
+    assert limit_problems(ok, live) == []
+    assert limit_problems({**ok, "a.py::CAP": {"max": 9}}, live) == [
+        "a.py::CAP: recorded max does not match the live constant"
+    ]
+    assert limit_problems({**ok, "a.py::FLOOR": {"min": 6}}, live) == [
+        "a.py::FLOOR: recorded min does not match the live constant"
+    ]
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [{"max": True}, {"max": 10.0}, {"min": 10}, {"max": 10, "min": 5}, {}],
+)
+def test_a_mirror_rejects_a_wrong_direction_extra_or_non_integer_bound(
+    entry: dict[str, object],
+) -> None:
+    assert limit_problems({"a.py::CAP": entry}, {"a.py::CAP": ("max", 10)}) != []
+    assert limit_problems({}, {"a.py::CAP": ("max", 10)}) != []

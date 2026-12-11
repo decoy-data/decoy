@@ -1,7 +1,7 @@
 """`decoy init <csv> --preset generate`: fit a snapshot from a CSV and write a generate config.
 
 The snapshot and the config are one unit. The pair is validated from a temporary folder with the
-same relative layout first, then `_atomic.publish_local_targets` publishes both: a failure on
+same relative layout first, then `publish_init_files` (the init choke point) publishes both: a failure on
 either replace restores the old files or removes the new ones. Source patterns: dbt init
 (scaffold, then the user edits) and the stage-then-rename discipline in `_atomic.py`.
 """
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
@@ -18,12 +19,13 @@ import typer
 import yaml
 
 from decoy import _atomic
-from decoy._atomic import LocalTarget, WriteMode
-from decoy._config_file import parse_config_mapping
+from decoy._atomic_batch import LocalTarget
+from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
+from decoy.cli.project import confirm_overwrites, guard_init_outputs, publish_init_files
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
 
@@ -141,10 +143,11 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
 
     from decoy.cli.gate import GateRoute, run_gate_on_config
 
-    raw = parse_config_mapping(config_text)
+    candidate = staged_snapshot.parent / "pipeline.yaml"
+    raw = load_pipeline(candidate, text=config_text).config
     for column in raw["tables"][0]["generate_columns"]:
         column["snapshot_file"] = str(staged_snapshot)
-    result = run_gate_on_config(raw, staged_snapshot.parent / "pipeline.yaml", GateRoute.PLAIN)
+    result = run_gate_on_config(raw, candidate, GateRoute.PLAIN)
     problems = [f for f in result.findings if f.severity == "error"]
     prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
     opt_in = [
@@ -170,19 +173,6 @@ def _fail(state: OutputState, text: str, hint_text: str | None = None) -> NoRetu
     raise typer.Exit(code=EXIT_USAGE)
 
 
-def _confirm_overwrite(state: OutputState, existing: list[Path], yes: bool) -> None:
-    """Existing files need `--yes`; the interactive mode asks once per file, like `init`."""
-    for path in existing:
-        if yes:
-            return
-        if state.mode is not OutputMode.default:
-            _fail(state, f"{path} already exists.", "rerun with --yes to overwrite.")
-        state.console.print(f"This will overwrite {path} ({path.stat().st_size} bytes). Continue?")
-        if not typer.confirm("Overwrite?", default=False):
-            state.console.print(hint("aborted."))
-            raise typer.Exit(code=EXIT_USAGE)
-
-
 def _new_folders(folder: Path) -> list[Path]:
     """The folders of `folder`'s path that do not exist yet, outermost first."""
     missing = []
@@ -193,7 +183,9 @@ def _new_folders(folder: Path) -> list[Path]:
     return missing[::-1]
 
 
-def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) -> None:
+def scaffold_generate(
+    state: OutputState, csv: Path, out: Path, *, yes: bool, inputs: Sequence[Path]
+) -> None:
     """Fit `csv`, validate the pair, publish both files or neither. Exits 1 on any failure."""
     if str(out) == _STDOUT:
         _fail(
@@ -212,7 +204,16 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
     if not csv.is_file():
         _fail(state, f"{csv} does not exist.")
     layout = layout_for(csv, out)
-    _confirm_overwrite(state, [p for p in (layout.snapshot, layout.config) if p.exists()], yes)
+    # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
+    guard_init_outputs(state, [layout.snapshot, layout.config], inputs)
+    replace = confirm_overwrites(
+        state,
+        [layout.snapshot, layout.config],
+        yes=yes,
+        refuse_existing=lambda p: _fail(
+            state, f"{p} already exists.", "rerun with --yes to overwrite."
+        ),
+    )
 
     failure: Exception | None = None
     try:
@@ -234,7 +235,10 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
         layout.config.parent.mkdir(parents=True, exist_ok=True)
         try:
             _publish_pair(
+                state,
                 layout,
+                inputs,
+                replace,
                 snapshot_bytes,
                 build_config(layout, fitted.snapshot, fitted.rows_total),
                 opt_in,
@@ -243,7 +247,10 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
             # Nothing was changed. Publish again with the notice in the YAML header.
             opt_in = first.columns
             _publish_pair(
+                state,
                 layout,
+                inputs,
+                replace,
                 snapshot_bytes,
                 build_config(layout, fitted.snapshot, fitted.rows_total, opt_in),
                 opt_in,
@@ -298,7 +305,13 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
 
 
 def _publish_pair(
-    layout: Layout, snapshot_bytes: bytes, config_text: str, declared: list[str]
+    state: OutputState,
+    layout: Layout,
+    inputs: Sequence[Path],
+    replace: Collection[Path],
+    snapshot_bytes: bytes,
+    config_text: str,
+    declared: list[str],
 ) -> None:
     """Publish the snapshot and config as one unit after the gate passes on the staged pair.
 
@@ -311,20 +324,14 @@ def _publish_pair(
         if columns != declared:
             raise _OptIn(columns)
 
-    _atomic.publish_local_targets(
+    publish_init_files(
+        state,
         [
-            LocalTarget(
-                layout.snapshot,
-                snapshot_bytes,
-                WriteMode.REPLACE if layout.snapshot.exists() else WriteMode.CREATE_ONCE,
-                private=True,
-            ),
-            LocalTarget(
-                layout.config,
-                config_text.encode("utf-8"),
-                WriteMode.REPLACE if layout.config.exists() else WriteMode.CREATE_ONCE,
-            ),
+            LocalTarget(layout.snapshot, snapshot_bytes, private=True),
+            LocalTarget(layout.config, config_text.encode("utf-8")),
         ],
+        inputs,
+        replace=replace,
         check=check,
     )
 

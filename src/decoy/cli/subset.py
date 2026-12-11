@@ -36,7 +36,7 @@ from typing import Any
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy.cli._sources import refusal_message
+from decoy.cli._sources import refusal_message, resolved_source_config
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, print_traceback, setup_output
@@ -79,10 +79,11 @@ See also: decoy run, decoy validate, decoy validate preflight.
 
 def subset(
     config: str = pipeline_argument(
-        help="Path or name of the YAML pipeline config (must declare a subset: block).",
+        help="Path or name of the pipeline file (.yaml or .decoy; must declare a subset).",
     ),
     out: Path | None = typer.Option(
         None,
+        "--out-dir",
         "--output",
         "-o",
         help=(
@@ -220,7 +221,9 @@ def subset(
     )
 
     try:
-        sources, relationships, seeds, policy = subset_inputs_from_config(config_dict)
+        sources, relationships, seeds, policy = subset_inputs_from_config(
+            resolved_source_config(config_dict, config_path.parent)
+        )
         job_seed = job_seed_for_config(config_dict)
     except SubsetConfigError as exc:
         _fail_usage(state, config_str, code_=exc.code, message=exc.message)
@@ -360,15 +363,23 @@ def _emit_dry_run(state, config_str: str, plan) -> None:
     _edge_stats_rows(state, plan.edges)
     state.console.print()
     state.console.print(
-        hint("Closure rounds:"), str(plan.closure_rounds),
-        " ", hint("Budget:"), plan.budget_outcome,
-        " ", hint("Total surviving rows:"), str(plan.total_surviving_rows),
+        hint("Closure rounds:"),
+        str(plan.closure_rounds),
+        " ",
+        hint("Budget:"),
+        plan.budget_outcome,
+        " ",
+        hint("Total surviving rows:"),
+        str(plan.total_surviving_rows),
     )
     for w in plan.warnings:
         state.console.print(warn("warning:"), w)
     state.console.print()
     state.console.print(
-        hint("Next:"), "drop --dry-run and add", code("--output <dir>"), "to materialize this subset."
+        hint("Next:"),
+        "drop --dry-run and add",
+        code("--output <dir>"),
+        "to materialize this subset.",
     )
 
 
@@ -405,9 +416,14 @@ def _emit_real_run(state, config_str: str, result, out: Path) -> None:
     state.console.print()
     total = sum(t.surviving_rows for t in result.manifest.tables)
     state.console.print(
-        hint("Output dir:"), code(str(out)),
-        " ", hint("Tables written:"), str(len(result.output_paths)),
-        " ", hint("Total rows:"), str(total),
+        hint("Output dir:"),
+        code(str(out)),
+        " ",
+        hint("Tables written:"),
+        str(len(result.output_paths)),
+        " ",
+        hint("Total rows:"),
+        str(total),
     )
     state.console.print(hint("Manifest:"), code(str(out / "subset-manifest.json")))
 
@@ -444,9 +460,7 @@ def _emit_preflight_failure(state, config_str: str, failure) -> None:
         state.err_console.print(" ", error(f"[{f.code}]"), f.message)
     for w in report.warnings:
         state.err_console.print(" ", warn("warning:"), w)
-    state.err_console.print(
-        " ", hint("hint:"), "fix the config/source problems above, then rerun."
-    )
+    state.err_console.print(" ", hint("hint:"), "fix the config/source problems above, then rerun.")
 
 
 def _emit_budget_failure(state, config_str: str, failure) -> None:

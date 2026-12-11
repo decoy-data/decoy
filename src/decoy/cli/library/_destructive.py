@@ -46,7 +46,7 @@ def prune_command(
         None, "--older-than", metavar="D", help="Only records older than D (90d, 12h, 30m)."
     ),
     yes: bool = typer.Option(
-        False, "--yes", help="Delete. Without it, prune only shows what it would delete."
+        False, "--yes", "-y", help="Delete. Without it, prune only shows what it would delete."
     ),
     library: Path | None = library_option(),
 ) -> None:
@@ -121,7 +121,7 @@ def prune_command(
 
 def clean_command(
     yes: bool = typer.Option(
-        False, "--yes", help="Delete. Without it, clean only shows what it would delete."
+        False, "--yes", "-y", help="Delete. Without it, clean only shows what it would delete."
     ),
     library: Path | None = library_option(),
 ) -> None:

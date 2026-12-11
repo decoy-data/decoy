@@ -119,6 +119,7 @@ def test_blocked_json_envelope_carries_code_report_and_counts(
     assert doc["error"] == _summary()
     assert doc["error_kind"] == "post_scan_blocked"
     assert doc["code"] == "post_scan.ner_blocked"
+    assert list(doc)[:4] == ["command", "status", "error", "code"]
     assert doc["post_scan"] == {
         "detectors": [
             {"source": "regex", "model_id": None, "model_version": None},
@@ -142,7 +143,16 @@ def test_blocked_run_writes_the_report_in_the_run_folder_it_never_published_to(
         result = runner.invoke(app, ["run", str(cfg), "--json"])
 
     assert result.exit_code == 4, result.output
-    (report,) = (tmp_path / "out").rglob("masked/pipeline.post-scan.json")
+    from decoy.cli.io._pointer import pointer_supported
+
+    if pointer_supported():
+        # Plan AT-59: a pre-bind abort on a project run leaves only
+        # `out/<name>/<run-id>.post-scan.json`, never a file in the run folder.
+        (report,) = (tmp_path / "out").rglob("*.post-scan.json")
+        assert report.parent.name != "masked" and report.name.endswith(".post-scan.json")
+        assert report.parent.parent.name == "out"
+    else:
+        (report,) = (tmp_path / "out").rglob("masked/pipeline.post-scan.json")
     assert json.loads(result.stdout)["post_scan"]["report"] == str(report.resolve())
     assert list((tmp_path / "out").rglob("*.csv")) == []
 
@@ -169,7 +179,7 @@ def test_mask_api_raises_the_block_and_writes_no_target(tmp_path: Path) -> None:
 def test_real_model_blocked_run(tmp_path: Path, ner_python: Path) -> None:
     cfg = write_pipeline(tmp_path, post=NER_FAIL, notes=True)
 
-    proc = run_cli(ner_python, ["run", str(cfg), "--json"], tmp_path, child_env())
+    proc = run_cli(ner_python, ["run", str(cfg), "--json", "--no-native"], tmp_path, child_env())
 
     assert proc.returncode == 4, proc.stdout[-2000:] + proc.stderr[-2000:]
     doc = json.loads(proc.stdout)
@@ -191,7 +201,7 @@ def test_real_model_mask_api_raises_and_writes_nothing(tmp_path: Path, ner_pytho
     prelude = (
         "import sys, decoy\n"
         "from decoy_engine import PostScanBlockedError\n"
-        f"try:\n    decoy.mask(config={str(cfg)!r})\n"
+        f"try:\n    decoy.mask(config={str(cfg)!r}, native=False)\n"
         "except PostScanBlockedError as e:\n    print('BLOCKED', e.code); sys.exit(0)\n"
         "sys.exit(7)\n"
     )

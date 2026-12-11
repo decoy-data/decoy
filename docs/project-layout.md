@@ -26,7 +26,7 @@ acme/
 ```console
 $ decoy project new acme
 $ cd acme
-$ decoy init members-mask --source ~/data/members.csv
+$ decoy init members-mask --source ~/data/members.csv --has-header
 $ decoy run members-mask
 ```
 
@@ -38,7 +38,8 @@ again and it fills in only what is missing. It refuses your home folder, a paren
 - `NAME` follows the pipeline name rule: 1 to 64 letters, digits, `_`, `.` or `-`, starting with
   a letter or digit. An invalid name exits 1 with `layout.pipeline_name_invalid`.
 - An existing file as the first argument is the source, and the pipeline is named after its file
-  stem: `decoy init data.csv` writes `pipelines/data/pipeline.yaml`.
+  stem: `decoy init data.csv --has-header` writes `pipelines/data/pipeline.yaml`. A CSV needs
+  `--has-header` or `--no-header`.
 - The source path is written relative to the pipeline's folder when the file is inside the
   project (`../../data/members.csv`), and as an absolute path when it is not.
 - The target is the bare file name `<stem>.masked.<ext>`. `run` places it in the run folder, so
@@ -49,6 +50,14 @@ again and it fills in only what is missing. It refuses your home folder, a paren
 - With no argument inside a project, the wizard asks for the name, then the preset and paths.
   `--json` and `--quiet` cannot ask, so they exit 1.
 
+A member file is `pipelines/NAME/pipeline.yaml` or `pipelines/NAME/pipeline.decoy`, and a name
+reaches the same pipeline for either kind. A folder that holds both is refused with
+`layout.pipeline_file_ambiguous` (exit 1) by `run NAME`, `run`, `run --all`, `validate NAME` and
+`project show`; `project list` reports the project with that code. Remove one file. `decoy init
+NAME` exits 1 with the same code when the other kind already exists, and writes nothing.
+`decoy convert -o` into such a folder succeeds and warns on stderr that the folder is now ambiguous.
+A linked member file is not a member.
+
 `decoy --project DIR init ...` and `DECOY_PROJECT` pick a project without `cd`.
 
 ### Outside a project
@@ -58,8 +67,8 @@ again and it fills in only what is missing. It refuses your home folder, a paren
 first, or write a file of your choice:
 
 ```console
-$ decoy init data.csv -o sub/p.yaml    # source written as ../data.csv, target data.masked.csv
-$ decoy init data.csv -o -             # YAML on stdout, nothing written
+$ decoy init data.csv --has-header -o sub/p.yaml    # source written as ../data.csv, target data.masked.csv
+$ decoy init data.csv --has-header -o -             # YAML on stdout, nothing written
 ```
 
 `-o FILE` works anywhere, in or outside a project. The source path is relative to `FILE`'s

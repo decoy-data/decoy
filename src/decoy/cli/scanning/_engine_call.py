@@ -1,4 +1,4 @@
-"""The one engine call behind every scan: `decoy scan`, `decoy demo` and, later, `decoy.scan()`.
+"""The one engine call behind every scan: `decoy scan`, `decoy demo` and `decoy.scan()`.
 
 This module owns the facts the callers must agree on: the default sample size, the strategy
 names, the rule that `--rows 0` reads every row, and the bytes of a saved scan. It is the only
@@ -16,8 +16,7 @@ from enum import Enum
 from typing import TYPE_CHECKING, Any, Final
 
 if TYPE_CHECKING:
-    from decoy_engine import PreScanConfig
-    from decoy_engine.profiling import ScanSet
+    from decoy_engine import PreparedDeclaredSources, PreScanConfig, ScanSet
 
 DEFAULT_SCAN_ROWS: Final = 10_000
 
@@ -28,7 +27,7 @@ class SampleStrategy(str, Enum):
     random = "random"
 
 
-class ScanUsageError(Exception):
+class ScanUsageError(ValueError):
     """A bad invocation, found before any file is read. The message is fixed text plus names."""
 
     def __init__(self, message: str, hint_text: str | None = None) -> None:
@@ -53,22 +52,35 @@ def check_scan_options(rows: int | None, strategy: str) -> None:
 
 
 def scan_descriptors(
-    descriptors: Mapping[str, dict[str, Any]],
+    prepared: PreparedDeclaredSources,
     *,
     rows: int | None,
     strategy: str,
     pre_scan: PreScanConfig | None = None,
+    integrity: bool = True,
     on_stage: Callable[[], None] | None = None,
 ) -> ScanRun:
-    """Scan the declared sources and build the value-free `scan-set/v1` core."""
+    """Scan the declared sources of a scan capability and build the value-free `scan-set/v1` core.
+
+    `prepared` comes from `scan_prepared_sources`; the engine is fed only what the capability
+    holds (descriptors, selection, relationships and their positions), never a mapping the caller
+    built. G-ONE-DECLARED-READ checks both sides of that.
+    """
     # Resolved at call time so a test can replace the engine functions on `decoy_engine`.
-    from decoy_engine import scan_set_to_dict, scan_sources
+    from decoy_engine import PreparedDeclaredSources, scan_set_to_dict, scan_sources
 
     check_scan_options(rows, strategy)
+    if not isinstance(prepared, PreparedDeclaredSources):
+        raise TypeError("scan_descriptors needs the capability of scan_prepared_sources")
+    declaration = prepared.scan_declaration
     whole = not rows or strategy == "full"
     stage = on_stage or (lambda: None)
     result = scan_sources(
-        descriptors,
+        declaration.descriptors,
+        tables=declaration.tables,
+        relationships=declaration.relationships,
+        relationship_positions=declaration.relationship_positions,
+        integrity=integrity,
         sample_rows=None if whole else rows,
         strategy="full" if whole else strategy,  # type: ignore[arg-type]
         pre_scan=pre_scan,
@@ -81,4 +93,12 @@ def scan_descriptors(
 
 def core_bytes(core: Mapping[str, Any]) -> bytes:
     """A saved scan file: the one serializer for `--output FILE` and the demo's `scan.json`."""
-    return json.dumps(core, indent=2).encode("utf-8")
+    return json.dumps(core, indent=2, default=str).encode("utf-8")
+
+
+def detail_document(result: ScanSet) -> dict[str, Any]:
+    """The scan with its per-table detail (top values, min, max). Value-bearing: only
+    `--output-detail` writes it, and only into library scratch."""
+    from decoy_engine import scan_set_to_dict
+
+    return scan_set_to_dict(result, detail=True)

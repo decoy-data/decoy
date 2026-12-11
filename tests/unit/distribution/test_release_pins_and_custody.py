@@ -60,8 +60,18 @@ def _placeholder(path: Path, marker: str) -> Path:
 
 def test_the_committed_backup_pin_is_the_placeholder_until_the_owner_commits_the_key():
     text = (DIST / "release_backup_key.pub.pem").read_text(encoding="utf-8")
-    assert BACKUP_MARK in text
     assert release_key.BACKUP_PLACEHOLDER_MARKER == BACKUP_MARK
+    if BACKUP_MARK in text:
+        return
+    # The owner has committed the real key: it must be a one-file change that the release check
+    # accepts (UK2a relaxes this test so that commit does not have to touch it).
+    from decoy.distribution import key_rotation
+
+    main = (DIST / "release_key.pub.pem").read_text(encoding="utf-8")
+    statement = DIST / "key_rotation.json"
+    raw = statement.read_bytes() if statement.exists() else None
+    assert signing.fingerprint_or_none(text) is not None
+    assert key_rotation.check_release_pins(main, text, raw) == []
 
 
 def test_backup_override_is_honored_with_a_warning_while_both_pins_are_placeholders(
@@ -245,16 +255,14 @@ def test_backup_check_exits_one_with_one_fixed_line_otherwise(
         assert secret not in text
 
 
-def test_backup_check_reads_the_module_pin_not_the_installed_file(release_pins):
+def test_the_shared_backup_loader_reads_the_module_pin_not_the_installed_file(release_pins):
     src = (ROOT / "packaging_tools" / "sign_release.py").read_text(encoding="utf-8")
     tree = ast.parse(src)
     fn = next(
-        n
-        for n in ast.walk(tree)
-        if isinstance(n, ast.FunctionDef) and n.name == "_cmd_backup_check"
+        n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == "_load_backup_key"
     )
     body = ast.get_source_segment(src, fn)
-    assert "pinned_backup_pem" in body and "release_backup_key.pub.pem" not in body
+    assert "committed_backup_pem" in body and "release_backup_key.pub.pem" not in body
 
 
 # ------------------------------------------------------- AT-UK1-32: the acyclic error leaf

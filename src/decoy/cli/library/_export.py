@@ -76,7 +76,7 @@ def export_command(
     library: Path | None = library_option(),
 ) -> None:
     """Export records as one self-verifying JSON Lines file the platform can import."""
-    from decoy_engine.records import RecordError
+    from decoy_engine import RecordError
 
     from decoy.cli.library import (
         LibraryError,

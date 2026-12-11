@@ -1,9 +1,10 @@
 # Release smoke pipeline (REL-GATE 5.4). `smoke_install.py --from-dist` runs it with
 # `decoy run --native --json` and requires `native_route.state == "native"`, so it has to
-# stay inside what native admission takes (`decoy._native_gate.static_native_eligibility`):
+# stay inside what native admission takes (the engine's unified-slice admission):
 # one csv file-mask table whose source key equals the table name, no relationships,
 # validators, quarantine, transforms, `when:` gates or vault columns, a deterministic
-# categorical, and one column for every strategy in `_NATIVE_STRATEGIES`.
+# categorical, and one column for every native strategy (passthrough, redact, truncate, hash, categorical,
+# bucket_perturb, group_key; `tests/unit/test_release_smoke_workflow.py` pins the list).
 # The smoke writes `input.csv` (synthetic, no real values) beside it, and the mask secret
 # (0600) in its temp root.
 

@@ -122,22 +122,18 @@ def test_cl5_1_plan_config_hash_writes_non_ascii_as_utf8(tmp_path: Path) -> None
         cfg = _write_config(
             tmp_path,
             {
-                "global_settings": {"seed": 7},
+                "version": 2,
+                "global_settings": {"seed": 7, "mask_secret_ref": TEST_MASK_SECRET_REF},
+                # Relative paths keep the validated dump, and so the golden, the same in every
+                # temp folder. The compile reads no data.
+                "sources": {table: file_source("in.csv", "csv")},
                 "tables": [
                     {
                         "name": table,
-                        "columns": [
-                            {
-                                "name": "email",
-                                "strategy": "faker_email",
-                                "provider": "person_email",
-                                "backend_type": "faker",
-                                "backend_version": "stub-0",
-                                "cardinality_mode": "reuse",
-                            }
-                        ],
+                        "columns": [{"name": "email", "strategy": "passthrough"}],
                     }
                 ],
+                "targets": {table: {"type": "file", "format": "csv", "path": "out.csv"}},
             },
             name=f"{table}.yaml",
         )
@@ -149,13 +145,14 @@ def test_cl5_1_plan_config_hash_writes_non_ascii_as_utf8(tmp_path: Path) -> None
         assert result.exit_code == 0, result.output
         return json.loads(plan.read_text(encoding="utf-8"))["pipeline_config_hash"]
 
-    # Golden for table `données`: the UTF-8 canonical form. A plan compiled on an engine that
-    # escaped it (`données`) carries a different hash and is refused on a pinned-plan check.
+    # Golden for table `données`: the UTF-8 canonical form of the validated dump (KEY-ONE C2b).
+    # A plan compiled on an engine that escaped it (`données`) carries a different hash and is
+    # refused on a pinned-plan check.
     assert compiled_hash("données") == _GOLDEN_NON_ASCII_PLAN_HASH
     assert compiled_hash("donnees") != _GOLDEN_NON_ASCII_PLAN_HASH
 
 
-_GOLDEN_NON_ASCII_PLAN_HASH = "633a7cf81ef1f013810887ab98284567191dcf963414f5f4d5ac4a4c583a159b"
+_GOLDEN_NON_ASCII_PLAN_HASH = "dca9769a1e966343ba6298b04687994cfd24304a7bbb9b50b41af5fade1d8bfb"
 
 
 # AT-CL5-2: control, the CLI evidence manifest hash keeps its bytes for non-ASCII text.

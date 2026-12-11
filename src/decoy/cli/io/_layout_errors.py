@@ -9,7 +9,16 @@ rule-code set all read this registry through the public `decoy.cli.io` package.
 
 from __future__ import annotations
 
+import os
+from collections.abc import Callable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
+
+from decoy._safe_messages import name_text, store_text
+from decoy._safe_slots import path_slot
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 @dataclass(frozen=True)
@@ -37,33 +46,92 @@ class Descriptor:
     """One code with its fixed message template; `{field}` slots take paths, names or counts."""
 
     code: str
-    template: str
+    template: str = ""
+    # A descriptor that run-path refusals show as typed text writes its sentence once, here, as
+    # typed text; its `str` form is derived from it. Without one, `template` is the sentence.
+    typed: Callable[..., SafeText] | None = None
 
     def message(self, **fields: object) -> str:
+        if self.typed is not None:
+            return str(self.typed(**fields))
         return self.template.format(**fields)
 
     def warning(self, **fields: object) -> LayoutWarning:
         return LayoutWarning(self.code, self.message(**fields))
 
     def error(self, **fields: object) -> LayoutError:
-        return LayoutError(self.code, self.message(**fields))
+        if self.typed is None:
+            return LayoutError(self.code, self.message(**fields))
+        text = self.typed(**fields)
+        error = LayoutError(self.code, str(text))
+        store_text(error, text)
+        return error
 
 
-PROJECT_MARKER_INVALID = Descriptor(
-    "layout.project_marker_invalid",
-    "{path} is not a valid Decoy project marker: it must be a small YAML file with "
-    "`kind: decoy-project/v1`, owned by you and not a link.",
-)
-PROJECT_MARKER_UNTRUSTED = Descriptor(
-    "layout.project_marker_untrusted",
-    "The project marker {path} belongs to another user, so it is not trusted. Remove the file, "
-    "or make your user its owner.",
-)
-PROJECT_NOT_FOUND = Descriptor(
-    "layout.project_not_found",
-    "No Decoy project found for {where}. Make one with `project new <dir>`, "
-    "or pass a pipeline path.",
-)
+def _where(value: object) -> SafeText:
+    """A place named in a sentence: a path as a path slot, a fixed phrase as a name."""
+    from decoy_engine.safe_output import SafeText
+
+    if isinstance(value, os.PathLike):
+        return cast(
+            "SafeText", SafeText.literal_template("{where}", paths={"where": path_slot(value)})
+        )
+    return name_text(str(value))
+
+
+def _output_dir_unusable() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "--out-dir must name an existing directory, or a new directory whose parent exists."
+        ),
+    )
+
+
+def _project_not_found(*, where: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "No Decoy project found for {where}. Make one with `project new <dir>`, "
+            "or pass a pipeline path.",
+            texts={"where": _where(where)},
+        ),
+    )
+
+
+def _marker_invalid(*, path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{path} is not a valid Decoy project marker: it must be a small YAML file with "
+            "`kind: decoy-project/v1`, owned by you and not a link.",
+            texts={"path": _where(path)},
+        ),
+    )
+
+
+def _marker_untrusted(*, path: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "The project marker {path} belongs to another user, so it is not trusted. Remove "
+            "the file, or make your user its owner.",
+            texts={"path": _where(path)},
+        ),
+    )
+
+
+PROJECT_MARKER_INVALID = Descriptor("layout.project_marker_invalid", typed=_marker_invalid)
+PROJECT_MARKER_UNTRUSTED = Descriptor("layout.project_marker_untrusted", typed=_marker_untrusted)
+PROJECT_NOT_FOUND = Descriptor("layout.project_not_found", typed=_project_not_found)
 PROJECT_MISMATCH = Descriptor(
     "layout.project_mismatch",
     "{path} is in the project {actual}, but --project or DECOY_PROJECT names {given}.",
@@ -87,6 +155,11 @@ PIPELINE_NAME_COLLISION = Descriptor(
     "The pipeline name {name} is already used by {other} (claim {claim}). "
     "Set a different `name:` or rename one YAML, or delete the claim file.",
 )
+PIPELINE_FILE_AMBIGUOUS = Descriptor(
+    "layout.pipeline_file_ambiguous",
+    "The pipeline folder {folder} holds both a YAML and a .decoy pipeline file. "
+    "Remove one so the pipeline has a single source.",
+)
 OUTPUT_PATH_ESCAPES = Descriptor(
     "layout.output_path_escapes",
     "The output location {path} is not inside {base}. A relative output path must name a "
@@ -102,10 +175,7 @@ OUTPUT_PATH_COLLISION = Descriptor(
     "Configured outputs {first} and {second} resolve to one destination. "
     "Give each output a different path.",
 )
-OUTPUT_DIR_UNUSABLE = Descriptor(
-    "layout.output_dir_unusable",
-    "--out-dir must name an existing directory, or a new directory whose parent exists.",
-)
+OUTPUT_DIR_UNUSABLE = Descriptor("layout.output_dir_unusable", typed=_output_dir_unusable)
 PROJECT_ROOT_REFUSED = Descriptor(
     "layout.project_root_refused",
     "{path} cannot be a project root: it is your home folder, one of its parents, or `/`.",
@@ -114,6 +184,10 @@ DELIVERY_ROOT_SPLIT = Descriptor(
     "layout.delivery_root_split",
     "Outputs {first} and {second} are not in one delivery folder. Use relative paths for "
     "all outputs, or put every output directly in one folder.",
+)
+DELIVERY_MEMBER_TOO_DEEP = Descriptor(
+    "layout.delivery_member_too_deep",
+    "Output {subject} is nested more than {limit} folders deep. Use a shorter path.",
 )
 SIDE_FILE_IN_OUT = Descriptor(
     "layout.side_file_in_out",
@@ -139,6 +213,14 @@ LATEST_LINK_FAILED = Descriptor(
 LATEST_WRITE_FAILED = Descriptor(
     "layout.latest_write_failed",
     "Could not write LATEST in {path}; the run itself is unaffected.",
+)
+LATEST_COMMIT_UNCERTAIN = Descriptor(
+    "layout.publication_commit_uncertain",
+    "LATEST was replaced, but the folder could not be synced; it may not survive a crash.",
+)
+FOLDER_COMMIT_UNCERTAIN = Descriptor(
+    "layout.folder_commit_uncertain",
+    "The files were replaced, but the folder could not be synced; they may not survive a crash.",
 )
 GITIGNORE_WRITE_FAILED = Descriptor(
     "layout.gitignore_write_failed",
@@ -176,12 +258,14 @@ GATE_DESCRIPTORS: tuple[Descriptor, ...] = (
     PIPELINE_NAME_INVALID,
     PIPELINE_NAME_MISMATCH,
     PIPELINE_NAME_COLLISION,
+    PIPELINE_FILE_AMBIGUOUS,
     OUTPUT_PATH_ESCAPES,
     PATH_TOO_LONG,
     OUTPUT_PATH_COLLISION,
     OUTPUT_DIR_UNUSABLE,
     PROJECT_ROOT_REFUSED,
     DELIVERY_ROOT_SPLIT,
+    DELIVERY_MEMBER_TOO_DEEP,
     SIDE_FILE_IN_OUT,
     CLOUD_TARGET_INVALID,
     CLOUD_TARGET_UNSUPPORTED,
@@ -191,6 +275,8 @@ WARNING_DESCRIPTORS: tuple[Descriptor, ...] = (
     LATEST_INVALID,
     LATEST_LINK_FAILED,
     LATEST_WRITE_FAILED,
+    LATEST_COMMIT_UNCERTAIN,
+    FOLDER_COMMIT_UNCERTAIN,
     GITIGNORE_WRITE_FAILED,
     REPORT_NOT_WRITTEN,
     PROJECT_NESTED,

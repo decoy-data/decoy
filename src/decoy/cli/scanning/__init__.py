@@ -3,7 +3,15 @@
 Other packages import these names, never `decoy.cli.scanning._multi`, `._engine_call` or `._diff`.
 """
 
-from decoy.cli.scanning._detectors import DETECTORS_OPTION, NER_MODEL_OPTION
+from decoy.cli.scanning._detectors import (
+    DETECTORS_OPTION,
+    NER_MODEL_OPTION,
+    DetectorsUsageError,
+    detector_members,
+    detectors_line,
+    preflight,
+    resolve_pre_scan,
+)
 from decoy.cli.scanning._diff import ScanDiff, diff_scan_sets, pii_bucket
 from decoy.cli.scanning._engine_call import (
     DEFAULT_SCAN_ROWS,
@@ -14,28 +22,61 @@ from decoy.cli.scanning._engine_call import (
     core_bytes,
     scan_descriptors,
 )
+from decoy.cli.scanning._help import SCAN_EPILOG
 from decoy.cli.scanning._multi import (
+    API_SPELLING,
+    CLI_SPELLING,
+    ScanSpelling,
+    is_fixed_width_path,
     resolve_sources,
     run_scan,
     saved_field_facts,
+    scan_failure,
     table_name_from_path,
 )
+from decoy.cli.scanning._save import (
+    LIBRARY_OPTION,
+    OUTPUT_DETAIL_OPTION,
+    SAVE_OPTION,
+    ScanSaveRequest,
+    check_savable,
+)
+from decoy.cli.scanning._saved import DIFF_LIBRARY_OPTION, LATEST_OPTION, resolve_pair
 
 __all__ = [
+    "API_SPELLING",
+    "CLI_SPELLING",
     "DEFAULT_SCAN_ROWS",
     "DETECTORS_OPTION",
+    "DIFF_LIBRARY_OPTION",
+    "LATEST_OPTION",
+    "LIBRARY_OPTION",
     "NER_MODEL_OPTION",
+    "OUTPUT_DETAIL_OPTION",
+    "SAVE_OPTION",
+    "SCAN_EPILOG",
+    "DetectorsUsageError",
     "SampleStrategy",
     "ScanDiff",
     "ScanRun",
+    "ScanSaveRequest",
+    "ScanSpelling",
     "ScanUsageError",
+    "check_savable",
     "check_scan_options",
     "core_bytes",
+    "detector_members",
+    "detectors_line",
     "diff_scan_sets",
+    "is_fixed_width_path",
     "pii_bucket",
+    "preflight",
+    "resolve_pair",
+    "resolve_pre_scan",
     "resolve_sources",
     "run_scan",
     "saved_field_facts",
     "scan_descriptors",
+    "scan_failure",
     "table_name_from_path",
 ]

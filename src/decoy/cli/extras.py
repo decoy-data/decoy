@@ -19,6 +19,10 @@ import failure there is always a defect, never a missing-extra fix.
 
 from __future__ import annotations
 
+import re
+
+from decoy import _mask_secret_guidance
+
 # Maps the underlying import name (as ImportError.name reports it, or a
 # leading dotted prefix of it) to the decoy-cli extra that installs it.
 # Only these names get the friendly "add it with" treatment; any other
@@ -110,19 +114,23 @@ def require_extra(module_name: str, *, why: str) -> None:
 # Maps a pipeline source/target `type` discriminator (see
 # decoy_engine.config._sources / ._targets) to the module its lazy import
 # probes for. Only s3/gcs need this; local `file` sources need nothing.
-_CLOUD_ENDPOINT_MODULE: dict[str, str] = {
-    "s3": "boto3",
-    "gcs": "google.cloud.storage",
+# cloud type -> (SDK import name, target key field)
+_CLOUD_ENDPOINTS: dict[str, tuple[str, str]] = {
+    "s3": ("boto3", "key"),
+    "gcs": ("google.cloud.storage", "object"),
 }
+_CLOUD_ENDPOINT_MODULE: dict[str, str] = {t: module for t, (module, _) in _CLOUD_ENDPOINTS.items()}
+# The field of a cloud target that names the object, per type.
+CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINTS.items()}
 # The source and target `type` values that name a remote endpoint, from the one registry above.
 CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
 class UnsupportedCloudEndpointError(Exception):
-    """Neither `decoy run` nor `decoy.mask()` can read from or write to
+    """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
-    (`_load_sources_from_config` / `_write_mask_outputs` /
-    `_run_chunked_mask` in run.py) only handle a `path`-typed source or
+    (`_load_sources_from_config` /
+    `_load_chunked_sources` in `cli/run/_execute.py`) only handle a `path`-typed source or
     target, and the engine's own S3/GCS connectors are never reached from
     either. Without this check a cloud source/target would be silently
     skipped: the run reports success with the masked output for that table
@@ -195,15 +203,12 @@ def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
     (`ner_spacy_not_installed`); `ner_model_not_installed` means spaCy IS
     present and the fix is `spacy download <model>`, not an extra, so the
     engine's own message is left alone. Returns None for anything else
-    (including neither exception type, or an engine build old enough that
-    the class import itself fails), so the caller treats it as
+    (including neither exception type), so the caller treats it as
     unclassified rather than mislabeling it.
     """
-    try:
-        from decoy_engine.detection.ner import NerUnavailableError
-        from decoy_engine.plan import PlanCompileError
-    except ImportError:
-        return None
+    from decoy_engine.detection.ner import NerUnavailableError
+    from decoy_engine.plan import PlanCompileError
+
     if not isinstance(exc, (NerUnavailableError, PlanCompileError)):
         return None
     if getattr(exc, "code", None) != "ner_spacy_not_installed":
@@ -263,3 +268,28 @@ def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
         f"Add it with:  {install_line(extra)}",
         extra=extra,
     )
+
+
+# The short-secret refusal also names the reference the user typed (QA-MASK-3), so they know
+# which secret to replace. Only a plain `env:NAME` reference is named: a variable name, never
+# what it holds. A `file:` reference is left out: a path is not a name, and the sibling
+# sentries pin that none prints. Nothing read from the secret or the exception is added.
+# Short enough that a pasted secret (64 hex characters or more) never fits.
+_ECHOABLE_ENV_REF = re.compile(r"^[Ee][Nn][Vv]:[A-Za-z_][A-Za-z0-9_]{0,47}\Z")
+
+
+def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: object) -> str:
+    """The fixed text for a `MaskSecretError`, plus the `env:NAME` ref when the secret is short."""
+    # Imported here: command registration loads this module, and `decoy upgrade --force` must
+    # start even when the engine cannot load.
+    from decoy_engine.reasons.runtime import WEAK_MASK_SECRET
+
+    text = _mask_secret_guidance.secret_error_text(exc, keyed_remedy)
+    code = getattr(exc, "code", None)
+    if not isinstance(code, str) or str.__str__(code) != WEAK_MASK_SECRET:
+        return text
+    settings = config_dict.get("global_settings") if isinstance(config_dict, dict) else None
+    ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
+    if isinstance(ref, str) and _ECHOABLE_ENV_REF.match(ref):
+        return f"{text} Reference: {ref}."
+    return text

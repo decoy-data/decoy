@@ -33,15 +33,8 @@ allowlist):
 * `replace_symlink` is the one link swap: a temp link beside the target, then `os.replace`.
   It replaces only a symlink (or nothing), never a regular file or directory.
 
-* `publish_local_targets` publishes a few files of one folder as one unit (a snapshot and the
-  config that names it). It stages and fsyncs every file first, keeps a hard-link backup of
-  each file it replaces, and restores or removes every file if any replace fails. A
-  non-blocking `flock` on the folder keeps a second publisher out until the first is done.
-  The lock is POSIX only (Windows has no `fcntl`, so no lock there). A rollback covers every
-  exception, an interrupt included; a rollback step that fails keeps its backup and raises
-  `ATOMIC_ROLLBACK_INCOMPLETE` with the backup names, or with the names of new files it could
-  not remove. A SIGKILL between two replaces cannot
-  be rolled back and can leave a half pair plus a hidden `.<name>.decoy-*.bak`.
+* `publish_local_targets` (several files of one folder as one unit) lives in `_atomic_batch`;
+  it uses the staging, backup, publish and rollback steps of this module.
 
 Not covered: the vault commit in `cli/run/_vault.py`, which needs a hard-link backup and rollback,
 and the install-directory moves in `distribution/`. Both are allowlisted with reasons.
@@ -55,6 +48,7 @@ import errno
 import os
 import re
 import secrets
+import shutil
 import stat
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -64,20 +58,16 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from decoy import _private_file
 from decoy._private_file import (
-    PRIVATE_BUSY,
-    PRIVATE_OPEN_FAILED,
-    PrivateFileError,
-    advisory_lock_available,
     apply_mode,
     create_exclusive,
     restrict_owner_only,
-    try_lock_exclusive,
 )
 
 __all__ = [
     "ATOMIC_BAD_NAME",
     "ATOMIC_BATCH_BUSY",
     "ATOMIC_BATCH_INVALID",
+    "ATOMIC_LOCK_UNAVAILABLE",
     "ATOMIC_NOCLOBBER_UNSUPPORTED",
     "ATOMIC_ROLLBACK_INCOMPLETE",
     "ATOMIC_SYNC_FAILED",
@@ -85,13 +75,16 @@ __all__ = [
     "ATOMIC_TARGET_EXISTS",
     "ATOMIC_WRITE_FAILED",
     "AtomicWriteError",
-    "LocalTarget",
     "WriteMode",
+    "backup_name",
     "describe",
     "destination_entry",
+    "durable_copy",
     "fsync_directory",
-    "publish_local_targets",
+    "is_device_name",
+    "is_written_through",
     "replace_symlink",
+    "staged_destination",
     "staged_local_target",
     "staged_private_target",
     "write_atomic",
@@ -107,15 +100,17 @@ ATOMIC_BAD_NAME = "atomic_name_invalid"
 ATOMIC_TARGET_BUSY = "atomic_target_busy"
 # CREATE_ONCE on a mount with no atomic no-clobber move (no hard links).
 ATOMIC_NOCLOBBER_UNSUPPORTED = "atomic_noclobber_unsupported"
-# `publish_local_targets`: another publisher holds the folder; a create-only target exists;
-# the batch is malformed (empty, two folders, a repeated name).
+# `_atomic_batch.publish_local_targets`: another publisher holds the folder; a create-only target exists;
+# the batch is malformed (empty, two folders, a repeated name, a target that cannot be staged).
 ATOMIC_BATCH_BUSY = "atomic_batch_busy"
 ATOMIC_TARGET_EXISTS = "atomic_target_exists"
 ATOMIC_BATCH_INVALID = "atomic_batch_invalid"
-# `publish_local_targets` failed and could not undo every target; the error's `kept` holds
+# `_atomic_batch.publish_local_targets` failed and could not undo every target; the error's `kept` holds
 # the hidden backup names (each one the old bytes of a file that was not put back) and its
 # `left` the names of new files that could not be removed.
 ATOMIC_ROLLBACK_INCOMPLETE = "atomic_rollback_incomplete"
+# `_atomic_batch.folder_lock(require_available=True)` on a host with no advisory lock.
+ATOMIC_LOCK_UNAVAILABLE = "atomic_lock_unavailable"
 
 # One allowlist for every OS, so a name that is safe here is safe on Windows too. Windows
 # also treats a device stem (CON, NUL, ...) as the device with or without an extension.
@@ -207,8 +202,26 @@ def write_local_target(path: Path, data: bytes, mode: WriteMode) -> bool:
     """
     _require_component(path.name)
     if mode is WriteMode.REPLACE:
-        return _put(staged_private_target(path), data)
+        return _put(staged_private_target(path), lambda tmp: tmp.write_bytes(data))
     return _put_at(path, data, mode, None)
+
+
+def durable_copy(source: Path, target: Path, mode: WriteMode) -> bool:
+    """Copy the file `source` onto `target`, a new owner-only file, durably.
+
+    The bytes go to a temporary name in the target's folder and are synced; then `REPLACE`
+    moves it over the target (an earlier copy is replaced whole) and `CREATE_ONCE` publishes
+    it with the no-clobber move, which fails closed with no check-then-act window. The folder
+    is synced last. Never a link into `source`: the copy is a separate file. Returns True when
+    this call put the bytes at the target, False only for `CREATE_ONCE` on an existing target.
+    A source that cannot be read raises `AtomicWriteError` and leaves the old target and no
+    temp; a failed folder sync raises after the new bytes are in place. One sequence for every caller, so the store copy and the copy back
+    into a stage do not each re-derive it.
+    """
+    _require_component(target.name)
+    outcome = _Outcome()
+    stage = _staged(target, private=True, mode=mode, outcome=outcome)
+    return _put(stage, lambda tmp: shutil.copyfile(source, tmp), outcome)
 
 
 def describe(exc: AtomicWriteError) -> str:
@@ -346,13 +359,19 @@ def _staged(
         outcome.created = made
 
 
-def _put(stage: AbstractContextManager[Path], data: bytes, outcome: _Outcome | None = None) -> bool:
-    """Write `data` into the temp that `stage` yields, mapping an OS failure to the atomic code."""
+def _put(
+    stage: AbstractContextManager[Path],
+    fill: Callable[[Path], object],
+    outcome: _Outcome | None = None,
+) -> bool:
+    """Fill the temp that `stage` yields with `fill`, mapping an OS failure to the atomic code.
+
+    The one error boundary for byte writes and file copies."""
     failed = False
     failed_errno: int | None = None
     try:
         with stage as tmp:
-            tmp.write_bytes(data)
+            fill(tmp)
     except OSError as exc:
         failed, failed_errno = True, exc.errno
     if failed:
@@ -363,7 +382,7 @@ def _put(stage: AbstractContextManager[Path], data: bytes, outcome: _Outcome | N
 def _put_at(real: Path, data: bytes, mode: WriteMode, tmp_dir: Path | None) -> bool:
     outcome = _Outcome()
     stage = _staged(real, private=True, mode=mode, tmp_dir=tmp_dir, outcome=outcome)
-    return _put(stage, data, outcome)
+    return _put(stage, lambda tmp: tmp.write_bytes(data), outcome)
 
 
 _STD_FDS = {"/dev/stdin": 0, "/dev/stdout": 1, "/dev/stderr": 2}
@@ -406,8 +425,25 @@ def _refuse_foreign_symlink(path: Path) -> None:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, errno.EPERM)
 
 
-@contextlib.contextmanager
-def _staged_target(path: Path, private: bool) -> Iterator[Path]:
+@dataclass(frozen=True)
+class _Destination:
+    """What one output path is, by the one set of rules every writer shares.
+
+    `through` is set for a target written as is, never staged: an fd alias (`alias`, POSIX) or
+    a FIFO, device or socket. Otherwise `entry` is the real file a stage replaces and
+    `existing` its stat (None when missing).
+    """
+
+    through: bool
+    alias: str | None = None
+    entry: Path | None = None
+    existing: os.stat_result | None = None
+
+
+def _classify(path: Path) -> _Destination:
+    """The destination rules: one safe component, fd aliases, a foreign-owned final link,
+    special files, then the strict resolve with the final link followed. Raises
+    `AtomicWriteError`."""
     _require_component(path.name)
     failed = False
     failed_errno: int | None = None
@@ -422,13 +458,9 @@ def _staged_target(path: Path, private: bool) -> Iterator[Path]:
     resolved = re.sub(r"^/+", "/", os.fspath(entry))
     alias = written if _FD_ALIAS.fullmatch(written) else resolved
     if not _private_file._WINDOWS and _FD_ALIAS.fullmatch(alias):
-        if private:
-            _restrict_fd_target(alias)
-        yield path  # /dev/stdout, /dev/fd/N, /proc/self/fd/N: a redirect is written through
-        return
+        return _Destination(through=True, alias=alias)
     _refuse_foreign_symlink(path)
     existing: os.stat_result | None = None
-    failed = False
     try:
         existing = os.stat(path)
     except FileNotFoundError:
@@ -438,15 +470,47 @@ def _staged_target(path: Path, private: bool) -> Iterator[Path]:
     if failed:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
     if existing is not None and any(kind(existing.st_mode) for kind in _SPECIAL_KINDS):
-        yield path  # classified before realpath: /dev/stdout resolves to an unopenable name
-        return
+        return _Destination(through=True)  # before realpath: /dev/stdout resolves unopenable
     try:
         entry = destination_entry(path, follow_final=True)
     except OSError as exc:
         failed, failed_errno = True, exc.errno
     if failed:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
-    with _staged(entry, private=private, existing=existing) as tmp:
+    return _Destination(through=False, entry=entry, existing=existing)
+
+
+def staged_destination(path: Path) -> Path:
+    """The real file a stage for `path` replaces, by the rules of `staged_local_target`.
+
+    For a writer that stages first and publishes later (the fixed-folder batch). A target that
+    is written through (an fd alias, a FIFO, device or socket) cannot be held back, so it is
+    refused with `ATOMIC_BATCH_INVALID`, as is a foreign-owned final link (`EPERM`).
+    """
+    found = _classify(path)
+    if found.through or found.entry is None:
+        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
+    return found.entry
+
+
+def is_written_through(path: Path) -> bool:
+    """Whether `path` is written as is and never staged (an fd alias, a FIFO, device or socket).
+    Raises `AtomicWriteError` as `staged_destination` does."""
+    return _classify(path).through
+
+
+@contextlib.contextmanager
+def _staged_target(path: Path, private: bool) -> Iterator[Path]:
+    found = _classify(path)
+    if found.alias is not None:
+        if private:
+            _restrict_fd_target(found.alias)
+        yield path  # /dev/stdout, /dev/fd/N, /proc/self/fd/N: a redirect is written through
+        return
+    if found.through or found.entry is None:
+        yield path  # a FIFO, device or socket is written through
+        return
+    with _staged(found.entry, private=private, existing=found.existing) as tmp:
         yield tmp
 
 
@@ -473,28 +537,30 @@ def staged_private_target(path: Path) -> AbstractContextManager[Path]:
     return _staged_target(path, True)
 
 
+def is_device_name(name: str) -> bool:
+    """True when Windows treats `name` as a device (CON, NUL, COM1...), with or without extension."""
+    return name.split(".", 1)[0].rstrip(" ").upper() in _DEVICE_STEMS
+
+
 def _require_component(name: str) -> None:
     seps = {"/", os.sep, os.altsep or "/"}
-    stem = name.split(".", 1)[0].rstrip(" ").upper()
     if (
         not name
         or name in {".", ".."}
         or "\0" in name
         or any(sep in name for sep in seps)
-        or (_private_file._WINDOWS and (stem in _DEVICE_STEMS or "\\" in name or ":" in name))
+        or (_private_file._WINDOWS and (is_device_name(name) or "\\" in name or ":" in name))
     ):
         raise AtomicWriteError(ATOMIC_BAD_NAME)
 
 
 def _require_name(name: str) -> None:
-    stem = name.split(".", 1)[0].rstrip(" ").upper()
-    ok = (
+    if not (
         _NAME_PATTERN.fullmatch(name) is not None
         and not name.endswith(".")
-        and stem not in _DEVICE_STEMS
+        and not is_device_name(name)
         and PureWindowsPath(name).name == PurePosixPath(name).name == name
-    )
-    if not ok:
+    ):
         raise AtomicWriteError(ATOMIC_BAD_NAME)
 
 
@@ -587,6 +653,11 @@ def replace_symlink(link: Path, target: str) -> None:
         raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
 
 
+def restore_file(backup: str | Path, destination: Path) -> None:
+    """Move `backup` back over `destination`: the one inline replace a batch rollback needs."""
+    os.replace(backup, destination)
+
+
 def fsync_directory(directory: Path) -> None:
     """Make a rename or unlink in `directory` durable. Raises plain `OSError`.
 
@@ -615,16 +686,6 @@ def _sync_directories(directory: Path, tmp_dir: Path | None) -> None:
         raise AtomicWriteError(ATOMIC_SYNC_FAILED, failed_errno)
 
 
-@dataclass(frozen=True)
-class LocalTarget:
-    """One file of a `publish_local_targets` batch. `private` publishes it 0600."""
-
-    path: Path
-    data: bytes
-    mode: WriteMode = WriteMode.REPLACE
-    private: bool = False
-
-
 def _stage_bytes(real: Path, data: bytes, private: bool) -> tuple[str, int]:
     """Write `data` to a fsynced temp beside `real`; return its name and the create-time bits."""
     tmp, created = create_exclusive(real.parent, real.name, private=private)
@@ -640,56 +701,67 @@ def _stage_bytes(real: Path, data: bytes, private: bool) -> tuple[str, int]:
     return tmp, created
 
 
-def _unlink_quietly(path: str | Path) -> None:
-    with contextlib.suppress(OSError):
-        os.unlink(path)
-
-
-@contextlib.contextmanager
-def _folder_lock(directory: Path) -> Iterator[None]:
-    """Hold a non-blocking exclusive lock on the folder itself, so no loose lock file exists.
-
-    POSIX only: without `fcntl` (Windows) there is no lock and two publishers can interleave.
-    """
-    if not advisory_lock_available():
-        yield
-        return
-    failure: PrivateFileError | None = None
-    fd = -1
+def _same_file(first: str | Path, second: Path) -> bool:
     try:
-        fd = os.open(directory, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
-        try_lock_exclusive(fd)
-    except PrivateFileError as exc:
-        failure = exc
-    except OSError as exc:
-        failure = PrivateFileError(PRIVATE_OPEN_FAILED, exc.errno)
-    if failure is not None:
-        if fd >= 0:
-            os.close(fd)
-        raise AtomicWriteError(
-            ATOMIC_BATCH_BUSY if failure.code == PRIVATE_BUSY else ATOMIC_WRITE_FAILED,
-            failure.errno,
-        )
-    try:
-        yield
-    finally:
-        os.close(fd)  # closing releases the lock
+        return os.path.samefile(first, second)
+    except OSError:
+        return False
 
 
-def _rollback(done: list[tuple[Path, str | None]]) -> tuple[list[str], list[str]]:
-    """Undo published targets, newest first: put the old file back, or remove a new one.
+# Test-only fault hook, `None` in production: a test sets it to a callable that receives the
+# point name, the target and the backup name, and may raise there.
+_fault: Callable[[str, Path, str | None], None] | None = None
 
-    Returns the backups it could not restore (the caller keeps those on disk) and the file
-    names of new targets it could not remove.
+
+def _fault_point(point: str, real: Path, backup: str | None) -> None:
+    if _fault is not None:
+        _fault(point, real, backup)
+
+
+class _Stage(enum.IntEnum):
+    """Ledger states of one batch target. A transition only moves forward."""
+
+    PROPOSED = 0  # a backup name is chosen; no link made, so the name is not owned
+    LINKED = 1  # `os.link` returned: the batch owns the backup name (or none is needed)
+    REPLACED = 2  # the replace has begun or finished
+    RESTORED = 3  # the old file is back (or the new target is removed)
+    SETTLED = 4  # cleanup decided the backup's fate
+
+
+@dataclass
+class _Entry:
+    """One target in the batch ledger, kept in target order."""
+
+    real: Path
+    backup: str | None = None
+    stage: _Stage = _Stage.PROPOSED
+
+
+def _rollback(entries: Sequence[_Entry]) -> tuple[list[str], list[str]]:
+    """Undo replaced targets, newest first: put the old file back, or remove a new one.
+
+    Returns the backups it could not restore (cleanup keeps those on disk) and the file names
+    of new targets it could not remove. A target whose replace never ran is fine: its new file
+    is absent, or its backup is the file itself. A target is marked `RESTORED` only after the
+    undo happened; cleanup re-checks identity itself and never trusts this walk to finish.
     """
     stuck: list[str] = []
     left: list[str] = []
-    for real, backup in reversed(done):
+    for entry in reversed(entries):
+        if entry.stage is not _Stage.REPLACED:
+            continue
+        real, backup = entry.real, entry.backup
         try:
             if backup is None:
-                os.unlink(real)
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(real)
             else:
-                os.replace(backup, real)
+                same = _same_file(backup, real)
+                _fault_point("rollback_samefile_checked", real, backup)
+                if not same:  # else the replace never ran
+                    _fault_point("rollback_before_restore", real, backup)
+                    restore_file(backup, real)
+            entry.stage = _Stage.RESTORED
         except OSError:
             if backup is None:
                 left.append(real.name)
@@ -698,100 +770,19 @@ def _rollback(done: list[tuple[Path, str | None]]) -> tuple[list[str], list[str]
     return stuck, left
 
 
-def publish_local_targets(
-    targets: Sequence[LocalTarget], *, check: Callable[[list[Path]], None] | None = None
-) -> None:
-    """Publish every target in order, or none: on any failure the old files come back.
+def backup_name(real: Path, token: str | None = None) -> str:
+    """The hidden backup name beside `real` (a fresh token unless given), cut to fit the folder.
 
-    All targets sit in one folder, which this holds locked until it is done. Every file is
-    staged and fsynced before the first replace. A file that already exists keeps a hard-link
-    backup (the old inode, so its bytes and mode return exactly). If a replace fails, the
-    published files are restored or removed and `AtomicWriteError` is raised; so are they on
-    any other exception, `KeyboardInterrupt` included, which then propagates. A restore that
-    fails keeps its backup and raises `ATOMIC_ROLLBACK_INCOMPLETE` instead. A `CREATE_ONCE`
-    target that exists once the lock is held is refused before anything changes. Lock, backup
-    or staging failures also refuse before the first replace. `check`, when given, receives the
-    staged temp paths (in target order) once everything is staged and before the first replace;
-    whatever it raises propagates and nothing has changed. The directory sync after the
-    last replace can fail with `ATOMIC_SYNC_FAILED`: the new files are then in place.
+    The one backup naming rule: the batch writes it and the journal reader rebuilds it from the
+    token to check a name. The caller records it before `_backup`.
     """
-    if not targets:
-        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
-    for target in targets:
-        _require_component(target.path.name)
-    resolve_failed = False
-    resolve_errno: int | None = None
-    try:
-        reals = [destination_entry(t.path, follow_final=True) for t in targets]
-    except OSError as exc:
-        resolve_failed, resolve_errno = True, exc.errno
-    if resolve_failed:
-        raise AtomicWriteError(ATOMIC_WRITE_FAILED, resolve_errno)
-    directory = reals[0].parent
-    if any(r.parent != directory for r in reals) or len({r.name for r in reals}) != len(reals):
-        raise AtomicWriteError(ATOMIC_BATCH_INVALID)
-
-    staged: list[tuple[str, int]] = []
-    backups: list[str | None] = []
-    done: list[tuple[Path, str | None]] = []
-    stuck: list[str] = []
-    left: list[str] = []
-    failed = False
-    failed_errno: int | None = None
-    try:
-        with _folder_lock(directory):
-            try:
-                existing = [_existing(real) for real in reals]
-                for target, old in zip(targets, existing, strict=True):
-                    if target.mode is WriteMode.CREATE_ONCE and old is not None:
-                        raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
-                for target, real in zip(targets, reals, strict=True):
-                    staged.append(_stage_bytes(real, target.data, target.private))
-                for real, old in zip(reals, existing, strict=True):
-                    backups.append(None if old is None else _backup(real))
-                if check is not None:
-                    check([Path(tmp) for tmp, _created in staged])
-                for target, real, old, (tmp, created) in zip(
-                    targets, reals, existing, staged, strict=True
-                ):
-                    bits = _final_bits(tmp, old, target.private, created)
-                    if not _publish(tmp, real, bits, target.mode):
-                        raise AtomicWriteError(ATOMIC_TARGET_EXISTS)
-                    done.append((real, backups[len(done)]))
-            except BaseException as exc:
-                stuck, left = _rollback(done)
-                if stuck or left:
-                    pass  # reported below, after the backups are left in place
-                elif isinstance(exc, OSError):
-                    failed, failed_errno = True, exc.errno
-                else:
-                    raise
-    finally:
-        for tmp, _created in staged:
-            _unlink_quietly(tmp)
-        for backup in backups:
-            if backup is not None and backup not in stuck:
-                _unlink_quietly(backup)
-    if stuck or left:
-        raise AtomicWriteError(
-            ATOMIC_ROLLBACK_INCOMPLETE,
-            kept=tuple(Path(name).name for name in stuck),
-            left=tuple(left),
-        )
-    if failed:
-        raise AtomicWriteError(ATOMIC_WRITE_FAILED, failed_errno)
-    _sync_directories(directory, None)
+    token = secrets.token_hex(6) if token is None else token
+    return str(
+        real.parent / _private_file.fit_name(real.parent, ".", real.name, f".decoy-{token}.bak")
+    )
 
 
-def _existing(real: Path) -> os.stat_result | None:
-    try:
-        return os.stat(real)
-    except FileNotFoundError:
-        return None
-
-
-def _backup(real: Path) -> str:
-    """A same-folder hard link to the file about to be replaced."""
-    name = real.parent / f".{real.name}.decoy-{secrets.token_hex(6)}.bak"
+def _backup(real: Path, name: str) -> None:
+    """Hard-link `name` to the file about to be replaced."""
+    _fault_point("backup_link_before", real, name)
     os.link(real, name)
-    return str(name)

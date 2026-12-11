@@ -14,14 +14,21 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
-from decoy.cli._sources import csv_file_source
+from decoy.cli._sources import (
+    csv_file_source,
+    scan_gate_refusals,
+    scan_prepared_sources,
+    scan_refusal_fields,
+)
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.io import OutputKind, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors
 from decoy.cli.scanning._engine_call import (
     ScanUsageError,
@@ -29,6 +36,9 @@ from decoy.cli.scanning._engine_call import (
     core_bytes,
     scan_descriptors,
 )
+from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
+from decoy.cli.scanning._save import ScanSaveRequest
+from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -37,7 +47,6 @@ from decoy.ui.output import (
     emit_error,
     emit_json,
     emit_json_document,
-    print_traceback,
 )
 from decoy.ui.scan_progress import scan_multistage
 from decoy.ui.table import make_table
@@ -88,7 +97,41 @@ def safe_field_record(field: Mapping[str, Any]) -> dict[str, Any]:
         "pii_score": field["pii_score"],
         "pii_candidate": field["pii_candidate"],
         "detector_hits": list(field["detector_hits"]),
+        "model_hits": [_model_hit_record(h) for h in field.get("model_hits") or ()],
     }
+
+
+def _model_hit_record(hit: Mapping[str, Any]) -> dict[str, Any]:
+    """One `ModelHitCore` dict as the saved core writes it: ids, a band or a rate bucket."""
+    model = hit["model"]
+    return {
+        "source": hit["source"],
+        "detector_id": hit["detector_id"],
+        "model": {"id": model["id"], "version": model["version"]},
+        "band": hit["band"],
+        "rate_bucket": hit["rate_bucket"],
+    }
+
+
+def model_hit_counts(fields: Sequence[Mapping[str, Any]]) -> dict[str, int]:
+    """Fields with at least one model hit (`fields`), and per source (`classifier`, `ner`)."""
+    counts = {"fields": 0, "classifier": 0, "ner": 0}
+    for f in fields:
+        sources = {h["source"] for h in f["model_hits"]}
+        counts["fields"] += bool(sources)
+        for source in sources:
+            counts[source] += 1
+    return counts
+
+
+def evidence_lines(field: Mapping[str, Any]) -> list[str]:
+    """One line per hit, regex first: the detector ids, then each model's id, version and label."""
+    lines = [f"regex: {d}" for d in field["detector_hits"]]
+    for h in field["model_hits"]:
+        model = f"{h['source']} {h['model']['id']} {h['model']['version']}"
+        label = f"band {h['band']}" if h["band"] is not None else f"rate {h['rate_bucket']}"
+        lines.append(f"{model}: {h['detector_id']} ({label})")
+    return lines
 
 
 def is_sample(table: Mapping[str, Any]) -> bool:
@@ -147,10 +190,49 @@ def saved_field_facts(field: Mapping[str, Any], table: Mapping[str, Any]) -> lis
 # ---------------------------------------------------------------------------
 
 
-def _kind(path: Path, fmt: str | None) -> str:
+@dataclass(frozen=True)
+class ScanSpelling:
+    """How usage errors name the caller's own inputs: flags for the CLI, keywords for the API.
+
+    One message template per rule, so the two routes cannot drift apart; only these names differ.
+    """
+
+    has_header: str
+    no_header: str
+    column_names: str
+    column_names_example: str
+    names_shape: str
+    layout: str
+    layout_hint: str
+    format: str
+
+
+CLI_SPELLING = ScanSpelling(
+    has_header="--has-header",
+    no_header="--no-header",
+    column_names="--column-names",
+    column_names_example="--column-names a,b,c",
+    names_shape="a comma-separated list",
+    layout="--layout",
+    layout_hint="provide a layout file: decoy scan FILE --layout layout.yaml",
+    format="--format",
+)
+API_SPELLING = ScanSpelling(
+    has_header="has_header=True",
+    no_header="has_header=False",
+    column_names="column_names",
+    column_names_example="column_names=['a', 'b', 'c']",
+    names_shape="a list",
+    layout="layout=",
+    layout_hint="pass layout= a layout file path, or a list of {name, start, width} columns",
+    format="format",
+)
+
+
+def _kind(loc: Locator, fmt: str | None) -> str:
     if fmt is not None:
         return _FORMAT_FLAG[fmt]
-    suffix = path.suffix.lower()
+    suffix = loc.path.suffix.lower()
     if suffix in _PARQUET_EXTENSIONS:
         return "parquet"
     if suffix in _FIXED_WIDTH_EXTENSIONS:
@@ -158,67 +240,94 @@ def _kind(path: Path, fmt: str | None) -> str:
     return "csv"
 
 
-def _split_names(raw: str) -> list[str]:
-    names = [n.strip() for n in raw.split(",")]
+def is_fixed_width_path(path: Path) -> bool:
+    """True when the suffix alone marks the file fixed-width (`--format` is not needed)."""
+    return path.suffix.lower() in _FIXED_WIDTH_EXTENSIONS
+
+
+def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
+    names = [n.strip() for n in (raw.split(",") if isinstance(raw, str) else raw)]
     if any(not n for n in names):
-        raise ScanUsageError("--column-names must be a comma-separated list of non-empty names.")
+        raise ScanUsageError(
+            f"{spelling.column_names} must be {spelling.names_shape} of non-empty names."
+        )
     if len(set(names)) != len(names):
-        raise ScanUsageError("--column-names must not repeat a name.")
+        raise ScanUsageError(f"{spelling.column_names} must not repeat a name.")
     return names
 
 
 def _check_header_flags(
-    paths: Sequence[Path],
+    paths: Sequence[Locator],
     kinds: Sequence[str],
     has_header: bool | None,
     names: list[str] | None,
+    spelling: ScanSpelling,
 ) -> None:
     csv_files = [p for p, k in zip(paths, kinds, strict=True) if k == "csv"]
     if names is not None:
         if has_header is not False:
-            raise ScanUsageError("--column-names requires --no-header.")
+            raise ScanUsageError(f"{spelling.column_names} requires {spelling.no_header}.")
         if len(paths) != 1 or len(csv_files) != 1:
-            raise ScanUsageError("--column-names applies to exactly one CSV file.")
+            raise ScanUsageError(f"{spelling.column_names} applies to exactly one CSV file.")
     if csv_files and has_header is None:
         raise ScanUsageError(
             f"{csv_files[0]}: say whether the first row is a header.",
-            "pass --has-header (row 1 holds the column names) or --no-header "
-            "(row 1 is data; give the names with --column-names a,b,c).",
+            f"pass {spelling.has_header} (row 1 holds the column names) or {spelling.no_header} "
+            f"(row 1 is data; give the names with {spelling.column_names_example}).",
         )
     if csv_files and has_header is False and names is None:
         raise ScanUsageError(
-            "--no-header needs --column-names a,b,c (one name per column).",
+            f"{spelling.no_header} needs {spelling.column_names_example} (one name per column).",
             "a headerless file has no column names to read.",
         )
+
+
+def _check_files(paths: Sequence[Locator]) -> None:
+    for p in paths:
+        if p.path.is_dir():
+            raise ScanUsageError(f"{p}: is a directory, not a file.")
+        if not p.path.exists():
+            raise ScanUsageError(f"{p}: file not found.")
 
 
 def resolve_sources(
     paths: Sequence[Path],
     *,
     fmt: str | None,
-    layout: Path | None,
+    layout: Path | list[dict] | None,
     has_header: bool | None,
-    column_names: str | None,
-) -> tuple[dict[str, dict[str, Any]], dict[str, str]]:
-    """Positional files to `(name -> source descriptor, name -> path as given)`, in order."""
-    if len(paths) > 1 and (fmt is not None or layout is not None):
-        raise ScanUsageError("--format and --layout apply to exactly one file.")
-    shown: dict[str, str] = {}
-    for p in paths:
-        name = table_name_from_path(p)
+    column_names: str | Sequence[str] | None,
+    spelling: ScanSpelling = CLI_SPELLING,
+) -> tuple[dict[str, dict[str, Any]], dict[str, Locator]]:
+    """Positional files to `(name -> source descriptor, name -> locator as given)`, in order.
+
+    The one place that checks input rules, for `decoy scan` and for `decoy.scan()`.
+    """
+    if fmt is not None and fmt not in _FORMAT_FLAG:
+        raise ScanUsageError(
+            f"{spelling.format} must be one of {sorted(_FORMAT_FLAG)}, got {fmt!r}."
+        )
+    locs = [Locator(str(p)) for p in paths]
+    place = Locator(str(layout)) if isinstance(layout, Path) else layout
+    _check_files(locs)
+    if len(locs) > 1 and (fmt is not None or place is not None):
+        raise ScanUsageError(f"{spelling.format} and {spelling.layout} apply to exactly one file.")
+    shown: dict[str, Locator] = {}
+    for p in locs:
+        name = table_name_from_path(p.path)
         if name in shown:
             raise ScanUsageError(
                 f"{shown[name]} and {p} both become the table {name!r}.",
                 "rename one file, or scan them in separate runs.",
             )
-        shown[name] = str(p)
-    kinds = [_kind(p, fmt) for p in paths]
-    names = _split_names(column_names) if column_names is not None else None
-    _check_header_flags(paths, kinds, has_header, names)
-    layout_columns = _layout_columns(layout) if "fixed_width" in kinds else None
+        shown[name] = p
+    kinds = [_kind(p, fmt) for p in locs]
+    names = _split_names(column_names, spelling) if column_names is not None else None
+    _check_header_flags(locs, kinds, has_header, names, spelling)
+    layout_columns = _layout_columns(place, spelling) if "fixed_width" in kinds else None
     sources: dict[str, dict[str, Any]] = {}
-    for name, p, kind in zip(shown, paths, kinds, strict=True):
-        absolute = p.resolve()
+    for name, p, kind in zip(shown, locs, kinds, strict=True):
+        absolute = p.path.resolve()
         if kind == "parquet":
             sources[name] = {"type": "file", "format": "parquet", "path": str(absolute)}
         elif kind == "fixed_width":
@@ -232,33 +341,35 @@ def resolve_sources(
             dialect: dict[str, Any] = {"has_header": bool(has_header)}
             if names is not None:
                 dialect["column_names"] = names
-            if p.suffix.lower() == ".tsv":
+            if p.path.suffix.lower() == ".tsv":
                 dialect["delimiter"] = "\t"
             sources[name] = csv_file_source(absolute, **dialect)
     return sources, shown
 
 
-def _layout_columns(layout: Path | None) -> list[dict]:
+def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling) -> list[dict]:
     if layout is None:
         raise ScanUsageError(
-            "Fixed-width input requires --layout: column boundaries are ambiguous "
+            f"Fixed-width input requires {spelling.layout}: column boundaries are ambiguous "
             "without an explicit layout spec.",
-            "provide a layout file: decoy scan FILE --layout layout.yaml",
+            spelling.layout_hint,
         )
-    if not layout.exists():
+    if isinstance(layout, Locator) and not layout.path.exists():
         raise ScanUsageError(f"Layout file not found: {layout}")
-    from decoy.cli.scan import _parse_layout
-
+    what = f"layout file {layout.name}" if isinstance(layout, Locator) else "the layout list"
     columns: list[dict] | None = None
     try:
-        columns = _parse_layout(layout)
+        if isinstance(layout, Locator):
+            columns = _parse_layout(layout.path)
+        else:
+            columns = _check_layout_columns(layout)
     except Exception:
         columns = None
     # Raised outside the handler with fixed text: the parser's message quotes the rejected
     # layout literal, and the error must not chain to it.
     if columns is None:
         raise ScanUsageError(
-            f"Could not parse layout file {layout.name}: it must be a mapping with a "
+            f"Could not parse {what}: it must be a mapping with a "
             "'columns' list, each column with a string 'name' and integer 'start' and 'width'."
         )
     return columns
@@ -270,9 +381,13 @@ def _layout_columns(layout: Path | None) -> list[dict]:
 
 
 def _emit_error(
-    state: OutputState, where: dict[str, Any], message: str, hint_text: str | None
+    state: OutputState,
+    where: dict[str, Any],
+    message: str,
+    hint_text: str | None,
+    code: str | None = None,
 ) -> None:
-    emit_error(state, "scan", message, hint=hint_text, context=where)
+    emit_error(state, "scan", message, code=code, hint=hint_text, context=where)
 
 
 def _failure_message(exc: Exception) -> str:
@@ -284,6 +399,22 @@ def _failure_message(exc: Exception) -> str:
     if isinstance(exc, ScanSourceError):
         return f"scan failed: table {exc.table!r}: {exc.cause_class}"
     return f"scan failed: {type(exc).__name__}"
+
+
+def scan_failure(exc: Exception) -> tuple[str, str | None]:
+    """The value-free message and reason code of a failed scan, for any command that scans."""
+    return _failure_message(exc), _failure_code(exc)
+
+
+def _failure_code(exc: Exception) -> str | None:
+    """The engine's reason code for the failure (`scan_source_failed` for a table that would not
+    read, `unexpected_error` for an unclassified one). The adapter never reads the message."""
+    # The one place that asks the engine for a reason is `_failure_reason`; the classifier is
+    # total there, so an unclassified error maps to `unexpected_error`.
+    from decoy.cli.run._errors import _failure_reason
+
+    record = _failure_reason(exc, exc).record
+    return None if record is None else str(record.code)
 
 
 def _warning_lines(table: Mapping[str, Any]) -> list[str]:
@@ -306,6 +437,7 @@ def _table_summary(core_table: Mapping[str, Any], scan: Any, shown_path: str, sh
         "field_count": len(fields),
         "sample_strategy": scan.profile.sample_strategy,
         "pii_candidate_count": sum(1 for f in fields if f["pii_candidate"]),
+        "model_hit_count": model_hit_counts(fields)["fields"],
         "reid_risk_score": scan.profile.reid_risk_score,
         "k_anonymity": scan.profile.k_anonymity,
         "quasi_identifier_groups": core_table["quasi_identifier_groups"],
@@ -332,6 +464,7 @@ def _flat_payload(
         "field_count": t["field_count"],
         "sample_strategy": t["sample_strategy"],
         "pii_candidate_count": t["pii_candidate_count"],
+        "model_hit_count": t["model_hit_count"],
         "pii_note": PII_NOTE,
         "reid_risk_score": t["reid_risk_score"],
         "quasi_identifier_groups": t["quasi_identifier_groups"],
@@ -353,6 +486,7 @@ def _multi_payload(
         "status": "ok",
         "scan_schema": "scan-set/v1",
         "pii_note": PII_NOTE,
+        "model_hit_count": sum(t["model_hit_count"] for t in tables),
         "tables": tables,
         "relationships": [],
         "detectors": detectors,
@@ -391,8 +525,23 @@ def render_fields(
         )
     state.console.print(tbl)
     state.console.print()
+    if models:
+        _render_evidence(state, field_records)
     if pii_candidate_count > 0:
         render_pii_honesty(state, pii_candidate_count, models)
+
+
+def _render_evidence(state: OutputState, field_records: list[dict]) -> None:
+    """One evidence line per hit under the field's name, for each field a model flagged."""
+    flagged = [f for f in field_records if f["model_hits"]]
+    if not flagged:
+        return
+    state.console.print(accent("Evidence:"))
+    for f in flagged:
+        state.console.print(f"  {f['name']}", markup=False, highlight=False)
+        for line in evidence_lines(f):
+            state.console.print(f"    {line}", markup=False, highlight=False)
+    state.console.print()
 
 
 def render_pii_honesty(state: OutputState, pii_candidate_count: int, models: bool = False) -> None:
@@ -425,8 +574,21 @@ def _pii_fact(count: int) -> str:
     return "none detected"
 
 
+def _model_hits_fact(counts: Mapping[str, int] | None) -> list[tuple[str, str]]:
+    """The `Model hits` card row, only when a model ran (`counts` is None for a regex-only scan)."""
+    if counts is None:
+        return []
+    detail = f"classifier {counts['classifier']}, ner {counts['ner']}"
+    return [("Model hits", f"{counts['fields']} fields ({detail})")]
+
+
 def _render_single(
-    state: OutputState, t: Mapping[str, Any], saved: str | None, header_flag: str, line: str
+    state: OutputState,
+    t: Mapping[str, Any],
+    saved: str | None,
+    header_flag: str,
+    line: str,
+    hit_counts: Mapping[str, int] | None,
 ) -> None:
     k = t["k_anonymity"]
     facts: list[tuple[str, str]] = [
@@ -441,6 +603,7 @@ def _render_single(
         facts.append(("Quasi-identifiers", qi))
     facts.append(("Key candidates", key_candidates_text(t)))
     facts.append(("Detectors", line))
+    facts.extend(_model_hits_fact(hit_counts))
     if saved is not None:
         facts.append(("Saved", saved))
         next_hint = f"decoy scan fields {saved}"
@@ -453,12 +616,19 @@ def _render_single(
     render_card(state, command="decoy scan", facts=facts, next_hint=next_hint, status="ok")
 
 
-def _render_multi(state: OutputState, tables: list[dict], saved: str | None, line: str) -> None:
+def _render_multi(
+    state: OutputState,
+    tables: list[dict],
+    saved: str | None,
+    line: str,
+    hit_counts: Mapping[str, int] | None,
+) -> None:
     facts = [
         ("Tables", str(len(tables))),
         ("Rows scanned", f"{sum(t['scanned_rows'] for t in tables):,}"),
         ("PII candidates", _pii_fact(sum(t["pii_candidate_count"] for t in tables))),
         ("Detectors", line),
+        *_model_hits_fact(hit_counts),
     ]
     if saved is not None:
         facts.append(("Saved", saved))
@@ -493,11 +663,13 @@ def run_scan(
     column_names: str | None,
     detectors: str | None = None,
     ner_model: str | None = None,
+    saving: ScanSaveRequest | None = None,
 ) -> None:
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
-    given = [str(p) for p in sources]
+    given = [str(Locator(str(p))) for p in sources]
     where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
     streamed = out is not None and str(out) == "-"
+    gate_refusal: tuple[str, str | None] | None = None
     try:
         if streamed and state.mode is not OutputMode.default:
             flag = "json" if state.mode is OutputMode.json else "quiet"
@@ -510,21 +682,43 @@ def run_scan(
             sources, fmt=fmt, layout=layout, has_header=has_header, column_names=column_names
         )
         pre_scan = _detectors.resolve_pre_scan(detectors, ner_model)
+        if saving:
+            saving.check(descriptors)  # the --save rule, before any read
         check_scan_options(rows, strategy)
+        prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
         _emit_error(state, where, str(exc), getattr(exc, "hint_text", None))
         raise typer.Exit(code=EXIT_USAGE) from None
+    except scan_gate_refusals() as exc:
+        # The engine's coded refusal names a table or key, never a value. Emitted below, after the
+        # handler closes, so the exit carries no exception context. The gate opens no data file,
+        # so this is a usage-class refusal (exit 1) and not a scan failure (exit 3).
+        gate_refusal = scan_refusal_fields(exc)
+    if gate_refusal is not None:
+        _emit_error(state, where, gate_refusal[0], None, gate_refusal[1])
+        raise typer.Exit(code=EXIT_USAGE)
+    out_path: Path | None = out if (out is not None and not streamed) else None
+    if out_path is not None:
+        # The scan JSON would replace an input; same check `run` and `init` use.
+        declared = (RunOutput("-o", OutputKind.SCAFFOLD, out_path, replaces_final=False),)
+        inputs = [*sources, *([layout] if layout is not None else [])]
+        protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
+        if resolved_output_collisions(declared, protected=protected) is not None:
+            msg = "The output file is one of the input files; scan will not overwrite an input."
+            _emit_error(state, where, msg, None, "scan.output_is_input")
+            raise typer.Exit(code=EXIT_USAGE)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
+    # The detail folder is taken before any read or output write; a refusal exits here.
+    save_plan = saving.open(state, where) if saving else None
 
-    out_path: Path | None = out if (out is not None and not streamed) else None
     try:
         with (
             detector_log(state, state.verbose),
             scan_multistage(state, ["Load source", "Profile columns", "Summarize"]) as ms,
         ):
             run = scan_descriptors(
-                descriptors, rows=rows, strategy=strategy, pre_scan=pre_scan, on_stage=ms.complete
+                prepared, rows=rows, strategy=strategy, pre_scan=pre_scan, on_stage=ms.complete
             )
             core = run.core
             # PERSIST ONLY on --output (H7b). The file is the value-free core, written once
@@ -533,35 +727,45 @@ def run_scan(
                 write_local_target(out_path, core_bytes(core), WriteMode.REPLACE)
             ms.complete()
     except Exception as exc:
-        # Never str(exc): engine parse errors can embed raw cell data.
-        _emit_error(state, where, _failure_message(exc), "rerun with --verbose for the traceback.")
-        if state.verbose:
-            state.err_console.print(
-                hint("(--verbose: traceback below; diagnostic output may contain row data)")
-            )
-            print_traceback(state)
-        raise typer.Exit(code=EXIT_RUNTIME) from None
+        # Never str(exc) and no traceback, with or without -v: engine parse errors can embed raw
+        # cell data in the message and in frame locals. The class and the reason code say enough.
+        failure = (_failure_message(exc), _failure_code(exc))
+    else:
+        failure = None
+    if failure is not None:
+        if save_plan:
+            save_plan.discard()
+        _emit_error(state, where, failure[0], None, failure[1])
+        raise typer.Exit(code=EXIT_RUNTIME)
 
+    outcome = save_plan.persist(state, where, core, run.result) if save_plan else None
     if streamed:
         emit_json_document(state, core, indent=None)
+        if outcome:
+            outcome.say(state, to_stderr=True)
         return
 
-    saved = str(out_path) if out_path else None
+    saved = str(Locator(str(out_path))) if out_path else None
     members = _detectors.detector_members(core)
     line = _detectors.detectors_line(members)
     models = _detectors.has_models(members)
+    hit_counts = (
+        model_hit_counts([safe_field_record(f) for t in core["tables"] for f in t["fields"]])
+        if models
+        else None
+    )
     tables = [
-        _table_summary(ct, st, paths[ct["name"]], show_fields)
+        _table_summary(ct, st, str(paths[ct["name"]]), show_fields)
         for ct, st in zip(core["tables"], run.result.tables, strict=True)
     ]
     single = len(tables) == 1
     if state.mode is OutputMode.json:
-        emit_json(
-            state,
+        payload = (
             _flat_payload(tables[0], saved, show_fields, members)
             if single
-            else _multi_payload(tables, saved, members),
+            else _multi_payload(tables, saved, members)
         )
+        emit_json(state, {**payload, "library": outcome.to_json()} if outcome else payload)
         return
     if state.mode is OutputMode.quiet:
         return
@@ -573,9 +777,11 @@ def run_scan(
         header_flag = (
             "" if has_header is None else (" --has-header" if has_header else " --no-header")
         )
-        _render_single(state, tables[0], saved, header_flag, line)
+        _render_single(state, tables[0], saved, header_flag, line, hit_counts)
     else:
-        _render_multi(state, tables, saved, line)
+        _render_multi(state, tables, saved, line, hit_counts)
+    if outcome:
+        outcome.say(state)
     total_pii = sum(t["pii_candidate_count"] for t in tables)
     if show_fields:
         for t in tables:

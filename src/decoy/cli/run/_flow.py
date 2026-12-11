@@ -6,17 +6,37 @@ from datetime import datetime, timezone
 from typing import NoReturn
 
 import typer
+from rich.text import Text
 
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
+    leftover_scratch,
     mint_invocation_id,
     open_out_dir,
+    scratch_run_line,
     write_run_report,
 )
 from decoy.cli.project import only_pipeline, run_all
-from decoy.cli.run import _errors, _evidence, _execute, _prepare, _progress, _render, _result
-from decoy.cli.run._context import IntegrityWriteRefusal, RunContext, RunRefusal
+from decoy.cli.run import (
+    _deliver,
+    _errors,
+    _evidence,
+    _execute,
+    _prepare,
+    _progress,
+    _render,
+    _result,
+    _sample,
+)
+from decoy.cli.run._context import (
+    DeliveryRefusal,
+    IntegrityWriteRefusal,
+    RunContext,
+    RunRefusal,
+    UsageRefusal,
+    sample_discarded,
+)
 from decoy.cli.run._notify import (
     _begin_trace,
     _dispatch_run_notifications,
@@ -25,14 +45,15 @@ from decoy.cli.run._notify import (
     parse_channels,
 )
 from decoy.cli.run._prepare import (
-    _build_resolver,
     _detect_mode,
     _has_kind,
     _load_raw_config,
     _refuse_fidelity_without_mask,
 )
-from decoy.ui.output import detector_log
+from decoy.cli.run._vault import _build_resolver
+from decoy.ui.output import OutputMode, detector_log
 from decoy.ui.progress import run_progress
+from decoy.ui.theme import warn
 
 # How each `run` option reaches an `--all` child. Every parameter of `run()` is in exactly one of
 # these tables or in `NOT_FORWARDED`; `tests/e2e/project_layout/test_run_all.py` reads the
@@ -46,12 +67,14 @@ FORWARD_VALUES = (  # sent when set
     ("--key-label", "key_label"),
     ("--otel-endpoint", "otel_endpoint"),
     ("--rows", "rows"),
+    ("--sample", "sample"),
 )
 FORWARD_REPEATED = (("--notify", "notify"), ("--duckdb-source", "duckdb_source"))
 FORWARD_SWITCHES = (  # sent when on
     ("-v", "verbose"),
     ("--chunked", "chunked"),
     ("--no-subset", "no_subset"),
+    ("--no-library", "no_library"),
     ("--native", "native"),
     ("--no-native", "no_native"),
     ("--explain-plan", "explain_plan"),
@@ -66,6 +89,7 @@ REFUSED_WITH_ALL = (
     ("--vault", "vault"),
     ("--result", "result"),
     ("--out-dir", "out_dir"),
+    ("--sample-root", "sample_root"),  # names one table of one pipeline
 )
 # Handled apart from forwarding: `ctx`, `config` and `all_` pick the pipelines; the child always
 # gets `--json`, so `json_` and `quiet` (mutually exclusive with it) are not passed; the master
@@ -93,6 +117,8 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     Outside the envelope: the parent binds no pipeline, and each child writes its own document.
     """
     refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
+    if not refused and not ctx.named:
+        _note_leftover_scratch(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
@@ -132,6 +158,24 @@ def execute(ctx: RunContext) -> None:
     except KeyboardInterrupt:
         _errors.interrupted(ctx)
         raise
+    finally:
+        _deliver.release_target(ctx)
+        _deliver.show_cleanup(ctx)
+
+
+def _note_leftover_scratch(ctx: RunContext) -> None:
+    """Say once, before this run makes any scratch, that an earlier run left some behind.
+
+    Read-only and stderr only, so stdout and the exit code are the same with or without
+    leftovers. Default mode only: `--quiet` asks for silence, and `--json` is how `run --all`
+    starts each child, so a child that printed it would repeat the notice once per pipeline (the
+    parent says it once in `_fan_out`).
+    """
+    if ctx.state.mode is not OutputMode.default:
+        return
+    line = scratch_run_line(leftover_scratch())
+    if line is not None:
+        ctx.state.err_console.print(warn("warning:"), Text(line))
 
 
 def _phases(ctx: RunContext) -> None:
@@ -144,6 +188,9 @@ def _phases(ctx: RunContext) -> None:
     ctx.raw_cfg = ctx.raw if isinstance(ctx.raw, dict) else None
     ctx.yaml_mode = _detect_mode(ctx.raw_cfg) or ctx.mode.value
 
+    if ctx.sample is not None or ctx.sample_root is not None:
+        _prepare.refuse_sample(ctx)
+        _sample.require_project(ctx)
     if ctx.rows is not None:
         _prepare.refuse_preview(ctx)
 
@@ -176,12 +223,14 @@ def _phases(ctx: RunContext) -> None:
             _scopes.enter_context(detector_log(ctx.state, ctx.verbose))
             if _trace is not None:
                 # `run_pipeline(progress=...)` binds its sink over any outer binding, so the
-                # trace recorder rides on the fan-out for the full-frame and preview calls; the
-                # outer binding still reaches `--chunked`, which takes no sink.
+                # trace recorder rides on the fan-out for every call, `--chunked` included
+                # (it is the strict stream inside `run_pipeline`).
                 from decoy_engine.progress import use_progress
 
                 ctx.progress.add(_trace.recorder.on_event)
                 _scopes.enter_context(use_progress(_trace.recorder))
+            if ctx.sample is not None:
+                _sample.prepare_sample(ctx, _scopes)
             if ctx.rows is None and ctx.out_dir is not None:
                 failed = False
                 try:
@@ -191,22 +240,36 @@ def _phases(ctx: RunContext) -> None:
                 if failed:
                     raise _errors.OutDirUsageError()
             if ctx.rows is None:
+                _note_leftover_scratch(ctx)
                 _prepare.prepare(ctx, _scopes)
+                _sample.attach_request(ctx)
                 _execute.execute(ctx)
             else:
                 _prepare.prepare_preview(ctx)
                 _execute.execute_preview(ctx)
         finished = True
-    except typer.Exit:
-        # An inner typer.Exit already set its exit code; keep it out of the catch-all below.
-        raise
     except Exception as exc:
-        _failed_with = type(exc).__name__
-        _errors.fail(ctx, exc)
+        if ctx.sample is None and ctx._sink is not None and ctx._sink.settled():
+            # Delivered before this error, whatever it is (a teardown fault, a late writer, an
+            # exit raised on the way out): the run stays delivered, with one cleanup warning, and
+            # takes the success tail. `BaseException` is not caught, so Ctrl-C still propagates.
+            _deliver.note_cleanup(ctx)
+            finished = True
+        elif isinstance(exc, typer.Exit | UsageRefusal | DeliveryRefusal):
+            # An inner exit already set its code, and a usage or delivery refusal ends in
+            # `execute` with the envelope; `finally` still cleans up.
+            raise
+        else:
+            _failed_with = type(exc).__name__
+            # Before the failure document is built, so it names nothing the folder held.
+            _sample.discard_scratch(ctx)
+            _errors.fail(ctx, exc)
     finally:
         # A run that failed before writing anything leaves no empty run folder.
         if not finished and ctx.layout is not None:
             ctx.layout.abandon()
+        if not finished:
+            _sample.discard_scratch(ctx)
         # Tear down any --duckdb-source Parquet snapshots. Runs on success
         # (before the summary tail) and on every error path. By here the run
         # has already consumed the staged Parquet, and --evidence-out is
@@ -226,11 +289,19 @@ def _phases(ctx: RunContext) -> None:
         _render.finish_preview(ctx)
         return
 
-    failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
-    if failed is not None:
-        raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
-    _evidence.write_evidence(ctx)
-    _render.commit_latest(ctx)
+    _sample.settle(ctx)
+    if sample_discarded(ctx):
+        pass  # blocked: the folder is gone, so no report, evidence or pointer follows
+    elif ctx._sink is None or ctx._sink.mode == "in_place":
+        # No strict stage (a fixed folder or a run folder on a host without the
+        # engine's lock): the report and evidence follow the outputs and `LATEST` moves last, as
+        # before the sink.
+        failed = write_run_report(ctx._post_scan, ctx._post_scan_file, ctx.config_sha256)
+        if failed is not None:
+            _sample.discard_scratch(ctx)  # the last write that can fail ends a sample
+            raise IntegrityWriteRefusal(failed, code=INTEGRITY_WRITE_FAILED)
+        _evidence.write_evidence(ctx)
+        _render.commit_latest(ctx)
 
     ctx.notify_results = _dispatch_run_notifications(
         ctx.notify_channels,

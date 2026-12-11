@@ -19,6 +19,28 @@ from decoy.__main__ import app
 from tests.e2e.run_result.test_run_result import MARKER, _model, _write
 
 runner = CliRunner()
+
+
+# The two cases that also run on the normal POSIX route, where the folder lock is real.
+LOCKED = {"x8", "x10"}
+
+
+@pytest.fixture(autouse=True)
+def _no_folder_lock(
+    request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """These cases pin the run tail (report, evidence, `LATEST`) that follows the outputs on a
+    host with no folder lock. A fixed folder with the lock delivers them through the batch, so
+    x8 and x10 keep the real lock. The batch claim goes under `tmp_path`, never the real home."""
+    from decoy import _private_file
+
+    monkeypatch.setenv("DECOY_HOME", str(tmp_path / "decoy-home"))
+    params = getattr(request.node, "callspec", None)
+    if params is not None and params.params.get("name") in LOCKED:
+        return
+    monkeypatch.setattr(_private_file, "advisory_lock_available", lambda: False)
+
+
 ADDED = {"result", "result_status"}
 # The `--json` members each path printed before this slice, recorded on the base head. A path
 # that printed nothing before has no entry: its set is new and the changelog says so.
@@ -102,8 +124,10 @@ def test_every_path_has_one_document(name: str, tmp_path: Path) -> None:
 
 
 # What each path wrote to stderr under `--json` on the base head. The envelope is added; the
-# terminal text is not changed, and the evidence failure keeps its `error:` line.
-JSON_STDERR = {"x5": "must be valid hex", "x8": "error:"}
+# terminal text is not changed.
+# On the lock route (where x8 runs) the evidence failure comes out of the delivery stage: the
+# envelope's `error` member carries it and stderr stays empty, as for kind R since C2a.
+JSON_STDERR = {"x5": "must be valid hex"}
 
 
 @pytest.mark.parametrize("name", ["x3", "x4", "x5", "x6", "x8", "x10", "x11"])
@@ -113,6 +137,8 @@ def test_json_mode_stderr_matches_base(name: str, tmp_path: Path) -> None:
     expected = JSON_STDERR.get(name)
     if expected is None:
         assert result.stderr == ""
+        if name == "x8":
+            assert json.loads(result.stdout)["error"]
     else:
         assert expected in result.stderr
 
@@ -229,10 +255,20 @@ def test_typed_refusals_carry_no_context(tmp_path: Path) -> None:
             argv, patcher, _ = _case(name, tmp_path)
             _invoke(argv, patcher)
         _integrity_failure(tmp_path / "integrity")
+        _invoke(["run", str(_write(tmp_path)), "--json"], _nothing_delivered())
     assert {type(r) for r in caught} == set(_refusal_classes())
     for refusal in caught:
         assert refusal.__context__ is None
         assert refusal.__cause__ is None
+
+
+def _nothing_delivered():
+    from decoy_engine.publication import DeliveryReceipt
+
+    from decoy.cli.io import DeliverySink
+
+    receipt = DeliveryReceipt("nothing", "delivery_pointer_moved")
+    return mock.patch.object(DeliverySink, "deliver", return_value=receipt)
 
 
 def _integrity_failure(root: Path):

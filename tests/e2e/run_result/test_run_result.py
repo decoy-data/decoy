@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 import pandas as pd
+import pytest
 import yaml
 from typer.testing import CliRunner
 
@@ -104,13 +105,15 @@ def test_success_document(tmp_path: Path) -> None:
     assert doc["config"]["file_sha256"] == hash_file(cfg)
     assert [t["name"] for t in doc["tables"]] == ["t1", "g"]
     assert all(t["outcome"] == "succeeded" for t in doc["tables"])
-    assert doc["delivery"] == {"mode": "in_place", "outcome": "delivered", "vault": "not_used"}
+    assert doc["delivery"] == {"mode": "strict", "outcome": "delivered", "vault": "not_used"}
     assert payload["result_status"] == {"document": "built", "file": "not_requested", "code": None}
     assert set(payload) >= BASE_KEYS | {"result", "result_status"}
     assert set(payload) - {"result", "result_status"} <= BASE_KEYS | {
         "outputs",
         "output_dir",
         "native_route",
+        "generation_route",
+        "library",
     }
 
 
@@ -189,17 +192,17 @@ def test_build_failure_keeps_exit(tmp_path: Path) -> None:
     assert MARKER not in bad.output
 
 
-def test_in_place_delivery(tmp_path: Path) -> None:
+def test_a_fixed_folder_delivery_is_strict(tmp_path: Path) -> None:
     cfg = _write(tmp_path, tables=2)
     result = _run(["run", str(cfg), "--json"])
     doc = _read(result)["result"]
-    assert doc["delivery"]["mode"] == "in_place"
+    assert doc["delivery"]["mode"] == "strict"
     assert doc["delivery"]["outcome"] == "delivered"
     assert [t["delivery"]["state"] for t in doc["tables"]] == ["delivered", "delivered"]
 
-    from decoy.cli.io import _targets
+    from decoy.cli.io import _delivery
 
-    real, calls = _targets.write_table, []
+    real, calls = _delivery.DeliverySink.write_chunked, []
 
     def second_fails(*args, **kwargs):
         calls.append(1)
@@ -207,12 +210,13 @@ def test_in_place_delivery(tmp_path: Path) -> None:
             raise OSError(MARKER)
         return real(*args, **kwargs)
 
-    with mock.patch.object(_targets, "write_table", second_fails):
+    with mock.patch.object(_delivery.DeliverySink, "write_chunked", second_fails):
         result = _run(["run", str(cfg), "--json"])
+    assert len(calls) == 2
     assert result.exit_code == 3
     doc = _read(result)["result"]
-    assert doc["delivery"]["outcome"] == "partial"
-    assert [t["delivery"]["state"] for t in doc["tables"]] == ["delivered", "none"]
+    assert doc["delivery"]["outcome"] == "nothing"  # the batch replaces both or neither
+    assert [t["delivery"]["state"] for t in doc["tables"]] == ["none", "none"]
 
 
 def test_preview_document(tmp_path: Path) -> None:
@@ -265,7 +269,8 @@ def test_collector_registered(tmp_path: Path) -> None:
     assert doc["tables"][0]["rows_out"] == 2
 
 
-def test_one_blocking_decision(tmp_path: Path) -> None:
+def test_one_blocking_decision(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECOY_HOME", str(tmp_path / "decoy-home"))  # claims stay out of ~/.decoy
     cfg = _write(tmp_path)
     metrics = {"failed_checks": [{"code": "zz_check"}], "quality_summary": {}}
 
@@ -282,7 +287,14 @@ def test_one_blocking_decision(tmp_path: Path) -> None:
         with mock.patch("decoy_engine.run_pipeline", wrapped):
             return runner.invoke(app, ["run", str(cfg), "--json", "--post-validate", *extra])
 
-    with mock.patch.object(RunLayout, "commit_latest", autospec=True, return_value=()) as moved:
+    # No folder lock: the run tail, not the batch, moves `LATEST`.
+    from decoy import _private_file
+
+    no_lock = mock.patch.object(_private_file, "advisory_lock_available", lambda: False)
+    with (
+        no_lock,
+        mock.patch.object(RunLayout, "commit_latest", autospec=True, return_value=()) as moved,
+    ):
         enforced = run(["--post-validate-enforce"])
         assert enforced.exit_code == 4
         doc = _read(enforced)["result"]

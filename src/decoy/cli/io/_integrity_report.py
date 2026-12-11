@@ -21,21 +21,26 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
-from decoy._config_file import decode_config_bytes, parse_config_mapping, read_config_bytes
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
+from decoy._safe_messages import atomic_write_text, label_of
+from decoy._safe_slots import path_slot
 from decoy.cli.exit_codes import EXIT_USAGE
-from decoy.cli.io._layout import RunLayout, shown_path, side_file_name
+from decoy.cli.io._layout import RunLayout, shown_path
+from decoy.cli.io._run_outputs import implicit_report_path
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import warn
 
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
 INTEGRITY_WRITE_FAILED = "run.integrity_write_failed"
-_BLOCKED_FALLBACK = "The post-scan integrity check blocked the run."
 _COUNTS = ("pass", "warning", "fail", "error")
 
 INTEGRITY_OUT_OPTION: Any = typer.Option(
@@ -92,18 +97,34 @@ def _load(post: Mapping[str, Any]) -> tuple[Any, Any]:
     )
 
 
-def preflight_detectors(config: Mapping[str, Any]) -> None:
-    """Load the post-scan models before any source is read (plan 4.1 matrix); the engine run
-    reuses the loaded set from its per-process cache. A model that cannot load refuses through
-    the gate's own finding: exit 1, the reason code and the fix."""
-    post = _post_scan(config)
-    if post is None:
-        return
-    _, refused = _load(post)
-    if refused is not None:
-        from decoy.cli.gate import PreRunCheckError, model_finding
+def pre_scan_models(config: Mapping[str, Any]) -> tuple[Any, str] | None:
+    """The `(detectors, ner_model)` of a declared `pre_scan` block, or None without one."""
+    from decoy_engine.config import pre_scan_requested
+    from decoy_engine.detection.ner import DEFAULT_NER_MODEL
 
-        raise PreRunCheckError.from_findings([model_finding(refused)])
+    if not pre_scan_requested(config):
+        return None
+    block = config["pre_scan"]
+    return block.get("detectors") or ("regex",), block.get("ner_model") or DEFAULT_NER_MODEL
+
+
+def preflight_detectors(config: Mapping[str, Any], *, post_scan: bool = True) -> None:
+    """Load the post-scan and pre-scan models before any source is read (plan 4.1 matrix); the
+    engine run reuses the loaded set from its per-process cache. A model that cannot load
+    refuses through the gate's own finding: exit 1, the reason code and the fix. `post_scan=False`
+    skips the post-scan block (a `--chunked` run has none: its route refusal speaks first)."""
+    from decoy.cli.gate import PreRunCheckError, model_finding
+
+    post = _post_scan(config) if post_scan else None
+    if post is not None:
+        _, refused = _load(post)
+        if refused is not None:
+            raise PreRunCheckError.from_findings([model_finding(refused)])
+    pre = pre_scan_models(config)
+    if pre is not None:
+        _, refused = load_detector_set(*pre)
+        if refused is not None:
+            raise PreRunCheckError.from_findings([model_finding(refused, "pre_scan")])
 
 
 def refuse_unchecked_chunked(config: Mapping[str, Any]) -> None:
@@ -126,42 +147,69 @@ def report_file(
     raw = first.get("path") if isinstance(first, Mapping) else None
     if layout is None or not isinstance(raw, str):
         return None
-    return layout.place_target(raw).parent / side_file_name("post_scan", config_path.stem)
+    return implicit_report_path(layout.place_target(raw), config_path)
 
 
 def run_report(config: Mapping[str, Any], metrics: Mapping[str, Any]) -> dict | None:
     """The report a finished run writes: only when the config asked for the integrity suite."""
-    from decoy_engine.verification.postmask import SCHEMA_VERSION
-
     if _post_scan(config) is None:
         return None
+    return engine_report(metrics)
+
+
+def engine_report(metrics: Mapping[str, Any]) -> dict | None:
+    """The post-scan report the engine put in a run's quality metrics, whatever the config asked."""
+    from decoy_engine.verification.postmask import SCHEMA_VERSION
+
     # The engine exports no name for the metrics key, so the report is found by its own tag.
     reports = (m for m in metrics.values() if isinstance(m, Mapping))
     return next((dict(m) for m in reports if m.get("schema_version") == SCHEMA_VERSION), None)
 
 
-def _write(path: Path, report: Mapping[str, Any], sha: str | None) -> str | None:
-    """Write the stamped report; the failure text (code and path) when it cannot be written."""
+def _write(
+    path: Path, report: Mapping[str, Any], sha: str | None, mode: WriteMode = WriteMode.REPLACE
+) -> SafeText | None:
+    """Write the stamped report; the typed failure text (path and reason) when it cannot be
+    written."""
+    from decoy_engine.safe_output import SafeText
+
     data = json.dumps({**report, "config_sha256": sha}, indent=2).encode("utf-8")
+    reason: SafeText | None = None
     try:
         # As the target writer does: a blocked run never made the first target's folder.
         path.parent.mkdir(parents=True, exist_ok=True)
-        write_local_target(path, data, WriteMode.REPLACE)
+        wrote = write_local_target(path, data, mode)
     except OSError as exc:
-        return f"could not write the post-scan report {path}: {type(exc).__name__}"
+        reason = label_of(exc)
     except AtomicWriteError as exc:
-        return f"could not write the post-scan report {path}: {describe(exc)}"
-    return None
+        reason = atomic_write_text(exc.code, exc.errno)
+    else:
+        if not wrote and mode is WriteMode.CREATE_ONCE:  # a file was already there: not ours
+            reason = cast("SafeText", SafeText.const("it already exists"))
+    if reason is None:
+        return None
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not write the post-scan report {path}: {reason}",
+            paths={"path": path_slot(path)},
+            texts={"reason": reason},
+        ),
+    )
 
 
 def write_run_report(
-    report: Mapping[str, Any] | None, path: Path | None, sha: str | None
-) -> str | None:
+    report: Mapping[str, Any] | None,
+    path: Path | None,
+    sha: str | None,
+    *,
+    create_only: bool = False,
+) -> SafeText | None:
     """Write a finished run's report after its outputs; the failure text when it cannot be
     written. It never ends the run: `run/_flow.py` raises the typed refusal (exit 3)."""
     if report is None or path is None:
         return None
-    return _write(path, report, sha)
+    return _write(path, report, sha, WriteMode.CREATE_ONCE if create_only else WriteMode.REPLACE)
 
 
 def _detectors(report: Mapping[str, Any]) -> list[dict[str, Any]]:
@@ -211,19 +259,39 @@ def print_post_scan(
 
 
 def blocked_run(
-    state: OutputState, exc: Any, path: Path | None, sha: str | None
-) -> tuple[str, dict[str, Any]]:
+    state: OutputState,
+    exc: Any,
+    path: Path | None,
+    sha: str | None,
+    *,
+    side: Callable[[Callable[..., SafeText | None]], Path | None] | None = None,
+    publish: bool = True,
+) -> tuple[SafeText, dict[str, Any]]:
     """The blocked-run branch of run's error handler (plan 4.7): write the report the error
     carries, print the post-scan line, and return the fixed safe summary and the `--json`
-    members. `str(exc)` is never used: the text is the reason registry's summary."""
+    members. `str(exc)` is never used: the text is the reason registry's summary. `publish=False`
+    writes nothing and names no report location (a sample, whose folder is removed)."""
     from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText, safe_reason_summary
 
     namespace, _, code = str(getattr(exc, "reason", "")).partition(".")
     known = bool(code) and reasons.find(namespace, code) is not None
-    summary = reasons.get(namespace, code).summary if known else _BLOCKED_FALLBACK
+    summary = safe_reason_summary(namespace, code) if known else None
+    if summary is None:
+        summary = cast("SafeText", SafeText.const("The post-scan integrity check blocked the run."))
     report = dict(getattr(exc, "report", None) or {})
-    failed = _write(path, report, sha) if path is not None else "no report path"
-    written = path if failed is None else None
+    if not publish:
+        failed, written = None, None
+    elif side is not None:
+        # The strict route: the sink keeps the verdict beside the run folder, create-only, under
+        # its own lock, and says where (or that it could not).
+        written = side(
+            lambda p, create_only=False: write_run_report(report, p, sha, create_only=create_only)
+        )
+        failed = None if written is not None else "the report was not written"
+    else:
+        failed = _write(path, report, sha) if path is not None else "no report path"
+        written = path if failed is None else None
     if state.mode is not OutputMode.json and state.mode is not OutputMode.quiet:
         state.err_console.print(post_scan_line(report, written), markup=False)
         if failed is not None:
@@ -242,7 +310,10 @@ def blocked_run(
 def read_report_config(path: Path) -> tuple[dict[str, Any], str]:
     """The config mapping and its `config_sha256`, from one read of its bytes."""
     data = read_config_bytes(path)
-    return parse_config_mapping(decode_config_bytes(data)), config_sha256(data)
+    pipeline = load_pipeline(path, text=data)
+    if pipeline.unreviewed:
+        raise ConfigFileError.from_problems(pipeline.unreviewed)
+    return pipeline.config, config_sha256(data)
 
 
 def bare_report_config() -> dict[str, Any]:
@@ -289,9 +360,11 @@ __all__ = [
     "bare_report_config",
     "blocked_run",
     "config_sha256",
+    "engine_report",
     "load_detector_set",
     "post_scan_line",
     "post_scan_members",
+    "pre_scan_models",
     "preflight_detectors",
     "print_post_scan",
     "read_report_config",

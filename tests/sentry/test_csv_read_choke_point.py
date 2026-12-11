@@ -69,7 +69,7 @@ def _owns_csv(package: str, name: str) -> bool:
 
 def read_sites(source: str) -> list[tuple[int, str]]:
     """Return (line, enclosing function or '<module>') for each watched call."""
-    # Leaf scope names: the baseline keys (`cli/report.py::_load`) are recorded that way.
+    # Leaf scope names: the baseline keys (`cli/gen/_fit.py::read_fit_csv`) are recorded that way.
     return call_sites(source, qualified_match=_owns, qualified_scopes=False)
 
 
@@ -81,9 +81,29 @@ def _allowed() -> dict[tuple[str, str], int]:
     return {(a.file, a.function): a.sites for a in ALLOWLIST}
 
 
+def _extra(found: dict[tuple[str, str], int]) -> dict[tuple[str, str], int]:
+    """The reads the guard rejects: more sites than the allowlist records for that function."""
+    allowed = _allowed()
+    return {k: n for k, n in found.items() if allowed.get(k, 0) < n}
+
+
+def test_allowlist_is_pinned_at_its_target() -> None:
+    """BD-C1: the one allowed reader takes a caller-named file with its own parse flags, so it
+    cannot move to `read_csv_frame` (a declared source)."""
+    assert set(_allowed()) == {("cli/gen/_fit.py", "read_fit_csv")}
+
+
+def test_a_seeded_direct_read_is_rejected(tmp_path: Path) -> None:
+    pkg = tmp_path / "cli"
+    pkg.mkdir()
+    (pkg / "seed.py").write_text(
+        "import pandas as pd\ndef load(p):\n    return pd.read_csv(p)\n", encoding="utf-8"
+    )
+    assert set(_extra(_tally(tmp_path))) == {("cli/seed.py", "load")}
+
+
 def test_no_csv_read_outside_the_choke_point() -> None:
-    found, allowed = _tally(SRC), _allowed()
-    extra = {k: n for k, n in found.items() if allowed.get(k, 0) < n}
+    extra = _extra(_tally(SRC))
     assert not extra, f"CSV read outside cli/_sources.py read_csv_frame: {sorted(extra)}"
 
 
@@ -101,7 +121,9 @@ def test_allowlist_has_reasons_and_unique_identities() -> None:
 # The callers of `cli/gen/_fit.py::read_fit_csv`, pinned by (file, function). The allowlist above
 # covers the one pandas call inside it; this pins who may reach that call.
 FIT_READER = "read_fit_csv"
-FIT_READER_CALLERS = frozenset({("cli/fit.py", "fit"), ("cli/gen/_fit.py", "fit_exact_snapshot")})
+FIT_READER_CALLERS = frozenset(
+    {("cli/fit/_command.py", "fit"), ("cli/gen/_fit.py", "fit_exact_snapshot")}
+)
 
 
 def fit_reader_callers(root: Path) -> set[tuple[str, str]]:

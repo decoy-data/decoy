@@ -71,9 +71,7 @@ def _base_config(tmp_path: Path, customers_path: Path, orders_path: Path) -> dic
         "tables": [
             {
                 "name": "customers",
-                "columns": [
-                    {"name": "id", "strategy": "hash", "namespace": "customer_identity"}
-                ],
+                "columns": [{"name": "id", "strategy": "hash", "namespace": "customer_identity"}],
             },
             {
                 "name": "orders",
@@ -371,7 +369,9 @@ def test_runtime_error_keeps_its_bracketed_code_prefix(tmp_path: Path, monkeypat
     from decoy_engine.subset import SubsetInternalError
 
     def _raise(**_kwargs):
-        raise SubsetInternalError(code="subset_closure_violation", message="closure re-check failed")
+        raise SubsetInternalError(
+            code="subset_closure_violation", message="closure re-check failed"
+        )
 
     monkeypatch.setattr("decoy_engine.subset.run_subset", _raise)
     p = _sample_subset_config(tmp_path)
@@ -414,9 +414,7 @@ def test_budget_exceeded_is_clean_error_and_writes_nothing(tmp_path: Path):
     customers_path, orders_path = _write_customers_orders(tmp_path)
     config = _base_config(tmp_path, customers_path, orders_path)
     config["subset"] = {
-        "seeds": [
-            {"table": "customers", "mode": "sample", "key_columns": ["id"], "fraction": 1.0}
-        ],
+        "seeds": [{"table": "customers", "mode": "sample", "key_columns": ["id"], "fraction": 1.0}],
         "budget": {"max_total_rows": 1},
     }
     p = _write_config(tmp_path, config)
@@ -437,9 +435,7 @@ def test_budget_exceeded_json(tmp_path: Path):
     customers_path, orders_path = _write_customers_orders(tmp_path)
     config = _base_config(tmp_path, customers_path, orders_path)
     config["subset"] = {
-        "seeds": [
-            {"table": "customers", "mode": "sample", "key_columns": ["id"], "fraction": 1.0}
-        ],
+        "seeds": [{"table": "customers", "mode": "sample", "key_columns": ["id"], "fraction": 1.0}],
         "budget": {"max_total_rows": 1},
     }
     p = _write_config(tmp_path, config)
@@ -490,3 +486,29 @@ def test_dry_run_out_combo_warns_but_does_not_write(tmp_path: Path):
     result = runner.invoke(app, ["subset", str(p), "--dry-run", "--output", str(out_dir)])
     assert result.exit_code == 0, result.output
     assert not out_dir.exists()
+
+
+def test_relative_source_paths_resolve_against_the_pipeline_folder(tmp_path: Path, monkeypatch):
+    """`decoy init` writes `../../data/<t>.parquet`; subset must read it like `run` does."""
+    data = tmp_path / "data"
+    data.mkdir()
+    _write_customers_orders(data)
+    pipe_dir = tmp_path / "proj" / "pipelines"
+    pipe_dir.mkdir(parents=True)
+    config = _base_config(
+        tmp_path, Path("../../data/customers.parquet"), Path("../../data/orders.parquet")
+    )
+    config["subset"] = {
+        "seeds": [{"table": "customers", "mode": "sample", "key_columns": ["id"], "fraction": 0.25}]
+    }
+    p = _write_config(pipe_dir, config)
+    other = tmp_path / "elsewhere"
+    other.mkdir()
+    for cwd in (tmp_path / "proj", other):
+        monkeypatch.chdir(cwd)
+        dry = runner.invoke(app, ["subset", str(p), "--dry-run"])
+        assert dry.exit_code == 0, dry.output
+        out_dir = cwd / "subset_out"
+        real = runner.invoke(app, ["subset", str(p), "-o", str(out_dir)])
+        assert real.exit_code == 0, real.output
+        assert (out_dir / "subset-manifest.json").exists()

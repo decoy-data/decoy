@@ -1,12 +1,26 @@
 # Binds each sentry id to exactly one baseline file under tests/sentry/baselines/.
 # scripts/dev/ratchet_check.py compares every baseline with its merge-base copy and fails
-# when keys are added. A new sentry adds its row here in the slice that introduces it.
+# when keys are added. A row may list `approved_growth` entries (exact key plus a dated owner
+# decision, `owner YYYY-MM-DD <text>`); only a listed key may be added without failing.
+# A new sentry adds its row here in the slice that introduces it.
 #
 # kind says where the sentry's allowlist comes from:
 #   json       the baseline file is the allowlist; the `consumer` file reads it with
 #              load_allowlist("<id>") and no other file may (checked by test_baseline_registry)
 #   from_scan  the keys are recomputed from the source tree by a scanner module
 #   from_file  the keys are read from a committed config file (a reader in _baseline_sources.py)
+#
+# split = true marks a row whose counted ceilings add across files (lint-debt hits), so the
+# baseline may carry a top-level `split_from`. Leave it off any row whose ceiling does not add
+# (a module size `max`): one oversize exception must never become several.
+# A row takes only `id`, `baseline`, `kind`, `consumer`, `approved_growth` and `split`. The tables
+# at the end hold dated owner decisions (`"<id or path>" = "owner YYYY-MM-DD <15+ chars>"`).
+# `sentry-limits` records the scalar caps (`max`) and floors (`min`) the sentries compare against.
+# Its keys are guards: dropping one needs an `approved_growth` row, and retiring the id needs a
+# `[retired]` decision plus one `[retired_growth]` row per old key (`"<id>" = [{ key, decision }]`).
+# An approval row counts once: it passes in the PR that adds it, then sits on the merge base.
+# Raising a recorded `max` or lowering a recorded `min` of any baseline needs the same row, new in
+# the PR that changes the bound.
 
 [[sentry]]
 id = "engine-internal-allow"
@@ -37,6 +51,12 @@ id = "gate-single-entry-allow"
 baseline = "tests/sentry/baselines/gate-single-entry-allow.json"
 kind = "json"
 consumer = "tests/sentry/test_gate_single_entry.py"
+
+[[sentry]]
+id = "source-facts-allow"
+baseline = "tests/sentry/baselines/source-facts-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/test_source_facts_single_builder.py"
 
 [[sentry]]
 id = "scan-call-allow"
@@ -123,8 +143,35 @@ consumer = "tests/sentry/io_policy/test_canonical_json.py"
 [[sentry]]
 id = "library-writer-allow"
 baseline = "tests/sentry/baselines/library-writer-allow.json"
+approved_growth = [
+  { key = "_config_file.py", decision = "owner 2026-11-20 W3 pipeline file suffix allow entry" },
+]
 kind = "json"
 consumer = "tests/sentry/io_policy/test_library_writer.py"
+
+[[sentry]]
+id = "member-file-names-allow"
+baseline = "tests/sentry/baselines/member-file-names-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
+
+[[sentry]]
+id = "init-exists-allow"
+baseline = "tests/sentry/baselines/init-exists-allow.json"
+kind = "json"
+consumer = "tests/sentry/test_init_write_choke_point.py"
+
+[[sentry]]
+id = "strategy-literal-allow"
+baseline = "tests/sentry/baselines/strategy-literal-allow.json"
+kind = "json"
+consumer = "tests/sentry/config/test_strategy_literals.py"
+
+[[sentry]]
+id = "member-name-sites-allow"
+baseline = "tests/sentry/baselines/member-name-sites-allow.json"
+kind = "json"
+consumer = "tests/sentry/io_policy/project_layout/test_member_file_names.py"
 
 [[sentry]]
 id = "kind-canary-pending"
@@ -135,6 +182,11 @@ consumer = "tests/sentry/defects/test_kind_canary.py"
 [[sentry]]
 id = "one-error-emitter"
 baseline = "tests/sentry/baselines/one-error-emitter.json"
+kind = "from_scan"
+
+[[sentry]]
+id = "cli-exception-text-copies"
+baseline = "tests/sentry/baselines/cli-exception-text-copies.json"
 kind = "from_scan"
 
 [[sentry]]
@@ -160,12 +212,6 @@ kind = "json"
 consumer = "tests/sentry/io_policy/test_config_load_choke_point.py"
 
 [[sentry]]
-id = "retired-name-pending"
-baseline = "tests/sentry/baselines/retired-name-pending.json"
-kind = "json"
-consumer = "tests/sentry/release/test_retired_name_residual.py"
-
-[[sentry]]
 id = "banned-text-allow"
 baseline = "tests/sentry/baselines/banned-text-allow.json"
 kind = "json"
@@ -188,3 +234,50 @@ id = "run-exit-owners-io"
 baseline = "tests/sentry/baselines/run-exit-owners-io.json"
 kind = "json"
 consumer = "tests/sentry/run/test_one_run_exit.py"
+
+[[sentry]]
+id = "old-org-refs"
+baseline = "tests/sentry/baselines/old-org-refs.json"
+kind = "json"
+consumer = "tests/sentry/release/test_old_org_refs.py"
+
+[[sentry]]
+id = "serial-resources"
+baseline = "tests/sentry/baselines/serial-resources.json"
+kind = "json"
+consumer = "tests/sentry/tooling/test_serial_resources.py"
+
+[[sentry]]
+id = "config-field-readers"
+baseline = "tests/sentry/baselines/config-field-readers.json"
+kind = "json"
+consumer = "tests/sentry/config/test_config_field_readers.py"
+
+[[sentry]]
+id = "fresh-dir-exempt"
+baseline = "tests/sentry/baselines/fresh-dir-exempt.json"
+kind = "json"
+consumer = "tests/sentry/release/test_fresh_dir_choke_point.py"
+
+[[sentry]]
+id = "sentry-limits"
+baseline = "tests/sentry/baselines/sentry-limits.json"
+kind = "from_scan"
+
+[[sentry]]
+id = "f31-canary-exceptions"
+baseline = "tests/sentry/baselines/f31-canary-exceptions.json"
+kind = "from_file"
+
+[[sentry]]
+id = "lint-debt"
+baseline = "tests/sentry/baselines/lint-debt.json"
+kind = "json"
+consumer = "tests/sentry/test_lint_debt.py"
+split = true
+
+[retired]
+
+[retired_files]
+
+[checker_change]

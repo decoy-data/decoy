@@ -29,6 +29,7 @@ runner = CliRunner()
 # Test fixtures
 # ---------------------------------------------------------------------------
 
+
 def _minimal_config() -> dict:
     """Minimal V2 config that compiles cleanly."""
     return {
@@ -45,9 +46,7 @@ def _minimal_config() -> dict:
                 ],
             }
         ],
-        "targets": {
-            "customers": {"type": "file", "format": "csv", "path": "/tmp/y.csv"}
-        },
+        "targets": {"customers": {"type": "file", "format": "csv", "path": "/tmp/y.csv"}},
     }
 
 
@@ -148,8 +147,7 @@ def test_compile_explain_honesty_no_guarantee(tmp_path: Path) -> None:
     # Must not make safety guarantees
     for phrase in ("guaranteed safe", "guarantees", "all pii covered", "certif"):
         assert phrase not in lower, (
-            f"compile --explain must not claim '{phrase}'. "
-            "It explains decisions, not outcomes."
+            f"compile --explain must not claim '{phrase}'. It explains decisions, not outcomes."
         )
 
 
@@ -283,14 +281,12 @@ def _config_with_undeclared_column() -> dict:
                 "name": "customers",
                 "columns": [
                     {"name": "email", "strategy": "faker", "provider": "person_email"},
-                    # no strategy declared -- rationale must say so
-                    {"name": "internal_id"},
+                    # `none` is the strategy for "nothing declared"; the schema requires the key
+                    {"name": "internal_id", "strategy": "none"},
                 ],
             }
         ],
-        "targets": {
-            "customers": {"type": "file", "format": "csv", "path": "/tmp/y.csv"}
-        },
+        "targets": {"customers": {"type": "file", "format": "csv", "path": "/tmp/y.csv"}},
     }
 
 
@@ -345,3 +341,70 @@ def test_compile_non_utf8_config_errors_cleanly(tmp_path: Path) -> None:
     # The config loader's one refusal: its code and fixed text, no decoded byte, no traceback.
     assert payload["code"] == "yaml.not_utf8"
     assert payload["error"] == "Pipeline YAML is not UTF-8 text."
+
+
+def test_compile_refuses_a_schema_invalid_config_and_writes_no_artifact(tmp_path: Path) -> None:
+    """KEY-ONE C2b: compile runs the schema first, so a config `decoy run` refuses writes nothing."""
+    cfg = tmp_path / "invalid.yaml"
+    # No `version`, no `sources` and no `targets`: the schema refuses it; the raw compile did not.
+    _write_yaml(
+        cfg,
+        {
+            "global_settings": {"seed": 7},
+            "tables": [{"name": "t", "columns": [{"name": "id", "strategy": "passthrough"}]}],
+        },
+    )
+    fresh = tmp_path / "fresh.plan.json"
+    kept = tmp_path / "kept.plan.json"
+    kept.write_text("PRIOR", encoding="utf-8")
+
+    for artifact in (fresh, kept):
+        result = runner.invoke(
+            app, ["validate", "compile", str(cfg), "--output", str(artifact), "--json"]
+        )
+        assert result.exit_code == 1, result.output
+        assert _json.loads(result.stdout)["status"] == "error"
+    assert not fresh.exists()
+    assert kept.read_text(encoding="utf-8") == "PRIOR"
+
+
+def test_compile_hash_is_the_validated_dump_hash_the_run_records(tmp_path: Path) -> None:
+    """KEY-ONE C2b: the compile hash covers the validated dump, as `decoy run` records it."""
+    from decoy_engine import parse_pipeline_config, pipeline_config_hash
+
+    config = _minimal_config()
+    cfg = tmp_path / "pipeline.yaml"
+    _write_yaml(cfg, config)
+    result = runner.invoke(app, ["validate", "compile", str(cfg), "--no-profile", "--json"])
+    assert result.exit_code == 0, result.output
+    dump = parse_pipeline_config(config).model_dump()
+    assert _json.loads(result.stdout)["pipeline_config_hash"] == pipeline_config_hash(dump)
+
+
+def _vault_string_false_config() -> dict:
+    config = _minimal_config()
+    config["tables"][0]["columns"].append(
+        {"name": "note", "strategy": "passthrough", "vault": "false"}
+    )
+    return config
+
+
+def test_compile_explain_json_reads_validated_vault(tmp_path: Path) -> None:
+    """A `vault: "false"` string is Boolean false in the validated config, so explain shows false."""
+    config_path = tmp_path / "pipeline.yaml"
+    _write_yaml(config_path, _vault_string_false_config())
+    result = runner.invoke(app, ["validate", "compile", str(config_path), "--explain", "--json"])
+    assert result.exit_code == 0, result.output
+    cols = _json.loads(result.stdout)["tables"][0]["columns"]
+    note = next(c for c in cols if c["name"] == "note")
+    assert note["vault"] is False
+
+
+def test_compile_explain_terminal_reads_validated_vault(tmp_path: Path) -> None:
+    config_path = tmp_path / "pipeline.yaml"
+    _write_yaml(config_path, _vault_string_false_config())
+    result = runner.invoke(app, ["validate", "compile", str(config_path), "--explain"])
+    assert result.exit_code == 0, result.output
+    note_line = next(ln for ln in result.output.splitlines() if "note" in ln)
+    assert "no" in note_line
+    assert "yes" not in note_line

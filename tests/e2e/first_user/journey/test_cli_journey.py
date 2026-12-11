@@ -41,8 +41,15 @@ import pandas as pd
 import polars as pl
 import pytest
 import yaml
+from scripts.qa import sweep as qa_sweep
 
+from decoy._config_file import load_pipeline
+from decoy.distribution.layout import CLI_HOME_PATHS
 from tests.cli_journey import allowed_exit_codes, journey_step, step_by_id
+
+# The journey snapshots the checkout and the real home and asserts nothing else changed them, so
+# another worker writing there would fail it: the gate runs it in the serial pass.
+pytestmark = pytest.mark.serial
 
 REPO = Path(__file__).resolve().parents[4]
 BIN_VAR = "DECOY_JOURNEY_BIN"
@@ -216,20 +223,21 @@ def _not_data(shop: Path) -> list[Path]:
 
 
 def _sweep(shop: Path, runs: list[Run], secret: str) -> tuple[tuple[str, ...], int]:
-    captures: dict[str, bytes] = {}
+    """Look for a marker or the secret in every capture, through the one QA sweep."""
+    captures: dict[str, tuple[str, bytes]] = {}
     for n, run in enumerate(runs):
-        captures[f"stdout of command {n}"] = run.out.encode()
-        captures[f"stderr of command {n}"] = run.err.encode()
+        captures[f"stdout of command {n}"] = ("stdout", run.out.encode())
+        captures[f"stderr of command {n}"] = ("stderr", run.err.encode())
     for path in _not_data(shop):
-        captures[f"file {path.relative_to(shop).as_posix()}"] = path.read_bytes()
-    needles = {"marker": b"jmark", "secret": secret.encode(), "secret bytes": bytes.fromhex(secret)}
-    leaks = tuple(
-        f"{what} in {name}"
-        for name, blob in captures.items()
-        for what, n in needles.items()
-        if n in blob
-    )
-    return leaks, sum(len(blob) for blob in captures.values())
+        # Files that are not data are not one registry surface; `logs` is the generic text one.
+        captures[f"file {path.relative_to(shop).as_posix()}"] = ("logs", path.read_bytes())
+    labels = ("marker", "secret", "secret bytes")
+    needles = (b"jmark", secret.encode(), bytes.fromhex(secret))
+    swept = sum(len(blob) for _, blob in captures.values())
+    if not swept:
+        return (), 0
+    found = qa_sweep.sweep(captures, needles, qa_sweep.load_registry())
+    return tuple(f"{labels[int(lk.coordinate[1:])]} in {lk.name}" for lk in found), swept
 
 
 def _tree(path: Path, depth: int = 2) -> frozenset[str]:
@@ -245,6 +253,16 @@ def _tree(path: Path, depth: int = 2) -> frozenset[str]:
         if depth > 1 and entry.is_dir(follow_symlinks=False):
             names |= _tree(Path(entry.path), depth - 1)
     return frozenset(names)
+
+
+# Snapshot only the CLI's own home paths (CLI_HOME_PATHS, layout.py), not the whole home: other
+# jobs on a shared test node write there during the suite, which made AT-J7 flaky.
+def _cli_home_tree(home: Path) -> frozenset[str]:
+    names: set[str] = set()
+    for parts in CLI_HOME_PATHS:
+        names |= {str(home.joinpath(*parts[:i])) for i in range(1, len(parts) + 1)}
+        names |= _tree(home.joinpath(*parts))
+    return frozenset(n for n in names if os.path.lexists(n))
 
 
 def _data_frames() -> tuple[pl.DataFrame, pl.DataFrame]:
@@ -383,7 +401,11 @@ class Journey:
         self.after: tuple[frozenset[str], frozenset[str]] = (frozenset(), frozenset())
 
     def _exec(self, argv: list[str], cwd: Path) -> Run:
-        full = (*self.mode.prefix, *argv)
+        # Source mode has no native companion, and a default run refuses without one
+        # (COMPANION-REQUIRED), so a source-mode `run` takes the Python path. The document's own
+        # command span is unchanged; a bundle carries the companion and runs it as written.
+        extra = ["--no-native"] if argv[:1] == ["run"] and not self.mode.is_bundle else []
+        full = (*self.mode.prefix, *argv, *extra)
         done = subprocess.run(
             full, cwd=cwd, env=self.env, capture_output=True, text=True, timeout=STEP_TIMEOUT_S
         )
@@ -436,7 +458,7 @@ def _build(root: Path, mode: Mode) -> Journey:
     journey = Journey(root, mode, env, secret)
     if mode.bundle_home is not None:
         prove_bundle(Path(mode.prefix[0]), mode.bundle_home, env, journey.cwd, REPO)
-    journey.before = (_tree(Path.home()), _tree(REPO))
+    journey.before = (_cli_home_tree(Path.home()), _tree(REPO))
     ref = f"env:{SECRET_VAR}"
     mask = ["--mask-secret", ref]
     journey.step("CJ-01", [["--version"]], cwd=journey.cwd)
@@ -451,7 +473,10 @@ def _build(root: Path, mode: Mode) -> Journey:
     (shop / "jout").mkdir()
     _pipelines(shop)
     journey.digests = _digests(shop)
-    journey.step("CJ-03", [["init", "customers", "--source", "data/customers.csv", "--json", "-y"]])
+    journey.step(
+        "CJ-03",
+        [["init", "customers", "--source", "data/customers.csv", "--has-header", "--json", "-y"]],
+    )
     journey.step(
         "CJ-04", [["scan", "data/customers.csv", "data/orders.csv", "--has-header", "--json"]]
     )
@@ -525,7 +550,7 @@ def _build(root: Path, mode: Mode) -> Journey:
     )
     (shop / "jout" / "strict" / "orders.csv").mkdir(parents=True)
     journey.step("CJ-12", [["run", "shop", *mask, "--out-dir", "jout/strict", "--json"]])
-    journey.after = (_tree(Path.home()), _tree(REPO))
+    journey.after = (_cli_home_tree(Path.home()), _tree(REPO))
     return journey
 
 
@@ -578,12 +603,21 @@ def test_cj02_project_new(journey: Journey) -> None:
 def test_cj03_init_from_file(journey: Journey) -> None:
     payload = json.loads(checked(journey, "CJ-03").runs[0].out)
     assert payload["status"] == "ok" and payload["name"] == "customers"
-    assert payload["source"] == "data/customers.csv"
+    assert payload["sources"] == ["data/customers.csv"]
     assert payload["column_count"] == len(_data_frames()[0].columns)
-    written = journey.shop / "pipelines" / "customers" / "pipeline.yaml"
-    columns = [c for t in yaml.safe_load(written.read_text())["tables"] for c in t["columns"]]
+    written = journey.shop / "pipelines" / "customers" / "pipeline.decoy"
+    text = written.read_text(encoding="utf-8")
+    loaded = load_pipeline(written, text=text)
+    columns = [c for t in loaded.config["tables"] for c in t["columns"]]
     assert [c["name"] for c in columns] == _data_frames()[0].columns
     assert all(c["strategy"] for c in columns), "a column has no starter strategy"
+    # Every suggested rule is marked until the user checks it and deletes its `?`.
+    assert len(loaded.unreviewed) == payload["review_count"] == len(columns)
+    cleared = "\n".join(
+        line if line.lstrip().startswith("#") else line.removesuffix(" ?")
+        for line in text.splitlines()
+    )
+    assert load_pipeline(written, text=cleared).unreviewed == ()
 
 
 @journey_step("CJ-04")
@@ -719,6 +753,31 @@ def test_nothing_is_written_outside_the_temp_root(journey: Journey) -> None:
     runs = [r for result in journey.results.values() for r in result.runs]
     assert runs and all(inside(r.cwd, journey.root) for r in runs)
     assert journey.shop.resolve() != REPO.resolve() and not inside(journey.shop, REPO)
+
+
+@pytest.mark.parametrize("parts", CLI_HOME_PATHS)
+def test_home_snapshot_catches_a_write_to_a_cli_home_path(
+    parts: tuple[str, ...], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seeded mutation for AT-J7: a file in a CLI home path changes the snapshot, noise elsewhere does not."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    before = _cli_home_tree(Path.home())
+    (tmp_path / "decoy").mkdir()
+    (tmp_path / "decoy" / "vmrun-1").write_text("other job")
+    assert _cli_home_tree(Path.home()) == before
+    leaf = tmp_path.joinpath(*parts)
+    leaf.mkdir(parents=True)
+    assert (mid := _cli_home_tree(Path.home())) != before
+    (leaf / "stray").write_text("x")
+    assert _cli_home_tree(Path.home()) != mid
+
+
+def test_snapshot_catches_parent_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Seeded mutation: creating only ~/.local (no bin) already changes the snapshot."""
+    monkeypatch.setenv("HOME", str(tmp_path))
+    before = _cli_home_tree(Path.home())
+    (tmp_path / ".local").mkdir()
+    assert _cli_home_tree(Path.home()) != before
 
 
 def test_missing_journey_variables_name_the_variable(tmp_path: Path) -> None:

@@ -64,11 +64,18 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from decoy._env_flags import env_str
-from decoy.distribution import layout, lock, trust_state, verify_extracted
+from decoy.distribution import (
+    key_rotation,
+    layout,
+    lock,
+    release_identity,
+    trust_state,
+    verify_extracted,
+)
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
-from decoy.distribution.errors import InstallError
+from decoy.distribution.errors import InstallError, TrustCode, UnknownFormat
 
 Downloader = Callable[[str], bytes]
 PostSwapValidator = Callable[[Path], bool]
@@ -77,8 +84,9 @@ PostSwapValidator = Callable[[Path], bool]
 _BUNDLE_INFO = "BUNDLE_INFO.json"
 
 # Pinned (non-latest) bundles are release assets: <base>/v<version>/decoy-<version>-<target>.tar.gz.
-# install.sh and install.ps1 carry the same literal; DECOY_BUNDLE_BASE overrides it everywhere.
-DEFAULT_BUNDLE_BASE = "https://github.com/decoy-data/decoy/releases/download"
+# install.sh and install.ps1 carry checked copies (the release identity sentry keeps them equal);
+# DECOY_BUNDLE_BASE overrides it everywhere.
+DEFAULT_BUNDLE_BASE = release_identity.ARTIFACT_BASE
 
 
 def resolve_bundle_base(override: str | None = None) -> str:
@@ -92,7 +100,7 @@ def _explicit_bundle_base(override: str | None = None) -> str:
 
 
 def _bundle_url(base: str, version: str, target: str) -> str:
-    return f"{base.rstrip('/')}/v{version}/decoy-{version}-{target}.tar.gz"
+    return release_identity.artifact_url(version, targets_mod.bundle_name(version, target), base)
 
 
 @contextlib.contextmanager
@@ -175,26 +183,50 @@ def _sweep_stale_staging(versions: Path) -> None:
 
 
 def check_document_freshness(
-    doc: dict, home: Path, *, now: _dt.datetime | None = None, record: bool = True
+    doc: dict,
+    home: Path,
+    decision: key_rotation.TrustDecision | None = None,
+    *,
+    now: _dt.datetime | None = None,
+    record: bool = True,
 ) -> None:
     """Refuse an expired or replayed (lower ``serial``) signature-verified document; with
-    ``record`` persist the accepted serial/latest to ``<home>/trust_state.json``. Raises InstallError."""
+    ``record`` persist the accepted decision, serial and latest to ``<home>/trust_state.json``.
+
+    ``decision`` comes from ``key_rotation.resolve_main_key``: it sets the serial floor (zero in a
+    new key epoch) and is what gets recorded. Without one the document was checked against the
+    pinned key alone, as `first_install` still does. Raises InstallError."""
     try:
         vd.check_fresh(doc, now=now)
     except ValueError as exc:
         raise InstallError(f"version document rejected: {exc}") from exc
     state = trust_state.read_trust_state(home)
     serial, latest = doc["serial"], doc.get("latest")
-    if serial < state.serial:
+    floor = state.serial if decision is None else decision.serial_floor
+    if serial < floor:
         raise InstallError(
-            f"version document serial {serial} is older than the newest accepted ({state.serial}) "
+            f"version document serial {serial} is older than the newest accepted ({floor}) "
             "-- refusing (rollback/replay)"
         )
     if not record:
         return
     # ``latest`` is recorded for diagnostics only: a signer may legitimately move it back
     # (pull a bad release) under a HIGHER serial, so the serial alone gates rollback.
-    trust_state.write_trust_state(home, trust_state.NO_ROTATION, latest=latest, document_serial=serial)
+    trust_state.write_trust_state(
+        home, decision or trust_state.NO_ROTATION, latest=latest, document_serial=serial
+    )
+
+
+def record_trust(doc_bytes: bytes, sig_b64: str, home: Path) -> bool:
+    """Record a key rotation that arrives with a document `decoy upgrade` has nothing to install
+    from. Under the install lock it resolves the trust decision again from the stored state and
+    writes only when the key epoch rose; no rotation writes nothing. True when it wrote."""
+    with _exclusive(home):
+        decision = key_rotation.resolve_main_key(doc_bytes, sig_b64, home)
+        if decision.epoch <= trust_state.read_trust_state(home).epoch:
+            return False
+        check_document_freshness(vd.parse_document(doc_bytes), home, decision)
+        return True
 
 
 def _urllib_download(url: str) -> bytes:
@@ -264,7 +296,7 @@ def _resolve_in_archive(rel: str, symlinks: dict[str, str]) -> str | None:
     return "/".join(done)
 
 
-def _extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
+def extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
     """Safely extract the .tar.gz into ``dest`` and return the single top-level dir.
 
     Rejects member names that are absolute or climb out with '..', members written through
@@ -295,7 +327,10 @@ def _extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
             rel = PurePosixPath(m.name).as_posix()
             # A member must not be written THROUGH a symlink extracted earlier.
             parent = PurePosixPath(rel).parent.as_posix()
-            if parent != "." and _resolve_in_archive(parent, symlinks) != PurePosixPath(parent).as_posix():
+            if (
+                parent != "."
+                and _resolve_in_archive(parent, symlinks) != PurePosixPath(parent).as_posix()
+            ):
                 raise InstallError(f"bundle archive member writes through a symlink: {m.name!r}")
             if m.issym():
                 if _symlink_target_escapes(rel, m.linkname):
@@ -315,7 +350,9 @@ def _extract_bundle(tar_bytes: bytes, dest: Path) -> Path:
         try:
             tar.extractall(dest, filter="data")
         except TypeError as exc:
-            raise InstallError("tarfile rejected the 'data' extraction filter; refusing to extract unfiltered") from exc
+            raise InstallError(
+                "tarfile rejected the 'data' extraction filter; refusing to extract unfiltered"
+            ) from exc
     return dest / next(iter(tops))
 
 
@@ -329,7 +366,7 @@ def _try_download_sha(download: Downloader, url: str) -> str | None:
     return parts[0] if parts else None
 
 
-def _bundle_declared_version(bundle_root: Path) -> str | None:
+def bundle_declared_version(bundle_root: Path) -> str | None:
     """The version the extracted bundle declares (BUNDLE_INFO.json, falling back to the
     signed manifest). None if neither is readable, which the caller treats as a refusal."""
     import json
@@ -348,30 +385,48 @@ def local_version_present(version: str, home: Path | None = None) -> bool:
     return layout.resolve_slot(version, home or layout.decoy_home()) is not None
 
 
+def _verify_local_runtime(dest: Path, home: Path) -> None:
+    """Verify a retained runtime with the key ``key_rotation.local_key`` picks. A rotation refusal
+    (revoked pin, slot from before the rotation) keeps its code. Any other failure is an ordinary
+    refusal that lists the verification problems."""
+    problems: list[str] = []
+
+    def verifies(pem: str) -> bool:
+        problems[:] = verify_extracted.verify_extracted(dest, expected_public_pem=pem)
+        return not problems
+
+    refusal: key_rotation.TrustRefusal | None = None
+    try:
+        key_rotation.local_key(home, verifies)
+    except key_rotation.TrustRefusal as exc:
+        refusal = exc
+    if refusal is None:
+        return
+    if refusal.code is not TrustCode.SIGNATURE_INVALID:
+        raise refusal
+    raise InstallError(
+        "refusing to activate: local runtime failed verification: " + "; ".join(problems[:5])
+    )
+
+
 def activate_local_version(
     version: str,
     home: Path | None = None,
     *,
-    expected_public_pem: str | None = None,
     run_self_check: bool = True,
 ) -> InstallOutcome:
     """Point ``current`` at an already-installed ``versions/<version>`` via an atomic
     symlink swap -- the local rollback path (no download, no overwrite). Re-verifies the
     on-disk runtime (manifest + native self-check) before activating, so a corrupted or
-    companion-stripped retained runtime is refused rather than activated."""
+    companion-stripped retained runtime is refused rather than activated. The key comes from
+    ``key_rotation.local_key`` inside the lock, so no caller can pass a stale one."""
     home = home or layout.decoy_home()
     with _exclusive(home):
         slot = layout.resolve_slot(version, home)
         if slot is None:
             raise InstallError(f"version {version} is not installed locally")
         dest = layout.versions_dir(home) / slot
-        if expected_public_pem is not None:
-            problems = verify_extracted.verify_extracted(dest, expected_public_pem=expected_public_pem)
-            if problems:
-                raise InstallError(
-                    "refusing to activate: local runtime failed verification: "
-                    + "; ".join(problems[:5])
-                )
+        _verify_local_runtime(dest, home)
         if run_self_check:
             python_bin = dest / "python" / "bin" / "python3"
             proc = _selfcheck(python_bin)
@@ -385,7 +440,7 @@ def activate_local_version(
         _write_launcher_shim(home)
         return InstallOutcome(
             version=version,
-            target=_bundle_declared_target(dest) or (targets_mod.detect_target() or "local"),
+            target=bundle_declared_target(dest) or (targets_mod.detect_target() or "local"),
             version_dir=dest,
             previous_version=previous,
             rolled_back=False,
@@ -401,7 +456,7 @@ def _retained_other(previous: str | None, version: str, home: Path) -> str | Non
     return previous if layout.resolve_slot(previous, home) is not None else None
 
 
-def _bundle_declared_target(bundle_root: Path) -> str | None:
+def bundle_declared_target(bundle_root: Path) -> str | None:
     """The target the extracted bundle declares (BUNDLE_INFO.json, falling back to the
     signed manifest). None if neither is readable, which the caller treats as a refusal."""
     import json
@@ -418,7 +473,6 @@ def install_version(
     *,
     version_doc_bytes: bytes,
     version_doc_sig_b64: str,
-    expected_public_pem: str,
     target: str | None = None,
     home: Path | None = None,
     pin_version: str | None = None,
@@ -435,16 +489,18 @@ def install_version(
         if target is None:
             raise InstallError("unsupported platform; no bundle target for this host")
 
-        # 1) version document signature (pinned key)
-        if not vd.verify_document(version_doc_bytes, version_doc_sig_b64, expected_public_pem=expected_public_pem):
-            raise InstallError("version-document signature invalid -- refusing (possible tampering)")
+        # 1) the trust decision, taken here under the lock so it sees every earlier writer: it
+        #    verifies the version document and says which key the bundle must carry
+        decision = key_rotation.resolve_main_key(version_doc_bytes, version_doc_sig_b64, home)
         try:
             doc = vd.parse_document(version_doc_bytes)
+        except UnknownFormat:
+            raise
         except ValueError as exc:
             # A correctly signed document of the wrong schema/shape is still a refusal, not
             # a traceback (JSONDecodeError is a ValueError).
             raise InstallError(f"version document rejected: {exc}") from exc
-        check_document_freshness(doc, home, now=now)
+        check_document_freshness(doc, home, decision, now=now)
         version = pin_version or doc.get("latest")
         if not isinstance(version, str) or not version:
             raise InstallError("version document has no usable 'latest'")
@@ -490,10 +546,12 @@ def install_version(
         if expected_sha is not None:
             got_sha = manifest_mod.sha256_bytes(tar_bytes)
             if got_sha != expected_sha:
-                raise InstallError(f"bundle checksum mismatch (expected {expected_sha} got {got_sha})")
+                raise InstallError(
+                    f"bundle checksum mismatch (expected {expected_sha} got {got_sha})"
+                )
         from decoy.distribution import signing
 
-        if not signing.verify_detached(tar_bytes, sig_b64, expected_public_pem=expected_public_pem):
+        if not signing.verify_detached(tar_bytes, sig_b64, expected_public_pem=decision.main_pem):
             raise InstallError("bundle signature invalid -- refusing (possible tampering)")
 
         # 4) quarantine-extract + manifest verify (defense in depth)
@@ -504,10 +562,14 @@ def install_version(
         if incoming.exists():
             shutil.rmtree(incoming)
         try:
-            bundle_root = _extract_bundle(tar_bytes, incoming)
-            problems = verify_extracted.verify_extracted(bundle_root, expected_public_pem=expected_public_pem)
+            bundle_root = extract_bundle(tar_bytes, incoming)
+            problems = verify_extracted.verify_extracted(
+                bundle_root, expected_public_pem=decision.main_pem
+            )
             if problems:
-                raise InstallError("bundle manifest verification failed: " + "; ".join(problems[:5]))
+                raise InstallError(
+                    "bundle manifest verification failed: " + "; ".join(problems[:5])
+                )
 
             python_bin = bundle_root / "python" / "bin" / "python3"
             if not python_bin.exists():
@@ -519,14 +581,14 @@ def install_version(
             # bundle served at a pinned URL) would be staged + flipped to as mislabeled bits.
             # Checked BEFORE the new bundle's interpreter runs (self-check) and BEFORE any staging, so a
             # mismatch never executes the bundle, creates a slot, or touches a retained runtime.
-            declared = _bundle_declared_version(bundle_root)
+            declared = bundle_declared_version(bundle_root)
             if declared != version:
                 raise InstallError(
                     f"refusing to install: the downloaded bundle declares version "
                     f"{declared!r} but {version!r} was requested (resolution mismatch); "
                     f"versions/{version} on disk is left untouched"
                 )
-            declared_target = _bundle_declared_target(bundle_root)
+            declared_target = bundle_declared_target(bundle_root)
             if declared_target != target:
                 raise InstallError(
                     f"refusing to install: the downloaded bundle declares target "
@@ -594,7 +656,9 @@ def install_version(
                     if same_version_repair
                     else f"The new runtime {version} remains on disk but is not active"
                 )
-                raise InstallError(f"post-upgrade validation failed; rolled back to {previous!r}. {kept}.")
+                raise InstallError(
+                    f"post-upgrade validation failed; rolled back to {previous!r}. {kept}."
+                )
 
         # Replacement is live: reclaim any older slot still holding this version (a same-version
         # repair's prior dir). A different version's slot is left as the rollback target.
@@ -675,7 +739,9 @@ def prune_old_versions(home: Path | None = None, *, keep: int = 2) -> list[str]:
             kept_versions.add(live_version)
         # One slot per retained version: the live slot for the live version, the newest
         # slot for each retained rollback version.
-        keep_slots = {live_slot} | {layout.resolve_slot(v, home) for v in kept_versions - {live_version}}
+        keep_slots = {live_slot} | {
+            layout.resolve_slot(v, home) for v in kept_versions - {live_version}
+        }
         removed = []
         for name in slots:
             if name not in keep_slots:

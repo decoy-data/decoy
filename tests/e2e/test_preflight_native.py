@@ -1,9 +1,7 @@
-"""`decoy preflight` native companion health + static eligibility (Phase 3.1).
+"""`decoy preflight` native companion health (Phase 3.1).
 
-Preflight never runs the job; it reports companion health (pass/warn) and a
-STATIC, config-shape-only eligibility possibility, explicitly labeled as
-such (not a guarantee of the resolved route at run time -- see
-`decoy._native_gate.static_native_eligibility`'s docstring).
+Preflight never runs the job; it reports companion health (pass/warn). The CLI
+holds no copy of the engine's native rules, so it prints no eligibility line.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ from decoy_engine import NativeCompanionStatus
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from tests.csv_sources import csv_source
 
 runner = CliRunner()
 
@@ -68,51 +65,15 @@ def _eligible_config(tmp_path: Path) -> Path:
     return path
 
 
-def _ineligible_config(tmp_path: Path) -> Path:
-    """A `vault: true` column -- fails the static eligibility predicate
-    whatever the source format (CSV sources are eligible by declared format)."""
-    src = tmp_path / "in.csv"
-    pd.DataFrame({"id": ["a", "b"], "email": ["a@x.com", "b@x.com"]}).to_csv(src, index=False)
-    cfg = {
-        "version": 2,
-        "global_settings": {"seed": 42},
-        "sources": {"customers": csv_source(src)},
-        "tables": [
-            {
-                "name": "customers",
-                "columns": [
-                    {"name": "id", "strategy": "passthrough"},
-                    {"name": "email", "strategy": "hash", "namespace": "email_ns", "vault": True},
-                ],
-            }
-        ],
-        "targets": {
-            "customers": {"type": "file", "format": "csv", "path": str(tmp_path / "out.csv")}
-        },
-    }
-    path = tmp_path / "pipeline.yaml"
-    path.write_text(yaml.dump(cfg))
-    return path
-
-
-def test_preflight_reports_health_and_eligible_shape_json(tmp_path: Path):
+def test_preflight_reports_companion_health_and_no_eligibility_json(tmp_path: Path):
     config = _eligible_config(tmp_path)
     result = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     assert payload["native_companion"]["status"] == "pass"
     assert payload["native_companion"]["message"]  # non-empty either way (absent or healthy)
-    assert payload["native_eligibility"]["status"] == "pass"
-    assert "possibility" in payload["native_eligibility"]["message"].lower()
-    assert "eligible" in payload["native_eligibility"]["message"].lower()
-
-
-def test_preflight_reports_ineligible_shape_json(tmp_path: Path):
-    config = _ineligible_config(tmp_path)
-    result = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
-    assert result.exit_code == 0, result.output
-    payload = _json.loads(result.stdout)
-    assert "not eligible" in payload["native_eligibility"]["message"].lower()
+    assert "native_eligibility" not in payload
+    assert all(c["name"] != "native.eligibility" for c in payload["checks"])
 
 
 def test_preflight_warns_on_broken_companion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
@@ -123,6 +84,7 @@ def test_preflight_warns_on_broken_companion(tmp_path: Path, monkeypatch: pytest
     payload = _json.loads(result.stdout)
     assert payload["native_companion"]["status"] == "warn"
     assert payload["native_companion"]["code"] == "kat-corrupt"
+    assert "falls back to Python" in payload["native_companion"]["message"]
 
 
 def test_preflight_fail_on_warning_escalates_broken_companion(

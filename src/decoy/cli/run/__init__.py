@@ -1,11 +1,11 @@
 """`decoy run` -- execute a masking or synthetic-generation pipeline.
 
 CLI.1 commit 3 (2026-06-01): rewired against the V2 engine spine.
-Non-chunked runs (the default) go through `run_pipeline`, the engine's
-unified entry point that profiles, compiles, and executes mask + generate
-tables in one call, using the engine's internal `PandasExecutionAdapter`.
-`--chunked` is a separate streaming path (`run_mask_pipeline_chunked`),
-mask-only, on the engine's one execution adapter (pandas). `graph` and
+Every run goes through one `run_pipeline` call, the engine's unified entry point that
+profiles, compiles, and executes mask + generate tables, using the engine's internal
+`PandasExecutionAdapter`. `--chunked` is the strict stream of that same call, mask-only:
+compiled kernels when the whole table admits, the pandas oracle otherwise, and the run
+refuses when the engine cannot stream the config. `graph` and
 `convert` are V1-only and have no engine; the choke-point validator
 rejects them with a typed error before this module sees them.
 
@@ -23,21 +23,25 @@ from decoy.cli.io import INTEGRITY_OUT_OPTION, out_dir_option, pipeline_argument
 from decoy.cli.io import resolve_path as _resolve_path
 from decoy.cli.run import _flow
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContext
-from decoy.cli.run._execute import _load_sources_from_config, _write_mask_outputs
+from decoy.cli.run._execute import _load_sources_from_config, check_before_read
+from decoy.cli.run._pre_scan import PreScanModelRefused, check_pre_scan, finding_line
 from decoy.cli.run._prepare import _has_kind
-from decoy.cli.run._vault import VAULT_WRITE_FAILED
+from decoy.cli.run._vault import vault_write_failed_text
 from decoy.ui.output import setup_output
 
 __all__ = [
     "RUN_EPILOG",
-    "VAULT_WRITE_FAILED",
     "Mode",
     "NotifyOn",
+    "PreScanModelRefused",
     "_has_kind",
     "_load_sources_from_config",
     "_resolve_path",
-    "_write_mask_outputs",
+    "check_before_read",
+    "check_pre_scan",
+    "finding_line",
     "run",
+    "vault_write_failed_text",
 ]
 
 
@@ -57,6 +61,11 @@ Examples:
     Preview a generate pipeline: the largest table at 5 rows, the others in proportion.
     Prints the rows and writes nothing.
 
+  decoy run pipeline.yaml
+    A pipeline with a `pre_scan` block (`scan before(...)` in .decoy) scans the
+    sources first. Under `on_findings: fail`, a flagged column that is not
+    masked stops the run with exit 4 before any masked output is published.
+
   decoy run pipeline.yaml --json
     Suppress chrome and emit a structured result for scripting.
 
@@ -69,8 +78,14 @@ Examples:
     they can be recovered later with `decoy unmask`. (See: decoy explain vault.)
 
   decoy run pipeline.yaml --chunked
-    Stream a large single-table mask in bounded memory (pandas chunked path).
-    (Masking uses the pandas substrate. See: decoy explain substrate.)
+    Stream a large single-table mask in bounded memory. It can run compiled
+    kernels; the Route line says chunked stream (native), (pandas) or (mixed).
+    (See: decoy explain substrate.)
+
+  decoy run pipeline.yaml --json
+    The run card's Sink line and `result.route.sink` say whether the run passed
+    the engine a target sink (`used`) or why not (a `run.sink_unused.*` code).
+    `used` means the CLI passed the sink, not that every table streamed.
 
   decoy run pipeline.yaml --notify webhook:https://hooks.example.com/x
     Notify a webhook after the run reaches its terminal state. Repeatable;
@@ -99,8 +114,9 @@ Examples:
 
   decoy run pipeline.yaml --post-validate-enforce
     Like --post-validate, but exit 4 (findings) when any hard check fails.
-    The masked output is still written. (The report flags are not supported
-    with --chunked.)
+    In a project run folder the masked output is withheld after a hard
+    failure; with a fixed output folder it is still written. (--fidelity, --post-validate and
+    --post-validate-enforce are refused with --chunked; --explain-plan is allowed.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
 """
@@ -110,7 +126,7 @@ def run(
     ctx: typer.Context,
     config: str = pipeline_argument(
         help=(
-            "Path or name of the YAML pipeline config (a name is looked up in the project). "
+            "Path or name of the pipeline file (.yaml or .decoy; a name is looked up in the project). "
             "Optional when the project has exactly one pipeline."
         ),
         optional=True,
@@ -189,11 +205,19 @@ def run(
             "Stream the source through the engine chunk-by-chunk, for inputs "
             "too large to load whole. Works for mask configs whose every "
             "strategy is value-keyed (hash, fpe, redact, truncate, "
-            "text_redact, date_shift, bucketize), plus faker/categorical "
-            "when deterministic with an explicit pool_size / categories "
-            "declared in config; output is byte-identical to a plain run. "
-            "Sources and targets use their declared format (csv or parquet; fixed_width "
-            "and CSV in a zip or tar archive are not supported with --chunked). "
+            "text_redact, date_shift, bucketize), plus deterministic faker "
+            "columns and categorical columns that declare a namespace and their "
+            "categories in config (deterministic, or non-deterministic with "
+            "string categories only, weights the engine can build chunk-safe "
+            "(very uneven weights such as [1, 1e-9, 1, 1] are refused), and a "
+            "`when` condition only in the engine's supported form on text or "
+            "null columns); the rows and values match a plain run, and a CSV target is "
+            "byte-identical (except that an empty Parquet source leaves an existing CSV target "
+            "untouched, where a plain run writes a header). A Parquet target writes each chunk separately, so "
+            "its file bytes can differ with --chunk-size. "
+            "Sources are read in their declared format (csv, parquet or fixed_width) and "
+            "targets are written as csv or parquet; a fixed_width target and a CSV target in a "
+            "zip or tar archive are refused with --chunked. "
             "See: decoy explain chunked."
         ),
     ),
@@ -212,8 +236,7 @@ def run(
             "Write the token vault (encrypted source-to-masked map for "
             "vault: true columns) to this path. The vault plus the config "
             "re-identify every vaulted value: store them separately and "
-            "never alongside the masked output. Needs the engine's vault "
-            "extra (cryptography). Not supported with --chunked."
+            "never alongside the masked output. Not supported with --chunked."
         ),
     ),
     key_label: str = typer.Option(
@@ -239,6 +262,15 @@ def run(
             "NOT contain raw data values. Use `decoy report verify` to check "
             "the manifest against current files. "
             "See: decoy report show."
+        ),
+    ),
+    no_library: bool = typer.Option(
+        False,
+        "--no-library",
+        help=(
+            "Store no record of this run in the project's record library (.decoy/library). "
+            "By default a successful run stores its evidence record there; "
+            "DECOY_LIBRARY=off does the same for every command."
         ),
     ),
     result: Path = typer.Option(
@@ -306,8 +338,7 @@ def run(
             "result's execution_plan metrics. This is the route decision, NOT "
             "the per-column masking rationale -- for that, use "
             "`decoy validate compile --explain` (pre-run). Default off; "
-            "report-only, never changes the exit code. Not supported with "
-            "--chunked."
+            "report-only, never changes the exit code."
         ),
     ),
     fidelity: bool = typer.Option(
@@ -337,9 +368,9 @@ def run(
         "--post-validate-enforce",
         help=(
             "Like --post-validate, but exit EXIT_FINDINGS (4) when the "
-            "validator reports any hard-failed check. The masked output is "
-            "still written (the mask succeeded; the findings are a data-quality "
-            "signal). Implies --post-validate. Default off. Not supported with "
+            "validator reports any hard-failed check. In a project run folder the "
+            "masked output is withheld after a hard failure; with a fixed output "
+            "folder it is still written. Implies --post-validate. Default off. Not supported with "
             "--chunked."
         ),
     ),
@@ -380,6 +411,21 @@ def run(
             "--vault, --fidelity, --explain-plan, --post-validate, --post-validate-enforce, "
             "--native, --duckdb-source and --out-dir."
         ),
+    ),
+    sample: int = typer.Option(
+        None,
+        "--sample",
+        metavar="N",
+        help=(
+            "Mask a small, whole-row-consistent sample of the sources into a private scratch "
+            "folder and write nothing else. N is 1 to 1000 head rows per root table."
+        ),
+    ),
+    sample_root: str = typer.Option(
+        None,
+        "--sample-root",
+        metavar="TABLE",
+        help="With --sample: the table whose first N rows start the sample.",
     ),
     otel_endpoint: str = typer.Option(
         None,
@@ -428,6 +474,7 @@ def run(
             vault=vault,
             key_label=key_label,
             evidence_out=evidence_out,
+            no_library=no_library,
             result=result,
             integrity_out=integrity_out,
             out_dir=out_dir,
@@ -443,6 +490,8 @@ def run(
             no_subset=no_subset,
             otel_endpoint=otel_endpoint,
             rows=rows,
+            sample=sample,
+            sample_root=sample_root,
         )
     )
 

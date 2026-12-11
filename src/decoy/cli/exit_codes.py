@@ -81,7 +81,7 @@ EXIT_USAGE (the user gave bad input) and EXIT_RUNTIME (the CLI crashed)."""
 
 EXIT_CAPACITY: int = 5
 """The job needs more memory than this host (or the budget it was given) has.
-Raised by `decoy run` when the engine refuses a job for memory, and by
+Raised by `decoy run` and `decoy demo` when the engine refuses a job for memory, and by
 `decoy validate preflight` when its capacity check predicts the same refusal before
 the run starts. The fix is a bigger host/cgroup ceiling or a smaller job -- not a
 config mistake (EXIT_USAGE) and not an engine defect (EXIT_RUNTIME).
@@ -90,10 +90,14 @@ Which refusals count is the engine's call: `decoy_engine.errors.CAPACITY_REASON_
 (read through `decoy.cli.gate.capacity_codes()`), so the CLI keeps no list of its own.
 Today that set holds `out_of_core_fanin_exceeds_budget`, `out_of_core_insufficient_memory`,
 `out_of_core_faker_pool_budget_exceeded`, `out_of_core_reorder_budget_too_small`,
-`pool_exceeds_cache_budget`, `generation_budget_exceeded`, `process_out_of_memory` and
-`isolated_worker_out_of_memory`; a bare `MemoryError` also exits 5. The engine lists every
+`pool_exceeds_cache_budget`, `generation_budget_exceeded`, `nonfk_full_frame_capacity_exceeded`,
+`isolated_readback_capacity_exceeded`, `process_out_of_memory` and `isolated_worker_out_of_memory`; a bare `MemoryError` also exits 5. The engine lists every
 other budget or capacity code with the reason it is not capacity (a rejected setting, disk or
 quota, a routing refusal, a different limit) and those keep their usual exit.
+
+`nonfk_full_frame_capacity_exceeded` is the engine's refusal of a large job with
+no foreign keys whose resident fit is over the memory ceiling. Give the job more memory or a
+smaller scope; `--max-memory` does not move that ceiling, so lowering or raising it does not help.
 
 The build-floor estimate of the out-of-core-FK gate is advisory: a job over it warns and
 does not exit 5. `out_of_core_insufficient_memory` stays in the set for engines that still
@@ -149,7 +153,7 @@ RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
 def run_exit_code(category: str | None = None, *, blocking_failed: bool = False) -> int:
     """The exit integer of a `decoy run` outcome, read through the engine's `derive_outcome`."""
     # Imported here so the engine stays off the `--help` path.
-    from decoy_engine.run_result import derive_outcome
+    from decoy_engine import derive_outcome
 
     return derive_outcome(
         category=cast(Any, category),
@@ -158,6 +162,47 @@ def run_exit_code(category: str | None = None, *, blocking_failed: bool = False)
         blocking_failed=blocking_failed,
         exit_map=RUN_EXIT_MAP,
     ).exit_code
+
+
+def run_category_for(exc: BaseException) -> str | None:
+    """The `decoy run` failure category of `exc`, read back from `exit_code_for`.
+
+    The inverse of the `("failed", category)` rows of `RUN_EXIT_MAP`, so the category fact keeps
+    one home. A blocking finding (exit 4) has no category: the caller sets `blocking_failed`. An
+    exit with no row raises, so a new exit code cannot pass through the run error arm silently.
+    """
+    code = exit_code_for(exc)
+    if code == EXIT_FINDINGS:
+        return None
+    for (status, category), mapped in RUN_EXIT_MAP.items():
+        if status == "failed" and mapped == code:
+            return category
+    raise RuntimeError("exit_code_for returned an exit with no RUN_EXIT_MAP failure row")
+
+
+def _vault_input_codes() -> frozenset[str]:
+    """The vault refusals the caller causes: the wrong secret, file or format, or a missing extra."""
+    from decoy_engine.reasons import runtime as reasons_runtime
+
+    return frozenset(
+        {
+            reasons_runtime.VAULT_CRYPTO_NOT_INSTALLED,
+            reasons_runtime.VAULT_KEY_MISMATCH,
+            reasons_runtime.WEAK_MASK_SECRET,
+            reasons_runtime.VAULT_UNREADABLE,
+            reasons_runtime.VAULT_FORMAT_UNSUPPORTED,
+            reasons_runtime.VAULT_PROTOCOL_VERSION_MISMATCH,
+        }
+    )
+
+
+def is_blocking_verdict(exc: BaseException) -> bool:
+    """Whether `exc` is a data verdict that ends a run with findings (exit 4): the one test, so
+    the exit, the hint, the result and the error line cannot disagree about which errors count."""
+    from decoy_engine import PostScanBlockedError
+    from decoy_engine.profiling import PreScanBlockedError
+
+    return isinstance(exc, (PostScanBlockedError, PreScanBlockedError))
 
 
 def exit_code_for(exc: BaseException) -> int:
@@ -170,16 +215,15 @@ def exit_code_for(exc: BaseException) -> int:
     `unique` generate column the data cannot satisfy are 1; `fit`'s differential-privacy
     errors are 3 for a provenance refusal and a budget schedule mismatch and 1 for the rest;
     a blocking post-scan finding (`PostScanBlockedError`) is 4 and an existing vault (`vault_exists`) is 1;
-    a model that cannot load (`ModelUnavailableError`) and a route that refuses a model post-scan
-    (`PostScanRouteError`) are 1;
+    a model that cannot load (`ModelUnavailableError`), a route that refuses a model post-scan
+    (`PostScanRouteError`) and a stream the job cannot take (`runtime.streaming_unavailable`) are 1;
     Ctrl-C is 130; everything else, an `OSError` on a config read included, is 3.
 
     The engine and CLI exception types are imported here, not at module level: the CI modules
     and `ui.output` import this file and must not load the engine.
 
-    Until CL4 (DUP-FREEZE) the run classifier in `cli/run/_errors.py`, `demo`'s map and `fit`'s
-    arms still decide for themselves; `tests/unit/test_exit_code_for.py` holds this function
-    equal to each of them.
+    `decoy run`, `decoy demo` and `decoy fit` all take their exit from here;
+    `tests/unit/test_exit_code_for.py` holds it to a table recorded before they did.
     """
     if isinstance(exc, KeyboardInterrupt):
         return _EXIT_INTERRUPTED
@@ -194,14 +238,22 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, ConfigFileError):
         return EXIT_USAGE
 
+    from decoy.cli.io import TargetTableMissingError
+
+    # A declared table the engine did not return: the run broke, not the request.
+    if isinstance(exc, TargetTableMissingError):
+        return EXIT_RUNTIME
+
     from decoy_engine import DecoyError, GenerationError, VaultError
     from decoy_engine.quality.carriers import CarrierError
     from decoy_engine.quality.dp import DpError
     from decoy_engine.quality.dp_budget import DpBudgetError
     from decoy_engine.quality.dp_provenance import ProvenanceError
+    from decoy_engine.reasons import runtime as reasons_runtime
     from decoy_engine.reasons.quality import DP_SCHEDULE_MISMATCH
     from decoy_engine.reasons.runtime import VAULT_EXISTS
-    from decoy_engine.verification.postmask import PostScanBlockedError
+
+    from decoy.cli.run._value_free import is_out_of_memory
 
     if isinstance(exc, ProvenanceError):
         return EXIT_RUNTIME
@@ -210,7 +262,7 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, (DpError, CarrierError)):
         return EXIT_USAGE
 
-    if isinstance(exc, MemoryError):
+    if is_out_of_memory(exc):
         return EXIT_CAPACITY
     if isinstance(exc, DecoyError) and getattr(exc, "code", None) in capacity_codes():
         return EXIT_CAPACITY
@@ -221,11 +273,23 @@ def exit_code_for(exc: BaseException) -> int:
 
     if isinstance(exc, GenerationError) and exc.code in config_caused_generation_codes():
         return EXIT_USAGE
-    # A blocking post-scan finding is a data result, as `--post-validate-enforce` is.
-    if isinstance(exc, PostScanBlockedError):
+    # A blocking post-scan or pre-scan finding is a data result, as `--post-validate-enforce` is.
+    if is_blocking_verdict(exc):
         return EXIT_FINDINGS
     # An existing vault is the caller's to resolve.
     if isinstance(exc, VaultError) and exc.code == VAULT_EXISTS:
+        return EXIT_USAGE
+    # A vault that fails its own authentication was changed or damaged after it was written:
+    # a run-time failure. `unmask` meets it as an `ExecutionError` carrying the same code, so
+    # the match is on the code. The other refusals of a vault the caller named (wrong secret,
+    # not a vault, another format or protocol version) are the caller's input.
+    if getattr(exc, "code", None) == reasons_runtime.VAULT_TAMPERED:
+        return EXIT_RUNTIME
+    if isinstance(exc, VaultError) and exc.code in _vault_input_codes():
+        return EXIT_USAGE
+    # A strict stream the job cannot take (`--chunked` with declared casting, a strategy the
+    # chunked lane declines): the request is wrong, not the run, whichever layer raised it.
+    if getattr(exc, "code", None) == reasons_runtime.STREAMING_UNAVAILABLE:
         return EXIT_USAGE
     if isinstance(exc, usage_error_types()):
         return EXIT_USAGE
@@ -252,19 +316,21 @@ def usage_error_types() -> tuple[type, ...]:
     """
     from decoy_engine import (
         ConfigError,
+        MaskSecretError,
         ModelUnavailableError,
         PipelineValidationError,
+        PlanCompileError,
         PostScanRouteError,
     )
-    from decoy_engine.plan import PlanCompileError
+    from decoy_engine.detection.ner import NerUnavailableError
 
     from decoy import _native_gate, _resources
     from decoy.cli.extras import MissingExtraError, UnsupportedCloudEndpointError
+    from decoy.cli.gen._fit import FitSourceError
     from decoy.cli.io import DuckDBSourceError, LayoutError, TargetFormatError
     from decoy.cli.run._context import UsageRefusal
     from decoy.cli.run._errors import OutDirUsageError
     from decoy.cli.run._execute import (
-        _ChunkedFixedWidthError,
         _ChunkedGenerateError,
         _ChunkedIntegrityError,
         _ChunkedQuarantineError,
@@ -274,19 +340,8 @@ def usage_error_types() -> tuple[type, ...]:
     from decoy.cli.run._prepare import _MaskSecretUsageError
     from decoy.cli.run._vault import _ChunkedVaultError, _VaultUsageError
 
-    # Defensive imports: an engine build without the class just never matches.
-    try:
-        from decoy_engine.detection.ner import NerUnavailableError
-
-        ner: tuple[type, ...] = (NerUnavailableError,)
-    except ImportError:
-        ner = ()
-    try:
-        from decoy_engine.keyprovider import MaskSecretError
-
-        mask_secret: tuple[type, ...] = (MaskSecretError,)
-    except ImportError:
-        mask_secret = ()
+    ner: tuple[type, ...] = (NerUnavailableError,)
+    mask_secret: tuple[type, ...] = (MaskSecretError,)
     return (
         PlanCompileError,
         PipelineValidationError,
@@ -294,7 +349,6 @@ def usage_error_types() -> tuple[type, ...]:
         ModelUnavailableError,
         PostScanRouteError,
         _ChunkedGenerateError,
-        _ChunkedFixedWidthError,
         _ChunkedIntegrityError,
         _ChunkedQuarantineError,
         TargetFormatError,
@@ -309,6 +363,8 @@ def usage_error_types() -> tuple[type, ...]:
         OutDirUsageError,
         MissingExtraError,
         UnsupportedCloudEndpointError,
+        # `fit` reports the caller's file, columns or flags with it.
+        FitSourceError,
         *ner,
         _native_gate.NativeGateError,
         *mask_secret,

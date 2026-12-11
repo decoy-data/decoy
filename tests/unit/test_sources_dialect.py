@@ -7,9 +7,10 @@ from typing import Any
 
 import pandas as pd
 import pytest
-from decoy_engine import VALIDATION_CODES, PipelineValidationError
+from decoy_engine import PipelineValidationError
+from decoy_engine.reasons import config as config_reasons
 
-from decoy.cli._sources import iter_source_chunks, read_source
+from decoy.cli._sources import read_source
 
 _HEADERLESS: dict[str, Any] = {
     "type": "file",
@@ -29,22 +30,18 @@ _MISFITS: dict[str, tuple[bytes, str]] = {
 }
 
 
-def _refused(tmp_path: Path, case: str, fn: str) -> PipelineValidationError:
+def _refused(tmp_path: Path, case: str) -> PipelineValidationError:
     content, _ = _MISFITS[case]
     (tmp_path / "secret_name_file.csv").write_bytes(content)
     with pytest.raises(PipelineValidationError) as caught:
-        if fn == "whole":
-            read_source("events", _HEADERLESS, tmp_path)
-        else:
-            list(iter_source_chunks("events", _HEADERLESS, tmp_path, 2))
+        read_source("events", _HEADERLESS, tmp_path)
     return caught.value
 
 
-@pytest.mark.parametrize("fn", ["whole", "chunks"])
 @pytest.mark.parametrize("case", sorted(_MISFITS))
-def test_cli_read_errors_are_coded_and_value_free(tmp_path: Path, case: str, fn: str) -> None:
-    err = _refused(tmp_path, case, fn)
-    code = getattr(VALIDATION_CODES, _MISFITS[case][1])
+def test_cli_read_errors_are_coded_and_value_free(tmp_path: Path, case: str) -> None:
+    err = _refused(tmp_path, case)
+    code = getattr(config_reasons, _MISFITS[case][1])
     assert err.code == code
     assert str(err).startswith(f"{code}: source events ")
     for text in (str(err), repr(err)):
@@ -52,12 +49,6 @@ def test_cli_read_errors_are_coded_and_value_free(tmp_path: Path, case: str, fn:
             assert leaked not in text
     assert err.__cause__ is None
     assert err.__context__ is None
-
-
-def test_iter_source_chunks_fails_at_call(tmp_path: Path) -> None:
-    (tmp_path / "secret_name_file.csv").write_bytes(b"1,Alice,31,x\n")
-    with pytest.raises(PipelineValidationError):
-        iter_source_chunks("events", _HEADERLESS, tmp_path, 2)
 
 
 def test_read_report_source_declared_and_default(tmp_path: Path) -> None:

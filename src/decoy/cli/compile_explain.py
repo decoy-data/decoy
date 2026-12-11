@@ -85,7 +85,9 @@ _RATIONALE_NONE = "no strategy declared"
 
 
 def compile(
-    config: str = pipeline_argument(help="Path or name of the pipeline YAML config to compile."),
+    config: str = pipeline_argument(
+        help="Path or name of the pipeline file (.yaml or .decoy) to compile."
+    ),
     explain: bool = typer.Option(
         False,
         "--explain",
@@ -179,21 +181,32 @@ def compile(
         _simple_error(state, config_path, str(refusal["message"]), code=refusal["code"])
         raise typer.Exit(code=exit_code_for(exc))
 
+    # `compile_plan` takes the raw mapping and never runs the schema. Refuse best_effort delivery
+    # first: the profile read and the no-profile unique-column check below would otherwise win
+    # and report a different error for the same config.
+    from decoy_engine import PipelineValidationError
+    from decoy_engine.config import refuse_unreleased_delivery
+
+    try:
+        refuse_unreleased_delivery(raw)
+    except PipelineValidationError as exc:
+        _simple_error(state, config_path, str(exc), code=exc.code, location=exc.path)
+        raise typer.Exit(code=EXIT_USAGE)
+
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
     # config that run and validate refuse would compile cleanly and could write `--output`.
-    from decoy.cli.gate import shared_destination_findings
+    from decoy.cli.gate import early_schema_findings
 
-    shared = shared_destination_findings(raw)
+    shared = early_schema_findings(raw)
     if shared:
         lines = "\n".join(f"{f.location}: {f.message} [{f.code}]" for f in shared)
         _simple_error(state, config_path, lines, code=shared[0].code)
         raise typer.Exit(code=EXIT_USAGE)
 
     from decoy_engine import __version__ as engine_version
-    from decoy_engine import parse_pipeline_config
-    from decoy_engine.plan import compile_plan
     from decoy_engine.profile import profile_from_json
-    from decoy_engine.subset import split_subset_config
+
+    from decoy.cli.gate import compile_plan, validated_dump
 
     # Resolve the profile. --profile loads a pre-computed Profile and runs the
     # full check set; otherwise no-profile mode (the default) uses the empty
@@ -236,18 +249,16 @@ def compile(
         if profile is None:
             # Inside the try: an unequal composite relationship raises here.
             profile = empty_profile_for_no_profile(raw, engine_version)
-        # `compile_plan` refuses a `subset:` block; the run applies it, so compile what it runs.
-        # The split reads a validated dump, so a block is validated first; a schema or subset
-        # error is shown through `_compile_error` like any other compile error.
-        run_config = raw
-        if raw.get("subset") is not None:
-            run_config = split_subset_config(parse_pipeline_config(raw).model_dump()).run_config
+        # The wrapper validates the config, splits off a `subset:` block (the run applies it)
+        # and compiles the validated dump, so a schema error is shown like any compile error.
+        validated = validated_dump(raw)
         plan = compile_plan(
-            run_config,
+            raw,
             profile,
             decoy_engine_version=engine_version,
             no_profile=not use_profile,
             base_dir=config_path.parent,
+            validated=validated,
         )
     except Exception as exc:
         _compile_error(state, config_path, exc)
@@ -265,9 +276,9 @@ def compile(
             _simple_error(state, config_path, f"could not write the plan artifact: {describe(exc)}")
             raise typer.Exit(code=EXIT_RUNTIME)
 
-    # Extract per-column info from the config (strategies come from the user's
-    # explicit declarations; compile_plan verifies them but does not change them).
-    tables_info = _extract_tables_info(raw)
+    # Extract per-column info from the validated dump, so values show as the engine
+    # read them (a `vault: "false"` string is Boolean false), not as the raw YAML had them.
+    tables_info = _extract_tables_info(validated)
     generation = gen.generation_info(raw)
     checks_passed = list(plan.plan_compile.checks_passed)
     checks_skipped = list(plan.plan_compile.checks_skipped)
@@ -320,29 +331,31 @@ def compile(
         state.console.print(hint("Wrote plan artifact:"), code(str(out)))
 
 
-def _simple_error(state, config: Path, msg: str, *, code: str | None = None) -> None:
+def _simple_error(
+    state, config: Path, msg: str, *, code: str | None = None, location: str | None = None
+) -> None:
     """Render a usage error in the compile command's envelope / console style."""
-    emit_error(state, "validate compile", msg, code=code, context={"config": str(config)})
+    context = {"config": str(config)}
+    if location is not None:
+        context["location"] = location
+    emit_error(state, "validate compile", msg, code=code, context=context)
 
 
 def _compile_error(state, config: Path, exc: Exception) -> None:
     """Render a compile error to the appropriate output stream."""
     # Import lazily to keep startup fast.
     err_code: str | None = None
-    try:
-        from decoy_engine.plan import PlanCompileError
+    from decoy_engine.plan import PlanCompileError
 
-        if isinstance(exc, PlanCompileError):
-            # Shared with run/validate/preflight/plan: a spaCy-missing NER
-            # failure must name decoy-cli's own [ner] extra, not the
-            # engine's decoy-engine[ner] install line.
-            from decoy.cli.extras import plan_compile_error_fields
+    if isinstance(exc, PlanCompileError):
+        # Shared with run/validate/preflight/plan: a spaCy-missing NER
+        # failure must name decoy-cli's own [ner] extra, not the
+        # engine's decoy-engine[ner] install line.
+        from decoy.cli.extras import plan_compile_error_fields
 
-            err_code, message = plan_compile_error_fields(exc)
-            msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
-        else:
-            msg = str(exc)
-    except ImportError:
+        err_code, message = plan_compile_error_fields(exc)
+        msg = f"[{err_code}] {exc.path or '<global>'}: {message}"
+    else:
         msg = str(exc)
 
     from decoy.ui.output import OutputMode

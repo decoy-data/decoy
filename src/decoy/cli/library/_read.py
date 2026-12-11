@@ -20,6 +20,7 @@ import typer
 from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
 from decoy.cli.io import PipelineRef, pipeline_option, resolve_pipeline
 from decoy.cli.library._cli import LibraryCommand, library_option, start
+from decoy.safe_url import display_copy, display_safe, location_fields
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
 
 __all__ = ["diff_command", "list_command", "ref_command", "show_command"]
@@ -52,15 +53,13 @@ def _row_json(row: Any) -> dict:
 
 
 def _pipeline_label(cmd: LibraryCommand, ref: PipelineRef) -> str:
-    """The `pipeline` label a run of this pipeline puts on its records (plan 4.3): the YAML's
-    path relative to its project root, so a name, a path and a path typed from a subfolder all
-    select the same records."""
-    from decoy.cli.io import LayoutError, find_project, project_relative_posix
+    """The `pipeline` label a run of this pipeline puts on its records (plan 4.3), from the one
+    resolver the run also uses; a layout fault is a usage error with its code."""
+    from decoy.cli.io import LayoutError, pipeline_label
 
     failure: LayoutError | None = None
     try:
-        project = ref.project or find_project(ref.yaml.parent, None)  # it resolves the start
-        return project_relative_posix(project.root, ref.yaml)
+        return pipeline_label(ref.yaml, ref.project)
     except LayoutError as exc:
         failure = exc
     cmd.fail(str(failure), code=getattr(failure, "code", None))
@@ -77,7 +76,7 @@ def list_command(
     pipeline: str | None = pipeline_option(
         None,
         "--pipeline",
-        help="Only this pipeline's records: its name in the project, or the path to its YAML.",
+        help="Only this pipeline's records: its name in the project, or the path to its file.",
     ),
     table: str | None = typer.Option(
         None, "--table", metavar="T", help="Only records naming this table."
@@ -153,13 +152,13 @@ def _read(cmd: LibraryCommand, opened: Any, record_id: str) -> Any:
 
 
 def _status(record: Any) -> str:
-    from decoy_engine import records
+    from decoy_engine import DecodedRecord, OpaqueRecord
 
-    if isinstance(record, records.DecodedRecord):
+    if isinstance(record, DecodedRecord):
         return "known"
     from decoy.cli.library import NEEDS_NEWER
 
-    return "opaque" if isinstance(record, records.OpaqueRecord) else NEEDS_NEWER.code
+    return "opaque" if isinstance(record, OpaqueRecord) else NEEDS_NEWER.code
 
 
 def show_command(
@@ -175,23 +174,31 @@ def show_command(
     opened = cmd.library(cmd.root(library).path)
     record = _read(cmd, opened, _target(cmd, opened, target))
     status = _status(record)
-    raw = dict(record.raw)
-    shown = raw if status == "known" else {k: v for k, v in raw.items() if k != "payload"}
+    # One display copy of the envelope; an unreadable payload is dropped before it is copied.
+    # A readable record's location fields (the kind's `path_fields`) take the location rule.
+    fields: frozenset[tuple[str, ...]] = frozenset()
+    if status == "known":
+        from decoy_engine.records import kind_spec
+
+        spec = kind_spec(record.kind)
+        fields = location_fields(spec.path_fields if spec else (), "/")
+    envelope = {k: v for k, v in record.raw.items() if status == "known" or k != "payload"}
+    shown = display_copy(envelope, fields)
     emit_json(
         state,
         {
             "command": "library show",
             "status": status,
-            "payload_schema": raw.get("payload_schema"),
+            "payload_schema": shown.get("payload_schema"),
             "record": shown,
         },
     )
     for key in ("id", "kind", "payload_schema", "created_at", "invocation_id"):
-        _say(state, f"{key}:", str(raw.get(key)))
+        _say(state, f"{key}:", str(shown.get(key)))
     for key in ("producer", "labels", "links"):
-        _say(state, f"{key}:", json.dumps(raw.get(key)))
+        _say(state, f"{key}:", json.dumps(shown.get(key)))
     if status == "known":
-        _say(state, "payload:", json.dumps(raw.get("payload"), indent=2))
+        _say(state, "payload:", json.dumps(shown.get("payload"), indent=2))
     elif status == "opaque":
         _say(state, "payload: cannot be read by this version (unknown kind); needs a newer Decoy")
     else:
@@ -222,8 +229,8 @@ def diff_command(
     if old.kind != new.kind:
         cmd.fail(f"cannot diff records of different kinds ({old.kind} and {new.kind})")
     spec = kind_spec(old.kind)
-    rule, found = diff_payloads(
-        spec.diff_rule if spec else None, old.raw["payload"], new.raw["payload"]
+    rule, found = display_safe(
+        diff_payloads(spec.diff_rule if spec else None, old.raw["payload"], new.raw["payload"])
     )
     emit_json(
         state,

@@ -1,0 +1,92 @@
+# 1.x Section 1: Fast and solid (1.0.x to 1.1)
+
+Status: plan
+
+The per-release detail of Section 1. The overview, the section tables and the rules are in
+[releases-1x.md](../releases-1x.md#release-schedule).
+
+## 1.0.x patch releases
+
+A patch release carries fixes and internal cleanup. For a config or run that is valid today it never
+changes a name, a default, an output byte, an exit code, a reason string, a schema field or a report
+tag. Cut one when a fix is ready.
+
+The first patch, 1.0.1, is Windows support (owner 2026-12-04): rows 89 WIN-FEAS and 6 WIN-RUNNER
+([release](../groups/release.md)). It has no code signing.
+
+In order:
+
+1. A fix that a user reports and that breaks a function or loses data, in its own patch.
+2. Broken-today items from the inbox that miss 1.0, and row 24zr SETUP-NER-JSON ([release](../groups/release.md)).
+3. The Maintenance rows and maintenance candidates in [health](../groups/health.md). This includes TNR-TEST-SIZE and TNR-REL-FALLBACK, and TNR-API-MANIFEST once 1.0 has shipped (owner 2026-12-10). The other TNR rows are placed in [post-1.0-plan.md](../post-1.0-plan.md).
+4. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
+   FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING, FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are
+   1.0 rows (owner 2026-11-22, fast path), not 1.0.x. Output bytes must not change.
+5. The patch entries of the corrective backlog, by theme, when a builder is free.
+
+## The speed program (1.0.x and 1.1)
+
+Owner goal, 2026-12-10: every mask strategy and every generate provider runs native or on a fast
+path on every route. Two strategy-by-route tables track it: one for the mask strategies, one for the
+generate providers. Each table has one row per strategy or provider and one column per route.
+
+| Plan | State | What it covers |
+|---|---|---|
+| Routing 1.x: engine `docs/plans/2026-12-10-routing-1x.md` on branch `E:plan/routing-1x` | in review | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. TNR-ROUTES lands after it, between two minors. The mask strategy-by-route table |
+| Generate speed catalog: engine branch `E:plan/gen-speed` | planned; not written | the generate strategy-by-route table and the rows that close its gaps |
+| CHUNK-PARALLEL ([run](../groups/run.md)) | not planned | several chunks in flight under the memory budget. Moved from 1.3 (owner 2026-12-10), so that all speed work comes before the benchmark sweep |
+| RUST-DATE-TEXT ([mask](../groups/mask.md)) | not planned | Rust date parse and format, full-Unicode text paths, batch-level hash, index and group_key kernels. Moved from the old 1.2, so that all speed work comes before the benchmark sweep. About 3 slices |
+| FK-CHUNKED-HASH-CHILD ([run](../groups/run.md)) | not planned | the native hash child key on the chunked FK lane. FK-CHUNKED-NATIVE extends it, so it lands before or inside FK-CHUNKED-NATIVE in the routing program. It was "on demand" in the pool |
+
+The candidate rows for the two plans are the speed rows from the strategy and route matrix
+(2026-12-02) and the engine speed record (2026-11-19): FF-NATIVE-SEAM, OOC-NATIVE-GAPS,
+MIXED-ARROW-ECHO, ROUTE-LABEL-TRUTH-HARDEN, OOC-QUARANTINE and OOC-DATE-BUCKET ([run](../groups/run.md));
+KEYED-ID-NATIVE, WHOLE-COLUMN-KERNELS, TOKENIZE-BATCH,
+NESTED-JSON-NATIVE, LARGE-STRING-DISPATCH, ARROW-MOVE and EXPR-ENGINE ([mask](../groups/mask.md));
+GEN-VECTOR-DRAWS, GEN-EXPR-ENGINE and GEN-PER-COLUMN-REST ([generate](../groups/generate.md)). The plans
+decide which rows each takes. Until then these rows keep the release "1.x". WHOLE-COLUMN-PREPASS
+([run](../groups/run.md)) is also speed work, but it keeps its own slot: a 1.0.x patch (owner
+2026-11-23).
+
+The rule for every speed release still holds: same input, same seed, same output. A row that cannot
+keep the output bytes identical goes back to the owner (GEN-VECTOR-DRAWS already says its random
+draws change bytes).
+
+## 1.1: run in production pipelines
+
+Theme: the owner's 1.0 goal is "use in production pipelines". Most pipelines read and write cloud
+storage, and need a failed run to restart without redoing finished tables.
+
+| Row or item | Group | What is left | Slices |
+|---|---|---|---|
+| 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
+| 85 F23 resume, CLI half | [run](../groups/run.md) | engine release, then C0, C1, C2a, C2b, C3 | 5 |
+| SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (owner 2026-11-22) | about 2 |
+| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (owner 2026-11-22); plans passed | about 2 |
+| 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
+| LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7, moved from 1.0 (owner 2026-11-22) | 1 |
+| BEHAVIOR-VERSION | [releases-1x.md](../releases-1x.md) | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |
+| 82-E3b (fill) | [connect](../groups/connect.md) | port #684 | 1 |
+| INTL-IDS.1 (fill) | [mask](../groups/mask.md) | merge #671 | 1 |
+| TARGET-DUP-REFUSE (fill) | [releases-1x.md](../releases-1x.md) | two tables written to one target: warn at compile (a new refusal would break configs valid today). Pending check, see below | 1 |
+
+Moved out on 2026-12-10: 64b CLI-DB-SRC (about 5 slices, with its Postgres CI lane) goes to 1.5,
+because the owner put the database sources in Section 2. Nothing moved back in its place. 1.1 was the
+largest minor.
+
+Other fill: job-outcome notifications ([run](../groups/run.md)); the corrective-backlog minor on the subset signal in `decoy.mask()` and `decoy tokenize`.
+
+If 1.1 does not fit, SEAM-REASONS moves to 1.6 as fill.
+
+TARGET-DUP-REFUSE is pending a check. Data loss is a V1 blocker under the V1 bar, so the orchestrator
+first checks whether main already refuses two tables written to one target (engine #589 added
+`target_identity`). If main loses data, the item moves to 1.0 as a refusal.
+
+Depends on: 1.0 rows 61 (CLI delivery) and 59 (F22).
+
+## The benchmark sweep (end of Section 1)
+
+One sweep, after the speed program and 1.1 are done (owner 2026-12-10). No benchmark round runs before
+it. The sweep measures every mask strategy and every generate provider on every route, and puts the
+numbers in the two strategy-by-route tables. The release notes and the proof manifest carry the
+before and after numbers, as the named speed slots require ([post-1.0-plan.md](../post-1.0-plan.md)).

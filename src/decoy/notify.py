@@ -29,7 +29,7 @@ only -- kind, severity, timestamp, a human `detail` string, status, row
 count, timings, and the pipeline config path -- never source or output
 cell values, and never a secret (webhook URL, HMAC key, SMTP password).
 Log hygiene follows the same rule: `NotifyResult.target_host` is a
-host/domain only, never the full URL or address (see `_host_only` /
+host/domain only, no port, never the full URL or address (see `_host_only` /
 `_redact_email`).
 
 Best-effort, always: `dispatch()` never raises. A channel failure is
@@ -55,11 +55,17 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Any, Callable, Literal
-from urllib.parse import urlsplit
+
+from decoy_engine.safe_output import SafeRecordFilter, SafeText
 
 from decoy import _outbound
+from decoy._safe_messages import checked, name_text, render, store_text
+from decoy.safe_url import safe_url_parts
 
 logger = logging.getLogger(__name__)
+# Records logged on this logger print no exception text or raw %-args; a handler-level filter
+# would miss them when a host program attaches its own handler.
+logger.addFilter(SafeRecordFilter())
 
 ChannelKind = Literal["webhook", "slack", "email"]
 RunStatus = Literal["success", "failure"]
@@ -84,8 +90,13 @@ class NotifySpecError(ValueError):
     failure.
     """
 
-    def __init__(self, message: str, code: str = "notify_spec_invalid") -> None:
-        super().__init__(message)
+    def __init__(self, message: object, code: str = "notify_spec_invalid") -> None:
+        # Typed text is kept for the run's refusal; a plain `str` still reads as before.
+        if isinstance(message, str):
+            super().__init__(message)
+        else:
+            store_text(self, message)
+            super().__init__(str(message))
         self.code = code
 
 
@@ -98,7 +109,7 @@ class NotifyChannel:
 @dataclass(frozen=True)
 class NotifyResult:
     kind: ChannelKind
-    target_host: str  # host/domain only -- never the full URL or address
+    target_host: str  # host/domain only, no port -- never the full URL or address
     delivered: bool
     detail: str | None = None  # short, non-secret diagnostic
 
@@ -117,6 +128,9 @@ class SmtpConfig:
     user: str | None = None
     password: str | None = None
     from_addr: str | None = None
+    # A value-free message when the env settings are unusable (a bad port). The email channel
+    # reports it and the other channels still send.
+    problem: str | None = None
 
     @property
     def configured(self) -> bool:
@@ -133,15 +147,19 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
     """
     if ":" not in spec:
         raise NotifySpecError(
-            "--notify expects 'kind:target' (kind in webhook, slack, email)."
+            SafeText.const("--notify expects 'kind:target' (kind in webhook, slack, email).")
         )
     kind, target = spec.split(":", 1)
     kind = kind.strip().lower()
     target = target.strip()
     if kind not in _VALID_CHANNEL_KINDS:
-        raise NotifySpecError("--notify kind must be one of webhook, slack, email.")
+        raise NotifySpecError(SafeText.const("--notify kind must be one of webhook, slack, email."))
     if not target:
-        raise NotifySpecError(f"--notify {kind}: target is empty.")
+        raise NotifySpecError(
+            SafeText.literal_template(
+                "--notify {kind}: target is empty.", texts={"kind": name_text(kind)}
+            )
+        )
     if kind != "email":
         purpose: _outbound.Purpose = "notify_webhook" if kind == "webhook" else "notify_slack"
         try:
@@ -152,7 +170,10 @@ def parse_notify_spec(spec: str) -> NotifyChannel:
         if refused:
             allowed = " or ".join(_outbound.allowed_schemes(purpose))
             raise NotifySpecError(
-                f"--notify {kind}: the URL scheme is not allowed (use {allowed}).",
+                SafeText.literal_template(
+                    "--notify {kind}: the URL scheme is not allowed (use {allowed}).",
+                    texts={"kind": name_text(kind), "allowed": name_text(allowed)},
+                ),
                 code="notify_url_scheme_refused",
             )
     return NotifyChannel(kind=kind, target=target)  # type: ignore[arg-type]
@@ -178,7 +199,7 @@ def build_run_event(
     started_at: datetime | None,
     finished_at: datetime | None,
     run_id: str | None = None,
-    error_summary: str | None = None,
+    error_summary: SafeText | None = None,
     occurred_at: datetime | None = None,
 ) -> dict[str, Any]:
     """Build the CLI's run-outcome event.
@@ -210,8 +231,8 @@ def build_run_event(
     detail = f"decoy run {status}: {config_path}"
     if row_count is not None:
         detail += f" ({row_count} rows)"
-    if error_summary:
-        detail += f" - {error_summary}"
+    if error_summary is not None:
+        detail += f" - {render(checked(error_summary, site='notify.build_run_event'))}"
     return {
         "kind": "run_completed",
         "severity": severity,
@@ -301,7 +322,7 @@ def send_webhook(
                 _host_only(url),
                 attempt + 1,
                 _max_retries,
-                exc,
+                type(exc).__name__,
             )
         if attempt < _max_retries - 1:
             delay = min(_WEBHOOK_BACKOFF_BASE_SECS * (2**attempt), _WEBHOOK_MAX_BACKOFF_SECS)
@@ -349,7 +370,7 @@ def send_slack(url: str, event: dict[str, Any]) -> tuple[bool, str | None]:
         logger.warning("slack webhook %s refused: %s", _host_only(url), exc.code)
         return False, exc.code
     except urllib.error.URLError as exc:
-        logger.warning("slack webhook %s unreachable: %s", _host_only(url), exc)
+        logger.warning("slack webhook %s unreachable: %s", _host_only(url), type(exc).__name__)
         return False, "unreachable"
 
 
@@ -375,6 +396,8 @@ def send_email(
     Implicit-TLS (port 465) relays are out of scope for v1; use a
     STARTTLS-capable submission port (587) for encrypted delivery.
     """
+    if smtp is not None and smtp.problem is not None:
+        return False, smtp.problem
     if smtp is None or not smtp.configured:
         return False, "email not configured (set DECOY_NOTIFY_SMTP_HOST / DECOY_NOTIFY_SMTP_FROM)"
 
@@ -404,7 +427,7 @@ def send_email(
             server.send_message(msg)
         return True, None
     except Exception as exc:
-        logger.warning("SMTP send to %s failed: %s", _redact_email(to_addr), exc)
+        logger.warning("SMTP send to %s failed: %s", _redact_email(to_addr), type(exc).__name__)
         return False, "smtp send failed"
 
 
@@ -428,7 +451,9 @@ def dispatch(
     """
     results: list[NotifyResult] = []
     for ch in channels:
-        host = _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
+        host = (
+            _host_only(ch.target) if ch.kind in ("webhook", "slack") else _redact_email(ch.target)
+        )
         try:
             if ch.kind == "webhook":
                 delivered, detail = send_webhook(ch.target, event, secret_key=webhook_secret)
@@ -437,9 +462,11 @@ def dispatch(
             else:
                 delivered, detail = send_email(ch.target, event, smtp=smtp)
         except Exception as exc:
-            logger.warning("notify channel %s failed: %s", ch.kind, exc)
+            logger.warning("notify channel %s failed: %s", ch.kind, type(exc).__name__)
             delivered, detail = False, "unexpected error"
-        results.append(NotifyResult(kind=ch.kind, target_host=host, delivered=delivered, detail=detail))
+        results.append(
+            NotifyResult(kind=ch.kind, target_host=host, delivered=delivered, detail=detail)
+        )
     return results
 
 
@@ -447,13 +474,11 @@ def dispatch(
 
 
 def _host_only(url: str) -> str:
-    """Host/domain only, never the full URL (which may carry an auth token
-    in its path or query string, e.g. a Slack incoming-webhook URL)."""
-    try:
-        netloc = urlsplit(url).netloc
-        return netloc or "(unknown host)"
-    except Exception:
-        return "(unknown host)"
+    """The bare host (or IPv6 literal in brackets), never the port, the full URL (which may
+    carry an auth token in its path or query string, e.g. a Slack incoming-webhook URL) or
+    `user:password@`."""
+    parts = safe_url_parts(url)
+    return parts.host if parts else "(unknown host)"
 
 
 def _redact_email(addr: str) -> str:

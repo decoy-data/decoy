@@ -51,11 +51,11 @@ _CLI_GATE_CODES: frozenset[str] = frozenset(
         "compile_error",
         "compile.needs_profile",
         "compile_warning",
+        "config.variable_token",
         "missing_extra",
         "source.declared_columns",
         "source.declared_columns_not_checked",
         "native.companion",
-        "native.eligibility",
         "pipeline.validation_error",
         "target_format_suffix_mismatch",
         "target_format_unknown",
@@ -211,16 +211,18 @@ def _engine_registry_codes() -> frozenset[str]:
     return _codes_from_registry(reasons.manifest()["entries"])
 
 
-# Literal codes the engine emits outside the registry (sources at engine v0.28.1). The test
+# Literal codes the engine emits outside the registry (sources at engine v0.28.14). The test
 # holds this set equal to what an AST scan of the installed engine finds minus the registry.
 _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
     {
         "abi-mismatch",  # execution/native/_companion_status.py:346
         "absent",  # execution/native/_companion_status.py:269
-        "ambiguous_dropped",  # vault/_reader.py:106
         "bad_token",  # _canonical/_strict_spec.py:119
         "binding_pair",  # records/_payloads.py:117
+        "bucket_perturb",  # contracts/format_error_reasons.py:18
         "collision_rate",  # execution/native/_pool_quality.py:442
+        "date_shift",  # contracts/format_error_reasons.py:19
+        "date_shift_",  # execution/native/_route_decline_codes.py:293 (a prefix the scan reads as a code)
         "digest",  # declared_casting/_quarantine_local.py:504
         "digest_mismatch",  # _error_base.py:24
         "field_missing",  # execution/_isolated_memwatch.py:44
@@ -233,6 +235,7 @@ _ENGINE_LITERAL_CODES: frozenset[str] = frozenset(
         "out_of_range",  # _canonical/_json.py:297
         "oversized",  # _canonical/_json.py:358
         "path_base_value",  # records/_payloads.py:108
+        "plain",  # execution/native/_fpe_ext.py:228
         "pool_duplicate_rate",  # execution/native/_pool_quality.py:454
         "present-ok",  # execution/native/_companion_status.py:384
         "process_exited",  # execution/_isolated_memwatch.py:44
@@ -268,10 +271,12 @@ def validation_codes() -> frozenset[str]:
     # Imported here, not at module load: the layout registry sits in a package that reaches the
     # engine, and `decoy ci` imports this module with the engine's logging still silenced.
     from decoy.cli.io import GATE_CODES as layout_gate_codes
+    from decoy.lang import CODES as lang_codes
 
     return (
         _CLI_GATE_CODES
         | layout_gate_codes
+        | frozenset(lang_codes)
         | _PYDANTIC_ERROR_TYPES
         | _engine_registry_codes()
         | _ENGINE_LITERAL_CODES

@@ -4,13 +4,14 @@ from decoy.cli.gate._layers import (
     GateFinding,
     GateResult,
     GateRoute,
+    early_schema_findings,
+    finding_message,
     gate_exit_code,
     layout_findings,
     parse_pipeline_yaml,
     run_config_gate,
     run_gate,
     run_gate_on_config,
-    shared_destination_findings,
 )
 from decoy.cli.gate._models import model_finding
 from decoy.cli.gate._run import (
@@ -21,6 +22,7 @@ from decoy.cli.gate._run import (
     check_before_run,
     check_static_before_acquire,
 )
+from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 __all__ = [
     "ERROR_TEXT_CAP",
@@ -32,12 +34,16 @@ __all__ = [
     "capacity_codes",
     "check_before_run",
     "check_static_before_acquire",
+    "compile_plan",
+    "early_schema_findings",
+    "finding_message",
     "gate_exit_code",
     "layout_findings",
     "model_finding",
     "parse_pipeline_yaml",
     "run_config_gate",
+    "run_config_only_checks",
     "run_gate",
     "run_gate_on_config",
-    "shared_destination_findings",
+    "validated_dump",
 ]

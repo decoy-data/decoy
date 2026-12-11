@@ -9,6 +9,7 @@ re-introduce.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -18,9 +19,15 @@ from decoy.cli._sources import (
     refusal_message,
     resolved_source_config,
 )
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
-from decoy.cli.io import RunLayout, prepared_sources
-from decoy.cli.io._targets import check_target_formats, write_targets
+from decoy.cli.exit_codes import exit_code_for
+from decoy.cli.io import (
+    DeliverySink,
+    RunLayout,
+    TargetTableMissingError,
+    mint_invocation_id,
+    prepared_sources,
+    quiet_hooks,
+)
 from decoy.ui.card import render_card
 from decoy.ui.output import (
     OutputMode,
@@ -43,6 +50,10 @@ Examples:
 
 See also: decoy scan, decoy run.
 """
+
+
+if TYPE_CHECKING:
+    from decoy_engine import PipelineValidationError
 
 
 # ---------------------------------------------------------------------------
@@ -87,7 +98,7 @@ def _build_pipeline_yaml(input_path: Path, output_path: Path) -> str:
 
     CLI QA fix (2026-06-02, F6): build a dict and serialize via
     yaml.safe_dump rather than f-string templating. Pre-fix a single
-    quote in a path (e.g. --dir "O'Hare_demo") produced un-escaped YAML
+    quote in a path (e.g. --out-dir "O'Hare_demo") produced un-escaped YAML
     that yaml.safe_load then rejected with a ScannerError, surfacing as
     a confusing crash. safe_dump quotes path strings correctly.
     """
@@ -149,14 +160,15 @@ def _run_single_demo(state: OutputState, out_dir: Path) -> int:
 
     if state.mode is OutputMode.default:
         state.console.print(accent("[2/3]"), "Scanning...")
-    from decoy.cli._sources import csv_file_source
+    from decoy.cli._sources import csv_file_source, scan_prepared_sources
     from decoy.cli.scanning import core_bytes, scan_descriptors, table_name_from_path
 
     # The shape `decoy scan --output` saves: the value-free `scan-set/v1` core.
     descriptors = {
         table_name_from_path(sample_csv): csv_file_source(sample_csv.resolve(), has_header=True)
     }
-    run = scan_descriptors(descriptors, rows=None, strategy="full")
+    prepared = scan_prepared_sources({"sources": descriptors}, base_dir=out_dir)
+    run = scan_descriptors(prepared, rows=None, strategy="full")
     core = run.core
     scan_json.write_text(core_bytes(core).decode("utf-8"))
     scanned = core["tables"][0]
@@ -216,25 +228,23 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
     """
     import yaml as _yaml
     from decoy_engine import (
-        __version__ as engine_version,
-    )
-    from decoy_engine import (
-        compile_plan,
-        get_default_registry,
-        parse_pipeline_config,
-        select_execution_adapter,
-    )
-    from decoy_engine.profile import profile_source
-    from decoy_engine.relationships import (
         RelationshipGraph,
         build_namespace_registry,
         build_relationship_graph,
         check_orphan_fk_policy_completeness,
+        get_default_registry,
+        select_execution_adapter,
     )
+    from decoy_engine import (
+        __version__ as engine_version,
+    )
+    from decoy_engine.profile import profile_source
+
+    from decoy.cli.gate import compile_plan, validated_dump
 
     text = pipeline_yaml.read_text(encoding="utf-8")
     raw = _yaml.safe_load(text)
-    config_dict = parse_pipeline_config(raw).model_dump()
+    config_dict = validated_dump(raw)
 
     # Before profiling, which is the first reader of a data row.
     prepared_sources(config_dict, base_dir=pipeline_yaml.parent)
@@ -248,6 +258,7 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         profile,
         decoy_engine_version=engine_version,
         base_dir=pipeline_yaml.parent,
+        validated=config_dict,
     )
     ns_registry = build_namespace_registry(config_dict, profile)
     if profile.relationships:
@@ -269,7 +280,11 @@ def _run_v2_mask(pipeline_yaml: Path) -> None:
         relationship_graph=graph,
         namespace_registry=ns_registry,
     )
-    _write_mask_outputs(config_dict, result, RunLayout.fixed(pipeline_yaml.parent))
+    layout = RunLayout.fixed(pipeline_yaml.parent)
+    sink = DeliverySink.open(
+        layout, config_dict, quiet_hooks(lambda item: None), mint_invocation_id()
+    )
+    sink.deliver_outputs(config_dict, result.outputs)
 
 
 def _load_sources_from_config(config_dict: dict, base_dir: Path) -> dict:
@@ -287,25 +302,20 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path) -> dict:
     return out
 
 
-def _write_mask_outputs(config_dict: dict, result, layout: RunLayout) -> None:
-    """Write each declared target by its declared format, through the shared writer.
-    The engine `ExecutionResult` carries masked tables on `outputs`
-    (dict[table_name -> pa.Table]); not `tables`."""
-    check_target_formats(config_dict, chunked=False)
-    outputs = getattr(result, "outputs", None)
-    if not isinstance(outputs, dict):
-        return
-    write_targets(config_dict, outputs, layout)
-
-
 # ---------------------------------------------------------------------------
 # Entrypoint
 # ---------------------------------------------------------------------------
 
 
+def _coded_refusal_text(exc: "PipelineValidationError | TargetTableMissingError") -> str:
+    """The fixed text of a coded refusal: the declared-source message or the table names."""
+    return exc.message if isinstance(exc, TargetTableMissingError) else refusal_message(exc)
+
+
 def _demo(
     out_dir: Path = typer.Option(
         Path("decoy_demo"),
+        "--out-dir",
         "--dir",
         help="Where to drop the demo artifacts.",
     ),
@@ -341,29 +351,23 @@ def _demo(
         # CLI QA fix (2026-06-02, F7): preserve inner typer.Exit codes.
         raise
     except Exception as exc:
-        # Audit H10 (2026-06-12): dispatch on exception type so scripts
-        # can tell "your config is wrong" (EXIT_USAGE, per the
-        # exit_codes.py contract) from "the run blew up" (EXIT_RUNTIME).
-        from decoy_engine import ConfigError, PipelineValidationError
-        from decoy_engine.plan import PlanCompileError
+        # The exit is the one owner map's, the same as `decoy run` gives the exception.
+        from decoy_engine import PipelineValidationError
 
-        if isinstance(exc, PipelineValidationError):
-            # A declared-source refusal: the one emitter, code once (r12.3).
+        if isinstance(exc, (PipelineValidationError, TargetTableMissingError)):
+            # A coded refusal (declared source, or a declared table not produced): the one
+            # emitter, code once (r12.3).
             emit_error(
                 state,
                 "demo",
-                refusal_message(exc),
+                _coded_refusal_text(exc),
                 code=exc.code,
                 hint="rerun with --verbose for the full traceback.",
             )
             if state.verbose:
                 print_traceback(state)
-            raise typer.Exit(code=EXIT_USAGE)
-        _exit_code = (
-            EXIT_USAGE
-            if isinstance(exc, (PlanCompileError, PipelineValidationError, ConfigError))
-            else EXIT_RUNTIME
-        )
+            raise typer.Exit(code=exit_code_for(exc))
+        _exit_code = exit_code_for(exc)
         # CLI QA fix (2026-06-02, F8): truncate the error message at
         # 500 chars before emitting through --json.
         error_text = str(exc)

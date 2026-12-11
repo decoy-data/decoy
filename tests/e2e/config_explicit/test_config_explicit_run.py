@@ -184,13 +184,8 @@ def _undeclared_table(tmp_path: Path) -> Path:
         _ALL,
         extra_sources={"secret": csv_source(tmp_path / "secret.csv")},
     )
-    raw = yaml.safe_load(cfg.read_text())
-    raw["targets"]["secret"] = {
-        "type": "file",
-        "format": "csv",
-        "path": str(tmp_path / "secret_out.csv"),
-    }
-    cfg.write_text(yaml.safe_dump(raw), encoding="utf-8")
+    # No `targets.secret` entry: since engine 0.28.6 (b943fce90) a target naming no table is
+    # refused at config validation (`target_table_unknown`) before the source is ever checked.
     return cfg
 
 
@@ -397,7 +392,8 @@ def test_the_static_gate_does_no_source_io_on_placeholder_sources(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # r13.3: the probe carries `staged.parquet` placeholders that exist nowhere. A valid config
-    # passes the config and compile layers without any reader being called.
+    # passes the config and compile layers without any reader being called. The probe names its
+    # flagged tables as `staged`, so the compile layer reads no footer for them either.
     import pandas as pd_mod
     import pyarrow.parquet as pq
 
@@ -417,7 +413,9 @@ def test_the_static_gate_does_no_source_io_on_placeholder_sources(
     raw = yaml.safe_load(_config(tmp_path, None, _ALL).read_text())
     probe = duckdb_probe_raw(raw, parse_flags(["people=x.duckdb"]))
     assert probe is not None and probe["sources"]["people"]["path"] == "staged.parquet"
-    validated = check_static_before_acquire(probe, tmp_path / "pipeline.yaml")
+    validated = check_static_before_acquire(
+        probe, tmp_path / "pipeline.yaml", staged=frozenset({"people"})
+    )
     assert validated["tables"][0]["name"] == "people"
     assert not (tmp_path / "staged.parquet").exists()
 
@@ -499,7 +497,7 @@ def test_a_malformed_source_is_a_coded_value_free_refusal(tmp_path: Path) -> Non
     assert result.exit_code == 1
     assert "internal error" not in result.output
     assert "zz_marker" not in result.output and "people.csv" not in result.output
-    assert json.loads(result.output)["code"] == "csv_malformed"
+    assert json.loads(result.output)["code"] == "chunked_passthrough_value_unrepresentable"
 
 
 # ---------------------------------------------------------------- AT-C4
@@ -533,7 +531,7 @@ def _tokenize_config(tmp_path: Path) -> Path:
 
 _BROKEN = {
     "missing": ("source_file.file_not_found", None),
-    "malformed": ("csv_malformed", b"\xff\xfe\x00zz_marker\n1\n"),
+    "malformed": ("chunked_passthrough_value_unrepresentable", b"\xff\xfe\x00zz_marker\n1\n"),
 }
 
 

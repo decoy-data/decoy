@@ -69,9 +69,9 @@ def _codes(result: GateResult) -> list[str]:
 
 
 def test_parse_returns_a_mapping_unchanged_with_no_findings(tmp_path: Path) -> None:
-    raw, findings = parse_pipeline_yaml(tmp_path / "x.yaml", "a: 1\nb: [2, 3]\n")
+    pipeline, findings = parse_pipeline_yaml(tmp_path / "x.yaml", "a: 1\nb: [2, 3]\n")
     assert findings == []
-    assert raw == {"a": 1, "b": [2, 3]}
+    assert pipeline.config == {"a": 1, "b": [2, 3]}
 
 
 @pytest.mark.parametrize(
@@ -124,7 +124,7 @@ def test_run_gate_and_run_config_gate_compose_the_same_refusals(tmp_path: Path) 
 def test_clean_config_returns_the_validated_config_and_checks_run(tmp_path: Path) -> None:
     """Mutation: leave `config` or `checks_run` unset on success."""
     path = _config(tmp_path)
-    raw, _ = parse_pipeline_yaml(path)
+    raw = parse_pipeline_yaml(path)[0].config
     result = run_gate_on_config(raw, path)
     assert result.findings == []
     assert result.ran_layers == frozenset({"config", "compile", "preflight"})
@@ -137,7 +137,9 @@ def test_new_result_fields_are_last_with_defaults() -> None:
     names = [f.name for f in dataclasses.fields(GateResult)]
     assert names[-2:] == ["checks_run", "config"]
     assert GateResult([], frozenset(), False).config is None
-    assert dataclasses.fields(GateFinding)[-1].name == "extra"
+    finding_fields = dataclasses.fields(GateFinding)
+    assert [f.name for f in finding_fields[-3:]] == ["extra", "hint", "position"]
+    assert all(f.default is None for f in finding_fields[-3:])
 
 
 # -- extra (missing_extra) -----------------------------------------------------
@@ -173,6 +175,24 @@ def test_compile_layer_missing_extra_keeps_the_extra_name(
     assert [(f.layer, f.code, f.extra) for f in result.findings] == [
         ("compile", "missing_extra", "ner")
     ]
+
+
+def test_compile_layer_date_format_refusal_carries_its_hint(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Mutation: drop `hint=` where the compile layer builds its plan-error finding."""
+    import decoy_engine.plan as engine_plan
+
+    def _refuse(*_a: Any, **_k: Any) -> Any:
+        raise engine_plan.PlanCompileError(
+            "date_shift_requires_date_format", "tables.t.columns.c", "refused"
+        )
+
+    monkeypatch.setattr(engine_plan, "compile_plan", _refuse)
+    result = run_gate(_config(tmp_path))
+    (finding,) = [f for f in result.findings if f.layer == "compile"]
+    assert finding.code == "date_shift_requires_date_format"
+    assert finding.hint is not None and "date_format" in finding.hint
 
 
 # -- target-overwrite advisory lives in the config layer -----------------------
@@ -222,7 +242,7 @@ def test_capacity_refusal_is_an_error_on_plain_and_a_warning_on_chunked(
     """Mutation: drop the CHUNKED rule in `_run_preflight_layer` (the chunked cell turns red)."""
     _fanin(monkeypatch)
     path = _config(tmp_path)
-    raw, _ = parse_pipeline_yaml(path)
+    raw = parse_pipeline_yaml(path)[0].config
 
     plain = run_gate_on_config(raw, path)
     assert plain.capacity_insufficient
@@ -238,7 +258,7 @@ def test_capacity_refusal_is_an_error_on_plain_and_a_warning_on_chunked(
 def test_chunked_route_does_not_soften_other_preflight_errors(tmp_path: Path) -> None:
     path = _config(tmp_path)
     (tmp_path / "in.csv").unlink()
-    raw, _ = parse_pipeline_yaml(path)
+    raw = parse_pipeline_yaml(path)[0].config
     result = run_gate_on_config(raw, path, GateRoute.CHUNKED)
     errors = [f for f in result.findings if f.severity == "error"]
     assert [f.code for f in errors] == ["source.customers.exists"]
@@ -264,3 +284,14 @@ def test_unreadable_source_text_carries_no_reader_text(
     assert "ValueError" in hit[0].message
     assert MARKER not in hit[0].message
     assert MARKER not in str(hit[0])
+
+
+def test_a_variable_token_finding_shows_its_loader_position() -> None:
+    """AT-10. Mutation: revert `GateFinding.loader_position` to the `yaml.`/`lang.` prefixes."""
+    from decoy._source_positions import Position
+    from decoy.cli.gate import GateFinding
+
+    finding = GateFinding(
+        "config", "error", "config.variable_token", "m", position=Position(4, 7, None, None)
+    )
+    assert finding.loader_position == {"line": 4, "column": 7}

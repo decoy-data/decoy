@@ -8,7 +8,9 @@ calls, so a run and its vault see one read and one key. With a provider the engi
 the ref again (`secret_providers.admit_mask_key`: "a programmatic key_provider wins").
 
 No implicit source: nothing here reads an environment variable, a default file or generates key
-bytes; the ref names the secret and the engine resolves it. Errors never echo the ref value.
+bytes; the ref names the secret and the engine resolves it. Errors never echo the ref value, with
+one exception: the short-secret refusal names an `env:NAME` ref (a variable name, never what it
+holds) so the user knows which one to fix (`decoy.cli.extras.secret_refusal_text`).
 
 A `file:` secret must be owner-only. The CLI opens it first, checks the mode on the open
 descriptor (`fstat`, after the symlink is followed, so the target is what is checked), and hands
@@ -58,30 +60,39 @@ class MaskSecretFlagError(Exception):
     """A usage error from `apply_mask_secret` (exits EXIT_USAGE); its text holds no value."""
 
 
+# The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
+# keeps this module from importing `_mask_secret_guidance`, which owns it
+# (`SECRET_REMEDIES["secret_provider_unknown"]`); a test pins the two equal.
+UNKNOWN_PROVIDER = (
+    "secret_provider_unknown: the reference names a secret provider this CLI does not "
+    "register (it reads env: and file: references). See `decoy explain keys`."
+)
+
+
 def mask_secret_ref_problem(raw: object) -> str | None:
-    """The one shape rule for a mask secret reference: `INVALID`, or None when it is well formed.
+    """The one shape rule for a mask secret reference: refusal text, or None when it is well formed.
 
     The engine's own parser decides what a reference is (`secret_providers.parse_ref`, which
-    lower-cases the scheme, so `ENV:NAME` passes); this adds the CLI's provider set. The text
-    names no part of `raw`, and a non-string is refused without being formatted.
+    lower-cases the scheme, so `ENV:NAME` passes); this adds the CLI's provider set. A scheme the
+    CLI registers no provider for (`ftp:x`, or `vault://x` too malformed for the engine to
+    parse) gets the engine's `secret_provider_unknown` text, the same constant text the engine's
+    own refusal prints. Anything else is `INVALID`. The text names no part of `raw`, and a
+    non-string is refused without being formatted.
     """
+    from decoy_engine import MaskSecretError
     from decoy_engine.secret_providers import parse_ref
 
     if not isinstance(raw, str):
         return INVALID
-    # A pre-DE-02 engine has no `keyprovider`; the callers' own guard refuses that case.
-    try:
-        from decoy_engine.keyprovider import MaskSecretError
-
-        refusals: tuple[type[Exception], ...] = (MaskSecretError,)
-    except ImportError:
-        refusals = ()
-    scheme: str | None = None
     try:
         scheme = parse_ref(raw).scheme
-    except refusals:
-        scheme = None  # the engine's refusal is the bare `bad_secret_ref`; only the verdict is kept
-    return None if scheme in _REF_SCHEMES else INVALID
+    except MaskSecretError:
+        # The engine's refusal is the bare `bad_secret_ref`; only the verdict is kept. A `vault:`
+        # ref too malformed to parse is still a provider problem: the CLI has no provider for it.
+        return UNKNOWN_PROVIDER if raw[:6].lower() == "vault:" else INVALID
+    if scheme in _REF_SCHEMES:
+        return None
+    return UNKNOWN_PROVIDER
 
 
 def apply_mask_secret(
@@ -120,14 +131,14 @@ _GROUP_OR_OTHER = 0o077
 
 
 def _refuse_unsafe() -> NoReturn:
-    from decoy_engine.keyprovider import MaskSecretError
+    from decoy_engine import MaskSecretError
 
     # Each surface prints the constant text registered for this code, never this message.
     raise MaskSecretError(code=UNSAFE_CODE, message="the mask secret file is not owner-only")
 
 
 def _refuse_missing() -> NoReturn:
-    from decoy_engine.keyprovider import MissingMaskSecret
+    from decoy_engine import MissingMaskSecret
 
     raise MissingMaskSecret("the referenced mask secret file could not be opened")
 
@@ -189,15 +200,32 @@ def _checked_secret_file(config_dict: dict) -> Iterator[dict]:
 
 
 @contextmanager
+def _admitted(config_dict: dict) -> Iterator[Any]:
+    """The one admission: the engine's `AdmittedKey`, closed on every exit path."""
+    from decoy_engine.secret_providers import AdmissionScope, admit_mask_key
+
+    with AdmissionScope() as scope:
+        with _checked_secret_file(config_dict) as checked:
+            admitted = scope.adopt(admit_mask_key(checked))
+        yield admitted
+
+
+@contextmanager
 def admitted_key_provider(config_dict: dict) -> Iterator[Any]:
     """The command's one admitted provider; None when nothing is keyed and no ref is set.
 
     Every surface that admits the secret (`run`, `tokenize`, `unmask`, `report vault`,
     `decoy.mask()`) comes through here and hands the engine this provider, so the engine never
     reads the ref itself. The checked file is closed once admission has read it."""
-    from decoy_engine.secret_providers import AdmissionScope, admit_mask_key
-
-    with AdmissionScope() as scope:
-        with _checked_secret_file(config_dict) as checked:
-            admitted = scope.adopt(admit_mask_key(checked))
+    with _admitted(config_dict) as admitted:
         yield admitted.key_provider
+
+
+@contextmanager
+def admitted_prepared_secret(config_dict: dict) -> Iterator[Any]:
+    """The same admission as `admitted_key_provider`, handing out the `PreparedSecret`.
+
+    For the engine calls that take a prepared secret (`open_vault`). None when no secret is
+    configured. It is the same single read, not a second admission path."""
+    with _admitted(config_dict) as admitted:
+        yield admitted.prepared

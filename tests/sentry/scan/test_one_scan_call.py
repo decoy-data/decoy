@@ -73,20 +73,32 @@ def _walk() -> dict[str, set[str]]:
     return found
 
 
-def test_only_the_owner_and_the_allowlist_reach_the_engine_scan() -> None:
-    found = _walk()
-    stray = sorted(
+def _stray(found: dict[str, set[str]]) -> list[str]:
+    """The sites the guard rejects: outside the owner and not in the allowlist."""
+    return sorted(
         f"{rel}::{scope}"
         for rel, scopes in found.items()
         if rel != OWNER
         for scope in scopes
         if f"{rel}::{scope}" not in ALLOWED
     )
-    assert stray == []
+
+
+def test_only_the_owner_and_the_allowlist_reach_the_engine_scan() -> None:
+    assert _stray(_walk()) == []
+
+
+def test_a_seeded_direct_scan_call_is_rejected() -> None:
+    seeded = {
+        "cli/seed.py": hits(
+            "from decoy_engine import scan_sources\ndef f():\n    scan_sources({})\n"
+        )
+    }
+    assert "cli/seed.py::f" in _stray(seeded)
 
 
 def test_the_walk_is_not_empty_and_finds_the_owner() -> None:
-    assert _walk().get(OWNER) == {"scan_descriptors"}
+    assert _walk().get(OWNER) == {"scan_descriptors", "detail_document"}
 
 
 def test_every_allowlist_entry_is_still_live() -> None:
@@ -94,8 +106,8 @@ def test_every_allowlist_entry_is_still_live() -> None:
     assert set(ALLOWED) - live == set()
 
 
-def test_allowlist_holds_exactly_the_c1_entries() -> None:
-    assert set(ALLOWED) == {"cli/init.py::_scaffold_from_file", "api.py::scan"}
+def test_allowlist_is_empty() -> None:
+    assert set(ALLOWED) == set()
     assert all(len(e["reason"]) >= 15 for e in ALLOWED.values())
 
 
@@ -124,3 +136,9 @@ def test_each_spelling_is_found() -> None:
 def test_other_engine_names_and_other_packages_are_not_found() -> None:
     assert not hits("from decoy_engine import mask_frame\ndef f():\n    mask_frame()\n")
     assert not hits("import other as o\ndef f():\n    o.scan_sources({})\n")
+
+
+def test_a_seeded_profile_call_in_init_is_a_stray() -> None:
+    """AT-C3b: `init.py` has no allowlist entry, so each spelling there is reported."""
+    for source in _SPELLINGS.values():
+        assert {f"cli/init.py::{scope}" for scope in hits(source)} - set(ALLOWED)

@@ -34,15 +34,11 @@
    "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
    "count": 1
   },
-  "cli/fit.py::dp_numeric_domain_invalid": {
+  "cli/fit/_args.py::dp_numeric_domain_invalid": {
    "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
    "count": 2
   },
-  "cli/fit.py::dp_schedule_mismatch": {
-   "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
-   "count": 2
-  },
-  "cli/fit.py::row_count": {
+  "cli/fit/_command.py::row_count": {
    "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart.",
    "count": 2
   },
@@ -53,14 +49,6 @@
   "cli/gen/_scaffold.py::row_count": {
    "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart.",
    "count": 2
-  },
-  "cli/preflight.py::capacity_source_unprofilable": {
-   "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
-   "count": 1
-  },
-  "cli/report.py::vault_protocol_version_mismatch": {
-   "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
-   "count": 1
   },
   "cli/run/_errors.py::uniqueness_impossible": {
    "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
@@ -90,10 +78,6 @@
    "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
    "count": 1
   },
-  "cli/unmask.py::vault_protocol_version_mismatch": {
-   "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
-   "count": 1
-  },
   "notify.py::row_count": {
    "reason": "Dict key or section name that equals an engine code, not a code the CLI matches; rename or delete this entry once the scan can tell them apart.",
    "count": 3
@@ -105,6 +89,15 @@
   "ui/summary.py::null_drift": {
    "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
    "count": 1
+  },
+  "cli/preflight/_capacity.py::capacity_source_unprofilable": {
+   "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry.",
+   "count": 1
   }
+ },
+ "moved_from": {
+  "cli/fit/_args.py::dp_numeric_domain_invalid": "cli/fit.py::dp_numeric_domain_invalid",
+  "cli/fit/_command.py::row_count": "cli/fit.py::row_count",
+  "cli/preflight/_capacity.py::capacity_source_unprofilable": "cli/preflight.py::capacity_source_unprofilable"
  }
 }

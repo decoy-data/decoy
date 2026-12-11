@@ -17,12 +17,14 @@ for CLI-written files lives with their writer, in `cli/io/_targets.py`.
 
 from __future__ import annotations
 
-import itertools
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
+
+if TYPE_CHECKING:
+    from decoy_engine import DeclarationRequest, PreparedDeclaredSources
 
 
 def resolve_path(raw_path: str, base_dir: Path) -> Path:
@@ -113,6 +115,34 @@ def _read_refusal(exc: Exception) -> Any:
     return PipelineValidationError(f"{code}: {text}", code=code)
 
 
+def _prepare(
+    request_for: Callable[[dict[str, Any]], DeclarationRequest],
+    config_dict: dict[str, Any],
+    base_dir: Path,
+    *,
+    passthrough: tuple[type[BaseException], ...],
+) -> PreparedDeclaredSources:
+    """Build a request on the reader-side copy and prepare it; the one exception contract.
+
+    An exception in `passthrough` is a gate refusal and leaves as raised. Any other engine read
+    failure (missing, unreadable or malformed source) becomes a `PipelineValidationError` with a
+    registered code and a fixed, path-free text, raised after the handler closes so it carries no
+    exception context. `PipelineConfigError` is both a `DecoyError` and a `ValueError`, so a route
+    that expects it must list it in `passthrough` or it is relabeled as a read failure.
+    """
+    from decoy_engine import DecoyError, prepare_declared_sources
+
+    resolved = resolved_source_config(config_dict, base_dir)
+    refusal = None
+    try:
+        return prepare_declared_sources(request_for(resolved))
+    except passthrough:
+        raise
+    except (OSError, ValueError, DecoyError) as read_error:
+        refusal = _read_refusal(read_error)
+    raise refusal
+
+
 def prepared_sources(
     config_dict: dict[str, Any],
     *,
@@ -128,32 +158,75 @@ def prepared_sources(
     data row. The request holds the reader-side copy, so a relative `path` or
     `column_names_file` resolves against `base_dir` and not the working directory.
 
-    One exception contract: a gate refusal is the engine's `PipelineValidationError` as raised,
-    and an engine read failure (missing, unreadable or malformed source) becomes a
-    `PipelineValidationError` with a registered code and a fixed, path-free text.
+    One exception contract (shared with `scan_prepared_sources` through `_prepare`): a gate
+    refusal is the engine's `PipelineValidationError` as raised, and an engine read failure
+    (missing, unreadable or malformed source) becomes a `PipelineValidationError` with a
+    registered code and a fixed, path-free text.
     """
-    from decoy_engine import (
-        DeclarationRequest,
-        DecoyError,
-        PipelineValidationError,
-        prepare_declared_sources,
-    )
+    from decoy_engine import DeclarationRequest, PipelineValidationError
 
-    resolved = resolved_source_config(config_dict, base_dir)
-    refusal = None
-    try:
-        if schemas is None:
-            # A source with no `path` is not read (`source_is_materialized`), so it has no header.
-            read = {n: d for n, d in (resolved.get("sources") or {}).items() if _has_path(d)}
-            request = DeclarationRequest.for_descriptors({**resolved, "sources": read})
-        else:
-            request = DeclarationRequest.for_supplied(resolved, schemas)
-        return prepare_declared_sources(request)
-    except PipelineValidationError:
-        raise
-    except (OSError, ValueError, DecoyError) as read_error:
-        refusal = _read_refusal(read_error)
-    raise refusal
+    def request_for(resolved: dict[str, Any]) -> DeclarationRequest:
+        if schemas is not None:
+            return DeclarationRequest.for_supplied(resolved, schemas)
+        # A source with no `path` is not read (`source_is_materialized`), so it has no header.
+        read = {n: d for n, d in (resolved.get("sources") or {}).items() if _has_path(d)}
+        return DeclarationRequest.for_descriptors({**resolved, "sources": read})
+
+    return _prepare(request_for, config_dict, base_dir, passthrough=(PipelineValidationError,))
+
+
+def scan_gate_refusals() -> tuple[type[Exception], ...]:
+    """The engine refusals `scan_prepared_sources` lets through as raised: coded, value-free.
+
+    A function, not a module constant, so the engine is imported only when a scan runs.
+    """
+    from decoy_engine import ConfigError, PipelineValidationError
+    from decoy_engine.config import PipelineConfigError
+
+    return (PipelineValidationError, PipelineConfigError, ConfigError)
+
+
+def scan_refusal_fields(exc: Exception) -> tuple[str, str | None]:
+    """The printable message and the reason code of a scan gate refusal, as the engine raised it.
+
+    The code is the exception's own `code`, or its first config problem's code; a refusal the
+    engine leaves untagged (a descriptor that fails validation) has none, and prints without a
+    `[code]` prefix. The reason adapter is not asked: G-ONE-REASON keeps that call in `decoy run`'s
+    failure helper. The message drops a leading `code: ` (the printer shows the code itself) and,
+    like every engine refusal here, names a table or key, never a value.
+    """
+    from decoy.ui.output import is_reason_code
+
+    code = getattr(exc, "code", None)
+    if not isinstance(code, str):
+        problems = getattr(exc, "problems", ())
+        code = getattr(problems[0], "code", None) if problems else None
+    if not is_reason_code(code):
+        code = None
+    return refusal_message(exc), code
+
+
+def scan_prepared_sources(
+    sources_config: dict[str, Any],
+    *,
+    base_dir: Path,
+    tables: Sequence[str] | None = None,
+) -> PreparedDeclaredSources:
+    """The scan's gate: a sources mapping (or a full pipeline) to a scan capability, no row read.
+
+    `DeclarationRequest.for_scan` checks the shape, every descriptor, the table selection and the
+    declared relationships; a names file is read once and inlined. It opens no data file, so a
+    missing data file still fails during the scan. A refusal is one of `scan_gate_refusals()` as
+    raised; any other read failure takes the same fixed refusal as `prepared_sources`.
+    """
+    from decoy_engine import DeclarationRequest
+
+    return _prepare(
+        lambda resolved: DeclarationRequest.for_scan(resolved, tables),
+        sources_config,
+        base_dir,
+        passthrough=scan_gate_refusals(),
+    )
 
 
 # The CSV dialect keys of a file-source descriptor, the engine's `CsvDialect` fields plus
@@ -425,80 +498,11 @@ def read_source(table_name: str, src: dict[str, Any], base_dir: Path) -> pa.Tabl
     raise _unknown_format(table_name, fmt)
 
 
-def iter_source_chunks(
-    table_name: str, src: dict[str, Any], base_dir: Path, chunk_size: int
-) -> Iterator[pa.Table]:
-    """Return an iterator of `pa.Table`s of at most `chunk_size` rows from a csv or parquet source.
-
-    This is a plain function, not a generator: the engine scans a headerless csv file when
-    this is called, so a misfit file raises here, before the first chunk exists.
-
-    Parquet batches can come back SHORTER than chunk_size at row-group
-    boundaries; that is fine and must stay fine, because chunked output is
-    chunking-invariant by the engine's parity contract. Nobody should
-    "fix" the short batches by re-buffering.
-
-    fixed_width is not streamable: the engine has no bounded fixed-width
-    iterator, so `decoy run` refuses it up front and this raises as a
-    backstop for any caller that skips that check.
-    """
-    fmt = src.get("format")
-    path = resolve_path(src["path"], base_dir)
-    if fmt == "parquet":
-        return _parquet_chunks(path, chunk_size)
-    if fmt == "csv":
-        frames = read_csv_frame(table_name, src, base_dir, dtype=str, chunk_size=chunk_size)
-        return (pa.Table.from_pandas(df, preserve_index=False) for df in frames)
-    if fmt == "fixed_width":
-        raise ValueError(
-            f"source {table_name!r}: format 'fixed_width' cannot be read in "
-            "chunks; run without --chunked"
-        )
-    raise _unknown_format(table_name, fmt)
-
-
-def source_schema_and_chunks(
-    table_name: str, src: dict[str, Any], base_dir: Path, chunks: Iterator[pa.Table]
-) -> tuple[pa.Schema, Iterator[pa.Table]]:
-    """The source schema for a `--chunked` table, and `chunks` with nothing consumed.
-
-    The engine checks the config against `source_schema` before it reads any chunk, and no
-    chunk may carry a column outside it. Parquet reports its footer schema without reading
-    rows. A csv source has no schema until it is read, so the first chunk is read to take it
-    and then put back at the head of the stream; a csv with no chunk at all takes the header of
-    its whole-file read, which is the empty frame. Every csv chunk is cast to one all-string
-    schema built from that header, so an all-empty column never changes type between chunks.
-    """
-    if src.get("format") == "parquet":
-        return parquet_schema(resolve_path(src["path"], base_dir)), chunks
-    first = next(chunks, None)
-    if first is None:
-        empty = read_csv_frame(table_name, src, base_dir, dtype=str)
-        return _all_string_schema(pa.Table.from_pandas(empty, preserve_index=False)), iter(())
-    schema = _all_string_schema(first)
-    return schema, (chunk.cast(schema) for chunk in itertools.chain([first], chunks))
-
-
-def _all_string_schema(table: pa.Table) -> pa.Schema:
-    """One explicit string field per column of `table`.
-
-    A csv read is all-text, but an all-empty column in one chunk still arrives as an Arrow
-    `null` field while another chunk gives `string`. The engine rejects non-string chunks for
-    text strategies, so the result would then depend on chunk size and row placement.
-    """
-    return pa.schema([pa.field(name, pa.string()) for name in table.column_names])
-
-
 def parquet_schema(path: Path) -> pa.Schema:
-    """The Arrow schema of a Parquet file, without reading its rows."""
+    """The Arrow schema of a Parquet file, without reading its rows.
+
+    The file is opened in a `with` block, so the handle closes on every path."""
     import pyarrow.parquet as pq
 
-    return pq.ParquetFile(str(path)).schema_arrow
-
-
-def _parquet_chunks(path: Path, chunk_size: int) -> Iterator[pa.Table]:
-    import pyarrow.parquet as pq
-
-    parquet_file = pq.ParquetFile(str(path))
-    for batch in parquet_file.iter_batches(batch_size=chunk_size):
-        yield pa.Table.from_batches([batch])
+    with pq.ParquetFile(str(path)) as parquet_file:
+        return parquet_file.schema_arrow

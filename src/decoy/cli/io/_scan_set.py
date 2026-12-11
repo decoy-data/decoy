@@ -5,6 +5,11 @@ and nowhere else, so the accepted shapes and the value-free guarantee live in on
 G-ONE-SCAN-READER (tests/sentry/test_scan_reader.py) fails when another module reads the
 `scan_schema` key itself.
 
+A library record (`decoy scan --save`) is read here too: a file with a `record_schema` key is
+decoded by the engine's one record reader (`records.decode`: id rule, version checks), must be a
+`scan-set` record, and its payload is then read as below. A record file under `objects/` must also
+carry the name its id gives, so a renamed copy is refused as corrupt.
+
 Only a file with a top-level `scan_schema` is read: it must carry the `scan-set/v1` major and
 match the engine's read model (`ScanSetCoreRead`, which ignores fields a newer minor added). A
 file without the tag (the bare `profile.to_dict()` that `decoy scan --output` wrote before
@@ -26,7 +31,11 @@ from typing import Any
 
 _NOT_A_SCAN = "not a saved scan Decoy can read"
 _SCHEMA_MAJOR = "scan-set/v1"
-_TAG_SHAPE = re.compile(r"^[A-Za-z0-9._/-]{1,32}\Z")
+# Only the exact version syntax is echoed: a looser shape admits values such as an SSN.
+_TAG_SHAPE = re.compile(r"^scan-set/v[0-9]{1,4}(?:\.[0-9]{1,4})?\Z")
+
+_ENVELOPE_KEY = "record_schema"
+_RECORD_KIND = "scan-set"
 
 # Printed in the refusal, never matched on: `decoy scan` reports `code: message`.
 SAVED_SCAN_SCHEMA_UNSUPPORTED = "scan.saved_scan_schema_unsupported"
@@ -51,7 +60,11 @@ def load_scan_set(path_or_dash: str) -> dict[str, Any]:
         # A ValueError, not an OSError: normalised so callers that catch OSError report it
         # cleanly instead of crashing with a traceback. The decode error text is not kept.
         raise OSError("scan file is not valid UTF-8") from None
-    return scan_set_from_data(json.loads(raw))
+    document = json.loads(raw)
+    if isinstance(document, dict) and _ENVELOPE_KEY in document:
+        name = None if path_or_dash == "-" else Path(path_or_dash)
+        return _from_record(raw, name)
+    return scan_set_from_data(document)
 
 
 def scan_set_from_data(data: object) -> dict[str, Any]:
@@ -107,9 +120,13 @@ def _from_core(data: dict[str, Any]) -> dict[str, Any]:
 
     tag = data.get("scan_schema")
     if not (isinstance(tag, str) and (tag == _SCHEMA_MAJOR or tag.startswith(_SCHEMA_MAJOR + "."))):
-        shown = tag if isinstance(tag, str) and _TAG_SHAPE.fullmatch(tag) else "an unrecognised tag"
+        shown = (
+            f"scan_schema {tag} is not supported"
+            if isinstance(tag, str) and _TAG_SHAPE.fullmatch(tag)
+            else "unsupported scan_schema value"
+        )
         raise ScanSetFormatError(
-            f"scan_schema {shown} is not supported (expected {_SCHEMA_MAJOR})",
+            f"{shown} (expected {_SCHEMA_MAJOR})",
             SAVED_SCAN_SCHEMA_UNSUPPORTED,
         )
     failed = False
@@ -122,3 +139,33 @@ def _from_core(data: dict[str, Any]) -> dict[str, Any]:
         raise ScanSetFormatError(_NOT_A_SCAN)
     dumped: dict[str, Any] = model.model_dump()
     return dumped
+
+
+def _from_record(raw: str, path: Path | None) -> dict[str, Any]:
+    """The payload of a `scan-set` library record, verified by `records.decode`.
+
+    Messages are fixed text: a record file can be any JSON, and the engine's error names fields,
+    never values, but the text is not echoed anyway.
+    """
+    from decoy_engine import records
+    from decoy_engine.reasons import runtime
+
+    from decoy.cli.library import object_file_matches_id  # the one object-name rule
+
+    failed = False
+    decoded: Any = None
+    try:
+        decoded = records.decode(raw)
+    except records.RecordError:
+        failed = True
+    if failed:
+        raise ScanSetFormatError("the record is corrupt or cannot be read", runtime.RECORD_CORRUPT)
+    if isinstance(decoded, records.RecordNeedsNewer):
+        raise ScanSetFormatError("the record was written by a newer Decoy; upgrade to read it")
+    if decoded.kind != _RECORD_KIND:
+        raise ScanSetFormatError("the record is not a scan record")
+    if path is not None and not object_file_matches_id(path, decoded.id):
+        raise ScanSetFormatError(
+            "the record file name does not match its id", runtime.RECORD_CORRUPT
+        )
+    return scan_set_from_data(dict(decoded.raw["payload"]))

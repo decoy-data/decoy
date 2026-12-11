@@ -2,14 +2,17 @@
 `--post-validate-enforce` exit."""
 
 from pathlib import Path
+from typing import Any
 
 from rich.text import Text
 
 from decoy.cli import gen
 from decoy.cli.io import post_scan_members, print_post_scan, shown_path
-from decoy.cli.run import _result
-from decoy.cli.run._context import Mode, RunContext
+from decoy.cli.run import _deliver, _result
+from decoy.cli.run._context import RunContext, outputs_shown, sample_discarded
+from decoy.cli.run._pre_scan import PreScanVerdictView, pre_scan_member
 from decoy.cli.run._prepare import _has_kind
+from decoy.ui import checks as check_results
 from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode
 from decoy.ui.summary import (
@@ -49,27 +52,9 @@ def subset_summary_line(metrics: dict | None) -> str | None:
     return f"subset: kept {kept} of {source} rows across {len(metrics['tables'])} tables"
 
 
-def _next_hint_for_run(raw_cfg: dict | None, mode: "Mode") -> str | None:
-    """Best-effort follow-up hint based on the YAML's output path."""
-    try:
-        out = raw_cfg.get("output", {}).get("path") if isinstance(raw_cfg, dict) else None
-        if out:
-            return f"head {out}"
-    except Exception:
-        pass
-    return None
-
-
 def _blocking_failed(ctx: RunContext) -> bool:
-    """Whether `--post-validate-enforce` blocks this run: the one place the decision is made.
-
-    The engine never fails the job on a hard-failed validator check, it stamps `failed_checks`;
-    under enforce the CLI turns a non-empty list into the findings exit, after the outputs and
-    the evidence are written. Without enforce the checks only warn.
-    """
-    return bool(
-        ctx.post_validate_enforce and (ctx._report_quality_metrics or {}).get("failed_checks")
-    )
+    """Whether the run exits 4 (findings): see `_deliver.blocking_failed`, the one decision."""
+    return _deliver.blocking_failed(ctx)
 
 
 def commit_latest(ctx: RunContext) -> None:
@@ -93,12 +78,85 @@ def _where_written(ctx: RunContext) -> dict:
     return {**ctx.published_members(), **described}
 
 
+def _library_facts(outcome: Any) -> list[tuple[str, str]]:
+    """The run card's `Library` line (plan 4.16: a default write is always named)."""
+    if outcome is None or outcome.status == "skipped":
+        return []
+    if outcome.status == "failed":
+        return [("Library", f"not stored ({outcome.code})")]
+    return [("Library", f"evidence {outcome.evidence[7:19]} in {shown_path(outcome.root)}")]
+
+
+def _checks(ctx: RunContext) -> dict | None:
+    """The `validation` member of this run: its configured checks and their results."""
+    execution = ctx._execution
+    return check_results.member(None if execution is None else execution.quality_metrics)
+
+
+def _pre_scan_fact(verdict: PreScanVerdictView) -> str:
+    """The card's `Pre-scan` value: the status and how many columns it left unmasked."""
+    found = len(verdict.findings)
+    return verdict.status if not found else f"{verdict.status} ({found} unmasked)"
+
+
+def _generation_route(metrics: dict) -> dict | None:
+    """The engine's `generation_route` block, or None when it is absent or not well formed.
+
+    A refused block is dropped whole, so no free text reaches the card or `--json`."""
+    # Mirrors the engine's `read_generation_route` until that reader is public.
+    from decoy_engine import reasons
+
+    block = metrics.get("generation_route")
+    if not isinstance(block, dict) or set(block) != {"route", "declines"}:
+        return None
+    route, declines = block["route"], block["declines"]
+    if route not in ("streamed", "resident", "legacy") or type(declines) is not list:
+        return None
+    clean = []
+    for d in declines:
+        if not isinstance(d, dict) or set(d) != {"table", "column", "code"}:
+            return None
+        if any(type(d[k]) is not str for k in ("table", "column", "code")):
+            return None
+        if not d["code"].startswith("gen_legacy_") or not reasons.is_registered(
+            d["code"], ("route",)
+        ):
+            return None
+        clean.append({"table": d["table"], "column": d["column"], "code": d["code"]})
+    # Held columns keep a streamed or resident route and still list their declines, so only
+    # `legacy` needs one.
+    if route == "legacy" and not clean:
+        return None
+    return {"route": route, "declines": clean}
+
+
+def _generation_fact(block: dict) -> str:
+    """The card's `Generation` value: the route, and the first decline's code when there is one."""
+    declines = block["declines"]
+    if not declines:
+        return block["route"]
+    if block["route"] != "legacy":
+        shown = ", ".join(f"{d['table']}.{d['column']}: {d['code']}" for d in declines[:3])
+        more = f", +{len(declines) - 3} more" if len(declines) > 3 else ""
+        return f"mixed: {len(declines)} whole-column ({shown}{more})"
+    first = declines[0]
+    more = f", +{len(declines) - 1} more" if len(declines) > 1 else ""
+    return f"{block['route']} ({first['table']}.{first['column']}: {first['code']}{more})"
+
+
 def finish(ctx: RunContext) -> None:
     """Render the success result and apply the `--post-validate-enforce` exit mapping."""
     # The exit integer is the document's (`_blocking_failed` decides findings, 4); it applies
     # AFTER the requested sections render and the outputs and evidence are already written.
     document = _result.build(ctx, blocking_failed=_blocking_failed(ctx))
-    _qm = ctx._report_quality_metrics or {}
+    _qm = _deliver.shown_quality(ctx)
+    withheld_sample = sample_discarded(ctx)
+    # A discarded sample withholds names too, like the plan and the fidelity reports.
+    run_metrics = (
+        {} if withheld_sample or ctx._execution is None else ctx._execution.quality_metrics
+    )
+    generation = _generation_route(run_metrics)
+    checks = _checks(ctx)
     _warnings = warning_records(
         ctx._ev_engine_warnings,
         [*_seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None), *ctx._cli_warnings],
@@ -111,16 +169,24 @@ def finish(ctx: RunContext) -> None:
             "config": ctx.config_str,
             "mode": ctx.yaml_mode,
             "elapsed_s": round(ctx.elapsed, 3),
-            "tables": ctx._table_records,
+            "tables": _deliver.shown_tables(ctx),
             "warnings": _warnings,
             **_where_written(ctx),
         }
         payload["resources"] = ctx._resources_record
-        payload.update(post_scan_members(ctx._post_scan, ctx._post_scan_file))
+        if ctx._pre_scan is not None:
+            payload["pre_scan"] = pre_scan_member(ctx._pre_scan)
+        payload.update(post_scan_members(ctx._post_scan, _deliver.shown_report(ctx)))
+        if checks is not None:
+            payload["validation"] = checks
+        if ctx.library_outcome is not None:
+            payload["library"] = ctx.library_outcome.to_json()
         if ctx._subset_metrics is not None:
             payload["subset"] = ctx._subset_metrics
         if ctx.notify_channels:
             payload["notify"] = ctx.notify_results
+        if generation is not None:
+            payload["generation_route"] = generation
         if ctx._native_route is not None:
             payload["native_route"] = {
                 "applicable": ctx._native_route.applicable,
@@ -135,7 +201,8 @@ def finish(ctx: RunContext) -> None:
                 report["fidelity_reports"] = _qm.get("fidelity_reports")
             if ctx.post_validation:
                 report["failed_checks"] = _qm.get("failed_checks")
-                report["quality_summary"] = _qm.get("quality_summary")
+                if not withheld_sample:
+                    report["quality_summary"] = _qm.get("quality_summary")
                 report["post_validation_enforce"] = ctx.post_validate_enforce
             payload["report"] = report
         _result.finish(ctx, document, payload)
@@ -149,19 +216,30 @@ def finish(ctx: RunContext) -> None:
         ("Pipeline", ctx.config.name),
         ("Mode", ctx.yaml_mode),
         ("Elapsed", f"{ctx.elapsed:.2f}s"),
-        ("Tables", str(len(ctx._table_records))),
+        ("Tables", str(len(_deliver.shown_tables(ctx)))),
         (
             "Rows",
-            "n/a (chunked)" if ctx.chunked else str(sum(r["rows"] for r in ctx._table_records)),
+            "n/a (chunked)"
+            if ctx.chunked
+            else str(sum(r["rows"] for r in _deliver.shown_tables(ctx))),
         ),
-        ("Files", str(sum(1 for r in ctx._table_records if r["path"] is not None))),
+        ("Files", str(sum(1 for r in _deliver.shown_tables(ctx) if r["path"] is not None))),
     ]
     if ctx.layout is not None:
-        facts.extend(ctx.layout.summary_facts())
+        facts.extend(ctx.layout.summary_facts(outputs=outputs_shown(ctx)))
     if _warnings:
         facts.append(("Warnings", str(len(_warnings))))
+    if ctx._pre_scan is not None:
+        facts.append(("Pre-scan", _pre_scan_fact(ctx._pre_scan)))
+    if checks is not None:
+        facts.append(("Checks", check_results.summary(checks)))
+    facts.extend(_library_facts(ctx.library_outcome))
     if ctx._native_route is not None:
         facts.append(("Route", ctx._native_route.label))
+    if ctx._sink_fact is not None:
+        facts.append(("Sink", ctx._sink_fact))
+    if generation is not None:
+        facts.append(("Generation", _generation_fact(generation)))
     if ctx.notify_channels:
         delivered = sum(1 for r in ctx.notify_results if r["delivered"])
         facts.append(("Notify", f"{delivered}/{len(ctx.notify_results)} delivered"))
@@ -170,7 +248,6 @@ def finish(ctx: RunContext) -> None:
         ctx.state,
         command="decoy run",
         facts=facts,
-        next_hint=_next_hint_for_run(ctx.raw_cfg, ctx.mode),
         status="ok",
     )
 
@@ -185,18 +262,24 @@ def finish(ctx: RunContext) -> None:
         ctx.state,
         [
             {**r, "path": shown_path(Path(r["path"]).resolve()) if r["path"] else None}
-            for r in ctx._table_records
+            for r in _deliver.shown_tables(ctx)
         ],
     )
-    render_warnings(ctx.state, _warnings)
-    print_post_scan(ctx.state, ctx._post_scan, ctx._post_scan_file)
-    if ctx.explain_plan:
+    # The cleanup record prints once, on stderr, from `execute`'s `finally`.
+    render_warnings(ctx.state, [w for w in _warnings if w["code"] != _result.CLEANUP_CODE])
+    for line in () if checks is None else check_results.detail_lines(checks):
+        ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
+    print_post_scan(ctx.state, ctx._post_scan, _deliver.shown_report(ctx))
+    if ctx.explain_plan and not withheld_sample:
         render_execution_route(ctx.state, _qm.get("execution_plan"))
-    if ctx.fidelity:
+    if ctx.fidelity and not withheld_sample:
         render_fidelity(ctx.state, _qm.get("fidelity_reports"))
         if _has_kind(ctx.raw_cfg, "generate_columns"):
             render_generated_fidelity_pointer(ctx.state)
-    if ctx.post_validation:
+    if ctx.post_validation and withheld_sample:
+        codes = ", ".join(c["code"] for c in _qm["failed_checks"])
+        ctx.state.console.print(f"Post-validation: failed checks: {codes or 'none'}", markup=False)
+    elif ctx.post_validation:
         render_post_validation(ctx.state, _qm, enforce=ctx.post_validate_enforce)
 
     _result.finish(ctx, document)
@@ -209,6 +292,7 @@ def finish_preview(ctx: RunContext) -> None:
         _seed_warnings(ctx.raw_cfg, key_in_effect=ctx.resolver is not None),
     )
     document = _result.build(ctx)
+    checks = _checks(ctx)
     if ctx.state.mode is OutputMode.json:
         payload = {
             "command": "run",
@@ -218,9 +302,15 @@ def finish_preview(ctx: RunContext) -> None:
             "tables": ctx._preview_tables,
             "warnings": warnings,
         }
+        if checks is not None:
+            payload["validation"] = checks
         _result.finish(ctx, document, payload)
         return
     gen.render_preview(ctx.state, ctx._preview_tables)
     if ctx.state.mode is not OutputMode.quiet:
+        if checks is not None:
+            ctx.state.console.print(f"Checks  {check_results.summary(checks)}", markup=False)
+            for line in check_results.detail_lines(checks):
+                ctx.state.console.print(line, markup=False, highlight=False, soft_wrap=True)
         render_warnings(ctx.state, warnings)
     _result.finish(ctx, document)

@@ -28,6 +28,7 @@ from unittest import mock
 import pandas as pd
 import pytest
 import yaml
+from decoy_engine.safe_output import SafeText
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from typer.testing import CliRunner
@@ -69,7 +70,9 @@ def test_run_event_field_set_is_exactly_the_fact_fields():
         row_count=10,
         started_at=None,
         finished_at=None,
-        error_summary="StrategyError",  # caller passes a safe TYPE name, never raw text
+        error_summary=SafeText.const(
+            "StrategyError"
+        ),  # caller passes a safe TYPE name, never raw text
     )
     assert set(event.keys()) == _ALLOWED_EVENT_FIELDS, (
         f"build_run_event must carry only fact fields; got extra keys: "
@@ -77,12 +80,9 @@ def test_run_event_field_set_is_exactly_the_fact_fields():
     )
 
 
-def test_build_run_event_folds_error_summary_verbatim_so_caller_must_redact():
-    """Documents the sharp edge the sprint-5 BLOCKER was about: build_run_event
-    folds error_summary VERBATIM into the outbound `detail`. This is exactly
-    why `decoy run`'s failure path must NOT hand it a raw engine error (see
-    the failure-path egress test below). This test pins that contract so a
-    future edit that starts trusting error_summary is caught here first."""
+def test_build_run_event_withholds_a_plain_str_summary():
+    """The sprint-5 BLOCKER sharp edge, closed by the sink check: a plain str summary no
+    longer reaches the outbound `detail`; only an exact SafeText does."""
     event = build_run_event(
         status="failure",
         config_path="pipeline.yaml",
@@ -91,9 +91,8 @@ def test_build_run_event_folds_error_summary_verbatim_so_caller_must_redact():
         finished_at=None,
         error_summary=_SENTINEL_PII,
     )
-    # If a caller passes raw text, it DOES reach detail -- hence callers must
-    # pass a redacted summary. The run.py guard is what this documents.
-    assert _SENTINEL_PII in event["detail"]
+    # Raw text no longer reaches detail: the sink check replaces anything that is not SafeText.
+    assert _SENTINEL_PII not in event["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -157,7 +156,7 @@ def test_run_notify_json_envelope_never_leaks_raw_pii(tmp_path: Path, monkeypatc
     assert _SENTINEL_SECRET not in result.output, (
         "decoy run --notify leaked the webhook secret into --json output"
     )
-    payload = _json.loads(result.output)
+    payload = _json.loads(result.stdout)
     assert "notify" in payload
     for entry in payload["notify"]:
         assert set(entry.keys()) <= {"kind", "delivered", "target_host"}
@@ -230,7 +229,10 @@ def test_failing_run_engine_error_with_pii_never_reaches_the_wire(tmp_path: Path
 
     with (
         mock.patch("decoy_engine.run_pipeline", side_effect=engine_error),
-        mock.patch("decoy._outbound._open", lambda _opener, req, timeout: _fake_urlopen(req, timeout=timeout)),
+        mock.patch(
+            "decoy._outbound._open",
+            lambda _opener, req, timeout: _fake_urlopen(req, timeout=timeout),
+        ),
     ):
         result = runner.invoke(
             app,
@@ -247,12 +249,13 @@ def test_failing_run_engine_error_with_pii_never_reaches_the_wire(tmp_path: Path
 
     # The run failed (engine raised), so exit code is non-zero.
     assert result.exit_code != 0, result.output
-    # Control: the raw error DID reach local stdout (the --json envelope's
-    # `error` field). This proves the error path actually fired.
-    assert _SENTINEL_PII in result.stdout, (
-        "test setup error: the engine error did not reach local output, so the "
-        "egress assertion below would be vacuously true"
+    # Control: the error path fired (the --json envelope names the exception type). Since CL4
+    # the raw text no longer reaches local output either; only the type name does.
+    assert "run failed (RuntimeError)." in result.stdout, (
+        "test setup error: the error path did not fire, so the egress assertion below "
+        "would be vacuously true"
     )
+    assert _SENTINEL_PII not in result.stdout
 
     # A real POST was made over the (mocked-transport) webhook.
     assert "body" in captured, "the failure-path notification must have been dispatched"

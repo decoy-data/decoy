@@ -68,6 +68,15 @@ def _project_or_fail(state: OutputState, ctx: typer.Context) -> tuple[Project, l
     _fail(state, failure.message, code=failure.code)
 
 
+def _members_or_fail(state: OutputState, project: Project) -> list[PipelineEntry]:
+    """The project's members, or exit 1 with the layout code (a folder with both file kinds)."""
+    try:
+        return list_pipelines(project)
+    except LayoutError as exc:
+        failure = exc
+    _fail(state, failure.message, code=failure.code)
+
+
 def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     """The one pipeline of the selected project, for `decoy run` with no argument.
 
@@ -89,7 +98,7 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
             ctx=ctx,
             param_hint="'CONFIG'",
         )
-    entries = list_pipelines(project)
+    entries = _members_or_fail(state, project)
     if not entries:
         _fail(state, f"No pipelines in {project.root}.", hint=_INIT_HINT)
     if len(entries) > 1:

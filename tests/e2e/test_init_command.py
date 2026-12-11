@@ -118,8 +118,9 @@ def test_init_preset_generate_produces_generator_yaml(tmp_path: Path):
 
 # --- Regression: column-aware scaffold must round-trip through the real ---
 # --- engine ColumnConfig (extra="forbid"), not just the CLI's own       ---
-# --- best-effort `_validate_scaffold` check (which silently no-ops if   ---
-# --- decoy_engine can't be imported). This is the gap that let a       ---
+# --- own check (the old best-effort `_validate_scaffold` no-op'd when   ---
+# --- decoy_engine could not be imported; it is gone). This is the gap   ---
+# --- that let a                                                        ---
 # --- `params:` block ship for date_shift/truncate/fpe: no test drove   ---
 # --- `decoy init <file>` on data that infers to those three strategies ---
 # --- and then independently re-validated the output against            ---
@@ -215,7 +216,8 @@ def test_init_scaffold_round_trips_date_shift_truncate_fpe(
 
     out = tmp_path / "pipeline.yaml"
     result = runner.invoke(
-        app, ["init", str(csv_with_date_zip_pan_id), "--output", str(out), "--quiet"]
+        app,
+        ["init", str(csv_with_date_zip_pan_id), "--has-header", "--output", str(out), "--quiet"],
     )
     assert result.exit_code == 0, result.stdout + result.stderr
 
@@ -254,7 +256,8 @@ def test_init_scaffold_actually_runs_and_pan_stays_luhn_valid(
     """
     out = tmp_path / "pipeline.yaml"
     init_result = runner.invoke(
-        app, ["init", str(csv_with_date_zip_pan_id), "--output", str(out), "--quiet"]
+        app,
+        ["init", str(csv_with_date_zip_pan_id), "--has-header", "--output", str(out), "--quiet"],
     )
     assert init_result.exit_code == 0, init_result.stdout + init_result.stderr
 

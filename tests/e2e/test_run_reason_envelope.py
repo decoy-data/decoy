@@ -137,8 +137,10 @@ def _refusal_ids() -> list[str]:
 
 _RUNTIME_REFUSALS = (
     _errors._VaultWriteError,
+    _errors.DeliveryRefusal,
     _errors.EvidenceWriteRefusal,
     _errors.IntegrityWriteRefusal,
+    _errors.TargetTableMissingError,
 )
 
 
@@ -191,6 +193,7 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
 
     from decoy import _native_gate
     from decoy.cli.extras import UnsupportedCloudEndpointError
+    from decoy.cli.gen._fit import FitSourceError
     from decoy.cli.io import DuckDBSourceError, LayoutError, TargetFormatError
     from decoy.cli.run import _context, _execute, _notify, _prepare, _vault
 
@@ -201,7 +204,6 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
         ModelUnavailableError,
         PostScanRouteError,
         _execute._ChunkedGenerateError,
-        _execute._ChunkedFixedWidthError,
         _execute._ChunkedIntegrityError,
         _execute._ChunkedQuarantineError,
         TargetFormatError,
@@ -216,6 +218,7 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
         _errors.OutDirUsageError,
         MissingExtraError,
         UnsupportedCloudEndpointError,
+        FitSourceError,
         NerUnavailableError,
         _native_gate.NativeGateError,
         MaskSecretError,
@@ -257,7 +260,7 @@ def _capacity() -> BaseException:
 )
 def test_classifier_failure_keeps_exit(tmp_path: Path, make, expected: int) -> None:
     broken = mock.patch(
-        "decoy_engine.reason_adapter.registered_families", side_effect=RuntimeError(MARKER)
+        "decoy_engine.reason_adapter.reason_from_exception", side_effect=RuntimeError(MARKER)
     )
     with broken:
         code, payload, out = _run_failing(tmp_path, make())

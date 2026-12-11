@@ -10,7 +10,6 @@ from __future__ import annotations
 import gzip
 import hashlib
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pandas as pd
@@ -43,8 +42,10 @@ runner = CliRunner()
 
 _PAR1 = b"PAR1"
 _DETOKENIZE_PARQUET_SHA256 = "af79fcce22552ef79447e2ef4ba35bb6fd3cba32bb4eef2f3e3bd3f524b1e980"
-_DEMO_MASKED_SHA256 = "d784565e2ae6bc228f266b8080ad49ab3fd80ee94269f7b7261f79e624723011"
-_CSV_HEADER = b"id,name,age"
+# Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST), from `decoy demo` on the slice head.
+# Engine 0.28.14 (NATIVE-THREADS-DEFAULT S2d) changed the positional faker draws of the demo.
+_DEMO_MASKED_SHA256 = "c62c7033e3a5e61357d2d5bc15a329c1e987741504e7bbb49b80362ead4a8723"
+_CSV_HEADER = b'"id","name","age"'
 
 
 def _target_layout(expected: pd.DataFrame) -> dict[str, Any]:
@@ -108,7 +109,7 @@ def _refuse_reads(monkeypatch: pytest.MonkeyPatch) -> None:
         raise AssertionError("a source was read before the target refusal")
 
     monkeypatch.setattr(run_module, "read_source", boom)
-    monkeypatch.setattr(run_module, "iter_source_chunks", boom)
+    monkeypatch.setattr(run_module, "lazy_sources", boom)
 
 
 # ---------------------------------------------------------------------------
@@ -356,18 +357,19 @@ def test_mask_out_override_takes_the_suffix_format(tmp_path: Path) -> None:
 
 
 def test_demo_writer_uses_the_rule(tmp_path: Path) -> None:
-    from decoy.cli.demo import _write_mask_outputs
-    from decoy.cli.io import RunLayout
+    from decoy.cli.io import DeliverySink, RunLayout, mint_invocation_id, quiet_hooks
 
     config = {"targets": {"people": {"type": "file", "format": "parquet", "path": "x.dat"}}}
     outputs = {"people": pa.Table.from_pandas(_frame(), preserve_index=False)}
-    _write_mask_outputs(config, SimpleNamespace(outputs=outputs), RunLayout.fixed(tmp_path))
+    hooks = quiet_hooks(lambda item: None)
+    sink = DeliverySink.open(RunLayout.fixed(tmp_path), config, hooks, mint_invocation_id())
+    sink.deliver_outputs(config, outputs)
     assert (tmp_path / "x.dat").read_bytes().startswith(_PAR1)
 
     result = runner.invoke(app, ["demo", "--dir", str(tmp_path / "demo")])
     assert result.exit_code == 0, result.output
     masked = (tmp_path / "demo" / "customers_masked.csv").read_bytes()
-    # Recorded on the base tree (05bf840): the bundled demo output must not change.
+    # Pinned on the CSV-WRITE-FAST head; the bundled demo output must not change after this.
     assert hashlib.sha256(masked).hexdigest() == _DEMO_MASKED_SHA256
 
 
@@ -376,7 +378,8 @@ def test_vault_reversal_outputs_follow_the_suffix(tmp_path: Path) -> None:
     unmask_dir.mkdir()
     cfg = _run_mask(unmask_dir)
     masked = unmask_dir / "masked.csv"
-    for name, magic in (("rec.parquet", _PAR1), ("rec.csv", b"ssn")):
+    # unmask writes an Arrow table, so its CSV is quoted by the pyarrow writer (CSV-WRITE-FAST).
+    for name, magic in (("rec.parquet", _PAR1), ("rec.csv", b'"ssn"')):
         out = unmask_dir / name
         result = runner.invoke(app, ["unmask", str(cfg), str(masked), "-o", str(out)])
         assert result.exit_code == 0, result.output

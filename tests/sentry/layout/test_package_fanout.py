@@ -4,7 +4,8 @@ A package with dozens of loose modules has no structure a reader can learn, so t
 25 direct ``*.py`` files per directory (``__init__.py`` and sub-packages are not counted).
 Packages already over the cap are frozen at their count in ``FANOUT_ALLOWLIST``: the count
 must match exactly and may only fall. The next module goes into a named sub-package from the
-"Where Things Go" map in ``CODEMAP.md``, which the map test ties to the live directory tree.
+"Where Things Go" map in ``CODEMAP.md``, which the map tests tie to the live directory tree for
+the frozen packages and for ``CLI_PACKAGE`` (``src/decoy/cli``, no longer frozen).
 Ported from the engine's ``tests/sentry/layout/test_package_fanout.py`` (LAYOUT E2).
 """
 
@@ -20,6 +21,9 @@ ROOT = Path(__file__).resolve().parents[3]
 LIMIT = 25
 LAYOUT_HEADING = "## Where Things Go"
 TOPS = ("src/decoy", "scripts", "packaging_tools")
+# The flat CLI package left the allowlist when its last big module became a package. The map
+# tests still cover its sub-packages, so the walk takes it from here, not from the allowlist.
+CLI_PACKAGE = "src/decoy/cli"
 
 # Frozen packages: exact direct-module count at the build base; may only shrink.
 FANOUT_ALLOWLIST: dict[str, int] = {
@@ -92,9 +96,9 @@ def unmapped_subpackages(frozen: list[Path], mapped: set[str], base: Path) -> li
     return out
 
 
-def test_every_subpackage_of_a_frozen_package_is_in_the_map() -> None:
+def test_every_subpackage_of_a_frozen_or_cli_package_is_in_the_map() -> None:
     text = section((ROOT / "CODEMAP.md").read_text(encoding="utf-8"), LAYOUT_HEADING)
-    frozen = [ROOT / key for key in FANOUT_ALLOWLIST]
+    frozen = [ROOT / key for key in {*FANOUT_ALLOWLIST, CLI_PACKAGE}]
     assert unmapped_subpackages(frozen, span_paths(text), ROOT) == []
 
 
@@ -178,5 +182,7 @@ def test_an_unmapped_subpackage_is_reported(tmp_path: Path) -> None:
 def test_a_real_subpackage_dropped_from_the_map_is_reported() -> None:
     text = section((ROOT / "CODEMAP.md").read_text(encoding="utf-8"), LAYOUT_HEADING)
     mapped = span_paths(text) - {"src/decoy/cli/gen"}
-    found = unmapped_subpackages([ROOT / key for key in FANOUT_ALLOWLIST], mapped, ROOT)
+    found = unmapped_subpackages(
+        [ROOT / key for key in {*FANOUT_ALLOWLIST, CLI_PACKAGE}], mapped, ROOT
+    )
     assert found == ["src/decoy/cli/gen"]

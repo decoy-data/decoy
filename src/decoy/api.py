@@ -1,4 +1,9 @@
-"""decoy.mask() / decoy.scan() -- the library one-liner API (OSS-launch S6).
+"""Experimental: decoy.mask() / decoy.scan() -- the library one-liner API (OSS-launch S6).
+
+The Python API is experimental: `mask`, `scan`, `MaskSecretConfigError`,
+`ConfigValidationError`, `UnsupportedCloudEndpointError`, `PreScanWarning`,
+`PreScanBlockedError` and `PreScanFailedError` ship and work, and their names and
+shape may change in a 1.x minor release. See `docs/release/versioning.md`, "Stability tiers".
 
 Thin wrappers over `decoy_engine`'s existing public entrypoints. They reuse
 the exact CLI helper functions `decoy run` / `decoy scan` call
@@ -10,8 +15,9 @@ wrapper around decoy-engine; all data logic lives in the engine."
 
     decoy.mask(...)  wraps decoy_engine.run_pipeline  (the call `decoy run`
                       makes for non-chunked runs).
-    decoy.scan(...)  wraps decoy_engine.profile_columns (the call
-                      `decoy scan` makes).
+    decoy.scan(...)  calls `decoy.cli.scanning.scan_descriptors`, the one engine
+                      call behind `decoy scan`, and returns the document
+                      `decoy scan --output` writes.
 
 Both accept a config/source shaped exactly like the pipeline YAML `decoy
 run` consumes (a dict with `version`, `global_settings`, `tables`,
@@ -24,15 +30,15 @@ plus returning the masked DataFrame(s) in memory.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 import pandas as pd
 import pyarrow as pa
+from decoy_engine.profiling import PreScanBlockedError, PreScanFailedError, PreScanWarning
 
 from decoy import _mask_secret, _mask_secret_guidance, _native_gate
-from decoy._row_sample import sample_frame
 from decoy.cli._sources import (
     CSV_DIALECT_KEYS,
     csv_file_source,
@@ -41,26 +47,40 @@ from decoy.cli._sources import (
 from decoy.cli.extras import UnsupportedCloudEndpointError
 from decoy.cli.io import (
     OUTPUT_PATH_COLLISION,
+    DeliverySink,
+    OutputPlacement,
     RunLayout,
+    mint_invocation_id,
     prepared_sources,
+    quiet_hooks,
+    refuse_missing_targets,
     resolved_output_collisions,
+    run_outputs,
+    scan_prepared_sources,
 )
 from decoy.cli.io._targets import claimed_format, format_for_path
 from decoy.cli.run import (
+    PreScanModelRefused,
     _load_sources_from_config,
-    _write_mask_outputs,
+    check_before_read,
+    check_pre_scan,
+    finding_line,
 )
-from decoy.cli.scan import (
-    InputFormat,
-    SampleStrategy,
-    _infer_format,
-    _load_data,
-    _parse_layout,
+from decoy.cli.scanning import (
+    API_SPELLING,
+    DEFAULT_SCAN_ROWS,
+    ScanUsageError,
+    check_scan_options,
+    resolve_sources,
+    scan_descriptors,
 )
 
 __all__ = [
     "ConfigValidationError",
     "MaskSecretConfigError",
+    "PreScanBlockedError",
+    "PreScanFailedError",
+    "PreScanWarning",
     "UnsupportedCloudEndpointError",
     "mask",
     "scan",
@@ -68,7 +88,7 @@ __all__ = [
 
 
 class MaskSecretConfigError(ValueError):
-    """A mask_secret / mask_secret_ref value was missing, malformed, or
+    """Experimental: a mask_secret / mask_secret_ref value was missing, malformed, or
     conflicting. Public-library equivalent of the CLI's
     `decoy.cli.run._prepare._MaskSecretUsageError` (`--mask-secret`) usage-error
     contract -- same checks, same fail-closed guarantees, library-shaped
@@ -76,11 +96,32 @@ class MaskSecretConfigError(ValueError):
 
 
 class ConfigValidationError(ValueError):
-    """The pipeline config failed `PipelineConfig` schema validation."""
+    """Experimental: the pipeline config failed `PipelineConfig` schema validation."""
 
 
 DataInput = "str | Path | pd.DataFrame | Mapping[str, pd.DataFrame | pa.Table] | None"
 ConfigInput = "str | Path | dict"
+
+
+def _mask_pre_scan(config_dict: dict, base_dir: Path) -> None:
+    """The run-start pre-scan of `mask`, the same core `decoy run` calls (`check_pre_scan`).
+
+    A refused model is a `ConfigValidationError` naming `pre_scan.detectors`. Uncovered columns
+    give one `PreScanWarning` under `warn` and raise `PreScanBlockedError` under `fail`, before
+    any source is loaded. The text names tables and columns, never a value."""
+    outcome = check_pre_scan(config_dict, base_dir)
+    if outcome is None:
+        return
+    if isinstance(outcome, PreScanModelRefused):
+        from decoy.cli.gate import model_finding
+
+        message = model_finding(outcome.status, "pre_scan").message
+        raise ConfigValidationError(f"pre_scan.detectors: {message}")
+    if outcome.blocking:
+        raise PreScanBlockedError(outcome)
+    if outcome.findings:
+        text = "; ".join(finding_line(f) for f in outcome.findings)
+        warnings.warn(PreScanWarning(text), stacklevel=1)  # caller's line may hold a key
 
 
 def _load_config_dict(config: Any) -> dict:
@@ -145,11 +186,6 @@ def _apply_mask_secret(config_dict: dict, mask_secret: str | None) -> None:
             "mask_secret_ref from the config."
         ),
     )
-    if (config_dict.get("global_settings") or {}).get("mask_secret_ref") is not None:
-        try:
-            import decoy_engine.keyprovider  # noqa: F401
-        except ImportError as exc:
-            raise MaskSecretConfigError(_mask_secret_guidance.OLD_ENGINE_API) from exc
 
 
 def _build_generation_resolver(master_key: str | bytes | None, key_label: str | None):
@@ -200,11 +236,28 @@ def _single_table_name(config_dict: dict, *, require_columns: bool, context: str
     return candidates[0]["name"]
 
 
+_T = TypeVar("_T")
+
+
+def _class_only(convert: Callable[[], _T]) -> _T:
+    """Run an Arrow conversion of caller data; a failure is reported by class only.
+
+    Arrow messages quote the offending cell. The `TypeError` is raised after the handler has
+    closed, so it carries neither the message nor a `__cause__` or `__context__` that does.
+    """
+    failed: str | None = None
+    try:
+        return convert()
+    except (pa.ArrowException, ValueError, TypeError) as exc:
+        failed = type(exc).__name__
+    raise TypeError(f"data could not be converted to Arrow: {failed}")
+
+
 def _to_pa_table(value: "pd.DataFrame | pa.Table") -> pa.Table:
     if isinstance(value, pa.Table):
         return value
     if isinstance(value, pd.DataFrame):
-        return pa.Table.from_pandas(value, preserve_index=False)
+        return _class_only(lambda: pa.Table.from_pandas(value, preserve_index=False))
     raise TypeError(
         f"data values must be a pandas DataFrame or pyarrow Table, got {type(value).__name__}."
     )
@@ -273,7 +326,7 @@ def _arrow_schema(value: pd.DataFrame | pa.Table) -> pa.Schema:
     """The Arrow schema of in-memory data, taken without converting the rows."""
     if isinstance(value, pa.Table):
         return value.schema
-    return pa.Schema.from_pandas(value, preserve_index=False)
+    return _class_only(lambda: pa.Schema.from_pandas(value, preserve_index=False))
 
 
 def _gate_in_memory_data(raw: dict, items: list[tuple[str, Any]]) -> None:
@@ -322,8 +375,8 @@ def _stage_data_sources(raw: dict, data: Any, tmp_paths: list[Path]) -> None:
 
 
 def _apply_out_override(config_dict: dict, out: Any) -> None:
-    """Merge `out` into `config_dict['targets']` so `_write_mask_outputs`
-    (the CLI's own target writer) picks it up. `out=None` leaves whatever
+    """Merge `out` into `config_dict['targets']` so the delivery sink
+    picks it up. `out=None` leaves whatever
     `targets:` the config already declared untouched -- a config carrying
     real target paths (e.g. a pipeline.yaml loaded as-is) still writes its
     files, exactly like `decoy run`."""
@@ -366,7 +419,7 @@ def _file_target_entry(existing: Any, path: Any) -> dict:
 
 
 def _refuse_output_collisions(config_dict: dict, layout: RunLayout) -> None:
-    """Refuse two outputs that `_write_mask_outputs` would write to one file.
+    """Refuse two outputs that the delivery sink would write to one file.
 
     Checks the paths the writer will open, not the declared text, so `../x.csv`, a symlinked
     folder or a case-only difference is caught as well as two equal spellings. Every file
@@ -385,7 +438,7 @@ def _refuse_output_collisions(config_dict: dict, layout: RunLayout) -> None:
     quarantine = layout.place_quarantine(config_dict)
     if quarantine is not None:
         placed["quarantine"] = {"enabled": True, "output_path": quarantine}
-    clash = resolved_output_collisions(placed, None)
+    clash = resolved_output_collisions(run_outputs(placed, OutputPlacement(), Path(), None))
     if clash is not None:
         raise OUTPUT_PATH_COLLISION.error(first=clash[0], second=clash[1])
 
@@ -400,7 +453,7 @@ def mask(
     out: Any = None,
     native: bool | None = None,
 ) -> "pd.DataFrame | dict[str, pd.DataFrame]":
-    """Mask (or generate) data through the same engine path `decoy run` uses.
+    """Experimental: mask (or generate) data through the same engine path `decoy run` uses.
 
     Wraps `decoy_engine.run_pipeline` -- the unified entry point `decoy run`
     calls for non-chunked runs (profiles, compiles, and executes mask +
@@ -446,51 +499,48 @@ def mask(
             format, so a fixed-width target redirected to `m.dat` stays
             fixed width.
         native: Mirrors the CLI's `--native`/`--no-native` (Phase 3.1).
-            `None` (default): inherit the engine's native-on-when-present
-            behavior. `True`: require that a compiled native kernel actually
-            executed -- raises `decoy._native_gate.NativeGateError` up front
-            for a shape that could never route through the unified slice
-            (a generate/mixed config) or an absent/broken companion, or
-            AFTER the run, before anything is written or returned, if the
-            job finished with no compiled-kernel evidence. `False`: force
-            the legacy pandas adapter (the same rollback `--no-native`
-            gives the CLI). Routed through the SAME shared gate `decoy run`
-            uses, so this cannot silently write an ineligible-shape result
-            the CLI would refuse.
+            `None` (default): needs a healthy decoy-engine-native companion and
+            raises `NativeGateError` (code `native_required_<reason>`) up front
+            when it is absent or broken; pass `False` to run on the Python path.
+            `True`: require a compiled native kernel; raises up front for a
+            generate/mixed shape or a bad companion, and after the run (before
+            any write) if no compiled-kernel evidence exists. `False`: the
+            legacy pandas adapter (`--no-native`). Same shared gate as `decoy run`.
 
     Returns:
         The masked/generated table as a `pandas.DataFrame`, when the
         result covers exactly one table. A `dict[str, pandas.DataFrame]`
         keyed by table name otherwise.
 
+    Pre-scan: a `pre_scan` block (`scan before(...)` in `.decoy`) is scanned before masking, as in
+    `decoy run`. Uncovered columns give one `PreScanWarning` under the default `on_findings: warn`,
+    then the call masks. Under `fail` they raise `PreScanBlockedError`; its `verdict.findings` lists
+    the findings. A scan error raises `PreScanFailedError`; other failures can raise different
+    exceptions, including `MemoryError`. Both error messages are fixed text and never show a value.
+
     Raises:
-        ConfigValidationError: the config fails `PipelineConfig` schema
-            validation, including two declared tables whose targets the
-            engine proves equal (`target_shared_destination`).
-        MaskSecretConfigError: a mask secret is missing, malformed, or
-            configured in two places at once.
+        ConfigValidationError: the config fails `PipelineConfig` schema validation, including
+            two declared tables whose targets the engine proves equal (`target_shared_destination`).
+        MaskSecretConfigError: a mask secret is missing, malformed, or configured twice.
         ValueError / TypeError: an ambiguous or wrongly-shaped `data` /
             `out` argument.
-        decoy.cli.io._targets.TargetFormatError: a declared target format
-            contradicts its path suffix (for example `format: parquet` at
-            `out.csv`). Raised before any source is read or the engine runs.
-        decoy.cli.io.LayoutError: two outputs (targets, or a target and the
-            quarantine file) the schema accepts still resolve to one file on
-            disk (a symlink, hard link, case folding or `..`), code
-            `layout.output_path_collision`. Raised before any source is read
-            or the engine runs, so no output is replaced.
-        UnsupportedCloudEndpointError: a source or target (after `data` /
-            `out` are applied) is s3 or gcs. Same refusal as `decoy run`,
-            raised by the shared I/O helper before the engine runs; cloud
-            I/O is not wired into this path whether or not `[cloud]` is
-            installed.
-        decoy._native_gate.NativeGateError: `native=True` on a shape that
+        decoy.cli.io._targets.TargetFormatError: a declared target format contradicts its path
+            suffix (for example `format: parquet` at `out.csv`). Raised before any source is read
+            or the engine runs.
+        decoy.cli.io.LayoutError: two outputs (targets, or a target and the quarantine file)
+            the schema accepts still resolve to one file on disk (a symlink, hard link, case
+            folding or `..`), code `layout.output_path_collision`. Raised before any source is
+            read or the engine runs, so no output is replaced.
+        UnsupportedCloudEndpointError: a source or target (after `data` / `out` are applied) is
+            s3 or gcs. Same refusal as `decoy run`, raised by the shared I/O helper before the
+            engine runs; cloud I/O is not wired into this path even with `[cloud]` installed.
+        decoy._native_gate.NativeGateError: `native=None` (default) without a
+            healthy companion; `native=True` on a shape that
             cannot use the unified slice, on an absent/broken companion, or
             on a job that finished without compiled-kernel evidence.
 
-    Does NOT support `--chunked` streaming (`run_mask_pipeline_chunked`);
-    that path exists for datasets too large to load into memory, which is
-    orthogonal to an in-memory one-liner. Use the CLI directly for that.
+    Does NOT support `--chunked` streaming (the CLI's strict stream of `run_pipeline`), which
+    exists for datasets too large to load into memory. Use the CLI directly for that.
     """
     if config is None:
         raise TypeError("config is required (a pipeline YAML path or a config dict).")
@@ -503,7 +553,14 @@ def mask(
     _validate_mask_secret_ref_shape(raw)
 
     tmp_paths: list[Path] = []
+    sink: DeliverySink | None = None
     try:
+        # COMPANION-REQUIRED: refuse a default call before `data` is staged to temp files.
+        native_intent: _native_gate.NativeIntent = (
+            "require" if native is True else "disable" if native is False else "default"
+        )
+        _native_gate.require_companion(intent=native_intent, opt_out="native=False")
+
         # `data` must be staged into `sources` BEFORE PipelineConfig
         # validation: run_pipeline unconditionally profiles from the
         # config's declared `sources:` paths (see `_stage_source_entry`),
@@ -551,22 +608,18 @@ def mask(
         # has no `--vault` equivalent, so `vault_active` is always False.
         tables_list = config_dict.get("tables") or []
         any_generate = any(isinstance(t, dict) and t.get("generate_columns") for t in tables_list)
-        native_intent: _native_gate.NativeIntent = (
-            "require" if native is True else "disable" if native is False else "default"
-        )
         gate_result = _native_gate.pre_execution_gate(
             intent=native_intent,
             chunked=False,
             any_generate=any_generate,
             config_dict=config_dict,
         )
-        # `info_message` (absent companion) is normal portable operation --
-        # the CLI shows it at most as a hint, never a warning (M4
-        # remediation: an earlier version used `warnings.warn` for BOTH
-        # messages, which would raise under a caller's `-W error` / strict
-        # `filterwarnings` policy for the ordinary, expected case). Only
-        # `warn_message` (a broken companion, downgraded via `native=False`)
-        # is an actual anomaly worth a real warning.
+        # An absent companion is normal portable operation and prints nothing
+        # here (the engine's fallback notice is a CLI-only line). Only
+        # `warn_message` (a broken companion, downgraded via `native=False`) is
+        # an actual anomaly worth a real warning; an earlier version used
+        # `warnings.warn` for both, which would raise under a caller's
+        # `-W error` policy for the ordinary case.
         if gate_result.warn_message:
             warnings.warn(gate_result.warn_message, stacklevel=2)
 
@@ -574,21 +627,23 @@ def mask(
         # Library callers get fixed, predictable paths: no run folder, claim, `LATEST` or `current`.
         layout = RunLayout.fixed(base_dir)
         _refuse_output_collisions(config_dict, layout)
-        # Every `sources:` entry now points at a real file (the caller's
-        # own declared path, or one of the temp files just staged), so the
-        # CLI's own loader (`decoy.cli.run._load_sources_from_config`)
-        # handles both cases uniformly -- identical to a plain
-        # `decoy run pipeline.yaml`.
-        sources = _load_sources_from_config(config_dict, base_dir)
+        sink = DeliverySink.open(
+            layout,
+            config_dict,
+            quiet_hooks(lambda item: warnings.warn(item.message, stacklevel=2)),
+            mint_invocation_id(),
+        )
+        # Every `sources:` entry now points at a real file (the caller's own path or a staged
+        # temp file), so the CLI's loader handles both uniformly, as in `decoy run pipeline.yaml`.
+        prepared = check_before_read(config_dict, base_dir, chunked=False)
+        _mask_pre_scan(config_dict, base_dir)
+        sources = _load_sources_from_config(config_dict, base_dir, prepared=prepared)
 
         resolver = _build_generation_resolver(master_key, key_label)
         instance_locale = (config_dict.get("global_settings") or {}).get("default_locale")
 
-        # H1 remediation (round 3, matches decoy run's own fix): the shared
-        # `_native_gate.run_pipeline_kwargs` capability-detects
-        # `unified_slice_enabled` against the installed engine, so `mask()`
-        # can't independently regress the same crash-on-an-older-engine bug
-        # `--no-native` had before this fix.
+        # H1 remediation (round 3): the shared `_native_gate.run_pipeline_kwargs` capability-detects
+        # `unified_slice_enabled` against the installed engine, as `decoy run` does.
         extra_run_pipeline_kwargs: dict[str, Any] = dict(
             _native_gate.run_pipeline_kwargs(gate_result)
         )
@@ -606,7 +661,7 @@ def mask(
                     derive_key=resolver,
                     instance_default_locale=instance_locale,
                     base_dir=base_dir,
-                    quarantine_path=layout.place_quarantine(config_dict),
+                    quarantine_path=sink.place_quarantine(config_dict),
                     **key_kwargs,
                     **extra_run_pipeline_kwargs,
                 )
@@ -620,6 +675,8 @@ def mask(
                 ) from None
             raise
 
+        # Before the quarantine file or any table is published.
+        refuse_missing_targets(config_dict, result.outputs)
         route = _native_gate.classify_route(
             chunked=False,
             any_generate=any_generate,
@@ -630,8 +687,11 @@ def mask(
         # library's own write/return point).
         _native_gate.post_run_verify(intent=native_intent, route=route)
 
-        _write_mask_outputs(config_dict, result, layout)
+        sink.settle_quarantine(result.quality_metrics)
+        sink.deliver_outputs(config_dict, result.outputs)
     finally:
+        if sink is not None:
+            sink.abort()  # a no-op once delivered
         for tmp_path in tmp_paths:
             tmp_path.unlink(missing_ok=True)
 
@@ -654,79 +714,82 @@ def scan(
     data: Any,
     *,
     source_label: str | None = None,
-    rows: int | None = None,
+    rows: int | None = DEFAULT_SCAN_ROWS,
     strategy: str = "head",
     format: str | None = None,
-    layout: Any = None,
-):
-    """Profile a dataset for PII / re-identification risk, through the same
-    engine path `decoy scan` uses.
+    layout: str | Path | list[dict] | None = None,
+    has_header: bool | None = None,
+    column_names: Sequence[str] | None = None,
+) -> dict[str, Any]:
+    """Experimental: scan a dataset for PII and re-identification risk, as
+    `decoy scan --output` does.
 
-    Wraps `decoy_engine.profile_columns` -- exactly what `decoy scan`
-    calls after loading the source into a DataFrame.
+    It calls the same function `decoy scan` calls and returns the same value-free `scan-set/v1`
+    document as a dict: counts, types, PII candidates and risk scores, never a cell value. It
+    runs the regex detectors only; use `decoy scan --detectors` for model detectors. For the
+    value-bearing profile (top values, modes, ranges), call `decoy_engine.profile_columns`.
 
     Args:
-        data: A `pandas.DataFrame`, or a path (str/Path) to a CSV, Parquet,
-            or fixed-width file.
-        source_label: Label recorded on the returned profile. Defaults to
-            `"<dataframe>"` for in-memory data, or the file name for a path.
-        rows: Sample row cap. `None` (default) scans everything.
-        strategy: Sampling strategy when `rows` is set: `"full"`, `"head"`
-            (default), or `"random"`.
-        format: Input format for a path: `"delimited"` (CSV/TSV, default),
-            `"parquet"`, or `"fixed-width"`. Inferred from the file
-            extension when omitted. Ignored for DataFrame input.
-        layout: Column layout for `format="fixed-width"`: a path (str/Path)
-            to a YAML/JSON layout spec, or the already-parsed `columns`
-            list (`[{"name": ..., "start": ..., "width": ...}, ...]`).
+        data: A path (str or Path) to a CSV, TSV, Parquet or fixed-width file, or a pandas
+            DataFrame. A DataFrame is written to an owner-only temp Parquet file for the scan
+            and removed afterwards, so pass a path for large data.
+        source_label: The table name in the result. Defaults to the file stem (`orders.csv`
+            becomes `orders`), or `dataframe` for a DataFrame.
+        rows: Rows to read. Defaults to the first 10,000; `None` or `0` reads every row.
+        strategy: `"head"` (default), `"random"` or `"full"`.
+        format: `"delimited"`, `"parquet"` or `"fixed-width"`. Chosen from the file suffix when
+            omitted; a suffix that is not Parquet or fixed width is read as CSV.
+        layout: For fixed-width files: a layout file path, or the parsed `columns` list
+            (`[{"name": ..., "start": ..., "width": ...}, ...]`).
+        has_header: A CSV needs this: `True` when row 1 holds the column names, `False` when
+            row 1 is data (then give `column_names`). A `.tsv` file is read tab-delimited.
+        column_names: The names of a headerless CSV, in column order.
 
     Returns:
-        The in-memory `decoy_engine.ColumnProfile`, which holds cell values
-        (top values, modes, ranges). Save it only through
-        `decoy_engine.profile_document(profile)`: that floors every column the
-        profiler did not flag at 10 rows (no rare label, no exact extreme),
-        the same floor `decoy fit` applies. To save a scan that `decoy scan fields`,
-        `show` and `diff` can read, run `decoy scan --output scan.json`: it
-        writes the value-free `scan-set/v1` core. A profile saved with
-        `decoy_engine.profile_document(profile)` is not that format and
-        those commands refuse it.
+        The `scan-set/v1` document. For a DataFrame, `tables[0]["descriptor"]["path"]` is
+        `"<dataframe>"`.
+
+    Raises:
+        ValueError: A usage error, found before any file is read.
+        TypeError: `data` is neither a path nor a DataFrame, or Arrow cannot convert it.
+        PipelineConfigError: The engine refused the source descriptor before any row was read
+            (a `ValueError`). A `PipelineValidationError` or a dialect `ConfigError` is raised
+            the same way.
     """
-    from decoy_engine import profile_columns
-
-    try:
-        strategy_enum = SampleStrategy(strategy)
-    except ValueError as exc:
-        valid = [s.value for s in SampleStrategy]
-        raise ValueError(f"strategy must be one of {valid!r}, got {strategy!r}.") from exc
-
-    if isinstance(data, pd.DataFrame):
-        df = data
-        if rows is not None and strategy_enum is not SampleStrategy.full:
-            if strategy_enum is SampleStrategy.head:
-                df = df.head(rows)
-            elif strategy_enum is SampleStrategy.random and len(df) > rows:
-                df = sample_frame(df, rows, 42)
-        label = source_label or "<dataframe>"
-    elif isinstance(data, (str, Path)):
-        path = Path(data)
-        fmt = InputFormat(format) if format is not None else _infer_format(path)
-        layout_columns: list[dict] | None
-        if isinstance(layout, list):
-            layout_columns = layout
-        elif layout is not None:
-            layout_columns = _parse_layout(Path(layout))
-        else:
-            layout_columns = None
-        df = _load_data(path, fmt, layout_columns, rows, strategy_enum)
-        label = source_label or path.name
-    else:
+    is_frame = isinstance(data, pd.DataFrame)
+    if not is_frame and not isinstance(data, (str, Path)):
         raise TypeError(
             f"data must be a pandas DataFrame or a path (str/Path), got {type(data).__name__}."
         )
-
-    return profile_columns(
-        df,
-        source_label=label,
-        sample_strategy=strategy_enum.value,
-        sample_row_cap=rows,
-    )
+    tmp_paths: list[Path] = []
+    try:
+        if is_frame:
+            if any(v is not None for v in (format, layout, has_header, column_names)):
+                raise ScanUsageError(
+                    "format, layout, has_header and column_names apply to a file path, "
+                    "not to a DataFrame."
+                )
+            check_scan_options(rows, strategy)
+            # A fixed name: the caller's label never reaches the temp folder.
+            descriptors = {
+                source_label or "dataframe": _stage_source_entry("scan", data, tmp_paths)
+            }
+        else:
+            descriptors, _ = resolve_sources(
+                [Path(data)],
+                fmt=format,
+                layout=Path(layout) if isinstance(layout, str) else layout,
+                has_header=has_header,
+                column_names=column_names,
+                spelling=API_SPELLING,
+            )
+            if source_label:
+                descriptors = {source_label: next(iter(descriptors.values()))}
+        prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
+        core = scan_descriptors(prepared, rows=rows, strategy=strategy).core
+    finally:
+        for tmp_path in tmp_paths:
+            tmp_path.unlink(missing_ok=True)
+    if is_frame:
+        core["tables"][0]["descriptor"]["path"] = "<dataframe>"
+    return core

@@ -179,3 +179,64 @@ def test_explain_retired_topic_is_a_usage_error_and_never_suggested():
     human = runner.invoke(app, ["explain", RETIRED_NAME])
     assert human.exit_code == 1
     assert "unknown topic" in human.stderr.lower()
+
+
+def _flat(*argv: str) -> str:
+    result = runner.invoke(app, list(argv))
+    assert result.exit_code == 0, result.output
+    # Rich draws a panel border on each wrapped line; drop it so a phrase split across lines joins.
+    return " ".join(result.output.replace("│", " ").split())
+
+
+def test_chunked_text_states_the_nondeterministic_categorical_limits():
+    """Engine 0.28.4 refuses a non-deterministic categorical for --chunked on uneven weights
+    (categorical_nondeterministic_not_chunk_safe) and on an unsupported `when`
+    (chunked_categorical_nondeterministic_when_not_supported); both surfaces must say so."""
+    for argv in (("explain", "chunked"), ("run", "--help")):
+        text = _flat(*argv)
+        assert "[1, 1e-9, 1, 1]" in text, argv
+        assert "`when`" in text and "text or null" in text, argv
+
+
+def test_chunked_text_says_chunked_can_run_compiled_kernels():
+    """PARQUET-CHUNKED-NULLABLE-INT S2 (AT-C15): after `--chunked` moved to the engine entry
+    that can run compiled kernels, no text may call pandas its only substrate."""
+    for argv in (
+        ("explain", "chunked"),
+        ("explain", "native"),
+        ("explain", "substrate"),
+        ("run", "--help"),
+    ):
+        text = _flat(*argv)
+        assert "compiled kernel" in text, argv
+        assert "chunked stream (native)" in text or "chunked stream" in text, argv
+        assert "pandas chunked path" not in text, argv
+        assert "pandas is the only masking substrate" not in text, argv
+        assert "only substrate for both plain and --chunked" not in text, argv
+        assert "byte-identical to a plain run" not in text, argv
+    assert "chunked stream (pandas)" in _flat("explain", "native")
+    substrate = _flat("explain", "substrate")
+    assert "one execution adapter" not in substrate
+    assert "A plain run uses the engine's unified slice" in substrate
+    assert "it can also run with no kernel" in substrate
+    assert "Being admitted is not running a kernel" in substrate
+    assert "A --chunked run is the strict stream of the same run, with the same rule" in substrate
+    assert "run_mask_chunked" not in substrate
+    assert "--no-native forces pandas on both" in substrate
+
+
+def test_chunked_text_matches_the_strict_stream_surface():
+    """RUN-STREAM S2b: `--chunked` is the strict stream of the one pipeline call. A fixed_width
+    SOURCE streams; a fixed_width TARGET and CSV inside a zip or tar archive are still refused."""
+    for argv in (("explain", "chunked"), ("run", "--help")):
+        text = _flat(*argv)
+        assert "run_mask_chunked" not in text, argv
+        assert "fixed_width sources and targets" not in text, argv
+    text = _flat("explain", "chunked")
+    assert "fixed_width sources stream" in text
+    assert "a fixed_width target, and a CSV target inside a zip or tar archive" in text
+    assert "A plain run may keep an eligible source lazy" in text
+    assert "A CSV target is byte-identical, except that an empty Parquet source" in text
+    assert "(one thread)" not in text and "one thread" not in text
+    assert "--explain-plan works with --chunked" in text
+    assert "never changes the exit code. Not supported with --chunked" not in _flat("run", "--help")

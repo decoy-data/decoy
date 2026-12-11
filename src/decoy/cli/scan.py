@@ -23,7 +23,8 @@ non-negotiable disciplines:
   any aggregate that could expose raw cell data. `--output` writes the
   value-free `scan-set/v1` core as well.
 
-Reuses the engine's `profile_columns` function. Does NOT reimplement detection.
+Reaches the engine's `scan_sources` only through `decoy.cli.scanning`. Does NOT reimplement
+detection.
 """
 
 from __future__ import annotations
@@ -35,22 +36,25 @@ from pathlib import Path
 
 import typer
 
-from decoy._row_sample import sample_frame
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
-from decoy.cli.io import ScanSetFormatError, load_scan_set, select_table
+from decoy.cli.io import ScanSetFormatError, explicit_project, is_uri, load_scan_set, select_table
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
+    SCAN_EPILOG,
     SampleStrategy,
     diff_scan_sets,
     pii_bucket,
     saved_field_facts,
 )
+from decoy.cli.scanning._diff_render import render_diff_tables
+from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
+from decoy.safe_url import Locator
 from decoy.ui.card import render_card
-from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
+from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
-from decoy.ui.theme import code, error, hint, risk_high, risk_med, success
+from decoy.ui.theme import code, hint, risk_high, risk_med, success
 
 _SCAN_GROUP_HELP = (
     "Profile a dataset for PII and re-identification risk. `decoy scan "
@@ -87,294 +91,19 @@ class InputFormat(str, Enum):
     fixed_width = "fixed-width"
 
 
-# File extensions that map to fixed-width format (require --layout).
-_FIXED_WIDTH_EXTENSIONS: frozenset[str] = frozenset({".fwf", ".dat", ".fixed", ".fw"})
-# File extensions that map to parquet format.
-_PARQUET_EXTENSIONS: frozenset[str] = frozenset({".parquet", ".pq"})
-
 # Suffixes that almost certainly mean "this is raw data, not a saved scan."
 # Used by `_emit_load_error` to swap the generic JSON parse hint for a
 # specific "scan it first" suggestion.
 _RAW_DATA_SUFFIXES = {".csv", ".tsv", ".txt", ".parquet", ".json.gz", ".jsonl"}
 
 
-_SCAN_EPILOG = """\
-Examples:
-
-  decoy scan data.csv --has-header
-    Profile a CSV: row/field counts, PII candidates (as suggestions), reid risk.
-    A CSV always needs --has-header or --no-header: scan never guesses.
-    Reads the first 10 000 rows by default and labels the counts a sample, with
-    no key candidates (--rows 0 reads every row and gives whole-file numbers).
-
-  decoy scan customers.csv orders.csv --has-header
-    Scan several files in one run: one table each, named from the file stem.
-
-  decoy scan raw.csv --no-header --column-names id,name,email
-    A headerless CSV: row 1 is data, the names come from you.
-
-  decoy scan data.csv --has-header --show-fields
-    Per-field detail: dtype, null_rate, distinct_count, PII candidate flag.
-
-  decoy scan data.csv --has-header --rows 50000 --strategy random
-    Sample 50K random rows instead of the first 10 000.
-
-  decoy scan data.csv --has-header --output scan.json
-    Save the value-free scan to scan.json, then: decoy scan fields scan.json
-
-  decoy scan data.csv --has-header --output -
-    Stream the scan JSON to stdout for downstream tooling.
-
-  decoy scan records.fwf --layout layout.yaml
-    Scan a fixed-width file using an explicit column layout.
-    Layout YAML: columns: [{name: id, start: 0, width: 5}, ...]
-
-HONESTY: PII candidates are SUGGESTIONS based on pattern matching. They
-are NOT authoritative classifications. You review each flagged field and decide
-what masking to apply. Decoy never auto-classifies PII.
-
-No raw cell values appear in the inline output or in --output. Field stats
-include dtype, null_rate, distinct_count only.
-
-See also: decoy scan fields, decoy scan show, decoy scan diff,
-  decoy explain scan, decoy validate.
-"""
-
-
-_FIELDS_EPILOG = """\
-Examples:
-
-  decoy scan fields scan.json
-    List every field with PII score, bucket, quasi-identifier flag.
-
-  decoy scan fields scan.json --pii high --quasi
-    Only fields that are high PII *and* part of a quasi-identifier group.
-
-  decoy scan fields scan.json --json | jq '.fields[].name'
-    Pipe just the matching field names somewhere else.
-
-See also: decoy scan, decoy scan show.
-"""
-
-
-_SHOW_EPILOG = """\
-Examples:
-
-  decoy scan show scan.json ssn
-    Per-field detail card -- type, PII score, detectors, QI. No cell values.
-
-  decoy scan show scan.json email --json
-    Same data as a structured JSON envelope.
-
-  decoy scan data.csv --has-header --output - | decoy scan show - ssn
-    Pipe a fresh scan straight in.
-
-See also: decoy scan, decoy scan fields.
-"""
-
-
-_DIFF_EPILOG = """\
-Examples:
-
-  decoy scan diff baseline.json new.json
-    Print field-, PII-, QI-, and risk-level differences between two scans.
-
-  decoy scan diff baseline.json new.json --strict
-    Same, but exit 4 on drift (PII bucket bumped up, new high-PII field, or
-    new quasi-identifier group). Wire this into CI.
-
-  decoy scan diff baseline.json new.json --json | jq '.drift'
-    Boolean drift flag for scripting.
-
-See also: decoy scan, decoy scan fields.
-"""
-
-
 scan_app = typer.Typer(
     name="scan",
     cls=make_default_group("_scan"),
     help=_SCAN_GROUP_HELP,
-    epilog=_SCAN_EPILOG,
+    epilog=SCAN_EPILOG,
     no_args_is_help=True,
 )
-
-
-# ---------------------------------------------------------------------------
-# Source loaders (format dispatch + sampling). Moved from the old scan group with `scan`.
-# ---------------------------------------------------------------------------
-
-
-def _infer_format(path: Path) -> InputFormat:
-    """Infer InputFormat from the file extension.
-
-    Returns fixed_width for known fixed-width extensions, parquet for
-    parquet extensions, and delimited for everything else (CSV/TSV).
-    """
-    suffix = path.suffix.lower()
-    if suffix in _PARQUET_EXTENSIONS:
-        return InputFormat.parquet
-    if suffix in _FIXED_WIDTH_EXTENSIONS:
-        return InputFormat.fixed_width
-    return InputFormat.delimited
-
-
-def _parse_layout(layout_path: Path) -> list[dict]:
-    """Load a layout spec from a YAML or JSON file.
-
-    Expected shape (YAML or JSON):
-        columns:
-          - name: field_name
-            start: 0      # 0-indexed start position (inclusive)
-            width: 10     # column width in characters
-
-    Returns the `columns` list.
-    """
-    import json as _json_mod
-
-    import yaml as _yaml
-
-    text = layout_path.read_text(encoding="utf-8")
-    try:
-        data = _yaml.safe_load(text)
-    except Exception:
-        data = _json_mod.loads(text)
-
-    if not isinstance(data, dict) or "columns" not in data:
-        raise ValueError(
-            f"Layout file {layout_path.name} must be a mapping with a 'columns' key. "
-            "Each column must have 'name', 'start', and 'width'."
-        )
-
-    columns = data["columns"]
-    if not isinstance(columns, list):
-        raise ValueError(
-            f"Layout file {layout_path.name}: 'columns' must be a list of column dicts, "
-            f"got {type(columns).__name__}. Each column needs a string 'name' and integer 'start'/'width'."
-        )
-
-    for i, col in enumerate(columns):
-        if not isinstance(col, dict):
-            raise ValueError(
-                f"layout column {i}: expected a dict, got {type(col).__name__} - "
-                "each column needs a string 'name' and integer 'start'/'width'."
-            )
-        name = col.get("name")
-        if not isinstance(name, str) or not name.strip():
-            raise ValueError(
-                f"layout column {i} ({name!r}): missing or empty 'name' - "
-                "each column needs a string 'name' and integer 'start'/'width'."
-            )
-        for key in ("start", "width"):
-            val = col.get(key)
-            if val is None:
-                raise ValueError(
-                    f"layout column {i} ({name!r}): missing '{key}' - "
-                    "each column needs a string 'name' and integer 'start'/'width'."
-                )
-            try:
-                int_val = int(val)
-            except (TypeError, ValueError):
-                raise ValueError(
-                    f"layout column {i} ({name!r}): '{key}' must be an integer, got {val!r} - "
-                    "each column needs a string 'name' and integer 'start'/'width'."
-                )
-            if key == "start" and int_val < 0:
-                raise ValueError(
-                    f"layout column {i} ({name!r}): 'start' must be >= 0, got {int_val} - "
-                    "each column needs a string 'name' and integer 'start'/'width'."
-                )
-            if key == "width" and int_val <= 0:
-                raise ValueError(
-                    f"layout column {i} ({name!r}): 'width' must be > 0, got {int_val} - "
-                    "each column needs a string 'name' and integer 'start'/'width'."
-                )
-
-    return list(columns)
-
-
-def _load_csv_with_sampling(path: Path, rows: int | None, strategy: SampleStrategy):
-    import pandas as pd
-
-    if strategy is SampleStrategy.full or rows is None:
-        return pd.read_csv(path)
-    if strategy is SampleStrategy.head:
-        return pd.read_csv(path, nrows=rows)
-    if strategy is SampleStrategy.random:
-        df = pd.read_csv(path)
-        if len(df) <= rows:
-            return df
-        return sample_frame(df, rows, 42)
-    return pd.read_csv(path)
-
-
-def _load_parquet_with_sampling(path: Path, rows: int | None, strategy: SampleStrategy):
-    """Load a Parquet file into a DataFrame, respecting the row cap and strategy.
-
-    pyarrow is a core decoy-engine dependency so it is always available.
-    For Parquet, 'head' and 'random' sampling work on the in-memory DataFrame
-    after loading. Future optimization could use pyarrow row groups for head.
-    """
-    from decoy.cli._sources import read_file
-
-    df = read_file(path, "parquet", None, table=path.stem)
-    if rows is None or strategy is SampleStrategy.full or len(df) <= rows:
-        return df
-    if strategy is SampleStrategy.head:
-        return df.head(rows)
-    if strategy is SampleStrategy.random:
-        return sample_frame(df, rows, 42)
-    return df
-
-
-def _load_fixed_width_with_sampling(
-    path: Path,
-    layout: list[dict],
-    rows: int | None,
-    strategy: SampleStrategy,
-):
-    """Load a fixed-width file into a DataFrame using an explicit layout spec.
-
-    Layout must be a list of dicts with 'name', 'start', and 'width' keys.
-    Maps to pandas read_fwf colspecs=(list of (start, start+width)) tuples.
-    """
-    import pandas as pd
-
-    names = [col["name"] for col in layout]
-    colspecs = [(int(col["start"]), int(col["start"]) + int(col["width"])) for col in layout]
-
-    if strategy is SampleStrategy.full or rows is None:
-        return pd.read_fwf(path, colspecs=colspecs, names=names, header=None)
-
-    if strategy is SampleStrategy.head:
-        return pd.read_fwf(path, colspecs=colspecs, names=names, header=None, nrows=rows)
-
-    # random: load all then sample
-    df = pd.read_fwf(path, colspecs=colspecs, names=names, header=None)
-    if len(df) <= rows:
-        return df
-    return sample_frame(df, rows, 42)
-
-
-def _load_data(
-    path: Path,
-    fmt: InputFormat,
-    layout: list[dict] | None,
-    rows: int | None,
-    strategy: SampleStrategy,
-):
-    """Format-dispatching loader for all supported input formats."""
-    if fmt is InputFormat.parquet:
-        return _load_parquet_with_sampling(path, rows, strategy)
-    if fmt is InputFormat.fixed_width:
-        if not layout:
-            raise ValueError(
-                f"Fixed-width input requires --layout: column boundaries in {path.name} "
-                "are ambiguous without an explicit layout spec. "
-                "Run: decoy scan <file> --layout <layout.yaml>"
-            )
-        return _load_fixed_width_with_sampling(path, layout, rows, strategy)
-    # Default: delimited (CSV/TSV)
-    return _load_csv_with_sampling(path, rows, strategy)
 
 
 # ---------------------------------------------------------------------------
@@ -386,16 +115,16 @@ def _is_quasi(name: str, qi_groups: list) -> bool:
     return any(name in g for g in qi_groups)
 
 
-def _looks_like_raw_data(scan_path: str) -> bool:
+def _looks_like_raw_data(scan_path: Locator) -> bool:
     """True when the path is almost certainly raw data, not a saved scan.
 
     Suffix check first (cheap + decisive); content sniff as a fallback for
     paths without a recognised suffix. Stays lenient -- only triggers the
     'scan it first' hint when we're confident.
     """
-    if scan_path == "-":
+    if scan_path.is_stdin:
         return False
-    p = Path(scan_path)
+    p = scan_path.path
     suffix = p.suffix.lower()
     if suffix in _RAW_DATA_SUFFIXES:
         return True
@@ -410,9 +139,7 @@ def _looks_like_raw_data(scan_path: str) -> bool:
     return bool(head) and head[0] != "{"
 
 
-def _emit_load_error(
-    state: OutputState, scan: str, exc: Exception, command_name: str
-) -> None:
+def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_name: str) -> None:
     """Friendly error UX when a scan path won't load.
 
     Detects three cases: missing file, raw-data-mistaken-for-scan, and
@@ -420,42 +147,36 @@ def _emit_load_error(
     (cause line + verb-sentence hint).
     """
     raw_data = _looks_like_raw_data(scan)
+    shown = str(scan)
     if raw_data:
-        label = Path(scan).name
+        label = scan.name
         message = f"{label} looks like raw data, not a saved scan JSON."
-        scan_cmd = f"decoy scan {scan} --has-header --output scan.json"
+        scan_cmd = f"decoy scan {shown} --has-header --output scan.json"
     elif isinstance(exc, FileNotFoundError):
-        message = f"could not open {scan}: file not found."
+        message = f"could not open {shown}: file not found."
         scan_cmd = None
     elif isinstance(exc, _json.JSONDecodeError):
-        message = f"could not parse {scan} as JSON ({exc.msg})."
+        message = f"could not parse {shown} as JSON ({exc.msg})."
+        scan_cmd = None
+    elif isinstance(exc, ScanSetFormatError):
+        message = str(exc)  # fixed text: an exact version tag at most, else table names
         scan_cmd = None
     else:
-        message = str(exc)
+        # An OSError text can quote file content; name the type only.
+        message = f"could not load {shown} ({type(exc).__name__})."
         scan_cmd = None
 
-    if state.mode is OutputMode.json:
-        emit_json(
-            state,
-            {
-                "command": command_name,
-                "status": "error",
-                "scan": scan,
-                "error": message,
-            },
-        )
-    elif state.mode is not OutputMode.quiet:
-        state.err_console.print(error("error:"), message)
-        if scan_cmd is not None:
-            state.err_console.print(
-                " ", hint("hint:"), "scan it first:", code(scan_cmd),
-            )
-        else:
-            state.err_console.print(
-                " ", hint("hint:"),
-                "pass the JSON file produced by",
-                code("decoy scan --output scan.json"),
-            )
+    emit_error(
+        state,
+        command_name,
+        message,
+        hint=(
+            f"scan it first: {scan_cmd}"
+            if scan_cmd is not None
+            else "pass the JSON file produced by decoy scan --output scan.json"
+        ),
+        context={"scan": shown},
+    )
 
 
 _TABLE_HELP = "Table to read when the saved scan holds more than one."
@@ -464,9 +185,9 @@ _TABLE_HELP = "Table to read when the saved scan holds more than one."
 _LOAD_ERRORS = (ScanSetFormatError, FileNotFoundError, _json.JSONDecodeError, OSError)
 
 
-def _read_table(scan: str, table: str | None) -> dict:
+def _read_table(scan: Locator, table: str | None) -> dict:
     """A saved scan's one table (raises one of `_LOAD_ERRORS`)."""
-    return select_table(load_scan_set(scan), table)
+    return select_table(load_scan_set(scan.raw), table)
 
 
 # ---------------------------------------------------------------------------
@@ -474,12 +195,18 @@ def _read_table(scan: str, table: str | None) -> dict:
 # ---------------------------------------------------------------------------
 
 
+# One literal per code, so each can be found with grep.
+_REMOTE_SOURCE = ("source", "scan.remote_source")
+_REMOTE_LAYOUT = ("layout", "scan.remote_layout")
+_REMOTE_OUTPUT = ("output", "scan.remote_output")
+_REMOTE_LIBRARY = ("library", "scan.remote_library")
+
+
 def _scan(
-    sources: list[Path] = typer.Argument(
+    ctx: typer.Context,
+    sources: list[str] = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        metavar="SOURCES...",
         help="Files to scan (CSV, Parquet, or fixed-width), one table each.",
     ),
     show_fields: bool = typer.Option(
@@ -500,10 +227,11 @@ def _scan(
         "--strategy",
         help="Sampling strategy when --rows bounds the scan (ignored for --rows 0).",
     ),
-    out: Path | None = typer.Option(
+    out: str | None = typer.Option(
         None,
         "--output",
         "-o",
+        metavar="PATH",
         help=(
             "Save the value-free scan JSON to this path. Use - for stdout. "
             "Without --output nothing is written to disk."
@@ -518,10 +246,10 @@ def _scan(
             "fixed-width always requires --layout."
         ),
     ),
-    layout: Path | None = typer.Option(
+    layout: str | None = typer.Option(
         None,
         "--layout",
-        exists=False,  # checked manually to give a cleaner error message
+        metavar="PATH",
         help=(
             "Layout spec (YAML or JSON) for fixed-width input. "
             "Required when format is fixed-width. "
@@ -543,6 +271,9 @@ def _scan(
     ),
     detectors: str | None = _scanning.DETECTORS_OPTION,
     ner_model: str | None = _scanning.NER_MODEL_OPTION,
+    save: bool = _scanning.SAVE_OPTION,
+    library: str | None = _scanning.LIBRARY_OPTION,
+    output_detail: bool = _scanning.OUTPUT_DETAIL_OPTION,
     json_: bool = typer.Option(
         False,
         "--json",
@@ -568,19 +299,43 @@ def _scan(
     """
     from decoy.cli.scanning import run_scan
 
+    state = setup_output(json_, quiet, verbose)
+    # Strs, not Paths: Typer would turn `s3://u:pw@h/x` into `s3:/u:pw@h/x` and print it in its
+    # not-found error. Raw text is refused before any Path exists; `run_scan` checks existence.
+    remote = [(r, _REMOTE_SOURCE) for r in sources] + [
+        (layout, _REMOTE_LAYOUT),
+        (out, _REMOTE_OUTPUT),
+        (library, _REMOTE_LIBRARY),
+    ]
+    for raw, (name, code_) in remote:
+        if raw is not None and is_uri(raw):
+            msg = f"The {name} must be a local file; cloud locations are not supported here."
+            emit_error(state, "scan", msg, code=code_)
+            raise typer.Exit(code=EXIT_USAGE)
+    for raw in sources:  # Click's own wording and usage line, now that no URL is left
+        if not Path(raw).exists():
+            raise typer.BadParameter(
+                f"File '{Locator(raw)}' does not exist.", param_hint="SOURCES..."
+            )
+        if Path(raw).is_dir():
+            raise typer.BadParameter(
+                f"File '{Locator(raw)}' is a directory.", param_hint="SOURCES..."
+            )
+
     run_scan(
-        setup_output(json_, quiet, verbose),
-        sources=sources,
+        state,
+        sources=[Path(r) for r in sources],
         show_fields=show_fields,
         rows=rows,
         strategy=strategy.value,
-        out=out,
+        out=Path(out) if out is not None else None,
         fmt=fmt.value if fmt is not None else None,
-        layout=layout,
+        layout=Path(layout) if layout is not None else None,
         has_header=has_header,
         column_names=column_names,
         detectors=detectors,
         ner_model=ner_model,
+        saving=_scanning.ScanSaveRequest(save, library, output_detail, explicit_project(ctx)),
     )
 
 
@@ -590,15 +345,15 @@ def _scan(
 
 
 def _fields(
-    scan: str = typer.Argument(
-        ..., help="Path to a saved scan JSON, or `-` for stdin."
-    ),
+    scan: str = typer.Argument(..., help="Path to a saved scan JSON, or `-` for stdin."),
     pii: PiiLevel | None = typer.Option(
-        None, "--pii",
+        None,
+        "--pii",
         help="Filter to fields whose PII score falls in this bucket.",
     ),
     quasi: bool = typer.Option(
-        False, "--quasi",
+        False,
+        "--quasi",
         help="Only fields that participate in any quasi-identifier group.",
     ),
     table: str | None = typer.Option(None, "--table", help=_TABLE_HELP),
@@ -619,11 +374,12 @@ def _fields(
     `decoy scan show`.
     """
     state = setup_output(json_, quiet, verbose)
+    loc = Locator(scan)  # prints as the safe form; only `_read_table` takes `.raw`
 
     try:
-        data = _read_table(scan, table)
+        data = _read_table(loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, scan, exc, "scan fields")
+        _emit_load_error(state, loc, exc, "scan fields")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     fields = data.get("fields", [])
@@ -651,7 +407,7 @@ def _fields(
             {
                 "command": "scan fields",
                 "status": "ok",
-                "scan": scan,
+                "scan": str(loc),
                 "matched": len(rows),
                 "total": total,
                 "fields": rows,
@@ -662,13 +418,16 @@ def _fields(
     if state.mode is OutputMode.quiet:
         return
 
-    label = Path(scan).name if scan != "-" else "stdin"
+    label = loc.name if not loc.is_stdin else "stdin"
     if not rows:
         state.console.print(hint(f"No fields match in {label} (scanned {total})."))
         return
 
     table = make_table(
-        "Field", "PII score", "Bucket", "QI",
+        "Field",
+        "PII score",
+        "Bucket",
+        "QI",
         title=f"Fields in {label} ({len(rows)} of {total})",
     )
     for r in rows:
@@ -689,9 +448,9 @@ def _fields(
         )
     state.console.print(table)
 
-    if rows and scan != "-":
+    if rows and not loc.is_stdin:
         first = rows[0]["name"]
-        state.console.print(hint("Next:"), code(f"decoy scan show {scan} {first}"))
+        state.console.print(hint("Next:"), code(f"decoy scan show {loc} {first}"))
 
 
 # ---------------------------------------------------------------------------
@@ -700,9 +459,7 @@ def _fields(
 
 
 def _show(
-    scan: str = typer.Argument(
-        ..., help="Path to a saved scan JSON, or `-` for stdin."
-    ),
+    scan: str = typer.Argument(..., help="Path to a saved scan JSON, or `-` for stdin."),
     field: str = typer.Argument(..., help="Field name to inspect."),
     table: str | None = typer.Option(None, "--table", help=_TABLE_HELP),
     json_: bool = typer.Option(
@@ -722,11 +479,12 @@ def _show(
     values and sentinel values of a legacy scan are never printed.
     """
     state = setup_output(json_, quiet, verbose)
+    loc = Locator(scan)  # prints as the safe form; only `_read_table` takes `.raw`
 
     try:
-        data = _read_table(scan, table)
+        data = _read_table(loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, scan, exc, "scan show")
+        _emit_load_error(state, loc, exc, "scan show")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     fields = data.get("fields", [])
@@ -735,31 +493,21 @@ def _show(
     if matched is None:
         names = [str(f.get("name", "")) for f in fields]
         suggestion = difflib.get_close_matches(field, names, n=1)
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "scan show",
-                    "status": "error",
-                    "scan": scan,
-                    "field": field,
-                    "error": f"Field {field!r} not in scan.",
-                    "suggestion": suggestion[0] if suggestion else None,
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(
-                error("error:"), f"Field {field!r} not in scan."
-            )
-            if suggestion:
-                state.err_console.print(
-                    " ", hint("hint:"), "did you mean", code(suggestion[0]),
-                )
-            else:
-                state.err_console.print(
-                    " ", hint("hint:"), "list all fields with",
-                    code(f"decoy scan fields {scan}"),
-                )
+        emit_error(
+            state,
+            "scan show",
+            f"Field {field!r} not in scan.",
+            hint=(
+                f"did you mean {suggestion[0]}"
+                if suggestion
+                else f"list all fields with decoy scan fields {loc}"
+            ),
+            context={
+                "scan": str(loc),
+                "field": field,
+                "suggestion": suggestion[0] if suggestion else None,
+            },
+        )
         raise typer.Exit(code=EXIT_USAGE)
 
     qi_groups = data.get("quasi_identifier_groups", [])
@@ -774,7 +522,7 @@ def _show(
             {
                 "command": "scan show",
                 "status": "ok",
-                "scan": scan,
+                "scan": str(loc),
                 "field": matched,
                 "basis": data["basis"],
                 "scanned_rows": data["scanned_rows"],
@@ -800,8 +548,8 @@ def _show(
         facts.append(("Quasi-identifier in", qi_str))
 
     next_hint = None
-    if scan != "-":
-        next_hint = f"decoy scan fields {scan}"
+    if not loc.is_stdin:
+        next_hint = f"decoy scan fields {loc}"
 
     render_card(
         state,
@@ -818,14 +566,15 @@ def _show(
 
 
 def _diff(
-    old: str = typer.Argument(
-        ..., help="Path to the older saved scan JSON, or `-` for stdin."
+    old: str | None = typer.Argument(
+        None, help="Older saved scan: a JSON file, a library record id or ref, or `-` for stdin."
     ),
-    new: str = typer.Argument(
-        ..., help="Path to the newer saved scan JSON, or `-` for stdin."
-    ),
+    new: str | None = typer.Argument(None, help="Newer saved scan, named the same way."),
+    latest: bool = _scanning.LATEST_OPTION,
+    library: str | None = _scanning.DIFF_LIBRARY_OPTION,
     strict: bool = typer.Option(
-        False, "--strict",
+        False,
+        "--strict",
         help="Exit 4 on drift -- any PII bucket bumped up, any new high-PII field, or any new quasi-identifier group.",
     ),
     table: str | None = typer.Option(None, "--table", help=_TABLE_HELP),
@@ -847,35 +596,45 @@ def _diff(
     -- the scans are JSON; raw data never enters the CLI.
     """
     state = setup_output(json_, quiet, verbose)
+    if latest == (old is not None or new is not None) or (old is None) != (new is None):
+        emit_error(
+            state,
+            "scan diff",
+            "give OLD and NEW, or --latest alone.",
+            hint="decoy scan diff OLD NEW, or decoy scan diff --latest",
+        )
+        raise typer.Exit(code=EXIT_USAGE)
+    failure: Exception | None = None
+    try:
+        old, new = _scanning.resolve_pair(old, new, latest, library)
+    except _LOAD_ERRORS as exc:
+        failure = exc
+    if failure is not None:  # outside the handler: the exit carries no exception context
+        _emit_load_error(state, Locator(old or "-"), failure, "scan diff")
+        raise typer.Exit(code=EXIT_USAGE)
+    old_loc, new_loc = (
+        Locator(str(old)),
+        Locator(str(new)),
+    )  # print as the safe form; only the reader takes `.raw`
 
-    if old == "-" and new == "-":
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "scan diff",
-                    "status": "error",
-                    "error": "only one of OLD or NEW can be `-` (stdin).",
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(
-                error("error:"), "only one of OLD or NEW can be `-` (stdin)."
-            )
-            state.err_console.print(
-                " ", hint("hint:"), "pipe one scan, pass the other as a path."
-            )
+    if old_loc.is_stdin and new_loc.is_stdin:
+        emit_error(
+            state,
+            "scan diff",
+            "only one of OLD or NEW can be `-` (stdin).",
+            hint="pipe one scan, pass the other as a path.",
+        )
         raise typer.Exit(code=EXIT_USAGE)
 
     try:
-        old_data = _read_table(old, table)
+        old_data = _read_table(old_loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, old, exc, "scan diff")
+        _emit_load_error(state, old_loc, exc, "scan diff")
         raise typer.Exit(code=EXIT_USAGE) from None
     try:
-        new_data = _read_table(new, table)
+        new_data = _read_table(new_loc, table)
     except _LOAD_ERRORS as exc:
-        _emit_load_error(state, new, exc, "scan diff")
+        _emit_load_error(state, new_loc, exc, "scan diff")
         raise typer.Exit(code=EXIT_USAGE) from None
 
     diff = diff_scan_sets(old_data, new_data)
@@ -890,8 +649,8 @@ def _diff(
             {
                 "command": "scan diff",
                 "status": "ok",
-                "old": old,
-                "new": new,
+                "old": str(old_loc),
+                "new": str(new_loc),
                 "summary": {
                     "added": len(added_rows),
                     "removed": len(removed_rows),
@@ -922,8 +681,8 @@ def _diff(
         return
 
     facts: list[tuple[str, str]] = [
-        ("Old", old if old != "-" else "stdin"),
-        ("New", new if new != "-" else "stdin"),
+        ("Old", str(old_loc) if not old_loc.is_stdin else "stdin"),
+        ("New", str(new_loc) if not new_loc.is_stdin else "stdin"),
         ("Fields added", str(len(added_rows))),
         ("Fields removed", str(len(removed_rows))),
         ("PII bucket increased", str(len(pii_increased))),
@@ -937,10 +696,10 @@ def _diff(
 
     status_token = "warn" if drift else "ok"
     next_hint = None
-    if pii_increased and new != "-":
-        next_hint = f"decoy scan show {new} {pii_increased[0]['name']}"
-    elif new_high_pii and new != "-":
-        next_hint = f"decoy scan show {new} {new_high_pii[0]['name']}"
+    if pii_increased and not new_loc.is_stdin:
+        next_hint = f"decoy scan show {new_loc} {pii_increased[0]['name']}"
+    elif new_high_pii and not new_loc.is_stdin:
+        next_hint = f"decoy scan show {new_loc} {new_high_pii[0]['name']}"
 
     render_card(
         state,
@@ -950,69 +709,7 @@ def _diff(
         status=status_token,
     )
 
-    if pii_increased:
-        t = make_table("Field", "Old", "New", title="PII bucket increased")
-        for r in pii_increased:
-            new_cell_text = f"{r['new_bucket']} ({r['new_score']:.2f})"
-            if r["new_bucket"] == "high":
-                new_cell = risk_high(new_cell_text)
-            elif r["new_bucket"] == "med":
-                new_cell = risk_med(new_cell_text)
-            else:
-                new_cell = new_cell_text
-            t.add_row(
-                r["name"],
-                f"{r['old_bucket']} ({r['old_score']:.2f})",
-                new_cell,
-            )
-        state.console.print(t)
-
-    if pii_decreased:
-        t = make_table("Field", "Old", "New", title="PII bucket decreased")
-        for r in pii_decreased:
-            t.add_row(
-                r["name"],
-                f"{r['old_bucket']} ({r['old_score']:.2f})",
-                f"{r['new_bucket']} ({r['new_score']:.2f})",
-            )
-        state.console.print(t)
-
-    if added_rows:
-        t = make_table("Field", "PII score", "Bucket", title="Fields added")
-        for r in added_rows:
-            score = r["pii_score"]
-            score_cell = f"{score:.2f}" if isinstance(score, (int, float)) else "-"
-            bucket = r["pii_bucket"]
-            if bucket == "high":
-                bucket_cell = risk_high(bucket)
-            elif bucket == "med":
-                bucket_cell = risk_med(bucket)
-            else:
-                bucket_cell = hint(bucket)
-            t.add_row(r["name"], score_cell, bucket_cell)
-        state.console.print(t)
-
-    if removed_rows:
-        t = make_table(
-            "Field", "PII score (was)", "Bucket (was)", title="Fields removed"
-        )
-        for r in removed_rows:
-            score = r["pii_score"]
-            score_cell = f"{score:.2f}" if isinstance(score, (int, float)) else "-"
-            t.add_row(r["name"], score_cell, r["pii_bucket"])
-        state.console.print(t)
-
-    if qi_added:
-        t = make_table("Group", title="Quasi-identifier groups added")
-        for g in qi_added:
-            t.add_row("(" + " + ".join(g) + ")")
-        state.console.print(t)
-
-    if qi_removed:
-        t = make_table("Group", title="Quasi-identifier groups removed")
-        for g in qi_removed:
-            t.add_row("(" + " + ".join(g) + ")")
-        state.console.print(t)
+    render_diff_tables(state, diff)
 
     if not drift and not (pii_decreased or removed_rows or qi_removed or added_rows):
         state.console.print(success("No drift detected."))
@@ -1024,9 +721,9 @@ def _diff(
 # The hidden default command: `decoy scan SOURCE` (no subcommand) routes here
 # via the shared default-command group. Hidden so it stays out of help / the
 # generated reference / completion, while the group can still dispatch to it.
-scan_app.command(name="_scan", hidden=True, epilog=_SCAN_EPILOG)(_scan)
-scan_app.command(name="fields", epilog=_FIELDS_EPILOG)(_fields)
-scan_app.command(name="show", epilog=_SHOW_EPILOG)(_show)
-scan_app.command(name="diff", epilog=_DIFF_EPILOG)(_diff)
+scan_app.command(name="_scan", hidden=True, epilog=SCAN_EPILOG)(_scan)
+scan_app.command(name="fields", epilog=FIELDS_EPILOG)(_fields)
+scan_app.command(name="show", epilog=SHOW_EPILOG)(_show)
+scan_app.command(name="diff", epilog=DIFF_EPILOG)(_diff)
 
 __all__ = ["scan_app"]
