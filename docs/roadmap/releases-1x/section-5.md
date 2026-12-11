@@ -237,7 +237,7 @@ prerequisites that lane steps wait for. "Needs first" is the only place that lis
 | Release build script hardening; installer, doctor and update check (release) | 1.3 (order: Release build script hardening goes before 90a and PIP-NATIVE-EXTRA reuse the script) (order: Installer, doctor and update check goes before PIP-NATIVE-EXTRA) | none | none |
 | Fit quality and snapshot shape (generation) | 1.6 (order: Fit quality and snapshot shape goes before 24qb, COPULA, HC5-FIT-CLI and FB-016) | none | BEHAVIOR-VERSION (1.1), for the fixes that change output |
 | Type and label round trip (engine masking) | 1.8 (order: Type and label round trip goes before NESTED-NATIVE and AVRO-ORC) | none | none |
-| Structure and maintainability program (other); engine seam and private imports (CLI); flat test folders (tests) | the TNR rows and the last structure row | none | none |
+| Structure and maintainability program (other); engine seam and private imports (CLI); flat test folders (tests) | the TNR rows and STRUCTURE-REVIEW | none | none |
 | QA harness (tests) | the QA program | none | none |
 
 Where a lane step names one of these themes, it says "see placement". The earlier release owns the

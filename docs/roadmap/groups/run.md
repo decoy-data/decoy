@@ -87,7 +87,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 | Route-coverage phase 2: resident escape hatch | Post-V1 on demand (old list) | New option. |
 | Chunk-level resume (the table-level `--resume` is row 85, V1) | Post-V1 on demand (old list) | New option. |
 | X-07 Streaming and change-data-capture masking | Expansion candidates X-01 to X-25 | New run mode. Model-free; keeps the current determinism claim. |
-| 10 Deterministic sample output and dry run (FB-024) | DuckDB opportunities | New option. Placed: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
+| 10 Deterministic sample preview and dry run (FB-024) | DuckDB opportunities | New option. Placed: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
 | 19 Subset from non-Parquet sources (FB-033) | DuckDB opportunities | Turns a refusal into a success. Placed: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
 | 6 Composite multi-hop FK chains | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | Turns a coded decline into a success. |
 | 7 Job-outcome notifications (success and both) and CLI `--notify` | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | New condition and new flag. |

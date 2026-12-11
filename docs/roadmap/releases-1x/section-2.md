@@ -51,7 +51,7 @@ lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
 | 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, decided 2026-11-22) | about 1 |
 | 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, decided 2026-11-22) | 1 |
 | 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, decided 2026-11-22) | about 3 |
-| FB-024 dry run and sample output | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy run --dry-run` and a deterministic sample output, so a user can see the output without a full run; placed here on 2026-12-11 (decided); prerequisites are in the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
+| FB-024 dry run and sample preview | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy run --dry-run` and a deterministic sample output, so a user can see the output without a full run; placed here on 2026-12-11 (decided); prerequisites are in the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
 | FB-023 helper commands | [config](../groups/config.md), candidate in [feature-backlog.md](../feature-backlog.md) | `secret generate`, `ci init`, `subset init`, `report summary` and help panels; placed here on 2026-12-11 (decided); slot, status and prerequisites are in the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
 
 Policy items (findings E6, E7 and E8). They cost no slices in a minor:

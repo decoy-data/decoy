@@ -166,7 +166,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [WIDE-SIGNATURES] Config objects for the engine API: config objects beside the wide `run_pipeline` and `stream_table` signatures (sources: 2.0-holding.md#WIDE-SIGNATURES) {imp: L, size: M, wave: 2.0}
 - [FB-022] `decoy convert` suggestions: write the column classifier's type guesses as suggested rules in a `.decoy` file (sources: groups/config.md#candidates) {imp: L, size: S, wave: 3}
 - [FB-023] New helper commands: `secret generate`, `ci init`, `subset init`, `report summary` and help panels ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: inbox.md#first-user QA) {imp: M, size: S, wave: 2}
-- [FB-024] Sample output and dry run: `decoy run --dry-run` and a deterministic sample output ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/run.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 1}
+- [FB-024] Sample preview and dry run: `decoy run --dry-run` and a deterministic sample preview ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/run.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 1}
 - [FB-055] Hard-link-aware layout identity: two hard-linked target names count as separate destinations where the writer can keep them apart; today the layout gate refuses them ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: L, size: M, wave: 3}
 
 ## Init and scan
