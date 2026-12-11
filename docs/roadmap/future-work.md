@@ -79,7 +79,7 @@ This order applies inside the [Sequence](#sequence) above: rows for speed, effic
 | 5 | FK-CHUNKED-HASH-CHILD, then FK-CHUNKED-NATIVE | Foreign-key jobs on large tables are the next most common job. These keep them native. |
 | 6 | RUST-DATE-TEXT | Dates and free text are in almost every table. |
 | 7 | CHUNK-PARALLEL | Uses all cores on large files. It comes after the routing rows so it runs the final routes in parallel, not routes that are about to change. |
-| 8 | GEN-ONE-DRAW, then GEN-ARROW-HANDOFF and GEN-VECTOR-DRAWS | The generation speed program in its planned order. GEN-ONE-DRAW means each later speed-up is built once. |
+| 8 | GEN-ONE-DRAW, then GEN-ARROW-HANDOFF and the early GEN-VECTOR-DRAWS slices | The generation speed program in its planned order ([ROADMAP.md](../ROADMAP.md)). GEN-ONE-DRAW means each later speed-up is built once. The `statistical` slice of GEN-VECTOR-DRAWS comes after KEYED-ID-NATIVE. |
 | 9 | KEYED-ID-NATIVE | SSN, card number and the other keyed identifiers are in most masking configs. One Rust kernel serves the mask side and the generate side, so it follows the generation program's order in the roadmap. |
 | 10 | 64 CLI-CLOUD | S3 and GCS are where production data sits. Three rows need it directly (87, FB-003, CLOUD-CHUNKED), and SRC-PREFIX needs it for cloud paths. |
 | 11 | 85 F23 resume | A large run that fails on its last table costs hours today. Resume keeps the finished tables. |
