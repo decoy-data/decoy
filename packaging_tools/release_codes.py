@@ -57,3 +57,6 @@ class ReleaseCode(enum.Enum):
     stage_manifest_mismatch = "stage_manifest_mismatch"
     dest_not_fresh = "dest_not_fresh"
     interpreter_target_mismatch = "interpreter_target_mismatch"
+    # scripts/release/_rel_chain.py and _rel_key.py: the version chain and the signing key.
+    version_chain_mismatch = "version_chain_mismatch"
+    sign_key_mismatch = "sign_key_mismatch"

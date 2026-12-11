@@ -299,6 +299,24 @@ def test_internal_hardlink_and_symlink_still_extract(tmp_path):
     assert (root / "h").read_bytes() == b"x"
 
 
+@pytest.mark.parametrize(
+    "members",
+    [
+        [("b", "dir", None), ("b/manifest.json", "file", b"x"), ("b/manifest.json", "file", b"x")],
+        [("b", "dir", None), ("b/p.txt", "file", b"x"), ("b/p.txt", "file", b"y")],
+        [("b", "dir", None), ("b/x", "file", b"x"), ("b/./x", "file", b"y")],
+        [("b", "dir", None), ("b/d", "dir", None), ("b/d", "file", b"x")],
+    ],
+    ids=["same-bytes", "payload-twice", "normalized", "dir-then-file"],
+)
+def test_a_repeated_member_path_is_refused_before_any_write(tmp_path, monkeypatch, members):
+    calls: list[int] = []
+    monkeypatch.setattr(tarfile.TarFile, "extractall", lambda *a, **k: calls.append(1))
+    with pytest.raises(installer.InstallError, match="repeats a member path"):
+        installer.extract_bundle(_tar(members), tmp_path / "out")
+    assert calls == []
+
+
 def test_extraction_refuses_when_data_filter_is_unavailable(tmp_path, monkeypatch):
     data = _tar([("b", "dir", None), ("b/f", "file", b"x")])
     monkeypatch.delattr(tarfile, "data_filter", raising=False)

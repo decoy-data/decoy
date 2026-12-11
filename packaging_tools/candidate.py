@@ -21,12 +21,10 @@ from __future__ import annotations
 import argparse
 import enum
 import hashlib
-import io
 import json
 import os
 import re
 import sys
-import tarfile
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -37,7 +35,8 @@ from decoy.distribution import installer, release_identity, release_key, signing
 from decoy.distribution import key_rotation as key_rotation_mod
 from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
-from decoy.distribution.manifest import MANIFEST_NAME, sha256_file
+from decoy.distribution.manifest import MANIFEST_NAME, checksum_line, sha256_file
+from packaging_tools.release_expectations import ReleaseExpectations
 
 SCHEMA = "decoy-release-candidate/v1"
 SUMS_NAME = "SHA256SUMS"
@@ -100,7 +99,7 @@ def sums_text(dist: Path) -> str:
     names = sorted(p.name for p in dist.iterdir() if p.is_file() and listed(p.name))
     if not any(n.endswith(".tar.gz") for n in names) or VERSION_DOCUMENT not in names:
         raise ValueError("candidate_set_incomplete")
-    return "".join(f"{sha256_file(dist / name)}  {name}\n" for name in names)
+    return b"".join(checksum_line(sha256_file(dist / name), name) for name in names).decode("ascii")
 
 
 def parse_sums(text: str) -> dict[str, str]:
@@ -254,9 +253,20 @@ class CommittedPins:
 _CHECKOUT_PACKAGE = Path(__file__).resolve().parents[1] / "src" / "decoy"
 
 
-def _own_package() -> bool:
+def own_package(expected_root: Path | None = None) -> bool:
+    """True when the imported `decoy` trust modules are one checkout's. With no argument that
+    is the checkout this file is in. A caller that must not trust where this file was imported
+    from passes its own repo root: `decoy` and `packaging_tools` must both resolve under it."""
+    if expected_root is None:
+        package = _CHECKOUT_PACKAGE
+        tools: Path | None = None
+    else:
+        root = Path(expected_root).resolve()
+        package, tools = root / "src" / "decoy", root / "packaging_tools"
+    if tools is not None and not Path(__file__).resolve().is_relative_to(tools):
+        return False
     return all(
-        Path(module.__file__ or "").resolve().is_relative_to(_CHECKOUT_PACKAGE)
+        Path(module.__file__ or "").resolve().is_relative_to(package)
         for module in (release_key, key_rotation_mod)
     )
 
@@ -273,7 +283,7 @@ def committed_pins() -> CommittedPins:
     """The committed pins, each equal to the canonical form of its own text, and the committed
     statement, checked by `key_rotation.check_release_pins`. No argument: a set is only ever
     checked against the pins of this checkout. No key is loaded."""
-    if not _own_package():
+    if not own_package():
         raise ValueError("candidate_rotation_mismatch")
     main_text = _pin_text(release_key._KEY_FILE)
     if release_key.PLACEHOLDER_MARKER in main_text:
@@ -318,10 +328,9 @@ def check_pin_files(root: Path, pins: CommittedPins) -> None:
 @dataclass(frozen=True)
 class _Ctx:
     dist: Path
-    version: str
+    expected: ReleaseExpectations
     pins: CommittedPins
     artifact_base: str
-    record: dict[str, str]
     rendered: dict[str, bytes]
 
 
@@ -332,7 +341,7 @@ def _check_rendered(ctx: _Ctx, name: str, rule: Rule) -> None:
 
 
 def _check_sha256(ctx: _Ctx, name: str, rule: Rule) -> None:
-    if (ctx.dist / name).read_bytes() != f"{sha256_file(ctx.dist / rule.of)}  {rule.of}\n".encode():
+    if (ctx.dist / name).read_bytes() != checksum_line(sha256_file(ctx.dist / rule.of), rule.of):
         raise ValueError("candidate_sidecar_invalid")
 
 
@@ -361,59 +370,45 @@ def _check_sshsig(ctx: _Ctx, name: str, rule: Rule) -> None:
     _require_sshsig(ctx.dist, name, rule.of, ctx.pins.main_pem)
 
 
-def _manifest_says(root: Path, version: str, target: str) -> bool:
-    manifest = json.loads((root / MANIFEST_NAME).read_text(encoding="utf-8"))
-    return bool(manifest["version"] == version and manifest["target"] == target)
-
-
 def _check_bundle(ctx: _Ctx, name: str, rule: Rule) -> None:
-    """The installer's own extractor and `verify_extracted` accept the bundle, and the version and
-    target it declares are the ones its file name was built from."""
+    """The installer's own extractor and `verify_extracted` accept the bundle, the stage checks the
+    build uses accept its tree and identity files, and its manifest is the one the stage had."""
+    from packaging_tools import build_bundle
+
+    version = ctx.expected.version
     data = (ctx.dist / name).read_bytes()
     with tempfile.TemporaryDirectory(prefix="decoy-verify-") as tmp:
         try:
-            # Any failure of the installer's own checks is a refusal, never a pass.
-            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
-                members = tar.getnames()
+            # Any failure of these checks is a refusal, never a pass.
             root = installer.extract_bundle(data, Path(tmp))
-            ok = (
-                len(members) == len(set(members))
-                and not verify_extracted.verify_extracted(
-                    root, expected_public_pem=ctx.pins.main_pem
-                )
-                and installer.bundle_declared_version(root) == ctx.version
-                and installer.bundle_declared_target(root) == rule.target
-                and _manifest_says(root, ctx.version, rule.target)
-            )
+            ok = not verify_extracted.verify_extracted(
+                root, expected_public_pem=ctx.pins.main_pem
+            ) and build_bundle.stage_tree_clean(root, version=version, target=rule.target)
+            if ok:
+                build_bundle.check_stage_identity(root)
         except Exception:
             ok = False
         if not ok:
             raise ValueError("candidate_bundle_identity")
         check_pin_files(root, ctx.pins)
-
-
-def _document_fields(payload: dict[str, Any]) -> dict[str, Any]:
-    yanked = payload["yanked"]
-    fields = {k: payload[k] for k in ("serial", "generated", "expires", "message")}
-    if not (
-        isinstance(yanked, list)
-        and all(isinstance(v, str) for v in yanked)
-        and all(isinstance(fields[k], str) for k in ("generated", "expires", "message"))
-    ):
-        raise TypeError("document field")
-    return {**fields, "yanked": yanked}
+        try:
+            same = (root / MANIFEST_NAME).read_bytes() == ctx.expected.stage_manifests[rule.target]
+        except (OSError, KeyError):
+            same = False
+        if not same:
+            raise ValueError("candidate_bundle_identity")
 
 
 def _check_document(ctx: _Ctx, name: str, rule: Rule) -> None:
-    """`version.json` equals what its writer makes again from the files here and its own five
-    free fields; the writer holds every other rule."""
+    """`version.json` equals what its writer makes again from the files here and the expected
+    policy; the writer holds every other rule. No field of the file reaches the writer."""
     from packaging_tools.make_version_document import release_document_bytes
 
     try:
         data = (ctx.dist / name).read_bytes()
-        free = _document_fields(vd.parse_document(data))
+        vd.parse_document(data)
         want = release_document_bytes(
-            ctx.dist, version=ctx.version, artifact_base=ctx.artifact_base, **free
+            ctx.dist, expected=ctx.expected, artifact_base=ctx.artifact_base
         )
     except (ValueError, KeyError, TypeError, OSError):
         raise ValueError("candidate_document_invalid") from None
@@ -431,18 +426,35 @@ def _check_installer(ctx: _Ctx, name: str, rule: Rule) -> None:
             raise ValueError("candidate_installer_key")
         text = raw.decode("utf-8")
         sign_release.check_keys(text)
+        template = sign_release.INSTALLER_TEMPLATE.read_text(encoding="utf-8")
+        want = sign_release.render_installer(template, ctx.pins.main_pem).encode("utf-8")
     except (OSError, ValueError):
         raise ValueError("candidate_installer_key") from None
-    if not sign_release.installer_pin_matches(text, ctx.pins.main_pem):
+    if not sign_release.installer_pin_matches(text, ctx.pins.main_pem) or raw != want:
         raise ValueError("candidate_installer_key")
+
+
+def check_sbom_bytes(data: bytes, version: str) -> None:
+    """The one SBOM content rule, for the sign side and the check side: strict JSON, an object, a
+    CycloneDX ``bomFormat`` and a root component whose version is ``version``. `sbom.sh` takes the
+    root component from the checkout it runs in, so this refuses an SBOM of another version."""
+    try:
+        document = strict_json(data)
+        component = document["metadata"]["component"]
+        ok = document.get("bomFormat") == "CycloneDX" and component.get("version") == version
+    except (ValueError, KeyError, TypeError, AttributeError):
+        ok = False
+    if not ok or type(component["version"]) is not str:
+        raise ValueError("candidate_sbom_invalid")
 
 
 def _check_sbom(ctx: _Ctx, name: str, rule: Rule) -> None:
     try:
-        document = strict_json((ctx.dist / name).read_bytes())
-    except (OSError, ValueError):
+        data = (ctx.dist / name).read_bytes()
+    except OSError:
         raise ValueError("candidate_sbom_invalid") from None
-    if not isinstance(document, dict) or document.get("bomFormat") != "CycloneDX":
+    check_sbom_bytes(data, ctx.expected.version)
+    if data != ctx.expected.sbom:
         raise ValueError("candidate_sbom_invalid")
 
 
@@ -480,10 +492,13 @@ def _read_record(dist: Path) -> dict[str, str]:
         raise ValueError("candidate_fields") from None
 
 
-def verify_release_set(dist: Path, *, artifact_base: str | None = None) -> frozenset[str]:
+def verify_release_set(
+    dist: Path, *, expected: ReleaseExpectations, artifact_base: str | None = None
+) -> frozenset[str]:
     """Accept ``dist`` only when it is exactly a signed release set: the names
-    `expected_release_set` derives, each passing its rule, under the committed pins. Returns the
-    set of file names, or raises ``ValueError("<code>")``."""
+    `expected_release_set` derives, each passing its rule, under the committed pins and the
+    ``expected`` values the caller resolved outside ``dist``. Returns the set of file names, or
+    raises ``ValueError("<code>")``."""
     dist = Path(dist)
     names = _regular_entries(dist)
     if not {CANDIDATE_NAME, CANDIDATE_NAME + _SIG, CANDIDATE_NAME + _SSHSIG, SUMS_NAME} <= names:
@@ -495,22 +510,23 @@ def verify_release_set(dist: Path, *, artifact_base: str | None = None) -> froze
     _require_sig(dist, CANDIDATE_NAME + _SIG, CANDIDATE_NAME, pins.main_pem)
     _require_sshsig(dist, CANDIDATE_NAME + _SSHSIG, CANDIDATE_NAME, pins.main_pem)
     record = _read_record(dist)
-    expected = expected_release_set(record["cli_version"], release_targets())
-    if names != set(expected):
+    who = expected.identity
+    stated = {
+        "cli_version": expected.version,
+        "cli_sha": who.cli_sha,
+        "engine_tag": who.engine_tag,
+        "engine_commit": who.engine_commit,
+    }
+    if any(record[field] != value for field, value in stated.items()):
+        raise ValueError("release_identity_mismatch")
+    rules = expected_release_set(expected.version, release_targets())
+    if names != set(rules):
         raise ValueError("candidate_set_mismatch")
-    sums, text = render(
-        dist,
-        cli_version=record["cli_version"],
-        cli_sha=record["cli_sha"],
-        engine_tag=record["engine_tag"],
-        engine_commit=record["engine_commit"],
-    )
-    ctx = _Ctx(
-        dist, record["cli_version"], pins, base, record, {SUMS_NAME: sums, CANDIDATE_NAME: text}
-    )
+    sums, text = render(dist, **stated)
+    ctx = _Ctx(dist, expected, pins, base, {SUMS_NAME: sums, CANDIDATE_NAME: text})
     for kind in Kind:
-        for name in sorted(n for n, rule in expected.items() if rule.kind is kind):
-            _CHECKS[kind](ctx, name, expected[name])
+        for name in sorted(n for n, rule in rules.items() if rule.kind is kind):
+            _CHECKS[kind](ctx, name, rules[name])
     return frozenset(names)
 
 
