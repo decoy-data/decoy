@@ -154,7 +154,7 @@ def _summary(count: int, first: GateFinding) -> SafeText | str:
     shown = checked(first.message, site="gate.refusal")
     head = checked(shown.clipped(ERROR_TEXT_CAP), site="gate.refusal")
     place = (
-        SafeText.literal_template(" (at {place})", texts={"place": name_text(first.location)})
+        SafeText.literal_template(" (at {place})", texts={"place": name_text(str(first.location))})
         if first.location
         else SafeText.const("")
     )

@@ -99,7 +99,7 @@ def validation_outcome(
         result = run_config_gate(path) if mode == "config" else run_gate(path)
         findings: list[SafeFinding] = []
         for item in result.findings:
-            logical = item.logical_path or item.location
+            logical = item.logical_path or item.lookup_text
             findings.append(
                 SafeFinding.create(
                     rule_id=f"validate.{rule_code(item.code, validation_codes())}",

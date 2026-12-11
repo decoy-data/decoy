@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from decoy._display import Loc
 from decoy._safe_slots import name_slot
 from decoy.cli.gate._layers import GateFinding
 
@@ -68,8 +69,7 @@ def expect_scope_findings(config: dict[str, Any]) -> list[GateFinding]:
                             "column names."
                         ),
                     ),
-                    location=f"validators[{index}].params.exempt",
-                    logical_path=f"validators[{index}].params.exempt",
+                    location=Loc.of("validators", index, "params", "exempt"),
                 )
             )
             continue
@@ -85,7 +85,7 @@ def expect_scope_findings(config: dict[str, Any]) -> list[GateFinding]:
                     "warning",
                     str(reasons.warning.LEAK_CHECK_COLUMN_NOT_CHECKED),
                     _skip_text(skip.table, skip.column, why),
-                    location=f"validators[{index}].columns",
+                    location=Loc.of("validators", index, "columns"),
                 )
             )
     return findings

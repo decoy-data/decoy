@@ -137,7 +137,7 @@ def test_new_result_fields_are_last_with_defaults() -> None:
     names = [f.name for f in dataclasses.fields(GateResult)]
     assert names[-2:] == ["checks_run", "config"]
     assert GateResult([], frozenset(), False).config is None
-    finding_fields = dataclasses.fields(GateFinding)
+    finding_fields = [f for f in dataclasses.fields(GateFinding) if not f.name.startswith("_")]
     assert [f.name for f in finding_fields[-3:]] == ["extra", "hint", "position"]
     assert all(f.default is None for f in finding_fields[-3:])
 

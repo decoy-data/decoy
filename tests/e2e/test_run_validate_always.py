@@ -371,7 +371,7 @@ def test_chunked_gate_warning_text_names_the_route(
     result = run_gate_on_config(raw, path, GateRoute.CHUNKED)
     capacity = [f for f in result.findings if f.code == "out_of_core_fanin_exceeds_budget"]
     assert capacity and capacity[0].severity == "warning"
-    assert "--chunked" in capacity[0].message and not result.capacity_insufficient
+    assert "--chunked" in capacity[0].text and not result.capacity_insufficient
 
 
 # -- AT-4: unique column ------------------------------------------------------------------------

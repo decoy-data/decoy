@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-from decoy._display import shown_list
+from decoy._display import shown, shown_items
 from decoy.lang._codes import NOT_CONVERTIBLE, Code
 
 
@@ -56,10 +56,17 @@ _TOKEN_SLOTS = frozenset(
 def _shown_fields(fields: dict[str, object]) -> dict[str, object]:
     """The slot values, with each token slot through the display rule: a word the program wrote
     (a connector, an option key, a name) shows only when it is a bare word."""
-    return {
-        k: shown_list(v) if k in _TOKEN_SLOTS and isinstance(v, str) else v
-        for k, v in fields.items()
-    }
+    return {k: _shown_slot(v) if k in _TOKEN_SLOTS else v for k, v in fields.items()}
+
+
+def _shown_slot(value: object) -> object:
+    """One word through `shown`; a list slot is a real list, each element checked before the join.
+    Text is never split: a quoted word with a comma in it is one word."""
+    if isinstance(value, str):
+        return shown(value)
+    if isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value):
+        return shown_items(value)
+    return value
 
 
 def diagnostic(
@@ -94,6 +101,8 @@ class ConvertError(Exception):
 
     def __init__(self, code: Code, path: str = "", **fields: object) -> None:
         self.code = code
+        # `path` is built by the caller from segments that already passed `shown`, so it is safe
+        # to print and there is no raw copy: nothing looks a convert error up in a file.
         self.path = path
         self.message = code.message.format(**_shown_fields(fields))
         super().__init__(f"{path}: {self.message}" if path else self.message)
@@ -102,4 +111,5 @@ class ConvertError(Exception):
     def diagnostic(self) -> Diagnostic:
         """The error as a diagnostic, so it is shown by the one `render` path. The code is
         `lang.not_convertible`: what the caller of the converter sees, whatever block refused."""
-        return diagnostic(NOT_CONVERTIBLE, reason=str(self))
+        text = f"{self.path}: {self.message}" if self.path else self.message
+        return diagnostic(NOT_CONVERTIBLE, reason=text)

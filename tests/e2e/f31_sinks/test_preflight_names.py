@@ -19,7 +19,7 @@ from decoy.__main__ import app
 from tests.csv_sources import csv_source
 
 PW = "DECOY_CANARY_F31_4W8D"
-URL = f"https://user:{PW}@example.com/data"
+URL = f"https://user:prefix.{PW}.suffix@example.org/data"
 runner = CliRunner()
 
 
@@ -180,3 +180,28 @@ def test_a_needs_profile_column_name_is_withheld(tmp_path: Path) -> None:
         as_json, human = _both(argv)
         for result in (as_json, human):
             assert PW not in result.output
+
+
+def test_a_quoted_connector_with_a_comma_is_one_withheld_word(tmp_path: Path) -> None:
+    program = tmp_path / "p.decoy"
+    program.write_text(
+        "decoy 1\npipeline nightly {\n  seed 42\n"
+        '  mask customers from \'violet, amber\'("in.csv") to csv("out.csv") {\n'
+        "    email : redact\n  }\n}\n",
+        encoding="utf-8",
+    )
+    as_json, human = _both(["validate", "preflight", str(program)])
+    for result in (as_json, human):
+        assert "violet" not in result.output and "amber" not in result.output
+    assert "unknown_connector" in as_json.output
+
+
+def test_a_namespace_key_in_convert_is_withheld(tmp_path: Path) -> None:
+    config = _config(tmp_path, "customers")
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["namespaces"] = {URL: {"declared_by": []}}
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    result = runner.invoke(app, ["convert", str(config)])
+    assert result.exit_code != 0
+    assert PW not in result.output
+    assert "namespaces." in result.output

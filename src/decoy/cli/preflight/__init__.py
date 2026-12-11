@@ -188,6 +188,7 @@ def preflight(
         PlanCompileError,
     )
 
+    from decoy._display import Loc
     from decoy._safe_messages import failure_text
     from decoy.cli.gate import run_config_only_checks, validated_dump
     from decoy.cli.gate._place import config_place
@@ -212,7 +213,7 @@ def preflight(
             acc.add_fail(
                 name="schema.field",
                 message=problem.text,
-                location=problem.location or None,
+                location=Loc.parse(problem.location, raw),
                 code=problem.code,
             )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
@@ -221,7 +222,7 @@ def preflight(
         acc.add_fail(
             name="schema.validation_error",
             message=failure_text(exc),
-            location=config_place(getattr(exc, "path", None), raw).location,
+            location=Loc.parse(config_place(getattr(exc, "path", None), raw).location, raw),
         )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)

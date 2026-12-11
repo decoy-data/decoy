@@ -1,21 +1,24 @@
-"""AC1d round 3: one display rule, and each sink applies it in its constructor.
+"""AC1d round 4: one display rule and a structured location, so no sink cuts a joined string.
 
-Every sink gets a URL with a user and a password in every field a caller can fill with a key. A
-caller that forgets the rule still cannot print the password.
+A key can hold a dot or a comma, so a location is built from its segments. Each sink takes a `Loc`
+and refuses a plain string; the language diagnostics check each scalar once and each list element
+before the join.
 """
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from decoy._display import WITHHELD, shown, shown_list, shown_path
+from decoy._display import WITHHELD, Loc, shown, shown_items
 from decoy.cli.gate import GateFinding
 from decoy.cli.preflight._result import _CheckResult, _PreflightAccumulator
-from decoy.lang._codes import OPTION_REPEATED
+from decoy.lang._codes import OPTION_REPEATED, UNKNOWN_CONNECTOR
 from decoy.lang._errors import ConvertError, diagnostic
 
 PW = "DECOY_CANARY_F31_6T1Y"
-URL = f"https://user:{PW}@example.com/x.csv"
+DOTTED = f"https://user:prefix.{PW}.suffix@example.org/data"
 
 
 @pytest.mark.parametrize("word", ["orders", "_t", "order-items", "a1", "T" * 64])
@@ -23,69 +26,89 @@ def test_a_bare_word_shows(word: str) -> None:
     assert shown(word) == word
 
 
-@pytest.mark.parametrize("text", [URL, "a b", "1abc", "", "a.b", "T" * 65, "x@y", "[0]"])
+@pytest.mark.parametrize("text", [DOTTED, "a b", "1abc", "", "a.b", "T" * 65, "x@y", "[0]", "a\n"])
 def test_anything_else_is_withheld(text: str) -> None:
     assert shown(text) == WITHHELD
 
 
-def test_a_newline_cannot_ride_after_a_word() -> None:
-    assert shown("orders\n") == WITHHELD
+def test_loc_of_checks_each_segment_once() -> None:
+    loc = Loc.of("sources", DOTTED, "path")
+    assert str(loc) == f"sources.{WITHHELD}.path"
+    assert PW not in repr((str(loc), loc.lookup_text is None))
+    assert loc.raw == ("sources", DOTTED, "path")
 
 
-@pytest.mark.parametrize(
-    ("location", "expected"),
-    [
-        ("tables[0].columns[*].name", "tables[0].columns[*].name"),
-        (f"sources.{URL}.path", f"sources.{WITHHELD}.{WITHHELD}.csv.path"),
-        (f"targets.{URL}", None),
-        ("a[x].b", f"a[{WITHHELD}].b"),
-        ("", ""),
-    ],
-)
-def test_shown_path_keeps_keys_and_indexes(location: str, expected: str | None) -> None:
-    out = shown_path(location)
-    assert PW not in out
-    if expected is not None:
-        assert out == expected
+def test_loc_of_keeps_an_int_as_an_index() -> None:
+    loc = Loc.of("tables", 0, "columns", 2, "name")
+    assert str(loc) == "tables[0].columns[2].name"
+    assert loc.lookup_text == "tables[0].columns[2].name"
 
 
-def test_shown_list_checks_each_part() -> None:
-    assert shown_list("bucket, key") == "bucket, key"
-    assert shown_list(f"bucket, {URL}") == f"bucket, {WITHHELD}"
+def test_a_key_with_a_dot_is_one_segment() -> None:
+    assert str(Loc.of("targets", "a.b", "path")) == f"targets.{WITHHELD}.path"
 
 
-def test_the_check_constructor_withholds_name_location_and_code() -> None:
-    check = _CheckResult(
-        name=f"source.{URL}.exists",
-        status="fail",
-        message="m",
-        location=f"sources.{URL}.path",
-        code=URL,
-    )
-    assert PW not in repr(check.to_dict())
+def test_parse_splits_by_the_declared_names() -> None:
+    config = {"sources": {DOTTED: {"path": "x"}}, "tables": [{"name": "orders"}]}
+    loc = Loc.parse(f"sources.{DOTTED}.path", config)
+    assert loc is not None and str(loc) == f"sources.{WITHHELD}.path"
+    assert PW not in str(loc)
+    again = Loc.parse("tables[0].columns[*].name", config)
+    assert again is not None and str(again) == "tables[0].columns[*].name"
+
+
+def test_parse_ends_the_path_at_an_undeclared_word_that_is_not_bare() -> None:
+    loc = Loc.parse(f"sources.{DOTTED}.path", {})
+    assert loc is not None and PW not in str(loc)
+    assert Loc.parse(None, {}) is None and Loc.parse("", {}) is None
+
+
+def test_shown_items_checks_each_element() -> None:
+    assert shown_items(["bucket", "key"]) == "bucket, key"
+    assert shown_items(["bucket", DOTTED]) == f"bucket, {WITHHELD}"
+
+
+def test_the_check_constructor_refuses_a_plain_location() -> None:
+    with pytest.raises(TypeError):
+        _CheckResult(name="n", status="fail", message="m", location="sources.x.path")  # type: ignore[arg-type]
 
 
 @pytest.mark.parametrize("method", ["add_pass", "add_warn", "add_fail"])
-def test_every_accumulator_method_goes_through_the_constructor(method: str) -> None:
+def test_every_accumulator_method_refuses_a_plain_location(method: str) -> None:
     acc = _PreflightAccumulator()
-    getattr(acc, method)(f"target.{URL}.x", "m", f"targets.{URL}.path", URL)
-    assert PW not in repr(acc.to_dicts())
+    with pytest.raises(TypeError):
+        getattr(acc, method)("n", "m", "targets.x.path")
+    getattr(acc, method)(Loc.of("target", DOTTED, "x"), "m", Loc.of("targets", DOTTED, "path"))
+    assert PW not in json.dumps(acc.to_dicts())
 
 
-def test_the_gate_finding_constructor_withholds_code_and_location() -> None:
-    finding = GateFinding("config", "error", URL, "m", location=f"targets.{URL}.format")
-    assert PW not in repr((finding.code, finding.location))
-    assert PW not in repr(finding.plain())
+def test_the_gate_finding_refuses_a_plain_location() -> None:
+    with pytest.raises(TypeError):
+        GateFinding("config", "error", "c", "m", location="targets.x")  # type: ignore[arg-type]
 
 
-def test_the_lang_diagnostic_withholds_a_quoted_word() -> None:
-    d = diagnostic(OPTION_REPEATED, None, None, key=URL)
-    assert PW not in d.message and WITHHELD in d.message
-    assert d.code == "lang.option_repeated"
+def test_the_gate_finding_never_prints_its_lookup_path() -> None:
+    finding = GateFinding("config", "error", "c", "m", location=Loc.of("targets", DOTTED, "format"))
+    assert finding.lookup_text == f"targets.{DOTTED}.format"
+    for shape in (repr(finding), repr(finding.plain()), str(finding.location), finding.text):
+        assert PW not in shape
+    assert finding.plain()._lookup_path == finding._lookup_path
 
 
-def test_the_convert_error_withholds_a_quoted_word() -> None:
-    from decoy.lang._codes import UNKNOWN_CONNECTOR
+def test_a_scalar_slot_is_never_split() -> None:
+    d = diagnostic(UNKNOWN_CONNECTOR, None, None, connector="violet, amber", role="source")
+    assert "violet" not in d.message and "amber" not in d.message
+    assert WITHHELD in d.message
 
-    err = ConvertError(UNKNOWN_CONNECTOR, "tables[0]", connector=URL, role="source")
-    assert PW not in err.message and PW not in str(err)
+
+def test_a_list_slot_checks_each_element() -> None:
+    d = diagnostic(OPTION_REPEATED, None, None, key=DOTTED)
+    assert PW not in d.message and d.code == "lang.option_repeated"
+
+
+def test_the_convert_error_text_and_diagnostic_show_the_checked_path() -> None:
+    from decoy.lang._codes import CONVERT_NAMESPACE
+
+    err = ConvertError(CONVERT_NAMESPACE, f"namespaces.{shown(DOTTED)}")
+    assert PW not in str(err) and PW not in err.diagnostic.message
+    assert err.diagnostic.code == "lang.not_convertible"

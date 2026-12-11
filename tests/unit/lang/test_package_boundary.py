@@ -18,6 +18,7 @@ _PACKAGE = Path(__file__).resolve().parents[3] / "src" / "decoy" / "lang"
 ALLOWED: set[tuple[str, str]] = {
     ("_validate.py", "decoy._source_positions"),
     ("_errors.py", "decoy._display"),
+    ("_convert.py", "decoy._display"),
 }
 
 

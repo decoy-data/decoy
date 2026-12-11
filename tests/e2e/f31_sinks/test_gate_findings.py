@@ -19,6 +19,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._display import Loc
 from decoy._safe_messages import render
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.extras import install_line, plan_compile_error_fields
@@ -378,7 +379,7 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
     from decoy._safe_messages import message_of
 
     text = SafeText.const("a fixed refusal.")
-    finding = GateFinding("compile", "error", "some_code", text, "tables.t")  # type: ignore[arg-type]
+    finding = GateFinding("compile", "error", "some_code", text, Loc.of("tables", "t"))  # type: ignore[arg-type]
     exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"compile"}), False))
     assert str(exc) == (
         "1 error(s) found before the run; first: a fixed refusal. (at tables.t). "

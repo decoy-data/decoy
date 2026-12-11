@@ -11,7 +11,7 @@ advisory living in the config layer.
 from __future__ import annotations
 
 from collections.abc import Collection
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple, cast
@@ -23,11 +23,12 @@ from decoy._config_file import (
     is_loader_code,
     load_pipeline,
 )
-from decoy._display import shown_path
-from decoy._safe_messages import checked_or_legacy_str, label_of, name_text, render
+from decoy._display import Loc, Segment
+from decoy._safe_messages import checked_or_legacy_str, label_of, render
+from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
-from decoy.cli.gate._place import config_place
+from decoy.cli.gate._place import ConfigPlace, config_place
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
 
 if TYPE_CHECKING:
@@ -63,7 +64,7 @@ class GateFinding:
     # Typed text for a compile finding; a plain `str` from a producer not yet typed (AC1d, AC1f1,
     # AC1f2). Read it through `text`, never as a string.
     message: SafeText | str
-    location: str | None = None
+    location: Loc | None = None
     # The dotted config path the engine attached, even where the direct command has never
     # surfaced it as `location`. Read by `decoy ci` only; no existing output renders it.
     logical_path: str | None = None
@@ -76,13 +77,24 @@ class GateFinding:
     # Where the finding is in the pipeline file, from `PipelineFile.locate` (or the loader's own
     # problem). `None` for a finding with no place; an all-`None` `Position` is a file-level hit.
     position: Position | None = None
+    # The original segments of `location`, for the line lookup only. Not shown, not compared.
+    _lookup_path: tuple[Segment, ...] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
-        # The one constructor of a finding: a source, target, table or column key can be a URL
-        # with a password, so the code and the location pass the display rule here. `logical_path`
-        # stays raw: it only looks the finding up in the file (`decoy ci` reads it).
-        self.code = shown_path(self.code)
-        self.location = None if self.location is None else shown_path(self.location)
+        # The one constructor of a finding. A source, target, table or column key can be a URL
+        # with a password, so a location is built from its segments (`Loc.of`, `Loc.parse`) and a
+        # plain string is refused. The raw segments stay on `_lookup_path` for the line lookup
+        # and are never printed or serialized.
+        if self.location is not None:
+            if not isinstance(self.location, Loc):
+                raise TypeError("a finding location is built with Loc.of or Loc.parse")
+            if self._lookup_path is None:
+                self._lookup_path = self.location.raw
+
+    @property
+    def lookup_text(self) -> str | None:
+        """The raw location as a dotted path, for `PipelineFile.locate` only. Never print it."""
+        return None if self._lookup_path is None else Loc.of(*self._lookup_path).lookup_text
 
     @property
     def text(self) -> str:
@@ -200,7 +212,7 @@ def _placed(findings: list[GateFinding], pipeline: PipelineFile) -> list[GateFin
     the construct in the file, so the report names the file's line and not the config's key."""
     for finding in findings:
         if finding.position is None:
-            finding.position = pipeline.locate(finding.logical_path or finding.location)
+            finding.position = pipeline.locate(finding.logical_path or finding.lookup_text)
     return findings
 
 
@@ -231,7 +243,7 @@ def _exception_finding_text(what: SafeText, error: BaseException) -> SafeText:
     )
 
 
-def schema_findings(refusal: PipelineConfigError) -> list[GateFinding]:
+def schema_findings(refusal: PipelineConfigError, config: object = None) -> list[GateFinding]:
     """The config-layer errors for a config the engine schema refused, one per problem.
 
     The one construction of these findings: the gate's schema layer and
@@ -239,7 +251,8 @@ def schema_findings(refusal: PipelineConfigError) -> list[GateFinding]:
     schema refusal in one shape.
     """
     return [
-        GateFinding("config", "error", p.code, p.text, p.location or None) for p in refusal.problems
+        GateFinding("config", "error", p.code, p.text, Loc.parse(p.location, config))
+        for p in refusal.problems
     ]
 
 
@@ -270,10 +283,16 @@ def early_schema_findings(raw: Any) -> list[GateFinding]:
         parse_pipeline_config(raw)
     except PipelineConfigError as refusal:
         if any(p.code in early for p in refusal.problems):
-            return schema_findings(refusal)
+            return schema_findings(refusal, raw)
     except (PipelineValidationError, ConfigError):
         pass
     return []
+
+
+def _place_loc(place: ConfigPlace, raw: object) -> Loc | None:
+    """The location an engine path points at: the part `config_place` accepts, split by the
+    names the config declares."""
+    return Loc.parse(place.location, raw)
 
 
 def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateFinding:
@@ -291,11 +310,12 @@ def _subset_finding(layer: str, subset_error: SubsetError, raw: object) -> GateF
         str(reasons.config.SUBSET_DANGLING_NOT_ACKNOWLEDGED),
     }
     code = subset_error.code
-    where = "subset.edge_directions" if code in direction_codes else None
-    where = where or config_place(getattr(subset_error, "path", None), raw).location
-    return GateFinding(
-        layer, "error", code, plan_error_text(subset_error, raw), location=where, logical_path=where
+    where = (
+        Loc.of("subset", "edge_directions")
+        if code in direction_codes
+        else _place_loc(config_place(getattr(subset_error, "path", None), raw), raw)
     )
+    return GateFinding(layer, "error", code, plan_error_text(subset_error, raw), location=where)
 
 
 def _run_config_base(
@@ -319,7 +339,7 @@ def _run_config_base(
     try:
         validated = validated_dump(raw)
     except PipelineConfigError as exc:
-        return None, (), schema_findings(exc)
+        return None, (), schema_findings(exc, raw)
     except (PipelineValidationError, ConfigError) as exc:
         return (
             None,
@@ -332,7 +352,7 @@ def _run_config_base(
                     _exception_finding_text(
                         cast("SafeText", SafeText.const("pipeline validation failed")), exc
                     ),
-                    logical_path=config_place(getattr(exc, "path", None), raw).location,
+                    location=_place_loc(config_place(getattr(exc, "path", None), raw), raw),
                 )
             ],
         )
@@ -346,7 +366,7 @@ def _run_config_base(
             "error",
             err_code,
             message,
-            logical_path=config_place(exc.path, raw).location,
+            location=_place_loc(config_place(exc.path, raw), raw),
             extra=extra,
             hint=_plan_error_hint(err_code),
         )
@@ -376,7 +396,9 @@ def _run_config_base(
     findings.extend(expect_scope_findings(validated))
     # The route is unknown here, so only the route-free contradictions (chunked=False).
     findings.extend(
-        GateFinding("config", "error", i.code, i.message, location=f"targets.{i.table}.format")
+        GateFinding(
+            "config", "error", i.code, i.message, location=Loc.of("targets", i.table, "format")
+        )
         for i in target_format_issues(raw, chunked=False)
     )
     # Plan 3.14: the layout faults found without a write. One stops the gate here, so the
@@ -391,7 +413,7 @@ def _run_config_base(
             GateFinding(
                 "config",
                 "warning",
-                f"target.{table}.would_overwrite",
+                Loc.of("target", table, "would_overwrite"),
                 cast(
                     "SafeText",
                     SafeText.const(
@@ -430,7 +452,7 @@ def _run_compile_layer(
 
     from decoy.cli.plan import (
         empty_profile_for_no_profile,
-        find_first_unique_column_path,
+        find_first_unique_column,
     )
 
     findings: list[GateFinding] = []
@@ -439,8 +461,8 @@ def _run_compile_layer(
     # pre-flight, which a no-profile compile cannot run, and a profiled run accepts it. So
     # the aggregate gate skips the compile for it with a warning (owner Q1);
     # `validate compile --no-profile` keeps its error.
-    unique_column_path = find_first_unique_column_path(raw)
-    if unique_column_path is not None:
+    unique_column = find_first_unique_column(raw)
+    if unique_column is not None:
         findings.append(
             GateFinding(
                 "compile",
@@ -450,12 +472,15 @@ def _run_compile_layer(
                     "SafeText",
                     SafeText.literal_template(
                         "Compile check skipped: cardinality_mode: unique needs profile data "
-                        "(column: {column}). Run `decoy validate compile CONFIG "
+                        "(column: tables.{table}.columns.{column}). Run `decoy validate compile CONFIG "
                         "--profile <profile.json>` to check it.",
-                        texts={"column": name_text(unique_column_path)},
+                        names={
+                            "table": name_slot(unique_column[0]),
+                            "column": name_slot(unique_column[1]),
+                        },
                     ),
                 ),
-                unique_column_path,
+                Loc.of("tables", unique_column[0], "columns", unique_column[1]),
             )
         )
         return findings
@@ -475,15 +500,13 @@ def _run_compile_layer(
         )
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc, raw)
-        place = config_place(exc.path, raw)
         findings.append(
             GateFinding(
                 "compile",
                 "error",
                 err_code,
                 message,
-                location=place.location,
-                logical_path=place.location,
+                location=_place_loc(config_place(exc.path, raw), raw),
                 extra=extra,
                 hint=_plan_error_hint(err_code),
             )
@@ -570,10 +593,10 @@ def _run_preflight_layer(
     _check_source_files(raw, config.parent, acc)
     for name in remote_source_names(raw):
         acc.add_warn(
-            name=f"source.{name}.declared_columns",
+            name=Loc.of("source", name, "declared_columns"),
             code="source.declared_columns_not_checked",
             message=remote_columns_unchecked(name),
-            location=f"sources.{name}",
+            location=Loc.of("sources", name),
         )
     _check_capacity(capacity_raw, config, acc)
     _check_native(raw, acc)
@@ -589,7 +612,7 @@ def _run_preflight_layer(
         if (
             c.name == PLAN_UNCOMPILABLE_CHECK
             and c.status == "fail"
-            and (c.code, config_place(c.location, raw).location) in compile_errors
+            and (c.code, c.location) in compile_errors
         ):
             c.status = "warn"
             c.code = None
