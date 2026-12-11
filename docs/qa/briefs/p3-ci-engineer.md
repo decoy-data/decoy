@@ -36,7 +36,7 @@ Find the item ids in `docs/qa/corpus/manifest.toml`. Use only items that match t
 
 ## Node
 
-A GitHub-hosted runner in the private sandbox repo, if the owner approved it. If
+A GitHub-hosted runner in the private sandbox repo, if the program lead approved it. If
 not, run the same steps as a shell script on a test node.
 
 ## Debrief questions

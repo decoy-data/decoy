@@ -2,14 +2,14 @@
 
 Status: current
 
-Roadmap row QA-BETA (release group, owner 2026-11-20). Plan: `docs/plans/2026-11-20-qa-beta-program.md`.
+Roadmap row QA-BETA (release group, decided 2026-11-20). Plan: `docs/plans/2026-11-20-qa-beta-program.md`.
 
 This file says how agent beta testing works in the V1 QA pass. Read it when a QA pass starts. It
 adds exploration, data breadth and one shared oracle to the scripted checks. It does not replace
 the [CLI checklist](cli-v1-checklist.md), the [journey](cli-v1-journey.md) or the engine
 checklist (`E:docs/qa/`). Those stay the scripted floor.
 
-The owner rule still applies: QA runs only on a feature group that is V1 complete (see "When a
+The standing rule still applies: QA runs only on a feature group that is V1 complete (see "When a
 group is ready for QA" in the checklist). Anything found in an unfinished group is filed against
 that group and held until its pass.
 
@@ -20,9 +20,9 @@ Some tooling named here is not built yet. Each such item says which slice of the
 
 | Layer | Who runs it | Input | Oracle | When |
 |---|---|---|---|---|
-| L1 Checklist pass | one Sonnet agent per checklist group | the group's checks, the corpus | the check's expected exit and output, plus the invariants | as each group becomes V1 complete |
-| L2 Doc walk | one Sonnet agent per set of public docs pages | every example in the public docs, run as written | the doc text, plus the invariants | as each group becomes V1 complete, for that group's pages |
-| L3 Persona beta testers | five Sonnet agents, one per persona | a charter, the public docs, the corpus | the docs and the invariants; the agent's judgement only for `usability`, `docs` and `performance` findings | after the V1 build is complete (personas cross groups) |
+| L1 Checklist pass | one agent per checklist group | the group's checks, the corpus | the check's expected exit and output, plus the invariants | as each group becomes V1 complete |
+| L2 Doc walk | one agent per set of public docs pages | every example in the public docs, run as written | the doc text, plus the invariants | as each group becomes V1 complete, for that group's pages |
+| L3 Persona beta testers | five agents, one per persona | a charter, the public docs, the corpus | the docs and the invariants; the agent's judgement only for `usability`, `docs` and `performance` findings | after the V1 build is complete (personas cross groups) |
 | L4 Matrix runs | the harness, no agent | the pairwise settings matrices over the corpus | the invariants only | after the V1 build is complete |
 
 L4 is a script because wide coverage is cheap and mechanical. Agents (L1 to L3) do the work that
@@ -56,12 +56,12 @@ tester that reads the source tests the code's intent, not the user's experience.
 - Each tester runs as its own OS user on Linux and macOS. The user's home holds only the bundle,
   the public docs and a read-only corpus mount. The user cannot read repository checkouts on the
   node.
-- The owner runs `scripts/qa/setup-testers.sh` once on each node to create the tester users. The
+- An administrator runs `scripts/qa/setup-testers.sh` once on each node to create the tester users. The
   launcher does not create users.
 - The launcher captures tester stdout and stderr in a node-local file. The coordinator gets only
   finding ids and counts.
 - Tester files live in `/var/lib/decoy-qa/testers/qatester-<slug>` (plan section 10a). The
-  bundle, docs and corpus come from `/var/lib/decoy-qa/src/`, which only the owner can write.
+  bundle, docs and corpus come from `/var/lib/decoy-qa/src/`, which only an administrator can write.
   Setup copies them as whole trees and refuses links that point outside a tree.
 - The tester starts in its own workspace, `<home>/work`. As the tester, `decoy` must resolve
   inside the bundle at the bundle's version, or the launcher refuses to start. The launcher also
@@ -96,7 +96,7 @@ columns; duplicate keys; a header-only file; an empty file; one malformed file p
 
 **Size tiers.** S is 1k rows, M is 100k, L is 1M. L runs only on the Dell or a GCP test node,
 never on the devbox. Nothing above L runs. Larger sizes are extrapolated from the S to L timings
-(owner decision A-2). `mask-big` (checklist RUN-07, RUN-08) covers large single runs.
+(decision A-2). `mask-big` (checklist RUN-07, RUN-08) covers large single runs.
 
 **Generated data.** The generator uses NumPy and the standard library, not Faker. The product
 masks with Faker, so data made by the same library could hide a defect that depends on Faker's
@@ -134,7 +134,7 @@ checklist-pass, doc-walk and triager briefs.
 |---|---|---|
 | P1 Solo developer | install from the download page steps, run the demo, mask a mix of local files, change settings between runs, re-run, `fit` a table then generate from it and grade it with `report fidelity`, upgrade | Mac (macOS arm64), then Dell (Linux) |
 | P2 Data engineer | DuckDB sources, subsetting a three-level FK chain, chunked and native runs on M and L items, scans of a new source; connector sources and targets once their group closes | Dell |
-| P3 CI engineer | Set Decoy up in CI the way a company would. Pin the install. Read secrets from the environment. Run `decoy ci check` and use exit codes as gates. Keep evidence and result files as artifacts. Write down every step a company needs. | GitHub-hosted runner in a private sandbox repo (owner question Q2; fallback is a shell script on a test node) |
+| P3 CI engineer | Set Decoy up in CI the way a company would. Pin the install. Read secrets from the environment. Run `decoy ci check` and use exit codes as gates. Keep evidence and result files as artifacts. Write down every step a company needs. | GitHub-hosted runner in a private sandbox repo (question Q2; fallback is a shell script on a test node) |
 | P4 Compliance reviewer | evidence records, `decoy report verify`, the vault and `decoy unmask` with and without the vault file and mask secret, post-scan reports, what an auditor can and cannot see | Dell |
 | P5 Careless user | wrong flags, wrong file types, missing secret, interrupted runs (Ctrl-C mid-write), full disk, read-only output folder, re-running into an existing output | Dell, Mac |
 
@@ -307,7 +307,7 @@ failed.
 
 ## Triage
 
-The triager is an Opus agent. The steps are:
+The triager is an agent. The steps are:
 
 1. **Collect.** Read the finding records through `findings.py`. The coordinator hand-back has
    counts and finding ids only.
@@ -329,15 +329,14 @@ The triager is an Opus agent. The steps are:
    and row ids only.
 
 `findings.py publish` is the only QA function that writes under `docs/records/` or calls the
-Slack script. Remediation follows the owner rule: after the group's QA pass, through the normal
+Slack script. Remediation follows the standing rule: after the group's QA pass, through the normal
 dev loop.
 
 ## Capacity and nodes
 
 - Testers count against the builder cap (6 builders and 2 reviewers).
 - One QA pass runs at most 4 testers at once. That leaves 2 builder slots for remediation.
-- Tester agents are Sonnet. The triager is Opus.
-- Each charter has a time box. Usage is checked each tick.
+- - Each charter has a time box. Usage is checked each tick.
 - L runs use the Dell first, then the GCP test nodes.
 - macOS runs use the Mac.
 - Windows cells wait for rows 89 (WIN-FEAS) and 6 (WIN-RUNNER), as in the checklist.
