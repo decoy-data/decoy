@@ -77,7 +77,7 @@ Non-breaking ideas, so 1.x by rule. A candidate becomes a row in the table above
 | X-25 Plugin SDK as the home for heavy extras (same item as F40) | Expansion candidates X-01 to X-25 | See F40. |
 | 1 Reversible tokenization vault, de-tokenize half (MG-5) | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | New feature on the existing vault; the vault format keeps its permanent readers. Blocked on an auth-model decision (who may de-tokenize); owner question. |
 | 3 Cross-job joinable masking (`fpe_join_group` expansion) | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | New explicit join-group option. Changing how an existing config derives tokens would be 2.0 (see the contract's `fpe_join_group` note). |
-| Secondary: temporal and decimal Faker sources | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | New sources; today "not planned". |
+| Secondary: temporal and decimal Faker sources (FB-007) | Platform V2 candidate plan | New sources. Placed: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere). |
 | Secondary: NDC therapeutic-chapter derivation via ATC mapping | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | New derivation. |
 | Phase F deferral: `windowed_date` supported-range widening | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | Widens an accepted range; today's range stays valid. |
 | 11 Conditional (`when:`) hashing of number columns | Platform V2 candidate plan (`P:docs/backlog/v2-candidate-plan.md`) | Turns a deferred decline into a success. |

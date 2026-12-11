@@ -10,7 +10,7 @@ The list is split into one file per area, in the folder [corrective/](corrective
 
 Item format: `- [KEY, YYYY-MM-DD] <defect>. <fix if known>. (<file:line>)`. Every item has this one shape. The key is the row or slice key, `NO-ROW` when the item belongs to no row, and the date is `undated` when it is not known. The text says what is wrong and, when known, the fix and the place in the code. It does not say how or when the item was found. The order of items within an area has no meaning. A bracket tag such as `[bucket: 1.x patch]` may end an item. It is the old backlog bucket: 1.x patch or minor, 2.0, or "either" when the answer depends on how the fix is built.
 
-Themes: each area file starts with a short Themes block. A theme groups the items of the area that one design change can close. It gives a rough item count (from keyword matching), importance (H, M, L), size (S under 2 days, M up to a week, L up to 3 weeks, XL larger) and the recommended fix. An item that ends with `(likely fixed)` looked fixed on origin/main on 2026-12-11 in a quick check; confirm before you close it.
+Themes: each area file starts with a short Themes block. A theme groups the items of the area that one design change can close. It gives a rough item count (from keyword matching), importance (H, M, L), size (S under 2 days, M up to a week, L up to 3 weeks, XL larger) and the recommended fix. A theme that ends with "Placed 2026-12-11" has a release; the themes with no release are grouped in [releases-1x/section-5.md](releases-1x/section-5.md). An item that ends with `(likely fixed)` looked fixed on the default branch on 2026-12-11 in a quick check; confirm before you close it.
 
 ## How to add an item
 
