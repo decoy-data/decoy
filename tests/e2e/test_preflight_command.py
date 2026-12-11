@@ -245,8 +245,11 @@ def test_preflight_fail_message_keeps_bracketed_text(tmp_path: Path):
 
     result = runner.invoke(app, ["validate", "preflight", str(p)])
     assert result.exit_code != 0, result.output
-    assert _squash(f"Source file not found: {bracket_dir / 'missing.csv'}") in _squash(
-        result.output
+    # A path with brackets is outside the path slot's allowlist, so it shows as withheld. The
+    # message is printed with Rich markup off, so the literal `<withheld>` and the location
+    # hint reach the console unchanged.
+    assert "Source file not found: <withheld> (sources.customers.path)" in " ".join(
+        result.output.split()
     ), result.output
 
 
@@ -262,4 +265,6 @@ def test_preflight_warning_message_keeps_bracketed_text(tmp_path: Path):
 
     result = runner.invoke(app, ["validate", "preflight", str(p)])
     assert "warning:" in result.output, result.output
-    assert _squash(str(existing_target)) in _squash(result.output), result.output
+    assert "would be overwritten: <withheld> (targets.customers.path)" in " ".join(
+        result.output.split()
+    ), result.output

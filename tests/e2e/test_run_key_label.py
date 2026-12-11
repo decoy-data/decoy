@@ -94,11 +94,12 @@ class TestTopLevelYamlKeyLabelIsRejected:
         )
 
         # The resolver built fine (both flags valid); the failure is the
-        # schema rejecting the unknown top-level key. Pydantic's message
-        # names the offending field and the extra_forbidden rule.
+        # schema rejecting the unknown top-level key. The place names the
+        # offending field. The run prints the catalog line
+        # for the refusal and the place, never the engine's prose (it can quote a value).
         assert result.exit_code != 0
         assert "key_label" in result.output
-        assert "forbid" in result.output.lower() or "not permitted" in result.output.lower()
+        assert "the config has an error at this place" in result.output.lower()
         assert not (tmp_path / "employees.csv").exists()
 
     def test_top_level_key_label_error_does_not_claim_yaml_support(self, tmp_path: Path) -> None:

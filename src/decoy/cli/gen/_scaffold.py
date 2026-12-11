@@ -151,18 +151,18 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     problems = [f for f in result.findings if f.severity == "error"]
     prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
     opt_in = [
-        f.logical_path.removeprefix(prefix)
+        (f.logical_path or f.lookup_text or "").removeprefix(prefix)
         for f in problems
-        if f.code == opt_in_code and (f.logical_path or "").startswith(prefix)
+        if f.code == opt_in_code and (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     others = [
         f
         for f in problems
-        if f.code != opt_in_code or not (f.logical_path or "").startswith(prefix)
+        if f.code != opt_in_code or not (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     if others:
         raise ScaffoldInvalid(
-            [f.message + (f" (at {f.location})" if f.location else "") for f in others]
+            [f.text + (f" (at {f.location})" if f.location else "") for f in others]
         )
     return opt_in
 

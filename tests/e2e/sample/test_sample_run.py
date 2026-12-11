@@ -131,6 +131,7 @@ def test_at_c6_a_sample_changes_nothing_outside_scratch(tmp_path: Path, outcome:
         assert (folder / "quarantine.jsonl").read_bytes() == b'{"row": 1}\n'
         assert sorted(p.name for p in folder.iterdir()) == [
             "children.parquet",
+            "expires-at",  # the scratch lifecycle's own TTL record (library/_scratch.py)
             "parents.csv",
             "quarantine.jsonl",
         ]

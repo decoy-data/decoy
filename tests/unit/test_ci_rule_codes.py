@@ -205,7 +205,14 @@ def _cli_gate_codes() -> tuple[set[str], set[str]]:
             for kw in node.keywords:
                 if kw.arg not in ("name", "code"):
                     continue
-                if isinstance(kw.value, ast.JoinedStr):
+                if isinstance(kw.value, ast.Call) and _call_name(kw.value) == "of":
+                    # `Loc.of("source", key, "exists")`: the segments are the dotted template.
+                    templates.add(
+                        ".".join(
+                            a.value if isinstance(a, ast.Constant) else "{}" for a in kw.value.args
+                        )
+                    )
+                elif isinstance(kw.value, ast.JoinedStr):
                     templates.add(
                         "".join(
                             p.value if isinstance(p, ast.Constant) else "{}"

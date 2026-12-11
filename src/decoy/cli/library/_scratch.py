@@ -26,7 +26,7 @@ import re
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -40,13 +40,35 @@ from decoy.cli.library._errors import (
     LibraryError,
     library_error,
 )
-from decoy.cli.library._fs import Entry, clear_tree, entries, kind_of, remove_file, replace_file
+from decoy.cli.library._fs import (
+    Entry,
+    clear_tree,
+    entries,
+    kind_of,
+    read_capped,
+    remove_file,
+    replace_file,
+)
 from decoy.cli.library._paths import SCRATCH
 
 if TYPE_CHECKING:
     from decoy.cli.library._store import Library
 
-__all__ = ["DeleteReport", "ScratchAllocation", "allocate", "clean_all", "delete_tree"]
+__all__ = [
+    "EXPIRES_FILE",
+    "DeleteReport",
+    "ScratchAllocation",
+    "allocate",
+    "clean_all",
+    "delete_tree",
+    "sweep_expired",
+]
+
+# A kept allocation records when it expires, in UTC, so the next command that touches the library
+# can remove it. The file is the record: a folder with no valid one is never swept.
+EXPIRES_FILE = "expires-at"
+_STAMP = "%Y-%m-%dT%H:%M:%SZ"
+_MAX_STAMP_BYTES = 64
 
 _OWNER = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 _ENGINE_CODES = frozenset({runtime.SCRATCH_ACL_FAILED, runtime.SCRATCH_UNSAFE})
@@ -126,12 +148,16 @@ def allocate(
     if not _OWNER.fullmatch(owner) or "/" in invocation_id or os.sep in invocation_id:
         raise ValueError("owner must match [a-z0-9][a-z0-9-]{0,31}")
     scratch = _scratch_root(library)
+    sweep_expired(library)
     name = f"{owner}-{invocation_id}"
     if ttl is not None:
-        yield ScratchAllocation(
+        kept = ScratchAllocation(
             _opened(library.root, scratch / name), kept=True, root=library.root,
             warnings=library.layout_warnings,
         )  # fmt: skip
+        stamp = (datetime.now(timezone.utc) + ttl).strftime(_STAMP)
+        kept.write(EXPIRES_FILE, stamp.encode("ascii"))
+        yield kept
         return
     failure: BaseException | None = None
     fresh = None
@@ -148,6 +174,40 @@ def allocate(
     finally:
         alloc.report = delete_tree(library.root, path)  # held-open files, then the engine
         fresh.__exit__(None, None, None)
+
+
+def sweep_expired(library: Library, *, now: datetime | None = None) -> list[str]:
+    """Remove the kept allocations whose recorded expiry has passed; return their names.
+
+    Runs when a command opens scratch or stores a record, so a value-bearing allocation (a scan
+    detail file) does not outlive its TTL. Only a folder with a valid `EXPIRES_FILE` is judged:
+    staging folders and anything else under `scratch/` are left for `decoy library clean`. Best
+    effort: a folder that cannot be removed now is tried again by the next command, and no fault
+    here ever fails the command that triggered the sweep.
+    """
+    scratch = library.root / SCRATCH
+    removed: list[str] = []
+    try:
+        if kind_of(library.root, scratch) != "dir":
+            return removed
+        moment = now or datetime.now(timezone.utc)
+        for entry in entries(library.root, scratch) or []:
+            if entry.kind == "dir" and _expired(library.root, entry.path, moment):
+                delete_tree(library.root, entry.path)
+                removed.append(entry.name)
+    except (LibraryError, OSError):
+        return removed
+    return removed
+
+
+def _expired(root: Path, folder: Path, now: datetime) -> bool:
+    data = read_capped(root, folder / EXPIRES_FILE, _MAX_STAMP_BYTES)
+    if data is None:
+        return False
+    try:
+        return datetime.strptime(data.decode("ascii"), _STAMP).replace(tzinfo=timezone.utc) <= now
+    except (UnicodeDecodeError, ValueError):
+        return False
 
 
 def clean_preview(library: Library) -> list[Entry]:

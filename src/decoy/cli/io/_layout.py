@@ -25,6 +25,7 @@ from decoy._atomic import (
     write_atomic,
     write_local_target,
 )
+from decoy._display import Loc
 from decoy._private_file import PRIVATE_EXISTS, PrivateFileError, create_private_directory
 from decoy.cli.io._layout_errors import (
     GITIGNORE_WRITE_FAILED,
@@ -732,21 +733,24 @@ def declared_file_path(entry: object) -> str | None:
     return path if isinstance(path, str) else None
 
 
-def relative_outputs(config_dict: dict) -> list[tuple[str, str]]:
+def relative_outputs(config_dict: dict) -> list[tuple[Loc, str]]:
     """Enumerate every string path the local target writers can place.
 
     The predicate `is_placed_relative` decides which entries receive relative placement.
     Keeping absolute paths and URLs in this one enumeration lets the gate distinguish them
     without a second target walk. An empty path is retained so the gate refuses it.
     """
-    found: list[tuple[str, object]] = []
+    found: list[tuple[Loc, object]] = []
     targets = config_dict.get("targets")
     if isinstance(targets, dict):
         found.extend(
-            (f"targets.{table}.path", declared_file_path(entry)) for table, entry in targets.items()
+            (Loc.of("targets", str(table), "path"), declared_file_path(entry))
+            for table, entry in targets.items()
         )
     if quarantine_enabled(config_dict):
-        found.append(("quarantine.output_path", config_dict["quarantine"].get("output_path")))
+        found.append(
+            (Loc.of("quarantine", "output_path"), config_dict["quarantine"].get("output_path"))
+        )
     return [(location, raw) for location, raw in found if isinstance(raw, str)]
 
 

@@ -68,7 +68,7 @@ def test_every_writable_kind_has_a_canary_or_a_pending_row() -> None:
 
 def test_pending_rows_are_unique_and_explained() -> None:
     kinds = [p.kind for p in PENDING_ALLOWLIST]
-    assert len(set(kinds)) == len(kinds) == 2
+    assert len(set(kinds)) == len(kinds) == 1
     assert all(len(p.reason.strip()) >= 15 for p in PENDING_ALLOWLIST)
 
 
@@ -93,17 +93,17 @@ def _runnable(kind: str) -> CanaryCase:
 
 def test_an_empty_placeholder_fixture_file_covers_nothing(tmp_path: Path) -> None:
     """Review round 1 on #210, DESIGN 10: coverage comes from the case registry, never a file."""
-    (tmp_path / "test_canary_scan_set.py").write_text("", encoding="utf-8")
-    rows = tuple(p for p in PENDING_ALLOWLIST if p.kind != "scan-set")
+    (tmp_path / "test_canary_sample_run.py").write_text("", encoding="utf-8")
+    rows = tuple(p for p in PENDING_ALLOWLIST if p.kind != "sample-run")
     found = findings(records.registered_kinds(), rows, CASES)
-    assert "scan-set: no runnable canary case and no pending row" in found
+    assert "sample-run: no runnable canary case and no pending row" in found
 
 
 def test_seeded_case_clears_its_kind_and_flags_a_leftover_row() -> None:
-    cases = {**CASES, "scan-set": _runnable("scan-set")}
+    cases = {**CASES, "sample-run": _runnable("sample-run")}
     found = findings(records.registered_kinds(), PENDING_ALLOWLIST, cases)
-    assert found == ["scan-set: canary case exists; remove its pending row"]
-    rows = tuple(p for p in PENDING_ALLOWLIST if p.kind != "scan-set")
+    assert found == ["sample-run: canary case exists; remove its pending row"]
+    rows = tuple(p for p in PENDING_ALLOWLIST if p.kind != "sample-run")
     assert findings(records.registered_kinds(), rows, cases) == []
 
 

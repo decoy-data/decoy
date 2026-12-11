@@ -63,6 +63,7 @@ from decoy._config_file import ConfigFileError, config_refusal, load_config_mapp
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_USAGE, EXIT_WARNINGS, exit_code_for
 from decoy.cli.gate import capacity_codes as capacity_codes
 from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.cli.preflight import _text
 from decoy.cli.preflight._capacity import _check_capacity
 from decoy.cli.preflight._checks import _check_native, _check_source_files, _check_target_overwrite
 from decoy.cli.preflight._render import _emit_preflight_result
@@ -187,49 +188,57 @@ def preflight(
         PlanCompileError,
     )
 
+    from decoy._display import Loc
+    from decoy._safe_messages import failure_text
     from decoy.cli.gate import run_config_only_checks, validated_dump
+    from decoy.cli.gate._layers import problem_text
+    from decoy.cli.gate._place import config_place
 
     # -- Step 1: YAML parse ---------------------------------------------------
     try:
         raw = load_config_mapping(config_path)
     except (ConfigFileError, OSError) as exc:
-        message, reason = config_refusal(exc).values()  # reason is None for an OSError
-        acc.add_fail(name=reason or "config.unreadable", message=str(message))
+        refusal_text, reason = config_refusal(exc).values()  # reason is None for an OSError
+        acc.add_fail(name=reason or "config.unreadable", message=str(refusal_text))
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=exit_code_for(exc))
 
-    acc.add_pass(name="yaml.syntax", message="Pipeline syntax is valid.")
+    acc.add_pass(name="yaml.syntax", message=_text.yaml_valid())
 
     # -- Step 2: Schema validation --------------------------------------------
     try:
         validated = validated_dump(raw)
-        acc.add_pass(name="schema.valid", message="Pipeline schema is valid.")
+        acc.add_pass(name="schema.valid", message=_text.schema_valid())
     except PipelineConfigError as exc:
         for problem in exc.problems:
             acc.add_fail(
                 name="schema.field",
-                message=problem.text,
-                location=problem.location or None,
+                message=problem_text(problem),
+                location=Loc.parse(problem.location, raw),
                 code=problem.code,
             )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)
     except (PipelineValidationError, ConfigError) as exc:
-        acc.add_fail(name="schema.validation_error", message=str(exc))
+        acc.add_fail(
+            name="schema.validation_error",
+            message=failure_text(exc),
+            location=config_place(getattr(exc, "path", None), raw).location,
+        )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)
 
     # -- Step 3: Profile-free plan-compile checks ----------------------------
     try:
         run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
-        acc.add_pass(name="config.plan_checks", message="Profile-free plan-compile checks passed.")
+        acc.add_pass(name="config.plan_checks", message=_text.plan_checks_passed())
     except PlanCompileError as exc:
         # Rewrite ner_spacy_not_installed to decoy-cli's own [ner] extra;
         # see plan_compile_error_fields's docstring for why every
         # PlanCompileError display site goes through it.
         from decoy.cli.extras import plan_compile_error_fields
 
-        code, message = plan_compile_error_fields(exc)
+        code, message = plan_compile_error_fields(exc, raw)
         acc.add_fail(name=f"config.{code}", message=message)
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)
@@ -237,8 +246,8 @@ def preflight(
     # -- Step 3b: Project-layout checks --------------------------------------
     from decoy.cli.io import layout_failures
 
-    for code, message, location in layout_failures(config_path, raw):
-        acc.add_fail(name=code, message=message, location=location, code=code)
+    for code, layout_text, location in layout_failures(config_path, raw):
+        acc.add_fail(name=code, message=layout_text, location=location, code=code)
     if acc.has_failures:
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=EXIT_USAGE)

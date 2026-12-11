@@ -39,7 +39,7 @@ import typer
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
-from decoy.cli.io import ScanSetFormatError, is_uri, load_scan_set, select_table
+from decoy.cli.io import ScanSetFormatError, explicit_project, is_uri, load_scan_set, select_table
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
@@ -48,6 +48,7 @@ from decoy.cli.scanning import (
     pii_bucket,
     saved_field_facts,
 )
+from decoy.cli.scanning._diff_render import render_diff_tables
 from decoy.cli.scanning._help import DIFF_EPILOG, FIELDS_EPILOG, SHOW_EPILOG
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
@@ -198,9 +199,11 @@ def _read_table(scan: Locator, table: str | None) -> dict:
 _REMOTE_SOURCE = ("source", "scan.remote_source")
 _REMOTE_LAYOUT = ("layout", "scan.remote_layout")
 _REMOTE_OUTPUT = ("output", "scan.remote_output")
+_REMOTE_LIBRARY = ("library", "scan.remote_library")
 
 
 def _scan(
+    ctx: typer.Context,
     sources: list[str] = typer.Argument(
         ...,
         metavar="SOURCES...",
@@ -268,6 +271,9 @@ def _scan(
     ),
     detectors: str | None = _scanning.DETECTORS_OPTION,
     ner_model: str | None = _scanning.NER_MODEL_OPTION,
+    save: bool = _scanning.SAVE_OPTION,
+    library: str | None = _scanning.LIBRARY_OPTION,
+    output_detail: bool = _scanning.OUTPUT_DETAIL_OPTION,
     json_: bool = typer.Option(
         False,
         "--json",
@@ -299,6 +305,7 @@ def _scan(
     remote = [(r, _REMOTE_SOURCE) for r in sources] + [
         (layout, _REMOTE_LAYOUT),
         (out, _REMOTE_OUTPUT),
+        (library, _REMOTE_LIBRARY),
     ]
     for raw, (name, code_) in remote:
         if raw is not None and is_uri(raw):
@@ -328,6 +335,7 @@ def _scan(
         column_names=column_names,
         detectors=detectors,
         ner_model=ner_model,
+        saving=_scanning.ScanSaveRequest(save, library, output_detail, explicit_project(ctx)),
     )
 
 
@@ -558,8 +566,12 @@ def _show(
 
 
 def _diff(
-    old: str = typer.Argument(..., help="Path to the older saved scan JSON, or `-` for stdin."),
-    new: str = typer.Argument(..., help="Path to the newer saved scan JSON, or `-` for stdin."),
+    old: str | None = typer.Argument(
+        None, help="Older saved scan: a JSON file, a library record id or ref, or `-` for stdin."
+    ),
+    new: str | None = typer.Argument(None, help="Newer saved scan, named the same way."),
+    latest: bool = _scanning.LATEST_OPTION,
+    library: str | None = _scanning.DIFF_LIBRARY_OPTION,
     strict: bool = typer.Option(
         False,
         "--strict",
@@ -584,9 +596,25 @@ def _diff(
     -- the scans are JSON; raw data never enters the CLI.
     """
     state = setup_output(json_, quiet, verbose)
+    if latest == (old is not None or new is not None) or (old is None) != (new is None):
+        emit_error(
+            state,
+            "scan diff",
+            "give OLD and NEW, or --latest alone.",
+            hint="decoy scan diff OLD NEW, or decoy scan diff --latest",
+        )
+        raise typer.Exit(code=EXIT_USAGE)
+    failure: Exception | None = None
+    try:
+        old, new = _scanning.resolve_pair(old, new, latest, library)
+    except _LOAD_ERRORS as exc:
+        failure = exc
+    if failure is not None:  # outside the handler: the exit carries no exception context
+        _emit_load_error(state, Locator(old or "-"), failure, "scan diff")
+        raise typer.Exit(code=EXIT_USAGE)
     old_loc, new_loc = (
-        Locator(old),
-        Locator(new),
+        Locator(str(old)),
+        Locator(str(new)),
     )  # print as the safe form; only the reader takes `.raw`
 
     if old_loc.is_stdin and new_loc.is_stdin:
@@ -681,67 +709,7 @@ def _diff(
         status=status_token,
     )
 
-    if pii_increased:
-        t = make_table("Field", "Old", "New", title="PII bucket increased")
-        for r in pii_increased:
-            new_cell_text = f"{r['new_bucket']} ({r['new_score']:.2f})"
-            if r["new_bucket"] == "high":
-                new_cell = risk_high(new_cell_text)
-            elif r["new_bucket"] == "med":
-                new_cell = risk_med(new_cell_text)
-            else:
-                new_cell = new_cell_text
-            t.add_row(
-                r["name"],
-                f"{r['old_bucket']} ({r['old_score']:.2f})",
-                new_cell,
-            )
-        state.console.print(t)
-
-    if pii_decreased:
-        t = make_table("Field", "Old", "New", title="PII bucket decreased")
-        for r in pii_decreased:
-            t.add_row(
-                r["name"],
-                f"{r['old_bucket']} ({r['old_score']:.2f})",
-                f"{r['new_bucket']} ({r['new_score']:.2f})",
-            )
-        state.console.print(t)
-
-    if added_rows:
-        t = make_table("Field", "PII score", "Bucket", title="Fields added")
-        for r in added_rows:
-            score = r["pii_score"]
-            score_cell = f"{score:.2f}" if isinstance(score, (int, float)) else "-"
-            bucket = r["pii_bucket"]
-            if bucket == "high":
-                bucket_cell = risk_high(bucket)
-            elif bucket == "med":
-                bucket_cell = risk_med(bucket)
-            else:
-                bucket_cell = hint(bucket)
-            t.add_row(r["name"], score_cell, bucket_cell)
-        state.console.print(t)
-
-    if removed_rows:
-        t = make_table("Field", "PII score (was)", "Bucket (was)", title="Fields removed")
-        for r in removed_rows:
-            score = r["pii_score"]
-            score_cell = f"{score:.2f}" if isinstance(score, (int, float)) else "-"
-            t.add_row(r["name"], score_cell, r["pii_bucket"])
-        state.console.print(t)
-
-    if qi_added:
-        t = make_table("Group", title="Quasi-identifier groups added")
-        for g in qi_added:
-            t.add_row("(" + " + ".join(g) + ")")
-        state.console.print(t)
-
-    if qi_removed:
-        t = make_table("Group", title="Quasi-identifier groups removed")
-        for g in qi_removed:
-            t.add_row("(" + " + ".join(g) + ")")
-        state.console.print(t)
+    render_diff_tables(state, diff)
 
     if not drift and not (pii_decreased or removed_rows or qi_removed or added_rows):
         state.console.print(success("No drift detected."))

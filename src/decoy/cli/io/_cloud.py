@@ -12,6 +12,7 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from decoy._display import Loc
 from decoy.cli.extras import CLOUD_KEY_FIELD
 from decoy.cli.io._layout import new_run_id, quarantine_enabled, relative_outputs
 from decoy.cli.io._layout_errors import (
@@ -29,7 +30,7 @@ _RESERVED_BASENAME = "MANIFEST"
 _KEY = re.compile(r"[^/\x00-\x1f\x7f-\x9f]+(?:/[^/\x00-\x1f\x7f-\x9f]+)*")
 _RUN_ID_EXTRA_BLOCKS = 6
 
-Issue = tuple[str | None, LayoutError]
+Issue = tuple[Loc | None, LayoutError]
 
 
 @dataclass(frozen=True)
@@ -120,7 +121,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
         if not _key_is_plain(entry.get(field)):
             issues.append(
                 (
-                    f"targets.{table}.{field}",
+                    Loc.of("targets", table, field),
                     CLOUD_TARGET_INVALID.error(
                         subject=subject,
                         rule=f"has a {field} that is not a plain object path (no leading or "
@@ -133,7 +134,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
         if basename == _RESERVED_BASENAME:
             issues.append(
                 (
-                    f"targets.{table}.{field}",
+                    Loc.of("targets", table, field),
                     CLOUD_TARGET_INVALID.error(
                         subject=subject, rule="uses the reserved file name MANIFEST"
                     ),
@@ -142,7 +143,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
         elif basename in seen:
             issues.append(
                 (
-                    f"targets.{table}.{field}",
+                    Loc.of("targets", table, field),
                     CLOUD_TARGET_INVALID.error(
                         subject=subject, rule=f"shares its file name with table {seen[basename]}"
                     ),
@@ -156,9 +157,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
 def _split_issues(config_dict: dict, cloud: dict[str, dict]) -> list[Issue]:
     """The first output that leaves the root the first cloud target sets, as two labels."""
     files = [
-        location
-        for location, _raw in relative_outputs(config_dict)
-        if location.startswith("targets.")
+        location for location, _raw in relative_outputs(config_dict) if location.raw[0] == "targets"
     ]
     first_table, first = next(iter(cloud.items()))
     if files:

@@ -253,3 +253,46 @@ def test_no_invariant_matches_needles_or_cells_in_text_itself() -> None:
     assert offenders == {}, "use scripts/qa/sweep.py"
     i7 = (QA / "invariants" / "i7_errors.py").read_text(encoding="utf-8")
     assert "from scripts.qa.sweep import" in i7 and "sweep(captures" in i7
+
+
+def _imports(source: str) -> set[str]:
+    found: set[str] = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            found.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            found.add(node.module)
+            found.update(f"{node.module}.{a.name}" for a in node.names)
+    return found
+
+
+def _sandbox_imports(source: str) -> bool:
+    return any(
+        m == "scripts.qa.sandbox" or m.startswith("scripts.qa.sandbox.") for m in _imports(source)
+    )
+
+
+def test_only_the_sandbox_and_its_launcher_import_the_sandbox_package() -> None:
+    """The sandbox builds on the findings module, so nothing else imports it back, not even from
+    inside a function. `launch.py` is the command line over the sandbox and the one exception."""
+    offenders = [
+        p.relative_to(QA).as_posix()
+        for p in _modules()
+        if QA / "sandbox" not in p.parents
+        and p.name != "launch.py"
+        and _sandbox_imports(p.read_text(encoding="utf-8"))
+    ]
+    assert offenders == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import scripts.qa.sandbox",
+        "from scripts.qa.sandbox import token",
+        "def f():\n    from scripts.qa.sandbox.token import read_token\n",
+    ],
+)
+def test_the_sandbox_import_scan_sees_each_import_form(source: str) -> None:
+    assert _sandbox_imports(source)
+    assert not _sandbox_imports("from scripts.qa import tokenfile")

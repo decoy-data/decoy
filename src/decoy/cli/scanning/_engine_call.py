@@ -93,4 +93,12 @@ def scan_descriptors(
 
 def core_bytes(core: Mapping[str, Any]) -> bytes:
     """A saved scan file: the one serializer for `--output FILE` and the demo's `scan.json`."""
-    return json.dumps(core, indent=2).encode("utf-8")
+    return json.dumps(core, indent=2, default=str).encode("utf-8")
+
+
+def detail_document(result: ScanSet) -> dict[str, Any]:
+    """The scan with its per-table detail (top values, min, max). Value-bearing: only
+    `--output-detail` writes it, and only into library scratch."""
+    from decoy_engine import scan_set_to_dict
+
+    return scan_set_to_dict(result, detail=True)

@@ -38,14 +38,7 @@
  "engine-internal-allow": {
   "ci/engine_logging.py::decoy_engine.internal.logging": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."},
   "ci/engine_logging.py::decoy_engine.internal.logging._LOGGER_INSTANCE": {"count": 3, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."},
-  "ci/engine_logging.py::decoy_engine.internal.logging.get_logger": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.checksums._KNOWN_SCHEMES": {"count": 1, "reason": "`decoy list checksums` reads the live scheme set; no public listing.", "removal": "Engine exports a checksum-scheme accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #3); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.execution._strategies.SCALAR_HANDLERS": {"count": 2, "reason": "`decoy list/show strategy` reads the live SCALAR_HANDLERS registry; no public listing.", "removal": "Engine exports a strategy-registry accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #2); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.execution._strategies.SCALAR_HANDLERS.get": {"count": 1, "reason": "`decoy list/show strategy` reads the live SCALAR_HANDLERS registry; no public listing.", "removal": "Engine exports a strategy-registry accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #2); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.execution._strategies.SCALAR_HANDLERS.items": {"count": 1, "reason": "`decoy list/show strategy` reads the live SCALAR_HANDLERS registry; no public listing.", "removal": "Engine exports a strategy-registry accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #2); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.execution._strategies.SCALAR_HANDLERS.keys": {"count": 1, "reason": "`decoy list/show strategy` reads the live SCALAR_HANDLERS registry; no public listing.", "removal": "Engine exports a strategy-registry accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #2); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.validators._registry._REGISTRY": {"count": 1, "reason": "`decoy list validators` reads the live validator registry; no public listing.", "removal": "Engine exports a validator-name accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #4); then delete this entry."},
-  "cli/cockpit.py::decoy_engine.validators._registry._REGISTRY.keys": {"count": 1, "reason": "`decoy list validators` reads the live validator registry; no public listing.", "removal": "Engine exports a validator-name accessor (docs/handoffs/inputs/cli-needs-engine-public-api.md #4); then delete this entry."}
+  "ci/engine_logging.py::decoy_engine.internal.logging.get_logger": {"count": 1, "reason": "Silences the engine's cwd-relative file logger during `decoy ci` and restores its singleton; the engine has no public logging configuration (only the `Logger` protocol).", "removal": "Engine exports a public logging opt-out (docs/handoffs/inputs/cli-needs-engine-public-api.md #1); then delete this entry."}
  },
  "engine-reason-code-copies": {
   "_mask_secret.py::secret_file_permissions_unsafe": {"count": 1, "reason": "Legacy copy of an engine reason code; import the engine constant, then delete this entry."},
@@ -111,8 +104,7 @@
   "decoy.cli.preflight::preflight::preflight_check": {"reason": "The `validate preflight` command body is the third copy of steps 1-3 and calls the layer checks itself until CONFIG-EXPLICIT C2 folds it onto the gate."}
  },
  "kind-canary-pending": {
-  "sample-run": {"reason": "L3b-cli writes sample-run records and adds the canary fixture."},
-  "scan-set": {"reason": "L2-cli writes scan records and adds the scan-set canary fixture."}
+  "sample-run": {"reason": "L3b-cli writes sample-run records and adds the canary fixture."}
  },
  "library-writer-allow": {
   "_config_file.py": {"reason": "Pipeline file suffix, not the project folder (owner decision 2026-11-20, W3 exception).", "sites": 1},

@@ -11,10 +11,10 @@ surfaces it automatically without a CLI code change.
 Registry sources (all resolved at import time of the engine sub-package,
 not of this module):
 
-  Strategies  : decoy_engine.execution._strategies.SCALAR_HANDLERS
+  Strategies  : decoy_engine.execution.describe_mask_strategies()
   Providers   : decoy_engine.providers_v2.get_default_registry()
-  Checksums   : decoy_engine.checksums._KNOWN_SCHEMES
-  Validators  : decoy_engine.validators._registry._REGISTRY
+  Checksums   : decoy_engine.checksums.list_schemes()
+  Validators  : decoy_engine.validators.list_validators()
 
 `decoy doctor` checks hard and optional engine dependencies and exits
 non-zero when any hard requirement is missing.
@@ -39,12 +39,9 @@ from decoy.ui.theme import accent, code, error, hint, success, warn
 
 def registered_strategies() -> list[dict[str, str]]:
     """Every registered mask strategy, name order: the data `list strategies` and `explain transforms` share."""
-    from decoy_engine.execution._strategies import SCALAR_HANDLERS
+    from decoy_engine.execution import describe_mask_strategies
 
-    return [
-        {"name": name, "class": type(handler).__name__}
-        for name, handler in sorted(SCALAR_HANDLERS.items())
-    ]
+    return [{"name": s.name, "class": s.class_name} for s in describe_mask_strategies()]
 
 
 def _strategies_list(
@@ -110,11 +107,12 @@ def _strategies_inspect(
     """Show details for one registered mask strategy."""
     state = setup_output(json_, quiet, verbose)
 
-    from decoy_engine.execution._strategies import SCALAR_HANDLERS
+    from decoy_engine.execution import describe_mask_strategies
 
-    handler = SCALAR_HANDLERS.get(name)
-    if handler is None:
-        known = sorted(SCALAR_HANDLERS.keys())
+    listings = {s.name: s for s in describe_mask_strategies()}
+    listing = listings.get(name)
+    if listing is None:
+        known = sorted(listings)
         if state.mode is OutputMode.json:
             emit_json(
                 state,
@@ -136,15 +134,11 @@ def _strategies_inspect(
             )
         raise typer.Exit(code=EXIT_USAGE)
 
-    cls = type(handler)
-    # First non-blank line of the handler class docstring -- true facts only.
-    class_doc = (cls.__doc__ or "").strip()
-    summary = class_doc.splitlines()[0].strip() if class_doc else ""
-
+    summary = listing.summary
     record = {
         "name": name,
-        "class": cls.__name__,
-        "module": cls.__module__,
+        "class": listing.class_name,
+        "module": listing.module,
         "summary": summary,
     }
 
@@ -161,8 +155,8 @@ def _strategies_inspect(
     state.console.print(accent(f"Strategy: {name}"))
     table = make_table("Field", "Value")
     table.add_row("name", name)
-    table.add_row("class", cls.__name__)
-    table.add_row("module", cls.__module__)
+    table.add_row("class", listing.class_name)
+    table.add_row("module", listing.module)
     if summary:
         table.add_row("summary", summary)
     state.console.print(table)
@@ -483,10 +477,9 @@ def _checksums_list(
     """List every registered checksum scheme in the engine (SP-04)."""
     state = setup_output(json_, quiet, verbose)
 
-    # Read the REAL engine registry at runtime.
-    from decoy_engine.checksums import _KNOWN_SCHEMES
+    from decoy_engine.checksums import list_schemes
 
-    schemes = sorted(_KNOWN_SCHEMES)
+    schemes = list_schemes()
 
     if state.mode is OutputMode.json:
         emit_json(
@@ -536,10 +529,9 @@ def _validators_list(
     """List every registered job-level validator in the engine (SP-05)."""
     state = setup_output(json_, quiet, verbose)
 
-    # Read the REAL engine registry at runtime.
-    from decoy_engine.validators._registry import _REGISTRY
+    from decoy_engine.validators import list_validators
 
-    validator_names = sorted(_REGISTRY.keys())
+    validator_names = list_validators()
 
     if state.mode is OutputMode.json:
         emit_json(

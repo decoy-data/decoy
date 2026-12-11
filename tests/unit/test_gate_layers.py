@@ -137,7 +137,7 @@ def test_new_result_fields_are_last_with_defaults() -> None:
     names = [f.name for f in dataclasses.fields(GateResult)]
     assert names[-2:] == ["checks_run", "config"]
     assert GateResult([], frozenset(), False).config is None
-    finding_fields = dataclasses.fields(GateFinding)
+    finding_fields = [f for f in dataclasses.fields(GateFinding) if not f.name.startswith("_")]
     assert [f.name for f in finding_fields[-3:]] == ["extra", "hint", "position"]
     assert all(f.default is None for f in finding_fields[-3:])
 
@@ -159,7 +159,7 @@ def test_missing_ner_extra_keeps_the_extra_name(
     path = _config(tmp_path)
     result = run_gate(path)
     assert [(f.code, f.extra) for f in result.findings] == [("missing_extra", "ner")]
-    assert "spacy absent" not in result.findings[0].message
+    assert "spacy absent" not in result.findings[0].text
 
 
 def test_compile_layer_missing_extra_keeps_the_extra_name(
@@ -281,8 +281,8 @@ def test_unreadable_source_text_carries_no_reader_text(
     result = run_gate(_config(tmp_path))
     hit = [f for f in result.findings if f.code == "capacity_source_unprofilable"]
     assert [(f.layer, f.severity) for f in hit] == [("preflight", "error")]
-    assert "ValueError" in hit[0].message
-    assert MARKER not in hit[0].message
+    assert "ValueError" in hit[0].text
+    assert MARKER not in hit[0].text
     assert MARKER not in str(hit[0])
 
 
@@ -295,3 +295,48 @@ def test_a_variable_token_finding_shows_its_loader_position() -> None:
         "config", "error", "config.variable_token", "m", position=Position(4, 7, None, None)
     )
     assert finding.loader_position == {"line": 4, "column": 7}
+
+
+# -- F31 combined slice, Codex round 1: engine prose never reaches a finding ----------------
+
+_CANARY = "DECOY_CANARY_F31_5Z7T"
+_CRED_URL = f"https://user:{_CANARY}@example.org/data"
+
+
+def _missing_sources_config(table: str) -> dict[str, Any]:
+    """A mask table with no `sources` block: the engine's refusal names the table in its prose."""
+    return {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "tables": [{"name": table, "columns": [{"name": "email", "strategy": "redact"}]}],
+        "targets": {table: {"type": "file", "format": "csv", "path": "out.csv"}},
+    }
+
+
+def test_a_schema_refusal_that_names_a_credential_table_prints_no_engine_prose(
+    tmp_path: Path,
+) -> None:
+    """Finding 2. Mutation: put `p.text` back in `schema_findings`."""
+    result = run_gate_on_config(_missing_sources_config(_CRED_URL), tmp_path / "p.yaml")
+    assert result.findings, "the config must be refused"
+    for finding in result.findings:
+        assert _CANARY not in finding.text
+        assert _CANARY not in str(finding.location or "")
+
+
+def test_a_schema_refusal_shows_its_code_and_a_fixed_summary(tmp_path: Path) -> None:
+    result = run_gate_on_config(_missing_sources_config("customers"), tmp_path / "p.yaml")
+    errors = [f for f in result.findings if f.layer == "config" and f.severity == "error"]
+    assert errors and all(f.code and f.text for f in errors)
+    assert all("customers" not in f.text for f in errors)
+
+
+def test_the_schema_boundary_takes_the_config() -> None:
+    """Finding 3 (a): `schema_findings` has no default for the config."""
+    import inspect
+
+    from decoy.cli.gate._layers import schema_findings
+
+    assert (
+        inspect.signature(schema_findings).parameters["config"].default is inspect.Parameter.empty
+    )

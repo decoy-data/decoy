@@ -14,7 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from decoy._safe_messages import name_text, store_text
+from decoy._safe_messages import store_text, token_text
 from decoy._safe_slots import path_slot
 
 if TYPE_CHECKING:
@@ -76,7 +76,7 @@ def _where(value: object) -> SafeText:
         return cast(
             "SafeText", SafeText.literal_template("{where}", paths={"where": path_slot(value)})
         )
-    return name_text(str(value))
+    return token_text(str(value))
 
 
 def _output_dir_unusable() -> SafeText:

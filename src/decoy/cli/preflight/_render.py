@@ -40,7 +40,7 @@ def _emit_preflight_result(
             cap = capacity_checks[0]
             payload["capacity"] = {
                 "status": cap.status,
-                "message": cap.message,
+                "message": cap.text,
                 "code": cap.code,
             }
         # Same structured-block treatment as `capacity` (R9): a --json
@@ -49,7 +49,7 @@ def _emit_preflight_result(
         for chk in native_checks:
             payload[chk.name.replace(".", "_")] = {
                 "status": chk.status,
-                "message": chk.message,
+                "message": chk.text,
                 "code": chk.code,
             }
         emit_json(state, payload)
@@ -59,7 +59,8 @@ def _emit_preflight_result(
         return
 
     # Human-readable: print warnings then failures, then overall result.
-    for chk in acc.checks:
+    # Each check as plain text, so the print below reads a `str` message.
+    for chk in (c.plain() for c in acc.checks):
         if chk.name in (CAPACITY_CHECK, "native.companion"):
             continue  # rendered separately below, at every status (not just warn/fail)
         # markup=False on every message print in this function: a check
@@ -84,7 +85,7 @@ def _emit_preflight_result(
             label = warn("capacity:")
         else:
             label = hint("capacity:")
-        state.err_console.print(label, cap.message, markup=False)
+        state.err_console.print(label, cap.text, markup=False)
 
     # Same always-print treatment for the native companion
     # line: it is informative even at "pass" (companion absent is a normal
@@ -97,7 +98,7 @@ def _emit_preflight_result(
             label = warn("native:")
         else:
             label = hint("native:")
-        state.err_console.print(label, Text(nat.message))
+        state.err_console.print(label, Text(nat.text))
 
     if acc.has_failures:
         state.err_console.print(
