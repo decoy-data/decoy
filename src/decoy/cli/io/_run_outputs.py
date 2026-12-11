@@ -28,6 +28,7 @@ from decoy.cli.io._layout import (
     relative_outputs,
     side_file_name,
 )
+from decoy.cli.io._layout_errors import Label, Phrase
 from decoy.cli.io._pointer import _LATEST_FILE, _LATEST_LINK, lock_name
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._side_lock import SideFile, resolved
@@ -45,8 +46,8 @@ __all__ = [
     "run_outputs",
 ]
 
-RUN_FOLDER = "the run folder"
-IMPLICIT_REPORT = "the integrity report"
+RUN_FOLDER = Phrase.RUN_FOLDER
+IMPLICIT_REPORT = Phrase.INTEGRITY_REPORT
 
 
 class OutputKind(str, Enum):
@@ -72,10 +73,10 @@ _FLAG_KINDS = {
 # symlink (file targets, quarantine, `--evidence-out` and `--result`, which use
 # `write_local_target` REPLACE) or replaces it with a file (`--vault`). Everything not listed
 # follows. The split root, the side-file check and the collision rule all read this.
-_REPLACES_FINAL = frozenset({"--vault"})
+_REPLACES_FINAL = frozenset({Phrase.VAULT})
 
 
-def replaces_final(label: str) -> bool:
+def replaces_final(label: Label) -> bool:
     """True when the writer behind `label` (a config location or flag) replaces a final link."""
     return label in _REPLACES_FINAL
 
@@ -84,7 +85,7 @@ def replaces_final(label: str) -> bool:
 class RunOutput:
     """One file a run writes: `label` names it in a refusal, `path` is where the writer opens it."""
 
-    label: str
+    label: Label
     kind: OutputKind
     path: Path
     replaces_final: bool = False
@@ -201,7 +202,8 @@ def run_outputs(
     typed: dict[OutputKind, list[RunOutput]] = {kind: [] for kind in _FLAG_KINDS.values()}
     for flag, path in placement.typed:
         kind = _FLAG_KINDS[flag]
-        typed[kind].append(RunOutput(flag, kind, Path(path).absolute(), replaces_final(flag)))
+        label = Phrase(flag)
+        typed[kind].append(RunOutput(label, kind, Path(path).absolute(), replaces_final(label)))
     implicit = (
         []
         if typed[OutputKind.INTEGRITY_EXPLICIT]

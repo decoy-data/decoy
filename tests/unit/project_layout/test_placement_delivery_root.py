@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from decoy.cli.io import OutputPlacement
+from decoy._display import Loc
+from decoy.cli.io import OutputPlacement, Phrase
 from decoy.cli.io._placement import (
     _destination_is_within,
     _folds_case,
@@ -196,10 +197,10 @@ def test_destination_is_within_uses_only_the_destination_key(tmp_path: Path) -> 
 
 
 def test_the_final_link_policy_is_one_declared_mapping() -> None:
-    assert replaces_final("--vault")
-    assert not replaces_final("--evidence-out")
-    assert not replaces_final("targets.a.path")
-    assert not replaces_final("quarantine.path")
+    assert replaces_final(Phrase.VAULT)
+    assert not replaces_final(Phrase.EVIDENCE_OUT)
+    assert not replaces_final(Loc.of("targets", "a", "path"))
+    assert not replaces_final(Loc.of("quarantine", "path"))
 
 
 @posix_only

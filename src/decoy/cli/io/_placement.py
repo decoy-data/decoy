@@ -50,9 +50,13 @@ from decoy.cli.io._layout_errors import (
     OUTPUT_PATH_ESCAPES,
     REPORT_NOT_WRITTEN,
     SIDE_FILE_IN_OUT,
+    Label,
     LayoutError,
     LayoutWarning,
-    layout_phrase,
+    Phrase,
+    RawPath,
+    flag_nul,
+    run_id_folder,
 )
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
@@ -112,7 +116,7 @@ class OutputPlacement:
         return cls("preview")
 
 
-LIBRARY_LABEL = "the record library"
+LIBRARY_LABEL = Phrase.RECORD_LIBRARY
 
 
 def _landing(path: Path, replaces: bool) -> Path:
@@ -281,19 +285,20 @@ def delivery_root(config_dict: dict, fixed: Path | None = None) -> DeliveryRoot:
     return Fixed(folders[0]) if folders else Relative()
 
 
-def _split_root(config_dict: dict, fixed: Path | None = None) -> tuple[str, str] | None:
+def _split_root(config_dict: dict, fixed: Path | None = None) -> tuple[Loc, Loc] | None:
     """The first two local file outputs that do not share one delivery root, as labels."""
     root = delivery_root(config_dict, fixed)
     return (root.first, root.second) if isinstance(root, Split) else None
 
 
-def _side_file_in_out(out: Path, typed: tuple[tuple[str, Path], ...]) -> str | None:
+def _side_file_in_out(out: Path, typed: tuple[tuple[str, Path], ...]) -> Phrase | None:
     """The flag of the first side file that sits or lands under the project's `out/` folder.
 
     A final link that sits in `out/` is refused even when it points away, so the entry is
     checked too; a link outside `out/` that points in is refused by where it lands.
     """
-    for flag, path in typed:
+    for name, path in typed:
+        flag = Phrase(name)
         entry = _destination_is_within(Path(path), out, replaces=True)
         if entry or _destination_is_within(Path(path), out, replaces=replaces_final(flag)):
             return flag
@@ -302,7 +307,7 @@ def _side_file_in_out(out: Path, typed: tuple[tuple[str, Path], ...]) -> str | N
 
 def protected_inputs(
     config: Path, config_dict: dict, inputs: tuple[Path, ...] = ()
-) -> tuple[tuple[str, Path], ...]:
+) -> tuple[tuple[Label, Path], ...]:
     """The pipeline file, every local file source and the `inputs` paths, as `(label, path)`,
     that no typed side file may be written onto.
 
@@ -315,7 +320,7 @@ def protected_inputs(
 
     from decoy.cli._sources import resolved_source_config
 
-    found: list[tuple[str, Path]] = [("the pipeline file", Path(config))]
+    found: list[tuple[Label, Path]] = [(Phrase.PIPELINE_FILE, Path(config))]
     declared = config_dict.get("sources")
     if isinstance(declared, dict):
         resolved = resolved_source_config(config_dict, Path(config).parent)["sources"]
@@ -325,8 +330,8 @@ def protected_inputs(
             for field in FILE_SOURCE_PATH_FIELDS:
                 value = spec.get(field)
                 if isinstance(value, str) and value and "://" not in value and "\x00" not in value:
-                    found.append((f"sources.{name}.{field}", Path(resolved[name][field])))
-    found.extend(("--duckdb-source", path) for path in inputs)
+                    found.append((Loc.of("sources", name, field), Path(resolved[name][field])))
+    found.extend((Phrase.DUCKDB_SOURCE, path) for path in inputs)
     return tuple(found)
 
 
@@ -363,9 +368,9 @@ def overlaps_root(output: RunOutput, root: Path) -> bool:
 
 def resolved_output_collisions(
     outputs: tuple[RunOutput, ...],
-    protected: tuple[tuple[str, Path], ...] = (),
+    protected: tuple[tuple[Label, Path], ...] = (),
     library: Path | None = None,
-) -> tuple[str, str] | None:
+) -> tuple[Label, Label] | None:
     """The first two outputs that resolve to one destination, as `(first, second)` labels.
 
     The one collision rule (plan 3.6.1 B). It reads only `outputs`, the run's one inventory
@@ -374,8 +379,8 @@ def resolved_output_collisions(
     is refused with the library as the first party. Labels are config locations or flag names,
     never path values.
     """
-    seen: dict[tuple, str] = {}
-    entries: dict[tuple, str] = {}
+    seen: dict[tuple, Label] = {}
+    entries: dict[tuple, Label] = {}
     if library is not None:
         # The run writes its records there, so an output on it would lose to the store.
         for out in outputs:
@@ -395,7 +400,7 @@ def resolved_output_collisions(
     return _folder_collision(outputs) or _protected_collision(outputs, protected)
 
 
-def _folder_collision(outputs: tuple[RunOutput, ...]) -> tuple[str, str] | None:
+def _folder_collision(outputs: tuple[RunOutput, ...]) -> tuple[Label, Label] | None:
     """A target that is a folder of another target cannot be a file too. Folders compare by
     destination key, so a case variant on a folding volume is the same folder."""
     placed = [o for o in outputs if o.kind in (OutputKind.TARGET, OutputKind.QUARANTINE)]
@@ -408,8 +413,8 @@ def _folder_collision(outputs: tuple[RunOutput, ...]) -> tuple[str, str] | None:
 
 
 def _protected_collision(
-    outputs: tuple[RunOutput, ...], protected: tuple[tuple[str, Path], ...]
-) -> tuple[str, str] | None:
+    outputs: tuple[RunOutput, ...], protected: tuple[tuple[Label, Path], ...]
+) -> tuple[Label, Label] | None:
     """A side file never lands on an input: the same key, so links and hard links are covered."""
     for label, path in protected:
         held = {_destination_key(path), _destination_key(path, replaces_final=True)}
@@ -463,7 +468,7 @@ def layout_issues(
     fixed = placement.directory if placement.kind == "fixed" else None
     folder: Path | None = None
     project_out: Path | None = None
-    base = "--out-dir" if fixed is not None else "its run folder"
+    base: Phrase | SafeText = Phrase.OUT_DIR if fixed is not None else Phrase.ITS_RUN_FOLDER
     if fixed is not None:
         folder = fixed.resolve() if fixed.exists() else fixed
         if not (fixed.is_dir() if os.path.lexists(fixed) else fixed.parent.is_dir()):
@@ -472,7 +477,7 @@ def layout_issues(
         try:
             found, pn = pipeline_identity(config, config_dict.get("name"))
             name = pn.name
-            folder, base = pipeline_folder(found.root, name), layout_phrase("run_id_folder", name)
+            folder, base = pipeline_folder(found.root, name), run_id_folder(name)
             project_out = folder.parent
         except LayoutError as exc:
             issues.append((None, exc))
@@ -495,7 +500,7 @@ def layout_issues(
                 issues.append((None, exc))
         issues.extend(cloud_root_issues(config_dict, chunked=placement.chunked))
     for location, _raw in urls:
-        issues.append((location, OUTPUT_PATH_ESCAPES.error(path=layout_phrase("url"), base=base)))
+        issues.append((location, OUTPUT_PATH_ESCAPES.error(path=Phrase.URL, base=base)))
     # The strict stage is the one with a member depth limit and its own files in the run folder.
     root = delivery_root(config_dict, fixed)
     strict = strict_route(root)
@@ -504,7 +509,12 @@ def layout_issues(
             fixed is not None and fixed.exists() and contained_path(folder or fixed, raw) is None
         ):
             issues.append(
-                (location, OUTPUT_PATH_ESCAPES.error(path=raw or layout_phrase("empty"), base=base))
+                (
+                    location,
+                    OUTPUT_PATH_ESCAPES.error(
+                        path=RawPath(raw) if raw else Phrase.EMPTY, base=base
+                    ),
+                )
             )
         elif folder is not None:
             try:
@@ -525,12 +535,12 @@ def layout_issues(
                         )
                     )
     issues.extend(
-        (location, OUTPUT_PATH_ESCAPES.error(path=layout_phrase("nul_path"), base=base))
+        (location, OUTPUT_PATH_ESCAPES.error(path=Phrase.NUL_PATH, base=base))
         for location, raw in outputs
         if Path(raw).is_absolute() and "\x00" in raw
     )
     issues.extend(
-        (None, OUTPUT_PATH_ESCAPES.error(path=layout_phrase("flag_nul", flag), base=base))
+        (None, OUTPUT_PATH_ESCAPES.error(path=flag_nul(Phrase(flag)), base=base))
         for flag, typed in placement.typed
         if "\x00" in os.fspath(typed)
     )
@@ -541,7 +551,7 @@ def layout_issues(
         and project_out is not None
         and (flag := _side_file_in_out(project_out, placement.typed))
     ):
-        issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base=layout_phrase("project_out"))))
+        issues.append((None, SIDE_FILE_IN_OUT.error(flag=flag, base=Phrase.PROJECT_OUT)))
     if not issues:
         where = folder if fixed is not None else folder and folder / "<run-id>"
         clash = resolved_output_collisions(
@@ -557,7 +567,7 @@ def layout_issues(
             placement.library,
         )
         if clash is not None:
-            first_location = next((c for c in clash if not c.startswith("--")), None)
+            first_location = next((c for c in clash if isinstance(c, Loc)), None)
             issues.append(
                 (
                     Loc.parse(first_location, config_dict),
@@ -570,9 +580,7 @@ def layout_issues(
             issues.append(
                 (
                     None,
-                    OUTPUT_PATH_COLLISION.error(
-                        first=layout_phrase("previous_result"), second="--result"
-                    ),
+                    OUTPUT_PATH_COLLISION.error(first=Phrase.PREVIOUS_RESULT, second=Phrase.RESULT),
                 )
             )
     return issues

@@ -17,6 +17,7 @@ from decoy.cli.io import (
     DeliveryHooks,
     DeliverySink,
     LayoutWarning,
+    Phrase,
     SideFile,
     SideFileBusy,
     deliverable,
@@ -95,9 +96,11 @@ def side_files(ctx: RunContext) -> tuple[SideFile, ...]:
     """The vault and evidence files this run publishes, each with its writer's link policy."""
     found = []
     if ctx.evidence_out is not None:
-        found.append(SideFile(ctx.evidence_out, follow_final=not replaces_final("--evidence-out")))
+        found.append(
+            SideFile(ctx.evidence_out, follow_final=not replaces_final(Phrase.EVIDENCE_OUT))
+        )
     if ctx.vault_writer is not None:
-        found.append(SideFile(ctx.vault, follow_final=not replaces_final("--vault")))
+        found.append(SideFile(ctx.vault, follow_final=not replaces_final(Phrase.VAULT)))
     return tuple(found)
 
 

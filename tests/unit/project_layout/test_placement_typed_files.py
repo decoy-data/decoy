@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from decoy.cli.io import OutputPlacement, run_outputs
+from decoy._display import Loc
+from decoy.cli.io import OutputPlacement, Phrase, run_outputs
 from decoy.cli.io._placement import layout_issues, overlaps_root, resolved_output_collisions
 from decoy.cli.io._run_outputs import OutputKind, RunOutput
 
@@ -52,7 +53,7 @@ def test_a_dangling_symlink_collides_with_its_target_in_the_one_collision_rule(
 
 
 def _output(path: Path, *, replaces: bool = False) -> RunOutput:
-    return RunOutput("--result", OutputKind.RESULT, path, replaces)
+    return RunOutput(Phrase.RESULT, OutputKind.RESULT, path, replaces)
 
 
 @pytest.mark.parametrize(
@@ -94,8 +95,10 @@ def test_a_target_under_a_case_variant_of_another_target_collides_where_names_fo
 
     monkeypatch.setattr(_placement, "_folds_case", lambda _folder: folds)
     outputs = (
-        RunOutput("targets.t1.path", OutputKind.TARGET, tmp_path / "t1.csv"),
-        RunOutput("quarantine.output_path", OutputKind.QUARANTINE, tmp_path / "T1.csv" / "q"),
+        RunOutput(Loc.of("targets", "t1", "path"), OutputKind.TARGET, tmp_path / "t1.csv"),
+        RunOutput(
+            Loc.of("quarantine", "output_path"), OutputKind.QUARANTINE, tmp_path / "T1.csv" / "q"
+        ),
     )
     expected = ("targets.t1.path", "quarantine.output_path") if folds else None
     assert resolved_output_collisions(outputs) == expected

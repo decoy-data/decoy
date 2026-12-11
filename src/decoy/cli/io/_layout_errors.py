@@ -12,14 +12,19 @@ from __future__ import annotations
 import os
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from enum import Enum
+from typing import TYPE_CHECKING, Generic, ParamSpec, Union, cast
 
 from decoy._display import Loc
-from decoy._safe_messages import joined, loc_text, name_text, store_text
+from decoy._safe_messages import joined, loc_text, name_text, record_sink_miss, store_text
 from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
+    from typing import TypeAlias
+
     from decoy._safe_messages import SafeText
+
+    Place: TypeAlias = "Phrase | Loc | os.PathLike[str] | SafeText | int"
 
 
 @dataclass(frozen=True)
@@ -42,86 +47,178 @@ class LayoutError(Exception):
         self.message = message
 
 
+_P = ParamSpec("_P")
+
+
 @dataclass(frozen=True)
-class Descriptor:
+class Descriptor(Generic[_P]):
     """One code with its fixed message, written once as typed text.
 
-    `typed` builds the sentence from a literal inside a function; `{field}` slots take paths,
-    names, locations or counts. The `str` view for warnings and other callers comes from it.
+    `typed` builds the sentence from a literal inside a function; each parameter is annotated
+    with what its slot takes (`Place`, a name as `str`, or a count as `int`), so a call that
+    passes the wrong kind of operand is a mypy error. The `str` view for warnings and other
+    callers comes from it.
     """
 
     code: str
-    typed: Callable[..., SafeText]
+    typed: Callable[_P, SafeText]
 
-    def message(self, **fields: object) -> str:
-        return str(self.typed(**fields))
+    def message(self, *args: _P.args, **kwargs: _P.kwargs) -> str:
+        return str(self.typed(*args, **kwargs))
 
-    def warning(self, **fields: object) -> LayoutWarning:
-        return LayoutWarning(self.code, self.message(**fields))
+    def warning(self, *args: _P.args, **kwargs: _P.kwargs) -> LayoutWarning:
+        return LayoutWarning(self.code, self.message(*args, **kwargs))
 
-    def error(self, **fields: object) -> LayoutError:
-        text = self.typed(**fields)
+    def error(self, *args: _P.args, **kwargs: _P.kwargs) -> LayoutError:
+        text = self.typed(*args, **kwargs)
         error = LayoutError(self.code, str(text))
         store_text(error, text)
         return error
 
 
+class Phrase(Enum):
+    """The fixed words a refusal can name in place of a path: a folder, a flag, a file kind.
+
+    Each member is a closed sentence part; none holds user text. A flag is built from its
+    spelling, `Phrase("--result")`, and an unknown flag raises.
+    """
+
+    PROJECT_OUT = "project_out"
+    URL = "url"
+    EMPTY = "empty"
+    NUL_PATH = "nul_path"
+    PREVIOUS_RESULT = "previous_result"
+    PIPELINE_FOLDER = "pipeline_folder"
+    CURRENT_FOLDER = "current_folder"
+    SAMPLE_FOLDER = "sample_folder"
+    ITS_RUN_FOLDER = "its_run_folder"
+    RUN_FOLDER = "run_folder"
+    INTEGRITY_REPORT = "integrity_report"
+    RECORD_LIBRARY = "record_library"
+    PIPELINE_FILE = "pipeline_file"
+    UNREADABLE_CLAIM = "unreadable_claim"
+    INPUT_FILE = "input_file"
+    OUT_DIR = "--out-dir"
+    RESULT = "--result"
+    INTEGRITY_OUT = "--integrity-out"
+    EVIDENCE_OUT = "--evidence-out"
+    VAULT = "--vault"
+    DUCKDB_SOURCE = "--duckdb-source"
+    CHUNKED = "--chunked"
+    SCAFFOLD_OUT = "-o"
+
+    def text(self) -> SafeText:
+        from decoy_engine.safe_output import SafeText
+
+        words = {
+            Phrase.PROJECT_OUT: SafeText.const("the project's out/ folder"),
+            Phrase.URL: SafeText.const("a URL"),
+            Phrase.EMPTY: SafeText.const("an empty path"),
+            Phrase.NUL_PATH: SafeText.const("a path with a NUL byte"),
+            Phrase.PREVIOUS_RESULT: SafeText.const("a file that is not a previous run result"),
+            Phrase.PIPELINE_FOLDER: SafeText.const("the pipeline's folder"),
+            Phrase.CURRENT_FOLDER: SafeText.const("the current folder"),
+            Phrase.SAMPLE_FOLDER: SafeText.const("the sample folder"),
+            Phrase.ITS_RUN_FOLDER: SafeText.const("its run folder"),
+            Phrase.RUN_FOLDER: SafeText.const("the run folder"),
+            Phrase.INTEGRITY_REPORT: SafeText.const("the integrity report"),
+            Phrase.RECORD_LIBRARY: SafeText.const("the record library"),
+            Phrase.PIPELINE_FILE: SafeText.const("the pipeline file"),
+            Phrase.UNREADABLE_CLAIM: SafeText.const("unreadable claim"),
+            Phrase.INPUT_FILE: SafeText.const("an input file"),
+            Phrase.OUT_DIR: SafeText.const("--out-dir"),
+            Phrase.RESULT: SafeText.const("--result"),
+            Phrase.INTEGRITY_OUT: SafeText.const("--integrity-out"),
+            Phrase.EVIDENCE_OUT: SafeText.const("--evidence-out"),
+            Phrase.VAULT: SafeText.const("--vault"),
+            Phrase.DUCKDB_SOURCE: SafeText.const("--duckdb-source"),
+            Phrase.CHUNKED: SafeText.const("--chunked"),
+            Phrase.SCAFFOLD_OUT: SafeText.const("-o"),
+        }
+        return cast("SafeText", words[self])
+
+
+Label = Union[Loc, Phrase]
+
+
+class RawPath(os.PathLike):  # type: ignore[type-arg]
+    """A path kept in the spelling the user gave. Only a few sites name one (see the sentry
+    `tests/sentry/io_policy/test_layout_operands.py`); every other path is a `Path`."""
+
+    __slots__ = ("_raw",)
+
+    def __init__(self, raw: str) -> None:
+        self._raw = raw
+
+    def __fspath__(self) -> str:
+        return self._raw
+
+
 def _where(value: object) -> SafeText:
-    """A place or number named in a sentence: a count, a location, or a path or fixed phrase
-    through the path rule (a spelling it refuses shows `<withheld>`)."""
+    """A place or number named in a sentence, by the type of the operand: fixed text, a
+    `Phrase`, a count, a location, or a path through the path rule. Anything else, a plain `str`
+    included, is a sink miss: strict checks raise, production shows `<withheld>`."""
     from decoy_engine.safe_output import SafeText
 
-    if type(value) is SafeText:  # fixed prose built by `layout_phrase`
+    if type(value) is SafeText:
         return value
-    if isinstance(value, int):
+    if isinstance(value, Phrase):
+        return value.text()
+    if type(value) is int:
         return cast("SafeText", SafeText.literal_template("{n}", counts={"n": count_slot(value)}))
-    if isinstance(value, Loc):
+    if isinstance(value, Loc):  # a `str` subclass, so it is checked before any plain `str`
         return loc_text(value)
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "{where}",
-            paths={"where": path_slot(value if isinstance(value, os.PathLike) else str(value))},
-        ),
-    )
-
-
-def layout_phrase(kind: str, value: str | None = None) -> SafeText:
-    """Fixed prose that a layout refusal names in place of a path, written as a literal here so
-    no sentence goes through the path rule. `value` is the one variable part, in its own slot."""
-    from decoy_engine.safe_output import SafeText
-
-    if kind == "run_id_folder":
+    if isinstance(value, os.PathLike):
         return cast(
             "SafeText",
-            SafeText.literal_template("out/{name}/<run-id>", texts={"name": _name(value)}),
+            SafeText.literal_template("{where}", paths={"where": path_slot(value)}),
         )
-    if kind == "flag_nul":
-        return cast(
-            "SafeText",
-            SafeText.literal_template(
-                "the {name} path (it has a NUL byte)", texts={"name": _where(value)}
-            ),
-        )
-    if kind == "table_name":
-        return cast(
-            "SafeText",
-            SafeText.literal_template("the table name {name}", texts={"name": _name(value)}),
-        )
-    fixed = {
-        "project_out": SafeText.const("the project's out/ folder"),
-        "url": SafeText.const("a URL"),
-        "empty": SafeText.const("an empty path"),
-        "nul_path": SafeText.const("a path with a NUL byte"),
-        "previous_result": SafeText.const("a file that is not a previous run result"),
-        "pipeline_folder": SafeText.const("the pipeline's folder"),
-    }
-    return cast("SafeText", fixed[kind])
+    return record_sink_miss("layout.operand")
 
 
 def _name(value: object) -> SafeText:
-    """A name the user chose, through the one display rule."""
-    return name_text(str(value))
+    """A name the user chose, through the one display rule. Only an exact `str` is a name."""
+    if type(value) is not str:
+        return record_sink_miss("layout.operand")
+    return name_text(value)
+
+
+def run_id_folder(name: str) -> SafeText:
+    """`out/<name>/<run-id>`, the folder a project run writes into."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText", SafeText.literal_template("out/{name}/<run-id>", texts={"name": _name(name)})
+    )
+
+
+def claim_file(name: str) -> SafeText:
+    """`out/<name>/PIPELINE`, the file that claims a pipeline name."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText", SafeText.literal_template("out/{name}/PIPELINE", texts={"name": _name(name)})
+    )
+
+
+def table_name(name: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText", SafeText.literal_template("the table name {name}", texts={"name": _name(name)})
+    )
+
+
+def flag_nul(flag: Phrase) -> SafeText:
+    """`the <flag> path (it has a NUL byte)`."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "the {flag} path (it has a NUL byte)", texts={"flag": _where(flag)}
+        ),
+    )
 
 
 def _output_dir_unusable() -> SafeText:
@@ -135,7 +232,7 @@ def _output_dir_unusable() -> SafeText:
     )
 
 
-def _project_not_found(*, where: object) -> SafeText:
+def _project_not_found(*, where: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -148,7 +245,7 @@ def _project_not_found(*, where: object) -> SafeText:
     )
 
 
-def _marker_invalid(*, path: object) -> SafeText:
+def _marker_invalid(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -161,7 +258,7 @@ def _marker_invalid(*, path: object) -> SafeText:
     )
 
 
-def _marker_untrusted(*, path: object) -> SafeText:
+def _marker_untrusted(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -174,7 +271,7 @@ def _marker_untrusted(*, path: object) -> SafeText:
     )
 
 
-def _project_mismatch(*, path: object, actual: object, given: object) -> SafeText:
+def _project_mismatch(*, path: Place, actual: Place, given: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -186,7 +283,7 @@ def _project_mismatch(*, path: object, actual: object, given: object) -> SafeTex
     )
 
 
-def _pipeline_name_invalid(*, name: object) -> SafeText:
+def _pipeline_name_invalid(*, name: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -199,7 +296,7 @@ def _pipeline_name_invalid(*, name: object) -> SafeText:
     )
 
 
-def _pipeline_name_mismatch(*, path: object, declared: object, folder: object) -> SafeText:
+def _pipeline_name_mismatch(*, path: Place, declared: str, folder: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -207,12 +304,12 @@ def _pipeline_name_mismatch(*, path: object, declared: object, folder: object) -
         SafeText.literal_template(
             "{path} declares the name {declared}, but its folder is {folder}. "
             "Change `name:` or rename the folder.",
-            texts={"path": _where(path), "declared": _name(declared), "folder": _where(folder)},
+            texts={"path": _where(path), "declared": _name(declared), "folder": _name(folder)},
         ),
     )
 
 
-def _pipeline_name_collision(*, name: object, other: object, claim: object) -> SafeText:
+def _pipeline_name_collision(*, name: str, other: Place, claim: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -225,7 +322,7 @@ def _pipeline_name_collision(*, name: object, other: object, claim: object) -> S
     )
 
 
-def _pipeline_file_ambiguous(*, folder: object) -> SafeText:
+def _pipeline_file_ambiguous(*, folder: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -233,12 +330,12 @@ def _pipeline_file_ambiguous(*, folder: object) -> SafeText:
         SafeText.literal_template(
             "The pipeline folder {folder} holds both a YAML and a .decoy pipeline file. "
             "Remove one so the pipeline has a single source.",
-            texts={"folder": _where(folder)},
+            texts={"folder": _name(folder)},
         ),
     )
 
 
-def _output_path_escapes(*, path: object, base: object) -> SafeText:
+def _output_path_escapes(*, path: Place, base: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -251,7 +348,7 @@ def _output_path_escapes(*, path: object, base: object) -> SafeText:
     )
 
 
-def _path_too_long(*, length: object, limit: object) -> SafeText:
+def _path_too_long(*, length: int, limit: int) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -264,7 +361,7 @@ def _path_too_long(*, length: object, limit: object) -> SafeText:
     )
 
 
-def _output_path_collision(*, first: object, second: object) -> SafeText:
+def _output_path_collision(*, first: Place, second: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -277,7 +374,7 @@ def _output_path_collision(*, first: object, second: object) -> SafeText:
     )
 
 
-def _project_root_refused(*, path: object) -> SafeText:
+def _project_root_refused(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -289,7 +386,7 @@ def _project_root_refused(*, path: object) -> SafeText:
     )
 
 
-def _delivery_root_split(*, first: object, second: object) -> SafeText:
+def _delivery_root_split(*, first: Place, second: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -302,7 +399,7 @@ def _delivery_root_split(*, first: object, second: object) -> SafeText:
     )
 
 
-def _delivery_member_too_deep(*, subject: object, limit: object) -> SafeText:
+def _delivery_member_too_deep(*, subject: Place, limit: int) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -314,7 +411,7 @@ def _delivery_member_too_deep(*, subject: object, limit: object) -> SafeText:
     )
 
 
-def _side_file_in_out(*, flag: object, base: object) -> SafeText:
+def _side_file_in_out(*, flag: Place, base: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -327,17 +424,22 @@ def _side_file_in_out(*, flag: object, base: object) -> SafeText:
 
 
 def _cloud_target_invalid(
-    *, subject: object, rule: str, field: object = None, other: object = None
+    *, table: str, rule: str, field: Label | None = None, other: str | None = None
 ) -> SafeText:
-    """`rule` is `key`, `reserved` or `shared`; `field` and `other` fill the first and last."""
+    """`rule` is `key`, `reserved` or `shared`; `field` is the key location, `other` the table
+    that already uses the file name."""
     from decoy_engine.safe_output import SafeText
 
-    texts = {"subject": _where(subject), "field": _where(field), "other": _where(other)}
+    texts = {
+        "table": _name(table),
+        "field": _where(field) if field is not None else _none(),
+        "other": _name(other) if other is not None else _none(),
+    }
     if rule == "key":
         return cast(
             "SafeText",
             SafeText.literal_template(
-                "Cloud target {subject} has a {field} that is not a plain object path (no leading "
+                "Cloud target table {table} has a {field} that is not a plain object path (no leading "
                 "or trailing slash, empty or dot segment, or control character).",
                 texts=texts,
             ),
@@ -346,30 +448,30 @@ def _cloud_target_invalid(
         return cast(
             "SafeText",
             SafeText.literal_template(
-                "Cloud target {subject} shares its file name with table {other}.", texts=texts
+                "Cloud target table {table} shares its file name with table {other}.", texts=texts
             ),
         )
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "Cloud target {subject} uses the reserved file name MANIFEST.", texts=texts
+            "Cloud target table {table} uses the reserved file name MANIFEST.", texts=texts
         ),
     )
 
 
-def _cloud_target_unsupported(*, field: object, subject: object) -> SafeText:
+def _cloud_target_unsupported(*, field: Label, table: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "Cloud delivery does not support {field} for {subject} in this release.",
-            texts={"field": _where(field), "subject": _where(subject)},
+            "Cloud delivery does not support {field} for table {table} in this release.",
+            texts={"field": _where(field), "table": _name(table)},
         ),
     )
 
 
-def _latest_invalid(*, path: object) -> SafeText:
+def _latest_invalid(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -381,7 +483,7 @@ def _latest_invalid(*, path: object) -> SafeText:
     )
 
 
-def _latest_link_failed(*, path: object) -> SafeText:
+def _latest_link_failed(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -393,7 +495,7 @@ def _latest_link_failed(*, path: object) -> SafeText:
     )
 
 
-def _latest_write_failed(*, path: object) -> SafeText:
+def _latest_write_failed(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -427,7 +529,7 @@ def _folder_commit_uncertain() -> SafeText:
     )
 
 
-def _gitignore_write_failed(*, path: object) -> SafeText:
+def _gitignore_write_failed(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -448,7 +550,7 @@ def _report_not_written() -> SafeText:
     )
 
 
-def _project_nested(*, path: object, outer: object) -> SafeText:
+def _project_nested(*, path: Place, outer: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -460,7 +562,7 @@ def _project_nested(*, path: object, outer: object) -> SafeText:
     )
 
 
-def _config_inside_out(*, path: object) -> SafeText:
+def _config_inside_out(*, path: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
@@ -485,7 +587,7 @@ def _report_source_ambiguous() -> SafeText:
 
 
 def _pipeline_unknown(
-    *, name: object, root: object, known: Sequence[str], close: str | None
+    *, name: str, root: Place, known: Sequence[str], close: str | None
 ) -> SafeText:
     """`known` holds the listed pipeline names (none gives the word `none`); `close` the nearest."""
     from decoy_engine.safe_output import SafeText

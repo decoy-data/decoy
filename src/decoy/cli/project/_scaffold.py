@@ -30,6 +30,7 @@ from decoy.cli.io import (
     PIPELINES_DIR,
     PROJECT_NOT_FOUND,
     LayoutError,
+    Phrase,
     check_member_output,
     find_project,
     is_valid_name,
@@ -178,7 +179,7 @@ def place(
         return Placement("file", out, argument.name)
     project = find_project(None, explicit)
     if project.implicit:
-        raise PROJECT_NOT_FOUND.error(where="the current folder")
+        raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
     name = argument.name
     if name is None and argument.source is not None:
         name = name_slug(argument.source.stem)

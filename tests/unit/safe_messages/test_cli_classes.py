@@ -187,28 +187,54 @@ def test_k5_a_malformed_project_marker_keeps_its_path_and_remedy_for_sample(
 # --- AC1f1: the io classes and the layout descriptors ---------------------------------------
 
 
-def test_k1_every_layout_descriptor_builds_typed_text_with_a_matching_str() -> None:
+def _layout_fields(descriptor: object, plain: str | None = None) -> dict:
+    """One valid operand per slot, chosen from the slot's declared type; `plain` puts a plain
+    `str` in every place slot instead (the wrong kind of operand)."""
     import inspect
     from pathlib import Path as _Path
 
+    from decoy._display import Loc
+
+    fields: dict = {}
+    for name, param in inspect.signature(descriptor.typed).parameters.items():  # type: ignore[attr-defined]
+        note = str(param.annotation)
+        if name == "rule":
+            fields[name] = "key"
+        elif name == "known":
+            fields[name] = ("alpha", "beta")
+        elif note.startswith("str"):
+            fields[name] = "alpha"
+        elif note == "int":
+            fields[name] = 3
+        elif plain is not None:
+            fields[name] = plain
+        elif note.startswith("Label"):
+            fields[name] = Loc.of("targets", "t", "path")
+        else:
+            fields[name] = _Path("a/b")
+    return fields
+
+
+def test_k1_a_plain_str_in_a_layout_place_slot_is_a_sink_miss_never_echoed() -> None:
     from decoy.cli.io import _layout_errors as registry
 
-    shown = {
-        "known": ("alpha", "beta"),
-        "close": "alpha",
-        "limit": 3,
-        "length": 300,
-        "rule": "key",
-        "name": "orders",
-        "declared": "orders",
-    }
+    marker = f"https://user:{CANARY}@host.example/x"
+    for descriptor in [*registry.GATE_DESCRIPTORS, *registry.WARNING_DESCRIPTORS]:
+        fields = _layout_fields(descriptor, plain=marker)
+        if not any(v == marker for v in fields.values()):
+            continue  # a descriptor with no place slot
+        with strict_checks(), pytest.raises(SinkMissError):
+            descriptor.message(**fields)
+        assert CANARY not in descriptor.message(**fields), descriptor.code
+
+
+def test_k1_every_layout_descriptor_builds_typed_text_with_a_matching_str() -> None:
+    from decoy.cli.io import _layout_errors as registry
+
     descriptors = [*registry.GATE_DESCRIPTORS, *registry.WARNING_DESCRIPTORS]
     assert len(descriptors) >= 29
     for descriptor in descriptors:
-        fields = {
-            name: shown.get(name, _Path("a/b"))
-            for name in inspect.signature(descriptor.typed).parameters
-        }
+        fields = _layout_fields(descriptor)
         with strict_checks():
             error = descriptor.error(**fields)
         typed = message_of(error)

@@ -90,3 +90,67 @@ def test_a_nul_flag_path_names_the_flag_in_fixed_prose(tmp_path: Path) -> None:
     placement = OutputPlacement("project", typed=(("--result", Path(root / "a\x00b.json")),))
     messages = _messages(config, {"name": "orders", "targets": {}}, placement)
     assert any("the --result path (it has a NUL byte)" in m for m in messages)
+
+
+# --- a table key or a config name is a name, never a path (AC1f1 round 2) ---------------------
+
+JWT = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+
+
+def _s3(key: str, **fields: object) -> dict:
+    return {"type": "s3", "bucket": "b", "region": "us-east-1", "key": key, **fields}
+
+
+def _cloud_cases() -> dict[str, tuple[dict, OutputPlacement]]:
+    return {
+        "bad key": ({"targets": {JWT: _s3("/a")}}, OutputPlacement()),
+        "reserved": ({"targets": {JWT: _s3("d/MANIFEST")}}, OutputPlacement()),
+        "shared": ({"targets": {"first": _s3("a/x"), JWT: _s3("b/x")}}, OutputPlacement()),
+        "shared first": ({"targets": {JWT: _s3("a/x"), "second": _s3("b/x")}}, OutputPlacement()),
+        "unsupported": (
+            {"targets": {JWT: _s3("a/x", credentials_ref="r")}},
+            OutputPlacement(),
+        ),
+        "split": (
+            {"targets": {JWT: _s3("a/x"), "other": {**_s3("b/x"), "bucket": "c"}}},
+            OutputPlacement(),
+        ),
+    }
+
+
+@pytest.mark.parametrize("case", list(_cloud_cases()))
+def test_a_jwt_like_cloud_table_key_is_never_echoed(tmp_path: Path, case: str) -> None:
+    _root, config = _project(tmp_path)
+    raw, placement = _cloud_cases()[case]
+    issues = layout_issues(config, raw, placement)
+    assert issues, case
+    assert JWT not in "".join(str(error.message) for _loc, error in issues)
+
+
+def test_a_plain_cloud_table_key_still_names_the_table(tmp_path: Path) -> None:
+    _root, config = _project(tmp_path)
+    raw = {"targets": {"orders": _s3("/a")}}
+    (message,) = _messages(config, raw)
+    assert "table orders" in message
+
+
+def test_a_jwt_like_table_key_in_a_layout_finding_is_never_echoed(tmp_path: Path) -> None:
+    from decoy.cli.gate._layers import layout_findings
+
+    _root, config = _project(tmp_path)
+    raw = {"targets": {JWT: _s3("/a")}}
+    findings = layout_findings(config, raw)
+    assert findings
+    assert JWT not in "".join(str(f.message) for f in findings)
+
+
+def test_a_protected_input_label_is_a_location_not_a_string(tmp_path: Path) -> None:
+    from decoy._display import Loc
+    from decoy.cli.io import Phrase, protected_inputs
+
+    _root, config = _project(tmp_path)
+    raw = {"sources": {JWT: {"type": "file", "format": "csv", "path": "in.csv"}}}
+    labels = [label for label, _path in protected_inputs(config, raw)]
+    assert labels[0] is Phrase.PIPELINE_FILE
+    assert all(isinstance(label, (Loc, Phrase)) for label in labels)
+    assert all(type(label) is not str for label in labels)
