@@ -206,6 +206,7 @@ def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bo
     ``public_pem``. A tool that is missing, cannot start or exits non-zero is False, so a checking
     host without ``ssh-keygen`` refuses and never accepts."""
     from decoy.distribution import signing
+    from decoy.distribution.release_identity import SIGNING_PRINCIPAL
     tool = _ssh_keygen()
     if tool is None:
         return False
@@ -214,8 +215,9 @@ def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bo
         blob = _public_forms(pub)[1]
         with tempfile.TemporaryDirectory(prefix="decoy-sshsig-") as tmp:
             allowed = Path(tmp) / "allowed_signers"
-            allowed.write_text(f"{_SSHSIG_NAMESPACE} ssh-ed25519 {blob}\n", encoding="utf-8")
-            argv = [tool, "-Y", "verify", "-f", str(allowed), "-I", _SSHSIG_NAMESPACE]
+            line = f'{SIGNING_PRINCIPAL} namespaces="{_SSHSIG_NAMESPACE}" ssh-ed25519 {blob}\n'
+            allowed.write_text(line, encoding="utf-8")
+            argv = [tool, "-Y", "verify", "-f", str(allowed), "-I", SIGNING_PRINCIPAL]
             argv += ["-n", _SSHSIG_NAMESPACE, "-s", str(sig_path)]
             with open(path, "rb") as fin:
                 run = subprocess.run(
