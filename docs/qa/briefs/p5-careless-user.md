@@ -83,4 +83,3 @@ once. Pick one kind for each finding and use the fields that kind lists in
 The harness adds the structural fields (layer, group, platform, versions and corpus item). Do not
 set them. Submissions go into your inbox (`QA_INBOX`), which only you can read. When you finish,
 send the coordinator counts and finding ids only.
-

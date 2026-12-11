@@ -125,3 +125,16 @@ def test_the_finding_template_holds_no_marker_text_or_secret_shape() -> None:
     text = (REPO / "docs" / "qa" / "finding-template.toml").read_text(encoding="utf-8")
     assert "qamark" not in text.lower()
     assert "—" not in text
+
+
+@pytest.mark.parametrize("name", [n for n in ALL_BRIEFS if n != "triager"])
+def test_the_sandbox_rule_names_the_guest_bundle_and_docs_mounts(name: str) -> None:
+    rule = _sections(_text(name))["Sandbox rule"]
+    assert "`/opt/qa/bundle`" in rule and "`/opt/qa/docs`" in rule
+    assert "home" not in rule
+
+
+@pytest.mark.parametrize("name", ALL_BRIEFS)
+def test_a_brief_ends_with_one_newline(name: str) -> None:
+    text = _text(name)
+    assert text.endswith("\n") and not text.endswith("\n\n")

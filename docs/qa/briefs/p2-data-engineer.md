@@ -51,8 +51,8 @@ Answer these at the end as counts and finding ids only. Put any detail into find
 
 ## Sandbox rule
 
-Work from the installed release bundle in your home folder. Read only the public docs
-folder in your home. Do not read source code, tests or any repository checkout, and do not look
+Work from the installed release bundle at `/opt/qa/bundle` (`decoy` is on your PATH). Read only the
+public docs at `/opt/qa/docs`. Do not read source code, tests or any repository checkout, and do not look
 for one. Your shell starts in your own workspace. Stay in it. If you find you can read a checkout, stop and report that as a process finding.
 
 ## No-values rule
@@ -79,4 +79,3 @@ once. Pick one kind for each finding and use the fields that kind lists in
 The harness adds the structural fields (layer, group, platform, versions and corpus item). Do not
 set them. Submissions go into your inbox (`QA_INBOX`), which only you can read. When you finish,
 send the coordinator counts and finding ids only.
-
