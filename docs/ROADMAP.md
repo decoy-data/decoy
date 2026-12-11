@@ -147,7 +147,7 @@ Platform V1 is parked until CLI V1 ships: [roadmap/platform-parked.md](roadmap/p
 | [roadmap/releases-1x.md](roadmap/releases-1x.md) | the 1.x program: old V1+ and V2 branch work with 1.x ids, categories, landing steps and owner decisions; the four 1.x sections and the order of releases 1.1 to 1.13 (per-release detail in [roadmap/releases-1x/](roadmap/releases-1x/section-1.md), one file per section) |
 | [roadmap/expr-engine.md](roadmap/expr-engine.md) | proposal for row EXPR-ENGINE: compile `formula`, `derived` and the group and window strategies to DuckDB SQL |
 | [roadmap/feature-backlog.md](roadmap/feature-backlog.md) | unscheduled additive features by area, with importance, size and wave tags; the expansion candidates are items here |
-| [roadmap/corrective-backlog.md](roadmap/corrective-backlog.md) | deferred corrective findings by area, each area with a Themes block |
+| [roadmap/corrective-backlog.md](roadmap/corrective-backlog.md) | index of deferred corrective findings; one file per area in [roadmap/corrective/](roadmap/corrective/), each with a Themes block |
 | [roadmap/future-work.md](roadmap/future-work.md) | the master development order (the Sequence section, decided 2026-12-11), how to use the two backlogs, the recommended sequence, top corrective themes, 2.0 candidates and the decisions of 2026-12-11 |
 | [roadmap/v2-v3-expansion-candidates.md](roadmap/v2-v3-expansion-candidates.md) | moved: now a pointer to feature-backlog.md |
 | [roadmap/release-gates.md](roadmap/release-gates.md) | R1 (CLI V1) and R2 (Platform V1) completion gates |

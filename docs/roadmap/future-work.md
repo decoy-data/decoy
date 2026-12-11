@@ -29,14 +29,14 @@ This order does not move any release row. Release slots stay as [releases-1x.md]
 There are two lists.
 
 - [feature-backlog.md](feature-backlog.md) holds the additive items: new capability beyond 1.0. Every item has a rank tag.
-- [corrective-backlog.md](corrective-backlog.md) holds 1070 corrective items: bugs, gaps, weak tests, cleanup and wrong docs that did not block V1. It is too large to rank line by line, so each area starts with a Themes block.
+- [corrective-backlog.md](corrective-backlog.md) indexes 1069 corrective items: bugs, gaps, weak tests, cleanup and wrong docs that did not block V1. The items are in one file per area in [corrective/](corrective/). It is too large to rank line by line, so each area file starts with a Themes block.
 
 Rules for both:
 
 1. Nothing here lands before 1.0.0 ships. This is the land rule in [releases-1x.md](releases-1x.md). One exception (decided 2026-12-11): breaking changes land before the 1.0 freeze, as 1.0 work. They are the exit-code fix (corrective item M-2), the Python 3.12 floor, the CLI flag renames and the `validate --json` shape. See decision 5 below.
 2. Before you plan a feature row, read the themes that name it under "Do it before". Fix first, then build, when both touch the same code.
 3. Before you plan any row, check it against [2.0-holding.md](2.0-holding.md).
-4. A new feature idea goes to [feature-backlog.md](feature-backlog.md) with a tag. A new finding goes to [corrective-backlog.md](corrective-backlog.md). Both go in through a docs PR; there is no separate inbox file.
+4. A new feature idea goes to [feature-backlog.md](feature-backlog.md) with a tag. A new finding goes to the matching area file listed in [corrective-backlog.md](corrective-backlog.md). Both go in through a docs PR; there is no separate inbox file.
 
 ### Feature tags
 
@@ -94,7 +94,7 @@ High-importance items that stay later (decided 2026-12-11): X-16 (generate from 
 
 ## Top corrective themes, in order
 
-Area names are the headings of [corrective-backlog.md](corrective-backlog.md).
+Area names are the titles of the files in [corrective/](corrective/); the index is [corrective-backlog.md](corrective-backlog.md).
 
 | Order | Theme (area) | Why | Do it before |
 |---|---|---|---|

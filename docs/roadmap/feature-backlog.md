@@ -2,7 +2,7 @@
 
 Status: current
 
-Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the feature backlog must live in the repo as retained future work). The order to build in is in [future-work.md](future-work.md). The corrective list is in [corrective-backlog.md](corrective-backlog.md).
+Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the feature backlog must live in the repo as retained future work). The order to build in is in [future-work.md](future-work.md). The corrective list is indexed in [corrective-backlog.md](corrective-backlog.md), with one file per area in [corrective/](corrective/).
 
 This is the one list of new capability that has no release slot: new features, formats, strategies, sources, UX and platform work. Items that already have a roadmap row link to that row instead of repeating it. Not in this list: bugs, gaps in existing behavior, test and doc fixes (those are in [corrective-backlog.md](corrective-backlog.md)), anything already shipped, and anything that is already a 1.0 row.
 
@@ -296,6 +296,6 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 
 ## Where other work went
 
-- Corrective items (bugs, gaps in existing behavior, test, doc and structure fixes) are in [corrective-backlog.md](corrective-backlog.md).
+- Corrective items (bugs, gaps in existing behavior, test, doc and structure fixes) are in the area files of [corrective-backlog.md](corrective-backlog.md) (folder [corrective/](corrective/)).
 - Six additive items came the other way, out of the corrective list: FB-050 to FB-055.
 - Platform V1 rows (parked until CLI V1 ships) are in [platform-parked.md](platform-parked.md).
