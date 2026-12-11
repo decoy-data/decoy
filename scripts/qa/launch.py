@@ -3,7 +3,7 @@ This file is the command line; the lifecycle is in `scripts/qa/sandbox/`.
 
     python -m scripts.qa.launch run p1 --brief p1-solo-developer --pass pass-1 --run-root DIR \
         --findings-root DIR --context FILE --image REF@sha256:... --bundle DIR --docs DIR \
-        [--dist DIR]
+        --time-box MINUTES [--dist DIR]
     python -m scripts.qa.launch send-token|remove-token NODE
 
 Each run is a one-shot session: the launcher sweeps old tester containers under the per-user node
@@ -94,8 +94,10 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--evidence", type=Path)
     run.add_argument("--dist", type=Path, help="signed release inputs, mounted at /qa/dist (P1)")
     run.add_argument("--image")
-    for flag, default in (("ids", 20), ("time-box", 30)):  # the time box is in minutes
-        run.add_argument(f"--{flag}", type=int, default=default)
+    run.add_argument("--ids", type=int, default=20)
+    # Required: the coordinator states the charter's budget (a 2-hour charter is 120), so a
+    # forgotten flag cannot cut a session short.
+    run.add_argument("--time-box", type=int, required=True, help="minutes of agent time")
     return ap
 
 

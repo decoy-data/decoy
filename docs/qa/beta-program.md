@@ -127,7 +127,9 @@ redistributed, committed or quoted in a record.
 
 Each charter states the persona, the mission, the time box (2 hours of agent time), the corpus
 items in scope, the node and the debrief questions. Charters go in `docs/qa/briefs/` with the
-checklist-pass, doc-walk and triager briefs.
+checklist-pass, doc-walk and triager briefs. The coordinator gives the launcher the time box in
+minutes with `--time-box`, which has no default (`--time-box 120` for a 2-hour charter). The
+launcher stops a tester 10 minutes after its time box ends.
 
 | Persona | Mission | Node |
 |---|---|---|

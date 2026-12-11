@@ -259,6 +259,17 @@ def test_an_error_prints_a_fixed_message_and_exits_two(monkeypatch, capsys) -> N
     assert "secret" not in capsys.readouterr().err
 
 
+def test_the_time_box_has_no_default_and_the_given_value_is_kept() -> None:
+    base = [
+        "run", "p1", "--brief", "p1-solo-developer", "--pass", "pass-1", "--run-root", "r",
+        "--findings-root", "f", "--context", "c", "--bundle", "b", "--docs", "d",
+    ]  # fmt: skip
+    with pytest.raises(SystemExit) as info:
+        launch._parser().parse_args(base)
+    assert info.value.code == 2
+    assert launch._parser().parse_args([*base, "--time-box", "120"]).time_box == 120
+
+
 def test_a_token_file_refusal_exits_two_with_its_fixed_message(monkeypatch, capsys) -> None:
     def refuse(*a, **k):
         raise tokenfile.TokenError("the token file mode is not 0600")
