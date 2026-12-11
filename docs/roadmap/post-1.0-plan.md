@@ -100,6 +100,8 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.x | PIP-NATIVE-EXTRA | [release](groups/release.md) |
 | 1.x | OOC-QUARANTINE, then OOC-DATE-BUCKET | [run](groups/run.md) |
 | 1.1, routing program, before or inside FK-CHUNKED-NATIVE (was 1.x, on demand) | FK-CHUNKED-HASH-CHILD | [run](groups/run.md) |
+| 1.x, speed program (step 5, after V1; decided 2026-12-11) | ROUTING-END-STATE, RUN-EVENTS, POSTMASK-KEYCHECK, OOC-FROM-PARENT, FK-LINK-NO-LOOKUP, SEQ-RETIRE, DATE-SHIFT-GLUE, PARQUET-WRITE-TUNE, EVIDENCE-HASH-NATIVE, ROUTE-PROBE-WORKER, ROUTE-RECORD, OOC-COLUMN-FALLBACK, OOC-TRANSFORMS, LINKED-CHECKS-BOUNDED, ROUTE-SET, OOC-SELF-REF, BOUNDED-PRICE | [run](groups/run.md) |
+| 1.x, speed program (step 5, after V1; decided 2026-12-11) | GEN-FAKER-POOL | [generate](groups/generate.md) |
 
 ## Corrective backlog (vault)
 

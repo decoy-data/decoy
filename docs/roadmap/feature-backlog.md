@@ -226,6 +226,24 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [OOC-QUARANTINE] Quarantine on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-DATE-BUCKET] Out-of-core `date_shift` and bucketize, so large FK jobs with dates stay on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-QUARANTINE}
 - [MIXED-ARROW-ECHO] Mixed route accepts generated nulls: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTING-END-STATE] One written routing target: one decider, one value-free decision record: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 1}
+- [RUN-EVENTS] Value-free run events, one vocabulary on every route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1, needs: ROUTING-END-STATE}
+- [POSTMASK-KEYCHECK] Key counts during masking, not a second DuckDB read: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
+- [OOC-FROM-PARENT] `from_parent` on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: OOC-QUARANTINE}
+- [FK-LINK-NO-LOOKUP] Child key from the source value with no parent lookup: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
+- [SEQ-RETIRE] Retire the sequential route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT, OOC-DATE-BUCKET}
+- [DATE-SHIFT-GLUE] Remove the Python glue around the `date_shift` kernel: see the row in [groups/run.md](groups/run.md) {imp: M, size: S, wave: 1, needs: RUST-DATE-TEXT}
+- [PARQUET-WRITE-TUNE] Parquet write tuning: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [EVIDENCE-HASH-NATIVE] Evidence hashing in Rust: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTE-PROBE-WORKER] Confirm and remove or reuse the separate probe worker: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTE-RECORD] One value-free decision record every output reads: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: ROUTING-END-STATE}
+- [OOC-COLUMN-FALLBACK] A Python column on the out-of-core route without moving the table: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: OOC-QUARANTINE}
+- [OOC-TRANSFORMS] Table transforms on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-COLUMN-FALLBACK}
+- [LINKED-CHECKS-BOUNDED] Fidelity report and output check on linked jobs without full_frame: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 2, needs: UNIFIED-MULTI-TABLE}
+- [ROUTE-SET] Three routes per table group, `mixed` retired as a route name: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
+- [OOC-SELF-REF] Self-referencing keys on out-of-core: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT}
+- [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
+- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [ARROW-MOVE] Arrow `shuffle` and `bucketize`: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: M, wave: 2}
 - [EXPR-ENGINE] Expression engine: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: L, wave: 2}
 - [KEYED-ID-NATIVE] Native keyed identifiers: see the row in [groups/mask.md](groups/mask.md) {imp: H, size: M, wave: 1}
