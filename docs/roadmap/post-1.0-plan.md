@@ -54,13 +54,14 @@ inside a section may still shift, because no product decision is locked until th
 
 | Section | Releases | What it holds |
 |---|---|---|
-| 1. Fast and solid | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches with the small TNR rows as fill, the routing and native-speed program, 1.1 run in production pipelines; one benchmark sweep at the end |
+| 1. Fast and solid | 1.0.x to 1.1 | Windows 1.0.1, the 1.0.x patches with the small TNR rows as fill, the routing and native-speed program, 1.1 run in production pipelines; the final benchmark sweep (step 6) once the speed work is done |
 | 2. Enterprise ready | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
 | 3. Breadth | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
 | 4. Later | after Section 3 | database write-back (row 86 F01) and application-ready databases, the platform restart, 2.0 |
 
-Benchmarks come only after the speed and efficiency work. There is one benchmark sweep, at the end of
-Section 1. The release field of a slot below names its minor.
+There are two benchmarks, in the order of the [development sequence](future-work.md) (decided
+2026-12-11): the step 3a launch benchmark after QA, and the step 6 final sweep once the speed work is
+done. The rule is in [releases-1x.md](releases-1x.md). The release field of a slot below names its minor.
 
 ## Named 1.x speed slots
 
@@ -83,7 +84,7 @@ Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREA
 | 1.1 | 32c SCAN-ML-MD as an opt-in model (the small model stays the default) | [scan](groups/scan.md) |
 | 1.1, speed program (was 1.2) | RUST-DATE-TEXT | [mask](groups/mask.md) |
 | 1.2 (Section 2, beside CLIENT-KEYS) | 79b F09 rotation and remap | [mask](groups/mask.md) |
-| 1.2 (with PIPE-PARAMS) | PROJECT-LAYOUT (mandatory project folders, `layouts/`) | [config](groups/config.md) |
+| 1.2 (after PIPE-PARAMS in 1.1) | PROJECT-LAYOUT (mandatory project folders, `layouts/`) | [config](groups/config.md) |
 | 1.6 (was 1.2) | 24qb GEN-TYPES E1b distribution families | [generate](groups/generate.md) |
 | 1.1, speed program (was 1.3; moved so that all speed work comes before the benchmark sweep) | CHUNK-PARALLEL | [run](groups/run.md) |
 | 1.3 | 58b F25 quotas, opt-in with no default quota | [run](groups/run.md) |

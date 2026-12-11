@@ -2,6 +2,18 @@ Status: plan
 
 # Release 1.2a: secret stores and parameters (rows 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2)
 
+Release split: superseded (decided 2026-12-11), re-plan pending. PIPE-PARAMS moved from 1.2 to 1.1. This
+plan was written for one release, so its parameter slices do not fit 1.1 as written:
+
+- PP-C1 needs 83-C1 and the pin `repin-1.2a-1`, and both are 1.2a work.
+- PP-C2 (`.decoy` grammar) and PP-C3 (result fields and user docs) are part of the 1.1 row, but this plan orders them after the 1.2a store slices.
+
+The re-plan must give the parameter slices (PP-E1, PP-C1, PP-C1b, and the parameter parts of PP-C2 and
+PP-C3) their own 1.1 lane, with an engine release and a pin that do not hold row 83. It must either
+move the needed part of 83-C1 (`hold_secret_ref()` and the shape rule) into that lane or move the
+`mask_secret_ref` position to 1.2 with CLIENT-KEYS. Until the re-plan passes, do not build a PP slice
+from this file. The row 83 slices are not affected. The slice contents below are unchanged.
+
 Owner: Cam. Author: Fable (Architect). Date: 2026-12-10. Risk: R2 (secrets, config loader, frozen
 contracts). Bases: CLI `origin/main` `c893f958`, engine `origin/main` `696a0b5c0` (0.28.14).
 
@@ -23,7 +35,7 @@ rules the plan is now split. Each sub-plan is reviewed alone.
 
 | Sub-plan | Rows | State | Slices |
 |---|---|---|---|
-| 1.2a (this file) | 83, PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | full plan, ready for review | 10 |
+| 1.2a (this file) | 83, RUN-PARAMS, CLIENT-KEYS parts 1 and 2 (PIPE-PARAMS is in 1.1, decided 2026-12-11) | row 83: full plan. Parameter slices: release split superseded (decided 2026-12-11), re-plan pending | 10 |
 | [1.2b](stubs/1-2b-token-vault-mac.md) | TOKEN-VAULT-MAC | stub | about 3 |
 | [1.2c](stubs/1-2c-rotation-and-key-id.md) | 79b, CLIENT-KEYS part 3 (`key_id`) | stub | about 6 (4 without remap apply) |
 | [1.2d](stubs/1-2d-evidence-and-signing.md) | EV-0 evidence registry, 72, crypto inventory | stub | about 8, plus a producer-facts slice |
@@ -340,7 +352,8 @@ fixes it.
 - The guide says: a `--param` value is visible in the process list, so a location that holds a credential goes in an owner-only values file. It also says: compare outputs or use sub-plan 1.2c's `key_id` to confirm that two clients did not get one key.
 - `${...}` stays refused.
 
-**Slices.**
+**Slices.** Release split superseded (decided 2026-12-11), re-plan pending: the order and the
+prerequisites in this table are for one 1.2 release. See the note at the top of this file.
 
 | Slice | Repo | Content | Risk | Size |
 |---|---|---|---|---|
@@ -501,12 +514,15 @@ call site).
 | Row | Slices | Count |
 |---|---|---|
 | 83 | 83-E1, 83-C1, 83-E2, 83-E3, 83-C2 | 5 |
-| PIPE-PARAMS with RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b, PP-C2, PP-C3 | 5 |
+| PIPE-PARAMS (1.1, decided 2026-12-11), RUN-PARAMS, CLIENT-KEYS parts 1 and 2 | PP-E1, PP-C1, PP-C1b, PP-C2, PP-C3. Release split superseded (decided 2026-12-11), re-plan pending | 5 |
 | **1.2a** | | **10** |
 
 About 2,520 source lines and 4,130 test lines, summed from the slice tables. These are estimates.
 
 ### Parallel order for two builders
+
+Lane B is superseded (decided 2026-12-11), re-plan pending: the parameter slices move to a 1.1 lane.
+Lane A (row 83) stands.
 
 | Step | Lane A (stores) | Lane B (parameters) |
 |---|---|---|
