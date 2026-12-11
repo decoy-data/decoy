@@ -8,7 +8,6 @@ candidate layers valid, so the named fault is the only one left. Keys are throwa
 from __future__ import annotations
 
 import json
-import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -61,7 +60,7 @@ def write_info(data: bytes) -> Callable[[Path], None]:
 
 
 def chmod(rel: str, mode: int) -> Callable[[Path], None]:
-    return lambda stage: os.chmod(stage / rel, mode)
+    return lambda stage: (stage / rel).chmod(mode)
 
 
 def other_payload(stage: Path) -> None:
@@ -174,7 +173,7 @@ def test_a_stage_manifest_for_another_target_is_not_accepted(fx):
         cand.verify_release_set(fx.dist, expected=expected, artifact_base=fx.base)
 
 
-# ----------------------------------------------------------------------------- AT-E5 (verifier)
+# Acceptance cells for AT-E5, the verifier side.
 def test_a_signed_bundle_with_a_repeated_payload_member(fx):
     def edit(top, members):
         payload = next(m for m in members if m[0].name == f"{top}/payload.txt")
