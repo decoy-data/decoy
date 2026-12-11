@@ -156,7 +156,9 @@ def coded(code: str, text: SafeText) -> SafeText:
 
     return cast(
         "SafeText",
-        SafeText.literal_template("{code}: {text}", texts={"code": token_text(code), "text": text}),
+        SafeText.literal_template(
+            "{code}: {text}", texts={"code": token_text("".join(code)), "text": text}
+        ),
     )
 
 

@@ -13,6 +13,8 @@ from decoy._safe_messages import joined, name_text, token_text
 from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
+    import pyarrow as pa
+
     from decoy._safe_messages import SafeText
 
 
@@ -126,7 +128,7 @@ def private_not_fixed_width() -> SafeText:
     return _const(SafeText.const("a private output cannot be fixed_width"))
 
 
-def csv_unsupported_type(table: str, column: str, arrow_type: object) -> SafeText:
+def csv_unsupported_type(table: str, column: str, arrow_type: pa.DataType) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _const(
@@ -142,7 +144,7 @@ def csv_unsupported_type(table: str, column: str, arrow_type: object) -> SafeTex
     )
 
 
-def _arrow_type(arrow_type: object) -> SafeText:
+def _arrow_type(arrow_type: pa.DataType) -> SafeText:
     """An Arrow type as typed text. A dictionary type is spelled from its parts; any other type
     goes through the closed-word rule, so a shape it refuses shows `<withheld>`."""
     import pyarrow as pa

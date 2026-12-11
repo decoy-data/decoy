@@ -168,6 +168,7 @@ def _entry_issue(
             FORMAT_UNKNOWN,
             _text.unsupported_format(_text.target_label(table)),
         )
+    fmt = str(fmt)
     path = Path(entry["path"])
     claimed = claimed_format(path)
     if claimed is not None and claimed != fmt:
