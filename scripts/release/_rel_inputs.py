@@ -20,7 +20,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Protocol
+from typing import Any, Protocol
 
 try:
     import tomllib
@@ -182,6 +182,7 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
         ok = list(tail) in (
             ["--version"],
             ["-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"],
+            ["-I", "-B", "-m", "decoy", "--version"],
             ["-I", "-c", _PLATFORM_PROBE],
         )
         return build_bundle.child_env(bin_dir) if ok else None
@@ -194,13 +195,18 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
 
 
 def _run_tool(
-    argv: Sequence[str], *, bundled_python: str | Path | None = None, cwd: Path | None = None
-) -> subprocess.CompletedProcess[str]:
-    """Run one release tool. The result is returned unchecked."""
+    argv: Sequence[str],
+    *,
+    bundled_python: str | Path | None = None,
+    cwd: Path | None = None,
+    text: bool = True,
+) -> subprocess.CompletedProcess[Any]:
+    """Run one release tool. The result is returned unchecked. ``text=False`` returns the raw
+    stdout bytes, for a caller that compares them exactly."""
     env = _env_for(argv, bundled_python)
     if env is None:
         raise StepFailed("release_tool_refused")
-    return subprocess.run(list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, text=True)
+    return subprocess.run(list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, text=text)
 
 
 # ---------------------------------------------------------------- native companion custody
