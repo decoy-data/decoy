@@ -153,3 +153,19 @@ def test_the_walk_sees_a_seeded_bypass(tmp_path: Path) -> None:
     (tmp_path / "alias.py").write_text("from x import load_private_key as k\nk()\n")
     (tmp_path / "clean.py").write_text("import os\n")
     assert loader_owners(tmp_path) == {"plain.py", "alias.py"}
+
+
+@pytest.mark.parametrize("kind", ["missing", "non_utf8", "malformed"])
+def test_a_bad_pin_refuses_before_the_key_is_read(
+    calls: Calls, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, kind: str
+) -> None:
+    pin_file = tmp_path / "release_key.pub.pem"
+    if kind == "non_utf8":
+        pin_file.write_bytes(b"\xff\xfe\x00")
+    elif kind == "malformed":
+        pin_file.write_text("-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n")
+    monkeypatch.setattr(release_key, "_KEY_FILE", pin_file)
+    monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
+    monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", _private_pem(Ed25519PrivateKey.generate()))
+    _refused("sign_key_mismatch")
+    assert calls.loader == 0

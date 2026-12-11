@@ -18,6 +18,7 @@ import email.parser
 import re
 import sys
 import zipfile
+import zlib
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -55,7 +56,8 @@ def version_from_tag(tag: str) -> str:
 
 def _tree_pyproject(tree: Path, expected: str) -> bool:
     try:
-        data = tomllib.loads((tree / "pyproject.toml").read_text(encoding="utf-8"))
+        with (tree / "pyproject.toml").open("rb") as fh:
+            data = tomllib.load(fh)
         return data["project"]["version"] == expected
     except (OSError, ValueError, KeyError, TypeError):
         return False
@@ -65,7 +67,8 @@ def _tree_version_file(tree: Path, expected: str) -> bool:
     """`_version.py` passes only in one form: an optional docstring, then the one plain
     assignment `__version__ = "<expected>"`. Any other statement fails. Never imported."""
     try:
-        body = ast.parse((tree / "src" / "decoy" / "_version.py").read_text(encoding="utf-8")).body
+        source = (tree / "src" / "decoy" / "_version.py").read_bytes()
+        body = ast.parse(source).body  # bytes: Python's own source decoding, BOM and coding line
     except (OSError, SyntaxError, ValueError):
         return False
     if (
@@ -89,18 +92,24 @@ def _tree_version_file(tree: Path, expected: str) -> bool:
 
 
 def _wheel_version(wheel: Path) -> str | None:
-    """`Version:` of the one `*.dist-info/METADATA` in the wheel, or None."""
+    """`Version:` of the wheel's one `*.dist-info/METADATA`, or None. The one dist-info
+    directory and the METADATA `Name:` must both be `decoy-cli`, so a wheel of another
+    distribution in a CLI filename is not counted."""
     try:
         with zipfile.ZipFile(wheel) as archive:
-            names = [
-                n
-                for n in archive.namelist()
-                if n.endswith(".dist-info/METADATA") and n.count("/") == 1
-            ]
-            if len(names) != 1:
+            names = archive.namelist()
+            dirs = {n.split("/")[0] for n in names if ".dist-info/" in n}
+            meta = [n for n in names if n.endswith(".dist-info/METADATA") and n.count("/") == 1]
+            if len(dirs) != 1 or len(meta) != 1:
                 return None
-            head = email.parser.BytesParser().parsebytes(archive.read(names[0]), headersonly=True)
-    except (OSError, zipfile.BadZipFile, KeyError):
+            stem = next(iter(dirs)).removesuffix(".dist-info")
+            if canonicalize_name(stem.rsplit("-", 1)[0]) != _CLI_DIST:
+                return None
+            head = email.parser.BytesParser().parsebytes(archive.read(meta[0]), headersonly=True)
+    except (OSError, zipfile.BadZipFile, zlib.error, KeyError, NotImplementedError):
+        return None
+    names_in = head.get_all("Name") or []
+    if len(names_in) != 1 or canonicalize_name(str(names_in[0])) != _CLI_DIST:
         return None
     values = head.get_all("Version") or []
     return values[0] if len(values) == 1 and isinstance(values[0], str) else None

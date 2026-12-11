@@ -35,9 +35,10 @@ def _wheel(
     dist: str = "decoy_cli",
     meta: str | None = None,
     named: str = V,
+    filename_dist: str | None = None,
 ) -> Path:
     root.mkdir(parents=True, exist_ok=True)
-    path = root / f"{dist}-{named}-py3-none-any.whl"
+    path = root / f"{filename_dist or dist}-{named}-py3-none-any.whl"
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(
             f"{dist}-{named}.dist-info/METADATA",
@@ -380,3 +381,44 @@ def test_exact_child_bytes_pass(tmp_path: Path) -> None:
     stub = _stub(tmp_path / "x", "")
     (tmp_path / "x" / "ctl" / "out").write_bytes(b"decoy 1.0.0\n")
     assert chain.installed_version(stub) == V
+
+
+def test_crlf_pyproject_passes_and_cr_only_fails_link_two(tmp_path: Path) -> None:
+    tree = _tree(tmp_path / "a")
+    body = f'[project]\nname = "decoy-cli"\nversion = "{V}"\n'
+    (tree / "pyproject.toml").write_bytes(body.replace("\n", "\r\n").encode())
+    assert chain.bad_link(V, tree=tree) is None
+    (tree / "pyproject.toml").write_bytes(body.replace("\n", "\r").encode())
+    assert chain.bad_link(V, tree=tree) == 2
+
+
+def test_version_file_decodes_like_python(tmp_path: Path) -> None:
+    tree = _tree(tmp_path)
+    target = tree / "src" / "decoy" / "_version.py"
+    target.write_bytes(b"\xef\xbb\xbf" + f'"""The version."""\n__version__ = "{V}"\n'.encode())
+    assert chain.bad_link(V, tree=tree) is None
+    target.write_bytes(f'# coding: nosuchcodec\n__version__ = "{V}"\n'.encode())
+    assert chain.bad_link(V, tree=tree) == 3
+
+
+def test_a_wheel_of_another_distribution_is_not_counted(tmp_path: Path) -> None:
+    other = _wheel(tmp_path / "w", V, dist="other_dist", filename_dist="decoy_cli")
+    assert chain.bad_link(V, wheels=[other]) == 4
+    wrong_name = _wheel(
+        tmp_path / "w2", V, meta=f"Metadata-Version: 2.1\nName: other\nVersion: {V}\n"
+    )
+    assert chain.bad_link(V, wheels=[wrong_name]) == 4
+
+
+def test_damaged_compressed_metadata_is_link_four(tmp_path: Path) -> None:
+    path = tmp_path / f"decoy_cli-{V}-py3-none-any.whl"
+    text = f"Metadata-Version: 2.1\nName: decoy_cli\nVersion: {V}\n" + "Summary: x\n" * 40
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(f"decoy_cli-{V}.dist-info/METADATA", text)
+    assert chain.bad_link(V, wheels=[path]) is None
+    raw = bytearray(path.read_bytes())
+    start = 30 + len(f"decoy_cli-{V}.dist-info/METADATA")
+    for i in range(start + 2, start + 12):
+        raw[i] ^= 0xFF
+    path.write_bytes(bytes(raw))
+    assert chain.bad_link(V, wheels=[path]) == 4

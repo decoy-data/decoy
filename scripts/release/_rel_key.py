@@ -28,9 +28,15 @@ def release_key() -> Ed25519PrivateKey:
         pinned = pin.committed_main_pem()
     except pin.NoPinnedKeyError:
         raise StepFailed("preflight_placeholder_key") from None
+    except (OSError, ValueError):
+        raise StepFailed("sign_key_mismatch") from None
+    try:
+        pinned_raw = signing.raw_public_bytes(pinned)  # the pin parses before any private read
+    except (ValueError, UnsupportedAlgorithm):
+        raise StepFailed("sign_key_mismatch") from None
     try:
         key = sign_release.load_private_key()
-        same = key.public_key().public_bytes_raw() == signing.raw_public_bytes(pinned)
+        same = key.public_key().public_bytes_raw() == pinned_raw
     except (RuntimeError, ValueError, TypeError, OSError, UnsupportedAlgorithm):
         raise StepFailed("sign_key_mismatch") from None
     if not same:
