@@ -1,7 +1,7 @@
 """Tester capacity and subscription usage limits (plan 5.8).
 
-Capacity is one total across nodes, `min(4, free worker slots, subscription concurrency)`, and the
-Mac takes at most two of it because the Apple licence allows two guests at once. A tester that ends
+Capacity is one total across Linux nodes, `min(4, free worker slots, subscription concurrency)`.
+A tester that ends
 on a recognized usage-limit message is paused, never reported as a product finding: the launcher
 keeps its safe artifacts, waits for the reset and tries again in a fresh sandbox.
 
@@ -22,7 +22,6 @@ from scripts.qa import io
 from scripts.qa.sandbox import SandboxError
 
 TOTAL_CAP = 4  # leaves 2 builder slots for remediation
-MAC_CAP = 2  # Apple's licence: two macOS guests at once
 SUBSCRIPTION_CONCURRENCY = 2  # one constant; raise it when the subscription allows more
 MAX_RETRIES = 6
 DEFAULT_WAIT = 60 * 60
@@ -43,16 +42,11 @@ OK, PAUSED, FAILED = "ok", "paused", "failed"
 @dataclass(frozen=True)
 class Capacity:
     total: int
-    mac: int
-
-    @property
-    def linux(self) -> int:
-        return self.total - self.mac
 
 
 def capacity(free_slots: int, concurrency: int = SUBSCRIPTION_CONCURRENCY) -> Capacity:
     total = max(0, min(TOTAL_CAP, free_slots, concurrency))
-    return Capacity(total, min(MAC_CAP, total))
+    return Capacity(total)
 
 
 @dataclass(frozen=True)

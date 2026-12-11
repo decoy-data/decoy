@@ -9,14 +9,13 @@ from scripts.qa.sandbox import SandboxError, capacity
 
 
 @pytest.mark.parametrize(
-    ("free", "concurrency", "total", "mac"),
-    [(10, 2, 2, 2), (10, 9, 4, 2), (3, 9, 3, 2), (1, 9, 1, 1), (0, 9, 0, 0), (-2, 9, 0, 0)],
+    ("free", "concurrency", "total"),
+    [(10, 2, 2), (10, 9, 4), (3, 9, 3), (1, 9, 1), (0, 9, 0), (-2, 9, 0)],
 )
 def test_capacity_is_the_smallest_of_the_cap_the_slots_and_the_subscription(
-    free: int, concurrency: int, total: int, mac: int
+    free: int, concurrency: int, total: int
 ) -> None:
-    got = capacity.capacity(free, concurrency)
-    assert (got.total, got.mac, got.linux) == (total, mac, total - mac)
+    assert capacity.capacity(free, concurrency).total == total
 
 
 def test_the_default_subscription_concurrency_is_two() -> None:

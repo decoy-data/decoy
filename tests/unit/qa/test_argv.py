@@ -33,7 +33,6 @@ SPEC = argv.TesterSpec(
     brief=Path("/srv/qa/briefs/p1-solo-developer.md"),
 )
 BRIEF_IN_IMAGE = "/opt/qa/briefs/p1-solo-developer.md"
-BRIEF_IN_GUEST = "/Volumes/My Shared Files/qa-ro/briefs/p1-solo-developer.md"
 
 
 def _flag_values(cmd: list[str], flag: str) -> list[str]:
@@ -188,80 +187,10 @@ def test_n6_the_label_lookup_names_the_pass_and_the_tester() -> None:
         argv.ps("a b")
 
 
-def test_h1_the_keychain_probe_and_the_vmnet_reads() -> None:
-    assert argv.keychain_probe() == [
-        "security", "find-generic-password", "-a", "decoy-qa", "-s", "decoy-qa-keychain-probe", "-w",
-    ]  # fmt: skip
-    assert argv.vmnet_read("Shared_Net_Address")[:2] == ["defaults", "read"]
-    assert argv.vmnet_read("Shared_Net_Address")[-1] == "Shared_Net_Address"
-    with pytest.raises(SandboxError):
-        argv.vmnet_read("Anything_Else")
-
-
-def test_t1_clone_from_the_base_image() -> None:
-    assert argv.tart_clone("qa-pass-1-p1") == ["tart", "clone", "qa-macos15-base", "qa-pass-1-p1"]
-    with pytest.raises(SandboxError):
-        argv.tart_clone("qa-macos15-base --x")
-
-
-def test_t2_run_has_one_read_only_share_and_no_writable_one() -> None:
-    cmd = argv.tart_run("qa-pass-1-p1", Path("/srv/qa/ro"))
-    assert cmd == ["tart", "run", "--no-graphics", "--dir=qa-ro:/srv/qa/ro:ro", "qa-pass-1-p1"]
-    assert not [a for a in cmd if a.startswith("--net")]
-    with pytest.raises(SandboxError):
-        argv.tart_run("qa-pass-1-p1", Path("/srv/qa/r:o"))
-
-
-def test_t3_the_guest_checks() -> None:
-    c = "qa-pass-1-p1"
-    assert argv.exec_true(c) == ["tart", "exec", c, "true"]
-    assert argv.exec_gateway(c) == ["tart", "exec", c, "route", "-n", "get", "default"]
-    assert argv.exec_shasum(c)[3:] == ["sudo", "-n", "shasum", "-a", "256", "/etc/pf.qa.conf"]
-    assert argv.exec_pf_enable(c)[3:] == ["sudo", "-n", "pfctl", "-E", "-f", "/etc/pf.qa.conf"]
-    assert argv.exec_pf_info(c)[3:] == ["sudo", "-n", "pfctl", "-s", "info"]
-    probe = argv.exec_direct_probe(c, TOPO)
-    assert probe[3:9] == ["sudo", "-n", "-u", "qa", "-H", "env"]
-    assert probe[-1] == f"https://{TOPO.model_host}:{TOPO.model_port}/"
-    assert "--noproxy" in probe and "HTTPS_PROXY" in " ".join(probe)  # unset, never set
-
-
-def test_t4_the_run_takes_the_token_on_stdin_and_the_proxy_from_the_topology() -> None:
-    cmd = argv.exec_run("qa-pass-1-p1", "p1-solo-developer", ("p1-aaaaaa", "p1-bbbbbb"), TOPO)
-    assert cmd[:4] == ["tart", "exec", "-i", "qa-pass-1-p1"]
-    assert cmd[4:9] == ["sudo", "-n", "-u", "qa", "-H"]
-    assert f"HTTPS_PROXY=http://{TOPO.mac_proxy_address}:{TOPO.proxy_port}" in cmd
-    assert cmd[-4:] == ["/usr/local/bin/qa-entry", BRIEF_IN_GUEST, "p1-aaaaaa", "p1-bbbbbb"]
-    assert not [a for a in cmd if a.startswith(("QA_INBOX=", "QA_FINDING_IDS="))]
-    with pytest.raises(SandboxError):
-        argv.exec_run("qa-pass-1-p1", "x", ("a b",), TOPO)
-
-
 def test_the_entry_arguments_are_one_brief_path_then_the_ids() -> None:
     assert argv.brief_path("p1-solo-developer", "/opt/qa") == BRIEF_IN_IMAGE
     assert argv.entry_args("p1-solo-developer", ("p1-aaaaaa",), "/opt/qa") == [
         BRIEF_IN_IMAGE, "p1-aaaaaa",
-    ]  # fmt: skip
-    linux = argv.tester_run(SPEC, TOPO)
-    mac = argv.exec_run("qa-pass-1-p1", "p1-solo-developer", SPEC.ids, TOPO)
-    assert linux[linux.index(DIGEST) + 1 :][1:] == mac[mac.index(argv.ENTRY) + 1 :][1:]
-
-
-def test_t5_the_export_is_a_tar_stream_of_the_inbox() -> None:
-    assert argv.exec_export("qa-pass-1-p1")[3:] == [
-        "sudo", "-n", "tar", "-C", "/Users/qa", "-cf", "-", "inbox",
-    ]  # fmt: skip
-
-
-def test_t6_stop_delete_and_list() -> None:
-    c = "qa-pass-1-p1"
-    assert argv.tart_stop(c) == ["tart", "stop", "--timeout", "60", c]
-    assert argv.tart_delete(c) == ["tart", "delete", c]
-    assert argv.tart_list() == ["tart", "list"]
-
-
-def test_s1_squid_runs_in_the_foreground_with_the_checked_in_config() -> None:
-    assert argv.squid_run(Path("/srv/decoy")) == [
-        "squid", "-N", "-f", "/srv/decoy/scripts/qa/proxy/squid.conf",
     ]  # fmt: skip
 
 
@@ -295,12 +224,6 @@ def test_n7_the_image_modules_are_hashed_with_no_network_and_no_mount() -> None:
     assert cmd[-3:] == [DIGEST, "/opt/qa/io.py", "/opt/qa/submission.py"]
     with pytest.raises(SandboxError):
         argv.image_hash("ubuntu:22.04")
-
-
-def test_t3_the_guest_module_copies_are_hashed() -> None:
-    assert argv.exec_module_hash("qa-pass-1-p1")[3:] == [
-        "shasum", "-a", "256", "/usr/local/lib/qa/io.py", "/usr/local/lib/qa/submission.py",
-    ]  # fmt: skip
 
 
 @pytest.mark.parametrize(

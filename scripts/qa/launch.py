@@ -1,6 +1,5 @@
-"""Start QA testers in throwaway sandboxes: a rootless Podman container on Linux, a Tart guest on
-macOS (QA-BETA plan 5.1, 5.6 and 10a). This file is the command line; the lifecycles are in
-`scripts/qa/sandbox/`.
+"""Start QA testers in throwaway rootless Podman containers (QA-BETA plan 5.1, 5.6 and 10a). This
+file is the command line; the lifecycle is in `scripts/qa/sandbox/`.
 
     python -m scripts.qa.launch run p1 --brief p1-solo-developer --pass pass-1 --run-root DIR \
         --findings-root DIR --context FILE --image REF@sha256:... --bundle DIR --docs DIR
@@ -14,7 +13,6 @@ an in-memory needle, and the coordinator gets one line of counts and ids, never 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import os
 import signal
 import sys
@@ -31,37 +29,21 @@ from scripts.qa.sandbox import (
     capacity,
     podman,
     run_command,
-    tart,
     token,
 )
 
-PF_CONF = Path(__file__).resolve().parent / "proxy" / "pf.qa.conf"
 BRIEF_DIR = Path(__file__).resolve().parents[2] / "docs" / "qa" / "briefs"
 BRIEFS = (
     "p1-solo-developer", "p2-data-engineer", "p3-ci-engineer", "p4-compliance-reviewer",
     "p5-careless-user", "checklist-pass", "doc-walk",
 )  # fmt: skip
-MAC = sys.platform == "darwin"
 GRACE = 600  # seconds past the time box
 
 
-def _attempt(args, pub, ids, secret, topo, run, spawn, sleep) -> Callable[[int], capacity.Exit]:
+def _attempt(args, pub, ids, secret, topo, run) -> Callable[[int], capacity.Exit]:
     """The retry unit: a fresh sandbox for the ids not yet published."""
     paths, timeout = pub.paths, args.time_box * 60 + GRACE
     brief = args.briefs / f"{args.brief}.md"
-    if args.platform == "mac":
-        if not paths.share.exists():
-            tart.make_share(paths.share, args.bundle, args.docs, tuple(args.corpus), brief)
-        sha = hashlib.sha256(PF_CONF.read_bytes()).hexdigest()
-
-        def mac(n: int) -> capacity.Exit:
-            left = candidates.unpublished(paths, ids)
-            plan = tart.Plan(args.brief, left, sha, secret, timeout)
-            return tart.run_guest(
-                pub, plan, topo, paths.share, run=run, spawn=spawn, sleep=sleep, attempt=n
-            )
-
-        return mac
     proxy = run(argv.inspect_proxy_address()).out.decode("utf-8", "replace").strip()
     base = argv.TesterSpec(
         args.pass_id, args.tester, args.image, os.getuid(), os.getgid(), proxy, ids,
@@ -77,9 +59,7 @@ def _attempt(args, pub, ids, secret, topo, run, spawn, sleep) -> Callable[[int],
     return linux
 
 
-def launch(
-    args: argparse.Namespace, *, run=run_command, spawn=tart.spawn_child, sleep=time.sleep
-) -> str:
+def launch(args: argparse.Namespace, *, run=run_command, sleep=time.sleep) -> str:
     if os.geteuid() == 0:
         raise SandboxError("the launcher must not run as root")
     topo = argv.load_topology()
@@ -90,13 +70,11 @@ def launch(
         raise SandboxError("the brief file is missing")
     with capacity.node_lock(args.run_root):
         podman.recover(run, args.run_root, args.findings_root, secret)
-        if args.platform == "mac":
-            tart.recover(run, spawn, sleep, args.run_root, args.findings_root, secret, topo)
         paths.prepare(inbox=False)  # `run_tester` makes the Linux inbox, after the context
         io.publish_or_same(paths.context, context)
         ids = tuple(candidates.allocate_ids(paths, args.ids))
         pub = candidates.Publisher.load(paths, secret)  # after the ids: it reads the issued set
-        attempt = _attempt(args, pub, ids, secret, topo, run, spawn, sleep)
+        attempt = _attempt(args, pub, ids, secret, topo, run)
         result = capacity.with_retries(attempt, sleep)
     return candidates.handback(args.tester, ids, paths, result.state)
 
@@ -115,7 +93,6 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--briefs", type=Path, default=BRIEF_DIR)
     run.add_argument("--corpus", type=Path, action="append", default=[])
     run.add_argument("--evidence", type=Path)
-    run.add_argument("--platform", choices=("linux", "mac"), default="mac" if MAC else "linux")
     run.add_argument("--image")
     for flag, default in (("ids", 20), ("time-box", 30)):  # the time box is in minutes
         run.add_argument(f"--{flag}", type=int, default=default)

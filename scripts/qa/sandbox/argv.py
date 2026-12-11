@@ -1,9 +1,8 @@
 """The one argv table (plan 10a.5).
 
-No other module builds a `podman`, `tart`, `ssh`, `squid`, `security` or `defaults` command. Every
-address and port comes from `scripts/qa/proxy/topology.toml`. A builder takes only values that
-passed a grammar here, and none takes a secret: the token reaches a sandbox as a read-only file
-mount (Linux) or on stdin (Mac), never in an argument.
+No other module builds a `podman` or `ssh` command. Every address and port comes from
+`scripts/qa/proxy/topology.toml`. A builder takes only values that passed a grammar here, and none
+takes a secret: the token reaches a sandbox as a read-only file mount, never in an argument.
 
 Paths inside the container are fixed constants, so the image's entrypoint and this table agree.
 
@@ -14,7 +13,7 @@ The entry contract (plan 10a.2 and 10a.3) is defined once, here, and `qa-entry.s
 The brief is a file at a fixed read-only path (`brief_path`). The issued ids come from the
 arguments only, and the entry sets `QA_FINDING_IDS` and `QA_INBOX` itself, so no second source
 can disagree. The image already has `ENTRYPOINT qa-entry`, so Linux passes only these arguments
-after the image; macOS names `ENTRY` because `tart exec` runs a bare command.
+after the image.
 """
 
 from __future__ import annotations
@@ -39,15 +38,7 @@ TOPOLOGY = Path(__file__).resolve().parents[1] / "proxy" / "topology.toml"
 NET_INTERNAL = "qa-internal"
 NET_EGRESS = "qa-egress"
 PROXY_NAME = "qa-proxy"
-BASE_VM = "qa-macos15-base"
 ENTRY = "/usr/local/bin/qa-entry"
-PF_CONF = "/etc/pf.qa.conf"
-GUEST_USER = "qa"
-GUEST_HOME = "/Users/qa"
-KEYCHAIN_ACCOUNT = "decoy-qa"
-KEYCHAIN_SERVICE = "decoy-qa-keychain-probe"
-VMNET_PLIST = "/Library/Preferences/SystemConfiguration/com.apple.vmnet.plist"
-VMNET_KEYS = ("Shared_Net_Address", "Shared_Net_Mask")
 TOKEN_REMOTE = "~/.config/decoy-qa/agent-token"
 # What a node runs to take the token on stdin: a 0700 folder, a private temporary file, then a
 # rename, so a reader never sees half a token.
@@ -64,11 +55,8 @@ IN_CORPUS = "/opt/qa/corpus"
 IN_EVIDENCE = "/opt/qa/evidence"
 IN_INBOX = "/work/inbox"
 IN_TOKEN = "/run/qa/agent-token"
-# `tart run --dir=qa-ro:...` shows the one read-only share at this path inside a guest.
-GUEST_SHARE = "/Volumes/My Shared Files/qa-ro"
-# Where the image and the base VM keep their exact copies of `io.py` and `submission.py` (AT-17).
+# Where the image keeps its exact copies of `io.py` and `submission.py` (AT-17).
 IMAGE_MODULES = "/opt/qa"
-GUEST_MODULES = "/usr/local/lib/qa"
 MODULE_NAMES = ("io.py", "submission.py")
 
 MEMORY = "4g"
@@ -294,103 +282,6 @@ def ps(pass_id: str, tester: str | None = None) -> list[str]:
     if tester is not None:
         filters += ["--filter", f"label=qa.tester={tester}"]
     return ["podman", "ps", "-a", "-q", *filters]
-
-
-# H1: the Mac host preflight.
-def keychain_probe() -> list[str]:
-    return [
-        "security",
-        "find-generic-password",
-        "-a",
-        KEYCHAIN_ACCOUNT,
-        "-s",
-        KEYCHAIN_SERVICE,
-        "-w",
-    ]
-
-
-def vmnet_read(key: str) -> list[str]:
-    if key not in VMNET_KEYS:
-        raise SandboxError("a vmnet key is not one the preflight reads")
-    return ["defaults", "read", VMNET_PLIST, key]
-
-
-# T1 to T6: the Tart guest.
-def tart_clone(clone: str) -> list[str]:
-    return ["tart", "clone", BASE_VM, _target(clone)]
-
-
-def tart_run(clone: str, share: Path) -> list[str]:
-    return ["tart", "run", "--no-graphics", f"--dir=qa-ro:{_path(share)}:ro", _target(clone)]
-
-
-def _exec(clone: str, *rest: str, interactive: bool = False) -> list[str]:
-    return ["tart", "exec", *(["-i"] if interactive else []), _target(clone), *rest]
-
-
-def exec_true(clone: str) -> list[str]:
-    return _exec(clone, "true")
-
-
-def exec_gateway(clone: str) -> list[str]:
-    return _exec(clone, "route", "-n", "get", "default")
-
-
-def exec_shasum(clone: str) -> list[str]:
-    return _exec(clone, "sudo", "-n", "shasum", "-a", "256", PF_CONF)
-
-
-def exec_pf_enable(clone: str) -> list[str]:
-    return _exec(clone, "sudo", "-n", "pfctl", "-E", "-f", PF_CONF)
-
-
-def exec_pf_info(clone: str) -> list[str]:
-    return _exec(clone, "sudo", "-n", "pfctl", "-s", "info")
-
-
-def exec_direct_probe(clone: str, topo: Topology) -> list[str]:
-    """A direct HTTPS call to the model host as `qa` with every proxy variable unset: must fail."""
-    unset = ["-u", "HTTPS_PROXY", "-u", "https_proxy", "-u", "ALL_PROXY", "-u", "all_proxy"]
-    return _exec(
-        clone, "sudo", "-n", "-u", GUEST_USER, "-H", "env", *unset,
-        "curl", "--silent", "--noproxy", "*", "--max-time", "10", "--output", "/dev/null",
-        f"https://{topo.model_host}:{topo.model_port}/",
-    )  # fmt: skip
-
-
-def exec_run(clone: str, charter: str, ids: tuple[str, ...], topo: Topology) -> list[str]:
-    if _CHARTER.fullmatch(charter) is None or not all(submission.ID.fullmatch(i) for i in ids):
-        raise SandboxError("the charter or an issued id is not valid")
-    proxy = f"HTTPS_PROXY={proxy_url(topo.mac_proxy_address, topo)}"
-    return _exec(
-        clone, "sudo", "-n", "-u", GUEST_USER, "-H", "env", proxy, ENTRY,
-        *entry_args(charter, ids, GUEST_SHARE), interactive=True,
-    )  # fmt: skip
-
-
-def exec_module_hash(clone: str) -> list[str]:
-    return _exec(clone, "shasum", "-a", "256", *[f"{GUEST_MODULES}/{n}" for n in MODULE_NAMES])
-
-
-def exec_export(clone: str) -> list[str]:
-    return _exec(clone, "sudo", "-n", "tar", "-C", GUEST_HOME, "-cf", "-", "inbox")
-
-
-def tart_stop(clone: str) -> list[str]:
-    return ["tart", "stop", "--timeout", STOP_GUEST_SECONDS, _target(clone)]
-
-
-def tart_delete(clone: str) -> list[str]:
-    return ["tart", "delete", _target(clone)]
-
-
-def tart_list() -> list[str]:
-    return ["tart", "list"]
-
-
-# S1: Squid on the Mac host.
-def squid_run(checkout: Path) -> list[str]:
-    return ["squid", "-N", "-f", f"{checkout}/scripts/qa/proxy/squid.conf"]
 
 
 # K1 and K2: the token on a node.

@@ -12,7 +12,7 @@ Node-local layout, under `run_root` (`~/decoy-qa-runs`):
 
     <pass>/needles.txt, refusal.json, issued/<id>   host-only, never mounted into a sandbox
     <pass>/<tester>/inbox/                          the only writable host path of a sandbox
-    <pass>/<tester>/context.toml, capture-<n>.log, inbox.tar, refused/, ro/ (macOS share)
+    <pass>/<tester>/context.toml, capture-<n>.log, refused/
 
 Messages are fixed and name no file.
 """
@@ -75,26 +75,14 @@ class Paths:
         return self.tester_dir / "context.toml"
 
     @property
-    def tar(self) -> Path:
-        return self.tester_dir / "inbox.tar"
-
-    @property
     def issued(self) -> Path:
         return self.pass_dir / "issued"
 
     def capture(self, attempt: int) -> Path:
         return self.tester_dir / f"capture-{attempt}.log"
 
-    @property
-    def share(self) -> Path:
-        """The macOS read-only share: one per tester, so a guest sees no sibling's files."""
-        return self.tester_dir / "ro"
-
     def prepare(self, *, inbox: bool = True) -> None:
-        """Make the tester's folders, each private. `run_root` exists; a sibling's pass may too.
-
-        A Linux tester has a host inbox. A Tart tester has none: its inbox is exported as a tar.
-        """
+        """Make the tester's folders, each private. `run_root` exists; a sibling's pass may too."""
         folders = [self.pass_dir, self.issued, self.tester_dir] + ([self.inbox] if inbox else [])
         for folder in folders:
             io.make_private_dir(folder)
@@ -335,7 +323,7 @@ def testers(run_root: Path, findings_root: Path) -> Iterator[Paths]:
     """Every `<pass>/<tester>` folder on the node, for recovery after a kill.
 
     Folder names are checked against the id grammar, so a stray name is skipped, not trusted.
-    The caller keeps the ones its platform left behind (an inbox, or a clone).
+    The caller keeps the ones a kill left behind (an inbox).
     """
     for pass_dir in sorted(p for p in Path(run_root).iterdir() if p.is_dir()):
         for tester_dir in sorted(p for p in pass_dir.iterdir() if p.is_dir()):

@@ -298,13 +298,6 @@ def test_a_workflow_id_taken_with_other_bytes_is_refused_without_an_error(env: E
     assert got == candidates.Counts(0, 1)
 
 
-def test_the_share_is_one_folder_per_tester(env: Env) -> None:
-    """H2: a guest's share is under its own tester folder, never a pass-wide one."""
-    other = candidates.Paths(env.paths.run_root, env.paths.findings_root, PASS, "p2")
-    assert env.paths.share == env.paths.tester_dir / "ro" and other.share != env.paths.share
-    assert other.share.parent == other.tester_dir
-
-
 # M3: the inbox is read through one descriptor ---------------------------------------------------
 @pytest.fixture()
 def alarm():

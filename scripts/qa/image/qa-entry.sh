@@ -23,11 +23,9 @@ refuse() {
 brief=$1
 shift
 
-# The inbox is fixed per platform. A QA_INBOX that is already set must equal it.
-case "$(uname -s)" in
-    Darwin) inbox=/Users/qa/inbox; token_file= ;;
-    *) inbox=/work/inbox; token_file=/run/qa/agent-token ;;
-esac
+# The inbox is fixed. A QA_INBOX that is already set must equal it.
+inbox=/work/inbox
+token_file=/run/qa/agent-token
 [ -z "${QA_INBOX:-}" ] || [ "$QA_INBOX" = "$inbox" ] || refuse "the inbox is not the fixed path"
 [ -n "${HTTPS_PROXY:-}" ] || refuse "no proxy is set"
 [ -f "$brief" ] || refuse "the brief file is missing"
@@ -39,19 +37,13 @@ ids=$(IFS=,; echo "$*")
 
 home=$(dirname "$inbox")
 for settings in "$home/.claude/settings.json" "$home/.claude/settings.local.json" \
-    /etc/claude-code/managed-settings.json \
-    "/Library/Application Support/ClaudeCode/managed-settings.json"; do
+    /etc/claude-code/managed-settings.json; do
     [ ! -e "$settings" ] || refuse "an agent settings file exists"
 done
 
-# Linux mounts the token file; the macOS launcher writes one line to stdin. Never in argv.
-token=
-if [ -n "$token_file" ]; then
-    [ -f "$token_file" ] || refuse "the agent token is missing"
-    IFS= read -r token < "$token_file" || true
-else
-    IFS= read -r token || true
-fi
+# The launcher mounts the token file read-only. Never in argv.
+[ -f "$token_file" ] || refuse "the agent token is missing"
+IFS= read -r token < "$token_file" || true
 [ -n "$token" ] || refuse "the agent token is missing"
 
 prompt=$(cat "$brief")

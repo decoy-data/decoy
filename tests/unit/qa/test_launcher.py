@@ -64,8 +64,7 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
     (tmp_path / "ctx.toml").write_bytes(ctx.dumps())
     return argparse.Namespace(
         tester="p1", brief="p1-solo-developer", pass_id="pass-1", run_root=run_root,
-        findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml", platform="linux",
-        image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
+        findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml",         image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
         briefs=BRIEFS,
         ids=2, time_box=1,
     )  # fmt: skip
@@ -234,7 +233,7 @@ def test_the_launcher_is_a_command_line_over_the_sandbox_package() -> None:
 
 def test_only_argv_builds_container_guest_ssh_or_squid_commands() -> None:
     """The sentry for 10a.5: no other module spells a command family as a list or string head."""
-    families = {"podman", "tart", "ssh", "squid"}
+    families = {"podman", "ssh"}
     for path in sorted((QA_SCRIPTS).rglob("*.py")):
         if path.name == "argv.py":
             continue

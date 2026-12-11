@@ -1,9 +1,8 @@
 """H1: the exact argv and environment the launcher builds, run through `qa-entry.sh`.
 
-A fake agent CLI records what it receives, a fake `id` makes the caller a normal user and a fake
-`uname` picks the platform. `argv.tester_run` (Linux) and `argv.exec_run` (macOS) are the only
-source of the entry's arguments and environment, so a change to either side that breaks the other
-turns these tests red. The token comes from the mounted file on Linux and from stdin on macOS.
+A fake agent CLI records what it receives and a fake `id` makes the caller a normal user.
+`argv.tester_run` is the only source of the entry's arguments and environment, so a change to
+either side that breaks the other turns these tests red. The token comes from the mounted file.
 """
 
 from __future__ import annotations
@@ -16,7 +15,7 @@ from pathlib import Path
 import pytest
 from scripts.qa.sandbox import argv
 from tests.unit.qa._paths import QA_SCRIPTS
-from tests.unit.qa.test_argv import BRIEF_IN_GUEST, BRIEF_IN_IMAGE, DIGEST, SPEC, TOPO
+from tests.unit.qa.test_argv import BRIEF_IN_IMAGE, DIGEST, SPEC, TOPO
 
 ENTRY_SH = QA_SCRIPTS / "image" / "qa-entry.sh"
 TOKEN = "tok-9f2c4e7a1b"
@@ -41,10 +40,8 @@ class Box:
     token_file: Path
 
     def run(
-        self, args: list[str], env: dict[str, str], system: str, stdin: bytes = b""
+        self, args: list[str], env: dict[str, str], stdin: bytes = b""
     ) -> subprocess.CompletedProcess[bytes]:
-        (self.root / "uname").write_text(f"#!/bin/sh\necho {system}\n")
-        (self.root / "uname").chmod(0o755)
         full = {"PATH": f"{self.root}:/usr/bin:/bin", **env}
         return subprocess.run(
             ["/bin/sh", str(self.script), *args], env=full, input=stdin,
@@ -93,18 +90,10 @@ def linux_call() -> tuple[list[str], dict[str, str]]:
     return cmd[cmd.index(DIGEST) + 1 :], dict(p.split("=", 1) for p in pairs)
 
 
-def mac_call() -> tuple[list[str], dict[str, str]]:
-    """The entry arguments and environment `tart exec ... env K=V qa-entry ...` gives the command."""
-    cmd = argv.exec_run("qa-pass-1-p1", SPEC.charter, SPEC.ids, TOPO)
-    at = cmd.index(argv.ENTRY)
-    pairs = cmd[cmd.index("env") + 1 : at]
-    return cmd[at + 1 :], dict(p.split("=", 1) for p in pairs)
-
-
 def test_linux_the_launcher_argv_reaches_the_agent_with_the_brief_and_the_ids(box: Box) -> None:
     args, env = linux_call()
     assert args[0] == BRIEF_IN_IMAGE
-    done = box.run(box.local(args, "/opt/qa"), env, "Linux", stdin=b"not-the-token\n")
+    done = box.run(box.local(args, "/opt/qa"), env, stdin=b"not-the-token\n")
     assert done.returncode == 0, done.stderr
     assert box.agent_args() == ["-p", BRIEF.rstrip("\n"), "--permission-mode", "bypassPermissions"]
     assert box.got("QA_FINDING_IDS") == ",".join(SPEC.ids)
@@ -113,42 +102,23 @@ def test_linux_the_launcher_argv_reaches_the_agent_with_the_brief_and_the_ids(bo
     assert box.got("CLAUDE_CODE_OAUTH_TOKEN") == TOKEN, "the token comes from the mounted file"
 
 
-def test_mac_the_launcher_argv_reaches_the_agent_with_the_brief_and_the_ids(box: Box) -> None:
-    args, env = mac_call()
-    assert args[0] == BRIEF_IN_GUEST
-    done = box.run(box.local(args, argv.GUEST_SHARE), env, "Darwin", stdin=f"{TOKEN}\n".encode())
-    assert done.returncode == 0, done.stderr
-    assert box.agent_args() == ["-p", BRIEF.rstrip("\n"), "--permission-mode", "bypassPermissions"]
-    assert box.got("QA_FINDING_IDS") == ",".join(SPEC.ids)
-    assert box.got("QA_INBOX") == f"{argv.GUEST_HOME}/inbox"
-    assert box.got("HTTPS_PROXY") == env["HTTPS_PROXY"]
-    assert box.got("CLAUDE_CODE_OAUTH_TOKEN") == TOKEN, "the token comes from stdin"
-
-
-def test_the_two_platforms_hand_the_entry_the_same_argument_shape(box: Box) -> None:
-    (lin, _), (mac, _) = linux_call(), mac_call()
-    assert lin[1:] == mac[1:] == list(SPEC.ids)
-    assert lin[0].endswith("/briefs/p1-solo-developer.md")
-    assert mac[0].endswith("/briefs/p1-solo-developer.md")
-
-
 def test_the_ids_have_one_source_the_arguments(box: Box) -> None:
     args, env = linux_call()
     env = {**env, "QA_FINDING_IDS": "p1-zzzzzz"}  # a stale value must not survive
-    box.run(box.local(args, "/opt/qa"), env, "Linux")
+    box.run(box.local(args, "/opt/qa"), env)
     assert box.got("QA_FINDING_IDS") == ",".join(SPEC.ids)
 
 
 def test_the_entry_is_not_named_twice_the_old_tail_is_refused(box: Box) -> None:
     """The launcher once sent `[entry, charter]` after an image that already has the entrypoint."""
     _, env = linux_call()
-    done = box.run([argv.ENTRY, SPEC.charter], env, "Linux")
+    done = box.run([argv.ENTRY, SPEC.charter], env)
     assert done.returncode == 78 and not (box.root / "out" / "args").exists()
 
 
 def test_the_entry_constants_match_the_argv_table() -> None:
     text = ENTRY_SH.read_text()
-    assert f"inbox={argv.IN_INBOX};" in text and f"inbox={argv.GUEST_HOME}/inbox;" in text
+    assert f"inbox={argv.IN_INBOX}\n" in text
     assert argv.IN_TOKEN in text
 
 
@@ -156,10 +126,8 @@ def test_a_missing_token_a_missing_brief_and_a_wrong_inbox_each_refuse_with_78(b
     args, env = linux_call()
     local = box.local(args, "/opt/qa")
     box.token_file.unlink()
-    assert box.run(local, env, "Linux").returncode == 78
+    assert box.run(local, env).returncode == 78
     box.token_file.write_text(TOKEN + "\n")
-    assert box.run([str(box.root / "nope.md"), *args[1:]], env, "Linux").returncode == 78
-    assert box.run(local, {**env, "QA_INBOX": "/elsewhere"}, "Linux").returncode == 78
-    mac_args, mac_env = mac_call()
-    assert box.run(box.local(mac_args, argv.GUEST_SHARE), mac_env, "Darwin").returncode == 78
+    assert box.run([str(box.root / "nope.md"), *args[1:]], env).returncode == 78
+    assert box.run(local, {**env, "QA_INBOX": "/elsewhere"}).returncode == 78
     assert not (box.root / "out" / "args").exists()

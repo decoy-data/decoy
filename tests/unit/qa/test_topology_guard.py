@@ -1,7 +1,7 @@
 """AT-15: the egress constants in every file equal the topology descriptor.
 
 `scripts/qa/proxy/topology.toml` is the one source of the proxy port, both subnets, the Mac proxy
-address and the model endpoint. This guard parses the real files (Squid config, pf config, the
+address and the model endpoint (the Mac values stay for the parked Mac tester path). This guard parses the real files (Squid config, pf config, the
 rows the argv table builds, the entrypoint and the node notes) and compares each with the
 descriptor. No expected value is written in this test: a changed file or a changed descriptor
 makes it red.
@@ -112,19 +112,10 @@ def _argv(topo: argv.Topology) -> list[str]:
         bad.append("argv internal network subnet")
     if "--disable-dns" not in cmd:
         bad.append("argv internal network dns")
-    mac = argv.exec_run("clone", "p1-solo-developer", ("p1-aaaaaa",), topo)
-    env = [a for a in mac if a.startswith("HTTPS_PROXY=")]
-    if [_proxy_url_parts(e.split("=", 1)[1]) for e in env] != [
-        (topo.mac_proxy_address, topo.proxy_port)
-    ]:
-        bad.append("argv guest proxy url")
     run = argv.tester_run(_spec(), topo)
     urls = [v.split("=", 1)[1] for v in _flag(run, "--env") if v.startswith("HTTPS_PROXY=")]
     if [_proxy_url_parts(u) for u in urls] != [(SPEC_BASE["proxy_address"], topo.proxy_port)]:
         bad.append("argv container proxy url")
-    probe = argv.exec_direct_probe("clone", topo)
-    if probe[-1] != f"https://{topo.model_host}:{topo.model_port}/":
-        bad.append("argv direct probe endpoint")
     return bad
 
 
@@ -152,9 +143,6 @@ def _nodes(root: Path, topo: argv.Topology) -> list[str]:
     lines = [ln.strip() for ln in text.splitlines() if "podman network create --internal" in ln]
     if [shlex.split(ln) for ln in lines] != [argv.network_internal(topo)]:
         bad.append("nodes.md internal network command")
-    para = re.search(r"Check the NAT network\..*?\n\n", text, re.S)
-    if para is None or set(IPV4.findall(para[0])) != {topo.mac_proxy_address, topo.mac_subnet}:
-        bad.append("nodes.md NAT network values")
     return bad
 
 
@@ -243,9 +231,6 @@ MUTATIONS = {
     "entry port": _edit(ENTRY, "NO_PROXY= ", "NO_PROXY=x:3128 "),
     "nodes subnet": _edit(
         NODES, f"--subnet {_descriptor('linux_subnet')}", "--subnet 10.89.8.0/24"
-    ),
-    "nodes mac address": _edit(
-        NODES, f"give `{_descriptor('mac_proxy_address')}`", "give `192.168.64.9`"
     ),
     "descriptor port": _topology_value("proxy_port", "3129"),
     "descriptor linux subnet": _topology_value("linux_subnet", '"10.89.9.0/24"'),
