@@ -30,7 +30,7 @@ Each feature line ends with `{imp: H|M|L, size: S|M|L|XL, wave: 1|2|3|2.0, needs
 |---|---|
 | `imp` | Importance. How many common users the item helps and how much, judged against the V1 goal: the fastest engine for the most common scenarios. H helps most users or removes a blocker. M helps a clear group. L helps few users or is a nice extra. |
 | `size` | Rough build effort. S is under 2 days. M is up to a week. L is up to 3 weeks. XL is larger. |
-| `wave` | Order. 1 is the next 1.x rows (Section 1, 1.0.x to 1.1). 2 comes after (mostly Section 2 and the top of Section 3). 3 is later. 2.0 needs a compatibility break under `post-1.0-plan.md`. |
+| `wave` | Build priority, independent of release. 1 is built first, 2 next, 3 later. 2.0 needs a compatibility break under [post-1.0-plan.md](post-1.0-plan.md). An item can be wave 1 and still have a later release, or none. Ship order comes from the release tables in [releases-1x.md](releases-1x.md) and `releases-1x/section-*.md`. |
 | `needs` | Items that must ship first. |
 
 Counts on 2026-12-11, after the decisions below: wave 1 has 35 items, wave 2 has 59, wave 3 has 96, and 2 items are tagged 2.0. By importance: 31 H, 85 M, 76 L.
