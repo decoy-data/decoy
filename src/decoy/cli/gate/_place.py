@@ -115,6 +115,7 @@ class _Walk:
         self.table: str | None = None
         self.column: str | None = None
         self.options: list[str] = []
+        self.table_end = 0
 
     def enter(self, name: str | None, entry: object) -> None:
         """Step into one entry of a list or map; `name` is its declared name when it has one."""
@@ -127,7 +128,11 @@ class _Walk:
 
     def step(self, token: str) -> bool:
         """Take one bare token. False when it is not allowed here."""
+        if self.kind == "written":
+            return False  # a written value is the user's data: nothing below it is a name
         if token.isdigit() or token == "*":
+            if self.kind not in ("table-list", "column-list") and not isinstance(self.node, list):
+                return False
             entry = None
             if isinstance(self.node, list) and token.isdigit() and int(token) < len(self.node):
                 entry = self.node[int(token)]
@@ -163,6 +168,25 @@ _KIND_OF_KEY = {
 }
 
 
+def _ambiguous(text: str, names: list[tuple[str, object]]) -> bool:
+    """True when `text` could be an option of a short name or a longer declared name.
+
+    `person` and `person.opt` both fit `person.opt.x`. If `person` itself writes `opt`, the path
+    may be an option of `person`, so no single column can be named.
+    """
+    for name, value in names:
+        if name and text.startswith(name + ".") and isinstance(value, dict):
+            nxt = _TOKEN.match(text, len(name) + 1)
+            longer = (n for n, _ in names if len(n) > len(name) and _fits(text, n))
+            if nxt is not None and nxt.group() in value and any(longer):
+                return True
+    return False
+
+
+def _fits(text: str, name: str) -> bool:
+    return text == name or text.startswith((name + ".", name + "["))
+
+
 def config_place(path: object, config: object) -> ConfigPlace:
     """Walk `path` against `config` and return the accepted prefix and the names met."""
     if not isinstance(path, str) or not path:
@@ -182,6 +206,10 @@ def config_place(path: object, config: object) -> ConfigPlace:
                 pos += 1
             text = path[pos:]
             names = walk.kind in ("table-list", "column-list", "name-map")
+            if walk.kind == "column-list" and _ambiguous(text, _names(walk.node)):
+                end = walk.table_end
+                walk.column, walk.options = None, []
+                break
             hit = _longest(text, _names(walk.node)) if names else None
             if names and hit is None and _longest(text, [(_REFUSED_NAME, None)]) is not None:
                 hit = (_REFUSED_NAME, None)  # the engine's own stand-in for a name it withheld
@@ -189,6 +217,8 @@ def config_place(path: object, config: object) -> ConfigPlace:
                 name, value = hit
                 walk.enter(None if walk.kind == "name-map" or value is None else name, value)
                 pos += len(name)
+                if walk.kind == "entry" and walk.table == name:
+                    walk.table_end = pos
             else:
                 found = _TOKEN.match(path, pos)
                 if found is None or not walk.step(found.group()):

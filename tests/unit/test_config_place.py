@@ -44,7 +44,7 @@ def place(path: object, config: object = CONFIG) -> ConfigPlace:
     ("path", "location", "table", "column", "option"),
     [
         ("tables.people.generate_columns.who.faker_type", None, "people", "who", "faker_type"),
-        ("tables.people.generate_columns.who.references.0", None, "people", "who", "references.0"),
+        ("tables.people.generate_columns.who.references", None, "people", "who", "references"),
         (f"{PROVIDER}.fpe_join_group", None, "people", "email", "provider_config.fpe_join_group"),
         (
             "tables.people.columns.person.email.faker_type",
@@ -115,3 +115,50 @@ def test_where_names_table_column_and_option_through_slots() -> None:
 def test_a_dotted_column_name_is_one_column_when_a_shorter_name_is_declared() -> None:
     got = place("tables.people.columns.person.email.faker_type")
     assert (got.column, got.option) == ("person.email", "faker_type")
+
+
+AMBIG = {
+    "tables": [
+        {
+            "name": "people",
+            "generate_columns": [
+                {"name": "person", "faker_type": "nope"},
+                {"name": "person.faker_type"},
+            ],
+        }
+    ]
+}
+
+
+def test_two_declared_names_that_both_fit_name_no_column() -> None:
+    got = config_place("tables.people.generate_columns.person.faker_type", AMBIG)
+    assert got == ConfigPlace("tables.people", "people", None, None)
+    assert got.where() is None
+
+
+def test_a_dotted_name_is_kept_when_the_shorter_name_does_not_own_the_next_token() -> None:
+    both = {"tables": [{"name": "t", "columns": [{"name": "p"}, {"name": "p.q", "x": 1}]}]}
+    assert config_place("tables.t.columns.p.q.x", both).column == "p.q"
+
+
+def test_an_all_digit_value_key_is_never_printed_as_an_index() -> None:
+    cfg = {
+        "tables": [
+            {
+                "name": "t",
+                "columns": [{"name": "c", "provider_config": {"categories": {"90210": 1}}}],
+            }
+        ]
+    }
+    for path in (
+        "tables.t.columns.c.provider_config.categories.90210",
+        "tables.t.columns.c.provider_config.categories.*",
+    ):
+        got = config_place(path, cfg)
+        assert got.location == "tables.t.columns.c.provider_config.categories"
+        assert "90210" not in (got.location or "")
+
+
+def test_nothing_below_a_written_list_value_is_accepted() -> None:
+    got = place("tables.people.columns.email.weigths.0")
+    assert got.location == "tables.people.columns.email.weigths"
