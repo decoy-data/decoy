@@ -2,7 +2,7 @@
 
 Status: current
 
-Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the feature backlog must live in the repo as retained future work). The order to build in is in [future-work.md](future-work.md). The corrective list is in [corrective-backlog.md](corrective-backlog.md).
+Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Added to the repo on 2026-12-11 (decided 2026-12-11: the feature backlog must live in the repo as retained future work). The order to build in is in [future-work.md](future-work.md). The corrective list is indexed in [corrective-backlog.md](corrective-backlog.md), with one file per area in [corrective/](corrective/).
 
 This is the one list of new capability that has no release slot: new features, formats, strategies, sources, UX and platform work. Items that already have a roadmap row link to that row instead of repeating it. Not in this list: bugs, gaps in existing behavior, test and doc fixes (those are in [corrective-backlog.md](corrective-backlog.md)), anything already shipped, and anything that is already a 1.0 row.
 
@@ -19,7 +19,7 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 
 Items with a release slot say so in the sentence ("planned for 1.2"). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite.
 
-Items on this page: 192 (75 of them point at an existing roadmap row).
+Items on this page: 210 (93 of them point at an existing roadmap row).
 
 Counts per area:
 
@@ -33,7 +33,7 @@ Counts per area:
 - Init and scan: 15
 - Local library and reports: 5
 - Run behavior and reliability: 12
-- Performance and scale: 39
+- Performance and scale: 57
 - Platform and UI: 9
 - Release and distribution: 5
 
@@ -223,10 +223,28 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [UNIFIED-MULTI-TABLE] Unified native slice per table in a multi-table job with no FK: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [PER-COLUMN-ROUTING-S2] Shared full-frame pass: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [SPEED-COVERAGE-GAPS] Speed program rows the roadmap does not hold yet: see the row in [groups/run.md](groups/run.md) and [speed-coverage-gaps.md](speed-coverage-gaps.md) {imp: M, size: S, wave: 1}
-- [OOC-NATIVE-GAPS] Three native gaps on out-of-core and sequential FK routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
+- [OOC-NATIVE-GAPS] Three native gaps on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-QUARANTINE] Quarantine on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-DATE-BUCKET] Out-of-core `date_shift` and bucketize, so large FK jobs with dates stay on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-QUARANTINE}
 - [MIXED-ARROW-ECHO] Mixed route accepts generated nulls: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTING-END-STATE] One written routing target: one decider, one value-free decision record: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 1}
+- [RUN-EVENTS] Value-free run events, one vocabulary on every route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1, needs: ROUTING-END-STATE}
+- [POSTMASK-KEYCHECK] Key counts during masking, not a second DuckDB read: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
+- [OOC-FROM-PARENT] `from_parent` on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: OOC-QUARANTINE}
+- [FK-LINK-NO-LOOKUP] Child key from the source value with no parent lookup: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: FK-FINAL-PARENT-READ}
+- [SEQ-RETIRE] Retire the sequential route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT, OOC-DATE-BUCKET}
+- [DATE-SHIFT-GLUE] Remove the Python glue around the `date_shift` kernel: see the row in [groups/run.md](groups/run.md) {imp: M, size: S, wave: 1, needs: RUST-DATE-TEXT}
+- [PARQUET-WRITE-TUNE] Parquet write tuning: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [EVIDENCE-HASH-NATIVE] Evidence hashing in Rust: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTE-PROBE-WORKER] Confirm and remove or reuse the separate probe worker: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTE-RECORD] One value-free decision record every output reads: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: ROUTING-END-STATE}
+- [OOC-COLUMN-FALLBACK] A Python column on the out-of-core route without moving the table: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: OOC-QUARANTINE}
+- [OOC-TRANSFORMS] Table transforms on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-COLUMN-FALLBACK}
+- [LINKED-CHECKS-BOUNDED] Fidelity report and output check on linked jobs without full_frame: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 2, needs: UNIFIED-MULTI-TABLE}
+- [ROUTE-SET] Three routes per table group, `mixed` retired, one byte rule and one memory budget: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
+- [OOC-SELF-REF] Self-referencing keys on out-of-core: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT}
+- [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: WHOLE-COLUMN-PREPASS}
+- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool; same-seed output may change, so it waits for BEHAVIOR-VERSION unless the plan proves equal bytes: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [ARROW-MOVE] Arrow `shuffle` and `bucketize`: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: M, wave: 2}
 - [EXPR-ENGINE] Expression engine: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: L, wave: 2}
 - [KEYED-ID-NATIVE] Native keyed identifiers: see the row in [groups/mask.md](groups/mask.md) {imp: H, size: M, wave: 1}
@@ -245,7 +263,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [GEN-POOL-WIDEN] Wider Faker pools and pooled `address_full`, only for configs that set the behavior version (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 2, needs: BEHAVIOR-VERSION}
 - [GEN-POOL-CACHE] Faker pool cache: cache the pool build, only if a bench shows the build matters (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 3}
 - [FB-034] Multi-hop FK chains: composite multi-hop foreign-key chains run instead of a coded decline (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#6) {imp: M, size: L, wave: 2}
-- [FB-035] FK cycles on the bounded route: cross-table FK cycles run on the bounded sequential route (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#8) {imp: L, size: L, wave: 3}
+- [FB-035] Cross-table FK cycles use `full_frame` when they fit. Otherwise G28 calls for the R7 refusal. It gives the estimate, budget and host limit in bytes when priced, or only a registered reason code when unpriced. (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#8) {imp: L, size: L, wave: 3}
 - [FB-036] Bounded reorder for large parents: a partitioned join so very large parent tables stay bounded and fast (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#9) {imp: M, size: L, wave: 2}
 - [FB-037] Nested and arbitrary-N relationships out of core (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: L, size: L, wave: 3}
 - [FB-038] Mixed-job composite FK keys: composite keys in a generate-plus-mask job (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#phase-F) {imp: L, size: M, wave: 3}
@@ -279,6 +297,6 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 
 ## Where other work went
 
-- Corrective items (bugs, gaps in existing behavior, test, doc and structure fixes) are in [corrective-backlog.md](corrective-backlog.md).
+- Corrective items (bugs, gaps in existing behavior, test, doc and structure fixes) are in the area files of [corrective-backlog.md](corrective-backlog.md) (folder [corrective/](corrective/)).
 - Six additive items came the other way, out of the corrective list: FB-050 to FB-055.
 - Platform V1 rows (parked until CLI V1 ships) are in [platform-parked.md](platform-parked.md).
