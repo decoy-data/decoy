@@ -222,6 +222,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [FF-NATIVE-SEAM] Native seam on the full-frame route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1}
 - [UNIFIED-MULTI-TABLE] Unified native slice per table in a multi-table job with no FK: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [PER-COLUMN-ROUTING-S2] Shared full-frame pass: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
+- [SPEED-COVERAGE-GAPS] Speed program rows the roadmap does not hold yet: see the row in [groups/run.md](groups/run.md) and [speed-coverage-gaps.md](speed-coverage-gaps.md) {imp: M, size: S, wave: 1}
 - [OOC-NATIVE-GAPS] Three native gaps on out-of-core and sequential FK routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-QUARANTINE] Quarantine on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-DATE-BUCKET] Out-of-core `date_shift` and bucketize, so large FK jobs with dates stay on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-QUARANTINE}
