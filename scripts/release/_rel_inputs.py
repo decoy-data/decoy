@@ -104,13 +104,22 @@ def read_inputs(path: Path = RELEASE_INPUTS) -> ReleaseInputs:
     return ReleaseInputs(data["native_tag"], data["native_version"], data["python"])
 
 
-def _fresh_dir(dest: Path) -> Path:
+def _fresh_dir(dest: Path, *, private: bool = False) -> Path:
     """The one place a release output directory is made. A directory that already holds files
-    could carry yesterday's wheels, launcher or checkout into the release, so it is refused."""
+    could carry yesterday's wheels, launcher or checkout into the release, so it is refused.
+    ``private`` makes the directory in one step with mode 0700 and refuses any that exists, so
+    files extracted into it are never readable by others, not even briefly."""
     dest = dest.resolve()
-    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+    if dest.exists() and (private or not dest.is_dir() or any(dest.iterdir())):
         raise StepFailed("dest_not_fresh")
-    dest.mkdir(parents=True, exist_ok=True)
+    if not private:
+        dest.mkdir(parents=True, exist_ok=True)
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.mkdir(dest, 0o700)
+    except FileExistsError:
+        raise StepFailed("dest_not_fresh") from None
     return dest
 
 
@@ -158,6 +167,16 @@ def _pip_download(a: Sequence[str]) -> bool:
 
 # Read-only shapes of the checkout's own state. They run with the checkout as the working directory.
 _GIT_READS = (["rev-parse", "--verify", "HEAD"], ["status", "--porcelain", "--untracked-files=no"])
+_GIT_PATH_STATUS = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--"]
+
+
+def _git_read(tail: Sequence[str]) -> bool:
+    """A read-only look at the checkout's own state: the two fixed shapes, or the status of one
+    named path with untracked and ignored files included."""
+    rest = list(tail)
+    if rest in _GIT_READS:
+        return True
+    return len(rest) == 6 and rest[:5] == _GIT_PATH_STATUS and _path(rest[5])
 
 
 def sbom_script() -> Path:
@@ -174,7 +193,7 @@ def _sbom_shape(tail: Sequence[str]) -> bool:
 
 
 def _git(a: Sequence[str], cwd: Path | None = None) -> bool:
-    if list(a) in _GIT_READS:
+    if _git_read(a):
         return cwd is not None and _same_file(str(cwd), ROOT)
     if len(a) < 3 or a[0] != "-C" or not _path(a[1]):
         return False
@@ -210,7 +229,11 @@ def _env_for(
         ok = len(tail) == 7 and tail[:5] == ["-m", "build", "--wheel", "--no-isolation", "--outdir"]
         return build_bundle.child_env(bin_dir) if ok and _path(tail[5]) and _path(tail[6]) else None
     if _same_file(head, shutil.which("git")):
-        return build_bundle.child_env(bin_dir) if _git(tail, cwd) else None
+        if not _git(tail, cwd):
+            return None
+        # A read must not take the index lock: it could block a concurrent writer of the checkout.
+        extra = {"GIT_OPTIONAL_LOCKS": "0"} if _git_read(tail) else {}
+        return build_bundle.child_env(bin_dir) | extra
     if _same_file(head, shutil.which("bash")) and _sbom_shape(tail):
         uv = shutil.which("uv")
         # sbom.sh needs uv on PATH and a home for uv's cache, and nothing else of the caller's.

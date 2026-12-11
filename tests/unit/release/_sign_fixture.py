@@ -106,7 +106,7 @@ class Run:
     def refused(self, code: str, **over) -> None:
         with pytest.raises(StepFailed) as err:
             self.sign(**over)
-        assert err.value.code == code
+        assert err.value.code == code, err.value.code
 
     def expected(self) -> ReleaseExpectations:
         """Built from the fixture inputs, never from the set under check."""

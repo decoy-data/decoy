@@ -10,6 +10,7 @@ from __future__ import annotations
 import base64
 import inspect
 import json
+import shutil
 import subprocess
 import tempfile
 from dataclasses import replace
@@ -24,7 +25,7 @@ from tests.conftest import ReleasePins, public_pem
 from tests.unit.release._set_fixture import read_tar
 from tests.unit.release._sign_fixture import Run, build_run, git, private_pem, signset
 
-from decoy.distribution import release_identity
+from decoy.distribution import key_rotation, release_identity
 from decoy.distribution import version_document as vd
 
 V = "1.0.0"
@@ -268,3 +269,74 @@ def test_no_key_in_outputs(run: Run, monkeypatch: pytest.MonkeyPatch, capfd, aft
             haystack += path.read_bytes().decode("latin-1")
     assert not [s for s in _secrets(run) if s in haystack]
     assert not list(Path(tempfile.gettempdir()).glob("decoy-sshsig-*"))
+
+
+def test_the_work_directory_is_private_while_stages_are_checked(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: list[int] = []
+    real = candidate.check_pin_files
+
+    def spy(root: Path, pins) -> None:
+        seen.append(root.parent.stat().st_mode & 0o777)
+        real(root, pins)
+
+    monkeypatch.setattr(candidate, "check_pin_files", spy)
+    run.sign()
+    assert seen and set(seen) == {0o700}
+
+
+def test_an_existing_work_directory_is_refused(run: Run) -> None:
+    run.out.with_name("out.work").mkdir()
+    run.refused("dest_not_fresh")
+    assert run.key_calls == []
+
+
+def test_an_interrupt_during_teardown_removes_the_candidate(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = shutil.rmtree
+
+    def interrupt(path, *a, **k):
+        if str(path).endswith("out.work"):
+            raise KeyboardInterrupt
+        real(path, *a, **k)
+
+    monkeypatch.setattr(shutil, "rmtree", interrupt)
+    with pytest.raises(KeyboardInterrupt):
+        run.sign()
+    assert not set(NO_CANDIDATE) & _names(run.out)
+
+
+def test_a_rotation_statement_must_be_committed(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    statement = run.root / "key_rotation.json"
+    monkeypatch.setattr(key_rotation, "_STATEMENT_FILE", statement)
+    statement.write_text("{}")  # untracked: the signed set would embed a file the commit lacks
+    run.refused("release_identity_mismatch")
+    assert run.key_calls == [] and run.sbom_calls() == [] and not run.out.exists()
+    git(run.root, "add", "key_rotation.json")
+    git(run.root, "commit", "-q", "-m", "statement")
+    ids = replace(run.ids, cli_sha=git(run.root, "rev-parse", "HEAD"))
+    # Committed, so step one passes. The stub statement is not a valid one, so the document preflight refuses it.
+    run.refused("candidate_document_invalid", ids=ids)
+    assert run.key_calls == []
+    (run.root / ".gitignore").write_text("other\n")  # unrelated untracked files stay allowed
+    (run.root / "build.log").write_text("x")
+    git(run.root, "add", ".gitignore")
+    git(run.root, "commit", "-q", "-m", "ignore")
+    ids = replace(run.ids, cli_sha=git(run.root, "rev-parse", "HEAD"))
+    shutil.rmtree(run.out, ignore_errors=True)
+    run.refused("candidate_document_invalid", ids=ids)
+
+
+def test_an_untyped_error_text_never_becomes_the_public_code(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def leak(*_a, **_k):
+        raise ValueError("secret-value-from-a-file")
+
+    monkeypatch.setattr(candidate, "verify_release_set", leak)
+    with pytest.raises(StepFailed) as err:
+        run.sign()
+    assert err.value.code == "release_tool_failed" and str(err.value) == "release_tool_failed"
+    assert err.value.__cause__ is None and err.value.__suppress_context__

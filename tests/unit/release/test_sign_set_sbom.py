@@ -101,6 +101,13 @@ def test_other_shapes_are_refused(run: Run, tmp_path: Path) -> None:
         ([git, "status", "--porcelain"], run.root),
         ([git, "rev-parse", "--verify", "HEAD"], tmp_path),
         ([git, "rev-parse", "--verify", "HEAD"], None),
+        ([git, "status", "--porcelain", "--untracked-files=all", "--ignored"], run.root),
+        ([git, "status", "--porcelain", "--ignored", "--", "x"], run.root),
+        ([git, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", "x"], tmp_path),
+        (
+            [git, "status", "--porcelain", "--untracked-files=all", "--ignored", "--", "-x"],
+            run.root,
+        ),
     ]
     for argv, where in refused:
         with pytest.raises(StepFailed) as err:
@@ -108,3 +115,17 @@ def test_other_shapes_are_refused(run: Run, tmp_path: Path) -> None:
         assert err.value.code == "release_tool_refused"
     # The two accepted shapes run the stub and nothing else.
     assert rel_inputs._run_tool([bash, script, "a", "b"], cwd=cwd).returncode == 0
+
+
+def test_a_git_read_never_takes_the_index_lock(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    envs = []
+    real = rel_inputs.subprocess.run
+
+    def spy(argv, **kw):
+        envs.append(kw["env"])
+        return real(argv, **kw)
+
+    monkeypatch.setattr(rel_inputs.subprocess, "run", spy)
+    run.refused("candidate_set_incomplete", stage_tars=run.tars[:2])
+    reads = [e for e in envs if "GIT_OPTIONAL_LOCKS" in e]
+    assert len(reads) == 2 and all(e["GIT_OPTIONAL_LOCKS"] == "0" for e in reads)

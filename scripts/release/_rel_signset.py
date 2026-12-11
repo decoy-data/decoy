@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import shutil
 import tempfile
 from collections.abc import Sequence
@@ -31,8 +32,8 @@ from packaging_tools.release_expectations import (
 )
 from packaging_tools.verified_install import StepFailed
 
+from decoy.distribution import key_rotation, release_identity
 from decoy.distribution import manifest as manifest_mod
-from decoy.distribution import release_identity
 from decoy.distribution import targets as targets_mod
 from decoy.distribution import version_document as vd
 
@@ -64,6 +65,21 @@ def _git_text(tail: list[str]) -> str:
     return str(done.stdout).strip()
 
 
+def _check_statement_committed(root: Path) -> None:
+    """The rotation statement is read from disk and embedded in the signed set, so when it exists
+    it must be a committed file of this checkout, not an untracked or ignored one."""
+    statement = key_rotation.statement_path()
+    if not os.path.lexists(statement):
+        return
+    try:
+        relative = statement.resolve().relative_to(root.resolve())
+    except ValueError:
+        raise StepFailed("release_identity_mismatch") from None
+    status = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--", str(relative)]
+    if _git_text(status):
+        raise StepFailed("release_identity_mismatch")
+
+
 def _resolve_identity() -> SetIdentity:
     """The identity of the checkout: its commit, which must have no tracked change, the engine tag
     of `pyproject.toml` and the engine commit of the dev lock."""
@@ -73,6 +89,7 @@ def _resolve_identity() -> SetIdentity:
         raise StepFailed("release_identity_mismatch")
     if _git_text(["status", "--porcelain", "--untracked-files=no"]):
         raise StepFailed("release_identity_mismatch")
+    _check_statement_committed(root)
     return SetIdentity(
         head,
         _rel_inputs.engine_tag(root / "pyproject.toml"),
@@ -170,7 +187,7 @@ def sign_set(
     except ValueError:
         raise StepFailed("candidate_document_invalid") from None
     out = _rel_inputs._fresh_dir(out_dir)
-    work = _rel_inputs._fresh_dir(out.with_name(out.name + ".work"))
+    work = _rel_inputs._fresh_dir(out.with_name(out.name + ".work"), private=True)
     try:
         try:
             pins = candidate.committed_pins()
@@ -222,14 +239,14 @@ def sign_set(
         _stated(tag, expected, out)
         _sign(out / candidate.CANDIDATE_NAME, key)
         candidate.verify_release_set(out, expected=expected, artifact_base=base)
+        shutil.rmtree(work, ignore_errors=True)  # inside the guard: an interrupt here cleans up too
     except BaseException as error:
         for name in _CANDIDATE_FILES:
             (out / name).unlink(missing_ok=True)
+        shutil.rmtree(work, ignore_errors=True)
         if isinstance(error, (RuntimeError, OSError)):
             raise StepFailed("release_tool_failed") from None
         if isinstance(error, ValueError):
             raise _code(error) from None
         raise
-    finally:
-        shutil.rmtree(work, ignore_errors=True)
     return out
