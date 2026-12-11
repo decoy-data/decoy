@@ -32,6 +32,7 @@ IMPORT_PAIRS: dict[str, tuple[frozenset[str], str | None]] = {
         None,
     ),
     "decoy.ci.rule_codes": (frozenset({"CODES"}), "validation_codes"),
+    "decoy._loader_text": (frozenset({"CHECKED_TEXT_CODES"}), "checked_text_codes"),
 }
 
 

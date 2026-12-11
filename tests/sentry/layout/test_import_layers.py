@@ -50,12 +50,12 @@ LAYERS: tuple[str, ...] = (
     "_mask_secret | _mask_secret_guidance | _native_gate | _row_sample | _env_flags",
     "_atomic_batch",
     "_atomic",
-    "_config_file | _outbound | safe_url",
+    "_config_file | _outbound | safe_url | _loader_text",
     "_private_file | _version | _yaml_errors | lang",
     "_source_positions | _stability",
     "_safe_messages",
     "_safe_slots",
-    "_display | _loader_text",
+    "_display",
 )
 
 

@@ -328,3 +328,8 @@ DESCRIPTORS: tuple[Code, ...] = (
     UNPRINTABLE_NAME_CHARS,
     UNPRINTABLE_NUMBER,
 )
+
+
+# The codes whose message may be shown as written: every code but `lang.config`, which once
+# carried the engine's prose (its engine code now sits in `Diagnostic.engine_code`).
+CHECKED_TEXT_CODES: frozenset[str] = frozenset(CODES) - {CONFIG.code}

@@ -28,9 +28,9 @@ _LOADER_CODES = frozenset(
 
 def checked_text_codes() -> frozenset[str]:
     """Every code whose problem text may be shown: the loader's own and the language's."""
-    from decoy.lang._codes import CODES, CONFIG
+    from decoy.lang import CHECKED_TEXT_CODES
 
-    return _LOADER_CODES | (frozenset(CODES) - {CONFIG.code})
+    return _LOADER_CODES | CHECKED_TEXT_CODES
 
 
 def is_checked_text_code(code: str) -> bool:

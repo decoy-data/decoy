@@ -21,7 +21,7 @@ from typing import Any
 import yaml
 
 from decoy.lang._ast import Program, Table
-from decoy.lang._codes import CODES, NESTING, UNREVIEWED
+from decoy.lang._codes import CHECKED_TEXT_CODES, CODES, NESTING, UNREVIEWED
 from decoy.lang._convert import ConvertError, convert_config
 from decoy.lang._errors import Diagnostic, LangError, SourceMap, Span, diagnostic, render
 from decoy.lang._format import format_text
@@ -30,6 +30,7 @@ from decoy.lang._parse import parse
 from decoy.lang._validate import validate
 
 __all__ = [
+    "CHECKED_TEXT_CODES",
     "CODES",
     "Compiled",
     "ConvertError",
