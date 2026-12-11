@@ -32,7 +32,7 @@ rows, or it is cheap next to work in flight.
 | Streams | X-07 | [run](../groups/run.md) |
 | Masks and detectors | the rest of X-08 (region disguises, detectors), the rest of X-10 and X-13, F47, F50, cross-job joinable masking, `when:` hashing of number columns, `windowed_date` range, the Faker pool snapshot, value-based FK discovery (the temporal and decimal Faker sources, FB-007, are placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [mask](../groups/mask.md), [scan](../groups/scan.md) |
 | Synthesis | X-15 to X-18 (the built part of X-17 is EDGE-CASES.1), dirty output on the mixed route (generate columns on a masked table, FB-018, is placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [generate](../groups/generate.md) |
-| Authoring tools | F18, F19, F41 (sample preview and dry run, FB-024, is placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [config](../groups/config.md), [run](../groups/run.md) |
+| Authoring tools | F18, F19, F41 (sample output and dry run, FB-024, is placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [config](../groups/config.md), [run](../groups/run.md) |
 | Integrations and extension | F49, F40 and X-25 (the plugin SDK), SEAM-EXPLAIN | [connect](../groups/connect.md), [mask](../groups/mask.md), [run](../groups/run.md) |
 | Documents and media | X-19 to X-24 | [mask](../groups/mask.md), [connect](../groups/connect.md) |
 | Local library | the user-level store, the local catalog | [library](../groups/library.md) |

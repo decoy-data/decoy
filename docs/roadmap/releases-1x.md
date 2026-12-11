@@ -172,7 +172,7 @@ Size is added lines, source / tests, against the merge base.
 |---|---|---|---|---|---|---|
 | INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 PWC; code review round 2 PWC. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
 | INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 PWC; code review PWC (4 P2 handled). Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
-| INTL-IDS.3 | a branch, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | n/a | 354 / 336; S | no (changes capability rows) |
+| INTL-IDS.3 | no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | n/a | 354 / 336; S | no (changes capability rows) |
 | EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code review round 2 PWC (3 advisory P2). Not run: the cross-model gate and the full suite | 862 / 707; S | no |
 
 What each does. INTL-IDS.1 adds nine national check-digit schemes (gb_nhs, ca_sin, in_aadhaar, au_tfn,

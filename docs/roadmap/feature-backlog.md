@@ -17,7 +17,7 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 | `wave` | Build priority, independent of release. 1 is built first, 2 next, 3 later. 2.0 needs a compatibility break under [post-1.0-plan.md](post-1.0-plan.md). An item can be wave 1 and still have a later release, or none. Ship order comes from the release tables in [releases-1x.md](releases-1x.md) and `releases-1x/section-*.md`. |
 | `needs` | Items that must ship first. |
 
-Items with a release slot say "(placed)" and link to the placement table in section 5. Items with no slot are grouped for release in [releases-1x/section-5.md](releases-1x/section-5.md). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite.
+Items with a release slot say "(placed)" and link to the placement table in section 5. Items with no slot are grouped for release in [releases-1x/section-5.md](releases-1x/section-5.md). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite in this file. The prerequisites of placed items are in the placement table.
 
 Items on this page: 210 (94 of them point at an existing roadmap row).
 
@@ -100,7 +100,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [F47] Healthcare packs: ready-made journeys, datasets and message packs for healthcare (sources: groups/mask.md#F47) {imp: L, size: L, wave: 3}
 - [F17] Portable disguise bundles: export and import compliance preset bundles between projects (sources: groups/mask.md#F17) {imp: L, size: M, wave: 3}
 - [HC1-CORPORA] Full code-set corpora: ICD-10-CM, HCPCS, NDC and MCC corpora with a dated update path, chosen by config (sources: 2.0-holding.md#HC1-CORPORA; engine repo docs/backlog/hc-1-codeset-slice2-and-hardening-tail.md) {imp: L, size: M, wave: 3}
-- [FB-007] Temporal and decimal Faker sources: deterministic Faker output for date, time and decimal columns ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: M, size: S, wave: 2}
+- [FB-007] Temporal and decimal Faker sources: deterministic Faker output for date, time and decimal columns ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/mask.md#candidates; the platform V2 candidate plan) {imp: M, size: S, wave: 2}
 - [FB-008] NDC therapeutic-chapter derivation: derive a therapeutic chapter from an NDC code through an ATC mapping (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: L, size: S, wave: 3}
 - [FB-009] Wider `windowed_date` range: accept anchors and results outside 1700 to 2200 (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#phase-F) {imp: L, size: S, wave: 3}
 - [FB-010] Conditional hashing of number columns: `when:` hashing on a number column, with a string output for the hashed rows (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#11) {imp: L, size: S, wave: 3}
@@ -147,7 +147,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [78] F10 lock envelope: see the row in [groups/trust.md](groups/trust.md) (planned for 1.11) {imp: L, size: L, wave: 3}
 - [31] DIST-INTEGRITY: see the row in [groups/scan.md](groups/scan.md) (planned for 1.12) {imp: M, size: M, wave: 3}
 - [F12] Customer regression suites: a golden registry and rehearsal run a customer can keep (sources: groups/trust.md#F12) {imp: L, size: L, wave: 3}
-- [FB-020] Source-versus-output compare and leak check: a command that compares a source and its masked output (now the row [SRC-OUT-COMPARE](groups/trust.md), [placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: H, size: M, wave: 1}
+- [FB-020] Source-versus-output compare and leak check: a command that compares a source and its masked output (now the row [SRC-OUT-COMPARE](groups/trust.md), [placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: H, size: M, wave: 1, needs: see the placement table}
 - [FB-021] Support bundle as Parquet: write support bundle data as Parquet, old format stays default (sources: groups/trust.md#candidates) {imp: L, size: S, wave: 3, needs: 70}
 
 ## CLI and .decoy language
@@ -166,7 +166,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [WIDE-SIGNATURES] Config objects for the engine API: config objects beside the wide `run_pipeline` and `stream_table` signatures (sources: 2.0-holding.md#WIDE-SIGNATURES) {imp: L, size: M, wave: 2.0}
 - [FB-022] `decoy convert` suggestions: write the column classifier's type guesses as suggested rules in a `.decoy` file (sources: groups/config.md#candidates) {imp: L, size: S, wave: 3}
 - [FB-023] New helper commands: `secret generate`, `ci init`, `subset init`, `report summary` and help panels ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: inbox.md#first-user QA) {imp: M, size: S, wave: 2}
-- [FB-024] Sample preview and dry run: `decoy run --dry-run` and a deterministic sample preview ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/run.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 1}
+- [FB-024] Sample output and dry run: `decoy run --dry-run` and a deterministic sample output ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/run.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 1}
 - [FB-055] Hard-link-aware layout identity: two hard-linked target names count as separate destinations where the writer can keep them apart; today the layout gate refuses them ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: L, size: M, wave: 3}
 
 ## Init and scan
