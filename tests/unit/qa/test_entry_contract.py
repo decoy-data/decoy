@@ -8,7 +8,6 @@ turns these tests red. The token comes from the mounted file on Linux and from s
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -163,4 +162,4 @@ def test_a_missing_token_a_missing_brief_and_a_wrong_inbox_each_refuse_with_78(b
     assert box.run(local, {**env, "QA_INBOX": "/elsewhere"}, "Linux").returncode == 78
     mac_args, mac_env = mac_call()
     assert box.run(box.local(mac_args, argv.GUEST_SHARE), mac_env, "Darwin").returncode == 78
-    assert not os.path.exists(box.root / "out" / "args")
+    assert not (box.root / "out" / "args").exists()
