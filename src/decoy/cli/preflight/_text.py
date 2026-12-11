@@ -23,15 +23,6 @@ def _typed(text: object) -> SafeText:
     return cast("SafeText", text)
 
 
-def shown(name: str) -> str:
-    """A table or source name for a check `name` or `location`: as written, or `<withheld>`.
-
-    The slot rule refuses a URL, a path or a long text. A source key can be any of them."""
-    from decoy._safe_messages import name_text
-
-    return str(name_text(name))
-
-
 def yaml_valid() -> SafeText:
     from decoy_engine.safe_output import SafeText
 

@@ -27,7 +27,7 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
     for raw_name, src in sources.items():
         if not isinstance(src, dict):
             continue
-        table_name = _text.shown(str(raw_name))
+        table_name = str(raw_name)
 
         src_type = src.get("type") or "file"
         if src_type != "file":
@@ -101,7 +101,7 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
     for raw_name, target in targets.items() if isinstance(targets, dict) else ():
         if not isinstance(target, dict) or target.get("type") not in ("file", None):
             continue
-        table_name = _text.shown(str(raw_name))
+        table_name = str(raw_name)
         out_path_str = target.get("path")
         if not is_absolute_local(out_path_str):
             continue

@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
+from decoy._display import shown_path
 from decoy._safe_messages import checked_or_legacy_str, render
 
 if TYPE_CHECKING:
@@ -37,7 +38,12 @@ class _CheckResult:
     detail: SafeText | None = None
 
     def __post_init__(self) -> None:
+        # The one constructor of a check: a source or target key can be a URL with a password, so
+        # every dotted text a caller builds from one passes the display rule here.
         self.message = _checked(self.message)
+        self.name = shown_path(self.name)
+        self.location = None if self.location is None else shown_path(self.location)
+        self.code = None if self.code is None else shown_path(self.code)
 
     @property
     def text(self) -> str:

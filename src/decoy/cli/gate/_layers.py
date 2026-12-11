@@ -23,6 +23,7 @@ from decoy._config_file import (
     is_loader_code,
     load_pipeline,
 )
+from decoy._display import shown_path
 from decoy._safe_messages import checked_or_legacy_str, label_of, name_text, render
 from decoy._source_positions import Position
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
@@ -75,6 +76,13 @@ class GateFinding:
     # Where the finding is in the pipeline file, from `PipelineFile.locate` (or the loader's own
     # problem). `None` for a finding with no place; an all-`None` `Position` is a file-level hit.
     position: Position | None = None
+
+    def __post_init__(self) -> None:
+        # The one constructor of a finding: a source, target, table or column key can be a URL
+        # with a password, so the code and the location pass the display rule here. `logical_path`
+        # stays raw: it only looks the finding up in the file (`decoy ci` reads it).
+        self.code = shown_path(self.code)
+        self.location = None if self.location is None else shown_path(self.location)
 
     @property
     def text(self) -> str:
@@ -546,7 +554,6 @@ def _run_preflight_layer(
         chunked_advisory,
         plan_not_compiled_note,
         remote_columns_unchecked,
-        shown,
     )
 
     acc = _PreflightAccumulator()
@@ -563,10 +570,10 @@ def _run_preflight_layer(
     _check_source_files(raw, config.parent, acc)
     for name in remote_source_names(raw):
         acc.add_warn(
-            name=f"source.{shown(name)}.declared_columns",
+            name=f"source.{name}.declared_columns",
             code="source.declared_columns_not_checked",
             message=remote_columns_unchecked(name),
-            location=f"sources.{shown(name)}",
+            location=f"sources.{name}",
         )
     _check_capacity(capacity_raw, config, acc)
     _check_native(raw, acc)

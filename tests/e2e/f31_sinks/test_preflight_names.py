@@ -109,3 +109,74 @@ def test_an_unknown_capacity_does_not_blame_the_route(
     assert "not checked -- Capacity could not be determined for this job." in " ".join(
         human.output.split()
     )
+
+
+def test_a_repeated_option_key_in_a_program_is_withheld(tmp_path: Path) -> None:
+    program = tmp_path / "p.decoy"
+    program.write_text(
+        "decoy 1\npipeline nightly {\n  seed 42\n"
+        f"  mask customers from csv(\"in.csv\", '{URL}': 1, '{URL}': 2) to csv(\"out.csv\") {{\n"
+        "    email : redact\n  }\n}\n",
+        encoding="utf-8",
+    )
+    as_json, human = _both(["validate", "preflight", str(program)])
+    for result in (as_json, human):
+        assert PW not in result.output
+    assert "option_repeated" in as_json.output
+
+
+def test_a_schema_error_under_a_source_key_is_withheld(tmp_path: Path) -> None:
+    config = _config(tmp_path, URL, {"type": "file", "format": "csv"})
+    as_json, human = _both(["validate", "preflight", str(config)])
+    gate_json, gate_human = _both(["validate", str(config)])
+    for result in (as_json, human, gate_json, gate_human):
+        assert PW not in result.output
+
+
+def _target_config(tmp_path: Path, path: str, fmt: str = "csv") -> Path:
+    config = _config(tmp_path, "customers")
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["targets"] = {URL: {"type": "file", "format": fmt, "path": path}}
+    doc["tables"][0]["name"] = URL
+    doc["sources"] = {URL: next(iter(doc["sources"].values()))}
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    return config
+
+
+def test_a_layout_refusal_under_a_target_key_is_withheld(tmp_path: Path) -> None:
+    config = _target_config(tmp_path, "../out.csv")
+    for argv in (["validate", "preflight", str(config)], ["validate", str(config)]):
+        as_json, human = _both(argv)
+        for result in (as_json, human):
+            assert PW not in result.output
+
+
+def test_a_format_mismatch_under_a_target_key_is_withheld(tmp_path: Path) -> None:
+    config = _target_config(tmp_path, str(tmp_path / "out.parquet"))
+    as_json, human = _both(["validate", str(config)])
+    for result in (as_json, human):
+        assert PW not in result.output
+    assert "does not match the path suffix" in as_json.output, as_json.output
+    assert "targets.<withheld>" in as_json.output
+
+
+def test_an_overwrite_warning_under_a_target_key_is_withheld(tmp_path: Path) -> None:
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out" / "out.csv").write_text("email\n", encoding="utf-8")
+    config = _target_config(tmp_path, "out.csv")
+    as_json, human = _both(["validate", str(config), "--out-dir", str(tmp_path / "out")])
+    for result in (as_json, human):
+        assert PW not in result.output
+
+
+def test_a_needs_profile_column_name_is_withheld(tmp_path: Path) -> None:
+    config = _config(tmp_path, "customers")
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["tables"][0]["columns"] = [
+        {"name": URL, "strategy": "faker", "provider": "person_email", "cardinality_mode": "unique"}
+    ]
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    for argv in (["validate", str(config)], ["validate", "preflight", str(config)]):
+        as_json, human = _both(argv)
+        for result in (as_json, human):
+            assert PW not in result.output

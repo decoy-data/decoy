@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
+from decoy._display import shown_list
 from decoy.lang._codes import NOT_CONVERTIBLE, Code
 
 
@@ -42,11 +43,30 @@ class LangError(Exception):
         super().__init__("; ".join(d.message for d in diagnostics))
 
 
+# The slots that echo a word the program wrote. The others hold fixed words, a count, or the
+# engine's value-free config text, and keep their text.
+_TOKEN_SLOTS = frozenset(
+    {
+        "called", "column", "columns", "connector", "found", "key", "keys", "name", "operator",
+        "parent", "setting", "strategy", "table", "word", "written",
+    }
+)  # fmt: skip
+
+
+def _shown_fields(fields: dict[str, object]) -> dict[str, object]:
+    """The slot values, with each token slot through the display rule: a word the program wrote
+    (a connector, an option key, a name) shows only when it is a bare word."""
+    return {
+        k: shown_list(v) if k in _TOKEN_SLOTS and isinstance(v, str) else v
+        for k, v in fields.items()
+    }
+
+
 def diagnostic(
     code: Code, span: Span | None = None, hint: str | None = None, **fields: object
 ) -> Diagnostic:
     """The one place a `Diagnostic` is built. `fields` fill the `{name}` slots of the message."""
-    return Diagnostic(code.code, code.message.format(**fields), span, hint)
+    return Diagnostic(code.code, code.message.format(**_shown_fields(fields)), span, hint)
 
 
 def fail(
@@ -75,7 +95,7 @@ class ConvertError(Exception):
     def __init__(self, code: Code, path: str = "", **fields: object) -> None:
         self.code = code
         self.path = path
-        self.message = code.message.format(**fields)
+        self.message = code.message.format(**_shown_fields(fields))
         super().__init__(f"{path}: {self.message}" if path else self.message)
 
     @property

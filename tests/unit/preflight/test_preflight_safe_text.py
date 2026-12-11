@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import ast
 import json
-from collections.abc import Callable
 from pathlib import Path
 from typing import IO, TYPE_CHECKING, Any, NoReturn
 
@@ -443,99 +442,3 @@ def test_p9_every_check_message_comes_from_a_builder() -> None:
 )
 def test_p9_the_scan_sees_each_spelling(line: str) -> None:
     assert untyped_message_calls("def f(acc, y):\n    " + line.replace("\n", "\n    "))
-
-
-def _is_shown_call(node: ast.AST) -> bool:
-    return isinstance(node, ast.Call) and (
-        (isinstance(node.func, ast.Name) and node.func.id == "shown")
-        or (isinstance(node.func, ast.Attribute) and node.func.attr == "shown")
-    )
-
-
-def _fstring_is_shown(node: ast.JoinedStr, safe: set[str]) -> bool:
-    for part in node.values:
-        if not isinstance(part, ast.FormattedValue):
-            continue
-        value = part.value
-        if _is_shown_call(value) or (isinstance(value, ast.Name) and value.id in safe):
-            continue
-        return False
-    return True
-
-
-def _is_add_call(node: ast.AST) -> bool:
-    return (
-        isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in {"add_pass", "add_warn", "add_fail"}
-    )
-
-
-def _name_and_location_args(call: ast.Call) -> list[ast.expr]:
-    """The `name` (first) and `location` (third) arguments of an `add_*` call, as written."""
-    args: list[ast.expr] = []
-    for index, key in ((0, "name"), (2, "location")):
-        arg = next((k.value for k in call.keywords if k.arg == key), None)
-        if arg is None and len(call.args) > index:
-            arg = call.args[index]
-        if arg is not None:
-            args.append(arg)
-    return args
-
-
-def _assigned(func: ast.AST, accept: Callable[[ast.expr], bool]) -> dict[str, ast.expr]:
-    return {
-        t.id: n.value
-        for n in ast.walk(func)
-        if isinstance(n, ast.Assign) and accept(n.value)
-        for t in n.targets
-        if isinstance(t, ast.Name)
-    }
-
-
-def unshown_name_calls(source: str) -> list[int]:
-    """Line of each `add_*` call whose `name` or `location` interpolates a value that did not
-    pass through `shown(...)` (the name slot rule). A source or target key can be a URL."""
-    found: set[int] = set()
-    for func in ast.walk(ast.parse(source)):
-        if not isinstance(func, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            continue
-        safe = set(_assigned(func, _is_shown_call))
-        fstrings = _assigned(func, lambda v: isinstance(v, ast.JoinedStr))
-        placed = {
-            k: _fstring_is_shown(v, safe)
-            for k, v in fstrings.items()
-            if isinstance(v, ast.JoinedStr)
-        }
-        for call in (n for n in ast.walk(func) if isinstance(n, ast.Call) and _is_add_call(n)):
-            for arg in _name_and_location_args(call):
-                if (isinstance(arg, ast.JoinedStr) and not _fstring_is_shown(arg, safe)) or (
-                    isinstance(arg, ast.Name) and placed.get(arg.id) is False
-                ):
-                    found.add(call.lineno)
-    return sorted(found)
-
-
-def test_p9_every_dynamic_name_and_location_passes_through_shown() -> None:
-    bad = {p.name: unshown_name_calls(p.read_text(encoding="utf-8")) for p in CALLERS}
-    assert {k: v for k, v in bad.items() if v} == {}
-
-
-@pytest.mark.parametrize(
-    "code",
-    [
-        'acc.add_fail(name=f"source.{key}.x", message=m)',
-        'acc.add_warn("n", m, f"sources.{key}")',
-        'loc = f"targets.{key}.path"\nacc.add_warn("n", m, loc)',
-    ],
-)
-def test_p9_the_name_scan_sees_each_spelling(code: str) -> None:
-    assert unshown_name_calls("def f(acc, key, m):\n    " + code.replace("\n", "\n    "))
-
-
-def test_p9_the_name_scan_accepts_a_shown_value() -> None:
-    src = (
-        "def f(acc, key, m):\n    t = shown(key)\n"
-        '    acc.add_fail(name=f"source.{t}.x", message=m, location=f"sources.{shown(key)}")\n'
-    )
-    assert unshown_name_calls(src) == []
