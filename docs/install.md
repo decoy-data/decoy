@@ -13,8 +13,8 @@ dropping to the slow path.
 ## Quick install
 
 Linux / macOS: once the download is live, this command fetches the install script from
-`trydecoy.com`, checks the bundle checksum and signature, installs the bundle and prints the
-directory to add to your `PATH`.
+`trydecoy.com`, checks the bundle checksum and signature, installs the bundle and puts the
+`decoy` launcher in a directory it names.
 
 The download is not published yet. The command below does not work until it is.
 
@@ -24,7 +24,9 @@ curl -LsSf https://trydecoy.com/cli/install.sh | sh
 
 Windows is **not supported at launch** (see Supported platforms below).
 
-Then restart your shell (or add the printed directory to `PATH`) and check:
+If the installer prints an `export PATH=...` line, the launcher directory is not on your `PATH`
+yet. Run that line, or add it to your shell profile and restart your shell. If it prints no such
+line, you can go on. Then check the install:
 
 ```sh
 decoy --version

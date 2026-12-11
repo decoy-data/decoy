@@ -17,13 +17,14 @@ https://trydecoy.com/cli/version.json.sig    detached Ed25519 signature (base64)
 https://trydecoy.com/cli/version.json.sshsig the same key's signature in SSHSIG format (armored)
 ```
 
-Per-version bundles live under the same base:
+Per-version bundles are GitHub Release assets of `decoy-data/decoy`, not files on the site. The
+document above and its sidecars stay under `trydecoy.com/cli/`:
 
 ```
-https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz
-https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz.sha256
-https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz.sig
-https://trydecoy.com/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig
+https://github.com/decoy-data/decoy/releases/download/v<version>/decoy-<version>-<target>.tar.gz
+https://github.com/decoy-data/decoy/releases/download/v<version>/decoy-<version>-<target>.tar.gz.sha256
+https://github.com/decoy-data/decoy/releases/download/v<version>/decoy-<version>-<target>.tar.gz.sig
+https://github.com/decoy-data/decoy/releases/download/v<version>/decoy-<version>-<target>.tar.gz.sshsig
 ```
 
 ## SSHSIG sidecars

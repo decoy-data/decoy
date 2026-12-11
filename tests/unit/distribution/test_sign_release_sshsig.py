@@ -26,7 +26,7 @@ from tests.unit.distribution._helpers import (
 )
 
 from decoy.distribution import version_document as vd
-from decoy.distribution.release_identity import SIGNING_PRINCIPAL, SITE_ORIGIN
+from decoy.distribution.release_identity import SIGNING_PRINCIPAL, SITE_ORIGIN, artifact_url
 
 RAW = (serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 CONTRACT = REPO_ROOT / "docs" / "distribution" / "version-endpoint-contract.md"
@@ -177,7 +177,7 @@ def test_at_c1_contract_names_sshsig_urls_namespace_identity_and_command():
     text = CONTRACT.read_text()
     for needle in (
         f"{SITE_ORIGIN}/cli/version.json.sshsig",
-        f"{SITE_ORIGIN}/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig",
+        artifact_url("<version>", "decoy-<version>-<target>.tar.gz.sshsig"),
         SIGNING_PRINCIPAL,
         'namespaces="decoy-release"',
         f"ssh-keygen -Y verify -f allowed_signers -I {SIGNING_PRINCIPAL} "
@@ -306,3 +306,30 @@ def test_a_missing_tool_name_makes_sign_raise_and_verify_false(tmp_path, monkeyp
         sign_release.sshsig_file(data, tmp_path / "data.sshsig", Ed25519PrivateKey.generate())
     assert sorted(p.name for p in tmp_path.iterdir()) == before
     assert sign_release.sshsig_verify(data, data, public_pem(Ed25519PrivateKey.generate())) is False
+
+
+@needs_ssh_keygen
+def test_sshsig_verify_uses_the_frozen_principal_and_the_namespace_apart(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    data, sig = tmp_path / "data", tmp_path / "data.sshsig"
+    data.write_bytes(b"release bytes")
+    sign_release.sshsig_file(data, sig, key)
+    seen: dict = {}
+    real_run = subprocess.run
+
+    def spy(argv, **kw):
+        seen["argv"] = list(argv)
+        seen["allowed"] = Path(argv[argv.index("-f") + 1]).read_text()
+        return real_run(argv, **kw)
+
+    monkeypatch.setattr(sign_release.subprocess, "run", spy)
+    assert sign_release.sshsig_verify(data, sig, public_pem(key)) is True
+    argv = seen["argv"]
+    assert argv[argv.index("-I") + 1] == SIGNING_PRINCIPAL
+    assert argv[argv.index("-n") + 1] == "decoy-release"
+    principal, options, keytype, _blob = seen["allowed"].split()
+    assert (principal, options, keytype) == (
+        SIGNING_PRINCIPAL,
+        'namespaces="decoy-release"',
+        "ssh-ed25519",
+    )
