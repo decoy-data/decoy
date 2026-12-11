@@ -190,6 +190,16 @@ def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
     )
 
 
+def json_cell(value: object) -> str:
+    """The text a typed cell (date, timestamp, decimal) takes in any JSON the CLI writes.
+
+    The one `default=` for every JSON writer that can hold engine cell values, so one value
+    has one spelling everywhere: `str()` form, so a timestamp keeps its space and offset and a
+    decimal keeps every digit, trailing zeros included.
+    """
+    return str(value)
+
+
 def emit_json(state: OutputState, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
@@ -197,7 +207,7 @@ def emit_json(state: OutputState, payload: dict) -> None:
     want human output write through `state.console.print(...)` themselves.
     """
     if state.mode is OutputMode.json:
-        sys.stdout.write(_json.dumps(payload) + "\n")
+        sys.stdout.write(_json.dumps(payload, default=json_cell) + "\n")
         sys.stdout.flush()
 
 
