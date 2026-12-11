@@ -81,7 +81,7 @@ def test_a_fixed_out_dir_names_the_flag(tmp_path: Path) -> None:
     placement = OutputPlacement.fixed(root / "fixed")
     (root / "fixed").mkdir()
     (message,) = _messages(config, _cfg("../escape.csv"), placement)
-    assert " is not inside " in message
+    assert " is not inside --out-dir." in message
     assert "<withheld>" not in message
 
 
@@ -146,7 +146,8 @@ def test_a_jwt_like_table_key_in_a_layout_finding_is_never_echoed(tmp_path: Path
 
 def test_a_protected_input_label_is_a_location_not_a_string(tmp_path: Path) -> None:
     from decoy._display import Loc
-    from decoy.cli.io import Phrase, protected_inputs
+    from decoy.cli.io import Phrase
+    from decoy.cli.io._placement import protected_inputs
 
     _root, config = _project(tmp_path)
     raw = {"sources": {JWT: {"type": "file", "format": "csv", "path": "in.csv"}}}

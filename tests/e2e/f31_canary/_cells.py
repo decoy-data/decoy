@@ -155,9 +155,10 @@ def _weak_secret(p: Path) -> Scenario:
     )
 
 
-def _duckdb_flag(p: Path, value: str) -> Scenario:
+def _duckdb_flag(p: Path, value: str, reason: str) -> Scenario:
+    """`reason` is the refusal's own fixed text, so a cell fails if another check answers."""
     cfg = _config(p, [_ID], keyed=False)
-    return Scenario(["run", str(cfg), "--no-native", "--duckdb-source", value], 1)
+    return Scenario(["run", str(cfg), "--no-native", "--duckdb-source", value], 1, reason)
 
 
 def _subset_expr(p: Path) -> Path:
@@ -384,14 +385,26 @@ CELLS: list[Cell] = [
     Cell(
         "run-duckdb-flag-url",
         "run",
-        lambda p, _: _duckdb_flag(p, f"https://user:{PW}@host.example/data.duckdb"),
+        lambda p, _: _duckdb_flag(
+            p, f"https://user:{PW}@host.example/data.duckdb", "expected TABLE=DB_PATH"
+        ),
     ),
-    Cell("run-duckdb-flag-empty-path", "run", lambda p, _: _duckdb_flag(p, f"{PW}=")),
-    Cell("run-duckdb-flag-undeclared", "run", lambda p, _: _duckdb_flag(p, f"{PW}=x.duckdb")),
+    Cell(
+        "run-duckdb-flag-empty-path",
+        "run",
+        lambda p, _: _duckdb_flag(p, f"{PW}=", "the DB_PATH is empty"),
+    ),
+    Cell(
+        "run-duckdb-flag-undeclared",
+        "run",
+        lambda p, _: _duckdb_flag(p, f"{PW}=x.duckdb", "is not in the pipeline"),
+    ),
     Cell(
         "run-duckdb-flag-url-table",
         "run",
-        lambda p, _: _duckdb_flag(p, f"s3://user:{PW}@host.example/b=data.duckdb"),
+        lambda p, _: _duckdb_flag(
+            p, f"s3://user:{PW}@host.example/b=data.duckdb", "not a simple identifier"
+        ),
     ),
     Cell("run-weak-secret", "run", lambda p, _: _weak_secret(p)),
     Cell(

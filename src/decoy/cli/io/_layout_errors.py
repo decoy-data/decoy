@@ -330,7 +330,7 @@ def _pipeline_file_ambiguous(*, folder: Place) -> SafeText:
         SafeText.literal_template(
             "The pipeline folder {folder} holds both a YAML and a .decoy pipeline file. "
             "Remove one so the pipeline has a single source.",
-            texts={"folder": _name(folder)},
+            texts={"folder": _where(folder)},
         ),
     )
 
