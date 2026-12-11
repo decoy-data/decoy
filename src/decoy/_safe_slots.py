@@ -31,10 +31,19 @@ def _register() -> None:
 
 
 def name_slot(name: str) -> object:
-    """A table or column name for a slot; a path, URL or long text is refused."""
-    _register()
-    from decoy_engine.safe_output import SafeName
+    """A table or column name for a slot.
 
+    The one display rule (`decoy._display.shown`) runs first: a word that is not a bare word
+    gets the engine's withheld slot, which prints `<withheld>` and never trips the strict
+    switch. The engine's own name rule stays behind it, so every caller prints a name exactly
+    when a location prints it."""
+    from decoy._display import shown
+
+    _register()
+    from decoy_engine.safe_output import WITHHELD, SafeName
+
+    if not isinstance(name, str) or shown(name) != name:
+        return WITHHELD
     return SafeName.identifier(name)
 
 

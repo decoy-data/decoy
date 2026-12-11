@@ -295,3 +295,48 @@ def test_a_variable_token_finding_shows_its_loader_position() -> None:
         "config", "error", "config.variable_token", "m", position=Position(4, 7, None, None)
     )
     assert finding.loader_position == {"line": 4, "column": 7}
+
+
+# -- F31 combined slice, Codex round 1: engine prose never reaches a finding ----------------
+
+_CANARY = "DECOY_CANARY_F31_5Z7T"
+_CRED_URL = f"https://user:{_CANARY}@example.org/data"
+
+
+def _missing_sources_config(table: str) -> dict[str, Any]:
+    """A mask table with no `sources` block: the engine's refusal names the table in its prose."""
+    return {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "tables": [{"name": table, "columns": [{"name": "email", "strategy": "redact"}]}],
+        "targets": {table: {"type": "file", "format": "csv", "path": "out.csv"}},
+    }
+
+
+def test_a_schema_refusal_that_names_a_credential_table_prints_no_engine_prose(
+    tmp_path: Path,
+) -> None:
+    """Finding 2. Mutation: put `p.text` back in `schema_findings`."""
+    result = run_gate_on_config(_missing_sources_config(_CRED_URL), tmp_path / "p.yaml")
+    assert result.findings, "the config must be refused"
+    for finding in result.findings:
+        assert _CANARY not in finding.text
+        assert _CANARY not in str(finding.location or "")
+
+
+def test_a_schema_refusal_shows_its_code_and_a_fixed_summary(tmp_path: Path) -> None:
+    result = run_gate_on_config(_missing_sources_config("customers"), tmp_path / "p.yaml")
+    errors = [f for f in result.findings if f.layer == "config" and f.severity == "error"]
+    assert errors and all(f.code and f.text for f in errors)
+    assert all("customers" not in f.text for f in errors)
+
+
+def test_the_schema_boundary_takes_the_config() -> None:
+    """Finding 3 (a): `schema_findings` has no default for the config."""
+    import inspect
+
+    from decoy.cli.gate._layers import schema_findings
+
+    assert (
+        inspect.signature(schema_findings).parameters["config"].default is inspect.Parameter.empty
+    )

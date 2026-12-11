@@ -21,7 +21,7 @@ WITHHELD = "<withheld>"
 _WORD = re.compile(r"[A-Za-z_][A-Za-z0-9_-]{0,63}\Z")
 _INDEX = re.compile(r"\[(\d+|\*)\]")
 _STAR = "*"
-_BOUNDARY = re.compile(r"[.\[]")
+_TOKEN = re.compile(r"[^.\[]+")
 
 Segment = str | int
 
@@ -63,33 +63,60 @@ class Loc(str):
         cannot be cut in the middle. A segment the config does not declare shows only when it is
         a bare word, and the path ends there when it is not: what follows could be the rest of
         the same text. Returns None for no path."""
+        return cls.split(text, names=_declared(config))
+
+    @classmethod
+    def split(
+        cls,
+        text: str | None,
+        *,
+        names: Iterable[str] = (),
+        spans: Mapping[int, int] | None = None,
+    ) -> Loc | None:
+        """The one tokenizer for a dotted engine path.
+
+        After the separator (or at the start) a declared name is taken whole before any dot or
+        bracket inside it is read, so a key that begins with `.` or `[0]` keeps its prefix.
+        `names` are matched longest first. `spans` is the walk's own record of where each
+        declared name sits (`{start: end}`); with it the path is already vetted, so a word
+        that is not bare is kept and shown withheld instead of ending the path."""
         if not text:
             return None
-        names = sorted(_declared(config), key=len, reverse=True)
+        ordered = sorted(names, key=len, reverse=True)
         segments: list[Segment] = []
         pos = 0
         while pos < len(text):
-            if text[pos] == ".":
+            joined = pos > 0 and text[pos] == "."
+            if joined:
                 pos += 1
-                continue
+            elif pos > 0 and text[pos] != "[":
+                break
+            if pos >= len(text):
+                break
+            if pos == 0 or joined:
+                stop = _declared_stop(text, pos, ordered, spans)
+                if stop is not None:
+                    segments.append(text[pos:stop])
+                    pos = stop
+                    continue
             index = _INDEX.match(text, pos)
             if index is not None:
                 token = index.group(1)
                 segments.append(_STAR if token == _STAR else int(token))
                 pos = index.end()
                 continue
-            name = next((n for n in names if _starts_segment(text, pos, n)), None)
-            if name is None:
-                end = _BOUNDARY.search(text, pos)
-                word = text[pos : end.start() if end else len(text)]
+            found = _TOKEN.match(text, pos)
+            if found is None:
+                break
+            word = found.group()
+            if spans is not None and word.isdigit():
+                segments.append(int(word))
+            else:
                 segments.append(word)
-                if not _WORD.match(word):
+                if spans is None and not _WORD.match(word):
                     break  # an undeclared word that is not bare: its rest may hold the same text
-                pos += len(word)
-                continue
-            segments.append(name)
-            pos += len(name)
-        return cls(_display(segments), tuple(segments))
+            pos = found.end()
+        return cls(_display(segments), tuple(segments)) if segments else None
 
     @property
     def lookup_text(self) -> str:
@@ -110,6 +137,17 @@ def _display(segments: Iterable[Segment]) -> str:
         else:
             out += f".{shown(seg)}" if out else shown(seg)
     return out
+
+
+def _declared_stop(
+    text: str, pos: int, ordered: list[str], spans: Mapping[int, int] | None
+) -> int | None:
+    """The end of the declared name that starts at `pos`, or None when none does."""
+    if spans is not None:
+        stop = spans.get(pos)
+        return stop if stop is not None and stop <= len(text) else None
+    name = next((n for n in ordered if _starts_segment(text, pos, n)), None)
+    return None if name is None else pos + len(name)
 
 
 def _starts_segment(text: str, pos: int, name: str) -> bool:

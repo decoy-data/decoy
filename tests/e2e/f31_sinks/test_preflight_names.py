@@ -205,3 +205,14 @@ def test_a_namespace_key_in_convert_is_withheld(tmp_path: Path) -> None:
     assert result.exit_code != 0
     assert PW not in result.output
     assert "namespaces." in result.output
+
+
+def test_a_source_keyed_bearer_is_withheld_in_the_message(tmp_path: Path) -> None:
+    """Finding 4: the typed message slot applies the same rule as the location."""
+    key = "Bearer abcdef.abcdefghijklmnop"
+    config = _config(
+        tmp_path, key, {"type": "file", "path": "missing.csv", "format": "csv", "has_header": True}
+    )
+    as_json, human = _both(["validate", "preflight", str(config)])
+    for result in (as_json, human):
+        assert "abcdefghijklmnop" not in result.output, result.output

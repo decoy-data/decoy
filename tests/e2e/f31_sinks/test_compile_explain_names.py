@@ -72,3 +72,103 @@ def test_a_profile_that_does_not_parse_prints_no_parser_text(tmp_path: Path) -> 
     for result in (as_json, human):
         assert PW not in result.output, result.output
         assert "did not parse as a Profile JSON" in result.output
+
+
+# -- Codex round 1 on the combined slice ----------------------------------------------------
+
+
+def test_a_credential_in_strategy_is_withheld_in_both_outputs(tmp_path: Path) -> None:
+    """Finding 7. Mutation: show `col.get("strategy")` raw."""
+    config = _config(tmp_path, "customers", "email")
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["tables"][0]["columns"][0]["strategy"] = URL
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    as_json, human = _both(["validate", "compile", str(config), "--explain"])
+    for result in (as_json, human):
+        assert PW not in result.output, result.output
+
+
+def _generate_config(tmp_path: Path) -> Path:
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 1},
+        "tables": [
+            {
+                "name": "ids",
+                "row_count": 3,
+                "generate_columns": [{"name": "n", "type": "sequence", "start": 1}],
+            },
+            {
+                "name": "links",
+                "row_count": 3,
+                "generate_columns": [
+                    {
+                        "name": "customer.id",
+                        "type": "reference",
+                        "reference_table": "ids",
+                        "reference_column": "n",
+                    },
+                    {"name": "supplier.id", "type": "sequence", "start": 1},
+                ],
+            },
+        ],
+        "targets": {
+            "ids": {"type": "file", "format": "csv", "path": str(tmp_path / "ids.csv")},
+            "links": {"type": "file", "format": "csv", "path": str(tmp_path / "links.csv")},
+        },
+    }
+    path = tmp_path / "gen.yaml"
+    path.write_text(yaml.dump(cfg), encoding="utf-8")
+    return path
+
+
+def test_two_withheld_columns_keep_their_own_reference_row(tmp_path: Path) -> None:
+    """Finding 8: only `customer.id` references `ids`; the `supplier.id` row stays blank."""
+    result = runner.invoke(
+        app, ["validate", "compile", str(_generate_config(tmp_path)), "--explain"]
+    )
+    assert result.exit_code == 0, result.output
+    rows = [r for r in result.output.splitlines() if "<withheld>" in r and "│" in r]
+    with_ref = [r for r in rows if "ids.n" in r]
+    assert len(with_ref) == 1, result.output
+
+
+def test_an_empty_array_profile_keeps_the_json_error_envelope(tmp_path: Path) -> None:
+    """Finding 9. Mutation: drop `TypeError` from the profile handler."""
+    config = _config(tmp_path, "customers", "email")
+    profile = tmp_path / "profile.json"
+    profile.write_text("[]", encoding="utf-8")
+    result = runner.invoke(
+        app, ["validate", "compile", str(config), "--profile", str(profile), "--json"]
+    )
+    assert result.exit_code != 0
+    doc = json.loads(result.output)
+    assert doc["status"] == "error" and "did not parse as a Profile JSON" in doc["error"]
+
+
+def test_a_compile_warning_prints_no_engine_prose(tmp_path: Path) -> None:
+    """Finding 1: an FPE join group's warning names its members; only a fixed line shows."""
+    config = _config(tmp_path, "customers", "email")
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["tables"][0]["columns"][0].update(
+        {
+            "strategy": "fpe",
+            "provider_config": {"fpe_join_group": f"grp_{PW}", "fpe_alphabet": "alphanumeric"},
+        }
+    )
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    as_json, human = _both(["validate", "compile", str(config)])
+    for result in (as_json, human):
+        assert PW not in result.output, result.output
+
+
+def test_a_schema_error_under_a_dotted_source_key_never_prints_the_key(tmp_path: Path) -> None:
+    """Finding 3 (a): `validate compile` hands the config to the schema boundary."""
+    key = "abcdef.abcdefghijklmnop"
+    config = _config(tmp_path, key, "email")
+    doc = yaml.safe_load(config.read_text(encoding="utf-8"))
+    doc["sources"][key]["bogus_key"] = 1
+    config.write_text(yaml.dump(doc), encoding="utf-8")
+    as_json, human = _both(["validate", "compile", str(config)])
+    for result in (as_json, human):
+        assert "abcdefghijklmnop" not in result.output, result.output

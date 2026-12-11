@@ -191,6 +191,7 @@ def preflight(
     from decoy._display import Loc
     from decoy._safe_messages import failure_text
     from decoy.cli.gate import run_config_only_checks, validated_dump
+    from decoy.cli.gate._layers import problem_text
     from decoy.cli.gate._place import config_place
 
     # -- Step 1: YAML parse ---------------------------------------------------
@@ -212,7 +213,7 @@ def preflight(
         for problem in exc.problems:
             acc.add_fail(
                 name="schema.field",
-                message=problem.text,
+                message=problem_text(problem),
                 location=Loc.parse(problem.location, raw),
                 code=problem.code,
             )

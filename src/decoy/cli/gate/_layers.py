@@ -181,7 +181,12 @@ def _plan_error_hint(code: str) -> str | None:
 
 def _loader_finding(problem: ConfigProblem) -> GateFinding:
     return GateFinding(
-        "config", "error", problem.code, problem.text, hint=problem.hint, position=problem.position
+        "config",
+        "error",
+        problem.code,
+        problem_text(problem),
+        hint=problem.hint,
+        position=problem.position,
     )
 
 
@@ -243,7 +248,37 @@ def _exception_finding_text(what: SafeText, error: BaseException) -> SafeText:
     )
 
 
-def schema_findings(refusal: PipelineConfigError, config: object = None) -> list[GateFinding]:
+def problem_text(problem: Any) -> SafeText | str:
+    """The text of one config problem: its code's fixed catalog summary, never the engine's prose.
+
+    The engine writes a table, column or source name into the prose of some refusals, so only
+    the catalog entry for the code shows; the place is the finding's `Loc`. A code the catalog
+    does not know gets one fixed line. Loader problems (`yaml.*`, `lang.*`) are the CLI's own
+    text, written from checked slots with the line and column, and pass through.
+    This is the only reader of a config problem's `.text`.
+    """
+    from decoy_engine.safe_output import SafeText, safe_reason_summary
+
+    code = str(problem.code)
+    if code.startswith(("yaml.", "lang.")):
+        return str(problem.text)
+    namespace, _, rest = code.partition(".")
+    summary = safe_reason_summary("config", code) or (
+        safe_reason_summary(namespace, rest) if rest else None
+    )
+    if summary is not None:
+        return cast("SafeText", summary)
+    return cast("SafeText", SafeText.const("The config has an error at this place."))
+
+
+def compile_warning_text() -> SafeText:
+    """The one fixed line for a compile warning; the engine's own text can name a value."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("The plan compiled with a warning."))
+
+
+def schema_findings(refusal: PipelineConfigError, config: object) -> list[GateFinding]:
     """The config-layer errors for a config the engine schema refused, one per problem.
 
     The one construction of these findings: the gate's schema layer and
@@ -251,7 +286,7 @@ def schema_findings(refusal: PipelineConfigError, config: object = None) -> list
     schema refusal in one shape.
     """
     return [
-        GateFinding("config", "error", p.code, p.text, Loc.parse(p.location, config))
+        GateFinding("config", "error", p.code, problem_text(p), Loc.parse(p.location, config))
         for p in refusal.problems
     ]
 
@@ -531,7 +566,7 @@ def _run_compile_layer(
                 "compile",
                 "warning",
                 "compile_warning",
-                cast("SafeText", SafeText.const("The plan compiled with a warning.")),
+                compile_warning_text(),
             )
         )
     return findings

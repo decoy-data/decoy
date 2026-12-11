@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING, cast
 
-from decoy._display import Loc, Segment, shown
+from decoy._display import Loc, shown
 from decoy._safe_slots import name_slot
 
 if TYPE_CHECKING:
@@ -273,28 +273,5 @@ def config_place(path: object, config: object) -> ConfigPlace:
     column = walk.column
     option = ".".join(walk.options) if column is not None and walk.options else None
     table = walk.table
-    return ConfigPlace(_loc(path[: walk.end], walk.spans), table, column, option)
-
-
-def _loc(text: str, spans: dict[int, int]) -> Loc | None:
-    """The accepted prefix as a `Loc`: a declared name is one segment, whatever it holds."""
-    segments: list[Segment] = []
-    pos = 0
-    while pos < len(text):
-        if text[pos] == ".":
-            pos += 1
-            continue
-        index = _INDEX.match(text, pos)
-        if index is not None:
-            token = index.group(1)
-            segments.append(int(token) if token.isdigit() else "*")
-            pos = index.end()
-            continue
-        stop = spans.get(pos)
-        if stop is None or stop > len(text):
-            found = _TOKEN.match(text, pos)
-            stop = found.end() if found is not None else len(text)
-        word = text[pos:stop]
-        segments.append(int(word) if word.isdigit() and pos not in spans else word)
-        pos = stop
-    return Loc.of(*segments) if segments else None
+    # A declared name is one segment: the walk's own spans go to the one tokenizer.
+    return ConfigPlace(Loc.split(path[: walk.end], spans=walk.spans), table, column, option)
