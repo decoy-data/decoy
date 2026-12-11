@@ -234,6 +234,47 @@ def test_post_validate_clean_reports_all_passed(clean_config: Path):
 
 
 @pytest.fixture
+def dated_config(tmp_path: Path) -> Path:
+    """A mask config over a typed Parquet date column: its sampled outputs are `datetime.date`."""
+    import datetime as _dt
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    src = tmp_path / "visits.parquet"
+    days = [_dt.date(2021, 3, 1) + _dt.timedelta(days=i) for i in range(40)]
+    pq.write_table(pa.table({"visit_date": pa.array(days, type=pa.date32())}), src)
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 5},
+        "sources": {"visits": {"type": "file", "format": "parquet", "path": str(src)}},
+        "tables": [
+            {
+                "name": "visits",
+                "columns": [
+                    {
+                        "name": "visit_date",
+                        "strategy": "date_shift",
+                        "namespace": "dates",
+                        "provider_config": {
+                            "date_format": "%Y-%m-%d",
+                            "min_days": -30,
+                            "max_days": 30,
+                        },
+                    }
+                ],
+            }
+        ],
+        "targets": {
+            "visits": {"type": "file", "format": "parquet", "path": str(tmp_path / "vout.parquet")}
+        },
+    }
+    p = tmp_path / "dated.yaml"
+    p.write_text(yaml.dump(cfg))
+    return p
+
+
+@pytest.fixture
 def collision_config(tmp_path: Path) -> Path:
     """A deterministic `faker` column over 40 distinct sources and a pool of 5: sources merge."""
     src = tmp_path / "people.csv"
@@ -292,6 +333,18 @@ def test_post_validate_json_holds_the_collision_code(
     assert [w["column"] for w in found] == ["email"]
     assert found[0]["detail"]["source_distinct"] == 40
     assert "zqmark" not in result.stdout
+
+
+def test_post_validate_json_serialises_date_samples(dated_config: Path, mask_secret: str) -> None:
+    """A date column's sampled outputs are `datetime.date`; `--json` writes them, not an
+    internal error."""
+    args = ["run", str(dated_config), "--json", "--post-validate", "--mask-secret", mask_secret]
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    payload = _json.loads(result.stdout)
+    sampled = payload["report"]["quality_summary"]["sampled_values"]["visits.visit_date"]
+    assert sampled
+    assert all(isinstance(v, str) and len(v) == 10 for v in sampled)
 
 
 def test_post_validate_clean_run_prints_no_collision_line(clean_config: Path) -> None:
