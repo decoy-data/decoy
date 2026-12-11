@@ -13,7 +13,7 @@ Theme: synthetic and masked data that looks like the business, in more countries
 |---|---|---|---|
 | 24r GEN-INHERIT | [generate](../groups/generate.md) | CLOSED (merged #596); kept here as history | 0 |
 | 24n GEN-REL, Later part | [generate](../groups/generate.md) | parent-anchored date windows, per-parent aggregates, self-reference as a hierarchy. CLOSED (every slice merged, 2026-11-21); kept here as history | 0 |
-| 24qb GEN-TYPES E1b | [generate](../groups/generate.md) | the other `distribution` families; needs a portable-sampling design (moved from 1.0, owner 2026-11-22) | about 2 |
+| 24qb GEN-TYPES E1b | [generate](../groups/generate.md) | the other `distribution` families; needs a portable-sampling design (moved from 1.0, decided 2026-11-22) | about 2 |
 | FIT-DATE-SHAPE (backlog M3) | [releases-1x.md](../releases-1x.md) | fitted dates keep the month and weekday mix, not only the year mix (66.5% January became 8.4%). Opt-in through BEHAVIOR-VERSION | about 2 |
 | FIDELITY-ONE-INFERENCE (backlog M5) | [releases-1x.md](../releases-1x.md) | one column-kind inference for `run --fidelity` and `report fidelity`. Opt-in through BEHAVIOR-VERSION | about 2 |
 | INTL-IDS.2 | [mask](../groups/mask.md) | port | 1 |
@@ -94,7 +94,7 @@ Theme: say what "good output" and "safe enough to share" mean, and have the run 
 | ANON.7 to ANON.9 | [trust](../groups/trust.md) | plan and build the config, planner, evidence and CLI wiring; the ANON.9 release freezes `risk-utility-report/v1` and captures its compat corpus | about 3 to 5 |
 
 F35 goes first, and before F32 in 1.11 (owner Q5, 2026-11-08). The registry chain order is F35 E1a,
-then F32 E1b, then F36 slice 4 (owner 2026-11-03), so F36 slice 4 waits for 1.11. The anonymity stack is the delivery of
+then F32 E1b, then F36 slice 4 (decided 2026-11-03), so F36 slice 4 waits for 1.11. The anonymity stack is the delivery of
 F37 (post-mask privacy risk) and X-12.
 
 Fill: F12 customer regression suites; the generate candidate F46.
@@ -107,7 +107,7 @@ Was 1.10, "evidence you can hand to an auditor".
 |---|---|---|---|
 | 78 F10 | [trust](../groups/trust.md) | release and repin, then 78-C1 | 2 |
 | 70 F32 remainder | [trust](../groups/trust.md) | E1b to E3, C0, C1, C1b | 6 |
-| 68 F36, slice 4 registry | [trust](../groups/trust.md) | after F32 E1b (registry chain order, owner 2026-11-03) | 1 |
+| 68 F36, slice 4 registry | [trust](../groups/trust.md) | after F32 E1b (registry chain order, decided 2026-11-03) | 1 |
 
 Moved on 2026-12-10: row 72 F33 moved to 1.2. The F36 slice 4 registry moved in from 1.10, to keep
 the registry chain order.

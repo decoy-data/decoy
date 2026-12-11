@@ -48,7 +48,7 @@ Where the source says "V2", "V2-LOG", "post-V1" or "V1+", read the bucket on thi
 
 ## The five sections of 1.x
 
-Owner, 2026-12-10: the releases after 1.0 are cut into four sections, in this order. Section 5 was
+Decided 2026-12-10: the releases after 1.0 are cut into four sections, in this order. Section 5 was
 added on 2026-12-11 for the two backlogs. The minors of each
 section are in the release schedule of [releases-1x.md](releases-1x.md#release-schedule). Minor numbers
 inside a section may still shift, because no product decision is locked until the release is called.
@@ -75,11 +75,11 @@ before and after numbers.
 
 Owner 2026-11-22 (scope cut): rows 36, 29 and 32c, F09 rotation and remap (79b), F25 quotas (58b), the GEN-TYPES distribution families (24qb), DELIV best-effort (61b), F26 `decoy cleanup` (74b) and the DECOY-LANG sidecar (LANG-SIDECAR) moved from 1.0 to the slots below. They are not speed slots, but they keep the same rule: a 1.0 config or run keeps its result.
 
-Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 1.0. Engine fast-path gaps are due in early 2027 (owner 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
+Owner 2026-11-22: the speed slots below that were 1.0.x or 1.1 (GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE, FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING) moved into 1.0, and FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are firm 1.0. Engine fast-path gaps are due in early 2027 (decided 2026-12-02; was 2026-12-15). SEAM-REASONS stays a candidate; its first decline reason ships inside ROUTE-LABEL-TRUTH.
 
 | Release | Slot | Group |
 |---|---|---|
-| 1.0.1 | 89 WIN-FEAS and 6 WIN-RUNNER: Windows support, no code signing (owner 2026-12-04) | [release](groups/release.md) |
+| 1.0.1 | 89 WIN-FEAS and 6 WIN-RUNNER: Windows support, no code signing (decided 2026-12-04) | [release](groups/release.md) |
 | 1.1 | 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](groups/library.md), [scan](groups/scan.md) |
 | 1.1 | LANG-SIDECAR (DECOY-LANG S7, compiled-YAML sidecar) | [config](groups/config.md) |
 | 1.1 | INIT-RULES (user rule files override `decoy init` suggestions; `decoy rules`) | [config](groups/config.md) |

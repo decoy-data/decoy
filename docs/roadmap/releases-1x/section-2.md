@@ -15,7 +15,7 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | 79b F09 rotation and remap | [mask](../groups/mask.md) | stays in 1.2; CLIENT-KEYS needs its `key_version` | about 4 |
 | RUN-PARAMS | [config](../groups/config.md) | dated input and output paths for scheduled jobs, on the `params` mechanism that PIPE-PARAMS builds in 1.1 (moved to 1.1, decided 2026-12-11); CLIENT-KEYS reads its secret name from a parameter | not sized |
 | CLIENT-KEYS | [mask](../groups/mask.md) | one mask key per client; no plan | not sized |
-| TOKEN-VAULT-MAC | [mask](../groups/mask.md) | keyed MAC and optional encryption at rest (owner 2026-11-24); a new stored-format tag beside the reader for the current format | not sized |
+| TOKEN-VAULT-MAC | [mask](../groups/mask.md) | keyed MAC and optional encryption at rest (decided 2026-11-24); a new stored-format tag beside the reader for the current format | not sized |
 | Crypto inventory | [releases-1x.md](../releases-1x.md) (docs) | one page: each primitive, where Decoy uses it, its standard and its validation status. It is an inventory, not a FIPS 140 validation | docs |
 | 72 F33 | [trust](../groups/trust.md) | C1a and C1b (CLI verification) and the release slice that repins the certified stack. No engine route writes a signed bundle yet, so a signing producer is still missing. Plan the producer before the release calls its evidence signed | 3, plus the producer (not sized) |
 | 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
@@ -48,20 +48,20 @@ lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
 | PIP-NATIVE-EXTRA, PYPI, PY-VERSIONS | [release](../groups/release.md) | publish on PyPI with companion wheels; add Python 3.13 | about 3 |
 | A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | moved to 1.0 (decided 2026-12-11): PY-FLOOR adds the CPython 3.12 certified row and raises the Python minimum to 3.12 before the freeze, so 1.3 adds no interpreter row | none in 1.3 |
 | 38 L3b-cli, 42 L5b-cli | [library](../groups/library.md) | plans passed | 2 |
-| 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, owner 2026-11-22) | about 1 |
-| 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, owner 2026-11-22) | 1 |
-| 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, owner 2026-11-22) | about 3 |
+| 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, decided 2026-11-22) | about 1 |
+| 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, decided 2026-11-22) | 1 |
+| 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, decided 2026-11-22) | about 3 |
 | FB-024 dry run and sample preview | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy run --dry-run` and a deterministic sample preview, so a user sees the output before a full run; placed here on 2026-12-11 (decided). Needs the CLI corrective theme "Command surface and refusal consistency" (1.1). No plan and no row yet | not sized |
 | FB-023 helper commands (fill) | [config](../groups/config.md), candidate in [feature-backlog.md](../feature-backlog.md) | `secret generate`, `ci init`, `subset init`, `report summary` and help panels; placed here on 2026-12-11 (decided). No plan and no row yet | not sized |
 
 Policy items (findings E6, E7 and E8). They cost no slices in a minor:
 
 - Support window: security fixes go to the newest minor and the minor before it.
-- Windows signing is decided (owner 2026-12-04). Windows ships in 1.0.1 without a code-signing
+- Windows signing is decided (decided 2026-12-04). Windows ships in 1.0.1 without a code-signing
   certificate. The install docs explain how to check the Ed25519 bundle signature. There is no new
   decision.
 - Open question for the owner: reconsider the row 90a image check (a public image that refuses to run
-  without a valid license, owner 2026-11-08) against the licence FAQ. Row 90a does not change until
+  without a valid license, decided 2026-11-08) against the licence FAQ. Row 90a does not change until
   the owner decides.
 - The minor where the connector SDK leaves the experimental tier: to decide.
 
@@ -95,11 +95,11 @@ Depends on: 1.1 (64 CLI-CLOUD).
 
 Theme: database to database is the most common test-data use. Competitors list MySQL, SQL Server and
 Snowflake among their standard connectors (evaluation section 3). In this section Decoy reads
-databases. It does not write to them (owner 2026-12-10).
+databases. It does not write to them (decided 2026-12-10).
 
 | Item | Group | What is left | Slices |
 |---|---|---|---|
-| 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, owner 2026-12-10) | about 5 |
+| 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, decided 2026-12-10) | about 5 |
 | DB-NEXT | [connect](../groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
 | SNOWFLAKE | [connect](../groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
 | WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach and multi-part Parquet; it may be the route for DB-NEXT | not sized |

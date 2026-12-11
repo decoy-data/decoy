@@ -11,17 +11,17 @@ A patch release carries fixes and internal cleanup. For a config or run that is 
 changes a name, a default, an output byte, an exit code, a reason string, a schema field or a report
 tag. Cut one when a fix is ready.
 
-The first patch, 1.0.1, is Windows support (owner 2026-12-04): rows 89 WIN-FEAS and 6 WIN-RUNNER
+The first patch, 1.0.1, is Windows support (decided 2026-12-04): rows 89 WIN-FEAS and 6 WIN-RUNNER
 ([release](../groups/release.md)). It has no code signing.
 
 In order:
 
 1. A fix that a user reports and that breaks a function or loses data, in its own patch.
 2. Broken-today items from the inbox that miss 1.0, and row 24zr SETUP-NER-JSON ([release](../groups/release.md)).
-3. The Maintenance rows and maintenance candidates in [health](../groups/health.md). This includes TNR-TEST-SIZE and TNR-REL-FALLBACK, and TNR-API-MANIFEST once 1.0 has shipped (owner 2026-12-10). The other TNR rows are placed in [post-1.0-plan.md](../post-1.0-plan.md).
+3. The Maintenance rows and maintenance candidates in [health](../groups/health.md). This includes TNR-TEST-SIZE and TNR-REL-FALLBACK, and TNR-API-MANIFEST once 1.0 has shipped (decided 2026-12-10). The other TNR rows are placed in [post-1.0-plan.md](../post-1.0-plan.md).
 4. GEN-VECTOR-STREAMS, TEXT-REDACT-RUST-SPLICE,
    FPE-CHECKSUM-NATIVE, PER-COLUMN-ROUTING, FAKER-NATIVE-WIDEN, LARGE-STRING-CAST and UF-DOMAIN are
-   1.0 rows (owner 2026-11-22, fast path), not 1.0.x. Output bytes must not change.
+   1.0 rows (decided 2026-11-22, fast path), not 1.0.x. Output bytes must not change.
 5. The patch entries of the corrective backlog, by theme, when a builder is free. Four themes and one
    warning have a place here (decided 2026-12-11), in this order:
    - Signing keys and upgrade path ([corrective/release.md](../corrective/release.md)): in 1.0.1 or the
@@ -47,7 +47,7 @@ generate providers. Each table has one row per strategy or provider and one colu
 |---|---|---|
 | Routing 1.x: engine `docs/plans/2026-12-10-routing-1x.md` on branch `E:plan/routing-1x` | in review | TNR-PLAN with ROUTE-RULES as one program, with the `stream_table` and `run_sequential` parts of TNR-LIFECYCLE; then PER-COLUMN-ROUTING-S2, UNIFIED-MULTI-TABLE, FK-CHUNKED-NATIVE. TNR-ROUTES lands after it, between two minors. The mask strategy-by-route table |
 | Generate speed catalog: engine branch `E:plan/gen-speed` | planned; not written | the generate strategy-by-route table and the rows that close its gaps |
-| CHUNK-PARALLEL ([run](../groups/run.md)) | not planned | several chunks in flight under the memory budget. Moved from 1.3 (owner 2026-12-10), so that all speed work comes before the benchmark sweep |
+| CHUNK-PARALLEL ([run](../groups/run.md)) | not planned | several chunks in flight under the memory budget. Moved from 1.3 (decided 2026-12-10), so that all speed work comes before the benchmark sweep |
 | RUST-DATE-TEXT ([mask](../groups/mask.md)) | not planned | Rust date parse and format, full-Unicode text paths, batch-level hash, index and group_key kernels. Moved from the old 1.2, so that all speed work comes before the benchmark sweep. About 3 slices |
 | Text splice kernel limits ([corrective/engine-native.md](../corrective/engine-native.md)) | not planned | corrective theme, placed here on 2026-12-11: the row bound and the offset limit move inside the splice helper, and the speed floor is measured again before the final benchmark sweep |
 | FK-CHUNKED-HASH-CHILD ([run](../groups/run.md)) | not planned | the native hash child key on the chunked FK lane. FK-CHUNKED-NATIVE extends it, so it lands before or inside FK-CHUNKED-NATIVE in the routing program. It was "on demand" in the pool |
@@ -76,10 +76,10 @@ storage, and need a failed run to restart without redoing finished tables.
 |---|---|---|---|
 | 64 CLI-CLOUD | [connect](../groups/connect.md) | EC2b to EC5, REL-C, CC1 to CC5 | about 9 |
 | 85 F23 resume, CLI half | [run](../groups/run.md) | engine release, then C0, C1, C2a, C2b, C3 | 5 |
-| SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (owner 2026-11-22) | about 2 |
-| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (owner 2026-11-22); plans passed | about 2 |
+| SEAM-REASONS | [run](../groups/run.md) | not planned; PER-COLUMN-ROUTING moved to 1.0 and the first decline reason ships inside 1.0 row ROUTE-LABEL-TRUTH (decided 2026-11-22) | about 2 |
+| 36 L2-cli, then 29 SCAN-MULTI S3-cli | [library](../groups/library.md), [scan](../groups/scan.md) | moved from 1.0 (decided 2026-11-22); plans passed | about 2 |
 | 32c SCAN-ML-MD | [scan](../groups/scan.md) | moved from 1.0: md as an opt-in model, the small model stays the default; M-2a3, M-2b re-cut, M-3 | about 3 |
-| LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7, moved from 1.0 (owner 2026-11-22) | 1 |
+| LANG-SIDECAR | [config](../groups/config.md) | DECOY-LANG S7, moved from 1.0 (decided 2026-11-22) | 1 |
 | BEHAVIOR-VERSION | [releases-1x.md](../releases-1x.md) | one behavior-version key for generation, detection and profiling (not three keys). No key means 1.0 behavior; `decoy init` writes the newest version. Additive, so not a 1.0 row. Not planned | about 2 |
 | PIPE-PARAMS | [config](../groups/config.md) | step 1 `--param NAME=VALUE` and step 2 `--param-file`, in YAML and `.decoy`; moved from 1.2 (decided 2026-12-11); CLIENT-KEYS and RUN-PARAMS in 1.2 build on it. The [slice plan](../../plans/2026-12-10-1-2a-secret-stores-params.md) was written for 1.2 and its release split is superseded: a re-plan of the 1.1 lane is pending, so the row is not ready to build | not sized |
 | MASK-KEEP.1 to .3 | [mask](../groups/mask.md) | built on branches; port as one lane (email domain, card BIN, IP prefix); moved from 1.9 (decided 2026-12-11) | about 4 |

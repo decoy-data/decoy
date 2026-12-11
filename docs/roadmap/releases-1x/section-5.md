@@ -7,7 +7,7 @@ The release plan for what is left of the two backlogs: [feature-backlog.md](../f
 [releases-1x.md](../releases-1x.md#release-schedule). Started 2026-12-11 as a planner's first pass. No
 Section 5 release is called.
 
-Owner, 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
+Decided 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
 the work flows and can run in parallel. First move the items that belong earlier into the 1.x releases;
 Section 5 is what is left.
 
@@ -106,7 +106,7 @@ Code: strategies, Faker sources and keys. Group: [mask](../groups/mask.md).
 | D2 | none | FB-014 cross-job joinable masking (M, M), FB-011 Faker pool snapshot (M, L) | 79b, 83 (1.2) for FB-014 |
 | D3 | Bucket, top-code and code_set (engine masking), the `code_set` cost fix | HC1-CORPORA (L, M), FB-008 NDC chapter derivation (L, S), F47 healthcare packs (L, L) | none |
 | D4 | none | X-08 region disguises and detectors (M, L), F08 coherent free-text identities (M, L), X-13 time-series masking (L, L) | INTL-IDS (1.6) for X-08 |
-| D5 | none | FB-013 de-tokenize (M, L) | an owner decision on the auth model |
+| D5 | none | FB-013 de-tokenize (M, L) | a product decision on the auth model |
 
 ### Lane E: generation (5 items)
 
@@ -169,7 +169,7 @@ its file is next touched by any step, in any section, or close it as a record.
 
 ## First batches (proposal)
 
-A first cut, to show how the lanes combine. The owner picks.
+A first cut, to show how the lanes combine. The choice is open.
 
 | Batch | Steps | Why together | Earliest place |
 |---|---|---|---|

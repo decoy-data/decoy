@@ -172,7 +172,7 @@ Size is added lines, source / tests, against the merge base.
 |---|---|---|---|---|---|---|
 | INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 PWC; code review round 2 PWC. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
 | INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 PWC; code review PWC (4 P2 handled). Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
-| INTL-IDS.3 | `feat/v1plus-p2.4-faker-locales`, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (owner 2026-12-03) | 3 files, no source | plan rev 3; code review not recorded in the inventory | 354 / 336; S | no (changes capability rows) |
+| INTL-IDS.3 | `feat/v1plus-p2.4-faker-locales`, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | plan rev 3; code review not recorded in the inventory | 354 / 336; S | no (changes capability rows) |
 | EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code review round 2 PWC (3 advisory P2). Not run: the cross-model gate and the full suite | 862 / 707; S | no |
 
 What each does. INTL-IDS.1 adds nine national check-digit schemes (gb_nhs, ca_sin, in_aadhaar, au_tfn,
@@ -379,7 +379,7 @@ vault work, which main has as B-6. None of the DuckDB or warehouse parts exist o
 Landing steps:
 
 1. 86-E0: mark cell e expected-fail (it records that DuckDB `interrupt()` does not cancel the server
-   statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, in Section 4 (owner 2026-12-10; it was 1.11, and 1.9
+   statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, in Section 4 (decided 2026-12-10; it was 1.11, and 1.9
    before the reorder of 2026-11-22), with the watchdog design.
 2. WAREHOUSE.3: merge as docs whenever a platform docs merge is allowed. It is the input to the plans.
 3. WAREHOUSE.1 (release 1.5, with DB-NEXT and SNOWFLAKE): write a fresh plan for the DuckDB attach and the multi-part Parquet reader on the current
@@ -495,8 +495,7 @@ them:
 | [4. Later](#section-4-later) | after Section 3 | database write-back and application-ready databases, the platform restart, the pool, 2.0 |
 | [5. Backlog releases](#section-5-backlog-releases) | beside Sections 1 to 4 as fill, then after Section 4 | the feature-backlog items with no release and the corrective themes that no scheduled row needs first, in parallel lanes |
 
-The sections and their order are the owner's call of 2026-12-10; Section 5 is the owner's call of
-2026-12-11. The minor numbers inside a section
+The sections and their order were decided 2026-12-10; Section 5 was decided 2026-12-11. The minor numbers inside a section
 may still shift: under the pre-release rule, no product decision is locked until the release is
 called.
 
@@ -526,7 +525,7 @@ How to read it:
 - Dates are not given. A minor is planned as two to three weeks of work.
 
 1.0 itself is not 1.x. The V2-to-V1 cut added the 1.0 rows NESTED-FREEZE and FIT-CODES-TEXT. No built
-item of this program is in 1.0: INTL-IDS.3 did not land with FAKER-MIGRATE (owner 2026-12-03) and is
+item of this program is in 1.0: INTL-IDS.3 did not land with FAKER-MIGRATE (decided 2026-12-03) and is
 now a 1.x item in 1.6.
 
 Dependencies across the sections:
@@ -540,7 +539,7 @@ Dependencies across the sections:
   87 (1.8), so its local inputs come first.
 - 1.5 holds 64b and its Postgres CI lane, which row 86 F01 (Section 4) needs.
 - 1.10 holds F35, which comes before F32 in 1.11 (owner Q5, 2026-11-08). F36 slice 4 comes after F32
-  E1b, so it is in 1.11 too (registry chain order, owner 2026-11-03).
+  E1b, so it is in 1.11 too (registry chain order, decided 2026-11-03).
 - 1.13 (82 F07, NESTED-NATIVE) uses the path grammar that 1.0 row NESTED-FREEZE fixes.
 - The copula (1.7) depends on no other 1.x release. The anonymity stack (1.10) needs only F35, which
   is in the same release.
@@ -549,7 +548,7 @@ Dependencies across the sections:
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (owner 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
+| 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (decided 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
 | 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
 | 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus PIPE-PARAMS not sized | yes |
@@ -598,13 +597,13 @@ Detail for each release: [section-3.md](releases-1x/section-3.md).
 
 ### Section 4: Later
 
-Owner, 2026-12-10: database writes wait for a while. Reading comes first (Section 2).
+Decided 2026-12-10: database writes wait for a while. Reading comes first (Section 2).
 
 Detail for each release: [section-4.md](releases-1x/section-4.md).
 
 ### Section 5: Backlog releases
 
-Owner, 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
+Decided 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
 the work flows and can run in parallel. Section 5 holds the feature-backlog items with no release and
 the corrective themes that no scheduled row needs first. The work is cut into lanes by code area, each
 lane into ordered steps (fix first, then build), and a release batch takes the next step from several
