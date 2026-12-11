@@ -361,12 +361,15 @@ def _run_config_base(
         checks_run = run_config_only_checks(raw, base_dir=config_path.parent, validated=validated)
     except PlanCompileError as exc:
         err_code, message, extra = _plan_error_fields(exc, raw)
+        # The direct command has never carried a config-layer location (a frozen contract): the
+        # place only finds the line.
+        place = config_place(exc.path, raw).location
         finding = GateFinding(
             "config",
             "error",
             err_code,
             message,
-            location=config_place(exc.path, raw).location,
+            logical_path=None if place is None else place.lookup_text,
             extra=extra,
             hint=_plan_error_hint(err_code),
         )

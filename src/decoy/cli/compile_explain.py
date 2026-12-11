@@ -444,8 +444,9 @@ def _extract_tables_info(raw: dict) -> list[dict]:
         for col in columns:
             if not isinstance(col, dict):
                 continue
-            strategy = shown(str(col.get("strategy") or "none"))
-            rationale = _RATIONALE_DECLARED if col.get("strategy") else _RATIONALE_NONE
+            declared = str(col.get("strategy") or "none")
+            strategy = shown(declared)
+            rationale = _RATIONALE_DECLARED if declared != "none" else _RATIONALE_NONE
             col_records.append(
                 {
                     "name": shown(str(col.get("name", "?"))),

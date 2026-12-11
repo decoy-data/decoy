@@ -699,7 +699,7 @@
       "/command": "string",
       "/compile_checks/passed[]": "string",
       "/compile_checks/skipped[]": "string",
-      "/compile_checks/warnings": "[]",
+      "/compile_checks/warning_count": "integer",
       "/config": "string",
       "/engine_version": "string",
       "/pipeline_config_hash": "string",

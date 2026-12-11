@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from decoy._display import Loc
@@ -49,6 +49,10 @@ class _CheckResult:
     def text(self) -> str:
         """The plain text for a sink, after the safe-text check. The one reader of `message`."""
         return render(self.message)
+
+    def plain(self) -> _CheckResult:
+        """This check with its message as plain text, for a sink that prints a `str`."""
+        return replace(self, message=self.text)
 
     def to_dict(self) -> dict[str, Any]:
         d: dict[str, Any] = {
