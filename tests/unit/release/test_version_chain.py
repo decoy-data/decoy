@@ -63,7 +63,7 @@ def _record(root: Path, version: str = V) -> Path:
         "schema": candidate.SCHEMA,
         "cli_version": version,
         "cli_sha": "a" * 40,
-        "engine_tag": "v0.28.14",
+        "engine_tag": "v0.28.15",
         "engine_commit": "b" * 40,
         "sha256sums_sha256": "c" * 64,
     }

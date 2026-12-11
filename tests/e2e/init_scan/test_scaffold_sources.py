@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pandas as pd
 import pytest
+from decoy_engine.profiling import DECIDED_BY
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -97,7 +98,7 @@ def test_json_envelope_keys_and_types(three, workdir, fake_models: FakeModels) -
     assert "source" not in doc
     assert doc["table_count"] == 3
     counts = doc["suggestion_counts"]
-    assert set(counts) == {"regex", "classifier", "declared_key", "integer_key", "fallback"}
+    assert tuple(counts) == DECIDED_BY
     assert all(isinstance(v, int) for v in counts.values())
     assert sum(counts.values()) == doc["column_count"] == 10
     assert counts["regex"] >= 1 and counts["fallback"] >= 1
