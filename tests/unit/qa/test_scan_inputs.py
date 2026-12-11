@@ -11,16 +11,28 @@ from pathlib import Path
 
 import pytest
 from scripts.qa import findings, sweep
-from tests.unit.qa.test_findings import NEEDLES, REFUSAL, _cli, _cli_write, kind_record, put, record
+from tests.unit.qa.test_findings import (
+    NEEDLES,
+    REFUSAL,
+    _cli,
+    _cli_write,
+    kind_record,
+    put,
+    record,
+    run_pass,
+)
 
 TOKEN = "tok-cli-test"  # what the autouse fixture in conftest gives the command line
 
 
-def pass_dir(tmp_path: Path, needles: str = "qamark0042\n", refusal=None) -> Path:
-    (tmp_path / "needles.txt").write_text(needles)
+def pass_dir(
+    tmp_path: Path, needles: str = "qamark0042\n", refusal=None, pass_id: str = "pass-1"
+) -> Path:
+    folder = run_pass(tmp_path, pass_id)
+    (folder / "needles.txt").write_text(needles)
     given = refusal or sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
-    (tmp_path / "refusal.json").write_text(given.dumps())
-    return tmp_path
+    (folder / "refusal.json").write_text(given.dumps())
+    return folder
 
 
 def test_load_returns_the_needles_the_refusal_set_and_the_token_last(tmp_path: Path) -> None:
@@ -61,6 +73,25 @@ def test_the_manual_write_path_scans_the_token_in_a_repro(tmp_path: Path) -> Non
     repro = tmp_path / "repro.sh"
     repro.write_text(f"curl -H {TOKEN}\n")
     assert findings.main([*argv, "--artifact", f"repro.sh={repro}"]) == 1
+
+
+def test_a_pass_dir_that_is_not_the_selected_pass_is_refused_by_write_and_publish(
+    tmp_path: Path,
+) -> None:
+    """Two real run folders with different needles: the other pass's inputs are never used."""
+    pass_dir(tmp_path, needles="onlyinpass1\n", pass_id="pass-1")
+    other = pass_dir(tmp_path, needles="onlyinpass2\n", pass_id="pass-2")
+    write = _cli_write(tmp_path, full=record(actual="saw onlyinpass2 here"))
+    swapped = [str(other) if a == str(run_pass(tmp_path)) else a for a in write]
+    assert swapped != write and findings.main(swapped) == 1
+    assert not (tmp_path / "root").exists()
+    put(tmp_path, record())
+    findings.write_triage(tmp_path, "pass-1", "t1-001", "v1")
+    args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--no-slack"]
+    args += ["--records-dir", str(tmp_path / "rec")]
+    assert findings.main([*args, "--pass-dir", str(other)]) == 1
+    assert not (tmp_path / "rec").exists()
+    assert findings.main([*args, "--pass-dir", str(run_pass(tmp_path))]) == 0
 
 
 def test_publish_loads_the_pass_dir_and_stops_without_a_usable_token(

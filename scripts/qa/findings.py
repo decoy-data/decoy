@@ -728,6 +728,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--no-slack", action="store_true", help="publish without posting to Slack")
     args = ap.parse_args(argv)
     try:
+        if args.pass_dir.resolve().name != args.pass_id:  # the needles must be this pass's own
+            raise Refused("--pass-dir is not the run folder of --pass")
         scan = ScanInputs.load(args.pass_dir, _agent_token())
         if args.action == "publish":
             return _publish_cli(args, scan.needles, scan.refusal)

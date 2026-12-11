@@ -402,13 +402,28 @@ def toml_float(value: float) -> str:
     return repr(value)
 
 
+def run_pass(tmp_path: Path, pass_id: str = "pass-1") -> Path:
+    """The run folder of a pass, where the launcher keeps `needles.txt` and `refusal.json`."""
+    folder = tmp_path / "run" / pass_id
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
 # Slack fails closed -------------------------------------------------------------------------
 def _cli(tmp_path: Path, *extra: str) -> int:
-    needles, refusal = tmp_path / "needles.txt", tmp_path / "refusal.json"
+    needles, refusal = run_pass(tmp_path) / "needles.txt", run_pass(tmp_path) / "refusal.json"
     if not needles.exists():
         needles.write_text("qamark0042\n")
         refusal.write_text(REFUSAL.dumps())
-    args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--pass-dir", str(tmp_path)]
+    args = [
+        "publish",
+        "--root",
+        str(tmp_path),
+        "--pass",
+        "pass-1",
+        "--pass-dir",
+        str(run_pass(tmp_path)),
+    ]
     args += ["--records-dir", str(tmp_path / "rec"), *extra]
     return findings.main(args)
 
@@ -460,10 +475,10 @@ def test_write_and_publish_treat_empty_input_sets_as_not_run(
 
 
 def test_the_cli_exits_2_when_the_input_sets_are_empty(tmp_path: Path) -> None:
-    (tmp_path / "needles.txt").write_text("\n")
-    (tmp_path / "refusal.json").write_text(sweep.RefusalSet.build([]).dumps())
+    (run_pass(tmp_path) / "needles.txt").write_text("\n")
+    (run_pass(tmp_path) / "refusal.json").write_text(sweep.RefusalSet.build([]).dumps())
     args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--no-slack"]
-    args += ["--pass-dir", str(tmp_path)]
+    args += ["--pass-dir", str(run_pass(tmp_path))]
     assert findings.main(args) == 2
 
 
@@ -572,7 +587,7 @@ def _cli_write(
     """Argv for `write`: a candidate in an inbox folder and the launcher's context elsewhere."""
     names = findings.CONTEXT_FIELDS
     tmp_path.mkdir(exist_ok=True)
-    needles, refusal = tmp_path / "needles.txt", tmp_path / "refusal.json"
+    needles, refusal = run_pass(tmp_path) / "needles.txt", run_pass(tmp_path) / "refusal.json"
     needles.write_text("qamark0042\n")
     refusal.write_text(REFUSAL.dumps())
     inbox = tmp_path / "inbox"
@@ -584,7 +599,7 @@ def _cli_write(
     ctx_file = tmp_path / "launcher" / "context.toml"
     ctx_file.parent.mkdir(exist_ok=True)
     ctx_file.write_bytes(ctx.dumps())
-    base = ["write", "--root", str(tmp_path / "root"), "--pass", "pass-1", "--pass-dir", str(tmp_path),
+    base = ["write", "--root", str(tmp_path / "root"), "--pass", "pass-1", "--pass-dir", str(run_pass(tmp_path)),
             "--record", str(rec)]  # fmt: skip
     return [*base, "--context", str(ctx_file)] if context else base
 
