@@ -59,6 +59,7 @@ IN_DOCS = "/opt/qa/docs"
 IN_CORPUS = "/opt/qa/corpus"
 IN_EVIDENCE = "/opt/qa/evidence"
 IN_INBOX = "/work/inbox"
+IN_FAULT = "/fault"  # the size-capped volume P5 gets; qa-entry names it in QA_FAULT_DIR
 IN_TOKEN = "/run/qa/agent-token"
 # Where the image keeps its exact copies of `io.py` and `submission.py` (AT-17).
 IMAGE_MODULES = "/opt/qa"
@@ -264,7 +265,7 @@ def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
         "--tmpfs", "/work:size=2g", "--workdir", "/work", "--env", "HOME=/work",
     ]  # fmt: skip
     if spec.fault:
-        cmd += ["--tmpfs", "/fault:size=64m"]
+        cmd += ["--tmpfs", f"{IN_FAULT}:size=64m"]
     for volume in volumes:
         cmd += ["--volume", volume]
     cmd += ["--env", f"HTTPS_PROXY={proxy_url(spec.proxy_address, topo)}"]

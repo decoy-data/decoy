@@ -31,6 +31,7 @@ printf '%s' "${{HTTPS_PROXY-UNSET}}" > "$out/HTTPS_PROXY"
 printf '%s' "${{HOME-UNSET}}" > "$out/HOME"
 printf '%s' "${{PATH-UNSET}}" > "$out/PATH"
 printf '%s' "${{QA_CLI_VERSION-UNSET}}" > "$out/QA_CLI_VERSION"
+printf '%s' "${{QA_FAULT_DIR-UNSET}}" > "$out/QA_FAULT_DIR"
 """
 
 
@@ -56,6 +57,9 @@ class Box:
         raw = (self.root / "out" / "args").read_bytes()
         return [a.decode() for a in raw.split(b"\0")[:-1]]
 
+    def agent_args_raw(self) -> list[bytes]:
+        return (self.root / "out" / "args").read_bytes().split(b"\0")[:-1]
+
     def local(self, args: list[str], share: str) -> list[str]:
         """The brief path inside the sandbox, moved to where this test put the brief file."""
         assert args[0].startswith(f"{share}/briefs/"), args[0]
@@ -68,6 +72,8 @@ def box(tmp_path: Path) -> Box:
     (tmp_path / "share" / "briefs").mkdir(parents=True)
     (tmp_path / "share" / "briefs" / "p1-solo-developer.md").write_text(BRIEF)
     fakes = {
+        # Logs every argument `env` receives, then runs the real one: no argv may hold the token.
+        "env": f'#!/bin/sh\nprintf "%s\\n" "$@" >> {tmp_path / "out" / "env-argv"}\nexec /usr/bin/env "$@"\n',
         "id": "#!/bin/sh\necho 1000\n",
         "claude": FAKE_AGENT.format(out=tmp_path / "out"),
         "qa-submit": f'#!/bin/sh\nexec {sys.executable} {QA_SCRIPTS / "image" / "qa-submit.py"} "$@"\n',
@@ -85,8 +91,13 @@ def box(tmp_path: Path) -> Box:
     assert argv.IN_TOKEN in text, "the entry reads the token path the argv table mounts"
     script = tmp_path / "qa-entry.sh"
     assert argv.IN_BUNDLE in text, "the entry puts the bundle folder on its PATH"
+    assert f"fault_dir={argv.IN_FAULT}\n" in text, (
+        "the entry names the fault volume the argv mounts"
+    )
     script.write_text(
-        text.replace(argv.IN_TOKEN, str(token_file)).replace(argv.IN_BUNDLE, str(bundle))
+        text.replace(argv.IN_TOKEN, str(token_file))
+        .replace(argv.IN_BUNDLE, str(bundle))
+        .replace(f"fault_dir={argv.IN_FAULT}\n", f"fault_dir={tmp_path / 'fault'}\n")
     )
     return Box(tmp_path, script, token_file)
 
@@ -129,6 +140,7 @@ def test_the_entry_constants_match_the_argv_table() -> None:
     assert f"inbox={argv.IN_INBOX}\n" in text
     assert argv.IN_TOKEN in text
     assert f"guest_path={argv.GUEST_PATH}\n" in text
+    assert f"fault_dir={argv.IN_FAULT}\n" in text
 
 
 def test_the_agent_runs_with_the_bundle_first_on_a_clean_path(box: Box) -> None:
@@ -137,6 +149,39 @@ def test_the_agent_runs_with_the_bundle_first_on_a_clean_path(box: Box) -> None:
     path = box.got("PATH").split(":")
     assert path[0] == str(box.root / "bundle") and path[1:] == argv.GUEST_PATH.split(":")[1:]
     assert box.got("QA_CLI_VERSION") == "UNSET", "the expected version is not passed to the agent"
+
+
+def test_no_process_argument_holds_the_token(box: Box) -> None:
+    """The token is read inside the clean environment, so `env` never receives it."""
+    args, env = linux_call()
+    assert box.run(box.local(args, "/opt/qa"), env).returncode == 0
+    logged = (box.root / "out" / "env-argv").read_text()
+    assert logged and TOKEN not in logged
+    assert TOKEN not in b" ".join(box.agent_args_raw()).decode()
+    assert box.got("CLAUDE_CODE_OAUTH_TOKEN") == TOKEN
+
+
+@pytest.mark.parametrize("mounted", [True, False])
+def test_the_fault_directory_is_named_only_when_the_volume_is_mounted(
+    box: Box, mounted: bool
+) -> None:
+    args, env = linux_call()
+    if mounted:
+        (box.root / "fault").mkdir()
+    assert box.run(box.local(args, "/opt/qa"), env).returncode == 0
+    assert box.got("QA_FAULT_DIR") == (str(box.root / "fault") if mounted else "UNSET")
+
+
+@pytest.mark.parametrize(
+    "shown", ["decoy 1.0.00", "decoy 1.0.01", "decoy 11.0.0", "1.0.0", "decoy 1.0.0 extra"]
+)
+def test_the_version_must_be_the_whole_canonical_line(box: Box, shown: str) -> None:
+    """A bundle whose version only contains the expected one (or shares its prefix) is refused."""
+    args, env = linux_call()
+    assert env["QA_CLI_VERSION"] == "1.0.0"
+    (box.root / "bundle" / "decoy").write_text(f'#!/bin/sh\necho "{shown}"\n')
+    done = box.run(box.local(args, "/opt/qa"), env)
+    assert done.returncode == 78 and not (box.root / "out" / "args").exists()
 
 
 @pytest.mark.parametrize("what", ["wrong version", "no decoy", "no version set"])
