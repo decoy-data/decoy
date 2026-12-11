@@ -1,0 +1,204 @@
+"""The one version chain of a release (build host only).
+
+Seven places carry the version of one release: the tag (link 1), `pyproject.toml` (2),
+`src/decoy/_version.py` (3), the `decoy-cli` wheels (4), the staged bundles (5), the installed
+CLI of each bundle (6) and the candidate record (7). `bad_link` compares each link given to the
+tag's version by exact string equality; `check_version` adds the tag check and the refusal. A
+link that is not given is skipped. A link that is given and empty fails, so a caller that was
+handed zero wheels, stages or installed versions cannot pass by accident.
+
+A refusal is `StepFailed("version_chain_mismatch")` and one stderr line that names the link
+number and nothing else: no path, version text or file content.
+"""
+
+from __future__ import annotations
+
+import ast
+import email.parser
+import json
+import re
+import sys
+import zipfile
+from collections.abc import Sequence
+from pathlib import Path
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib  # type: ignore[no-redef]
+
+import _rel_inputs
+from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
+from packaging.version import InvalidVersion, Version
+from packaging_tools import candidate as candidate_mod
+from packaging_tools._verified_install import StepFailed
+
+_TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?)")
+_CLI_DIST = canonicalize_name("decoy-cli")
+_INSTALLED = re.compile(r"decoy ([^\s]+)\n")
+_STAGE_FILES = ("BUNDLE_INFO.json", "manifest.json")
+
+
+def version_from_tag(tag: str) -> str:
+    """Link 1. `vX.Y.Z` or `vX.Y.ZrcN`, and the text is the canonical form of its own version."""
+    match = _TAG.fullmatch(tag)
+    if match is None:
+        raise StepFailed("version_chain_mismatch")
+    text = match.group(1)
+    try:
+        canonical = str(Version(text))
+    except InvalidVersion:
+        raise StepFailed("version_chain_mismatch") from None
+    if canonical != text:
+        raise StepFailed("version_chain_mismatch")
+    return text
+
+
+def _tree_pyproject(tree: Path, expected: str) -> bool:
+    try:
+        data = tomllib.loads((tree / "pyproject.toml").read_text(encoding="utf-8"))
+        return data["project"]["version"] == expected
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _tree_version_file(tree: Path, expected: str) -> bool:
+    """Read the one `__version__` assignment as a literal. The module is never imported."""
+    try:
+        module = ast.parse((tree / "src" / "decoy" / "_version.py").read_text(encoding="utf-8"))
+        found = [
+            ast.literal_eval(node.value)
+            for node in module.body
+            if isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "__version__" for t in node.targets)
+        ]
+    except (OSError, SyntaxError, ValueError):
+        return False
+    return len(found) == 1 and found[0] == expected
+
+
+def _wheel_version(wheel: Path) -> str | None:
+    """`Version:` of the one `*.dist-info/METADATA` in the wheel, or None."""
+    try:
+        with zipfile.ZipFile(wheel) as archive:
+            names = [
+                n
+                for n in archive.namelist()
+                if n.endswith(".dist-info/METADATA") and n.count("/") == 1
+            ]
+            if len(names) != 1:
+                return None
+            head = email.parser.BytesParser().parsebytes(archive.read(names[0]), headersonly=True)
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return None
+    values = head.get_all("Version") or []
+    return values[0] if len(values) == 1 and isinstance(values[0], str) else None
+
+
+def _wheels_match(wheels: Sequence[Path], expected: str) -> bool:
+    """Every `decoy-cli` wheel carries `expected`, and there is at least one."""
+    seen = 0
+    for wheel in wheels:
+        try:
+            dist, _version, _build, _tags = parse_wheel_filename(Path(wheel).name)
+        except InvalidWheelFilename:
+            return False
+        if dist != _CLI_DIST:
+            continue
+        seen += 1
+        if _wheel_version(Path(wheel)) != expected:
+            return False
+    return seen > 0
+
+
+def _stages_match(stages: Sequence[Path], expected: str) -> bool:
+    if not stages:
+        return False
+    for stage in stages:
+        for name in _STAGE_FILES:
+            try:
+                doc = json.loads((Path(stage) / name).read_bytes())
+                if doc["version"] != expected:
+                    return False
+            except (OSError, ValueError, KeyError, TypeError):
+                return False
+    return True
+
+
+def _candidate_matches(path: Path, expected: str) -> bool:
+    try:
+        return candidate_mod.read_candidate(Path(path))["cli_version"] == expected
+    except (OSError, ValueError, KeyError):
+        return False
+
+
+def bad_link(
+    expected: str,
+    *,
+    tree: Path | None = None,
+    wheels: Sequence[Path] | None = None,
+    stages: Sequence[Path] | None = None,
+    installed: Sequence[str] | None = None,
+    candidate: Path | None = None,
+) -> int | None:
+    """The lowest failing link among the inputs given, or None. Pure: no output."""
+    if tree is not None and not _tree_pyproject(tree, expected):
+        return 2
+    if tree is not None and not _tree_version_file(tree, expected):
+        return 3
+    if wheels is not None and not _wheels_match(wheels, expected):
+        return 4
+    if stages is not None and not _stages_match(stages, expected):
+        return 5
+    if installed is not None and (not installed or any(v != expected for v in installed)):
+        return 6
+    if candidate is not None and not _candidate_matches(candidate, expected):
+        return 7
+    return None
+
+
+def _refuse(link: int) -> StepFailed:
+    sys.stderr.write(f"version chain: link {link}\n")
+    return StepFailed("version_chain_mismatch")
+
+
+def check_version(
+    tag: str,
+    *,
+    tree: Path | None = None,
+    wheels: Sequence[Path] | None = None,
+    stages: Sequence[Path] | None = None,
+    installed: Sequence[str] | None = None,
+    candidate: Path | None = None,
+) -> str:
+    """The version `V` of the tag, after every link given equals it."""
+    try:
+        version = version_from_tag(tag)
+    except StepFailed:
+        raise _refuse(1) from None
+    link = bad_link(
+        version,
+        tree=tree,
+        wheels=wheels,
+        stages=stages,
+        installed=installed,
+        candidate=candidate,
+    )
+    if link is not None:
+        raise _refuse(link)
+    return version
+
+
+def installed_version(stage_python: Path | str) -> str:
+    """Link 6: the version the bundled interpreter's `decoy` prints."""
+    argv = [str(stage_python), "-I", "-B", "-m", "decoy", "--version"]
+    try:
+        done = _rel_inputs._run_tool(argv, bundled_python=stage_python)
+    except OSError:
+        raise StepFailed("release_tool_failed") from None
+    if done.returncode != 0:
+        raise StepFailed("release_tool_failed")
+    match = _INSTALLED.fullmatch(done.stdout)
+    if match is None:
+        raise _refuse(6)
+    return match.group(1)

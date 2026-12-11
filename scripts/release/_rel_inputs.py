@@ -182,6 +182,7 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
         ok = list(tail) in (
             ["--version"],
             ["-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"],
+            ["-I", "-B", "-m", "decoy", "--version"],
             ["-I", "-c", _PLATFORM_PROBE],
         )
         return build_bundle.child_env(bin_dir) if ok else None
