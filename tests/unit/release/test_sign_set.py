@@ -233,42 +233,60 @@ def _secrets(run: Run) -> list[str]:
     return [*body(private_pem(key)), *body(openssh), seed.hex(), base64.b64encode(seed).decode()]
 
 
-@pytest.mark.parametrize("after", ["none", "bundle", "document", "sidecar", "candidate_sig"])
-def test_no_key_in_outputs(run: Run, monkeypatch: pytest.MonkeyPatch, capfd, after: str) -> None:
-    def boom(*_a, **_k):
-        raise RuntimeError("ssh-keygen failed")
+def _boom(*_a, **_k):
+    raise RuntimeError("ssh-keygen failed")
 
+
+def _inject(after: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure right after the named key-using step."""
     if after == "bundle":
         real = build_bundle.finish_bundle
         monkeypatch.setattr(
-            build_bundle, "finish_bundle", lambda *a, **k: (real(*a, **k), boom())[0]
+            build_bundle, "finish_bundle", lambda *a, **k: (real(*a, **k), _boom())[0]
         )
     elif after == "document":
-        monkeypatch.setattr(make_version_document, "release_document_bytes", boom)
+        monkeypatch.setattr(make_version_document, "release_document_bytes", _boom)
     elif after == "sidecar":
-        monkeypatch.setattr(sign_release, "sshsig_file", boom)
+        monkeypatch.setattr(sign_release, "sshsig_file", _boom)
     elif after == "candidate_sig":
         real_sshsig = sign_release.sshsig_file
 
         def only_candidate(path, out, key):
             if Path(path).name == candidate.CANDIDATE_NAME:
-                boom()
+                _boom()
             real_sshsig(path, out, key)
 
         monkeypatch.setattr(sign_release, "sshsig_file", only_candidate)
+
+
+def _output_text(run: Run, seen) -> str:
+    """Every captured stream and every file the pass left behind, as text."""
+    text = seen.out + seen.err
+    for path in [*run.out.rglob("*"), *run.work.parent.glob("out.work/**/*")]:
+        if path.is_file():
+            text += path.read_bytes().decode("latin-1")
+    return text
+
+
+@pytest.mark.parametrize("after", ["none", "bundle", "document", "sidecar", "candidate_sig"])
+def test_no_key_in_outputs(
+    run: Run, monkeypatch: pytest.MonkeyPatch, capfd, tmp_path: Path, after: str
+) -> None:
+    # `ssh-keygen` temp directories go to a directory only this test uses. The shared one is also
+    # used by tests in other workers, so a leftover check there would race with them.
+    private_tmp = tmp_path / "private-tmp"
+    private_tmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(private_tmp))
+    _inject(after, monkeypatch)
     if after == "none":
         run.sign()
     else:
         with pytest.raises(StepFailed) as err:
             run.sign()
         assert str(err.value) == err.value.code
-    seen = capfd.readouterr()
-    haystack = seen.out + seen.err
-    for path in [*run.out.rglob("*"), *run.work.parent.glob("out.work/**/*")]:
-        if path.is_file():
-            haystack += path.read_bytes().decode("latin-1")
+    haystack = _output_text(run, capfd.readouterr())
     assert not [s for s in _secrets(run) if s in haystack]
-    assert not list(Path(tempfile.gettempdir()).glob("decoy-sshsig-*"))
+    assert not list(private_tmp.glob("decoy-sshsig-*"))
 
 
 def test_the_work_directory_is_private_while_stages_are_checked(
