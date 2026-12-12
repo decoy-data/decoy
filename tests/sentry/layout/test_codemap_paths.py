@@ -61,14 +61,9 @@ KINDS = frozenset(
         "QA checklists and run templates",
     }
 )
-# Paths the map marks `(target)`. A new or misspelled target is red. The QA-BETA slices S1b and S2
-# (docs/plans/2026-11-20-qa-beta-program.md) create these and drop them from this set; S1a
-# dropped the corpus, matrix, tooling and test folders.
-TARGETS: frozenset[str] = frozenset(
-    {
-        "docs/qa/briefs/",
-    }
-)
+# Paths the map marks `(target)`. A new or misspelled target is red. The QA-BETA slices
+# (docs/plans/2026-11-20-qa-beta-program.md) have created theirs, so the set is empty.
+TARGETS: frozenset[str] = frozenset()
 _TARGET = re.compile(r"`([^`]+)` \(target\)")
 
 

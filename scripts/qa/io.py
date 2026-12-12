@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import shutil
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -27,7 +28,8 @@ from pathlib import Path
 PRIVATE_FILE = 0o600
 PRIVATE_DIR = 0o700
 PRIVATE_EXEC = 0o700  # a launcher-owned script, runnable by this user only
-MAX_TREE_BYTES = 64 * 1024 * 1024  # the most `copy_private_tree` will copy
+MAX_TREE_BYTES = 64 * 1024 * 1024  # the most `copy_private_tree` copies unless told otherwise
+COPY_CHUNK = 1024 * 1024
 
 
 class AlreadyPublished(FileExistsError):
@@ -172,8 +174,11 @@ def _holds(target: Path, data: bytes) -> bool:
 
 
 @contextlib.contextmanager
-def exclusive_claim(key: Path) -> Iterator[None]:
+def exclusive_claim(key: Path, *, wait: bool = True) -> Iterator[None]:
     """Hold an exclusive claim on `key` (usually a target path) while the body runs.
+
+    With `wait=False` a claim someone else holds raises `BlockingIOError` at once instead of
+    waiting, for the node-wide pass lock and for recovery, which skips a tester still running.
 
     It is an advisory `flock` on a private `.<name>.lock` file next to `key`. The kernel drops the
     claim when the process dies, so a killed writer leaves no stale reservation to clean up. A
@@ -191,7 +196,7 @@ def exclusive_claim(key: Path) -> Iterator[None]:
             info = os.fstat(fd)
             if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
                 raise PermissionError(f"refused: {lock} is not our private lock file")
-            fcntl.flock(fd, fcntl.LOCK_EX)
+            fcntl.flock(fd, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
             try:
                 current = os.stat(lock).st_ino
             except FileNotFoundError:
@@ -210,6 +215,17 @@ def exclusive_claim(key: Path) -> Iterator[None]:
         os.close(fd)
 
 
+def open_read_nofollow(path: Path) -> int:
+    """Open `path` read-only and return its fd; a symlink at the path is refused.
+
+    The caller `fstat`s the fd, so a check made on the path earlier can be compared with what was
+    really opened. The fd is close-on-exec and non-blocking, so a FIFO planted at the path opens
+    at once and the caller's `fstat` then refuses it, instead of the open waiting for a writer.
+    """
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    return os.open(path, flags)
+
+
 def append_private_line(path: Path, line: str) -> None:
     """Append one line to a private file, creating it 0600; a symlink is refused.
 
@@ -226,11 +242,12 @@ def append_private_line(path: Path, line: str) -> None:
         os.close(fd)
 
 
-def copy_private_tree(source: Path, dest: Path) -> None:
+def copy_private_tree(source: Path, dest: Path, *, unbounded: bool = False) -> None:
     """Copy the regular files under `source` into a new private tree at `dest`.
 
     A symlink or special file is refused (it could point outside the folder), the owner exec bit
-    is kept so a repro script still runs, and the total size is capped at `MAX_TREE_BYTES`.
+    is kept so a repro script still runs, and the total size is capped at `MAX_TREE_BYTES` (unless
+    `unbounded`, for a tree whose size the caller verifies another way, such as a corpus item). Files are copied in chunks, so a large file is never held whole in memory.
     """
     source, dest = Path(source), Path(dest)
     _ensure_parents(dest)
@@ -244,10 +261,13 @@ def copy_private_tree(source: Path, dest: Path) -> None:
             continue
         info = path.stat()
         total += info.st_size
-        if total > MAX_TREE_BYTES:
+        if not unbounded and total > MAX_TREE_BYTES:
             raise ValueError("refused: the folder is over the size cap")
         mode = PRIVATE_EXEC if info.st_mode & stat.S_IXUSR else PRIVATE_FILE
-        publish_private_once(dest / relative, path.read_bytes(), mode=mode)
+        with staged_private(dest / relative, mode) as staged, path.open("rb") as handle:
+            while chunk := handle.read(COPY_CHUNK):
+                staged.write(chunk)
+            staged.publish()
 
 
 @contextlib.contextmanager
@@ -283,6 +303,16 @@ def make_private_dir(path: Path, mode: int = PRIVATE_DIR) -> None:
         raise FileExistsError(f"refused: {path} exists with another type, owner or mode")
 
 
+def new_private_dir(path: Path, mode: int = PRIVATE_DIR) -> None:
+    """Create one directory level with exactly `mode`; a path that exists is `FileExistsError`.
+
+    The exclusive form of `make_private_dir`: two launchers racing for a session folder cannot
+    both get it.
+    """
+    os.mkdir(path, mode)
+    os.chmod(path, mode)  # mkdir applies the umask; the caller asked for exact bits
+
+
 def open_private_capture(path: Path, *, inheritable: bool = False) -> int:
     """Create `path` once as a 0600 append-only file and return its fd (a symlink is refused).
 
@@ -302,3 +332,12 @@ def open_private_capture(path: Path, *, inheritable: bool = False) -> int:
             os.unlink(path)
         raise
     return fd
+
+
+def discard_tree(path: Path) -> None:
+    """Remove a folder this process just made, after a failed step, so no partial pass is left.
+
+    Errors are ignored: it runs on a failure path, and a leftover is found by the next `init`,
+    which refuses an existing pass folder.
+    """
+    shutil.rmtree(path, ignore_errors=True)

@@ -193,7 +193,7 @@
     "out/orders/.20260101T000001000000Z-00000000.decoy-lock": "<marker>",
     "out/orders/.LATEST.decoy-lock": "<marker>",
     "out/orders/20260101T000001000000Z-00000000/.decoy-publication-stage": "<marker>",
-    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "ed2db41edd7243791af55114290a9efe1704dd9a3fdc36ca81904c0e58ec4c8d",
+    "out/orders/20260101T000001000000Z-00000000/_decoy_publication.json": "d369721c50323a23c564d80ac24a9bb156ab1ed582ff38ff43700ae0ee2f50d7",
     "out/orders/20260101T000001000000Z-00000000/customers.csv": "6f73728fd39de7f95b2587f4152970d7d49733c9763a11c72a59d58bb9688512",
     "out/orders/20260101T000001000000Z-00000000/orders.csv": "252be626b8c9a3243a1e462474354f0bafa8f39a22a8ae231471ed37326920f5",
     "out/orders/PIPELINE": "1564bcaf954e747d3109253128f046c0e1ecc816e1b079633c8ce5752853fd98"

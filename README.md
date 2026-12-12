@@ -46,10 +46,19 @@ Some of this is not on `main` yet. Planned and in progress, with their roadmap r
 ## Install
 
 Decoy ships as a signed bundle for Linux and macOS: a managed Python, the matching engine, the
-native Rust companion and the CLI. One command installs it and puts `decoy` on your `PATH`:
+native Rust companion and the CLI. Once the download is live, one command fetches the signed install
+script from `trydecoy.com`, which checks the bundle checksum and signature and installs the bundle.
+
+The download is not published yet. The command below does not work until it is.
 
 ```sh
-curl -LsSf https://decoy.dev/cli/install.sh | sh
+curl -LsSf https://trydecoy.com/cli/install.sh | sh
+```
+
+If the installer prints an `export PATH=...` line, the launcher directory is not on your `PATH` yet.
+Run that line, or add it to your shell profile and restart your shell. Then check the install:
+
+```sh
 decoy --version
 decoy doctor
 ```
@@ -217,7 +226,7 @@ vulnerability privately as described in [SECURITY.md](SECURITY.md). The trademar
 
 Functional Source License, Version 1.1, Apache 2.0 Future License
 (FSL-1.1-ALv2). `decoy-engine` moves to the same license from its first FSL
-release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.14 this CLI pins
+release onward; engine 0.22.0 and earlier stay Apache-2.0; 0.23.0 and later, including the 0.28.15 this CLI pins
 today, are FSL-1.1-ALv2. You may use, modify and
 redistribute Decoy for any purpose except a Competing Use: offering it, or
 something substantially similar built from it, to others as a commercial

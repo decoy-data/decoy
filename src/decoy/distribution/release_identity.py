@@ -19,6 +19,8 @@ CLI_REPO = "decoy-data/decoy"
 ENGINE_REPO = "decoy-data/decoy-engine"
 WEB_REPO = "decoy-data/decoy-web"
 SITE_ORIGIN = "https://trydecoy.com"
+# The SSHSIG signer identity: the `-I` name in `allowed_signers` and in `ssh-keygen -Y verify`.
+SIGNING_PRINCIPAL = "decoy-release@trydecoy.com"
 
 # Layout of every artifact URL: <ARTIFACT_BASE>/v<version>/<name>.
 ARTIFACT_BASE = "https://github.com/decoy-data/decoy/releases/download"

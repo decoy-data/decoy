@@ -191,7 +191,7 @@ def test_package_names_are_the_objects_of_the_owning_module(name: str) -> None:
 # ---------------------------------------------------------------------------
 
 _PACKAGE = "decoy.cli.preflight"
-_SUBMODULES = frozenset({"_result", "_checks", "_capacity", "_render"})
+_SUBMODULES = frozenset({"_result", "_checks", "_capacity", "_render", "_text"})
 
 
 def package_imports(source: str) -> list[str]:

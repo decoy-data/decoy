@@ -28,6 +28,7 @@ from tests.unit.release._set_fixture import (
     new_member,
 )
 
+from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
 from decoy.distribution import version_document as vd
 
@@ -75,7 +76,7 @@ def fx(tmp_path, release_pins) -> SetFixture:
 
 
 def verify(fx: SetFixture) -> frozenset[str]:
-    return cand.verify_release_set(fx.dist, artifact_base=fx.base)
+    return cand.verify_release_set(fx.dist, expected=fx.expected, artifact_base=fx.base)
 
 
 def refuses(fx: SetFixture, code: str) -> None:
@@ -271,19 +272,21 @@ def test_e_a_set_on_the_registered_github_base_passes_until_the_exception_is_wit
     tmp_path, release_pins, monkeypatch
 ):
     fx = make_set(tmp_path, release_pins, base=release_identity.ARTIFACT_BASE)
-    assert len(cand.verify_release_set(fx.dist)) == 28
+    assert len(cand.verify_release_set(fx.dist, expected=fx.expected)) == 28
     reads: list[Path] = []
     real = cand.read_candidate
     monkeypatch.setattr(cand, "read_candidate", lambda p: reads.append(p) or real(p))
     monkeypatch.setattr(release_identity, "ARTIFACT_HOST_EXCEPTION", None)
     with pytest.raises(ValueError, match=r"^release_identity_mismatch$"):
-        cand.verify_release_set(fx.dist)
+        cand.verify_release_set(fx.dist, expected=fx.expected)
     assert reads == []
 
 
 def test_e_a_plain_http_base_is_refused(fx):
     with pytest.raises(ValueError, match=r"^release_identity_mismatch$"):
-        cand.verify_release_set(fx.dist, artifact_base="http://example.test/x")
+        cand.verify_release_set(
+            fx.dist, expected=fx.expected, artifact_base="http://example.test/x"
+        )
 
 
 # ---------------------------------------------------------------------------------- (f) the writer
@@ -433,11 +436,58 @@ def test_h_gated_targets_are_subtracted_in_one_function():
     assert len(gated_subtractions(seeded)) == 2
 
 
+def checksum_formatters(sources: dict[str, str]) -> list[tuple[str, str]]:
+    """Functions that build a two-field checksum line: an f-string of exactly two fields, two
+    spaces and a line feed, or a `%` or `.format` template of that shape."""
+    found = []
+    for name, text in sources.items():
+        for fn in [n for n in ast.walk(ast.parse(text)) if isinstance(n, ast.FunctionDef)]:
+            for node in ast.walk(fn):
+                shape = ""
+                if isinstance(node, ast.JoinedStr):
+                    kinds = [type(v).__name__ for v in node.values]
+                    consts = [v.value for v in node.values if isinstance(v, ast.Constant)]
+                    if kinds == ["FormattedValue", "Constant", "FormattedValue", "Constant"]:
+                        if consts == ["  ", "\n"]:
+                            shape = "{}  {}\n"
+                elif isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    shape = node.value
+                if shape in ("{}  {}\n", "%s  %s\n"):
+                    found.append((name, fn.name))
+    return sorted(set(found))
+
+
+def test_the_checksum_line_has_one_formatter():
+    digest = "0123456789abcdef" * 4
+    want = digest.encode() + b"  decoy.tar.gz\n"
+    assert manifest_mod.checksum_line(digest, "decoy.tar.gz") == want
+    assert checksum_formatters(walk_sources()) == [
+        ("src/decoy/distribution/manifest.py", "checksum_line")
+    ]
+    seeded = {"packaging_tools/seed.py": 'def f(d, n):\n    return f"{d}  {n}\\n"\n'}
+    assert len(checksum_formatters({**walk_sources(), **seeded})) == 2
+
+
+def test_a_sidecar_and_its_listing_line_equal_the_formatter(fx):
+    line = manifest_mod.checksum_line(manifest_mod.sha256_file(fx.path(X86)), X86)
+    assert fx.path(f"{X86}.sha256").read_bytes() == line
+    assert line in fx.path("SHA256SUMS").read_bytes()
+
+
 def test_h_the_bundle_name_formula_is_written_once():
     sources = walk_sources()
     assert bundle_fstrings(sources) == [("src/decoy/distribution/targets.py", "bundle_name")]
     seed = 'def g(v, t):\n    return f"decoy-{v}-{t}.tar.gz"\n'
     assert len(bundle_fstrings({**sources, "scripts/release/seed.py": seed})) == 2
+
+
+def test_h_the_walk_reaches_all_three_roots_and_sees_a_seed_in_the_distribution_package():
+    sources = walk_sources()
+    for root in CHECKED:
+        assert any(name.startswith(root + "/") for name in sources)
+    seed = 'def g(v, t):\n    return f"decoy-{v}-{t}.tar.gz"\n'
+    seeded = {**sources, "src/decoy/distribution/seed.py": seed}
+    assert len(bundle_fstrings(seeded)) == 2
 
 
 def test_h_the_literals_and_the_smoke_platforms():
@@ -735,7 +785,7 @@ def record(version: str) -> dict[str, str]:
         "schema": cand.SCHEMA,
         "cli_version": version,
         "cli_sha": "a" * 40,
-        "engine_tag": "v0.28.14",
+        "engine_tag": "v0.28.15",
         "engine_commit": "b" * 40,
         "sha256sums_sha256": "c" * 64,
     }

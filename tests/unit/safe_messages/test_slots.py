@@ -16,7 +16,7 @@ from decoy_engine.safe_output import (
 )
 
 from decoy._config_file import ConfigFileError
-from decoy._safe_slots import class_label, count_slot, name_slot, path_slot
+from decoy._safe_slots import class_label, count_slot, name_slot, path_slot, token_slot
 
 _FRESH = """
 import sys
@@ -27,7 +27,7 @@ from decoy_engine._safe_text import _mint
 assert _mint.registered_keys() == frozenset(), "registered before the first mint"
 assert type(name_slot("orders")).__name__ == "SafeName"
 first = _mint.registered_keys()
-assert len(first) == 4, first
+assert len(first) == 5, first
 assert type(count_slot(3)).__name__ == "SafeCount"
 assert _mint.registered_keys() == first
 print("OK")
@@ -53,8 +53,8 @@ def test_l2_a_plain_name_and_count_and_path_mint() -> None:
 @pytest.mark.parametrize(
     "mint, value",
     [
-        (name_slot, "a/b"),
-        (name_slot, "https://user:pw@host/x"),
+        (token_slot, "a/b"),
+        (token_slot, "https://user:pw@host/x"),
         (path_slot, "https://user:pw@host/x.csv"),
         (path_slot, "s3://bucket/key"),
         (count_slot, True),
@@ -66,6 +66,16 @@ def test_l2_a_refused_mint_is_withheld_and_raises_when_strict(mint, value) -> No
     assert mint(value) is WITHHELD
     with strict_checks(), pytest.raises(TypeError):
         mint(value)
+
+
+@pytest.mark.parametrize("value", ["a/b", "https://user:pw@host/x", "a.b", "Bearer x y", "1abc"])
+def test_l2_name_slot_withholds_by_the_display_rule_and_never_raises_when_strict(
+    value: str,
+) -> None:
+    """`name_slot` applies the one display rule first, so a refusal is not a mint failure."""
+    assert name_slot(value) is WITHHELD
+    with strict_checks():
+        assert name_slot(value) is WITHHELD
 
 
 def test_l2_a_refused_slot_prints_withheld_in_a_template() -> None:

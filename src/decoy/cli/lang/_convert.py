@@ -169,8 +169,8 @@ def _gate_problem(finding: GateFinding) -> Problem:
     """A gate finding as a problem. A loader finding already leads with its line; an engine
     finding gets the line of its construct when the file knows it."""
     if is_loader_code(finding.code):
-        return Problem(finding.code, finding.message, finding.hint)
-    place = ConfigProblem(finding.code, finding.message, finding.position)
+        return Problem(finding.code, finding.text, finding.hint)
+    place = ConfigProblem(finding.code, finding.text, finding.position)
     return Problem(finding.code, place.text, finding.hint)
 
 

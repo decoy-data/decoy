@@ -26,16 +26,18 @@ rows, or it is cheap next to work in flight.
 
 | Theme | Candidates | Groups |
 |---|---|---|
-| Multi-client database refresh (owner 2026-12-09) | Rows OPTIONAL-TABLES, SRC-PREFIX and DELTA-RUNS. The other rows of the scenario now have a release: PIPE-PARAMS and CLIENT-KEYS (1.2), DRIFT-LIGHT (1.2), CLOUD-CHUNKED (1.4). The scenario also uses 64 (1.1), 85 (1.1), 29 (1.1), 79b and 83 (1.2), 30 and 32 (1.2), 90a (1.3), 64b and DB-NEXT (1.5, SQL Server is the database this scenario needs), 87 (1.8), 80 (1.12) and CHUNK-PARALLEL (speed program). SRC-PREFIX fits 1.8 beside row 87 as fill | [config](../groups/config.md), [mask](../groups/mask.md), [connect](../groups/connect.md), [scan](../groups/scan.md), [run](../groups/run.md) |
+| Multi-client database refresh (decided 2026-12-09) | Row DELTA-RUNS (unscheduled). Two more rows have slots, listed under the table. The other rows of the scenario now have a release: PIPE-PARAMS (1.1), CLIENT-KEYS (1.2), DRIFT-LIGHT (1.2), CLOUD-CHUNKED (1.4). The scenario also uses 64 (1.1), 85 (1.1), 29 (1.1), 79b and 83 (1.2), 30 and 32 (1.2), 90a (1.3), 64b and DB-NEXT (1.5, SQL Server is the database this scenario needs), 87 (1.8), 80 (1.12) and CHUNK-PARALLEL (speed program). | [config](../groups/config.md), [mask](../groups/mask.md), [connect](../groups/connect.md), [scan](../groups/scan.md), [run](../groups/run.md) |
 | Larger-than-memory runs | OOC-QUARANTINE and OOC-DATE-BUCKET (candidates for the speed program; FK-CHUNKED-HASH-CHILD moved into the routing program), route-coverage phase 2, chunk-level resume, multi-hop FK chains, FK cycles, bounded reorder, nested relationships out of core, the mixed-job deferrals, F05, F42. VAULT-STREAM and TOKENIZE-CHUNKED moved to 1.4 | [mask](../groups/mask.md), [run](../groups/run.md), [connect](../groups/connect.md) |
 | File formats | X-02 to X-05, F03 | [connect](../groups/connect.md) |
 | Streams | X-07 | [run](../groups/run.md) |
-| Masks and detectors | the rest of X-08 (region disguises, detectors), the rest of X-10 and X-13, F47, F50, cross-job joinable masking, `when:` hashing of number columns, the secondary Faker sources, `windowed_date` range, the Faker pool snapshot, value-based FK discovery | [mask](../groups/mask.md), [scan](../groups/scan.md) |
-| Synthesis | X-15 to X-18 (the built part of X-17 is EDGE-CASES.1), dirty output on the mixed route, generate columns on a masked table | [generate](../groups/generate.md) |
-| Authoring tools | F18, F19, F41; sample preview and dry run | [config](../groups/config.md), [run](../groups/run.md) |
+| Masks and detectors | the rest of X-08 (region disguises, detectors), the rest of X-10 and X-13, F47, F50, cross-job joinable masking, `when:` hashing of number columns, `windowed_date` range, the Faker pool snapshot, value-based FK discovery (the temporal and decimal Faker sources, FB-007, are placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [mask](../groups/mask.md), [scan](../groups/scan.md) |
+| Synthesis | X-15 to X-18 (the built part of X-17 is EDGE-CASES.1), dirty output on the mixed route (generate columns on a masked table, FB-018, is placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [generate](../groups/generate.md) |
+| Authoring tools | F18, F19, F41 (sample preview and dry run, FB-024, is placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere)) | [config](../groups/config.md), [run](../groups/run.md) |
 | Integrations and extension | F49, F40 and X-25 (the plugin SDK), SEAM-EXPLAIN | [connect](../groups/connect.md), [mask](../groups/mask.md), [run](../groups/run.md) |
 | Documents and media | X-19 to X-24 | [mask](../groups/mask.md), [connect](../groups/connect.md) |
 | Local library | the user-level store, the local catalog | [library](../groups/library.md) |
+
+OPTIONAL-TABLES and SRC-PREFIX are placed, see the [placement table](section-5.md#corrective-themes-placed-elsewhere).
 
 The plugin SDK builds on custom providers and the connector SDK, which 1.0 labels experimental (row
 EXPERIMENTAL-TIER). A 1.x minor may reshape that surface. The minor where the connector SDK leaves

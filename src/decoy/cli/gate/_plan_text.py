@@ -1,0 +1,59 @@
+"""The text a command shows for an engine plan or subset refusal.
+
+The engine's own message can quote a config value, so it is never shown. The text is built from
+parts that hold no value: the catalog summary (`render_failure`), the names in the error's `path` that the config declares
+(table, column and option, as name slots, from `config_place`) and, for a few codes, a fix the CLI writes itself.
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, cast
+
+from decoy.cli.gate._place import config_place
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
+
+def plan_error_text(exc: Exception, config: object) -> SafeText:
+    """The summary of `exc`, then where it is (names met on the config walk), then the fix."""
+    from decoy_engine.safe_output import SafeText, render_failure
+
+    text = render_failure(exc)
+    place = config_place(getattr(exc, "path", None), config)
+    for part in (place.where(), _fix(getattr(exc, "code", None))):
+        if part is not None:
+            text = cast(
+                "SafeText",
+                SafeText.literal_template("{head}{part}", texts={"head": text, "part": part}),
+            )
+    return text
+
+
+def _fix(code: object) -> SafeText | None:
+    """The CLI's own next step for the codes whose engine message used to carry it."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText
+
+    if code == reasons.config.SUBSET_DANGLING_NOT_ACKNOWLEDGED:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " Add `allow dangling` to the subset block (YAML: `allow_dangling: true`) to "
+                "accept orphaned child rows, or set the edge direction to 'both' or 'upward'."
+            ),
+        )
+    if code == reasons.plan.DATE_SHIFT_REQUIRES_DATE_FORMAT:
+        return cast(
+            "SafeText",
+            SafeText.const(" Set provider_config.date_format on the date_shift column."),
+        )
+    if code == reasons.plan.STATISTICAL_SNAPSHOT_UNREADABLE:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                " snapshot_file could not be read. A relative path and a relative column_names "
+                "file resolve against the config file's folder, not the working directory."
+            ),
+        )
+    return None

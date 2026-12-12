@@ -86,7 +86,7 @@ ROWS = [
     Row(
         "run-missing-column",
         lambda p: _missing_column(p, "run", "--no-native"),
-        "undeclared_column",
+        "undeclared column",
     ),
     # Today's text is the code and the exception class only; the row pins the code.
     Row("subset-missing-column", _subset_ghost, "subset_unexpected_failure"),
@@ -98,7 +98,7 @@ ROWS = [
         lambda p: Scenario(["scan", "show", str(_bad_scan(p)), "email"], 1),
         "could not parse",
     ),
-    Row("validate-unknown-provider", _unknown_provider, "not in the default registry"),
+    Row("validate-unknown-provider", _unknown_provider, "Unknown provider"),
     Row("report-bad-hash", _report_bad_hash, "manifest_hash"),
     Row("ci-check-policy", lambda p: _ci(p, "json"), "ci.evidence_unreadable"),
     Row("convert-unknown-key", _convert_yaml, "lang.not_convertible"),

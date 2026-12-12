@@ -9,7 +9,6 @@ pipeline entry point calls them.
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
 import shutil
@@ -20,7 +19,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Protocol
+from typing import Any, Protocol
 
 try:
     import tomllib
@@ -41,7 +40,6 @@ from packaging.version import Version  # noqa: E402
 from packaging_tools import build_bundle, candidate  # noqa: E402
 from packaging_tools._verified_install import StepFailed  # noqa: E402
 
-from decoy.distribution import manifest as manifest_mod  # noqa: E402
 from decoy.distribution import release_identity, signing  # noqa: E402
 from decoy.distribution.targets import SUPPORTED_TARGETS  # noqa: E402
 
@@ -80,6 +78,7 @@ TARGET_TAGS: dict[str, _Target] = {
 _ALL_TAGS = frozenset(tag for t in TARGET_TAGS.values() for tag in t.platforms)
 _SHA40 = re.compile(r"[0-9a-f]{40}")
 _PLATFORM_PROBE = "import sysconfig; print(sysconfig.get_platform())"
+_ENGINE_DEP = re.compile(r"decoy-engine==([0-9]+\.[0-9]+\.[0-9]+)")
 _ENGINE_LINE = re.compile(r"decoy-engine @ git\+https://github\.com/([^@\s]+)@(\S+)")
 _LOCK_HEADER = re.compile(r"--python-platform (\S+) --python-version (\d+\.\d+)")
 _PIP_HEAD = [
@@ -105,13 +104,22 @@ def read_inputs(path: Path = RELEASE_INPUTS) -> ReleaseInputs:
     return ReleaseInputs(data["native_tag"], data["native_version"], data["python"])
 
 
-def _fresh_dir(dest: Path) -> Path:
+def _fresh_dir(dest: Path, *, private: bool = False) -> Path:
     """The one place a release output directory is made. A directory that already holds files
-    could carry yesterday's wheels, launcher or checkout into the release, so it is refused."""
+    could carry yesterday's wheels, launcher or checkout into the release, so it is refused.
+    ``private`` makes the directory in one step with mode 0700 and refuses any that exists, so
+    files extracted into it are never readable by others, not even briefly."""
     dest = dest.resolve()
-    if dest.exists() and (not dest.is_dir() or any(dest.iterdir())):
+    if dest.exists() and (private or not dest.is_dir() or any(dest.iterdir())):
         raise StepFailed("dest_not_fresh")
-    dest.mkdir(parents=True, exist_ok=True)
+    if not private:
+        dest.mkdir(parents=True, exist_ok=True)
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.mkdir(dest, 0o700)
+    except FileExistsError:
+        raise StepFailed("dest_not_fresh") from None
     return dest
 
 
@@ -157,7 +165,36 @@ def _pip_download(a: Sequence[str]) -> bool:
     )
 
 
-def _git(a: Sequence[str]) -> bool:
+# Read-only shapes of the checkout's own state. They run with the checkout as the working directory.
+_GIT_READS = (["rev-parse", "--verify", "HEAD"], ["status", "--porcelain", "--untracked-files=no"])
+_GIT_PATH_STATUS = ["status", "--porcelain", "--untracked-files=all", "--ignored", "--"]
+
+
+def _git_read(tail: Sequence[str]) -> bool:
+    """A read-only look at the checkout's own state: the two fixed shapes, or the status of one
+    named path with untracked and ignored files included."""
+    rest = list(tail)
+    if rest in _GIT_READS:
+        return True
+    return len(rest) == 6 and rest[:5] == _GIT_PATH_STATUS and _path(rest[5])
+
+
+def sbom_script() -> Path:
+    """The SBOM script of the checkout, computed at call time so one `ROOT` decides every input."""
+    return ROOT / "scripts" / "release" / "sbom.sh"
+
+
+def _sbom_shape(tail: Sequence[str]) -> bool:
+    """`sbom.sh <pins> <out>` or `sbom.sh --validate <file>`, with this checkout's script."""
+    script, rest = str(sbom_script()), list(tail)
+    if len(rest) != 3 or rest[0] != script:
+        return False
+    return _path(rest[2]) and (rest[1] == "--validate" or _path(rest[1]))
+
+
+def _git(a: Sequence[str], cwd: Path | None = None) -> bool:
+    if _git_read(a):
+        return cwd is not None and _same_file(str(cwd), ROOT)
     if len(a) < 3 or a[0] != "-C" or not _path(a[1]):
         return False
     url = f"https://github.com/{release_identity.ENGINE_REPO}"
@@ -170,7 +207,9 @@ def _git(a: Sequence[str]) -> bool:
     return len(tail) == 6 and tail[:5] == fetch and bool(_SHA40.fullmatch(tail[5]))
 
 
-def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str, str] | None:
+def _env_for(
+    argv: Sequence[str], bundled_python: str | Path | None, cwd: Path | None = None
+) -> dict[str, str] | None:
     """The environment for an accepted argv, or None when no shape matches."""
     if not argv or not os.path.isabs(argv[0]):
         return None
@@ -182,6 +221,7 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
         ok = list(tail) in (
             ["--version"],
             ["-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"],
+            ["-I", "-B", "-m", "decoy", "--version"],
             ["-I", "-c", _PLATFORM_PROBE],
         )
         return build_bundle.child_env(bin_dir) if ok else None
@@ -189,18 +229,33 @@ def _env_for(argv: Sequence[str], bundled_python: str | Path | None) -> dict[str
         ok = len(tail) == 7 and tail[:5] == ["-m", "build", "--wheel", "--no-isolation", "--outdir"]
         return build_bundle.child_env(bin_dir) if ok and _path(tail[5]) and _path(tail[6]) else None
     if _same_file(head, shutil.which("git")):
-        return build_bundle.child_env(bin_dir) if _git(tail) else None
+        if not _git(tail, cwd):
+            return None
+        # A read must not take the index lock: it could block a concurrent writer of the checkout.
+        extra = {"GIT_OPTIONAL_LOCKS": "0"} if _git_read(tail) else {}
+        return build_bundle.child_env(bin_dir) | extra
+    if _same_file(head, shutil.which("bash")) and _sbom_shape(tail):
+        uv = shutil.which("uv")
+        # sbom.sh needs uv on PATH and a home for uv's cache, and nothing else of the caller's.
+        if cwd is None or uv is None:
+            return None
+        return build_bundle.child_env(Path(uv).parent) | {"HOME": str(cwd)}
     return None
 
 
 def _run_tool(
-    argv: Sequence[str], *, bundled_python: str | Path | None = None, cwd: Path | None = None
-) -> subprocess.CompletedProcess[str]:
-    """Run one release tool. The result is returned unchecked."""
-    env = _env_for(argv, bundled_python)
+    argv: Sequence[str],
+    *,
+    bundled_python: str | Path | None = None,
+    cwd: Path | None = None,
+    text: bool = True,
+) -> subprocess.CompletedProcess[Any]:
+    """Run one release tool. The result is returned unchecked. ``text=False`` returns the raw
+    stdout bytes, for a caller that compares them exactly."""
+    env = _env_for(argv, bundled_python, cwd)
     if env is None:
         raise StepFailed("release_tool_refused")
-    return subprocess.run(list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, text=True)
+    return subprocess.run(list(argv), env=env, cwd=cwd, stdout=subprocess.PIPE, text=text)
 
 
 # ---------------------------------------------------------------- native companion custody
@@ -322,9 +377,8 @@ def download_closure(
 # ---------------------------------------------------------------- engine source and CLI/engine wheels
 
 
-def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
-    """Check out the engine commit that ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
-    dest = _fresh_dir(dest)
+def engine_pin(dev_lock: Path) -> str:
+    """The one engine commit ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
     found = [
         m
         for m in map(_ENGINE_LINE.fullmatch, dev_lock.read_text(encoding="utf-8").splitlines())
@@ -335,10 +389,30 @@ def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
     repo, sha = found[0].groups()
     if repo != release_identity.ENGINE_REPO or not _SHA40.fullmatch(sha):
         raise StepFailed("release_identity_mismatch")
+    return sha
+
+
+def engine_tag(pyproject: Path) -> str:
+    """`v<X.Y.Z>` of the one exact ``decoy-engine==X.Y.Z`` dependency of ``pyproject.toml``."""
+    try:
+        deps = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["dependencies"]
+        engines = [d for d in deps if canonicalize_name(Requirement(d).name) == "decoy-engine"]
+    except (OSError, ValueError, KeyError, TypeError):
+        raise StepFailed("release_identity_mismatch") from None
+    match = _ENGINE_DEP.fullmatch(engines[0]) if len(engines) == 1 else None
+    if match is None:
+        raise StepFailed("release_identity_mismatch")
+    return f"v{match.group(1)}"
+
+
+def fetch_engine_source(*, dev_lock: Path, dest: Path) -> Path:
+    """Check out the engine commit that ``requirements-dev.lock`` pins, from ``ENGINE_REPO`` only."""
+    dest = _fresh_dir(dest)
+    sha = engine_pin(dev_lock)
     git = shutil.which("git")
     if git is None:
         raise StepFailed("release_tool_failed")
-    url = f"https://github.com/{repo}"
+    url = f"https://github.com/{release_identity.ENGINE_REPO}"
     for tail in (
         ["init", "-q"],
         ["fetch", "-q", "--depth", "1", url, sha],
@@ -426,17 +500,6 @@ def pack_stage(stage: Path, tar_path: Path) -> Path:
     return tar_path
 
 
-def _runnable(root: Path) -> bool:
-    """The launcher and the resolved interpreter are executable files inside ``root``. The manifest
-    holds no modes, so a lost exec bit would otherwise pass and be archived as 0644."""
-    root = root.resolve()
-    interpreter = (root / "python" / "bin" / "python3").resolve()
-    return all(
-        path.is_file() and bool(path.stat().st_mode & 0o100) and root in path.parents
-        for path in (root / "decoy", interpreter)
-    )
-
-
 def open_stage(tar_path: Path, dest: Path) -> Path:
     """Unpack a packed stage into ``dest`` and prove it is the stage that was manifested."""
     dest = _fresh_dir(dest)
@@ -451,18 +514,7 @@ def open_stage(tar_path: Path, dest: Path) -> Path:
             tar.extractall(dest, members=members, filter="data")
         except tarfile.FilterError:
             raise StepFailed("stage_member_unsafe") from None
-    try:
-        shipped = (dest / manifest_mod.MANIFEST_NAME).read_bytes()
-        doc = json.loads(shipped)
-        fresh = signing.canonical_bytes(
-            manifest_mod.compute_manifest(dest, version=doc["version"], target=doc["target"])
-        )
-        # compute_manifest skips bytecode caches, so the verifier must still reject any on disk.
-        clean = fresh == shipped and not manifest_mod.verify_manifest(doc, dest)
-        clean = clean and _runnable(dest)
-    except (OSError, ValueError, KeyError, TypeError):
-        clean = False
-    if not clean:
+    if not build_bundle.stage_tree_clean(dest):
         raise StepFailed("stage_manifest_mismatch")
     # The recompute above trusts the manifest's own version and target, so compare them with the stage.
     build_bundle.check_stage_identity(dest)

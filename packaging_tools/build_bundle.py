@@ -152,9 +152,14 @@ def _write_launcher(stage: Path) -> None:
     launcher.chmod(0o755)
 
 
-def _write_bundle_info(stage: Path, *, version: str, target: str) -> None:
+def bundle_info_bytes(version: str, target: str) -> bytes:
+    """The bytes of ``BUNDLE_INFO.json``: the one place the file is made."""
     info = {"schema_version": "cli-bundle-info/v1", "version": version, "target": target}
-    (stage / "BUNDLE_INFO.json").write_bytes(canonical_bytes(info))
+    return canonical_bytes(info)
+
+
+def _write_bundle_info(stage: Path, *, version: str, target: str) -> None:
+    (stage / "BUNDLE_INFO.json").write_bytes(bundle_info_bytes(version, target))
 
 
 def _deterministic_tar_gz(stage: Path, out_path: Path) -> None:
@@ -235,6 +240,41 @@ def assemble_stage(
     return stage
 
 
+def _runnable(root: Path) -> bool:
+    """The launcher and the resolved interpreter are executable files inside ``root``. The manifest
+    holds no modes, so a lost exec bit would otherwise pass and be archived as 0644."""
+    root = root.resolve()
+    interpreter = (root / "python" / "bin" / "python3").resolve()
+    return all(
+        path.is_file() and bool(path.stat().st_mode & 0o100) and root in path.parents
+        for path in (root / "decoy", interpreter)
+    )
+
+
+def stage_tree_clean(root: Path, *, version: str | None = None, target: str | None = None) -> bool:
+    """True when the tree at ``root`` is the stage that was manifested: the shipped manifest equals
+    `compute_manifest` recomputed, `verify_manifest` is clean (it also rejects bytecode caches), and
+    the launcher and interpreter are executable. With ``version`` and ``target`` the recompute uses
+    them instead of the manifest's own, and ``BUNDLE_INFO.json`` must be `bundle_info_bytes` of
+    them. Returns a bool and raises nothing, so each caller keeps its own refusal code."""
+    try:
+        shipped = (root / manifest_mod.MANIFEST_NAME).read_bytes()
+        doc = json.loads(shipped)
+        want_version = doc["version"] if version is None else version
+        want_target = doc["target"] if target is None else target
+        fresh = canonical_bytes(
+            manifest_mod.compute_manifest(root, version=want_version, target=want_target)
+        )
+        clean = fresh == shipped and not manifest_mod.verify_manifest(doc, root)
+        clean = clean and _runnable(root)
+        if version is not None and target is not None:
+            info = (root / "BUNDLE_INFO.json").read_bytes()
+            clean = clean and info == bundle_info_bytes(version, target)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+    return clean
+
+
 def check_stage_identity(stage: Path) -> None:
     """The version and target in ``manifest.json`` must equal ``BUNDLE_INFO.json``. The archive is
     named and signed from the manifest, so a changed field there would be shipped under the wrong name."""
@@ -274,7 +314,7 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
         stage_sig.unlink(missing_ok=True)
     sha = manifest_mod.sha256_file(tarball)
     sha_path = tarball.with_name(tarball.name + ".sha256")
-    sha_path.write_text(f"{sha}  {tarball.name}\n", encoding="utf-8")
+    sha_path.write_bytes(manifest_mod.checksum_line(sha, tarball.name))
 
     result = {"stage": stage, "tarball": tarball, "sha256": sha_path}
     if private_key is not None:

@@ -232,13 +232,32 @@ def test_no_canary_or_identifying_substring_reaches_any_byte(
         }
 
 
+def _assert_canary_at_the_engine_producer(repo: Path) -> None:
+    """The positive control: the unsafe prose really exists where the engine raises it.
+
+    Since F31 AC1c the CLI does not copy it, so `decoy validate` no longer shows it. The control
+    reads the engine's own exception, so the test still fails if the canary stops being planted.
+    """
+    import yaml
+    from decoy_engine.plan import PlanCompileError
+
+    from decoy.cli.gate import validated_dump
+    from decoy.cli.gate._validated import run_config_only_checks
+
+    raw = yaml.safe_load((repo / "pipeline.yaml").read_text(encoding="utf-8"))
+    with pytest.raises(PlanCompileError) as raised:
+        run_config_only_checks(raw, base_dir=repo, validated=validated_dump(raw))
+    assert CANARIES["exception"] in raised.value.message
+
+
 def test_exception_prose_is_never_echoed(tmp_path: Path) -> None:
     """`str(exc)` of the real engine/git failures carries the canaries and the temp root."""
     for scenario in ("finding", "partial"):
         case = build(tmp_path / scenario, scenario)
         direct = run_decoy(["validate", "pipeline.yaml", "--json"], case.repo)
         if scenario == "finding":
-            assert CANARIES["exception"] in direct.stdout  # the unsafe prose really exists upstream
+            _assert_canary_at_the_engine_producer(case.repo)
+            assert CANARIES["exception"] not in direct.stdout + direct.stderr  # F31 AC1c
         proc = ci_check(case.repo, "--format", "json", "--verbose")
         assert parse_stdout(proc)["status"] == EXPECTED[scenario][0]
         assert CANARIES["exception"] not in proc.stdout + proc.stderr

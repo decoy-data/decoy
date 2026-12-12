@@ -11,7 +11,7 @@ from pathlib import Path
 
 from rich.text import Text
 
-from decoy._safe_messages import name_text
+from decoy._safe_messages import token_text
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     DeliveryHooks,
@@ -280,7 +280,7 @@ def deliver(ctx: RunContext) -> None:
         note_cleanup(ctx)
     if receipt.state == "nothing" and decision.deliver:
         cause = None if receipt.cause is None else str(receipt.cause)
-        shown = name_text(cause) if cause else SafeText.const("no cause reported")
+        shown = token_text(cause) if cause else SafeText.const("no cause reported")
         raise DeliveryRefusal(
             SafeText.literal_template(
                 "nothing was delivered ({cause}); the previous run stays current.",

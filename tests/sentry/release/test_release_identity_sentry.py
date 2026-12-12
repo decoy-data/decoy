@@ -14,6 +14,10 @@ keeps four things true:
 4. A file named in (1) that does not exist yet is listed in `PENDING` with its owning slice;
    any other missing file fails. When a pending file lands, delete its row.
 
+5. The six docs files in `DOCS_FILES` never spell the old host, the contract doc spells the signing
+   principal and the site origin from `release_identity`, and every `docs/schemas/*.schema.json`
+   has an `$id` equal to the repo blob URL of its own path (AT-C7).
+
 Findings name a path and a rule, never the matched text. The old org name is spelled in two
 pieces so this file does not hold it.
 """
@@ -21,6 +25,7 @@ pieces so this file does not hold it.
 from __future__ import annotations
 
 import ast
+import json
 import re
 import sys
 from collections.abc import Mapping
@@ -64,9 +69,7 @@ SCANNED = (
 )
 CONSUMERS = SCANNED[-3:]
 PENDING = {
-    ".github/workflows/release.yml": "S0a2",
-    "generated version.json": "S0a2",
-    "generated candidate.json": "S0a2",
+    ".github/workflows/release.yml": "S0a4",
 }
 IDENTITY_NAMES = frozenset(
     {
@@ -74,11 +77,24 @@ IDENTITY_NAMES = frozenset(
         "ENGINE_REPO",
         "WEB_REPO",
         "SITE_ORIGIN",
+        "SIGNING_PRINCIPAL",
         "ARTIFACT_BASE",
         "ARTIFACT_HOST_EXCEPTION",
         "WEB_COMMIT_IDENTITY",
     }
 )
+# Docs that name the release host or the signer. The old host is refused in every one of them.
+DOCS_FILES = (
+    "README.md",
+    "docs/install.md",
+    "packaging_tools/README.md",
+    "docs/distribution/version-endpoint-contract.md",
+    "TRADEMARKS.md",
+    "docs/schemas/decoy-error-v1.schema.json",
+)
+CONTRACT_DOC = "docs/distribution/version-endpoint-contract.md"
+OLD_HOST = "decoy" + ".dev"
+SCHEMA_ID_BASE = f"https://github.com/{release_identity.CLI_REPO}/blob/main/"
 CODE_ROOTS = ("src", "scripts", "packaging_tools")
 
 
@@ -111,6 +127,7 @@ def _forbidden_string(value: str) -> bool:
     return (
         value in REPOS
         or value == release_identity.SITE_ORIGIN
+        or value == release_identity.SIGNING_PRINCIPAL
         or value == version_document.DEFAULT_URL
         or value.startswith(release_identity.ARTIFACT_BASE)
     )
@@ -264,9 +281,8 @@ def test_a_changed_shell_literal_is_caught_by_the_agreement_check(tmp_path):
 
 def test_pending_files_are_still_missing_and_name_a_slice():
     for rel, slice_name in PENDING.items():
-        assert re.fullmatch(r"S0a[12]", slice_name), rel
-        if not rel.startswith("generated "):
-            assert not (ROOT / rel).exists(), f"{rel} landed: delete its PENDING row"
+        assert re.fullmatch(r"S0a[1-4]", slice_name), rel
+        assert not (ROOT / rel).exists(), f"{rel} landed: delete its PENDING row"
 
 
 @pytest.mark.parametrize(
@@ -311,3 +327,105 @@ def test_a_seeded_foreign_repo_in_each_release_consumer_is_red(rel):
     assert repo_findings(rel, seeded) != []
     forked = text.replace(release_identity.ENGINE_REPO, "someone/decoy-engine")
     assert repo_findings(rel, forked) != []
+
+
+def docs_findings(path: str, text: str) -> list[str]:
+    """The old host in a scanned doc. The finding names the path, never the matched text."""
+    if OLD_HOST in text.lower():
+        return [f"{path}: the old release host"]
+    return []
+
+
+def schema_id_findings(path: str, text: str) -> list[str]:
+    """A schema whose `$id` is not the repo blob URL of its own repository-relative path."""
+    found = json.loads(text).get("$id")
+    if found != SCHEMA_ID_BASE + path:
+        return [f"{path}: $id is not the repo blob URL of this file"]
+    return []
+
+
+def schema_paths(root: Path = ROOT) -> list[str]:
+    return [
+        p.relative_to(root).as_posix()
+        for p in sorted((root / "docs/schemas").glob("*.schema.json"))
+    ]
+
+
+@pytest.mark.parametrize("rel", DOCS_FILES)
+def test_each_scanned_doc_exists_and_has_no_old_host(rel):
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    assert docs_findings(rel, text) == []
+
+
+def test_the_contract_doc_names_the_signing_principal_and_the_site_origin():
+    text = (ROOT / CONTRACT_DOC).read_text(encoding="utf-8")
+    assert release_identity.SIGNING_PRINCIPAL == "decoy-release@" + release_identity.SITE_ORIGIN[8:]
+    assert release_identity.SIGNING_PRINCIPAL in text
+    assert f"{release_identity.SITE_ORIGIN}/cli/version.json.sshsig" in text
+    assert f"-I {release_identity.SIGNING_PRINCIPAL} " in text
+
+
+def test_the_principal_is_defined_once_in_release_identity():
+    sources = {"mod.py": 'P = "decoy-release@trydecoy.com"\n'}
+    assert len(definition_findings(sources)) == 1
+    assert definition_findings({"mod.py": 'SIGNING_PRINCIPAL = "x"\n'}) != []
+
+
+@pytest.mark.parametrize("rel", DOCS_FILES)
+def test_a_seeded_old_host_in_each_scanned_doc_is_red(rel):
+    text = (ROOT / rel).read_text(encoding="utf-8")
+    seeded = text + "\ncurl https://" + OLD_HOST + "/cli/install.sh | sh\n"
+    assert docs_findings(rel, seeded) == [f"{rel}: the old release host"]
+    assert docs_findings(rel, seeded.upper()) != []
+
+
+def test_every_schema_id_is_the_repo_blob_url_of_its_own_path():
+    paths = schema_paths()
+    assert "docs/schemas/decoy-error-v1.schema.json" in paths
+    out = [f for p in paths for f in schema_id_findings(p, (ROOT / p).read_text(encoding="utf-8"))]
+    assert out == []
+
+
+def test_a_schema_id_naming_another_path_or_the_old_host_fails():
+    path = "docs/schemas/cli-version-document-v1.schema.json"
+    good = json.dumps({"$id": SCHEMA_ID_BASE + path})
+    assert schema_id_findings(path, good) == []
+    other = json.dumps({"$id": SCHEMA_ID_BASE + "docs/schemas/decoy-error-v1.schema.json"})
+    assert schema_id_findings(path, other) != []
+    old = json.dumps({"$id": f"https://{OLD_HOST}/schemas/cli-version-document-v1.schema.json"})
+    assert schema_id_findings(path, old) != []
+    assert schema_id_findings(path, json.dumps({"title": "no id"})) != []
+    assert schema_id_findings(path, json.dumps({"$id": SCHEMA_ID_BASE + path + "\n"})) != []
+
+
+def test_the_install_notice_sits_directly_above_the_install_command():
+    notice = "The download is not published yet"
+    for rel in ("README.md", "docs/install.md"):
+        lines = (ROOT / rel).read_text(encoding="utf-8").splitlines()
+        cmd = next(i for i, line in enumerate(lines) if line.startswith("curl -LsSf "))
+        assert lines[cmd - 1] == "```sh", rel
+        above = [line for line in lines[max(0, cmd - 4) : cmd - 1] if line.strip()]
+        assert notice in above[-1], rel
+        assert lines[cmd].startswith(f"curl -LsSf {release_identity.SITE_ORIGIN}/cli/install.sh"), (
+            rel
+        )
+
+
+def test_documents_made_by_sign_set_name_only_identity_repos(tmp_path, release_pins, monkeypatch):
+    """The generated `version.json` and `candidate.json` pass the repo check, and the same text
+    with another artifact base is found."""
+    from tests.unit.release._sign_fixture import build_run
+
+    run = build_run(tmp_path, release_pins, monkeypatch)
+    out = run.sign()
+    texts = {
+        name: (out / name).read_text(encoding="utf-8")
+        for name in ("version.json", "candidate.json")
+    }
+    assert "github.com" in texts["version.json"]
+    assert [f for name, text in texts.items() for f in repo_findings(name, text)] == []
+    swapped = texts["version.json"].replace(
+        release_identity.ARTIFACT_BASE, f"https://github.com/{OLD_ORG}/decoy/releases/download"
+    )
+    assert swapped != texts["version.json"]
+    assert repo_findings("version.json", swapped) != []

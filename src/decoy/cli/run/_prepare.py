@@ -11,7 +11,7 @@ from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
 from decoy._config_file import read_config_bytes
-from decoy._safe_messages import joined, name_text
+from decoy._safe_messages import joined, name_text, token_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
 from decoy.cli.gate import (
@@ -146,7 +146,7 @@ def refuse_preview(ctx: RunContext) -> None:
 
     assert ctx.rows is not None
     flags = [
-        name_text(name)
+        token_text(name)
         for name, given in (
             ("--chunked", ctx.chunked),
             ("--chunk-size", ctx.chunk_size is not None),
@@ -209,7 +209,7 @@ def refuse_sample(ctx: RunContext) -> None:
         if given(ctx):
             raise UsageRefusal(
                 SafeText.literal_template(
-                    "--sample cannot run with {flag}.", texts={"flag": name_text(flag)}
+                    "--sample cannot run with {flag}.", texts={"flag": token_text(flag)}
                 )
             )
     raw = ctx.raw_cfg

@@ -34,7 +34,7 @@ def rotated(tmp_path, release_pins, monkeypatch) -> SetFixture:
 
 
 def verify(fx: SetFixture) -> frozenset[str]:
-    return cand.verify_release_set(fx.dist, artifact_base=fx.base)
+    return cand.verify_release_set(fx.dist, expected=fx.expected, artifact_base=fx.base)
 
 
 def refuses(fx: SetFixture, code: str) -> None:

@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from decoy._display import Loc
+from decoy.cli.preflight import _text
 from decoy.cli.preflight._result import _PreflightAccumulator
 
 
@@ -23,27 +25,28 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
     if not isinstance(sources, dict):
         return
 
-    for table_name, src in sources.items():
+    for raw_name, src in sources.items():
         if not isinstance(src, dict):
             continue
+        key = str(raw_name)
 
         src_type = src.get("type") or "file"
         if src_type != "file":
             # Only file sources have a local path to check.
             # Non-file sources (database, API) are not checkable here.
             acc.add_pass(
-                name=f"source.{table_name}.type",
-                message=f"Source {table_name!r}: non-file type {src_type!r}; skipping local file check.",
-                location=f"sources.{table_name}.type",
+                name=Loc.of("source", key, "type"),
+                message=_text.source_not_file_type(str(raw_name), str(src_type)),
+                location=Loc.of("sources", key, "type"),
             )
             continue
 
         src_path_str = src.get("path")
         if not src_path_str:
             acc.add_fail(
-                name=f"source.{table_name}.path",
-                message=f"Source {table_name!r}: no 'path' declared.",
-                location=f"sources.{table_name}.path",
+                name=Loc.of("source", key, "path"),
+                message=_text.source_no_path(str(raw_name)),
+                location=Loc.of("sources", key, "path"),
             )
             continue
 
@@ -52,17 +55,17 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
             src_path = base_dir / src_path
         if not src_path.exists():
             acc.add_fail(
-                name=f"source.{table_name}.exists",
-                message=f"Source file not found: {src_path_str}",
-                location=f"sources.{table_name}.path",
+                name=Loc.of("source", key, "exists"),
+                message=_text.source_not_found(src_path_str),
+                location=Loc.of("sources", key, "path"),
             )
             continue
 
         if not src_path.is_file():
             acc.add_fail(
-                name=f"source.{table_name}.is_file",
-                message=f"Source path is not a regular file: {src_path_str}",
-                location=f"sources.{table_name}.path",
+                name=Loc.of("source", key, "is_file"),
+                message=_text.source_not_regular(src_path_str),
+                location=Loc.of("sources", key, "path"),
             )
             continue
 
@@ -72,16 +75,16 @@ def _check_source_files(raw: dict[str, Any], base_dir: Path, acc: _PreflightAccu
                 fh.read(0)
         except OSError as exc:
             acc.add_fail(
-                name=f"source.{table_name}.readable",
-                message=f"Source file not readable: {src_path_str}: {exc}",
-                location=f"sources.{table_name}.path",
+                name=Loc.of("source", key, "readable"),
+                message=_text.source_unreadable(src_path_str, exc),
+                location=Loc.of("sources", key, "path"),
             )
             continue
 
         acc.add_pass(
-            name=f"source.{table_name}.exists",
-            message=f"Source file exists and is readable: {src_path_str}",
-            location=f"sources.{table_name}.path",
+            name=Loc.of("source", key, "exists"),
+            message=_text.source_readable(src_path_str),
+            location=Loc.of("sources", key, "path"),
         )
 
 
@@ -96,29 +99,30 @@ def _check_target_overwrite(raw: dict[str, Any], acc: _PreflightAccumulator, bas
 
     layout = RunLayout.fixed(base)
     targets = raw.get("targets")
-    for table_name, target in targets.items() if isinstance(targets, dict) else ():
+    for raw_name, target in targets.items() if isinstance(targets, dict) else ():
         if not isinstance(target, dict) or target.get("type") not in ("file", None):
             continue
+        key = str(raw_name)
         out_path_str = target.get("path")
         if not is_absolute_local(out_path_str):
             continue
-        location = f"targets.{table_name}.path"
+        location = Loc.of("targets", key, "path")
         try:
             out_path = layout.place_target(out_path_str)
             exists = out_path.exists()
             writable = exists or target_parent_writable(out_path)
         except (ValueError, OSError, LayoutError):
-            msg = f"Output target path for table {table_name} is invalid."
-            acc.add_warn(f"target.{table_name}.path_invalid", msg, location)
+            msg = _text.target_path_invalid(str(raw_name))
+            acc.add_warn(Loc.of("target", key, "path_invalid"), msg, location)
             continue
         if exists:
-            msg = f"Output target already exists and would be overwritten: {out_path_str}"
+            msg = _text.target_would_overwrite(out_path_str)
             acc.add_warn(
-                name=f"target.{table_name}.would_overwrite", message=msg, location=location
+                name=Loc.of("target", key, "would_overwrite"), message=msg, location=location
             )
         elif not writable:
-            msg = f"Output target directory for table {table_name} cannot be created or written."
-            acc.add_warn(f"target.{table_name}.parent_unwritable", msg, location)
+            msg = _text.target_parent_unwritable(str(raw_name))
+            acc.add_warn(Loc.of("target", key, "parent_unwritable"), msg, location)
 
 
 def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
@@ -132,24 +136,20 @@ def _check_native(raw: dict[str, Any], acc: _PreflightAccumulator) -> None:
     if status.ok:
         acc.add_pass(
             name="native.companion",
-            message=(
-                f"native companion present and healthy "
-                f"(v{_native_gate.sanitize_abi(status.version)})."
-            ),
+            message=_text.native_healthy(_native_gate.sanitize_abi(status.version)),
         )
     elif status.present:
         acc.add_warn(
             name="native.companion",
-            message=(
-                f"native companion present but not usable ({status.reason}) -- "
-                f"expected ABI {status.abi_expected}, got "
-                f"{_native_gate.sanitize_abi(status.abi_actual)!r}. A default "
-                "run falls back to Python; --native refuses."
+            message=_text.native_unusable(
+                status.reason,
+                status.abi_expected,
+                _native_gate.sanitize_abi(status.abi_actual),
             ),
             code=status.reason,
         )
     else:
         acc.add_pass(
             name="native.companion",
-            message="native companion not installed; masking runs on the Python fallback.",
+            message=_text.native_absent(),
         )
