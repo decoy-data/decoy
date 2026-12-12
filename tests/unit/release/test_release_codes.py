@@ -21,6 +21,7 @@ WALKED = (
     "packaging_tools/release_expectations.py",
     "packaging_tools/smoke_install.py",
     "packaging_tools/_verified_install.py",
+    "packaging_tools/build_bundle.py",
     "packaging_tools/smoke_*.py",
     "packaging_tools/smoke/*.py",
     "scripts/release/_rel_*.py",

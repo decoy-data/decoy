@@ -192,6 +192,28 @@ def _sbom_shape(tail: Sequence[str]) -> bool:
     return _path(rest[2]) and (rest[1] == "--validate" or _path(rest[1]))
 
 
+def make_sbom(pins: Path, version: str, work: Path) -> bytes:
+    """`sbom.sh` over ``pins``, then its own validation. One read of the bytes. The tool output goes
+    to ``work``, which the caller owns; the tool runs in a fresh working directory of its own."""
+    bash, uv = shutil.which("bash"), shutil.which("uv")
+    if bash is None or uv is None:
+        raise StepFailed("release_tool_failed")
+    script = str(sbom_script())
+    made = work / candidate.sbom_name(version)
+    with tempfile.TemporaryDirectory(prefix="decoy-sbom-") as cwd:
+        if _run_tool([bash, script, str(pins), str(made)], cwd=Path(cwd)).returncode != 0:
+            raise StepFailed("release_tool_failed")
+        checked = _run_tool([bash, script, "--validate", str(made)], cwd=Path(cwd))
+    if checked.returncode != 0:
+        raise StepFailed("candidate_sbom_invalid")
+    try:
+        data = made.read_bytes()
+        candidate.check_sbom_bytes(data, version)
+    except (OSError, ValueError):
+        raise StepFailed("candidate_sbom_invalid") from None
+    return data
+
+
 def _git(a: Sequence[str], cwd: Path | None = None) -> bool:
     if _git_read(a):
         return cwd is not None and _same_file(str(cwd), ROOT)
@@ -481,6 +503,12 @@ def stage(
             out_dir=out_dir,
             native_version=inputs.native_version,
         )
+    # The SBOM describes this stage: its pin list and the tool output live outside the stage.
+    with tempfile.TemporaryDirectory(prefix="decoy-stage-sbom-") as tmp:
+        work = Path(tmp)
+        pins = work / "pins.txt"
+        pins.write_text(build_bundle.stage_pins(staged, root=ROOT), encoding="utf-8")
+        build_bundle.add_sbom(staged, make_sbom(pins, version, work))
     inside = staged / "python" / "bin" / "python3"
     # -B: the manifest is already written, so the check must not add a __pycache__ to the stage.
     check = _run_tool(

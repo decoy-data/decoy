@@ -24,20 +24,30 @@ shipped (hashed into the manifest, not rewritten).
 from __future__ import annotations
 
 import argparse
+import importlib.metadata
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tarfile
 from pathlib import Path
 
+from packaging.utils import canonicalize_name
+from packaging.version import Version
+
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import targets as targets_mod
 from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
+
+try:
+    import tomllib
+except ModuleNotFoundError:  # Python 3.10
+    import tomli as tomllib  # type: ignore[no-redef]
 
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
 # toolchains use; any constant works as long as it is constant).
@@ -162,6 +172,84 @@ def _write_bundle_info(stage: Path, *, version: str, target: str) -> None:
     (stage / "BUNDLE_INFO.json").write_bytes(bundle_info_bytes(version, target))
 
 
+SBOM_NAME = "sbom.cdx.json"
+LEGAL_FILES = ("LICENSE.md", "NOTICE")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+# The grammar `scripts/release/sbom_checks.py` accepts for a pin list name, after PEP 503.
+_CANONICAL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+
+
+def _write_manifest(stage: Path) -> None:
+    """The one place the unsigned manifest is made. Version and target come from the stage's own
+    ``BUNDLE_INFO.json``, so a later file added to the stage is covered by the same rule."""
+    try:
+        info = json.loads((stage / "BUNDLE_INFO.json").read_bytes())
+        man = manifest_mod.compute_manifest(stage, version=info["version"], target=info["target"])
+    except (OSError, ValueError, KeyError, TypeError):
+        man = None
+    if man is None:
+        raise StepFailed("release_identity_mismatch")
+    (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(man))
+
+
+def _copy_legal_files(stage: Path) -> None:
+    """The licence and notice of the checkout go to the stage root, before the manifest is made."""
+    texts: list[bytes] = []
+    try:
+        texts = [(REPO_ROOT / name).read_bytes() for name in LEGAL_FILES]
+    except OSError:
+        pass
+    if len(texts) != len(LEGAL_FILES):
+        raise StepFailed("bundle_legal_file_missing")
+    for name, text in zip(LEGAL_FILES, texts, strict=True):
+        (stage / name).write_bytes(text)
+
+
+def _installed_pins(stage: Path, root: Path) -> str:
+    info = json.loads((stage / "BUNDLE_INFO.json").read_bytes())
+    bundle_version = Version(info["version"])
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    root_name = canonicalize_name(project["name"])
+    sites = sorted(stage.glob("python/lib/python3.*/site-packages"))
+    if len(sites) != 1:
+        raise ValueError("site-packages")
+    found: list[tuple[str, Version]] = []
+    for dist in importlib.metadata.distributions(path=[str(sites[0])]):
+        names, versions = dist.metadata.get_all("Name"), dist.metadata.get_all("Version")
+        if not names or not versions or len(names) != 1 or len(versions) != 1:
+            raise ValueError("metadata")
+        name = canonicalize_name(names[0])
+        if not _CANONICAL_NAME.fullmatch(name):
+            raise ValueError("name")
+        found.append((name, Version(versions[0])))
+    if len({name for name, _ in found}) != len(found):
+        raise ValueError("duplicate")
+    if [v for n, v in found if n == root_name] != [bundle_version]:
+        raise ValueError("root")
+    return "".join(f"{n}=={v}\n" for n, v in sorted(found) if n != root_name)
+
+
+def stage_pins(stage: Path, *, root: Path) -> str:
+    """One ``name==version`` line per distribution installed in the stage's own ``site-packages``,
+    read from its ``dist-info`` records: PEP 503 names, PEP 440 versions, sorted. The root project
+    (the checkout's ``[project]`` name, at the bundle version) is left out, because CycloneDX holds
+    it in ``metadata.component``. No interpreter runs, so no bytecode cache can appear. A refusal
+    names no path, value or exception text."""
+    try:
+        lines: str | None = _installed_pins(stage, root)
+    except (OSError, ValueError, KeyError, TypeError):
+        lines = None
+    if lines is None:
+        raise StepFailed("candidate_sbom_invalid")
+    return lines
+
+
+def add_sbom(stage: Path, data: bytes) -> None:
+    """Put the SBOM at the stage root and cover it with the manifest."""
+    (stage / SBOM_NAME).write_bytes(data)
+    _write_manifest(stage)
+
+
 def _deterministic_tar_gz(stage: Path, out_path: Path) -> None:
     """Write a reproducible .tar.gz of ``stage`` (sorted entries, fixed mtime/uid/gid,
     normalized modes, no gzip mtime). Top-level dir in the archive is the bundle name."""
@@ -235,8 +323,8 @@ def assemble_stage(
     _write_launcher(stage)
     _write_bundle_info(stage, version=version, target=target)
 
-    man = manifest_mod.compute_manifest(stage, version=version, target=target)
-    (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(man))
+    _copy_legal_files(stage)
+    _write_manifest(stage)
     return stage
 
 

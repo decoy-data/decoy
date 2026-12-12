@@ -15,7 +15,6 @@ import datetime as dt
 import json
 import os
 import shutil
-import tempfile
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -98,27 +97,8 @@ def _resolve_identity() -> SetIdentity:
 
 
 def _make_sbom(version: str, work: Path) -> bytes:
-    """`sbom.sh` over the checkout's pin list, then its own validation. One read of the bytes."""
-    bash, uv = shutil.which("bash"), shutil.which("uv")
-    if bash is None or uv is None:
-        raise StepFailed("release_tool_failed")
-    script = str(_rel_inputs.sbom_script())
-    made = work / candidate.sbom_name(version)
-    pins = str(_rel_inputs.ROOT / "requirements-certified.txt")
-    with tempfile.TemporaryDirectory(prefix="decoy-sbom-") as cwd:
-        if _rel_inputs._run_tool([bash, script, pins, str(made)], cwd=Path(cwd)).returncode != 0:
-            raise StepFailed("release_tool_failed")
-        checked = _rel_inputs._run_tool([bash, script, "--validate", str(made)], cwd=Path(cwd))
-    if checked.returncode != 0:
-        raise StepFailed("candidate_sbom_invalid")
-    try:
-        data = made.read_bytes()
-        candidate.check_sbom_bytes(data, version)
-    except OSError:
-        raise StepFailed("candidate_sbom_invalid") from None
-    except ValueError as error:
-        raise _code(error) from None
-    return data
+    """The SBOM of the certified pin list of the checkout. S2 replaces it with the bundle's own."""
+    return _rel_inputs.make_sbom(_rel_inputs.ROOT / "requirements-certified.txt", version, work)
 
 
 def _open_stages(

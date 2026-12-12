@@ -297,10 +297,21 @@ def test_dev_profile_lock_is_refused(tmp_path):
     assert not out.exists()
 
 
-def test_no_arguments_sboms_the_certified_runtime_pin_list(tmp_path):
+def test_no_arguments_is_a_usage_error_and_writes_nothing(tmp_path):
+    """There is no default pin list: a bare call must not pick the certified profile."""
     _require_uv()
     r = subprocess.run(
-        ["bash", str(_SCRIPT)],
+        ["bash", str(_SCRIPT)], capture_output=True, text=True, cwd=tmp_path, check=False
+    )
+    assert r.returncode == 2
+    assert "usage:" in r.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_certified_pin_list_is_passed_by_name_and_written_to_the_default_output(tmp_path):
+    _require_uv()
+    r = subprocess.run(
+        ["bash", str(_SCRIPT), str(_RELEASE_PINS)],
         capture_output=True,
         text=True,
         cwd=tmp_path,
@@ -316,6 +327,13 @@ def test_no_arguments_sboms_the_certified_runtime_pin_list(tmp_path):
     assert sbom["metadata"]["component"]["name"] == "decoy-cli"
     # No dev tooling in the runtime SBOM.
     assert not {"pytest", "ruff", "mypy"} & {c["name"] for c in sbom["components"]}
+    checked = subprocess.run(
+        ["bash", str(_SCRIPT), "--validate", str(tmp_path / "sbom.cdx.json")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
 
 
 # --- hashed tool environment ------------------------------------------------
