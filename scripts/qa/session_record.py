@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import re
+import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -294,10 +295,19 @@ def _pairing(kind: str, pass_dir: Path, folder: Path) -> bytes:
 
 
 def _read_marker(path: Path) -> bytes | None:
-    """The marker's bytes, None when it is not there, and a refusal for any other read error."""
+    """The marker's bytes, None when it is not there, and a refusal for any other read error or
+    for anything that is not a regular file (a FIFO opens at once and is refused, never read)."""
     bad = False
     try:
-        return path.read_bytes()
+        fd = io.open_read_nofollow(path)
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                bad = True
+            else:
+                with os.fdopen(fd, "rb", closefd=False) as handle:
+                    return handle.read()
+        finally:
+            os.close(fd)
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError:

@@ -238,22 +238,57 @@ def test_a_failed_write_step_never_blocks_a_good_retry(
     assert session_record.open_store(good, run) == store
 
 
+def _staging_name() -> str:
+    """The temporary name `staged_private` really gives the store marker."""
+    with io.staged_private(Path(tempfile.mkdtemp()) / session_record.BINDING) as staged:
+        return staged.path.name
+
+
 @pytest.mark.parametrize("beside_marker", [False, True])
 def test_a_leftover_staging_name_of_our_marker_does_not_block_the_pairing(
     tmp_path: Path, beside_marker: bool
 ) -> None:
-    """R6-1: a killed writer leaves `..run-pass-dir.<random>.part`; it is not a file of a record."""
+    """R6-1: a killed writer leaves a staging file of the marker; it is not a file of a record."""
     for name in ("findings", "other"):
         root, run = tmp_path / name, tmp_path / f"run-{name}" / PASS
         run.mkdir(parents=True)
         folder = (root / PASS).resolve()
         folder.mkdir(parents=True)
-        (folder / "..run-pass-dir.x1y2z3a4.part").write_bytes(b"")
+        (folder / _staging_name()).write_bytes(b"")
         if beside_marker:
             text = session_record._pairing(session_record.RUN, run.resolve(), folder)
             io.publish_private_once(folder / session_record.BINDING, text)
         store = session_record.open_store(root, run, create=session_record.RUN)
         assert session_record.open_store(root, run) == store
+
+
+def test_a_run_whose_first_attempt_left_staging_and_a_marker_pairs_at_a_fresh_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root, run, _ = _runs(tmp_path)
+    folder = (root / PASS).resolve()
+    folder.mkdir(parents=True)
+    (folder / _staging_name()).write_bytes(b"")
+    with monkeypatch.context() as m:
+        _fail_write_step(m, "run-link", run.resolve(), folder)
+        with pytest.raises(SessionRecordError, match="cannot be made"):
+            session_record.open_store(root, run, create=session_record.RUN)
+    assert not (run / session_record.PAIRED).exists()
+    fresh = tmp_path / "fresh"
+    assert session_record.open_store(fresh, run, create=session_record.RUN).folder.is_dir()
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs on this platform")
+@pytest.mark.parametrize("side", ["store", "run"])
+def test_a_fifo_at_a_marker_path_is_refused_and_never_read(tmp_path: Path, side: str) -> None:
+    """R7: a FIFO with no writer would hang a plain read; it is refused at once."""
+    root, run, _ = _runs(tmp_path)
+    folder = root / PASS
+    folder.mkdir(parents=True)
+    os.mkfifo(folder / session_record.BINDING if side == "store" else run / session_record.PAIRED)
+    for create in (None, session_record.RUN):
+        with pytest.raises(SessionRecordError, match="could not be read"):
+            session_record.open_store(root, run, create=create)
 
 
 @pytest.mark.parametrize("name", ["stray.txt", ".t1-001.toml.abcd1234.part"])
