@@ -12,7 +12,9 @@ Part of the roadmap: [ROADMAP.md](../ROADMAP.md). Path shorthand (`E:`, `C:`, `P
   (`e68b66c1`, replay by patch after R1).
 - **B-3** Marketing-web currency: `docs-src/` off the retired product name and the old command surface;
   `CLAIMS-AUDIT.md` complete; `/proof` synced to the catalog.
-- **D-5** Public Fumadocs launch-gate flip, aligned to FSL-1.1-ALv2 at launch.
+- **D-5** Public Fumadocs launch-gate flip, aligned to FSL-1.1-ALv2 at launch. Today `docsPublished` in
+  the site's `site.json` controls whether the docs build, and it is on. D-5 is the `prelaunch` flip in the same
+  file.
 - **GA-confidentiality freeze (audit packets 11 to 20):** 11.1 and the 12.1 residue land before the
   pre-GA to GA flip (rows 11, 13). 12.2 is closed on the full-frame path; chunked and native paths were
   read, not run. 20.1 is overstated ([findings-register.md](findings-register.md)).

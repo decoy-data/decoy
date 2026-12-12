@@ -14,10 +14,12 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from decoy.distribution.release_identity import SIGNING_PRINCIPAL
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SIGNER = REPO_ROOT / "packaging_tools" / "sign_release.py"
 INSTALL_SH = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
-IDENTITY, NAMESPACE = "decoy-release@decoy.dev", "decoy-release"
+IDENTITY, NAMESPACE = SIGNING_PRINCIPAL, "decoy-release"
 
 
 def _skip_reason() -> str:

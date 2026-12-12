@@ -158,6 +158,8 @@ DATA_FILES = frozenset(
         "tests/fixtures/release_freeze/json-shapes.json",
         # A grow-only list of tests that must carry the `serial` mark, not an allowlist (CLI-PAR S1).
         "tests/sentry/tooling/required_serial.toml",
+        # The shipped error schema; the release identity sentry checks its $id (RW-C2b).
+        "docs/schemas/decoy-error-v1.schema.json",
     }
 )
 
