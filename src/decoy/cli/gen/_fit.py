@@ -31,6 +31,20 @@ _COUNT_CHUNK = 100_000
 _CODE_SCAN_CHUNK = 50_000
 
 
+def parse_joint_pairs(specs: Iterable[str]) -> list[tuple[str, str]] | None:
+    """`--joint colA,colB` operands as column pairs, or None when any operand is malformed.
+
+    The one parser of the flag, shared by `fit` and `report fidelity`. A malformed operand is
+    never echoed: a caller shows a fixed message, because the operand can hold a value."""
+    pairs: list[tuple[str, str]] = []
+    for spec in specs:
+        parts = [p.strip() for p in spec.split(",") if p.strip()]
+        if len(parts) != 2:
+            return None
+        pairs.append((parts[0], parts[1]))
+    return pairs
+
+
 class FitSourceError(Exception):
     """The source cannot be fitted. `message` names files and columns, never a cell value."""
 
