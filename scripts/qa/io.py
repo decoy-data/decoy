@@ -114,6 +114,11 @@ def _ensure_parents(directory: Path) -> None:
         make_private_dir(level)
 
 
+def is_staging_name(name: str, target_name: str) -> bool:
+    """True for the temporary name `staged_private` gives a file that will be `target_name`."""
+    return name.startswith(f".{target_name}.") and name.endswith(".part")
+
+
 @contextlib.contextmanager
 def staged_private(target: Path, mode: int = PRIVATE_FILE) -> Iterator[StagedFile]:
     """Yield a `StagedFile` for `target`; remove the temporary file unless it was published."""
