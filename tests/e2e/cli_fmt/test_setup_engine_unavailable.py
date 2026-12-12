@@ -16,11 +16,12 @@ from pathlib import Path
 
 import pytest
 
-from decoy import _mask_secret
+from decoy import _mask_secret, _resources
 
 BREAKS = [
     "raise ImportError('simulated unavailable engine')",
     "raise OSError('native lib')",
+    "raise ValueError('bad dependency build')",
     "x = (",  # a truncated module: SyntaxError on import
 ]
 
@@ -51,7 +52,9 @@ def test_setup_json_keeps_its_error_when_the_engine_cannot_load(
     assert result.returncode == 1, result.stderr
     payload = json.loads(result.stdout)
     assert payload["code"] == "setup_detect"
-    assert "simulated" not in result.stdout and "native lib" not in result.stdout
+    assert payload["error"] == _resources._ENGINE_FREE_TEXT
+    for leak in ("simulated", "native lib", "bad dependency build"):
+        assert leak not in result.stdout
 
 
 @pytest.mark.parametrize("break_with", BREAKS)

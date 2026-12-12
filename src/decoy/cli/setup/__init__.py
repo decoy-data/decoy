@@ -13,6 +13,7 @@ import typer
 
 from decoy import _resources as host
 from decoy._atomic import AtomicWriteError
+from decoy._safe_messages import built_or_none
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.setup import _text
 from decoy.cli.setup._sections import SECTIONS, STEPS
@@ -163,11 +164,9 @@ def setup_command(
                 doc[section.name] = {**(owned if isinstance(owned, dict) else {}), **rendered}
             path = host.write_settings(json.dumps(doc, indent=2) + "\n")
     except host.ResourceError as exc:
-        # The refusal is chosen by the closed reason code; the error's own text is not read.
-        try:
-            refusal = _text.settings_refused(exc.code)
-        except (ImportError, OSError, SyntaxError):
-            refusal = exc.shown  # the engine cannot load: the one fixed fallback line
+        # The reason code picks the text; when the engine cannot load, `built_or_none` gives None
+        # for the same failures the lazy SafeMessageError falls back on, and its fixed line shows.
+        refusal = built_or_none(lambda code=exc.code: _text.settings_refused(code)) or exc.shown
         emit_error(state, "setup", refusal, code=f"setup_{exc.code}")
         raise typer.Exit(code=EXIT_USAGE) from None
     except AtomicWriteError as exc:

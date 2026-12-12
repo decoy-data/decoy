@@ -37,12 +37,12 @@ def writable_hint() -> SafeText:
     return _typed(SafeText.const("check the directory is writable."))
 
 
-def settings_refused(code: str) -> SafeText:
-    """The refusal for a `ResourceError` reason code. The words are the ones in
-    `_resources._reason_text`; a test pins the two tables together."""
+def settings_words() -> dict[str, SafeText]:
+    """The setup refusal for every `ResourceError` reason code. A test pins its keys to
+    `_resources.reason_codes()`, so a new reason cannot ship with the generic line."""
     from decoy_engine.safe_output import SafeText
 
-    words = {
+    return {
         "size": SafeText.const(
             'settings.json: must be a size such as 8GiB, 512MiB or 4000000000, or "auto"'
         ),
@@ -65,6 +65,14 @@ def settings_refused(code: str) -> SafeText:
             "settings.json: could not detect this host's value; set it explicitly"
         ),
     }
+
+
+def settings_refused(code: str) -> SafeText:
+    """The refusal for a `ResourceError` reason code. The words are the ones in
+    `_resources._reasons`; a test pins the two tables together."""
+    from decoy_engine.safe_output import SafeText
+
+    words = settings_words()
     fallback = SafeText.const("settings.json cannot be used")
     return _typed(words.get(code, fallback))
 
