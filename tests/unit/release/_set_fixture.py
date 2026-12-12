@@ -13,6 +13,7 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import tarfile
 import tempfile
 from collections.abc import Callable
@@ -53,24 +54,37 @@ def installer_text(key: Ed25519PrivateKey, ssh_key: Ed25519PrivateKey | None = N
     )
 
 
+def _canonical(name: str) -> str:
+    """PEP 503 normalized name."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
 def sbom_document(version: str, components: tuple[tuple[str, str], ...] = ()) -> dict:
-    """A minimal CycloneDX SBOM whose root component is the release, with ``components`` listed."""
+    """A minimal CycloneDX 1.6 SBOM whose root component is the release, with ``components`` listed.
+    Each component's ``purl`` is the one the generator writes."""
     root = {"type": "application", "name": "decoy-cli", "version": version}
     document: dict = {
         "bomFormat": "CycloneDX",
-        "specVersion": "1.5",
+        "specVersion": "1.6",
         "metadata": {"component": root},
     }
     if components:
         document["components"] = [
-            {"type": "library", "name": name, "version": v} for name, v in components
+            {
+                "type": "library",
+                "name": name,
+                "version": v,
+                "purl": f"pkg:pypi/{_canonical(name)}@{v}",
+            }
+            for name, v in components
         ]
     return document
 
 
 def target_dependency(target: str) -> tuple[str, str]:
-    """The one dependency a fixture bundle of ``target`` holds, so the targets differ."""
-    return (f"dep-{target}", "1.0")
+    """The one dependency a fixture bundle of ``target`` holds, so the targets differ. The name has a
+    "k" because U+212A (KELVIN SIGN) lowercases to it."""
+    return (f"dep-k-{target}", "1.0")
 
 
 def read_tar(path: Path) -> list[Member]:

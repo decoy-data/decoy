@@ -1,8 +1,9 @@
 """AT-R1 to AT-R3 and AT-R6: the SBOM of a release set is the one inside each bundle.
 
-`sign_set` makes no SBOM. For each opened stage it reads `sbom.cdx.json`, checks its root and its
-inventory against the stage's own `dist-info` records, and copies the checked bytes. Every refusal
-comes before the key is loaded. The `sbom.sh` here is a stub that records any call.
+`sign_set` makes no SBOM. For each opened stage it reads `sbom.cdx.json`, checks its root, its
+schema and its inventory (names, versions and package URLs) against the stage's own `dist-info`
+records, and copies the checked bytes. Every refusal comes before the key is loaded. The `sbom.sh`
+here is a stub that records each call.
 """
 
 from __future__ import annotations
@@ -60,9 +61,10 @@ def test_the_set_holds_one_sbom_per_target_copied_from_its_bundle(run: Run) -> N
     assert not (out / f"decoy-{run.version}-sbom.cdx.json").exists()
 
 
-def test_the_signer_runs_no_sbom_tool(run: Run) -> None:
+def test_the_signer_runs_the_schema_check_and_no_generator(run: Run) -> None:
     run.sign()
-    assert run.sbom_calls() == []
+    calls = run.sbom_calls()
+    assert [argv[0] for argv, _ in calls] == ["--validate"] * len(TARGETS)
 
 
 @pytest.mark.parametrize(
@@ -80,6 +82,21 @@ def test_a_stage_without_a_valid_sbom_is_refused_before_the_key(
     run: Run, mutate: Callable[[Path], None]
 ) -> None:
     _refuses_before_the_key(run, "candidate_sbom_invalid", mutate)
+
+
+def _no_spec_version(document: dict) -> None:
+    del document["specVersion"]
+
+
+def test_an_sbom_that_fails_the_schema_check_is_refused_before_the_key(run: Run) -> None:
+    # Manifest-consistent, right root, right inventory: only the schema rejects it.
+    _refuses_before_the_key(run, "candidate_sbom_invalid", _edit_sbom(_no_spec_version))
+
+
+def test_a_failing_validator_run_is_refused_before_the_key(run: Run) -> None:
+    (run.ctl / "validate_fail").write_text("")
+    run.refused("candidate_sbom_invalid")
+    assert run.key_calls == []
 
 
 def _dependency_version(document: dict) -> None:
@@ -125,6 +142,36 @@ def test_an_sbom_that_differs_from_the_stage_inventory_is_refused(
     run: Run, change: Callable[[dict], object]
 ) -> None:
     # The root is right and the manifest matches the changed file: only the inventory is wrong.
+    _refuses_before_the_key(run, "candidate_sbom_invalid", _edit_sbom(change))
+
+
+def _stale_purl_version(document: dict) -> None:
+    document["components"][0]["purl"] = document["components"][0]["purl"].replace("@1.0", "@0.9")
+
+
+def _stale_purl_name(document: dict) -> None:
+    document["components"][0]["purl"] = "pkg:pypi/another-package@1.0"
+
+
+def _no_purl(document: dict) -> None:
+    del document["components"][0]["purl"]
+
+
+def _kelvin_name(document: dict) -> None:
+    # U+212A lowercases to "k": after normalization this is the installed name, in a spelling the
+    # stage inventory refuses.
+    component = document["components"][0]
+    component["name"] = component["name"].replace("k", "\u212a", 1)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [_stale_purl_version, _stale_purl_name, _no_purl, _kelvin_name],
+    ids=["stale-purl-version", "stale-purl-name", "missing-purl", "non-ascii-name"],
+)
+def test_a_component_that_names_another_package_is_refused_before_the_key(
+    run: Run, change: Callable[[dict], object]
+) -> None:
     _refuses_before_the_key(run, "candidate_sbom_invalid", _edit_sbom(change))
 
 

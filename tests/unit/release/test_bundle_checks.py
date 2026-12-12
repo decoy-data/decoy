@@ -205,9 +205,24 @@ def test_two_targets_with_their_sboms_swapped_are_refused(fx):
     refuses(fx, "candidate_sbom_invalid")
 
 
+def _expecting_sbom(fx: SetFixture, target: str, data: bytes):
+    """The caller's expectations with only the SBOM bytes of ``target`` changed."""
+    expected = fx.expected
+    return type(expected)(
+        expected.version,
+        expected.identity,
+        expected.policy,
+        expected.stage_manifests,
+        {**expected.sboms, target: data},
+    )
+
+
 def test_an_sbom_that_differs_from_the_expected_bytes_is_refused(fx):
-    fx.replace(fx.sbom_of(TARGET), _bumped(fx, TARGET))
-    refuses(fx, "candidate_sbom_invalid")
+    # The set, its sidecars, signatures and bundle manifest are untouched and agree with each
+    # other. Only the caller's expected bytes differ, so only that comparison can refuse.
+    aligned = _expecting_sbom(fx, TARGET, _bumped(fx, TARGET))
+    with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
+        cand.verify_release_set(fx.dist, expected=aligned, artifact_base=fx.base)
 
 
 def test_an_sbom_that_differs_from_the_bundle_manifest_entry_is_refused(fx):
@@ -215,13 +230,7 @@ def test_an_sbom_that_differs_from_the_bundle_manifest_entry_is_refused(fx):
     # The bundle and its expected manifest are untouched, so only the digest binding can refuse.
     other = _bumped(fx, TARGET)
     fx.replace(fx.sbom_of(TARGET), other)
-    aligned = type(fx.expected)(
-        fx.expected.version,
-        fx.expected.identity,
-        fx.expected.policy,
-        fx.expected.stage_manifests,
-        {**fx.expected.sboms, TARGET: other},
-    )
+    aligned = _expecting_sbom(fx, TARGET, other)
     with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
         cand.verify_release_set(fx.dist, expected=aligned, artifact_base=fx.base)
 

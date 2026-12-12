@@ -51,7 +51,12 @@ n=$(ls "$CTL" | grep -c '\\.argv$')
 printf '%s\\n' "$@" > "$CTL/call.$n.argv"
 env | sort > "$CTL/call.$n.env"
 pwd > "$CTL/call.$n.cwd"
-if [ "$1" = "--validate" ]; then [ -f "$CTL/validate_fail" ] && exit 1; exit 0; fi
+if [ "$1" = "--validate" ]; then
+  [ -f "$CTL/validate_fail" ] && exit 1
+  # Stands in for the schema check: the real one is run in test_sign_set_sbom_schema.py.
+  grep -q '"specVersion": "1.6"' "$2" || exit 1
+  exit 0
+fi
 [ -f "$CTL/gen_fail" ] && exit 1
 [ -f "$CTL/no_output" ] && exit 0
 cp "$CTL/sbom.json" "$2"
@@ -200,7 +205,7 @@ def build_run(
     for name, text in LEGAL.items():
         (root / name).write_bytes(text)
     (root / "scripts" / "release" / "sbom.sh").write_text(SBOM_STUB.format(ctl=ctl))
-    # `sign_set` must not call the tool. The stub stays so a call shows in `sbom_calls`.
+    # `sign_set` generates no SBOM; it runs the validator only. Every call shows in `sbom_calls`.
     (ctl / "sbom.json").write_text(json.dumps(sbom_document(version)), encoding="utf-8")
     git(root, "init", "-q", "-b", "main")
     git(root, "add", "-A")

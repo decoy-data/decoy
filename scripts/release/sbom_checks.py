@@ -58,6 +58,11 @@ def canonical_name(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def expected_purl(name: str, version: str) -> str:
+    """The package URL the generator writes for a PyPI component: PEP 503 name, version as listed."""
+    return f"pkg:pypi/{canonical_name(name)}@{version}"
+
+
 def _lines(text: str) -> list[str]:
     lines = text.split("\n")
     if lines and lines[-1] == "":

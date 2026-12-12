@@ -521,7 +521,7 @@ def test_h_the_literals_and_the_smoke_platforms():
         "install.sh",
         "install.ps1",
         "version.json",
-        "decoy-1.0.0-sbom.cdx.json",
+        cand.sbom_name("1.0.0", "linux-x86_64"),
         f"{X86}.sig",
         f"{X86}.sshsig",
         f"{X86}.sha256",

@@ -7,7 +7,8 @@ the output directory holds no `candidate.json`, so a caller cannot upload a set 
 
 Every repository input comes from `_rel_inputs.ROOT`, read at call time: the identity, the versions,
 the legal files and the project name are all of one checkout. The SBOM of each target is the one its
-bundle carries, checked against that stage's installed distributions before the key is loaded.
+bundle carries, checked against the CycloneDX schema and that stage's installed distributions
+before the key is loaded.
 A refusal is `StepFailed("<code>")`.
 """
 
@@ -113,23 +114,30 @@ def _regular_copy_of_checkout(stage: Path, name: str) -> bool:
 
 
 def _check_components(document: dict[str, object]) -> None:
-    """``components`` is a list of objects, each with a text name and a text version."""
+    """``components`` is a list of objects. Each has a version, a name in the PEP 508 ASCII
+    spelling (checked on the raw text, as the stage inventory does, before any normalization), and
+    the ``purl`` the generator writes for that name and version."""
     found = document.get("components", [])
     if not isinstance(found, list):
         raise ValueError("candidate_sbom_invalid")
     for component in found:
-        if not isinstance(component, dict) or not all(
-            isinstance(component.get(key), str) for key in ("name", "version")
-        ):
+        if not isinstance(component, dict):
+            raise ValueError("candidate_sbom_invalid")
+        name, version = component.get("name"), component.get("version")
+        if not (isinstance(name, str) and isinstance(version, str)):
+            raise ValueError("candidate_sbom_invalid")
+        if not build_bundle.PEP508_NAME.fullmatch(name):
+            raise ValueError("candidate_sbom_invalid")
+        if component.get("purl") != sbom_checks.expected_purl(name, version):
             raise ValueError("candidate_sbom_invalid")
 
 
 def _stage_sbom(stage: Path, version: str) -> bytes:
     """The SBOM a stage carries, once it is shown to describe that stage: the licence and notice
-    equal the checkout's, the root is the CLI at ``version``, and the components are the
-    distributions installed in the stage (the same multiset of normalized name and version, read
-    again here from the stage's own records). Returns the checked bytes. The signer copies those
-    bytes, so it needs no SBOM tool."""
+    equal the checkout's, the root is the CLI at ``version``, the bytes pass the CycloneDX schema,
+    and the components are the distributions installed in the stage (the same multiset of
+    normalized name and version, read again here from the stage's own records, each with its
+    package URL). Returns the checked bytes. The signer copies those bytes and generates none."""
     if not all(_regular_copy_of_checkout(stage, name) for name in build_bundle.LEGAL_FILES):
         raise StepFailed("candidate_bundle_identity")
     path = stage / build_bundle.SBOM_NAME
@@ -142,6 +150,7 @@ def _stage_sbom(stage: Path, version: str) -> bytes:
         _check_components(document)
     except (OSError, ValueError):
         raise StepFailed("candidate_sbom_invalid") from None
+    _rel_inputs.validate_sbom_bytes(data)
     installed = build_bundle.stage_pins(stage, root=_rel_inputs.ROOT)
     if sbom_checks.completeness_violations(installed, document):
         raise StepFailed("candidate_sbom_invalid")
