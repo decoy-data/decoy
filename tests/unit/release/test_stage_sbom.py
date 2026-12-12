@@ -100,35 +100,34 @@ def _metadata(stage: Path, text: str) -> None:
     (stage / SITE / "six-1.17.0.dist-info" / "METADATA").write_text(text)
 
 
+def _dup_normalized(stage: Path) -> None:
+    _write_dist(stage, "Foo_Bar", "1.0")
+    _write_dist(stage, "foo-bar", "2.0")
+
+
+def _root_version(stage: Path) -> None:
+    shutil.rmtree(stage / SITE / "decoy_cli-1.0.0.dist-info")
+    _write_dist(stage, "decoy-cli", "1.0.1")
+
+
+_BREAKS = {
+    "dup-normalized": _dup_normalized,
+    "dup-root": lambda stage: _write_dist(stage, "Decoy.CLI", "1.0.0"),
+    "no-root": lambda stage: shutil.rmtree(stage / SITE / "decoy_cli-1.0.0.dist-info"),
+    "root-version": _root_version,
+    "no-name": lambda stage: _metadata(stage, "Version: 1.17.0\n"),
+    "no-version": lambda stage: _metadata(stage, "Name: six\n"),
+    "bad-version": lambda stage: _metadata(stage, "Name: six\nVersion: not-a-version\n"),
+    "no-metadata-file": lambda stage: (stage / SITE / "six-1.17.0.dist-info" / "METADATA").unlink(),
+    "bad-name": lambda stage: _metadata(stage, "Name: --\nVersion: 1.0\n"),
+    "two-sites": lambda stage: (stage / "python/lib/python3.11/site-packages").mkdir(parents=True),
+    "no-site": lambda stage: shutil.rmtree(stage / "python"),
+    "no-bundle-info": lambda stage: (stage / "BUNDLE_INFO.json").unlink(),
+}
+
+
 def _break(stage: Path, how: str) -> None:
-    if how == "dup-normalized":
-        _write_dist(stage, "Foo_Bar", "1.0")
-        _write_dist(stage, "foo-bar", "2.0")
-    elif how == "dup-root":
-        _write_dist(stage, "Decoy.CLI", "1.0.0")
-    elif how == "no-root":
-        shutil.rmtree(stage / SITE / "decoy_cli-1.0.0.dist-info")
-    elif how == "root-version":
-        shutil.rmtree(stage / SITE / "decoy_cli-1.0.0.dist-info")
-        _write_dist(stage, "decoy-cli", "1.0.1")
-    elif how == "no-name":
-        _metadata(stage, "Version: 1.17.0\n")
-    elif how == "no-version":
-        _metadata(stage, "Name: six\n")
-    elif how == "bad-version":
-        _metadata(stage, "Name: six\nVersion: not-a-version\n")
-    elif how == "no-metadata-file":
-        (stage / SITE / "six-1.17.0.dist-info" / "METADATA").unlink()
-    elif how == "bad-name":
-        _metadata(stage, "Name: --\nVersion: 1.0\n")
-    elif how == "two-sites":
-        (stage / "python/lib/python3.11/site-packages").mkdir(parents=True)
-    elif how == "no-site":
-        shutil.rmtree(stage / "python")
-    elif how == "no-bundle-info":
-        (stage / "BUNDLE_INFO.json").unlink()
-    else:
-        raise AssertionError(how)
+    _BREAKS[how](stage)
 
 
 @pytest.mark.parametrize(
