@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import failure_text, own_text
+from decoy._safe_messages import own_text
 from decoy._safe_slots import path_slot
 from decoy._yaml_errors import sanitize_yaml_error
 from decoy.cli._sources import (
@@ -18,6 +18,7 @@ from decoy.cli._sources import (
     read_report_source,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE, exit_code_for
+from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
@@ -75,7 +76,7 @@ See also: decoy report integrity, decoy fit, decoy run.
 """
 
 
-def _config_parse_text(pipeline_config: str, exc: Exception) -> SafeText:
+def _config_parse_text(pipeline_config: str, exc: Exception, raw: object) -> SafeText:
     """`could not parse --config <path>: <cause>`, the cause as the engine's typed text."""
     from decoy_engine.safe_output import SafeText
 
@@ -84,7 +85,7 @@ def _config_parse_text(pipeline_config: str, exc: Exception) -> SafeText:
         SafeText.literal_template(
             "could not parse --config {path}: {cause}",
             paths={"path": path_slot(pipeline_config)},
-            texts={"cause": failure_text(exc)},
+            texts={"cause": config_failure_text(exc, raw)},
         ),
     )
 
@@ -275,7 +276,7 @@ def _fidelity(
         try:
             config_dict = parse_pipeline_config(raw_cfg).model_dump()
         except Exception as exc:
-            _emit_error(_config_parse_text(str(pipeline_config), exc))
+            _emit_error(_config_parse_text(str(pipeline_config), exc, raw_cfg))
             raise typer.Exit(code=EXIT_USAGE)
     strategy_map = _build_strategy_map(config_dict)
 

@@ -17,6 +17,7 @@ from decoy.cli._sources import (
     read_report_source,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
 from decoy.ui.output import (
@@ -161,14 +162,27 @@ def _integrity(
         table_name: str
         config_sha: str | None = None
         if config_path is not None:
-            from decoy_engine import parse_pipeline_config
+            from decoy_engine import (
+                ConfigError,
+                PipelineValidationError,
+                parse_pipeline_config,
+            )
+            from decoy_engine.config import PipelineConfigError
 
             try:
                 raw, config_sha = read_report_config(config_path)
             except (ConfigFileError, OSError) as exc:
                 emit_error(state, "report integrity", context=members, **config_refusal(exc))
                 raise typer.Exit(code=exit_code_for(exc))
-            config_dict = parse_pipeline_config(raw).model_dump()
+            try:
+                config_dict = parse_pipeline_config(raw).model_dump()
+            except (ConfigError, PipelineConfigError, PipelineValidationError) as exc:
+                emit_error(
+                    state, "report integrity", config_failure_text(exc, raw), context=members
+                )
+                raise typer.Exit(
+                    code=EXIT_RUNTIME
+                )  # as before: a config the schema refuses exits 3
             # One source/masked pair: anchor on the first declared table.
             tables = config_dict.get("tables") or []
             table_name = tables[0]["name"] if tables else masked.stem
