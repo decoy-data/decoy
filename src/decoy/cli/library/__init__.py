@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from decoy.cli.library._commands import library_app
 
 if TYPE_CHECKING:
+    from decoy.cli.library import _errors as refusal_text
     from decoy.cli.library._diff import diff_payloads
     from decoy.cli.library._errors import USAGE_CODES, LibraryError
     from decoy.cli.library._exporting import export_lines
@@ -78,6 +79,7 @@ __all__ = [
     "prune_apply",
     "prune_preview",
     "record_prefix",
+    "refusal_text",
     "resolve_project_root",
     "resolve_root",
     "resolve_target",
@@ -90,6 +92,7 @@ __all__ = [
 # Public name -> (module, attribute).
 _LAZY = {
     "PruneRule": ("_prune", "Rule"),
+    "refusal_text": ("_errors", ""),
     "parse_instant": ("_index", "parse_instant"),
     "clean_all": ("_scratch", "clean_all"),
     "clean_preview": ("_scratch", "clean_preview"),
@@ -131,4 +134,5 @@ def __getattr__(name: str) -> Any:
     if found is None:
         raise AttributeError(name)
     module, attribute = found
-    return getattr(importlib.import_module(f"decoy.cli.library.{module}"), attribute)
+    loaded = importlib.import_module(f"decoy.cli.library.{module}")
+    return getattr(loaded, attribute) if attribute else loaded

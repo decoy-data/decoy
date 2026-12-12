@@ -14,15 +14,20 @@ import os
 import stat
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
 
 from decoy.cli.io import UnsafeFileError, read_small_file
+from decoy.cli.models import _text
 from decoy.cli.models._errors import SOURCE_INVALID, ModelsError
 from decoy.cli.models._private import make_private_dir, write_private
 
 # Larger than any spaCy, model or numpy wheel; a bigger file is refused, not truncated.
 _MAX_WHEEL_BYTES = 1 << 30
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 @dataclass(frozen=True)
@@ -32,35 +37,31 @@ class StagedSource:
     single: bool  # `--from` named one file, not a directory
 
 
-def _invalid(why: str) -> ModelsError:
-    return ModelsError(
-        SOURCE_INVALID,
-        f"--from must be a .whl file or a directory of regular .whl files: {why}.",
-        hint="pass the model wheel, or a directory holding the ner closure wheels and the model wheel.",
-    )
+def _invalid(why: SafeText) -> ModelsError:
+    return ModelsError(SOURCE_INVALID, _text.source_invalid(why), hint=_text.source_hint())
 
 
-def _members(source: Path) -> tuple[list[Path], bool] | str:
+def _members(source: Path) -> tuple[list[Path], bool] | SafeText:
     """The files to copy and whether `source` is one file, else why it is refused."""
     try:
         mode = os.lstat(source).st_mode
     except OSError:
-        return "it does not exist or cannot be read"
+        return _text.why_missing()
     if stat.S_ISLNK(mode):
-        return "symlinks are not followed"
+        return _text.why_symlink()
     if stat.S_ISREG(mode):
-        return ([source], True) if source.name.endswith(".whl") else "it is not a .whl file"
+        return ([source], True) if source.name.endswith(".whl") else _text.why_not_whl()
     if not stat.S_ISDIR(mode):
-        return "it is not a regular file or directory"
+        return _text.why_not_regular()
     try:
         entries = sorted(os.scandir(source), key=lambda e: e.name)
     except OSError:
-        return "the directory cannot be listed"
+        return _text.why_unlistable()
     for entry in entries:
         if not entry.is_file(follow_symlinks=False) or not entry.name.endswith(".whl"):
-            return "the directory holds something other than regular .whl files"
+            return _text.why_mixed_directory()
     if not entries:
-        return "the directory is empty"
+        return _text.why_empty()
     return [Path(e.path) for e in entries], False
 
 
@@ -87,14 +88,14 @@ def _model_version(name: str, model: str) -> str | None:
 def stage_source(source: Path, workdir: Path, model: str) -> StagedSource:
     """Check `source`, copy it into `workdir/wheels` (0700) and find the `model` wheel."""
     found = _members(source)
-    if isinstance(found, str):
+    if not isinstance(found, tuple):
         raise _invalid(found)
     files, single = found
     target = make_private_dir(workdir / "wheels")
     for path in files:
         if not _copy(path, target / path.name):
-            raise _invalid("a file changed or is not a regular file")
+            raise _invalid(_text.why_changed())
     versions = [v for v in (_model_version(p.name, model) for p in files) if v is not None]
     if len(versions) != 1:
-        raise _invalid(f"it must hold exactly one {model} wheel")
+        raise _invalid(_text.why_model_wheel_count(model))
     return StagedSource(target, versions[0], single)

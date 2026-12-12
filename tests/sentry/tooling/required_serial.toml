@@ -24,3 +24,8 @@ id = "tests/e2e/test_ci_staged_scan.py::test_git_timeout_is_a_runtime_failure_no
 # Found by the scan in CLI-PAR S1: compares the wall time of a run with and without a dead collector.
 [[serial]]
 id = "tests/e2e/test_run_otel.py::test_dead_collector_keeps_exit_code_and_bounds_exit"
+
+# The QA sandbox suite on the Dell: one proxy, fixed network names and a node lock (opt-in by
+# environment, DECOY_QA_NODE_E2E=1), so its three modules must share one process.
+[[serial]]
+id = "tests/e2e/qa/"

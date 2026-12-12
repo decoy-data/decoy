@@ -26,10 +26,11 @@ from __future__ import annotations
 
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
+from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
     _codesets_list,
@@ -45,9 +46,13 @@ from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
+from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # ---------------------------------------------------------------------------
 # list disguises -- new reader over the engine's Disguise bundles (H8)
@@ -242,6 +247,65 @@ See also: decoy list, decoy validate.
 """
 
 
+# Typed refusal text of `show`. A kind reaching these is one of the closed `_SHOW_KINDS`; the NAME
+# is typed by the user, so it goes through the display rule.
+
+
+def _typed(text: object) -> SafeText:
+    return cast("SafeText", text)
+
+
+def _yaml_only_for_templates(kind: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "--yaml applies to `show template` only, not `show {kind}`.",
+            names={"kind": token_slot(kind)},
+        )
+    )
+
+
+def _no_detail_view(kind: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "no detail view for {kind}; detail exists for strategy/provider/template/schema.",
+            names={"kind": token_slot(kind)},
+        )
+    )
+
+
+def _list_them(plural: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "list them with decoy list {plural}.", names={"plural": token_slot(plural)}
+        )
+    )
+
+
+def _needs_a_name(kind: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template("show {kind} requires a NAME.", names={"kind": token_slot(kind)})
+    )
+
+
+def _list_available(plural: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "list the available ones with decoy list {plural}.",
+            names={"plural": token_slot(plural)},
+        )
+    )
+
+
 def show(
     kind: str = typer.Argument(
         ...,
@@ -282,14 +346,17 @@ def show(
     """
     if yaml_ and kind in ("strategy", "provider", "schema"):
         state = setup_output(json_, quiet, verbose)
-        emit_error(state, "show", f"--yaml applies to `show template` only, not `show {kind}`.")
+        emit_error(state, "show", _yaml_only_for_templates(kind))
         raise typer.Exit(code=EXIT_USAGE)
 
     if kind == "schema":
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:
             state = setup_output(json_, quiet, verbose)
-            msg = f"`show schema` takes no NAME (got {name!r}); use `show schema [--output FILE]`."
+            # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
+            # prints brackets, and `a[vault]b` must show verbatim.
+            shown = display_path(name)  # a URL argument must not echo its credentials
+            msg = f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
             emit_error(state, "show schema", msg)
             raise typer.Exit(code=EXIT_USAGE)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)
@@ -297,13 +364,12 @@ def show(
 
     if kind in _SHOW_NO_DETAIL:
         state = setup_output(json_, quiet, verbose)
-        msg = f"no detail view for {kind}; detail exists for strategy/provider/template/schema."
         plural = _SINGULAR_TO_PLURAL[kind]
         emit_error(
             state,
             "show",
-            msg,
-            hint=f"list them with decoy list {plural}.",
+            _no_detail_view(kind),
+            hint=_list_them(plural),
             context={"kind": kind},
         )
         raise typer.Exit(code=EXIT_USAGE)
@@ -321,13 +387,12 @@ def show(
 
     if name is None:
         state = setup_output(json_, quiet, verbose)
-        msg = f"show {kind} requires a NAME."
         plural = _SINGULAR_TO_PLURAL[kind]
         emit_error(
             state,
             "show",
-            msg,
-            hint=f"list the available ones with decoy list {plural}.",
+            _needs_a_name(kind),
+            hint=_list_available(plural),
             context={"kind": kind},
         )
         raise typer.Exit(code=EXIT_USAGE)

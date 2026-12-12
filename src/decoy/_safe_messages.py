@@ -284,7 +284,7 @@ def message_of(exc: BaseException) -> SafeText | None:
 class SafeMessageError(Exception):
     """Base of a CLI error whose text is typed. `str(exc)` and `args` read as the text does."""
 
-    def __init__(self, text: object) -> None:
-        store_text(self, text)
+    def __init__(self, text: object, *, site: str | None = None) -> None:
+        store_text(self, text, site=site)
         kept = message_of(self)
         super().__init__(*(() if kept is None else (str(kept),)))

@@ -33,6 +33,7 @@ from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import Version
 
+from decoy.cli.models import _text
 from decoy.cli.models._errors import (
     ENV_CHANGED,
     INSTALL_FAILED,
@@ -105,12 +106,6 @@ def _pinned_version(model: str) -> str | None:
     return max(versions, key=Version) if versions else None
 
 
-def _uv_route() -> str:
-    pin = _pin(engine_ner.DEFAULT_NER_MODEL, None)
-    url = pin.url if pin is not None else "<model wheel>"
-    return f"install Decoy with: uv tool install 'decoy-cli[ner]' --with {url}"
-
-
 def installer_prefix() -> tuple[list[str], str]:
     if pip_available():
         return [sys.executable, "-m", "pip", "install"], "pip"
@@ -119,8 +114,8 @@ def installer_prefix() -> tuple[list[str], str]:
         return [uv, "pip", "install", "--python", sys.executable], "uv"
     raise ModelsError(
         PIP_MISSING,
-        "this interpreter has no pip, and uv is not on PATH.",
-        hint=_uv_route(),
+        _text.pip_missing(),
+        hint=_text.uv_route(),
     )
 
 
@@ -162,9 +157,8 @@ def _run(argv: list[str]) -> None:
     if code != 0:
         raise ModelsError(
             INSTALL_FAILED,
-            f"the installer exited with code {code}; nothing was rolled back.",
-            hint="check the network or pass --from with a wheel directory; reinstall Decoy to "
-            "restore the environment.",
+            _text.installer_failed(code),
+            hint=_text.check_network(),
             context={"installer_exit_code": code},
         )
 
@@ -175,17 +169,16 @@ def _verify(model: str, before: tuple[tuple[str, str], ...]) -> tuple[ModelStatu
     if not status.available:
         raise ModelsError(
             INSTALL_FAILED,
-            f"the packages installed but {model} does not load here ({status.reason}).",
-            hint="install the model wheel pinned for this spaCy; reinstall Decoy to restore the "
-            "environment.",
+            _text.model_does_not_load(model, status.reason),
+            hint=_text.pinned_model_hint(),
         )
     after = dict(installed_distribution_set())
-    moved = [f"{n} {v} -> {after.get(n, 'removed')}" for n, v in before if after.get(n) != v]
+    moved = [(n, v, after.get(n, "removed")) for n, v in before if after.get(n) != v]
     if moved:
         raise ModelsError(
             ENV_CHANGED,
-            "the install changed installed packages: " + ", ".join(moved) + ".",
-            hint="reinstall Decoy to restore the environment.",
+            _text.env_changed(moved),
+            hint=_text.reinstall_hint(),
         )
     old = {n for n, _ in before}
     return status, tuple(sorted(n for n in after if n not in old))
@@ -203,8 +196,8 @@ def _execute(
     if version is None:
         raise ModelsError(
             MODEL_UNPINNED,
-            f"{model} has no pinned wheel, so it cannot install from the network.",
-            hint="download its wheel and pass it with --from.",
+            _text.model_unpinned(model),
+            hint=_text.download_wheel_hint(),
         )
     before = installed_distribution_set()
     have = dict(before)
@@ -213,16 +206,15 @@ def _execute(
     if staged is not None and staged.single and missing:
         raise ModelsError(
             SOURCE_INVALID,
-            "a single model wheel installs only where spaCy and the ner packages are already "
-            "installed.",
-            hint="pass a directory holding the ner closure wheels and the model wheel.",
+            _text.single_wheel_needs_env(),
+            hint=_text.closure_hint(),
         )
     prefix, installer = installer_prefix()
     plan = InstallPlan(
         model, version, (*_names(missing), model), staged is not None, installer, sys.executable
     )
     if not confirm(plan):
-        raise ModelsError(None, "nothing was installed.")
+        raise ModelsError(None, _text.nothing_installed())
     constraints = workdir / "constraints.txt"
     write_private(constraints, "".join(f"{ln}\n" for ln in constraint_lines(before)).encode())
     offline = ["--no-index", "--find-links", str(staged.directory)] if staged is not None else []
@@ -253,7 +245,7 @@ def model_name_error(model: str) -> ModelsError | None:
     except engine_ner.NerModelNameError:
         return ModelsError(
             str(reasons.config.NER_MODEL_INVALID),
-            "--model must be a plain package name (lowercase letters, digits, _).",
+            _text.model_name_invalid(),
         )
     return None
 
@@ -272,8 +264,8 @@ def install_ner(
     if managed_home() is not None:
         raise ModelsError(
             MANAGED_RUNTIME,
-            "the managed runtime is a signed bundle; models are not installed into it.",
-            hint=_uv_route(),
+            _text.managed_runtime(),
+            hint=_text.uv_route(),
         )
     workdir = private_workdir()
     try:

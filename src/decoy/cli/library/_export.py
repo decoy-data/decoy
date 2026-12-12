@@ -19,13 +19,18 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
+from decoy._safe_messages import label_of, message_of
 from decoy.cli.exit_codes import EXIT_OK
 from decoy.cli.library._cli import library_option, start
 from decoy.ui.output import OutputMode, OutputState
 from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 __all__ = ["export_command"]
 
@@ -84,6 +89,7 @@ def export_command(
         export_lines,
         export_select,
         parse_instant,
+        refusal_text,
         resolve_target,
         write_export,
     )
@@ -97,9 +103,9 @@ def export_command(
         except ValueError:
             cutoff = None
         if cutoff is None:
-            cmd.fail("--since takes a date (YYYY-MM-DD) or an ISO time")
+            cmd.fail(refusal_text.since_invalid())
     if ref is not None and (kind is not None or since is not None):
-        cmd.fail("--ref exports what the ref reaches; it cannot be combined with --kind or --since")
+        cmd.fail(refusal_text.ref_with_filters())
     root = cmd.root(library)
     opened = cmd.library(root.path)
     caught: Exception | None = None
@@ -110,14 +116,14 @@ def export_command(
     if caught is not None:
         cmd.fail_library(caught)
     if not present:
-        cmd.fail("there is no library to export here")
+        cmd.fail(refusal_text.nothing_to_export())
     target: str | None = None
     if ref is not None:
-        problem: str | None = None
+        problem: SafeText | None = None
         try:
             target = resolve_target(opened, ref)
         except TargetError as exc:
-            problem = str(exc)
+            problem = message_of(exc) or label_of(exc)
         if problem is not None:
             cmd.fail(problem)
     made = None
