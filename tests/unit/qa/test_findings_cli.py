@@ -679,7 +679,16 @@ def _action_args(world: World, action: str, tmp_path: Path) -> list[str]:
     }[action]
 
 
-@pytest.mark.parametrize("store", ["another-runs-store", "missing-root", "files-and-no-marker"])
+@pytest.mark.parametrize(
+    "store",
+    [
+        "another-runs-store",
+        "missing-root",
+        "files-and-no-marker",
+        "run-side-missing",
+        "run-side-other",
+    ],
+)
 @pytest.mark.parametrize("action", findings_cli.ACTIONS)
 def test_every_action_refuses_a_store_that_is_not_paired_with_its_run(
     tmp_path, capsys, action: str, store: str
@@ -693,6 +702,12 @@ def test_every_action_refuses_a_store_that_is_not_paired_with_its_run(
         root, run = a.findings_root, b.folder
     elif store == "missing-root":
         root, run = tmp_path / "nowhere", a.folder
+    elif store in ("run-side-missing", "run-side-other"):
+        root, run = a.findings_root, a.folder  # the store's own marker still matches
+        side = a.folder / session_record.PAIRED
+        side.unlink()
+        if store == "run-side-other":
+            side.write_bytes(b"qa-pairing 1\nrun\n/elsewhere\n/other/findings\n")
     else:
         root, run = tmp_path / "loose", a.folder
         (root / PASS).mkdir(parents=True)

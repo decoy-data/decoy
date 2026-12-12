@@ -163,6 +163,9 @@ def test_a_run_pairs_with_one_findings_root(tmp_path: Path) -> None:
     with pytest.raises(SessionRecordError, match="paired with another findings folder"):
         session_record.open_store(other, world.folder, create=session_record.RUN)
     assert not other.exists()
+    (world.folder / session_record.PAIRED).unlink()  # the store marker alone is not a pairing
+    with pytest.raises(SessionRecordError, match="not paired"):
+        session_record.open_store(world.findings_root, world.folder)
 
 
 @pytest.mark.parametrize("marker_kept", [True, False])
