@@ -30,7 +30,12 @@ import os
 import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, cast
+
+from decoy._safe_messages import SafeMessageError
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # The schemes the shape rule lets through. `vault` parses in the engine; the CLI registers no
 # provider for it, so the engine refuses it with `secret_provider_unknown` instead of the CLI
@@ -56,8 +61,13 @@ FLAG_HELP = (
 )
 
 
-class MaskSecretFlagError(Exception):
-    """A usage error from `apply_mask_secret` (exits EXIT_USAGE); its text holds no value."""
+class MaskSecretFlagError(SafeMessageError):
+    """A usage error from `apply_mask_secret` (exits EXIT_USAGE). Its text is typed and holds no
+    value. It takes one of this module's three fixed texts (`BOTH_SET`, `INVALID`,
+    `UNKNOWN_PROVIDER`) and keeps the typed form of it; any other text shows as `INVALID`."""
+
+    def __init__(self, text: str) -> None:
+        super().__init__(_flag_text(text))
 
 
 # The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
@@ -67,6 +77,39 @@ UNKNOWN_PROVIDER = (
     "secret_provider_unknown: the reference names a secret provider this CLI does not "
     "register (it reads env: and file: references). See `decoy explain keys`."
 )
+
+
+def _flag_text(text: str) -> SafeText:
+    """The typed form of one of the fixed refusal texts above."""
+    from decoy_engine.safe_output import SafeText
+
+    if text == BOTH_SET:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "--mask-secret was passed but the YAML already sets "
+                "global_settings.mask_secret_ref. Set the masking "
+                "secret in exactly one place: drop --mask-secret, or "
+                "remove mask_secret_ref from the config."
+            ),
+        )
+    if text == UNKNOWN_PROVIDER:
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "secret_provider_unknown: the reference names a secret provider this CLI does "
+                "not register (it reads env: and file: references). See `decoy explain keys`."
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "Invalid global_settings.mask_secret_ref or --mask-secret: expected an "
+            "'env:NAME' or 'file:/PATH' reference to a >=32-byte secret. It "
+            "is a REFERENCE, never the raw secret. "
+            "See: decoy explain keys."
+        ),
+    )
 
 
 def mask_secret_ref_problem(raw: object) -> str | None:

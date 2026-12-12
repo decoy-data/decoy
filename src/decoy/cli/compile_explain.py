@@ -180,7 +180,7 @@ def compile(
         raw = load_config_mapping(config_path)
     except (ConfigFileError, OSError) as exc:
         refusal = config_refusal(exc)
-        _simple_error(state, config_path, str(refusal["message"]), code=refusal["code"])
+        _simple_error(state, config_path, refusal["message"], code=refusal["code"])
         raise typer.Exit(code=exit_code_for(exc))
 
     # `compile_plan` takes the raw mapping and never runs the schema. Refuse best_effort delivery

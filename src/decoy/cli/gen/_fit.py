@@ -17,12 +17,22 @@ from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from decoy._row_sample import sample_positions
+from decoy._safe_messages import (
+    SafeMessageError,
+    checked,
+    failure_text,
+    joined,
+    message_of,
+    name_text,
+)
+from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
     import pandas as pd
+    from decoy_engine.safe_output import SafeText
 
 # Fixed so the same file always gives the same sample. Part of the documented behavior: change
 # it and every sampled fit changes.
@@ -31,13 +41,80 @@ _COUNT_CHUNK = 100_000
 _CODE_SCAN_CHUNK = 50_000
 
 
-class FitSourceError(Exception):
-    """The source cannot be fitted. `message` names files and columns, never a cell value."""
+class FitSourceError(SafeMessageError):
+    """The source cannot be fitted. `message` is typed text that names files and columns, never
+    a cell value; `str(exc)` reads as the same text."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(self, message: SafeText, code: str | None = None) -> None:
         super().__init__(message)
-        self.message = message
+        self.message = checked(message_of(self), site="fit.source_error", exc=self)
         self.code = code
+
+
+def _numeric_bins_text(top: int) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--numeric-bins must be a whole number from 2 to {top}.",
+            counts={"top": count_slot(top)},
+        ),
+    )
+
+
+def _unreadable_text(source: object) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    # No str(exc): a pandas parse error can quote a source cell. Only the file named shows.
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not read {source} as a CSV.", paths={"source": path_slot(str(source))}
+        ),
+    )
+
+
+def _changed_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const("the CSV changed while it was being read; run the command again."),
+    )
+
+
+def _missing_columns_text(flag: str, names: Sequence[str]) -> SafeText:
+    """`<flag> column(s) not in the CSV: a, b.` The flag is one of this file's two literals and
+    each column name goes through the name rule."""
+    from decoy_engine.safe_output import SafeText
+
+    listed = joined([name_text(n) for n in names])
+    if flag == "--fanout":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "--fanout column(s) not in the CSV: {names}.", texts={"names": listed}
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--parse-dates column(s) not in the CSV: {names}.", texts={"names": listed}
+        ),
+    )
+
+
+def _preserve_date_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "--preserve-date was refused: each column must be a date column of the CSV "
+            "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD."
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -174,8 +251,9 @@ def fit_exact_snapshot(
                 raise ValueError
             check_numeric_bins(numeric_bins)
         except (ValueError, DistributionSnapshotError):
-            msg = f"--numeric-bins must be a whole number from 2 to {MAX_NUMERIC_BINS}."
-            bad_bins = FitSourceError(msg, "fit_numeric_bins_invalid")
+            bad_bins = FitSourceError(
+                _numeric_bins_text(MAX_NUMERIC_BINS), "fit_numeric_bins_invalid"
+            )
         else:
             bad_bins = None
         if bad_bins is not None:  # raised outside the except block: no exception context
@@ -191,7 +269,7 @@ def fit_exact_snapshot(
 
     def unreadable() -> FitSourceError:
         # No str(exc): a pandas parse error can quote a source cell.
-        return FitSourceError(f"could not read {source} as a CSV.")
+        return FitSourceError(_unreadable_text(source))
 
     # Every read uses `index_col=False`: with pandas' default, a record wider than the header
     # silently turns the first column into the index and shifts every value one column left.
@@ -241,10 +319,7 @@ def fit_exact_snapshot(
     read_target: Any = source
     if kept is not None:
         if seen != rows_total:
-            raise FitSourceError(
-                "the CSV changed while it was being read; run the command again.",
-                "fit_source_changed",
-            )
+            raise FitSourceError(_changed_text(), "fit_source_changed")
         # The sampled records as CSV text, parsed below exactly as if they were the file.
         sample_text = io.StringIO()
         sample_writer = csv.writer(sample_text, lineterminator="\n")
@@ -278,7 +353,7 @@ def fit_exact_snapshot(
 
     missing = [c for c in parse_dates if c not in df.columns]
     if missing:
-        raise FitSourceError(f"--parse-dates column(s) not in the CSV: {', '.join(missing)}.")
+        raise FitSourceError(_missing_columns_text("--parse-dates", missing))
 
     if preserve_values_by_column:
         _read_far_dates_as_calendar(
@@ -313,17 +388,11 @@ def fit_exact_snapshot(
             # here for the message text alone; the engine did the refusing.
             known = {str(c) for c in df.columns}
             absent = sorted({str(n) for n in fanout_columns} - known)
-            raise FitSourceError(
-                f"--fanout column(s) not in the CSV: {', '.join(absent)}.", exc.code
-            ) from None
+            raise FitSourceError(_missing_columns_text("--fanout", absent), exc.code) from None
         # Only the cap refusals are the caller's to fix; anything else is a real failure.
         if exc.code not in (CONTINGENCY_TOP_K_INVALID, CONTINGENCY_TOP_K_KIND_UNSUPPORTED):
             raise
-        raise FitSourceError(exc.message, exc.code) from None
+        raise FitSourceError(failure_text(exc), exc.code) from None
     if preserve_refused:  # raised outside the except block: no exception context
-        raise FitSourceError(
-            "--preserve-date was refused: each column must be a date column of the CSV "
-            "(name it in --parse-dates) and each date must be a calendar date, YYYY-MM-DD.",
-            "fit_preserve_date_invalid",
-        )
+        raise FitSourceError(_preserve_date_text(), "fit_preserve_date_invalid")
     return ExactFit(snapshot, rows_used=len(df), rows_total=rows_total or len(df))

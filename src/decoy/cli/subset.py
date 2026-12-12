@@ -160,7 +160,7 @@ def subset(
         _fail_usage(state, config_str, code_=exc.code, message=exc.message)
         raise typer.Exit(code=exit_code_for(exc))
     except OSError as exc:
-        message = str(config_refusal(exc)["message"])
+        message = config_refusal(exc)["message"]
         _fail_runtime(state, config_str, code_="config_unreadable", message=message)
         raise typer.Exit(code=exit_code_for(exc))
 

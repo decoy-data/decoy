@@ -37,14 +37,19 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 
+from decoy._safe_messages import label_of, name_text
+from decoy._safe_slots import count_slot
 from decoy._source_positions import DecoyPositionIndex, Position, YamlPositionIndex
 from decoy._yaml_errors import sanitize_yaml_error
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # The one table of pipeline file suffixes and the one kind check. Completion and the path test
 # for a pipeline argument import these, so a new suffix is added here and nowhere else.
@@ -69,6 +74,61 @@ _LOADER_CODE_PREFIXES = ("yaml.", "lang.")
 Locate = Callable[[str | None], Position | None]
 
 
+# --- the typed form of each fixed refusal text ---------------------------------------------
+
+
+def _fixed_text(message: str) -> SafeText:
+    """The typed form of one of this module's fixed refusal texts."""
+    from decoy_engine.safe_output import SafeText
+
+    if message == NOT_UTF8:
+        return cast("SafeText", SafeText.const("Pipeline YAML is not UTF-8 text."))
+    if message == EMPTY:
+        return cast("SafeText", SafeText.const("Pipeline YAML is empty."))
+    if message == _DECOY_NOT_UTF8:
+        return cast("SafeText", SafeText.const("Pipeline file is not UTF-8 text."))
+    if message == _DECOY_EMPTY:
+        return cast("SafeText", SafeText.const("Pipeline file is empty."))
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "A value or key holds a `${...}` variable token. "
+            "Decoy does not substitute variables; write the value itself."
+        ),
+    )
+
+
+_PARSE_AT = re.compile(r"could not parse YAML: invalid syntax at line (\d+), column (\d+)")
+
+
+def _parse_failure_text(parse_failure: str) -> SafeText:
+    """The typed form of the engine's one-line YAML parse text, which has two fixed shapes."""
+    from decoy_engine.safe_output import SafeText
+
+    found = _PARSE_AT.fullmatch(parse_failure)
+    if found is None:
+        return cast("SafeText", SafeText.const("could not parse YAML: the file is not valid YAML"))
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not parse YAML: invalid syntax at line {line}, column {column}",
+            counts={"line": count_slot(int(found[1])), "column": count_slot(int(found[2]))},
+        ),
+    )
+
+
+def _not_mapping_text(type_name: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "Pipeline YAML must be a YAML mapping (object), not {kind}.",
+            texts={"kind": name_text(type_name)},
+        ),
+    )
+
+
 @dataclass(frozen=True)
 class ConfigProblem:
     """One reason a pipeline file cannot be used. `message` and `hint` hold no value from the
@@ -78,6 +138,9 @@ class ConfigProblem:
     message: str
     position: Position | None = None
     hint: str | None = None
+    safe: SafeText | None = field(default=None, compare=False, repr=False)
+    """The message as typed text, for a problem whose text is fixed here. `None` for a message
+    that is still plain text (the `.decoy` compiler's diagnostics)."""
 
     @property
     def text(self) -> str:
@@ -95,8 +158,14 @@ class ConfigFileError(Exception):
     review marks last; `code` and `message` are the first problem's, so a caller that knows
     nothing of the list still gets one code and one text. `message` holds no part of the file."""
 
-    def __init__(self, code: str, message: str, position: Position | None = None) -> None:
-        self._set((ConfigProblem(code, message, position),))
+    def __init__(
+        self,
+        code: str,
+        message: str,
+        position: Position | None = None,
+        safe: SafeText | None = None,
+    ) -> None:
+        self._set((ConfigProblem(code, message, position, safe=safe),))
 
     @classmethod
     def from_problems(cls, problems: tuple[ConfigProblem, ...]) -> ConfigFileError:
@@ -153,14 +222,14 @@ def decode_config_bytes(data: bytes) -> str:
     """`data` decoded as strict UTF-8 with a leading BOM dropped, or `yaml.not_utf8`."""
     text = _decode(data)
     if text is None:
-        raise ConfigFileError("yaml.not_utf8", NOT_UTF8)
+        raise ConfigFileError("yaml.not_utf8", NOT_UTF8, safe=_fixed_text(NOT_UTF8))
     return text
 
 
 def _decode_decoy_bytes(data: bytes) -> str:
     text = _decode(data)
     if text is None:
-        raise ConfigFileError("lang.not_utf8", _DECOY_NOT_UTF8)
+        raise ConfigFileError("lang.not_utf8", _DECOY_NOT_UTF8, safe=_fixed_text(_DECOY_NOT_UTF8))
     return text
 
 
@@ -197,13 +266,16 @@ def _parse_yaml_mapping(text: str) -> dict[str, Any]:
         # MemoryError stays out of the tuple: resource exhaustion is not malformed YAML.
         parse_failure = sanitize_yaml_error(exc)
     if parse_failure is not None:
-        raise ConfigFileError("yaml.parse_error", parse_failure)
+        raise ConfigFileError(
+            "yaml.parse_error", parse_failure, safe=_parse_failure_text(parse_failure)
+        )
     if raw is None:
-        raise ConfigFileError("yaml.empty", EMPTY)
+        raise ConfigFileError("yaml.empty", EMPTY, safe=_fixed_text(EMPTY))
     if not isinstance(raw, dict):
         raise ConfigFileError(
             "yaml.not_mapping",
             f"Pipeline YAML must be a YAML mapping (object), not {type(raw).__name__}.",
+            safe=_not_mapping_text(type(raw).__name__),
         )
     return raw
 
@@ -240,7 +312,7 @@ def _load_decoy(text: str) -> PipelineFile:
     from decoy.lang import LangError, lower_text
 
     if not text.strip():
-        raise ConfigFileError("lang.empty", _DECOY_EMPTY)
+        raise ConfigFileError("lang.empty", _DECOY_EMPTY, safe=_fixed_text(_DECOY_EMPTY))
     problems: tuple[ConfigProblem, ...] | None = None
     lowered = None
     try:
@@ -315,6 +387,7 @@ def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFil
             "config.variable_token",
             _VARIABLE_TOKEN_MESSAGE,
             pipeline.locate(".".join(hit) or None),
+            safe=_fixed_text(_VARIABLE_TOKEN_MESSAGE),
         )
     return pipeline
 
@@ -328,20 +401,73 @@ def load_config_mapping(path: Path) -> dict[str, Any]:
     return pipeline.config
 
 
-def config_refusal(exc: ConfigFileError | OSError) -> dict[str, str | None]:
+def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
+    """`ConfigProblem.text` of the first problem, plus the count of the rest, as typed text.
+    `None` when the first problem's message is still plain text."""
+    from decoy_engine.safe_output import SafeText
+
+    lead = exc.problems[0]
+    text = lead.safe
+    if text is None:
+        return None
+    more = len(exc.problems) - 1
+    if more:
+        text = cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{text} ({more} more; `decoy validate FILE` lists them)",
+                texts={"text": text},
+                counts={"more": count_slot(more)},
+            ),
+        )
+    place = lead.position
+    if place is None or place.line is None:
+        return text
+    if place.column is None:
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "line {line}: {text}", texts={"text": text}, counts={"line": count_slot(place.line)}
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "line {line}, column {column}: {text}",
+            texts={"text": text},
+            counts={"line": count_slot(place.line), "column": count_slot(place.column)},
+        ),
+    )
+
+
+def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str | None]:
     """The `message` and `code` a command prints for a failed config load.
 
     A `ConfigFileError` carries its own, led by the first problem's line and column when it has
-    them. An `OSError` (the environment failed, not the config) gets fixed text naming only the
-    exception type, never the path or the system message, and no code; its exit is
-    `exit_code_for(exc)`, 3."""
+    them. The message is typed text, except for a `.decoy` compiler diagnostic, whose text is
+    still a plain `str` until those messages are typed. An `OSError` (the environment failed, not
+    the config) gets typed text naming only the exception's label, never the path or the system
+    message, and no code; its exit is `exit_code_for(exc)`, 3."""
+    from decoy_engine.safe_output import SafeText
+
     if isinstance(exc, ConfigFileError):
         lead = exc.problems[0]
+        typed = _typed_refusal(exc)
         return {
-            "message": ConfigProblem(lead.code, exc.message, lead.position).text,
+            "message": typed
+            if typed is not None
+            else ConfigProblem(lead.code, exc.message, lead.position).text,
             "code": exc.code,
         }
-    return {"message": f"could not read the config file: {type(exc).__name__}.", "code": None}
+    return {
+        "message": cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not read the config file: {label}.", texts={"label": label_of(exc)}
+            ),
+        ),
+        "code": None,
+    }
 
 
 __all__ = [

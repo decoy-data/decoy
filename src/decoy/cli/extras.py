@@ -295,11 +295,15 @@ def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
 _ECHOABLE_ENV_REF = re.compile(r"^[Ee][Nn][Vv]:[A-Za-z_][A-Za-z0-9_]{0,47}\Z")
 
 
-def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: object) -> str:
-    """The fixed text for a `MaskSecretError`, plus the `env:NAME` ref when the secret is short."""
+def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: object) -> SafeText:
+    """The typed fixed text for a `MaskSecretError`, plus the `env:NAME` ref when the secret is
+    short. The name slot takes only the part after `env:`, which `_ECHOABLE_ENV_REF` matched."""
     # Imported here: command registration loads this module, and `decoy upgrade --force` must
     # start even when the engine cannot load.
     from decoy_engine.reasons.runtime import WEAK_MASK_SECRET
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_slots import name_slot
 
     text = _mask_secret_guidance.secret_error_text(exc, keyed_remedy)
     code = getattr(exc, "code", None)
@@ -308,5 +312,12 @@ def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: obje
     settings = config_dict.get("global_settings") if isinstance(config_dict, dict) else None
     ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
     if isinstance(ref, str) and _ECHOABLE_ENV_REF.match(ref):
-        return f"{text} Reference: {ref}."
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{text} Reference: env:{name}.",
+                texts={"text": text},
+                names={"name": name_slot(ref[len("env:") :])},
+            ),
+        )
     return text

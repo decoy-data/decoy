@@ -93,7 +93,7 @@ def refuse_read(state: OutputState, command: str, failure: ConfigFileError | OSE
     if isinstance(failure, ConfigFileError):
         refuse(state, command, config_problems(failure), exit_code_for(failure))
     refusal = config_refusal(failure)
-    emit_error(state, command, str(refusal["message"]), code=refusal["code"])
+    emit_error(state, command, refusal["message"], code=refusal["code"])
     raise typer.Exit(code=exit_code_for(failure))
 
 

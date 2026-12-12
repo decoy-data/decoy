@@ -27,6 +27,7 @@ import sys
 
 import typer
 
+from decoy._safe_messages import checked, message_of, render
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -598,6 +599,11 @@ def _check_importable(pkg: str) -> tuple[bool, str]:
         return False, f"import error: {exc}"
 
 
+def _message_text(exc: Exception) -> str:
+    """The typed text of a CLI refusal, as the plain text of a doctor row."""
+    return render(checked(message_of(exc), site="doctor.resources", exc=exc))
+
+
 def _resource_checks() -> list[dict]:
     """One row per resolved resource value and where it came from (flag, env, settings, auto)."""
     from decoy import _resources
@@ -613,7 +619,10 @@ def _resource_checks() -> list[dict]:
     try:
         r = _resources.resolve()
     except _resources.ResourceError as exc:
-        return [*extra, {"name": "resources", "kind": "soft", "status": "warn", "note": str(exc)}]
+        return [
+            *extra,
+            {"name": "resources", "kind": "soft", "status": "warn", "note": _message_text(exc)},
+        ]
     rows = (
         ("max-memory", f"{_resources.format_size(r.memory_bytes)} ({r.memory_source})"),
         ("threads", f"{r.threads} ({r.threads_source})"),

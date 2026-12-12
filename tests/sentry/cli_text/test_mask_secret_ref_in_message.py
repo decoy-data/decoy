@@ -83,7 +83,7 @@ def test_weak_secret_refusal_names_the_ref_and_not_the_value(
     text = json.loads(result.stdout)["error"] if mode == "json" else result.output
     flat = " ".join(text.split())
     assert flat.startswith("weak_mask_secret:") or "weak_mask_secret:" in flat, result.output
-    assert SHORT_REF in flat, result.output
+    assert flat.endswith(f"Reference: {SHORT_REF}.") or f"Reference: {SHORT_REF}." in flat, flat
     assert SHORT_VALUE not in result.output
 
 
@@ -106,6 +106,7 @@ def test_weak_secret_in_a_file_does_not_print_the_path(tmp_path: Path, mode: str
     result = runner.invoke(app, [*argv, *(["--json"] if mode == "json" else [])])
     assert result.exit_code == EXIT_USAGE, result.output
     assert "weak_mask_secret:" in result.output
+    assert "Reference:" not in result.output
     assert "canary-path-7f3e" not in result.output
     assert SHORT_VALUE not in result.output
 

@@ -8,18 +8,25 @@ from typing import Any
 import typer
 
 from decoy import _resources
+from decoy._safe_messages import checked, message_of, render
+
+
+def _refusal(where: str, code: str) -> str:
+    """The typed refusal text of a setting, as the plain text Click needs for its usage line."""
+    failure = _resources.ResourceError(where, code)
+    return render(checked(message_of(failure), site="setup.resources", exc=failure))
 
 
 def _check_memory(text: str) -> str:
     if _resources.parse_memory(text) is None:
-        raise typer.BadParameter(str(_resources.ResourceError("max_memory", "size")))
+        raise typer.BadParameter(_refusal("max_memory", "size"))
     return text
 
 
 def _check_threads(text: str) -> int | str:
     value = _resources.parse_threads(text)
     if value is None:
-        raise typer.BadParameter(str(_resources.ResourceError("threads", "count")))
+        raise typer.BadParameter(_refusal("threads", "count"))
     return value
 
 
