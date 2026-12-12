@@ -201,22 +201,40 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
             Path(tmpout).unlink(missing_ok=True)
 
 
+def allowed_signers_line(public_pem: str) -> str:
+    """The one ``allowed_signers`` line for ``public_pem``, UTF-8 with a final LF. The committed
+    signer file and `sshsig_verify` both use it, so the two cannot describe different keys."""
+    from decoy.distribution import signing
+    from decoy.distribution.release_identity import SIGNING_PRINCIPAL
+
+    blob = _public_forms(Ed25519PublicKey.from_public_bytes(signing.raw_public_bytes(public_pem)))[1]
+    return f'{SIGNING_PRINCIPAL} namespaces="{_SSHSIG_NAMESPACE}" ssh-ed25519 {blob}\n'
+
+
+_PLACEHOLDER_PEM = f"-----BEGIN PUBLIC KEY-----\n{_PEM_PLACEHOLDER}\n-----END PUBLIC KEY-----\n"
+
+
+def expected_signers_text() -> str:
+    """What the committed signer file must hold for the committed main PEM: the SSH marker and LF
+    for the exact placeholder PEM, else the line for that key. Raises on a missing or malformed PEM."""
+    from decoy.distribution import release_key
+
+    pem = release_key.main_key_file().read_text(encoding="utf-8")
+    return _SSH_PLACEHOLDER + "\n" if pem == _PLACEHOLDER_PEM else allowed_signers_line(pem)
+
+
 def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bool:
     """True when ``sig_path`` is an SSHSIG over the bytes of ``path`` made by the key
     ``public_pem``. A tool that is missing, cannot start or exits non-zero is False, so a checking
     host without ``ssh-keygen`` refuses and never accepts."""
-    from decoy.distribution import signing
     from decoy.distribution.release_identity import SIGNING_PRINCIPAL
     tool = _ssh_keygen()
     if tool is None:
         return False
     try:
-        pub = Ed25519PublicKey.from_public_bytes(signing.raw_public_bytes(public_pem))
-        blob = _public_forms(pub)[1]
         with tempfile.TemporaryDirectory(prefix="decoy-sshsig-") as tmp:
             allowed = Path(tmp) / "allowed_signers"
-            line = f'{SIGNING_PRINCIPAL} namespaces="{_SSHSIG_NAMESPACE}" ssh-ed25519 {blob}\n'
-            allowed.write_text(line, encoding="utf-8")
+            allowed.write_text(allowed_signers_line(public_pem), encoding="utf-8")
             argv = [tool, "-Y", "verify", "-f", str(allowed), "-I", SIGNING_PRINCIPAL]
             argv += ["-n", _SSHSIG_NAMESPACE, "-s", str(sig_path)]
             with open(path, "rb") as fin:
@@ -282,8 +300,18 @@ def _cmd_inject_keys(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_write_allowed_signers(args: argparse.Namespace) -> int:
+    """Public-key-only: derive the signer file from the committed PEM beside it. No key arguments
+    and no environment override. The text is computed before anything is replaced."""
+    from decoy.distribution import release_key
+
+    _write_atomic(release_key.signers_file(), expected_signers_text())
+    return 0
+
+
 _PEM_BLOCK = re.compile(r"-----BEGIN PUBLIC KEY-----[^-]*-----END PUBLIC KEY-----")
 _INSTALLER_PIN_OTHER = "check-keys: the installer pins another key than release_key.pub.pem"
+_SIGNERS_OTHER = "check-keys: release_key.allowed_signers does not match release_key.pub.pem"
 
 
 def pem_body(pem: str) -> str:
@@ -307,6 +335,13 @@ def _cmd_check_keys(args: argparse.Namespace) -> int:
 
     text = Path(args.installer).read_text(encoding="utf-8")
     check_keys(text)
+    # Before the placeholder return: a placeholder PEM beside a real signer file is also a mismatch.
+    try:
+        if release_key.signers_file().read_bytes() != expected_signers_text().encode("utf-8"):
+            raise ValueError("pair differs")
+    except (OSError, ValueError):
+        sys.stderr.write(_SIGNERS_OTHER + "\n")
+        return 1
     try:
         main_pem = release_key.committed_main_pem()
     except release_key.NoPinnedKeyError:
@@ -555,6 +590,8 @@ def main(argv: list[str] | None = None) -> int:
     ck = sub.add_parser("check-keys", help="fail unless install.sh pins one key in both forms")
     ck.add_argument("installer")
     ck.set_defaults(func=_cmd_check_keys)
+    ws = sub.add_parser("write-allowed-signers", help="write release_key.allowed_signers from the committed PEM")
+    ws.set_defaults(func=_cmd_write_allowed_signers)
     ss = sub.add_parser("sshsig", help="write an SSHSIG sidecar (key from the sign env vars)")
     ss.add_argument("--in", dest="infile", required=True)
     ss.add_argument("--out", required=True)
@@ -575,7 +612,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ro.set_defaults(func=_cmd_rotation)
     args = ap.parse_args(argv)
-    if args.cmd in {"pubkeys", "inject-keys", "check-keys", "sshsig", "rotation"}:
+    if args.cmd in {"pubkeys", "inject-keys", "check-keys", "sshsig", "rotation", "write-allowed-signers"}:
         try:
             return args.func(args)
         except Exception:

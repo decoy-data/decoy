@@ -185,12 +185,58 @@ The owner side of a key change is in
 ## Update notice
 
 On an interactive start, Decoy checks the version endpoint at most once per day and prints
-one line to stderr if a newer version exists. It is advisory and non-blocking, sends no
-data or identifiers, and fails silent on any network error. Suppress it with any of:
+one line to stderr if a newer version exists. The check is one plain `GET` request for
+`https://trydecoy.com/cli/version.json`. It sends no data or identifiers: no query string, no body
+and no cookies. The host `trydecoy.com` sees the request address, as any web host does. Bundles
+download from GitHub, not from that host. The notice is advisory and non-blocking, and fails silent on any network error. Suppress it with any of:
 
 - `decoy --no-update-check ...`
 - `DECOY_NO_UPDATE_CHECK=1`
 - a non-interactive / piped / CI session (suppressed automatically).
+
+## Check the installer before you run it
+
+The quick install above pipes the script from `trydecoy.com` straight into a shell. That path
+trusts the site: nothing can check a script before a shell runs it. This section is the checked
+path. It verifies `install.sh` against the release key that Decoy keeps in its GitHub repository,
+a second origin that the site does not control.
+
+To get the commands and the key from that second origin, start at the GitHub repository
+`decoy-data/decoy` and read this page (`docs/install.md`) there. Do not copy the commands or the
+key address from the website: a changed site could hand you its own instructions and its own key.
+
+1. Download the installer and its signature from the site:
+
+```sh
+curl -LsSf https://trydecoy.com/cli/install.sh -o install.sh
+curl -LsSf https://trydecoy.com/cli/install.sh.sshsig -o install.sh.sshsig
+```
+
+2. Download the signer file from GitHub. It holds the public release key in SSH form. Fetch the
+   raw bytes, not the web page:
+
+```sh
+curl -LsSf https://raw.githubusercontent.com/decoy-data/decoy/main/src/decoy/distribution/release_key.allowed_signers -o release_key.allowed_signers
+```
+
+3. Check the installer with `ssh-keygen` (OpenSSH 8.1 or newer). Exit status 0 means the
+   signature is good:
+
+```sh
+ssh-keygen -Y verify -f release_key.allowed_signers -I decoy-release@trydecoy.com -n decoy-release -s install.sh.sshsig < install.sh
+```
+
+4. Run the installer only when step 3 exited with status 0:
+
+```sh
+sh ./install.sh
+```
+
+If the check fails, do not run the installer. A failure can mean that the site and the key file
+are out of step: a key change publishes the new key on GitHub first and the new installer a short
+time later. Fetch fresh copies of all three files after a few minutes and check again. If the check
+still fails, stop and report it. The signer file holds a placeholder text, not a key, until the
+first release is published, so the check cannot pass before then.
 
 ## Offline / air-gapped install
 
@@ -199,7 +245,12 @@ On a connected machine, collect four files from the release: the rendered instal
 for your target, and the bundle's two sidecars, `decoy-<version>-<target>.tar.gz.sha256` and
 `decoy-<version>-<target>.tar.gz.sig`. The installer is at `https://trydecoy.com/cli/install.sh`.
 The bundle and its sidecars are release assets of `https://github.com/decoy-data/decoy`
-(the release download base the installer uses). Copy all four files together into one
+(the release download base the installer uses).
+
+Also collect two files for the installer check: `install.sh.sshsig` from `https://trydecoy.com/cli/`
+and `release_key.allowed_signers` from GitHub. Run the check in "Check the installer before you
+run it" on the connected machine, and go on only when it exits with status 0. These two files
+are for that check only. Do not copy them to the target. Copy the four files together into one
 new, empty directory on the target. From that directory run the command below. Replace `<version>` and
 `<target>` with the real values, for example `0.1.0` and `linux-x86_64`:
 

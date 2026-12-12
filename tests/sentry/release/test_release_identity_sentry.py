@@ -429,3 +429,118 @@ def test_documents_made_by_sign_set_name_only_identity_repos(tmp_path, release_p
     )
     assert swapped != texts["version.json"]
     assert repo_findings("version.json", swapped) != []
+
+
+# --- RW-N: the committed signer file, the pair with the PEM, and the site file table -----------
+PEM_FILE = ROOT / "src/decoy/distribution/release_key.pub.pem"
+SIGNERS_FILE = ROOT / "src/decoy/distribution/release_key.allowed_signers"
+PLACEHOLDER_PEM = (
+    b"-----BEGIN PUBLIC KEY-----\n__DECOY_RELEASE_PUBLIC_KEY__\n-----END PUBLIC KEY-----\n"
+)
+PLACEHOLDER_SIGNER = b"__DECOY_RELEASE_SSH_PUBLIC_KEY__\n"
+
+
+def signer_pair_findings(pem: bytes | None, signers: bytes | None) -> list[str]:
+    """Findings for the two committed forms of the release key. A finding names a rule, never a
+    byte of either file. Both placeholders exactly, or the signer file equals the line made from
+    the PEM by the one formatter that `sshsig_verify` also uses."""
+    from packaging_tools.sign_release import allowed_signers_line
+
+    if pem is None or signers is None:
+        return ["a committed key file is missing"]
+    if pem == PLACEHOLDER_PEM:
+        expected = PLACEHOLDER_SIGNER
+    else:
+        try:
+            expected = allowed_signers_line(pem.decode("utf-8")).encode("utf-8")
+        except ValueError:  # UnicodeDecodeError is a ValueError
+            return ["the committed PEM is not one Ed25519 public key"]
+    if signers != expected:
+        return ["the signer file is not the form of the committed PEM"]
+    return []
+
+
+def _committed(path: Path) -> bytes | None:
+    return path.read_bytes() if path.is_file() else None
+
+
+def test_the_committed_signer_file_is_the_form_of_the_committed_pem():
+    assert signer_pair_findings(_committed(PEM_FILE), _committed(SIGNERS_FILE)) == []
+
+
+def _pair_pems() -> tuple[bytes, bytes, bytes, bytes]:
+    """(pem, signer line) for two throwaway keys, as bytes."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from packaging_tools.sign_release import allowed_signers_line
+
+    out: list[bytes] = []
+    for _ in range(2):
+        pem = (
+            Ed25519PrivateKey.generate()
+            .public_key()
+            .public_bytes(
+                serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
+            )
+        )
+        out += [pem, allowed_signers_line(pem.decode("ascii")).encode("utf-8")]
+    return out[0], out[1], out[2], out[3]
+
+
+def test_the_pair_sentry_accepts_matching_pairs_and_refuses_every_other_cell():
+    pem_a, line_a, _pem_b, line_b = _pair_pems()
+    assert signer_pair_findings(PLACEHOLDER_PEM, PLACEHOLDER_SIGNER) == []
+    assert signer_pair_findings(pem_a, line_a) == []
+    cells = {
+        "missing PEM": (None, line_a),
+        "missing signer file": (pem_a, None),
+        "placeholder PEM, real signer": (PLACEHOLDER_PEM, line_a),
+        "real PEM, placeholder signer": (pem_a, PLACEHOLDER_SIGNER),
+        "different key": (pem_a, line_b),
+        "extra signer": (pem_a, line_a + line_b),
+        "no final LF": (pem_a, line_a.rstrip(b"\n")),
+        "placeholder with one byte added": (PLACEHOLDER_PEM, PLACEHOLDER_SIGNER + b"x"),
+        "malformed PEM": (b"not a key\n", line_a),
+        "placeholder PEM without final LF": (PLACEHOLDER_PEM.rstrip(b"\n"), PLACEHOLDER_SIGNER),
+    }
+    for name, (pem, signers) in cells.items():
+        assert signer_pair_findings(pem, signers) != [], name
+
+
+def test_one_byte_changed_in_the_tracked_signer_file_turns_the_sentry_red():
+    """On today's placeholder checkout and on a real one alike."""
+    pem, signers = _committed(PEM_FILE), _committed(SIGNERS_FILE)
+    assert pem is not None and signers is not None
+    flipped = bytes([signers[0] ^ 1]) + signers[1:]
+    assert signer_pair_findings(pem, flipped) != []
+
+
+def test_the_files_on_the_site_table_lists_exactly_the_candidate_names():
+    from packaging_tools import candidate
+
+    body = (ROOT / CONTRACT_DOC).read_text(encoding="utf-8")
+    match = re.search(r"^## Files on the site\n(.*?)(?=^## )", body, re.M | re.S)
+    assert match, "the contract doc has no 'Files on the site' section"
+    rows = re.findall(r"^\| `([^`]+)` \|", match.group(1), re.M)
+    expected = {
+        f"{base}{suffix}"
+        for base in (candidate.VERSION_DOCUMENT, candidate.INSTALLERS[0])
+        for suffix in ("", *candidate.SIDECARS)
+    }
+    assert len(rows) == len(set(rows)) and set(rows) == expected
+    assert not [r for r in rows if r.endswith((".pem", ".pub", ".allowed_signers"))]
+
+
+def test_row_94_owns_the_four_site_publishing_items():
+    text = (ROOT / "docs/roadmap/groups/release.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith("| 94 |"))
+    assert "REL-WEB plan gives S0" not in row
+    for needle in (
+        "`publish`, `resign` and `rollback` modes",
+        "`candidate.verify_release_set`",
+        "byte for byte",
+        "fewer than 17 days remain",
+        "alarm at 10 days left",
+        "smoke install",
+    ):
+        assert needle in row, needle
