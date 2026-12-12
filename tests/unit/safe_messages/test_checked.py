@@ -121,3 +121,13 @@ def test_c5_a_failing_label_gives_the_fixed_text(monkeypatch: pytest.MonkeyPatch
 
 def test_render_is_the_plain_text() -> None:
     assert render(SafeText.const("shown")) == "shown"
+
+
+def test_built_or_none_covers_a_value_error_from_an_engine_dependency() -> None:
+    """Mutation: narrow `_TEXT_FAILURES` back to ImportError, OSError and SyntaxError."""
+    from decoy._safe_messages import built_or_none
+
+    def boom() -> object:
+        raise ValueError("a dependency failed while it loaded")
+
+    assert built_or_none(boom) is None

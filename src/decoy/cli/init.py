@@ -20,14 +20,15 @@ import sys
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 import yaml
 
 from decoy import _mask_secret_guidance
-from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError, describe
+from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
+from decoy._safe_messages import text_of
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
@@ -37,14 +38,17 @@ from decoy.cli.project import (
     OUTPUT_EXISTS,
     SOURCE_SUFFIXES,
     Placement,
+    PresetTemplateError,
     ScaffoldError,
     ScaffoldKind,
     ScanOptions,
+    UnsupportedSourceError,
     build_scaffold,
     check_destination,
     classify_tokens,
     confirm_overwrites,
     guard_init_outputs,
+    init_text,
     placed_members,
     prepare,
     protected_inputs,
@@ -70,8 +74,10 @@ from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, hint, success
 
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 # `init FILE --preset generate` writes a snapshot beside a YAML config; it has no `.decoy` form.
-_SNAPSHOT_IS_YAML = "init FILE --preset generate writes YAML; name the -o file .yaml or .yml."
 
 _INIT_EPILOG = """\
 Examples:
@@ -187,7 +193,7 @@ def _decoy_from_mapping(
     except ScaffoldError as exc:
         failed = exc
     if failed is not None:
-        refuse(state, failed.message, exit_code=EXIT_RUNTIME)
+        refuse(state, text_of(failed), exit_code=EXIT_RUNTIME)
     return text
 
 
@@ -200,7 +206,7 @@ def _render(preset: str, input_path: str | None, output_path: str | None) -> str
     """
     template = get_template(preset)
     if template is None:
-        raise ValueError(f"unknown preset: {preset!r}")
+        raise PresetTemplateError(init_text.unknown_preset(preset))
     body = template.body
     if preset in _PATHED_PRESETS and input_path and output_path:
         body = _replace_yaml_path(body, "sources", input_path)
@@ -234,7 +240,7 @@ def _entry_path_line(lines: list[str], key: str) -> int:
             child_indent = indent
         if indent == child_indent and stripped.startswith("path:"):
             return i
-    raise ValueError(f"preset template has no path under {key}:")
+    raise PresetTemplateError(init_text.template_has_no_path(key))
 
 
 def _template_path(body: str, key: str) -> str:
@@ -291,7 +297,7 @@ def _scaffold_source(input_file: Path) -> dict[str, Any]:
     path = str(input_file)
     kind = SOURCE_SUFFIXES.get(suffix)
     if kind is None:
-        raise ValueError(f"unsupported file extension {suffix!r}; expected .csv, .tsv, or .parquet")
+        raise UnsupportedSourceError(init_text.unsupported_extension(suffix))
     file_format, delimiter = kind
     if file_format == "parquet":
         return {"type": "file", "format": "parquet", "path": path}
@@ -413,14 +419,14 @@ def _init(
     if destination.yaml is not None:
         guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
     if kind_refusal is not None:  # after the collision check, before any read
-        refuse(state, kind_refusal.message, code=kind_refusal.code)
+        refuse(state, text_of(kind_refusal), code=kind_refusal.code)
     if (
         preset == "generate"
         and input_file is not None
         and kind == "decoy"
         and out_arg not in (None, "-")
     ):
-        refuse(state, _SNAPSHOT_IS_YAML)
+        refuse(state, init_text.snapshot_is_yaml())
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -462,11 +468,9 @@ def _init(
         emit_error(
             state,
             "init",
-            f"unknown preset {preset!r}.",
+            init_text.unknown_preset(preset),
             hint=(
-                f"did you mean {guess[0]}?"
-                if guess
-                else "list every preset with `decoy list templates`."
+                init_text.did_you_mean_preset(guess[0]) if guess else init_text.list_presets_hint()
             ),
             context={"preset": preset, "did_you_mean": guess[0] if guess else None},
         )
@@ -534,8 +538,8 @@ def _init(
             emit_error(
                 state,
                 "init",
-                f"unknown preset {chosen!r}.",
-                hint=f"pick one of: {', '.join(_template_names())}.",
+                init_text.unknown_preset(chosen),
+                hint=init_text.pick_preset_hint(_template_names()),
             )
             chosen = typer.prompt("Preset", default="minimal").strip().lower()
     else:
@@ -566,7 +570,7 @@ def _init(
             rendered = _render_preset(state, chosen, None, None, kind)
             inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
     except ValueError as exc:
-        emit_error(state, "init", str(exc))
+        emit_error(state, "init", text_of(exc))
         raise typer.Exit(code=EXIT_RUNTIME) from None
 
     prepare(state, destination)
@@ -586,7 +590,7 @@ def _write_yaml(
     `replace` holds the outputs whose overwrite was confirmed (`--yes` or the prompt); any other
     file is created only if still absent.
     """
-    failed: str | None = None
+    failed: SafeText | None = None
     lost = False
     try:
         publish_init_files(
@@ -594,11 +598,11 @@ def _write_yaml(
         )
     except AtomicWriteError as exc:
         failed, lost = (
-            f"could not write the scaffold: {describe(exc)}",
+            init_text.scaffold_not_written(exc),
             exc.code == ATOMIC_TARGET_EXISTS,
         )
     if lost:  # created by someone else while the scan ran
-        refuse(state, "The output file already exists.", code=OUTPUT_EXISTS)
+        refuse(state, init_text.output_exists(), code=OUTPUT_EXISTS)
     if failed is not None:
         refuse(state, failed, exit_code=EXIT_RUNTIME)
 
@@ -621,12 +625,12 @@ def _source_check(
 
 def _supported_format(state: OutputState, source: Path) -> str:
     """The source's file format, or exit 1 with the fixed unsupported-extension text."""
-    unsupported: str | None = None
+    unsupported: SafeText | None = None
     file_format = ""
     try:
         file_format = _scaffold_source(source)["format"]
-    except ValueError as exc:
-        unsupported = str(exc)
+    except UnsupportedSourceError as exc:
+        unsupported = text_of(exc)
     if unsupported is not None:
         emit_error(state, "init", unsupported)
         raise typer.Exit(code=EXIT_USAGE)
@@ -645,7 +649,8 @@ def _preset_paths(
 
 def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
-    emit_error(state, "init", f"{out} already exists.", hint="rerun with --yes to overwrite.")
+    message, hint_text = init_text.already_exists(out)
+    emit_error(state, "init", message, hint=hint_text)
     raise typer.Exit(code=EXIT_USAGE)
 
 
@@ -656,7 +661,7 @@ def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKi
     so the two are refused.
     """
     if state.mode is OutputMode.json:
-        emit_error(state, "init", "-o - prints the pipeline on stdout, which --json also uses.")
+        emit_error(state, "init", init_text.stdout_with_json())
         raise typer.Exit(code=EXIT_USAGE)
     chosen = preset or "minimal"
     rendered = _render_preset(state, chosen, None, None, kind)

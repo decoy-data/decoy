@@ -162,7 +162,7 @@ def test_two_files_with_one_stem_are_refused_before_any_read(
     one, two = _csv(tmp_path / "a" / "x.csv", "1"), _csv(tmp_path / "b" / "x.csv", "2")
     result = runner.invoke(app, ["scan", str(one), str(two), "--has-header"])
     assert result.exit_code == 1
-    assert "'x'" in result.output
+    assert "both become the table x." in result.output
     assert spy_engine == []
 
 
@@ -177,7 +177,7 @@ def test_a_failing_table_exits_3_and_writes_no_output(tmp_path: Path) -> None:
     result = runner.invoke(app, ["scan", str(good), str(bad), "--has-header", "-o", str(out)])
     assert result.exit_code == 3
     assert not out.exists()
-    assert "'bad'" in result.output
+    assert "scan failed: table bad:" in result.output
     assert "ZQCANARY" not in result.output
 
 
@@ -353,8 +353,9 @@ def descriptor_without_header(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _assert_engine_refusal(output: str) -> None:
-    # The engine's own coded refusal, not the fixed read refusal a relabel would give.
-    assert "source descriptor for table 'a' is invalid" in output
+    # The engine's own refusal, shown as its typed text (its class label for an untagged
+    # descriptor error), not the fixed read refusal a relabel would give.
+    assert "PipelineConfigError" in output
     assert "could not be read" not in output
     assert "csv_malformed" not in output
     assert "scan failed" not in output
@@ -394,7 +395,7 @@ def test_a_gate_refusal_with_a_code_prints_it(
     a = _csv(tmp_path / "a.csv", "A")
     result = runner.invoke(app, ["scan", str(a), "--has-header"])
     assert result.exit_code == 1, result.output
-    assert f"[{code}] a declared source is refused" in result.output
+    assert f"[{code}] Source file file not found." in result.output
     assert spy_engine == []
 
 
@@ -409,7 +410,7 @@ def test_a_gate_refusal_with_a_code_carries_it_in_json(
     assert (doc["status"], doc["code"], doc["error"]) == (
         "error",
         code,
-        "a declared source is refused",
+        "Source file file not found.",
     )
     assert spy_engine == []
 

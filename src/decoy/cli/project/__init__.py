@@ -9,10 +9,16 @@ from __future__ import annotations
 
 import typer
 
+from decoy.cli.project import _init_text as init_text
 from decoy.cli.project._columns import (
     yaml_quote,
 )
-from decoy.cli.project._init_errors import OUTPUT_EXISTS, ScaffoldError
+from decoy.cli.project._init_errors import (
+    OUTPUT_EXISTS,
+    PresetTemplateError,
+    ScaffoldError,
+    UnsupportedSourceError,
+)
 from decoy.cli.project._init_writes import (
     confirm_overwrites,
     guard_init_outputs,
@@ -59,16 +65,19 @@ __all__ = [
     "OUTPUT_EXISTS",
     "SOURCE_SUFFIXES",
     "Placement",
+    "PresetTemplateError",
     "Scaffold",
     "ScaffoldError",
     "ScaffoldKind",
     "ScanOptions",
+    "UnsupportedSourceError",
     "build_scaffold",
     "check_destination",
     "classify_tokens",
     "confirm_overwrites",
     "create_project",
     "guard_init_outputs",
+    "init_text",
     "only_pipeline",
     "placed_members",
     "prepare",

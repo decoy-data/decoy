@@ -16,11 +16,12 @@ import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
+from decoy._safe_messages import text_of
 from decoy.cli._sources import (
     csv_file_source,
     scan_gate_refusals,
@@ -29,7 +30,7 @@ from decoy.cli._sources import (
 )
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import OutputKind, Phrase, RunOutput, resolved_output_collisions
-from decoy.cli.scanning import _detectors
+from decoy.cli.scanning import _detectors, _scan_text
 from decoy.cli.scanning._engine_call import (
     ScanUsageError,
     check_scan_options,
@@ -51,6 +52,9 @@ from decoy.ui.output import (
 from decoy.ui.scan_progress import scan_multistage
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, hint, warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 PII_NOTE = (
     "PII candidates are SUGGESTIONS based on pattern matching. "
@@ -194,39 +198,15 @@ def saved_field_facts(field: Mapping[str, Any], table: Mapping[str, Any]) -> lis
 class ScanSpelling:
     """How usage errors name the caller's own inputs: flags for the CLI, keywords for the API.
 
-    One message template per rule, so the two routes cannot drift apart; only these names differ.
+    The words are fixed text in `_scan_text`, one template per rule, so the two routes cannot
+    drift apart. This value only picks the word set.
     """
 
-    has_header: str
-    no_header: str
-    column_names: str
-    column_names_example: str
-    names_shape: str
-    layout: str
-    layout_hint: str
-    format: str
+    api: bool
 
 
-CLI_SPELLING = ScanSpelling(
-    has_header="--has-header",
-    no_header="--no-header",
-    column_names="--column-names",
-    column_names_example="--column-names a,b,c",
-    names_shape="a comma-separated list",
-    layout="--layout",
-    layout_hint="provide a layout file: decoy scan FILE --layout layout.yaml",
-    format="--format",
-)
-API_SPELLING = ScanSpelling(
-    has_header="has_header=True",
-    no_header="has_header=False",
-    column_names="column_names",
-    column_names_example="column_names=['a', 'b', 'c']",
-    names_shape="a list",
-    layout="layout=",
-    layout_hint="pass layout= a layout file path, or a list of {name, start, width} columns",
-    format="format",
-)
+CLI_SPELLING = ScanSpelling(api=False)
+API_SPELLING = ScanSpelling(api=True)
 
 
 def _kind(loc: Locator, fmt: str | None) -> str:
@@ -248,11 +228,9 @@ def is_fixed_width_path(path: Path) -> bool:
 def _split_names(raw: str | Sequence[str], spelling: ScanSpelling) -> list[str]:
     names = [n.strip() for n in (raw.split(",") if isinstance(raw, str) else raw)]
     if any(not n for n in names):
-        raise ScanUsageError(
-            f"{spelling.column_names} must be {spelling.names_shape} of non-empty names."
-        )
+        raise ScanUsageError(_scan_text.names_empty(spelling.api))
     if len(set(names)) != len(names):
-        raise ScanUsageError(f"{spelling.column_names} must not repeat a name.")
+        raise ScanUsageError(_scan_text.names_repeat(spelling.api))
     return names
 
 
@@ -266,28 +244,21 @@ def _check_header_flags(
     csv_files = [p for p, k in zip(paths, kinds, strict=True) if k == "csv"]
     if names is not None:
         if has_header is not False:
-            raise ScanUsageError(f"{spelling.column_names} requires {spelling.no_header}.")
+            raise ScanUsageError(_scan_text.names_need_no_header(spelling.api))
         if len(paths) != 1 or len(csv_files) != 1:
-            raise ScanUsageError(f"{spelling.column_names} applies to exactly one CSV file.")
+            raise ScanUsageError(_scan_text.names_one_csv(spelling.api))
     if csv_files and has_header is None:
-        raise ScanUsageError(
-            f"{csv_files[0]}: say whether the first row is a header.",
-            f"pass {spelling.has_header} (row 1 holds the column names) or {spelling.no_header} "
-            f"(row 1 is data; give the names with {spelling.column_names_example}).",
-        )
+        raise ScanUsageError(*_scan_text.header_unsaid(csv_files[0], spelling.api))
     if csv_files and has_header is False and names is None:
-        raise ScanUsageError(
-            f"{spelling.no_header} needs {spelling.column_names_example} (one name per column).",
-            "a headerless file has no column names to read.",
-        )
+        raise ScanUsageError(*_scan_text.no_header_needs_names(spelling.api))
 
 
 def _check_files(paths: Sequence[Locator]) -> None:
     for p in paths:
         if p.path.is_dir():
-            raise ScanUsageError(f"{p}: is a directory, not a file.")
+            raise ScanUsageError(_scan_text.is_directory(p))
         if not p.path.exists():
-            raise ScanUsageError(f"{p}: file not found.")
+            raise ScanUsageError(_scan_text.file_not_found(p))
 
 
 def resolve_sources(
@@ -304,22 +275,17 @@ def resolve_sources(
     The one place that checks input rules, for `decoy scan` and for `decoy.scan()`.
     """
     if fmt is not None and fmt not in _FORMAT_FLAG:
-        raise ScanUsageError(
-            f"{spelling.format} must be one of {sorted(_FORMAT_FLAG)}, got {fmt!r}."
-        )
+        raise ScanUsageError(_scan_text.bad_format(spelling.api))
     locs = [Locator(str(p)) for p in paths]
     place = Locator(str(layout)) if isinstance(layout, Path) else layout
     _check_files(locs)
     if len(locs) > 1 and (fmt is not None or place is not None):
-        raise ScanUsageError(f"{spelling.format} and {spelling.layout} apply to exactly one file.")
+        raise ScanUsageError(_scan_text.one_file_only(spelling.api))
     shown: dict[str, Locator] = {}
     for p in locs:
         name = table_name_from_path(p.path)
         if name in shown:
-            raise ScanUsageError(
-                f"{shown[name]} and {p} both become the table {name!r}.",
-                "rename one file, or scan them in separate runs.",
-            )
+            raise ScanUsageError(*_scan_text.table_collision(shown[name], p, name))
         shown[name] = p
     kinds = [_kind(p, fmt) for p in locs]
     names = _split_names(column_names, spelling) if column_names is not None else None
@@ -349,14 +315,9 @@ def resolve_sources(
 
 def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling) -> list[dict]:
     if layout is None:
-        raise ScanUsageError(
-            f"Fixed-width input requires {spelling.layout}: column boundaries are ambiguous "
-            "without an explicit layout spec.",
-            spelling.layout_hint,
-        )
+        raise ScanUsageError(*_scan_text.layout_required(spelling.api))
     if isinstance(layout, Locator) and not layout.path.exists():
-        raise ScanUsageError(f"Layout file not found: {layout}")
-    what = f"layout file {layout.name}" if isinstance(layout, Locator) else "the layout list"
+        raise ScanUsageError(_scan_text.layout_not_found(layout))
     columns: list[dict] | None = None
     try:
         if isinstance(layout, Locator):
@@ -369,8 +330,7 @@ def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling)
     # layout literal, and the error must not chain to it.
     if columns is None:
         raise ScanUsageError(
-            f"Could not parse {what}: it must be a mapping with a "
-            "'columns' list, each column with a string 'name' and integer 'start' and 'width'."
+            _scan_text.layout_unparsable(layout if isinstance(layout, Locator) else None)
         )
     return columns
 
@@ -383,25 +343,25 @@ def _layout_columns(layout: Locator | list[dict] | None, spelling: ScanSpelling)
 def _emit_error(
     state: OutputState,
     where: dict[str, Any],
-    message: str,
-    hint_text: str | None,
+    message: SafeText,
+    hint_text: SafeText | None,
     code: str | None = None,
 ) -> None:
     emit_error(state, "scan", message, code=code, hint=hint_text, context=where)
 
 
-def _failure_message(exc: Exception) -> str:
+def _failure_message(exc: Exception) -> SafeText:
     """The class (and the table, when the engine names one), never the exception text."""
     from decoy_engine.profiling import ScanSourceError
 
     if isinstance(exc, AtomicWriteError):
-        return f"scan failed: {describe(exc)}"
+        return _scan_text.scan_failed_atomic(exc)
     if isinstance(exc, ScanSourceError):
-        return f"scan failed: table {exc.table!r}: {exc.cause_class}"
-    return f"scan failed: {type(exc).__name__}"
+        return _scan_text.scan_failed_table(exc.table, exc.cause_class)
+    return _scan_text.scan_failed(exc)
 
 
-def scan_failure(exc: Exception) -> tuple[str, str | None]:
+def scan_failure(exc: Exception) -> tuple[SafeText, str | None]:
     """The value-free message and reason code of a failed scan, for any command that scans."""
     return _failure_message(exc), _failure_code(exc)
 
@@ -669,15 +629,11 @@ def run_scan(
     given = [str(Locator(str(p))) for p in sources]
     where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
     streamed = out is not None and str(out) == "-"
-    gate_refusal: tuple[str, str | None] | None = None
+    gate_refusal: tuple[SafeText, str | None] | None = None
     try:
         if streamed and state.mode is not OutputMode.default:
             flag = "json" if state.mode is OutputMode.json else "quiet"
-            raise ScanUsageError(
-                f"--output - (stream the scan to stdout) cannot be combined with --{flag}: "
-                "both own stdout.",
-                "save to a file (--output scan.json), or drop the conflicting flag.",
-            )
+            raise ScanUsageError(*_scan_text.stream_conflict(flag))
         descriptors, paths = resolve_sources(
             sources, fmt=fmt, layout=layout, has_header=has_header, column_names=column_names
         )
@@ -687,7 +643,7 @@ def run_scan(
         check_scan_options(rows, strategy)
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
-        _emit_error(state, where, str(exc), getattr(exc, "hint_text", None))
+        _emit_error(state, where, text_of(exc), getattr(exc, "hint_text", None))
         raise typer.Exit(code=EXIT_USAGE) from None
     except scan_gate_refusals() as exc:
         # The engine's coded refusal names a table or key, never a value. Emitted below, after the
@@ -706,8 +662,7 @@ def run_scan(
         inputs = [*sources, *([layout] if layout is not None else [])]
         protected = tuple((Phrase.INPUT_FILE, p) for p in inputs)
         if resolved_output_collisions(declared, protected=protected) is not None:
-            msg = "The output file is one of the input files; scan will not overwrite an input."
-            _emit_error(state, where, msg, None, "scan.output_is_input")
+            _emit_error(state, where, _scan_text.output_is_input(), None, "scan.output_is_input")
             raise typer.Exit(code=EXIT_USAGE)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)

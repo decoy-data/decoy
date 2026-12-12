@@ -242,11 +242,11 @@ def test_a_failed_scan_prints_class_and_code_and_no_traceback(
 
     assert result.exit_code == 3, result.output
     out = result.stdout + result.stderr
-    assert "ScanBoom" in out and "unexpected_error" in out
+    assert "scan failed: Exception" in out and "unexpected_error" in out
     assert MARKER not in out and "raceback" not in out
     if "--json" in args:
         doc = json.loads(result.stdout)
-        assert doc["error"] == "scan failed: ScanBoom" and doc["code"] == "unexpected_error"
+        assert doc["error"] == "scan failed: Exception" and doc["code"] == "unexpected_error"
 
 
 def test_a_real_engine_scan_failure_carries_scan_source_failed(

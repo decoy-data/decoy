@@ -15,7 +15,7 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Callable, Collection, Iterable, Sequence
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer
 
@@ -24,15 +24,16 @@ from decoy._atomic import WriteMode
 from decoy._atomic_batch import LocalTarget
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import OutputKind, Phrase, RunOutput, claim_dir, resolved_output_collisions
+from decoy.cli.project import _init_text
 from decoy.cli.project._init_errors import OUTPUT_IS_INPUT, OUTPUT_SYMLINK
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import hint
 
-_OUTPUT_IS_INPUT = "The output file is one of the input files; init will not overwrite an input."
-_OUTPUT_SYMLINK = "The output file is a symbolic link; give the real path of the file to write."
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
-def _refuse(state: OutputState, message: str, code: str) -> None:
+def _refuse(state: OutputState, message: SafeText, code: str) -> None:
     emit_error(state, "init", message, code=code)
     raise typer.Exit(code=EXIT_USAGE)
 
@@ -51,9 +52,9 @@ def guard_init_outputs(state: OutputState, outputs: Sequence[Path], inputs: Sequ
     )
     protected = tuple((Phrase.INPUT_FILE, p) for p in inputs)
     if resolved_output_collisions(declared, protected=protected) is not None:
-        _refuse(state, _OUTPUT_IS_INPUT, OUTPUT_IS_INPUT)
+        _refuse(state, _init_text.output_is_input(), OUTPUT_IS_INPUT)
     if any(p.is_symlink() for p in outputs):
-        _refuse(state, _OUTPUT_SYMLINK, OUTPUT_SYMLINK)
+        _refuse(state, _init_text.output_symlink(), OUTPUT_SYMLINK)
 
 
 def protected_inputs(

@@ -109,11 +109,11 @@ def _where_text(where: str) -> SafeText:
     return cast("SafeText", found) if found is not None else name_text(where)
 
 
-def _reason_text(code: str) -> SafeText:
-    """The fixed reason of a refusal code."""
+def _reasons() -> dict[str, SafeText]:
+    """Every refusal code of `ResourceError` and its fixed reason: the one registry."""
     from decoy_engine.safe_output import SafeText
 
-    reasons = {
+    return {
         "size": SafeText.const('must be a size such as 8GiB, 512MiB or 4000000000, or "auto"'),
         "count": SafeText.const('must be a whole number from 1 to 65535, or "auto"'),
         "version": SafeText.const(
@@ -128,7 +128,18 @@ def _reason_text(code: str) -> SafeText:
         "busy": SafeText.const("is being updated by another decoy process; re-run in a moment"),
         "detect": SafeText.const("could not detect this host's value; set it explicitly"),
     }
-    return cast("SafeText", reasons.get(code) or SafeText.const("is not usable"))
+
+
+def reason_codes() -> tuple[str, ...]:
+    """The closed set of `ResourceError` reason codes (needs the engine, like the texts)."""
+    return tuple(_reasons())
+
+
+def _reason_text(code: str) -> SafeText:
+    """The fixed reason of a refusal code."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", _reasons().get(code) or SafeText.const("is not usable"))
 
 
 def _resource_text(where: str, code: str) -> SafeText:

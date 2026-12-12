@@ -15,10 +15,14 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Final
 
+from decoy._safe_messages import SafeMessageError, checked
+from decoy.cli.scanning import _scan_text
 from decoy.ui.output import json_cell
 
 if TYPE_CHECKING:
     from decoy_engine import PreparedDeclaredSources, PreScanConfig, ScanSet
+
+    from decoy._safe_messages import SafeText
 
 DEFAULT_SCAN_ROWS: Final = 10_000
 
@@ -29,12 +33,14 @@ class SampleStrategy(str, Enum):
     random = "random"
 
 
-class ScanUsageError(ValueError):
-    """A bad invocation, found before any file is read. The message is fixed text plus names."""
+class ScanUsageError(SafeMessageError, ValueError):
+    """A bad invocation, found before any file is read. The message and hint are typed text."""
 
-    def __init__(self, message: str, hint_text: str | None = None) -> None:
+    def __init__(self, message: SafeText, hint_text: SafeText | None = None) -> None:
         super().__init__(message)
-        self.hint_text = hint_text
+        self.hint_text = (
+            None if hint_text is None else checked(hint_text, site="scan.usage_hint", exc=self)
+        )
 
 
 @dataclass(frozen=True)
@@ -48,9 +54,9 @@ def check_scan_options(rows: int | None, strategy: str) -> None:
     """Refuse a bad `rows` or `strategy` before any file is read."""
     allowed = [s.value for s in SampleStrategy]
     if strategy not in allowed:
-        raise ScanUsageError(f"strategy must be one of {allowed}, got {strategy!r}.")
+        raise ScanUsageError(_scan_text.bad_strategy())
     if rows is not None and rows < 0:
-        raise ScanUsageError(f"rows must be 0 or more, got {rows}.")
+        raise ScanUsageError(_scan_text.bad_rows())
 
 
 def scan_descriptors(

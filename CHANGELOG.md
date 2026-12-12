@@ -11,6 +11,9 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **Upgrade, installer, setup and init-preset refusals are typed text (F31 AC1g4).** `decoy upgrade`, the installer's `first_install: refused (...)` line, `decoy setup` and the `decoy init` preset and source-suffix errors build their sentence once from a literal. The installer line goes through the same check as every other error line; a flag or preset the user typed shows through the display rule, and a failure shows its class label, never its text. Exit codes and reason codes are unchanged.
+
+- **Scan, init and `run --all` refusals are typed text (F31 AC1g5).** The `decoy scan` usage, load and failure messages, the `decoy init` scaffold refusals, the `.decoy` scaffold writer, the generate scaffold and the `run --all` refusals each build their sentence once from a literal. A file or name goes in through a checked slot, so an operand the user typed (a `--format` value, a JSON decoder message, an engine exception) is no longer copied into the line. Exit codes and codes are unchanged.
 - **`decoy fit --epsilon --json` reports `omitted_column_count` instead of `omitted_columns` (F31 AC1g2).** An undeclared column is counted, never named: with a headerless file the first row becomes the header, so a name can be a data value. The refusal and the `--dp-allow-omit` notice give the count too. **Breaking:** the `omitted_columns` list is gone from the JSON document.
 - **Library, models, `show`, `demo` and env-flag refusals are typed text (F31 AC1g3, AC1g7).** `decoy library` and `decoy models` build each refusal from a fixed sentence, and installer output never reaches a message. `decoy show schema NAME` strips the user and password from a URL argument before it repeats the name. Before, a URL such as `https://u:secret@host/x` printed with its password. The env-flag error names the variable only. Exit codes, codes and JSON keys are unchanged.
 

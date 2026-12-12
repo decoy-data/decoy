@@ -12,8 +12,10 @@ from typing import Any
 import typer
 
 from decoy import _resources as host
-from decoy._atomic import AtomicWriteError, describe
+from decoy._atomic import AtomicWriteError
+from decoy._safe_messages import built_or_none
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.setup import _text
 from decoy.cli.setup._sections import SECTIONS, STEPS
 from decoy.cli.setup._step import SetupAnswers
 from decoy.distribution import lock
@@ -122,10 +124,10 @@ def setup_command(
     """
     state = setup_output(json_, quiet, verbose)
     if not yes and not sys.stdin.isatty():
-        emit_error(state, "setup", "setup needs a terminal; pass --yes to accept.")
+        emit_error(state, "setup", _text.needs_terminal())
         raise typer.Exit(code=EXIT_USAGE)
     if ner is NerAnswer.skip and ner_from is not None:
-        emit_error(state, "setup", "--ner-from needs --ner install, not --ner skip.")
+        emit_error(state, "setup", _text.ner_from_needs_install())
         raise typer.Exit(code=EXIT_USAGE)
     answers = SetupAnswers(yes, None if ner is None else ner.value, ner_from)
     try:
@@ -162,15 +164,17 @@ def setup_command(
                 doc[section.name] = {**(owned if isinstance(owned, dict) else {}), **rendered}
             path = host.write_settings(json.dumps(doc, indent=2) + "\n")
     except host.ResourceError as exc:
-        # `ResourceError` text is the setting key and a fixed reason, never a value.
-        emit_error(state, "setup", exc.shown, code=f"setup_{exc.code}")
+        # The reason code picks the text; when the engine cannot load, `built_or_none` gives None
+        # for the same failures the lazy SafeMessageError falls back on, and its fixed line shows.
+        refusal = built_or_none(lambda code=exc.code: _text.settings_refused(code)) or exc.shown
+        emit_error(state, "setup", refusal, code=f"setup_{exc.code}")
         raise typer.Exit(code=EXIT_USAGE) from None
     except AtomicWriteError as exc:
         emit_error(
             state,
             "setup",
-            f"settings not written: {describe(exc)}",
-            hint="check the directory is writable.",
+            _text.not_written(exc),
+            hint=_text.writable_hint(),
         )
         raise typer.Exit(code=EXIT_RUNTIME) from None
     except OSError:
@@ -178,8 +182,8 @@ def setup_command(
         emit_error(
             state,
             "setup",
-            "settings not written: the settings lock could not be created",
-            hint="check the directory is writable.",
+            _text.lock_not_created(),
+            hint=_text.writable_hint(),
         )
         raise typer.Exit(code=EXIT_RUNTIME) from None
     if state.mode is OutputMode.default:

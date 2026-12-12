@@ -71,6 +71,7 @@ from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     ScanUsageError,
     check_scan_options,
+    dataframe_options,
     resolve_sources,
     scan_descriptors,
 )
@@ -765,10 +766,7 @@ def scan(
     try:
         if is_frame:
             if any(v is not None for v in (format, layout, has_header, column_names)):
-                raise ScanUsageError(
-                    "format, layout, has_header and column_names apply to a file path, "
-                    "not to a DataFrame."
-                )
+                raise ScanUsageError(dataframe_options())
             check_scan_options(rows, strategy)
             # A fixed name: the caller's label never reaches the temp folder.
             descriptors = {

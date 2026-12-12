@@ -15,10 +15,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from decoy._config_file import ConfigFileError, load_pipeline
-from decoy.cli.project import ScaffoldError
+from decoy.cli.project import ScaffoldError, init_text
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # Only the suffix selects the `.decoy` reader. The text is passed in, so no file is read.
 _NAME = Path("scaffold.decoy")
@@ -61,7 +64,7 @@ def decoy_scaffold(
     from decoy.lang import ConvertError, convert_config
 
     if not all(line.startswith("#") and line.isprintable() for line in header):
-        raise ScaffoldError("the scaffold header is not made of comment lines.", internal=True)
+        raise ScaffoldError(init_text.header_not_comments(), internal=True)
     refusal: ConvertError | None = None
     program = ""
     try:
@@ -69,23 +72,21 @@ def decoy_scaffold(
     except ConvertError as exc:
         refusal = exc
     if refusal is not None:
-        raise ScaffoldError(
-            f"the .decoy scaffold could not be written: {refusal.message}", internal=True
-        )
+        raise ScaffoldError(init_text.decoy_not_written(refusal), internal=True)
     text = "".join(f"{line}\n" for line in header) + program
     _check(text, expected_marks(config, review))
     return text
 
 
 def _check(text: str, expected: int) -> None:
-    failed: str | None = None
+    failed: SafeText | None = None
     try:
         found = len(load_pipeline(_NAME, text=text).unreviewed)
     except ConfigFileError:
-        failed = "the .decoy scaffold did not load."
+        failed = init_text.decoy_not_loaded()
     else:
         if found != expected:
-            failed = "the .decoy scaffold has the wrong number of review marks."
+            failed = init_text.decoy_wrong_marks()
     if failed is not None:
         raise ScaffoldError(failed, internal=True)
 

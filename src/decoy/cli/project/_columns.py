@@ -12,23 +12,28 @@ import json as _json
 import re
 import textwrap
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
+from decoy._safe_messages import SafeMessageError
+from decoy.cli.project import _init_text
 from decoy.cli.project._init_errors import UNSAFE_NAME
+
+if TYPE_CHECKING:
+    pass
 
 # C0, DEL, C1 and the Unicode line separators: any of them can end a YAML comment line early.
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
-class UnsafeNameError(ValueError):
+class UnsafeNameError(SafeMessageError, ValueError):
     """A name or note holds a control character. The text is fixed and names nothing."""
 
     code = UNSAFE_NAME
 
     def __init__(self) -> None:
-        super().__init__("A source, table or column name holds a control character.")
+        super().__init__(_init_text.unsafe_name())
 
 
 def check_text(*values: object) -> None:

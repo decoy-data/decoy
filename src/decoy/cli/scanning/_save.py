@@ -28,6 +28,7 @@ import typer
 
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import LayoutError, mint_invocation_id
+from decoy.cli.scanning import _scan_text
 from decoy.cli.scanning._engine_call import ScanUsageError, core_bytes, detail_document
 from decoy.safe_url import Locator
 from decoy.ui.output import OutputMode, OutputState, emit_error
@@ -36,6 +37,7 @@ from decoy.ui.theme import code, hint, success, warn
 if TYPE_CHECKING:
     from decoy_engine import ScanSet
 
+    from decoy._safe_messages import SafeText
     from decoy.cli.library import Library, ScratchAllocation
 
 SAVE_OPTION: Any = typer.Option(
@@ -66,20 +68,6 @@ DETAIL_OWNER = "scan-detail"
 DETAIL_FILE = "scan-detail.json"
 DETAIL_TTL = timedelta(hours=24)
 
-_NEEDS_NAMES = (
-    "--save needs declared column names for a delimited file: a saved scan never takes field "
-    "names from a row of the file."
-)
-_NEEDS_NAMES_HINT = (
-    "add --no-header --column-names a,b,c (row 1 is then scanned as data). If the file has a "
-    "header row, remove that row first, or scan without --save."
-)
-_NOT_LOCAL = "--save takes local files only."
-_NOT_LOCAL_HINT = "scan a local file, or scan without --save."
-_DETAIL_OFF = "--output-detail needs the library, and it is off or cannot be found here."
-_DETAIL_OFF_HINT = "unset DECOY_LIBRARY=off, or pass --library DIR."
-_DETAIL_FAILED = "--output-detail could not prepare its scratch folder"
-
 _SELF_DECLARING = frozenset({"parquet", "fixed_width"})
 
 
@@ -91,13 +79,13 @@ def check_savable(descriptors: Mapping[str, Mapping[str, Any]]) -> None:
     """
     for source in descriptors.values():
         if source.get("type") != "file":
-            raise ScanUsageError(_NOT_LOCAL, _NOT_LOCAL_HINT)
+            raise ScanUsageError(*_scan_text.save_not_local())
         fmt = source.get("format")
         if fmt in _SELF_DECLARING:
             continue
         if fmt == "csv" and source.get("has_header") is False and source.get("column_names"):
             continue
-        raise ScanUsageError(_NEEDS_NAMES, _NEEDS_NAMES_HINT)
+        raise ScanUsageError(*_scan_text.save_needs_names())
 
 
 def relative_to_project(core: Mapping[str, Any], base: Path) -> dict[str, Any]:
@@ -205,19 +193,23 @@ class ScanSaveRequest:
         problem = problem or project_problem
         if not self.detail:
             return ScanSaving(self, root, problem, project=project)
-        failure = _DETAIL_OFF if root is None else None
+        failure = _scan_text.detail_off() if root is None else None
         library = allocation = None
         if root is not None:
             library, allocation, failure = _take_detail(root)
         if failure is not None or library is None or allocation is None:
             emit_error(
-                state, "scan", failure or _DETAIL_FAILED, hint=_DETAIL_OFF_HINT, context=where
+                state,
+                "scan",
+                failure or _scan_text.detail_failed(None),
+                hint=_scan_text.detail_off_hint(),
+                context=where,
             )
             raise typer.Exit(code=EXIT_USAGE)
         return ScanSaving(self, root, problem, library, allocation, project)
 
 
-def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, str | None]:
+def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, SafeText | None]:
     """(library, folder, None), or (None, None, a fixed message with the error code)."""
     from decoy.cli.library import LibraryError, open_library
 
@@ -230,7 +222,7 @@ def _take_detail(root: Path) -> tuple[Library | None, ScratchAllocation | None, 
         code_ = exc.code
     except OSError:
         code_ = _write_failed()
-    return None, None, f"{_DETAIL_FAILED} ({code_})."
+    return None, None, _scan_text.detail_failed(code_)
 
 
 def _project_folder(explicit: Path | None) -> tuple[Path | None, str | None]:
@@ -315,7 +307,7 @@ class ScanSaving:
             emit_error(
                 state,
                 "scan",
-                "the scan detail file could not be written.",
+                _scan_text.detail_not_written(),
                 code=failure,
                 context=where,
             )

@@ -30,7 +30,7 @@ def engine_must_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _text(exc: BaseException) -> str:
-    return str(exc) + (getattr(exc, "hint_text", None) or "")
+    return str(exc) + str(getattr(exc, "hint_text", None) or "")
 
 
 def test_at4_a_csv_without_has_header_is_refused_in_api_spelling(tmp_path: Path) -> None:
