@@ -178,3 +178,24 @@ def test_generate_scaffold_findings_show_typed_text_or_the_code_only() -> None:
     text = str(finding_text(finding))
     assert CANARY not in text
     assert text == "plan.some_code (at tables.t)"
+
+
+def test_generate_scaffold_fit_and_resource_failures_show_their_typed_text(work: Path) -> None:
+    """The refusal under `init --preset generate` is the error's own typed text, not a class label.
+
+    Mutation: print only the class name of `FitSourceError` or `ResourceError`.
+    """
+    from decoy._resources import ResourceError
+    from decoy.cli.gen import FitSourceError
+    from decoy.cli.gen._fit import _changed_text
+
+    cases = [
+        (FitSourceError(_changed_text()), "the CSV changed while it was being read"),
+        (ResourceError("--max-memory", "size"), "--max-memory must be a size such as 8GiB"),
+    ]
+    for boom, expected in cases:
+        with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
+            as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
+        assert as_json.exit_code == human.exit_code == 1
+        for result in (as_json, human):
+            assert expected in " ".join((result.stdout + result.stderr).split())
