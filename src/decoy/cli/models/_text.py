@@ -28,12 +28,15 @@ def pip_missing() -> SafeText:
 
 
 def uv_route() -> SafeText:
-    """The pinned wheel URL cannot go through a slot, so the hint names it instead of echoing it."""
+    """The pinned default model wheel, written out as a literal. `tests/unit/models` checks it
+    against the engine's pin, so a repin that moves the URL fails there."""
     from decoy_engine.safe_output import SafeText
 
     return _typed(
         SafeText.const(
-            "install Decoy with: uv tool install 'decoy-cli[ner]' --with <the pinned model wheel URL>"
+            "install Decoy with: uv tool install 'decoy-cli[ner]' --with "
+            "https://github.com/explosion/spacy-models/releases/download/"
+            "en_core_web_sm-3.8.0/en_core_web_sm-3.8.0-py3-none-any.whl"
         )
     )
 

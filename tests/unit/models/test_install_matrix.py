@@ -180,6 +180,7 @@ def test_no_pip_and_no_uv_names_the_uv_tool_route(
     assert code == 1
     assert doc["code"] == "models.pip_missing"
     assert "uv tool install 'decoy-cli[ner]' --with" in doc["hint"]
+    assert doc["hint"].endswith(f"--with {PIN.url}")
     assert rig.calls == []
 
 
