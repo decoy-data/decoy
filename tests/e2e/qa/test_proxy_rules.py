@@ -56,7 +56,7 @@ def test_connect_to_the_model_host_on_443_is_allowed(node: Node) -> None:
         ("connect", f"{HOST}:80"),  # the model host on another port
         ("connect", "1.1.1.1:443"),  # an IPv4 literal
         ("connect", "[2606:4700:4700::1111]:443"),  # an IPv6 literal
-        ("get", f"http://{HOST}/"),  # a plain request, not a CONNECT
+        ("get", f"http://{HOST}:443/"),  # a plain request to the allowed port, not a CONNECT
     ],
 )
 def test_every_other_request_from_the_internal_network_is_refused(

@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -31,7 +32,11 @@ from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS, REPO
 TOPO = argv.load_topology()
 STUB_TAG = "localhost/qa-e2e-stub"
 STUB_CONTAINERFILE = "FROM {base}\nCOPY claude /usr/local/bin/claude\n{extra}"
-needs_podman = pytest.mark.skipif(shutil.which("podman") is None, reason="needs rootless Podman")
+# Only a Linux node can be the QA node. There a missing Podman or an unknown node state fails the
+# run; skipping would let a broken Dell report green.
+needs_podman = pytest.mark.skipif(
+    not sys.platform.startswith("linux"), reason="the QA sandbox tests run on a Linux node"
+)
 
 # One source for the Squid image: the node guide names it by tag and digest. `argv` takes a plain
 # `name@sha256:` reference, so the tag is dropped.
@@ -86,10 +91,20 @@ def use_cni_0_4(conflist: Path) -> None:
     conflist.write_text(json.dumps(doc, indent=2))
 
 
-def not_the_qa_node() -> str:
-    """Why this is not the QA node, or an empty string. The test patches a CNI network config, so
-    it needs rootless Podman on the CNI backend (the Dell). A host without Podman, or with the
-    netavark backend, skips before any container or network command runs."""
+def exists(kind: str, name: str) -> bool:
+    """True when the container, network or image exists, False when Podman says it does not. Any
+    other answer is an error, so an unknown state is never read as an empty one."""
+    code = podman(kind, "exists", name, check=False).returncode
+    if code not in (0, 1):
+        raise RuntimeError(f"podman could not tell whether the {kind} exists")
+    return code == 0
+
+
+def node_problem() -> str:
+    """Why this node is not the QA node or is not ours to use, or an empty string. The helper
+    patches a CNI network config, so it needs rootless Podman on the CNI backend (the Dell). It
+    makes a proxy and networks under the names the launcher reads, so it never starts where a real
+    one exists, and it never starts when Podman cannot say what is on the node."""
     try:
         done = subprocess.run(
             ["podman", "info", "--format", "json"], check=False, capture_output=True, text=True,
@@ -97,25 +112,22 @@ def not_the_qa_node() -> str:
         )  # fmt: skip
         host = json.loads(done.stdout).get("host", {}) if done.returncode == 0 else {}
     except (OSError, ValueError, subprocess.TimeoutExpired):
-        return "podman is not usable on this host"
+        return "podman is not usable on this node"
     if not host:
-        return "podman is not usable on this host"
+        return "podman is not usable on this node"
     if host.get("networkBackend", "cni") != "cni":
-        return "this host does not use the CNI network backend the test patches"
-    return ""
-
-
-def busy_reason() -> str:
-    """Why this node is not ours to use, or an empty string. The helper makes a proxy and networks
-    under the names the launcher reads, so it never starts where a real one exists."""
-    if podman("ps", "-a", "-q", "--filter", "label=qa.tester", check=False).stdout.strip():
+        return "this node does not use the CNI network backend the test patches"
+    listing = podman("ps", "-a", "-q", "--filter", "label=qa.tester", check=False)
+    if listing.returncode != 0:
+        return "the tester containers on this node cannot be listed"
+    if listing.stdout.strip():
         return "a QA session is running on this node; the sweep would remove it"
-    if podman("container", "exists", argv.PROXY_NAME, check=False).returncode == 0:
+    if exists("container", argv.PROXY_NAME):
         return "this node has its own qa-proxy; the test would collide with it"
     for name in (argv.NET_INTERNAL, argv.NET_EGRESS):
-        if podman("network", "exists", name, check=False).returncode == 0:
+        if exists("network", name):
             return f"this node has its own {name} network; the test would collide with it"
-    if podman("image", "exists", STUB_TAG, check=False).returncode == 0:
+    if exists("image", STUB_TAG):
         return "an image named like the test's stub already exists on this node"
     return ""
 
@@ -131,70 +143,88 @@ def _address(network: str) -> str:
     return podman("inspect", "--format", fmt, argv.PROXY_NAME).stdout.strip()
 
 
-def _start_real_proxy(work: Path) -> str:
+def _start_real_proxy(work: Path) -> None:
     conf = work / "squid.conf"  # a copy: the argv table refuses the repository file itself
     shutil.copyfile(argv.PROXY_CONF, conf)
     conf.chmod(0o644)
-    started = podman(*argv.proxy_run(SQUID_IMAGE, conf)[1:])
-    ident = started.stdout.strip().splitlines()[-1]
+    podman(*argv.proxy_run(SQUID_IMAGE, conf)[1:])
     for _ in range(60):
-        logs = podman("logs", ident, check=False)
+        logs = podman("logs", argv.PROXY_NAME, check=False)
         if "Accepting HTTP Socket connections" in logs.stdout + logs.stderr:
-            return ident
-        if podman("inspect", "--format", "{{.State.Running}}", ident).stdout.strip() != "true":
+            return
+        running = podman("inspect", "--format", "{{.State.Running}}", argv.PROXY_NAME)
+        if running.stdout.strip() != "true":
             raise RuntimeError(f"the proxy exited: {(logs.stdout + logs.stderr)[-800:]}")
         time.sleep(1)
     raise RuntimeError("the proxy did not start listening within 60 seconds")
 
 
+def remove_owned(containers: list[str], networks: list[str], images: list[str]) -> None:
+    """Remove what this run made, containers first, and try every removal. Names are registered
+    before the command that creates them, so a half-made resource is still found. A resource that
+    is still there afterwards is an error: the node must be left clean."""
+    for name in containers:
+        podman("rm", "-f", name, check=False)
+    for name in networks:
+        podman("network", "rm", name, check=False)
+    for name in reversed(images):
+        podman("rmi", name, check=False)
+    left = [
+        name
+        for kind, names in (("container", containers), ("network", networks), ("image", images))
+        for name in names
+        if exists(kind, name)
+    ]
+    if left:
+        raise RuntimeError(f"the test left {len(left)} resource(s) on the node: {left}")
+
+
 @contextmanager
 def qa_node(work: Path, stub: Mapping[str, str], *, real_proxy: bool) -> Iterator[Node]:
     """Image, networks and a proxy. `stub` maps file names to text: `claude` is the stub agent,
-    every other file is copied to `/opt/stub/`. Skips where the node is not ours to use."""
+    every other file is copied to `/opt/stub/`. Fails where the node is not ours to use."""
     conf = work / "containers.conf"  # the build needs cgroupfs where no systemd user session exists
     conf.write_text('[engine]\ncgroup_manager = "cgroupfs"\n')
     os.environ["CONTAINERS_CONF"] = str(conf)
-    reason = not_the_qa_node() or busy_reason()
-    if reason:
-        os.environ.pop("CONTAINERS_CONF", None)
-        pytest.skip(reason)
-    containers: list[str] = []
-    networks: list[str] = []
-    images: list[str] = []
     try:
-        base = podman("build", "-q", "-f", "scripts/qa/image/Containerfile", ".", cwd=REPO)
-        images.append(base.stdout.strip().splitlines()[-1])
-        build = work / "stub"
-        build.mkdir()
-        extra = ""
-        for name, text in stub.items():
-            (build / name).write_text(text)
-            if name != "claude":
-                extra += f"COPY {name} /opt/stub/{name}\n"
-        (build / "claude").chmod(0o755)
-        (build / "Containerfile").write_text(STUB_CONTAINERFILE.format(base=images[0], extra=extra))
-        built = podman("build", "-q", "-f", "Containerfile", "-t", STUB_TAG, ".", cwd=build)
-        images.append(built.stdout.strip().splitlines()[-1])
-        digest = podman("image", "inspect", "--format", "{{.Digest}}", images[1]).stdout.strip()
-        creates = [argv.network_internal(TOPO)] + ([argv.network_egress()] if real_proxy else [])
-        for create in creates:
-            made = podman(*create[1:])
-            networks.append(create[-1])  # this call made it: the check above found none
-            use_cni_0_4(Path(made.stdout.strip().splitlines()[-1]))
-        if real_proxy:
-            containers.append(_start_real_proxy(work))
-        else:
-            standin = podman("run", "-d", "--name", argv.PROXY_NAME, "--network", argv.NET_INTERNAL,
-                             "docker.io/library/alpine:3.20", "sleep", "3600")  # fmt: skip
-            containers.append(standin.stdout.strip().splitlines()[-1])
-        yield Node(f"{STUB_TAG}@{digest}", _address(argv.NET_INTERNAL))
+        reason = node_problem()
+        if reason:
+            pytest.fail(reason, pytrace=False)
+        # The node check found none of these names, so each is ours from the moment it is listed.
+        containers: list[str] = [argv.PROXY_NAME]
+        networks: list[str] = [argv.NET_INTERNAL] + ([argv.NET_EGRESS] if real_proxy else [])
+        images: list[str] = [STUB_TAG]
+        try:
+            base = podman("build", "-q", "-f", "scripts/qa/image/Containerfile", ".", cwd=REPO)
+            images.append(base.stdout.strip().splitlines()[-1])
+            build = work / "stub"
+            build.mkdir()
+            extra = ""
+            for name, text in stub.items():
+                (build / name).write_text(text)
+                if name != "claude":
+                    extra += f"COPY {name} /opt/stub/{name}\n"
+            (build / "claude").chmod(0o755)
+            containerfile = STUB_CONTAINERFILE.format(base=images[1], extra=extra)
+            (build / "Containerfile").write_text(containerfile)
+            built = podman("build", "-q", "-f", "Containerfile", "-t", STUB_TAG, ".", cwd=build)
+            images.append(built.stdout.strip().splitlines()[-1])
+            digest = podman("image", "inspect", "--format", "{{.Digest}}", images[2]).stdout.strip()
+            creates = [argv.network_internal(TOPO)] + (
+                [argv.network_egress()] if real_proxy else []
+            )
+            for create in creates:
+                made = podman(*create[1:])
+                use_cni_0_4(Path(made.stdout.strip().splitlines()[-1]))
+            if real_proxy:
+                _start_real_proxy(work)
+            else:
+                podman("run", "-d", "--name", argv.PROXY_NAME, "--network", argv.NET_INTERNAL,
+                       "docker.io/library/alpine:3.20", "sleep", "3600")  # fmt: skip
+            yield Node(f"{STUB_TAG}@{digest}", _address(argv.NET_INTERNAL))
+        finally:
+            remove_owned(containers, networks, images)
     finally:
-        for ident in containers:
-            podman("rm", "-f", ident, check=False)
-        for name in networks:
-            podman("network", "rm", name, check=False)
-        for ident in reversed(images):
-            podman("rmi", ident, check=False)
         os.environ.pop("CONTAINERS_CONF", None)
 
 
