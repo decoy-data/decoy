@@ -242,13 +242,13 @@ def test_a_failed_write_step_never_blocks_a_good_retry(
 def test_a_leftover_staging_name_of_our_marker_does_not_block_the_pairing(
     tmp_path: Path, beside_marker: bool
 ) -> None:
-    """R6-1: a killed writer leaves `.run-pass-dir.<random>.part`; it is not a file of a record."""
+    """R6-1: a killed writer leaves `..run-pass-dir.<random>.part`; it is not a file of a record."""
     for name in ("findings", "other"):
         root, run = tmp_path / name, tmp_path / f"run-{name}" / PASS
         run.mkdir(parents=True)
         folder = (root / PASS).resolve()
         folder.mkdir(parents=True)
-        (folder / ".run-pass-dir.x1y2z3a4.part").write_bytes(b"")
+        (folder / "..run-pass-dir.x1y2z3a4.part").write_bytes(b"")
         if beside_marker:
             text = session_record._pairing(session_record.RUN, run.resolve(), folder)
             io.publish_private_once(folder / session_record.BINDING, text)
