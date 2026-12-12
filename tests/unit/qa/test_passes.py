@@ -533,7 +533,9 @@ def test_init_refuses_a_pass_the_scan_loader_would_refuse(
     monkeypatch.setattr(passes, "corpus_hashes", lambda *a: {"x.zip": "0" * 64})
     only = spec(**{f'["{ITEM}"]': f'["{item.id}"]'})
     (world["corpus"] / item.id).mkdir()
-    (world["corpus"] / item.id / "x.zip").write_bytes(b"stand-in")  # the snapshot has a source
+    (world["corpus"] / item.id / "synthea_sample_data_csv_apr2020.zip").write_bytes(
+        b"stand-in"
+    )  # the snapshot has a source
     with pytest.raises(NothingRead):
         init(world, spec=only)
     assert not (world["run"] / "pass-1").exists()
@@ -642,3 +644,26 @@ def test_a_tree_copy_keeps_its_cap_unless_the_caller_lifts_it(
     io.copy_private_tree(src, tmp_path / "free", unbounded=True)
     assert (tmp_path / "free" / "a.bin").read_bytes() == (src / "a.bin").read_bytes()
     assert mode(tmp_path / "free" / "a.bin") == 0o600
+
+
+@pytest.mark.parametrize("how", ["stray-sparse-file", "oversized-verified-file", "stray-folder"])
+def test_a_source_that_is_not_the_registered_files_is_refused_before_any_copy(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch, how: str
+) -> None:
+    source = world["corpus"] / ITEM
+    if how == "stray-sparse-file":
+        with (source / "stray.bin").open("wb") as handle:
+            handle.truncate(10 * 1024**3)  # ten GiB of apparent size, no bytes on disk
+    elif how == "oversized-verified-file":
+        target = next(source.iterdir())
+        with target.open("ab") as handle:
+            handle.write(b"x")
+    else:
+        (source / "folder").mkdir()
+    copied: list[Path] = []
+    real = io.copy_private_tree
+    monkeypatch.setattr(
+        io, "copy_private_tree", lambda s, d, **kw: copied.append(d) or real(s, d, **kw)
+    )
+    refuses(world)
+    assert copied == [], "no byte is copied from a source the registry does not describe"

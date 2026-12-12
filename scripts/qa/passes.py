@@ -295,15 +295,48 @@ def _secrets(path: Path | None) -> list[str]:
 # init -----------------------------------------------------------------------------------------
 
 
+def expected_files(item: Item, seed: int) -> dict[str, tuple[int, bool]]:
+    """File name to (size, exact) for what the registry says an item's folder holds.
+
+    A generated item is rendered, so each size is known exactly, except a DuckDB database, whose
+    bytes are not stable: it gets twice its rendered size (at least 1 MiB) as a bound. A public item
+    has one file, bounded by the size the manifest records for it.
+    """
+    if not item.generated:
+        return {fetch.check_item(item, fetch.SCHEMES): (item.max_bytes, False)}
+    stable = not (item.format == "duckdb" and not {"empty_file", "malformed"} & set(item.shapes))
+    return {
+        name: (len(data), True) if stable else (max(2 * len(data), 1 << 20), False)
+        for name, data in generate.render_item(item, seed).items()
+    }
+
+
+def check_source(item: Item, folder: Path, seed: int) -> None:
+    """Refuse a source folder before any byte of it is copied: exactly the registered file names,
+    each a regular file (no link, folder or special file) within its registered size. A stray,
+    sparse or oversized file is seen here by its name or its length alone."""
+    expected = expected_files(item, seed)
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError
+    held = {e.name: e.stat(follow_symlinks=False) for e in os.scandir(folder)}
+    if set(held) != set(expected):
+        raise ValueError
+    for name, info in held.items():
+        size, exact = expected[name]
+        if not stat.S_ISREG(info.st_mode) or (
+            info.st_size != size if exact else info.st_size > size
+        ):
+            raise ValueError
+
+
 def _copy_and_check(
     item: Item, source: Path, copies: Path, seed: int
 ) -> tuple[Iterator[object], dict[str, str]]:
-    """Snapshot one item in the pass folder, then check the snapshot, not the source: what is checked
-    is what a tester mounts, and a later change to the source cannot reach it. The snapshot refuses
-    a symlink or special file; the check refuses a file beside the verified ones."""
+    """Check the source against the registry, snapshot one item in the pass folder, then check the
+    snapshot, not the source: what is checked is what a tester mounts, and a later change to the
+    source cannot reach it. The snapshot refuses a symlink or special file."""
     folder = source / item.id
-    if folder.is_symlink() or not folder.is_dir():
-        raise ValueError
+    check_source(item, folder, seed)  # before a byte is copied
     io.copy_private_tree(folder, copies / item.id, unbounded=True)  # the check bounds it
     names, scalars = check_item(item, copies, seed)
     return scalars, corpus_hashes(item, copies, names)
