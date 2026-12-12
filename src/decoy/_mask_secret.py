@@ -62,12 +62,14 @@ FLAG_HELP = (
 
 
 class MaskSecretFlagError(SafeMessageError):
-    """A usage error from `apply_mask_secret` (exits EXIT_USAGE). Its text is typed and holds no
-    value. It takes one of this module's three fixed texts (`BOTH_SET`, `INVALID`,
-    `UNKNOWN_PROVIDER`) and keeps the typed form of it."""
+    """A usage error from `apply_mask_secret` (exits EXIT_USAGE). It takes one of this module's
+    three fixed texts (`BOTH_SET`, `INVALID`, `UNKNOWN_PROVIDER`; any other is a `KeyError`). The
+    typed form is built when shown; without the engine the same fixed text shows as plain text."""
 
     def __init__(self, text: str) -> None:
-        super().__init__(_flag_text(text))
+        if text not in (BOTH_SET, INVALID, UNKNOWN_PROVIDER):
+            raise KeyError("not a fixed mask-secret refusal text")
+        super().__init__(lambda: _flag_text(text), fallback=text)
 
 
 # The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract

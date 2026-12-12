@@ -22,10 +22,8 @@ from typing import TYPE_CHECKING, Any, cast
 from decoy._row_sample import sample_positions
 from decoy._safe_messages import (
     SafeMessageError,
-    checked,
     failure_text,
     joined,
-    message_of,
     name_text,
 )
 from decoy._safe_slots import count_slot, path_slot
@@ -46,9 +44,13 @@ class FitSourceError(SafeMessageError):
     a cell value; `str(exc)` reads as the same text."""
 
     def __init__(self, message: SafeText, code: str | None = None) -> None:
-        super().__init__(message)
-        self.message = self.shown = checked(message_of(self), site="fit.source_error", exc=self)
+        super().__init__(message, site="fit.source_error")
         self.code = code
+
+    @property
+    def message(self) -> SafeText | str:
+        """The typed text (the name callers of this class read)."""
+        return self.shown
 
 
 def _numeric_bins_text(top: int) -> SafeText:

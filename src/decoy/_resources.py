@@ -78,21 +78,11 @@ THREADS_OPTION: Any = typer.Option(
 
 
 class ResourceError(SafeMessageError):
-    """A resource setting is unusable. The text is typed: the setting's name and a fixed reason,
-    never a value."""
-
-    shown: SafeText | str
-    """The refusal text for a sink: typed, or one fixed plain line when the engine cannot load
-    (`decoy setup` and `decoy doctor` must still report the refusal on a broken install)."""
+    """A resource setting is unusable. The text is typed, built when it is shown: the setting's
+    name and a fixed reason, never a value. Without the engine it is one fixed line."""
 
     def __init__(self, where: str, code: str) -> None:
-        try:
-            self.shown = _resource_text(where, code)
-        except ImportError:
-            self.shown = _ENGINE_FREE_TEXT
-            Exception.__init__(self, _ENGINE_FREE_TEXT)  # no typed text to store
-        else:
-            super().__init__(self.shown)
+        super().__init__(lambda: _resource_text(where, code), fallback=_ENGINE_FREE_TEXT)
         self.code = code
 
 

@@ -170,7 +170,7 @@ def test_only_the_weak_secret_code_names_a_reference() -> None:
 def test_the_flag_error_keeps_one_of_three_typed_texts(text: str, expected: str) -> None:
     exc = _mask_secret.MaskSecretFlagError(text)
     assert _plain(message_of(exc)) == expected
-    assert (str(exc), exc.args) == (expected, (expected,))
+    assert str(exc) == expected
     assert CANARY not in repr(exc)
 
 

@@ -43,7 +43,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import yaml
 
-from decoy._safe_messages import label_of, name_text
+from decoy._safe_messages import built_or_none, label_of, name_text
 from decoy._safe_slots import count_slot
 from decoy._source_positions import DecoyPositionIndex, Position, YamlPositionIndex
 from decoy._yaml_errors import sanitize_yaml_error
@@ -450,15 +450,6 @@ def _os_error_text(exc: OSError) -> SafeText:
     )
 
 
-def _typed_or_none(build: Callable[[], SafeText | None]) -> SafeText | None:
-    """`build()`, or `None` when the engine cannot load: a refusal is still shown, as plain text,
-    on an install whose engine is broken."""
-    try:
-        return build()
-    except ImportError:
-        return None
-
-
 def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str | None]:
     """The `message` and `code` a command prints for a failed config load.
 
@@ -470,14 +461,14 @@ def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str |
     `exit_code_for(exc)`, 3."""
     if isinstance(exc, ConfigFileError):
         lead = exc.problems[0]
-        typed = _typed_or_none(lambda: _typed_refusal(exc))
+        typed = built_or_none(lambda: _typed_refusal(exc))
         return {
             "message": typed
             if typed is not None
             else ConfigProblem(lead.code, exc.message, lead.position).text,
             "code": exc.code,
         }
-    os_typed = _typed_or_none(lambda: _os_error_text(exc))
+    os_typed = built_or_none(lambda: _os_error_text(exc))
     return {
         "message": os_typed
         if os_typed is not None
