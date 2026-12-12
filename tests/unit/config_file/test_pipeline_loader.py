@@ -232,7 +232,7 @@ def test_config_refusal_for_yaml_has_no_line_prefix(tmp_path: Path) -> None:
 
     refusal = config_refusal(_refusal(path))
 
-    assert refusal["message"].startswith("Pipeline YAML must be")
+    assert str(refusal["message"]).startswith("Pipeline YAML must be")
 
 
 # --- one decoder behind both readers ---------------------------------------------------------

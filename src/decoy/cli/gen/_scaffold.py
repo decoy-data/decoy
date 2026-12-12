@@ -13,7 +13,7 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 import yaml
@@ -28,6 +28,9 @@ from decoy.cli.io import side_file_name
 from decoy.cli.project import confirm_overwrites, guard_init_outputs, publish_init_files
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _STDOUT = "-"
 _NAME_OK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -167,7 +170,7 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     return opt_in
 
 
-def _fail(state: OutputState, text: str, hint_text: str | None = None) -> NoReturn:
+def _fail(state: OutputState, text: str | SafeText, hint_text: str | None = None) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
     raise typer.Exit(code=EXIT_USAGE)
@@ -215,13 +218,13 @@ def scaffold_generate(
         ),
     )
 
-    failure: Exception | None = None
+    failure: FitSourceError | ResourceError | None = None
     try:
         fitted = fit_exact_snapshot(csv, row_limit=read_fit_max_rows())
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, getattr(failure, "message", None) or str(failure))
+        _fail(state, failure.shown)
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)

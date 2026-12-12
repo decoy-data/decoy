@@ -28,9 +28,14 @@ from __future__ import annotations
 
 import os
 import stat
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
+
+from decoy._safe_messages import SafeMessageError
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # The schemes the shape rule lets through. `vault` parses in the engine; the CLI registers no
 # provider for it, so the engine refuses it with `secret_provider_unknown` instead of the CLI
@@ -56,8 +61,14 @@ FLAG_HELP = (
 )
 
 
-class MaskSecretFlagError(Exception):
-    """A usage error from `apply_mask_secret` (exits EXIT_USAGE); its text holds no value."""
+class MaskSecretFlagError(SafeMessageError):
+    """A usage error from `apply_mask_secret` (exits EXIT_USAGE). It takes one of this module's
+    three fixed texts (`BOTH_SET`, `INVALID`, `UNKNOWN_PROVIDER`; any other is a `KeyError`). The
+    typed form is built when shown; without the engine the same fixed text shows as plain text."""
+
+    def __init__(self, text: str) -> None:
+        # Looking the text up is the check: any text but the three is a `KeyError`.
+        super().__init__(_FLAG_BUILDERS[text], fallback=text)
 
 
 # The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
@@ -67,6 +78,34 @@ UNKNOWN_PROVIDER = (
     "secret_provider_unknown: the reference names a secret provider this CLI does not "
     "register (it reads env: and file: references). See `decoy explain keys`."
 )
+
+
+def _safe_text() -> type[SafeText]:
+    """The engine's `SafeText`, loaded when a builder below runs."""
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText
+
+
+# Each fixed refusal text -> the builder of its typed form. The one table of these texts.
+_FLAG_BUILDERS: dict[str, Callable[[], SafeText]] = {
+    BOTH_SET: lambda: _safe_text().const(
+        "--mask-secret was passed but the YAML already sets "
+        "global_settings.mask_secret_ref. Set the masking "
+        "secret in exactly one place: drop --mask-secret, or "
+        "remove mask_secret_ref from the config."
+    ),
+    UNKNOWN_PROVIDER: lambda: _safe_text().const(
+        "secret_provider_unknown: the reference names a secret provider this CLI does "
+        "not register (it reads env: and file: references). See `decoy explain keys`."
+    ),
+    INVALID: lambda: _safe_text().const(
+        "Invalid global_settings.mask_secret_ref or --mask-secret: expected an "
+        "'env:NAME' or 'file:/PATH' reference to a >=32-byte secret. It "
+        "is a REFERENCE, never the raw secret. "
+        "See: decoy explain keys."
+    ),
+}
 
 
 def mask_secret_ref_problem(raw: object) -> str | None:

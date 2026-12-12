@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import errno
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, cast
 
 from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot, token_slot
@@ -246,6 +246,21 @@ def atomic_write_text(code: str, number: int | None) -> SafeText:
 # --- CLI errors that carry the text they were raised with --------------------------------------
 
 _FIELD = "_safe_message"
+_BUILDER = "_safe_builder"
+_FALLBACK = "_safe_fallback"
+# What a missing, broken or partly installed engine can raise at import or when text is rendered:
+# a missing module, an OSError from a native dependency, a truncated module (SyntaxError), a bad
+# build, a missing table key. The set `record_sink_miss` guards, plus SyntaxError.
+_TEXT_FAILURES = (
+    AttributeError,
+    ImportError,
+    LookupError,
+    OSError,
+    RuntimeError,
+    SyntaxError,
+    TypeError,
+    ValueError,
+)
 
 
 def store_text(exc: BaseException, text: object, *, site: str | None = None) -> None:
@@ -266,25 +281,67 @@ def store_text(exc: BaseException, text: object, *, site: str | None = None) -> 
 
 def carries_message(exc: BaseException) -> bool:
     """True for an error built to carry typed text, whether or not the text was kept."""
-    return _FIELD in getattr(exc, "__dict__", {})
+    fields = getattr(exc, "__dict__", {})
+    return _FIELD in fields or _BUILDER in fields
+
+
+def built_or_none(build: Callable[[], object]) -> SafeText | None:
+    """`build()` when it gives an exact `SafeText`, else `None`.
+
+    The one place engine availability is handled for text built at display time: any of `_TEXT_FAILURES`
+    while the engine loads or renders the text (an `ImportError`, or an `OSError` from a native
+    dependency) gives `None`, so the caller shows its fixed literal. Never the exception text."""
+    try:
+        from decoy_engine.safe_output import SafeText
+
+        value = build()
+    except _TEXT_FAILURES:
+        return None
+    return cast("SafeText", value) if type(value) is SafeText else None
 
 
 def message_of(exc: BaseException) -> SafeText | None:
     """The typed text `exc` was raised with, else `None`.
 
-    Reads the stored field only: never `str(exc)`, `args` or `.message`, and never the engine's
-    renderer, so a canary planted in those cannot come back out.
-    """
-    from decoy_engine.safe_output import SafeText
-
-    value = getattr(exc, "__dict__", {}).get(_FIELD)
-    return value if type(value) is SafeText else None
+    Reads the stored field, or builds a lazy error's text on first use: never `str(exc)`, `args`
+    or `.message`, and never the engine's renderer, so a canary planted in those cannot come back
+    out. `None` also when the engine cannot load."""
+    fields = getattr(exc, "__dict__", {})
+    value = built_or_none(lambda: fields.get(_FIELD))
+    if value is None and _BUILDER in fields:
+        value = built_or_none(fields[_BUILDER])
+        if value is not None:
+            fields[_FIELD] = value
+    return value
 
 
 class SafeMessageError(Exception):
-    """Base of a CLI error whose text is typed. `str(exc)` and `args` read as the text does."""
+    """Base of a CLI error whose text is typed. `str(exc)` and `args` read as the text does.
 
-    def __init__(self, text: object, *, site: str | None = None) -> None:
+    `text` is an exact `SafeText`, or a zero-argument builder of one. A builder runs when the
+    text is first shown, never in `__init__`, so the error can be raised (and its usage JSON
+    written) on an install where the engine cannot load. `shown` is the typed text, or the one
+    fixed `fallback` literal when it cannot be built. No subclass assigns `shown` or loads the
+    engine in its own `__init__` (`tests/sentry/cli_text/test_safe_message_error_shape.py`)."""
+
+    def __init__(
+        self, text: object, *, site: str | None = None, fallback: str = "Operation failed."
+    ) -> None:
+        if callable(text):
+            self.__dict__[_BUILDER] = text
+            self.__dict__[_FALLBACK] = fallback
+            super().__init__(fallback)
+            return
         store_text(self, text, site=site)
         kept = message_of(self)
         super().__init__(*(() if kept is None else (str(kept),)))
+
+    @property
+    def shown(self) -> SafeText | str:
+        """The typed text, or the fixed fallback literal."""
+        return message_of(self) or self.__dict__.get(_FALLBACK, "Operation failed.")
+
+    def __str__(self) -> str:
+        if _BUILDER in self.__dict__:
+            return str(self.shown)
+        return super().__str__()

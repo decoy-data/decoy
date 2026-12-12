@@ -163,7 +163,7 @@ def setup_command(
             path = host.write_settings(json.dumps(doc, indent=2) + "\n")
     except host.ResourceError as exc:
         # `ResourceError` text is the setting key and a fixed reason, never a value.
-        emit_error(state, "setup", str(exc), code=f"setup_{exc.code}")
+        emit_error(state, "setup", exc.shown, code=f"setup_{exc.code}")
         raise typer.Exit(code=EXIT_USAGE) from None
     except AtomicWriteError as exc:
         emit_error(

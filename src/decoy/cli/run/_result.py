@@ -594,7 +594,7 @@ def report_error(
         then()
 
 
-def finish_error(ctx: RunContext, document: Document, text: str, **kwargs: Any) -> None:
+def finish_error(ctx: RunContext, document: Document, text: str | SafeText, **kwargs: Any) -> None:
     """`report_error`, then the exit of the document."""
     report_error(ctx, document, text, **kwargs)
     raise typer.Exit(code=document.exit_code)
