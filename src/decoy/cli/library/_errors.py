@@ -14,6 +14,9 @@ from __future__ import annotations
 
 from decoy_engine.reasons import runtime, warning
 
+from decoy._safe_messages import message_of, store_text
+from decoy.cli.library._text import library_failure
+
 __all__ = [
     "EXPORT_DESTINATION_UNSAFE",
     "EXPORT_NOT_CLOSED",
@@ -105,8 +108,9 @@ class LibraryError(Exception):
     locations (a policy file's keys), never values."""
 
     def __init__(self, code: str, error_class: str = "", fields: tuple[str, ...] = ()) -> None:
-        text = f"{code} ({error_class})" if error_class else code
-        super().__init__(f"{text} fields={','.join(fields)}" if fields else text)
+        store_text(self, library_failure(code, error_class, fields), site="library.error")
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))
         self.code = code
         self.error_class = error_class
         self.fields = fields

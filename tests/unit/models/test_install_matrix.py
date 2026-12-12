@@ -29,6 +29,7 @@ from tests.unit.models._rig import install_module, make_rig
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy._safe_messages import message_of
 
 CANARY = "CANARY-PASSWORD"
 PIN = NER_MODEL_WHEELS[(DEFAULT_NER_MODEL, DEFAULT_NER_MODEL_VERSION)]
@@ -244,5 +245,5 @@ def test_installer_output_and_index_url_never_leak(
         rig.mod.install_ner(model=DEFAULT_NER_MODEL, source=None, confirm=lambda plan: True)
     err = info.value
     assert err.code == "models.install_failed"
-    assert CANARY not in str(err) and CANARY not in err.message
+    assert CANARY not in str(err) and CANARY not in str(message_of(err))
     assert err.__cause__ is None and err.__context__ is None

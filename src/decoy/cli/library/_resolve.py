@@ -14,11 +14,14 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
+from decoy._safe_messages import message_of, store_text
+from decoy.cli.library import _text
 from decoy.cli.library._errors import LibraryError
 from decoy.cli.library._paths import record_prefix
 from decoy.cli.library._refs import LATEST
 
 if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
     from decoy.cli.library._store import Library
 
 __all__ = ["TargetError", "resolve_target"]
@@ -27,7 +30,12 @@ _LATEST = re.compile(rf"{LATEST}(?:~([0-9]{{1,6}}))?")
 
 
 class TargetError(Exception):
-    """The text names no record, or more than one."""
+    """The text names no record, or more than one. The message is typed text."""
+
+    def __init__(self, text: SafeText) -> None:
+        store_text(self, text, site="library.target")
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))
 
 
 def resolve_target(library: Library, text: str) -> str:
@@ -44,22 +52,22 @@ def resolve_target(library: Library, text: str) -> str:
         except LibraryError as exc:
             code = exc.code
         if code is not None:
-            raise TargetError(f"not a ref name ({code})")
+            raise TargetError(_text.not_a_ref_name(code))
         if rid is None:
-            raise TargetError("no ref of that name is set")
+            raise TargetError(_text.no_ref_set())
         return rid
     if record_prefix(text) is None:
-        raise TargetError("an id or prefix needs 8 to 64 lower-case hex digits")
+        raise TargetError(_text.id_shape())
     matches = library.resolve(text)
     if not matches:
-        raise TargetError("no record has that id")
+        raise TargetError(_text.no_record_with_id())
     if len(matches) > 1:
-        raise TargetError(f"ambiguous id prefix: {len(matches)} records match; give more digits")
+        raise TargetError(_text.ambiguous_prefix(len(matches)))
     return matches[0]
 
 
 def _latest(library: Library, kind: str, back: int) -> str:
     rows = library.rows(kind=kind)
     if back >= len(rows):
-        raise TargetError(f"{len(rows)} record(s) of that kind; {LATEST}~{back} does not exist")
+        raise TargetError(_text.latest_missing(LATEST, len(rows), back))
     return rows[-1 - back].id
