@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._resources import ResourceError, read_fit_max_rows
+from decoy._safe_messages import failure_text, own_text, render
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.fit._args import (
     _build_column_schema,
@@ -28,6 +29,9 @@ from decoy.cli.gen import (
 from decoy.cli.io import side_file_default
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _DP_REFUSED_LINE = (
     "DP fit is not available on this install: it runs only on a certified platform and package set."
@@ -253,10 +257,12 @@ def fit(
     engine's DP fit refuses at run time (an uncertified proof stack, or an
     internal schedule invariant).
     """
+    from decoy_engine.safe_output import SafeText
+
     state = setup_output(json_, quiet, verbose)
 
     def _emit_error(
-        message: str, *, err_code: str | None = None, hint_text: str | None = None
+        message: SafeText | str, *, err_code: str | None = None, hint_text: str | None = None
     ) -> None:
         emit_error(
             state,
@@ -271,11 +277,11 @@ def fit(
         # The engine text carries the platform and a package fingerprint: JSON
         # and --verbose keep it, the default human line stays plain.
         if state.mode is OutputMode.json:
-            _emit_error(refusal.message, err_code=refusal.code, hint_text=_DP_REFUSED_HINT)
+            _emit_error(failure_text(refusal), err_code=refusal.code, hint_text=_DP_REFUSED_HINT)
         else:
             emit_error(state, "fit", _DP_REFUSED_LINE, hint=_DP_REFUSED_HINT)
             if verbose:
-                state.err_console.print(" ", f"{refusal.code}: {refusal.message}")
+                state.err_console.print(" ", f"{refusal.code}: {render(failure_text(refusal))}")
 
     joint_pairs: list[tuple[str, str]] = []
     for spec in joint:
@@ -301,7 +307,7 @@ def fit(
         if rows is not None:
             row_limit = _parse_rows(rows)
     except _FitUsageError as exc:
-        _emit_error(exc.message, err_code=exc.code)
+        _emit_error(own_text(exc), err_code=exc.code)
         raise typer.Exit(code=EXIT_USAGE)
 
     fanout_names = list(dict.fromkeys(fanout))
@@ -310,101 +316,120 @@ def fit(
         preserve_by_column = _parse_preserve_dates(preserve_date)
         if preserve_by_column and epsilon is None and not include_values:
             raise _FitUsageError(
-                "--preserve-date needs --include-values: the snapshot then holds the exact "
-                "count of each date.",
+                SafeText.const(
+                    "--preserve-date needs --include-values: the snapshot then holds the exact "
+                    "count of each date."
+                ),
                 code="fit_preserve_date_needs_include_values",
             )
     except _FitUsageError as exc:
-        _emit_error(exc.message, err_code=exc.code)
+        _emit_error(own_text(exc), err_code=exc.code)
         raise typer.Exit(code=EXIT_USAGE)
     has_carrier_decls = bool(dp_number or dp_flag or dp_text)
     delta_given = delta is not None
 
     try:
         if epsilon is None:
-            dp_only_given = []
-            if delta_given:
-                dp_only_given.append("--delta")
-            if has_carrier_decls:
-                dp_only_given.append("--dp-number/--dp-flag/--dp-text")
-            if dp_allow_omit:
-                dp_only_given.append("--dp-allow-omit")
-            if dp_only_given:
+            if delta_given or has_carrier_decls or dp_allow_omit:
                 raise _FitUsageError(
-                    f"{', '.join(dp_only_given)} require --epsilon (DP mode is not "
-                    "selected). Pass --epsilon to run the DP fit, or drop them to run "
-                    "the exact (non-DP) fit.",
+                    SafeText.const(
+                        "--delta, --dp-number/--dp-flag/--dp-text and --dp-allow-omit require "
+                        "--epsilon (DP mode is not selected). Pass --epsilon to run the DP fit, "
+                        "or drop them to run the exact (non-DP) fit."
+                    ),
                     code="dp_mode_not_selected",
                 )
         else:
             if row_limit is not None:
                 raise _FitUsageError(
-                    "--rows with --epsilon is not supported: a DP fit uses every row "
-                    "under its own budget rules and never samples. Drop --rows or omit "
-                    "--epsilon.",
+                    SafeText.const(
+                        "--rows with --epsilon is not supported: a DP fit uses every row "
+                        "under its own budget rules and never samples. Drop --rows or omit "
+                        "--epsilon."
+                    ),
                     code="dp_mode_rows_unsupported",
                 )
             if fanout_names:
                 raise _FitUsageError(
-                    "--fanout with --epsilon is not supported: a DP release carries no "
-                    "per-key counts. Drop --fanout or omit --epsilon.",
+                    SafeText.const(
+                        "--fanout with --epsilon is not supported: a DP release carries no "
+                        "per-key counts. Drop --fanout or omit --epsilon."
+                    ),
                     code="dp_mode_fanout_unsupported",
                 )
             if include_values:
                 raise _FitUsageError(
-                    "--include-values with --epsilon is not supported: a DP release "
-                    "never holds real cell values. Drop --include-values or omit "
-                    "--epsilon.",
+                    SafeText.const(
+                        "--include-values with --epsilon is not supported: a DP release "
+                        "never holds real cell values. Drop --include-values or omit "
+                        "--epsilon."
+                    ),
                     code="dp_usage_include_values",
                 )
             if preserve_date:
                 raise _FitUsageError(
-                    "--preserve-date with --epsilon is not supported: a DP release never "
-                    "holds an exact count. Drop --preserve-date or omit --epsilon.",
+                    SafeText.const(
+                        "--preserve-date with --epsilon is not supported: a DP release never "
+                        "holds an exact count. Drop --preserve-date or omit --epsilon."
+                    ),
                     code="dp_usage_preserve_date",
                 )
             if joint_pairs:
                 raise _FitUsageError(
-                    "--epsilon with --joint is not supported: releasing marginals "
-                    "plus joint tables under one epsilon needs composition accounting "
-                    "not implemented here. Drop --joint or omit --epsilon.",
+                    SafeText.const(
+                        "--epsilon with --joint is not supported: releasing marginals "
+                        "plus joint tables under one epsilon needs composition accounting "
+                        "not implemented here. Drop --joint or omit --epsilon."
+                    ),
                     code="dp_mode_joint_unsupported",
                 )
             if parse_dates:
                 raise _FitUsageError(
-                    "--epsilon with --parse-dates is not supported: datetime handling "
-                    "for a DP fit is decided at the option level, never by inspecting "
-                    "data. Declare a date-like column with --dp-text (ordinary "
-                    "categorical text) if that is acceptable, or omit --epsilon.",
+                    SafeText.const(
+                        "--epsilon with --parse-dates is not supported: datetime handling "
+                        "for a DP fit is decided at the option level, never by inspecting "
+                        "data. Declare a date-like column with --dp-text (ordinary "
+                        "categorical text) if that is acceptable, or omit --epsilon."
+                    ),
                     code="dp_mode_parse_dates_unsupported",
                 )
             if not delta_given:
                 raise _FitUsageError(
-                    "--epsilon requires --delta: the (epsilon, delta) budget must be "
-                    "fully specified, and there is no default delta (a silent default "
-                    "would set a privacy level you did not choose).",
+                    SafeText.const(
+                        "--epsilon requires --delta: the (epsilon, delta) budget must be "
+                        "fully specified, and there is no default delta (a silent default "
+                        "would set a privacy level you did not choose)."
+                    ),
                     code="dp_mode_delta_required",
                 )
             if not has_carrier_decls:
                 raise _FitUsageError(
-                    "--epsilon requires at least one carrier declaration "
-                    "(--dp-number/--dp-flag/--dp-text): an epsilon with nothing "
-                    "declared would release nothing.",
+                    SafeText.const(
+                        "--epsilon requires at least one carrier declaration "
+                        "(--dp-number/--dp-flag/--dp-text): an epsilon with nothing "
+                        "declared would release nothing."
+                    ),
                     code="dp_mode_no_carriers",
                 )
 
         column_schema = _build_column_schema(dp_number, dp_flag, dp_text)
         if epsilon is None and row_limit is None:
-            setting_error: str | None = None
+            setting_invalid = False
             try:
                 row_limit = read_fit_max_rows()
-            except ResourceError as exc:
-                setting_error = str(exc)
-            if setting_error is not None:
+            except ResourceError:
+                setting_invalid = True
+            if setting_invalid:
                 # Raised after the except block closes: no __context__ to carry the cause.
-                raise _FitUsageError(setting_error, code="fit_rows_setting_invalid")
+                raise _FitUsageError(
+                    SafeText.const(
+                        "the fit.max_rows setting cannot be used: it must be a whole number "
+                        "of 1 or more in the decoy settings file."
+                    ),
+                    code="fit_rows_setting_invalid",
+                )
     except _FitUsageError as exc:
-        _emit_error(exc.message, err_code=exc.code)
+        _emit_error(own_text(exc), err_code=exc.code)
         raise typer.Exit(code=EXIT_USAGE)
 
     from decoy_engine import snapshot_joint_warnings
@@ -519,7 +544,7 @@ def fit(
             _emit_dp_refused(exc)
             raise typer.Exit(code=exit_code_for(exc))
         except (DpBudgetError, DpError, CarrierError) as exc:
-            _emit_error(exc.message, err_code=exc.code)
+            _emit_error(failure_text(exc), err_code=exc.code)
             raise typer.Exit(code=exit_code_for(exc))
 
     rows_total: int
@@ -578,7 +603,7 @@ def fit(
             _emit_dp_refused(exc)
             raise typer.Exit(code=exit_code_for(exc))
         except (DpBudgetError, DpError, CarrierError) as exc:
-            _emit_error(exc.message, err_code=exc.code)
+            _emit_error(failure_text(exc), err_code=exc.code)
             raise typer.Exit(code=exit_code_for(exc))
 
     withheld: list[str] = list(snapshot.get("redacted_columns") or []) if epsilon is None else []

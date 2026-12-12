@@ -673,7 +673,9 @@ class TestFitDpErrorFamilies:
         assert result.exit_code == EXIT_USAGE
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_carrier_bounds_order"
-        assert payload["error"] == "synthetic carrier failure"
+        # The engine's catalog summary of the code, never the raised message.
+        assert payload["error"] == "DP carrier bounds order."
+        assert "synthetic" not in payload["error"]
 
     def test_budget_error_infeasible_exits_usage(self, tmp_path: Path, monkeypatch) -> None:
         def _raise(*args, **kwargs):

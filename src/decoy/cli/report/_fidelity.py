@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json as _json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import failure_text, own_text
+from decoy._safe_slots import path_slot
 from decoy._yaml_errors import sanitize_yaml_error
 from decoy.cli._sources import (
     ReportSourceError,
@@ -28,6 +30,9 @@ from decoy.ui.summary import (
     null_rate_pairs,
     render_fidelity_report,
 )
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # Grade -> minimum overall_score, mirroring the engine's own grade thresholds
 # (decoy_engine.quality.report._GRADE_THRESHOLDS: A >= 0.95, B >= 0.85,
@@ -67,6 +72,20 @@ when the policy verdict is fail, or warn with --fail-on-warning set;
 
 See also: decoy report integrity, decoy fit, decoy run.
 """
+
+
+def _config_parse_text(pipeline_config: str, exc: Exception) -> SafeText:
+    """`could not parse --config <path>: <cause>`, the cause as the engine's typed text."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not parse --config {path}: {cause}",
+            paths={"path": path_slot(pipeline_config)},
+            texts={"cause": failure_text(exc)},
+        ),
+    )
 
 
 def _build_strategy_map(config_dict: dict[str, Any]) -> dict[str, str]:
@@ -216,7 +235,7 @@ def _fidelity(
     source_str = str(source)
     output_str = str(output)
 
-    def _emit_error(message: str, *, code: str | None = None) -> None:
+    def _emit_error(message: SafeText | str, *, code: str | None = None) -> None:
         emit_error(
             state,
             "report fidelity",
@@ -257,7 +276,7 @@ def _fidelity(
         try:
             config_dict = parse_pipeline_config(raw_cfg).model_dump()
         except Exception as exc:
-            _emit_error(f"could not parse --config {pipeline_config}: {exc}")
+            _emit_error(_config_parse_text(pipeline_config, exc))
             raise typer.Exit(code=EXIT_USAGE)
     strategy_map = _build_strategy_map(config_dict)
 
@@ -290,7 +309,7 @@ def _fidelity(
         table = gate_report_source(config_dict, config_dir, source)
         src_df = read_report_source(source, config_dict, config_dir, table)
     except ReportSourceError as exc:
-        _emit_error(exc.message, code=exc.code)
+        _emit_error(own_text(exc), code=exc.code)
         raise typer.Exit(code=EXIT_USAGE)
     except Exception as exc:
         _emit_error(f"could not read {source}: {type(exc).__name__}.")

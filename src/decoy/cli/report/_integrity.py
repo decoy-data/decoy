@@ -8,6 +8,7 @@ from pathlib import Path
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal
+from decoy._safe_messages import failure_text, own_text
 from decoy.cli._sources import (
     ReportSourceError,
     gate_report_source,
@@ -26,7 +27,7 @@ from decoy.ui.output import (
 from decoy.ui.summary import (
     render_residual_pii,
 )
-from decoy.ui.theme import error, hint, risk_high, success
+from decoy.ui.theme import hint, risk_high, success
 
 _INTEGRITY_EPILOG = """\
 Examples:
@@ -173,7 +174,7 @@ def _integrity(
         try:
             gated = gate_report_source(config_dict, source_dir, source, table_name)
         except ReportSourceError as exc:
-            emit_error(state, "report integrity", exc.message, code=exc.code, context=members)
+            emit_error(state, "report integrity", own_text(exc), code=exc.code, context=members)
             raise typer.Exit(code=EXIT_USAGE)
         detectors = report_detectors(state, config_dict, members)  # before either CSV is read
         source_df = read_report_source(source, config_dict, source_dir, gated)
@@ -245,42 +246,20 @@ def _integrity(
     except typer.Exit:
         raise
     except FileNotFoundError as exc:
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "report integrity",
-                    "status": "error",
-                    "masked": masked_str,
-                    "source": source_str,
-                    "error": str(exc),
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), str(exc))
+        # The label only: the system text of a missing file names its path.
+        emit_error(state, "report integrity", failure_text(exc), context=members)
         raise typer.Exit(code=EXIT_USAGE)
     except Exception as exc:
-        error_text = str(exc)
-        if len(error_text) > 500:
-            error_text = error_text[:500] + "..."
-        if state.mode is OutputMode.json:
-            emit_json(
-                state,
-                {
-                    "command": "report integrity",
-                    "status": "error",
-                    "masked": masked_str,
-                    "source": source_str,
-                    "error": error_text,
-                },
-            )
-        elif state.mode is not OutputMode.quiet:
-            state.err_console.print(error("error:"), error_text)
-            state.err_console.print(
-                " ",
-                hint("hint:"),
-                "rerun with --verbose for the full traceback.",
-            )
+        # The closed label, never the exception text: a read error can quote a cell.
+        emit_error(
+            state,
+            "report integrity",
+            failure_text(exc),
+            hint=None
+            if state.mode is OutputMode.json
+            else "rerun with --verbose for the full traceback.",
+            context=members,
+        )
         if state.verbose:
             print_traceback(state)
         raise typer.Exit(code=EXIT_RUNTIME)
