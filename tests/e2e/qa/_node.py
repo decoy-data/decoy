@@ -4,20 +4,27 @@ A plain module, not a conftest: each test file builds its own fixture from `qa_n
 real tester image with one stub agent on top, makes the networks under the names the launcher
 reads, and starts either the real Squid (started by the `argv` table, with a copy of the checked-in
 config) or a stand-in proxy. It removes only what it made, by id, so a node that holds a real
-`qa-proxy` or `qa-internal` is never touched: the helper skips there before any command runs.
+`qa-proxy` or `qa-internal` is never touched: the helper fails there before any command runs.
+
+The suite is opt-in (`DECOY_QA_NODE_E2E=1`), the way `DECOY_RUN_STREAM_PERF` gates the stream
+measurements. Without the variable every test skips, so a generic CI job never touches Podman. With
+it, a missing prerequisite fails. One lock file makes the node single-owner, so a second run fails
+before it creates or removes anything.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import fcntl
 import json
 import os
+import pwd
 import re
 import shutil
 import subprocess
-import sys
 import time
+import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -30,13 +37,16 @@ from scripts.qa.sandbox import argv, capacity, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS, REPO
 
 TOPO = argv.load_topology()
-STUB_TAG = "localhost/qa-e2e-stub"
 STUB_CONTAINERFILE = "FROM {base}\nCOPY claude /usr/local/bin/claude\n{extra}"
-# Only a Linux node can be the QA node. There a missing Podman or an unknown node state fails the
-# run; skipping would let a broken Dell report green.
-needs_podman = pytest.mark.skipif(
-    not sys.platform.startswith("linux"), reason="the QA sandbox tests run on a Linux node"
-)
+OPT_IN = "DECOY_QA_NODE_E2E"
+# The one skip in this folder. Add `-n 0` to the command: the three modules share one proxy, the
+# networks and a node lock, so they run in one process (the `serial` mark does the same in CI).
+DELL_ONLY = [
+    pytest.mark.skipif(
+        os.environ.get(OPT_IN) != "1", reason=f"the Dell node suite: set {OPT_IN}=1 to run it"
+    ),
+    pytest.mark.serial,
+]
 
 # One source for the Squid image: the node guide names it by tag and digest. `argv` takes a plain
 # `name@sha256:` reference, so the tag is dropped.
@@ -127,14 +137,13 @@ def node_problem() -> str:
     for name in (argv.NET_INTERNAL, argv.NET_EGRESS):
         if exists("network", name):
             return f"this node has its own {name} network; the test would collide with it"
-    if exists("image", STUB_TAG):
-        return "an image named like the test's stub already exists on this node"
     return ""
 
 
 @dataclass(frozen=True)
 class Node:
     image: str  # the stub image by digest, the form the launcher requires
+    stub_tag: str  # the stub image's own tag, for containers the tests start directly
     proxy_address: str  # the proxy's address on the internal network
 
 
@@ -159,19 +168,20 @@ def _start_real_proxy(work: Path) -> None:
     raise RuntimeError("the proxy did not start listening within 60 seconds")
 
 
-def remove_owned(containers: list[str], networks: list[str], images: list[str]) -> None:
-    """Remove what this run made, containers first, and try every removal. Names are registered
-    before the command that creates them, so a half-made resource is still found. A resource that
-    is still there afterwards is an error: the node must be left clean."""
+def remove_owned(containers: list[str], networks: list[str], tags: list[str]) -> None:
+    """Remove what this run made, containers first, and try every removal. The node lock proves
+    the fixed names are ours; image tags carry a per-run id. Images go by tag only, never by id:
+    a cached build can return an image that another tag, such as `qa-tester`, also names, and
+    `podman rmi <tag>` then removes only our tag. A resource still there afterwards is an error."""
     for name in containers:
         podman("rm", "-f", name, check=False)
     for name in networks:
         podman("network", "rm", name, check=False)
-    for name in reversed(images):
-        podman("rmi", name, check=False)
+    for tag in tags:
+        podman("rmi", tag, check=False)
     left = [
         name
-        for kind, names in (("container", containers), ("network", networks), ("image", images))
+        for kind, names in (("container", containers), ("network", networks), ("image", tags))
         for name in names
         if exists(kind, name)
     ]
@@ -180,52 +190,72 @@ def remove_owned(containers: list[str], networks: list[str], images: list[str]) 
 
 
 @contextmanager
+def node_lock() -> Iterator[None]:
+    """One run owns the node: a non-blocking lock held until teardown ends. A second run fails
+    here, before it lists or creates anything, so its teardown can never remove the first run's
+    resources. The home folder comes from the account, not `$HOME`, which tests change."""
+    folder = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache"
+    folder.mkdir(exist_ok=True)
+    with open(folder / "decoy-qa-e2e.lock", "w") as held:
+        try:
+            fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            pytest.fail("another QA e2e run owns this node", pytrace=False)
+        yield
+
+
+@contextmanager
 def qa_node(work: Path, stub: Mapping[str, str], *, real_proxy: bool) -> Iterator[Node]:
     """Image, networks and a proxy. `stub` maps file names to text: `claude` is the stub agent,
     every other file is copied to `/opt/stub/`. Fails where the node is not ours to use."""
-    conf = work / "containers.conf"  # the build needs cgroupfs where no systemd user session exists
-    conf.write_text('[engine]\ncgroup_manager = "cgroupfs"\n')
-    os.environ["CONTAINERS_CONF"] = str(conf)
-    try:
-        reason = node_problem()
-        if reason:
-            pytest.fail(reason, pytrace=False)
-        # The node check found none of these names, so each is ours from the moment it is listed.
-        containers: list[str] = [argv.PROXY_NAME]
-        networks: list[str] = [argv.NET_INTERNAL] + ([argv.NET_EGRESS] if real_proxy else [])
-        images: list[str] = [STUB_TAG]
+    with node_lock():
+        conf = work / "containers.conf"  # the build needs cgroupfs without a systemd user session
+        conf.write_text('[engine]\ncgroup_manager = "cgroupfs"\n')
+        os.environ["CONTAINERS_CONF"] = str(conf)
         try:
-            base = podman("build", "-q", "-f", "scripts/qa/image/Containerfile", ".", cwd=REPO)
-            images.append(base.stdout.strip().splitlines()[-1])
-            build = work / "stub"
-            build.mkdir()
-            extra = ""
-            for name, text in stub.items():
-                (build / name).write_text(text)
-                if name != "claude":
-                    extra += f"COPY {name} /opt/stub/{name}\n"
-            (build / "claude").chmod(0o755)
-            containerfile = STUB_CONTAINERFILE.format(base=images[1], extra=extra)
-            (build / "Containerfile").write_text(containerfile)
-            built = podman("build", "-q", "-f", "Containerfile", "-t", STUB_TAG, ".", cwd=build)
-            images.append(built.stdout.strip().splitlines()[-1])
-            digest = podman("image", "inspect", "--format", "{{.Digest}}", images[2]).stdout.strip()
-            creates = [argv.network_internal(TOPO)] + (
-                [argv.network_egress()] if real_proxy else []
+            reason = node_problem()
+            if reason:
+                pytest.fail(reason, pytrace=False)
+            run_id = uuid.uuid4().hex[:8]
+            base_tag, stub_tag = (
+                f"localhost/qa-e2e-base-{run_id}",
+                f"localhost/qa-e2e-stub-{run_id}",
             )
-            for create in creates:
-                made = podman(*create[1:])
-                use_cni_0_4(Path(made.stdout.strip().splitlines()[-1]))
-            if real_proxy:
-                _start_real_proxy(work)
-            else:
-                podman("run", "-d", "--name", argv.PROXY_NAME, "--network", argv.NET_INTERNAL,
-                       "docker.io/library/alpine:3.20", "sleep", "3600")  # fmt: skip
-            yield Node(f"{STUB_TAG}@{digest}", _address(argv.NET_INTERNAL))
+            # The lock and the node check make each fixed name ours from the moment it is listed.
+            containers: list[str] = [argv.PROXY_NAME]
+            networks = [argv.NET_INTERNAL] + ([argv.NET_EGRESS] if real_proxy else [])
+            tags = [stub_tag, base_tag]
+            try:
+                podman("build", "-q", "-f", "scripts/qa/image/Containerfile", "-t", base_tag, ".",
+                       cwd=REPO)  # fmt: skip
+                build = work / "stub"
+                build.mkdir()
+                extra = ""
+                for name, text in stub.items():
+                    (build / name).write_text(text)
+                    if name != "claude":
+                        extra += f"COPY {name} /opt/stub/{name}\n"
+                (build / "claude").chmod(0o755)
+                containerfile = STUB_CONTAINERFILE.format(base=base_tag, extra=extra)
+                (build / "Containerfile").write_text(containerfile)
+                podman("build", "-q", "-f", "Containerfile", "-t", stub_tag, ".", cwd=build)
+                inspect = podman("image", "inspect", "--format", "{{.Digest}}", stub_tag)
+                digest = inspect.stdout.strip()
+                creates = [argv.network_internal(TOPO)]
+                creates += [argv.network_egress()] if real_proxy else []
+                for create in creates:
+                    made = podman(*create[1:])
+                    use_cni_0_4(Path(made.stdout.strip().splitlines()[-1]))
+                if real_proxy:
+                    _start_real_proxy(work)
+                else:
+                    podman("run", "-d", "--name", argv.PROXY_NAME, "--network", argv.NET_INTERNAL,
+                           "docker.io/library/alpine:3.20", "sleep", "3600")  # fmt: skip
+                yield Node(f"{stub_tag}@{digest}", stub_tag, _address(argv.NET_INTERNAL))
+            finally:
+                remove_owned(containers, networks, tags)
         finally:
-            remove_owned(containers, networks, images)
-    finally:
-        os.environ.pop("CONTAINERS_CONF", None)
+            os.environ.pop("CONTAINERS_CONF", None)
 
 
 def egress_address() -> str:
@@ -233,10 +263,10 @@ def egress_address() -> str:
     return _address(argv.NET_EGRESS)
 
 
-def run_python(network: str, source: str, *params: str) -> str:
+def run_python(node: Node, network: str, source: str, *params: str) -> str:
     """Run `source` with python3 in a throwaway container of the stub image on `network`."""
     done = podman("run", "--rm", "--network", network, "--entrypoint", "python3",
-                  STUB_TAG, "-c", source, *params)  # fmt: skip
+                  node.stub_tag, "-c", source, *params)  # fmt: skip
     return done.stdout
 
 

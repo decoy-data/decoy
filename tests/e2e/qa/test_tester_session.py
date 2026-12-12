@@ -1,6 +1,6 @@
 """AT-10 (end to end): the real tester image, one stub agent, two sessions for one tester.
 
-This runs on a node with rootless Podman (the Dell) and skips elsewhere. It builds the real
+This runs only with `DECOY_QA_NODE_E2E=1`, on a node with rootless Podman (the Dell). It builds the real
 `scripts/qa/image/Containerfile`, adds only a stub `claude` on top, and starts the tester through
 `launch.launch` with the real `podman` runner. The stub calls `decoy --version` (from a bundle in
 the shipped layout: the launcher at the bundle root beside `python/`) and `qa-submit`. Nothing here
@@ -20,7 +20,7 @@ from tests.e2e.qa import _node
 from tests.e2e.qa._node import Node, podman
 from tests.unit.qa.test_candidates import candidate_text
 
-pytestmark = _node.needs_podman
+pytestmark = _node.DELL_ONLY
 
 STUB_AGENT = """#!/bin/sh
 set -eu

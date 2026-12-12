@@ -16,7 +16,7 @@ from scripts.qa.sandbox import argv
 from tests.e2e.qa import _node
 from tests.e2e.qa._node import STATUS_LIB, Node
 
-pytestmark = _node.needs_podman
+pytestmark = _node.DELL_ONLY
 
 HOST = _node.TOPO.model_host
 PORT = _node.TOPO.proxy_port
@@ -41,12 +41,12 @@ def node(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Node]:
         yield made
 
 
-def ask(network: str, proxy: str, kind: str, target: str) -> int:
-    return int(_node.run_python(network, CLIENT, proxy, str(PORT), kind, target).strip())
+def ask(node: Node, network: str, proxy: str, kind: str, target: str) -> int:
+    return int(_node.run_python(node, network, CLIENT, proxy, str(PORT), kind, target).strip())
 
 
 def test_connect_to_the_model_host_on_443_is_allowed(node: Node) -> None:
-    assert ask(argv.NET_INTERNAL, node.proxy_address, "connect", f"{HOST}:443") == 200
+    assert ask(node, argv.NET_INTERNAL, node.proxy_address, "connect", f"{HOST}:443") == 200
 
 
 @pytest.mark.parametrize(
@@ -62,11 +62,11 @@ def test_connect_to_the_model_host_on_443_is_allowed(node: Node) -> None:
 def test_every_other_request_from_the_internal_network_is_refused(
     node: Node, kind: str, target: str
 ) -> None:
-    assert ask(argv.NET_INTERNAL, node.proxy_address, kind, target) == 403
+    assert ask(node, argv.NET_INTERNAL, node.proxy_address, kind, target) == 403
 
 
 def test_a_client_outside_the_source_acl_is_refused_even_for_the_allowed_connect(
     node: Node,
 ) -> None:
     outside = _node.egress_address()
-    assert ask(argv.NET_EGRESS, outside, "connect", f"{HOST}:443") == 403
+    assert ask(node, argv.NET_EGRESS, outside, "connect", f"{HOST}:443") == 403

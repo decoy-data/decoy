@@ -28,7 +28,7 @@ from tests.e2e.qa import _node
 from tests.e2e.qa._node import STATUS_LIB, Node
 from tests.unit.qa._paths import BRIEFS, REPO
 
-pytestmark = _node.needs_podman
+pytestmark = _node.DELL_ONLY
 
 HOST = _node.TOPO.model_host
 FAULT_BYTES = 64 * 1024 * 1024
