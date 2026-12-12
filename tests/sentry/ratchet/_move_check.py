@@ -31,6 +31,7 @@ uses its own copy.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from types import ModuleType
 from typing import Any, Protocol
@@ -328,6 +329,43 @@ def _rename_records(raw: list[bytes]) -> dict[str, str]:
     return out
 
 
+def _path_ok(key: str) -> bool:
+    parts = key.split("/")
+    ok = key.endswith(".md") and "\\" not in key and "::" not in key
+    return ok and all(p not in {"", ".", ".."} for p in parts)
+
+
+def _file_moves(
+    root: str,
+    lost: dict[str, object],
+    grown: dict[str, object],
+    mv: ModuleType,
+    renames: Callable[[], Mapping[str, str]],
+    read_base: Callable[[str], str | None],
+    read_head: Callable[[str], str | None],
+) -> list[tuple[str, str]]:
+    """A path key moved by a git rename: old path gone, same bytes at the new path, same entry."""
+    found = []
+    for old in sorted(lost):
+        new = renames().get(root + old)
+        if new is None or not new.startswith(root) or not _path_ok(old):
+            continue
+        key = new[len(root) :]
+        if key not in grown or key == old or not _path_ok(key):
+            continue
+        try:
+            same = (
+                read_head(root + old) is None
+                and (text := read_base(root + old)) is not None
+                and text == read_head(new)
+            )
+        except mv.ReadError:
+            same = False
+        if same and mv.entry_match(lost[old], grown[key]):
+            found.append((old, key))
+    return found
+
+
 def infer(
     sid: str,
     root: Path,
@@ -345,7 +383,8 @@ def infer(
     checkout, so a link or a special file is never followed. A read failure proves nothing.
     """
     shape = ident.IDENTITY.get(sid)
-    if shape is None or not grown:
+    file_root = ident.FILE_PATHS.get(sid)
+    if (shape is None and file_root is None) or not grown:
         return frozenset(), [], []
     base_side, head_side = helper.Side("base", root, tree), helper.Side("head", root)
 
@@ -362,6 +401,11 @@ def infer(
         return _read(head_side, path)
 
     renames = _Renames(root, sha)
+    if file_root is not None:
+        pairs = _file_moves(file_root, lost, grown, mv, renames, read_base, read_head)
+        findings = [f"{sid}: the rename list cannot be read from the checkout"] * renames.failed
+        report = [f"{sid}: moved {o} -> {n} (inferred; git rename, same content)" for o, n in pairs]
+        return frozenset(n for _, n in pairs), report, findings
 
     def proves(old: object, new: object) -> str | None:
         return mv.prove(old, new, shape, read_base, read_head, renames)

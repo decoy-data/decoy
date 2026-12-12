@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -167,8 +168,9 @@ def _registry_ids() -> set[str]:
 
 
 def test_the_identity_table_covers_the_registry_exactly() -> None:
-    classified = set(ident.IDENTITY) | set(ident.NO_INFERENCE)
-    assert not set(ident.IDENTITY) & set(ident.NO_INFERENCE), "an id is both eligible and excluded"
+    tables = (set(ident.IDENTITY), set(ident.NO_INFERENCE), set(ident.FILE_PATHS))
+    classified = tables[0] | tables[1] | tables[2]
+    assert sum(map(len, tables)) == len(classified), "an id is in two identity tables"
     assert _registry_ids() - classified == set(), "a registry id has no identity row"
     assert classified - _registry_ids() == set(), "an identity row names no registry id"
     assert all(len(reason) >= 10 for reason in ident.NO_INFERENCE.values())
@@ -506,7 +508,8 @@ def base_checker(tmp_path_factory: pytest.TempPathFactory, repo: Path) -> Path:
 
 def _run_with(script: Path, repo: Path) -> subprocess.CompletedProcess[str]:
     argv = [sys.executable, str(script), "--root", str(repo), "--base", "HEAD"]
-    return subprocess.run(argv, capture_output=True, text=True)
+    env = {**os.environ, "DECOY_RATCHET_AS_BASE": "1"}  # one checker per run: no nested base run
+    return subprocess.run(argv, capture_output=True, text=True, env=env)
 
 
 def _swap_on_head(repo: Path, rel: str, old: str, new: str) -> None:
@@ -589,3 +592,35 @@ def test_a_passing_check_never_raises_the_head_total(
         if findings:
             return
         assert _total(entries(head)) <= _total(entries(base))
+
+
+# --- planned doc renames: a path key follows git's rename of an identical file --------------------
+
+DOCS, DOCS_NEW, DOC_SID = "docs/release/smoke-log.md", "docs/records/smoke-log.md", "old-org-refs"
+
+
+def _doc_rename(repo: Path, edited: bool) -> None:
+    _seed(repo, DOC_SID, "", {DOCS: "run 1\n"}, {DOCS: {"count": 18}})
+    (repo / DOCS).unlink()
+    _write(repo, DOCS_NEW, "run 1\n" + ("run 2\n" if edited else ""))
+    _put(repo, DOC_SID, {DOCS_NEW: {"count": 18}})
+    _git(repo, "add", "-A")
+
+
+def test_an_unchanged_doc_rename_follows_its_baseline_key(repo: Path) -> None:
+    _doc_rename(repo, edited=False)
+    res = _run(repo)
+    assert res.returncode == 0, _out(res)
+    assert any(DOCS_NEW in line for line in _moved_lines(res))
+
+
+def test_an_edited_doc_rename_stays_growth(repo: Path) -> None:
+    _doc_rename(repo, edited=True)
+    _red(_run(repo), DOCS_NEW)
+
+
+def test_a_doc_rename_with_a_raised_count_stays_growth(repo: Path) -> None:
+    _doc_rename(repo, edited=False)
+    _put(repo, DOC_SID, {DOCS_NEW: {"count": 19}})
+    _git(repo, "add", "-A")
+    _red(_run(repo), DOCS_NEW)

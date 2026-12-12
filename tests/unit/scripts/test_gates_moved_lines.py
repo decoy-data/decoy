@@ -115,3 +115,19 @@ def test_without_the_filter_the_moved_line_is_not_forwarded(tmp_path: Path) -> N
     assert rc == 0, out
     assert moved_lines(out) == [], out
     assert (DEV / "gates.sh").read_text(encoding="utf-8").count(FILTER) == 1
+
+
+def test_the_gate_runs_the_base_checker_so_a_weakened_head_checker_fails(tmp_path: Path) -> None:
+    """A head change that makes the checker excuse an unrelated key is caught by the base copy."""
+    clone = move_clone(tmp_path, declared=False, extra_key=False)
+    _write(clone, f"{SRC}p/new.py", "def f(x):\n    return x * 2\n")
+    moves = clone / "tests/sentry/layout/_moves.py"
+    needle = "proof = proves(olds[old], news[new]) if entry_match(lost[old], grown[new]) else None"
+    text = moves.read_text(encoding="utf-8")
+    assert needle in text
+    moves.write_text(text.replace(needle, 'proof = "stub"'), encoding="utf-8")
+    commit(clone, "weaken the head checker")
+    venv, _log = recording_venv(tmp_path)
+    rc, out = run_gates(clone, venv, "--steps", "sentry", "--full")
+    assert rc == 1, out
+    assert NEW_KEY in out, out

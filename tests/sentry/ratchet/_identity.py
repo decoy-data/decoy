@@ -55,6 +55,13 @@ IDENTITY: dict[str, Identity] = {
     "gate-single-entry-allow": Identity("MQB", "src/"),
 }
 
+# A sentry whose keys are repo-relative file paths of any kind (Markdown docs). A key moves with
+# git's rename record when the old path is gone and the new file has the same bytes. The value is
+# the root the key's path is relative to. The move rules for these keys are in ``_move_check.py``.
+FILE_PATHS: dict[str, str] = {
+    "old-org-refs": "",
+}
+
 _UNREVIEWED = "key shape not reviewed for moves; a move re-keys by review"
 NO_INFERENCE: dict[str, str] = {
     "root-help-omitted": "a logical command name, not a site",
@@ -63,7 +70,6 @@ NO_INFERENCE: dict[str, str] = {
     "config-field-readers": "a config field name, not a site",
     "package-fanout": "git does not report directory renames",
     "import-layers": "an edge, not a site",
-    "old-org-refs": "keys are doc paths, not Python files; the move rules read Python",
     "output-name-allow": "empty baseline",
     "exit-code-owner": "empty baseline",
     "source-facts-allow": "empty baseline",
