@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import Any, Protocol
 
 import typer
 from rich.markup import escape
@@ -19,9 +19,6 @@ from rich.markup import escape
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info, success, warn
-
-if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
 
 SEED_IGNORED_MESSAGE = (
     "global_settings.seed is not used for generated tables when a master key is set; "
@@ -584,7 +581,7 @@ class _ReportView(Protocol):
     path: Path | None
     implicit: bool
     warning: _Fixed | None
-    error: SafeText | None
+    error: str | None
     exit_code: int
 
 

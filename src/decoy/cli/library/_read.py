@@ -221,13 +221,15 @@ def diff_command(
     """Compare two records of the same kind (scan-set, evidence and run-result have their own rules)."""
     from decoy_engine.records import kind_spec
 
-    from decoy.cli.library import diff_payloads, refusal_text
+    from decoy.cli.library import diff_payloads
 
     cmd = start("library diff", json_)
     state = cmd.state
     opened = cmd.library(cmd.root(library).path)
     ids = [_target(cmd, opened, text) for text in (a, b)]
     old, new = (_read(cmd, opened, rid) for rid in ids)
+    from decoy.cli.library import refusal_text
+
     if _status(old) != "known" or _status(new) != "known":
         cmd.fail(refusal_text.record_unreadable())
     if old.kind != new.kind:

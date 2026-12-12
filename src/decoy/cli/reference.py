@@ -30,7 +30,7 @@ from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
-from decoy._safe_slots import name_slot, token_slot
+from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
     _codesets_list,
@@ -265,17 +265,6 @@ def _yaml_only_for_templates(kind: str) -> SafeText:
     )
 
 
-def _schema_takes_no_name(name: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "`show schema` takes no NAME (got '{name}'); use `show schema [--output FILE]`.",
-            names={"name": name_slot(name)},
-        )
-    )
-
-
 def _no_detail_view(kind: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -363,7 +352,10 @@ def show(
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:
             state = setup_output(json_, quiet, verbose)
-            emit_error(state, "show schema", _schema_takes_no_name(name))
+            # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
+            # prints brackets, and `a[vault]b` must show verbatim.
+            msg = f"`show schema` takes no NAME (got {name!r}); use `show schema [--output FILE]`."
+            emit_error(state, "show schema", msg)
             raise typer.Exit(code=EXIT_USAGE)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)
         return

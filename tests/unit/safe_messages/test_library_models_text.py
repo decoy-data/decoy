@@ -8,8 +8,8 @@ withholds them, and a space makes the mark visible if a slot lets it through.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 from decoy_engine.safe_output import strict_checks
@@ -38,14 +38,16 @@ runner = CliRunner()
 # --- K1: a typed class keeps its text and refuses a plain str -------------------------------
 
 
-def _target(text: Any) -> TargetError:
-    return TargetError(text)
+def _target(text: str) -> TargetError:
+    return TargetError(text)  # type: ignore[arg-type]  # a plain str is the case under test
 
 
 @pytest.mark.parametrize(
     "build", [_target, lambda text: ModelsError("models.install_failed", text)]
 )
-def test_a_plain_str_under_strict_raises_and_in_production_stores_nothing(build: Any) -> None:
+def test_a_plain_str_under_strict_raises_and_in_production_stores_nothing(
+    build: Callable[[str], Exception],
+) -> None:
     with strict_checks(), pytest.raises(SinkMissError):
         build(CANARY)
     exc = build(CANARY)

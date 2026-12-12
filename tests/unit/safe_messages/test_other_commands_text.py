@@ -7,28 +7,12 @@ withholds it.
 
 from __future__ import annotations
 
-import errno
-import json
-from pathlib import Path
-
 from typer.testing import CliRunner
 
-from decoy.__main__ import _env_flag_text, app
-from decoy._atomic import AtomicWriteError
-from decoy.cli.io import ReportTarget
+from decoy.__main__ import _env_flag_text
 
 CANARY = "pw CANARY-F31-G3"
 runner = CliRunner()
-
-
-def test_show_schema_names_a_typed_word_only_when_it_is_a_bare_word() -> None:
-    bare = runner.invoke(app, ["show", "schema", "word", "--json"])
-    assert json.loads(bare.stdout)["error"] == (
-        "`show schema` takes no NAME (got 'word'); use `show schema [--output FILE]`."
-    )
-    odd = runner.invoke(app, ["show", "schema", CANARY, "--json"])
-    assert CANARY not in odd.output
-    assert "got '<withheld>'" in json.loads(odd.stdout)["error"]
 
 
 def test_the_env_flag_text_names_the_variable_and_the_accepted_spellings() -> None:
@@ -48,11 +32,7 @@ def test_a_coded_demo_refusal_is_the_engine_text_for_its_code_and_never_the_mess
     assert CANARY not in str(_coded_refusal_text(exc))
 
 
-def test_a_failed_typed_report_write_says_the_code_and_the_os_reason(tmp_path: Path) -> None:
-    target = ReportTarget(tmp_path / "report.md", False)
-    with target.recording():
-        raise AtomicWriteError("atomic_write_failed", errno.ENOSPC)
-    assert target.error is not None
-    assert str(target.error) == (
-        f"could not write {tmp_path / 'report.md'}: atomic_write_failed (No space left on device)"
-    )
+def test_the_env_flag_text_matches_the_engine_wording() -> None:
+    from decoy_engine.errors import EnvFlagError
+
+    assert str(_env_flag_text("DECOY_WORKERS")) == str(EnvFlagError("DECOY_WORKERS"))

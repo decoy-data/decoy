@@ -16,15 +16,14 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import TYPE_CHECKING, Final, cast
+from typing import TYPE_CHECKING, Final
 
 from decoy import _private_file
-from decoy._atomic import AtomicWriteError, destination_entry
+from decoy._atomic import AtomicWriteError, describe, destination_entry
 from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
-from decoy._safe_messages import atomic_write_text, message_of
-from decoy._safe_slots import path_slot
+from decoy._safe_messages import message_of
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
@@ -62,6 +61,7 @@ from decoy.cli.io._layout_errors import (
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._run_outputs import OutputKind, RunOutput, replaces_final, run_outputs
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
+from decoy.safe_url import display_path
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -724,20 +724,6 @@ def open_out_dir(directory: Path) -> RunLayout:
     return layout
 
 
-def _write_failed(path: Path | None, exc: AtomicWriteError) -> SafeText:
-    """`could not write <path>: <code and OS reason>` as typed text."""
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "could not write {path}: {reason}",
-            paths={"path": path_slot(path if path is not None else "")},
-            texts={"reason": atomic_write_text(exc.code, exc.errno)},
-        ),
-    )
-
-
 @dataclass
 class ReportTarget:
     """Where one report goes: a typed path, or the default under a run folder (`implicit`).
@@ -749,7 +735,7 @@ class ReportTarget:
     path: Path | None
     implicit: bool
     warning: LayoutWarning | None = None
-    error: SafeText | None = None
+    error: str | None = None
     exit_code: int = EXIT_USAGE
 
     @property
@@ -766,7 +752,7 @@ class ReportTarget:
             if self.implicit:
                 self.warning = REPORT_NOT_WRITTEN.warning()
             else:
-                self.error = _write_failed(self.path, exc)
+                self.error = f"could not write {display_path(str(self.path))}: {describe(exc)}"
 
 
 def report_dest(kind: str, file: Path, ref: PipelineRef | None, typed: Path | None) -> ReportTarget:
