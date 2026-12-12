@@ -1,7 +1,7 @@
 """Sentry: the layout helpers vendored from the engine are pinned by digest.
 
 ``_layout.py``, ``_moves.py`` and ``_ratchet_cases.py`` are byte-for-byte copies of the engine's
-files at engine main commit ``5f60b7764adeef650fdbba326e6514e69aa7c1ad``. ``PINS`` holds the same
+files at engine main commit ``cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e``. ``PINS`` holds the same
 digests as the engine's own ``test_vendored_files.py``, and the ``ci/vendored.toml`` rows for the
 files must agree with them, so the cross-repository byte check in ``test_ci_lock_installs.py``
 covers them too. Changing a helper means landing it in the engine first, then re-vendoring here and
@@ -21,11 +21,11 @@ else:
 
 LAYOUT = Path(__file__).resolve().parent
 ROOT = LAYOUT.parents[2]
-ENGINE_COMMIT = "5f60b7764adeef650fdbba326e6514e69aa7c1ad"
+ENGINE_COMMIT = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
 
 PINS: dict[str, str] = {
     "_layout.py": "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c",
-    "_moves.py": "357e1510a1f5b03e09dd78db713b8e9dd41f231a156cd6de3601c9da4de19b17",
+    "_moves.py": "21e40693a5d4b3277cef40b173a2a6323d039de3e5aed509a97461408994455f",
     "_ratchet_cases.py": "f787fd188a7767a066ae44539128ebda4457d01d00278e42ddbed8aac26c3d08",
 }
 

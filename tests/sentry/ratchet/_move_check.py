@@ -349,11 +349,17 @@ def infer(
         return frozenset(), [], []
     base_side, head_side = helper.Side("base", root, tree), helper.Side("head", root)
 
+    def _read(side: object, path: str) -> str | None:
+        try:
+            return helper.open_input(side, path)
+        except (helper.InputReadError, helper.BaseReadError):
+            raise mv.ReadError(path) from None
+
     def read_base(path: str) -> str | None:
-        return helper.open_input(base_side, path)
+        return _read(base_side, path)
 
     def read_head(path: str) -> str | None:
-        return helper.open_input(head_side, path)
+        return _read(head_side, path)
 
     renames = _Renames(root, sha)
 
