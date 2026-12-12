@@ -39,7 +39,7 @@ def writable_hint() -> SafeText:
 
 def settings_refused(code: str) -> SafeText:
     """The refusal for a `ResourceError` reason code. The words are the ones in
-    `_resources._TEXT`; a test pins the two tables together."""
+    `_resources._reason_text`; a test pins the two tables together."""
     from decoy_engine.safe_output import SafeText
 
     words = {

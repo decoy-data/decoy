@@ -14,7 +14,7 @@ from decoy_engine.safe_output import SafeText, strict_checks
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy._resources import _TEXT as RESOURCE_TEXT
+from decoy._resources import _reason_text
 from decoy._safe_messages import SinkMissError
 from decoy.cli.setup import _text as setup_text
 from decoy.distribution import first_install, install_text
@@ -123,9 +123,24 @@ def test_setup_settings_refusal_is_chosen_by_code_and_never_reads_the_error_text
     )
 
 
-@pytest.mark.parametrize("code", sorted(RESOURCE_TEXT))
+RESOURCE_CODES = (
+    "size",
+    "count",
+    "version",
+    "table",
+    "fit_table",
+    "rows",
+    "unreadable",
+    "invalid",
+    "over_limit",
+    "busy",
+    "detect",
+)
+
+
+@pytest.mark.parametrize("code", RESOURCE_CODES)
 def test_setup_texts_equal_the_resource_reason_words(code: str) -> None:
-    assert RESOURCE_TEXT[code] in str(setup_text.settings_refused(code))
+    assert str(_reason_text(code)) in str(setup_text.settings_refused(code))
 
 
 # --- init presets -----------------------------------------------------------------------------
