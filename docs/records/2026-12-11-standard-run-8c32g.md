@@ -127,7 +127,7 @@ memory is the third of the five sorted values and comes from run 4, not run 5.
 
 Output check, not timed. A run counts only if row counts and order match the input, every
 child key joins to its masked parent, no original email appears in the output, name pairs match
-the original in under 0.1% of rows, and phones, streets, dates and notes changed while status
+the original in at most 0.1% of rows, and phones, streets, dates and notes changed while status
 codes and amounts did not.
 
 ## 7. Limits of this number
@@ -135,10 +135,10 @@ codes and amounts did not.
 - One node, one day, one run set. The five runs span 172 to 181 s, about 5%.
 - The node was shared and under load. Repeat runs of the same job on it varied by about 20%.
 - The engine kept the whole job in memory (route `sequential`). A separate test of the same data
-  without the `<-` foreign-key form took the chunked route in 65 s and 1.6 GiB. It dropped the
+  without the `<-` foreign-key form took the chunked route in 65.6 s and peaked at 1.6 GiB. It dropped the
   declared relationship, so it is not a like-for-like figure.
-- More threads did not help: 1M rows took 24.2 s on 1 thread and 20.7 s on 8.
-- With a memory limit of 8 GiB, a separate test of the same job was killed at about 8.4 GB.
+- One single-trial thread check on this shared node took 24.2 s on 1 thread and 20.7 s on 8 for 1M rows. One trial is not enough to judge thread scaling.
+- With a memory limit of 8 GiB, a separate test of the same job was killed under that cap.
 - Rerun after speed work lands. Do not compare with other hardware or versions.
 
 ## 8. Raw data
