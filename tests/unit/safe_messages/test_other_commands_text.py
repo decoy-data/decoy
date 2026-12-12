@@ -7,9 +7,11 @@ withholds it.
 
 from __future__ import annotations
 
+import json
+
 from typer.testing import CliRunner
 
-from decoy.__main__ import _env_flag_text
+from decoy.__main__ import _env_flag_text, app
 
 CANARY = "pw CANARY-F31-G3"
 runner = CliRunner()
@@ -36,3 +38,11 @@ def test_the_env_flag_text_matches_the_engine_wording() -> None:
     from decoy_engine.errors import EnvFlagError
 
     assert str(_env_flag_text("DECOY_WORKERS")) == str(EnvFlagError("DECOY_WORKERS"))
+
+
+def test_show_schema_strips_url_credentials_from_the_echoed_name() -> None:
+    arg = "https://u:F31_CANARY@example.test/report"
+    result = runner.invoke(app, ["show", "schema", arg, "--json"])
+    assert result.exit_code == 1
+    assert "F31_CANARY" not in result.stdout + result.stderr
+    assert json.loads(result.stdout)["status"] == "error"

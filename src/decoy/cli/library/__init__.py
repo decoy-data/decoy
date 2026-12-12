@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from decoy.cli.library._commands import library_app
 
 if TYPE_CHECKING:
-    from decoy.cli.library import _text as refusal_text
+    from decoy.cli.library import _errors as refusal_text
     from decoy.cli.library._diff import diff_payloads
     from decoy.cli.library._errors import USAGE_CODES, LibraryError
     from decoy.cli.library._exporting import export_lines
@@ -92,7 +92,7 @@ __all__ = [
 # Public name -> (module, attribute).
 _LAZY = {
     "PruneRule": ("_prune", "Rule"),
-    "refusal_text": ("_text", ""),
+    "refusal_text": ("_errors", ""),
     "parse_instant": ("_index", "parse_instant"),
     "clean_all": ("_scratch", "clean_all"),
     "clean_preview": ("_scratch", "clean_preview"),

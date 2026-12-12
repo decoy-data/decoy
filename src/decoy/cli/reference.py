@@ -46,6 +46,7 @@ from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
+from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint
@@ -354,7 +355,8 @@ def show(
             state = setup_output(json_, quiet, verbose)
             # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
             # prints brackets, and `a[vault]b` must show verbatim.
-            msg = f"`show schema` takes no NAME (got {name!r}); use `show schema [--output FILE]`."
+            shown = display_path(name)  # a URL argument must not echo its credentials
+            msg = f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
             emit_error(state, "show schema", msg)
             raise typer.Exit(code=EXIT_USAGE)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)

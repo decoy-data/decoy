@@ -14,8 +14,8 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from decoy._safe_messages import message_of, store_text
-from decoy.cli.library import _text
+from decoy._safe_messages import SafeMessageError
+from decoy.cli.library import _errors
 from decoy.cli.library._errors import LibraryError
 from decoy.cli.library._paths import record_prefix
 from decoy.cli.library._refs import LATEST
@@ -29,13 +29,11 @@ __all__ = ["TargetError", "resolve_target"]
 _LATEST = re.compile(rf"{LATEST}(?:~([0-9]{{1,6}}))?")
 
 
-class TargetError(Exception):
+class TargetError(SafeMessageError):
     """The text names no record, or more than one. The message is typed text."""
 
     def __init__(self, text: SafeText) -> None:
-        store_text(self, text, site="library.target")
-        kept = message_of(self)
-        super().__init__(*(() if kept is None else (str(kept),)))
+        super().__init__(text, site="library.target")
 
 
 def resolve_target(library: Library, text: str) -> str:
@@ -52,22 +50,22 @@ def resolve_target(library: Library, text: str) -> str:
         except LibraryError as exc:
             code = exc.code
         if code is not None:
-            raise TargetError(_text.not_a_ref_name(code))
+            raise TargetError(_errors.not_a_ref_name(code))
         if rid is None:
-            raise TargetError(_text.no_ref_set())
+            raise TargetError(_errors.no_ref_set())
         return rid
     if record_prefix(text) is None:
-        raise TargetError(_text.id_shape())
+        raise TargetError(_errors.id_shape())
     matches = library.resolve(text)
     if not matches:
-        raise TargetError(_text.no_record_with_id())
+        raise TargetError(_errors.no_record_with_id())
     if len(matches) > 1:
-        raise TargetError(_text.ambiguous_prefix(len(matches)))
+        raise TargetError(_errors.ambiguous_prefix(len(matches)))
     return matches[0]
 
 
 def _latest(library: Library, kind: str, back: int) -> str:
     rows = library.rows(kind=kind)
     if back >= len(rows):
-        raise TargetError(_text.latest_missing(LATEST, len(rows), back))
+        raise TargetError(_errors.latest_missing(LATEST, len(rows), back))
     return rows[-1 - back].id
