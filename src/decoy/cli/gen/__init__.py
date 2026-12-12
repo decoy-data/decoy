@@ -8,6 +8,7 @@ from decoy.cli.gen._fit import (
     ExactFit,
     FitSourceError,
     fit_exact_snapshot,
+    parse_joint_pairs,
     read_fit_csv,
     strict_csv,
 )
@@ -34,6 +35,7 @@ __all__ = [
     "fit_exact_snapshot",
     "generation_body",
     "generation_info",
+    "parse_joint_pairs",
     "read_fit_csv",
     "refusal",
     "render_preview",

@@ -23,8 +23,12 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
+from decoy._safe_messages import SafeMessageError, failure_text
+
 if TYPE_CHECKING:
     from decoy_engine import DeclarationRequest, PreparedDeclaredSources
+
+    from decoy._safe_messages import SafeText
 
 
 def resolve_path(raw_path: str, base_dir: Path) -> Path:
@@ -363,13 +367,12 @@ def check_declared_before_acquire(
         prepared_sources(validated, base_dir=base_dir, schemas=schemas)
 
 
-class ReportSourceError(Exception):
-    """A `--config` report refused before its `--source` was read. `message` holds no path,
-    column or value; `code` is the engine's reason code when the engine refused."""
+class ReportSourceError(SafeMessageError):
+    """A `--config` report refused before its `--source` was read. The text is typed and holds no
+    path, column or value; `code` is the engine's reason code when the engine refused."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(self, message: SafeText, code: str | None = None) -> None:
         super().__init__(message)
-        self.message = message
         self.code = code
 
 
@@ -407,7 +410,7 @@ def gate_report_source(
                 return None  # no config at all: nothing declared, nothing to check
             from decoy.cli.io import REPORT_SOURCE_AMBIGUOUS
 
-            raise ReportSourceError(REPORT_SOURCE_AMBIGUOUS.message(), REPORT_SOURCE_AMBIGUOUS.code)
+            raise ReportSourceError(REPORT_SOURCE_AMBIGUOUS.typed(), REPORT_SOURCE_AMBIGUOUS.code)
     descriptor = sources.get(table)
     if descriptor is None or descriptor.get("type", "file") != "file":
         return None  # no file source for the selected table: nothing to check
@@ -424,7 +427,7 @@ def gate_report_source(
     try:
         prepared_sources(gated, base_dir=config_dir)
     except PipelineValidationError as exc:
-        refusal = ReportSourceError(refusal_message(exc), exc.code)
+        refusal = ReportSourceError(failure_text(exc), exc.code)
     if refusal is not None:
         raise refusal
     return table

@@ -5,29 +5,31 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from decoy._safe_messages import SafeMessageError, name_text
 
-class _FitUsageError(Exception):
+
+class _FitUsageError(SafeMessageError):
     """A pre-CSV-read validation failure: bad flag combination, malformed
     carrier declaration, or an omitted column with no `--dp-allow-omit`.
     Carries a machine-readable `code` so `--json` mode can surface it
-    alongside the human message, same shape as the engine's own coded
-    exceptions."""
+    alongside the typed message, same shape as the engine's own coded
+    exceptions. The text never repeats a flag operand."""
 
-    def __init__(self, message: str, *, code: str) -> None:
-        self.message = message
+    def __init__(self, text: object, *, code: str) -> None:
+        super().__init__(text)
         self.code = code
-        super().__init__(message)
 
 
 def _parse_dp_number_spec(spec: str) -> tuple[str, tuple[float, float]]:
     """Parse one `--dp-number COL:LO:HI` spec. Validated here, before the CSV
     is read, so a malformed domain never reaches the engine (which would
     otherwise reject it only after the source file has been opened)."""
+    from decoy_engine.safe_output import SafeText
+
     parts = spec.split(":")
     if len(parts) != 3 or not parts[0].strip():
         raise _FitUsageError(
-            f"--dp-number expects 'COL:LO:HI'; got {spec!r}.",
-            code="dp_number_spec_invalid",
+            SafeText.const("--dp-number expects 'COL:LO:HI'."), code="dp_number_spec_invalid"
         )
     col, lo_raw, hi_raw = parts[0].strip(), parts[1].strip(), parts[2].strip()
     try:
@@ -35,17 +37,17 @@ def _parse_dp_number_spec(spec: str) -> tuple[str, tuple[float, float]]:
         hi = float(hi_raw)
     except ValueError:
         raise _FitUsageError(
-            f"--dp-number {spec!r}: LO and HI must be numbers.",
+            SafeText.const("--dp-number: LO and HI must be numbers."),
             code="dp_number_spec_invalid",
         )
     if not (math.isfinite(lo) and math.isfinite(hi)):
         raise _FitUsageError(
-            f"--dp-number {spec!r}: LO and HI must be finite.",
+            SafeText.const("--dp-number: LO and HI must be finite."),
             code="dp_numeric_domain_invalid",
         )
     if not lo < hi:
         raise _FitUsageError(
-            f"--dp-number {spec!r}: domain must satisfy LO < HI, got ({lo!r}, {hi!r}).",
+            SafeText.const("--dp-number: domain must satisfy LO < HI."),
             code="dp_numeric_domain_invalid",
         )
     return col, (lo, hi)
@@ -57,13 +59,17 @@ def _parse_preserve_dates(specs: list[str]) -> dict[str, list[str]]:
     Only the shape is checked here. The engine owns the date rule and the column checks. The
     message never repeats the argument: it holds an exact date the file may carry.
     """
+    from decoy_engine.safe_output import SafeText
+
     declared: dict[str, list[str]] = {}
     for spec in specs:
         column, _, day = spec.rpartition("=")
         if not column or not day:
             raise _FitUsageError(
-                "--preserve-date expects COLUMN=YYYY-MM-DD (a column name, an equals sign "
-                "and a calendar date).",
+                SafeText.const(
+                    "--preserve-date expects COLUMN=YYYY-MM-DD (a column name, an equals sign "
+                    "and a calendar date)."
+                ),
                 code="fit_preserve_date_invalid",
             )
         dates = declared.setdefault(column, [])
@@ -75,12 +81,16 @@ def _parse_preserve_dates(specs: list[str]) -> dict[str, list[str]]:
 def _parse_rows(text: str) -> int:
     """`--rows` as a whole number of 1 or more. Parsed here (not by typer) so a bad value is the
     CLI's usage error (exit 1) with the same envelope as every other fit usage error."""
+    from decoy_engine.safe_output import SafeText
+
     try:
         value = int(text)
     except ValueError:
         value = 0
     if value < 1:
-        raise _FitUsageError("--rows must be a whole number of 1 or more.", code="fit_rows_invalid")
+        raise _FitUsageError(
+            SafeText.const("--rows must be a whole number of 1 or more."), code="fit_rows_invalid"
+        )
     return value
 
 
@@ -91,17 +101,25 @@ def _build_column_schema(
     shape. Duplicate or conflicting declarations for one column (the same
     column named twice, in the same flag or across flags) are a usage
     error -- never silently last-wins (D1 of the rewire plan)."""
+    from decoy_engine.safe_output import SafeText
+
     schema: dict[str, dict[str, Any]] = {}
 
     def _declare(raw_col: str, entry: dict[str, Any], source: str) -> None:
         col = raw_col.strip()
         if not col:
-            raise _FitUsageError(f"{source}: empty column name.", code="dp_schema_column_empty")
+            raise _FitUsageError(
+                SafeText.const("a DP column declaration has an empty column name."),
+                code="dp_schema_column_empty",
+            )
         if col in schema:
             raise _FitUsageError(
-                f"column {col!r} is declared more than once ({source} conflicts with a "
-                "prior --dp-number/--dp-flag/--dp-text declaration for this column); each "
-                "column may have exactly one DP carrier declaration.",
+                SafeText.literal_template(
+                    "column {col} is declared more than once (a --dp-number, --dp-flag or "
+                    "--dp-text declaration conflicts with a prior one for this column); each "
+                    "column may have exactly one DP carrier declaration.",
+                    texts={"col": name_text(col)},
+                ),
                 code="dp_schema_duplicate_column",
             )
         schema[col] = entry

@@ -24,9 +24,10 @@ import os
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol, cast
 
 from decoy._atomic_batch import BatchOutcome
+from decoy._safe_messages import store_text, token_text
 from decoy.cli.extras import CLOUD_ENDPOINT_TYPES
 from decoy.cli.io import _pointer
 from decoy.cli.io._batch import BatchStage, StagedPlacer, publish_one
@@ -113,13 +114,26 @@ def _landed(config_dict: dict, layout: RunLayout) -> dict:
     return found
 
 
+def _not_delivered_text(cause: str | None) -> SafeText:
+    """`nothing was delivered (<cause>)`, the cause being the engine's closed reason code."""
+    from decoy_engine.safe_output import SafeText
+
+    shown = token_text(cause) if cause else cast("SafeText", SafeText.const("no cause reported"))
+    return cast(
+        "SafeText",
+        SafeText.literal_template("nothing was delivered ({cause})", texts={"cause": shown}),
+    )
+
+
 class NotDelivered(RuntimeError):
     """The stage delivered nothing for a caller with no run tail (`tokenize`, `mask()`, `demo`).
 
     `cause` is the engine's fixed reason code, never a path or a value."""
 
     def __init__(self, cause: str | None) -> None:
-        super().__init__(f"nothing was delivered ({cause or 'no cause reported'})")
+        text = _not_delivered_text(cause)
+        super().__init__(str(text))
+        store_text(self, text)
         self.cause = cause
 
 
