@@ -26,7 +26,7 @@ from decoy._safe_messages import (
     joined,
     name_text,
 )
-from decoy._safe_slots import count_slot, path_slot
+from decoy._safe_slots import count_slot
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -39,12 +39,32 @@ _COUNT_CHUNK = 100_000
 _CODE_SCAN_CHUNK = 50_000
 
 
+def parse_joint_pairs(specs: Iterable[str]) -> list[tuple[str, str]] | None:
+    """`--joint colA,colB` operands as column pairs, or None when any operand is malformed.
+
+    The one parser of the flag, shared by `fit` and `report fidelity`. A malformed operand is
+    never echoed: a caller shows a fixed message, because the operand can hold a value."""
+    pairs: list[tuple[str, str]] = []
+    for spec in specs:
+        parts = [p.strip() for p in spec.split(",") if p.strip()]
+        if len(parts) != 2:
+            return None
+        pairs.append((parts[0], parts[1]))
+    return pairs
+
+
 class FitSourceError(SafeMessageError):
     """The source cannot be fitted. `message` is typed text that names files and columns, never
     a cell value; `str(exc)` reads as the same text."""
 
-    def __init__(self, message: SafeText, code: str | None = None) -> None:
-        super().__init__(message, site="fit.source_error")
+    def __init__(self, message: SafeText | str, code: str | None = None) -> None:
+        if isinstance(message, str):
+            # Only the file operand the user typed (`_unreadable_text`): shown as the plain line
+            # it is, the way `fit` and `init` show that operand, so markup in a name is escaped by
+            # the sink and the name is not withheld. It holds nothing read from the file.
+            super().__init__(lambda: None, fallback=message)
+        else:
+            super().__init__(message, site="fit.source_error")
         self.code = code
 
     @property
@@ -65,16 +85,11 @@ def _numeric_bins_text(top: int) -> SafeText:
     )
 
 
-def _unreadable_text(source: object) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    # No str(exc): a pandas parse error can quote a source cell. Only the file named shows.
-    return cast(
-        "SafeText",
-        SafeText.literal_template(
-            "could not read {source} as a CSV.", paths={"source": path_slot(str(source))}
-        ),
-    )
+def _unreadable_text(source: object) -> str:
+    """The refusal for a CSV that cannot be parsed. `source` is the path the user typed on the
+    command line (an operand, not data); nothing from the file or from the parser's error is
+    added, because a pandas parse error can quote a cell."""
+    return f"could not read {source} as a CSV."
 
 
 def _changed_text() -> SafeText:

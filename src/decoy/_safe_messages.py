@@ -53,6 +53,24 @@ def failure_text(exc: BaseException) -> SafeText:
     return render_failure(exc) if isinstance(exc, DecoyError) else label_of(exc)
 
 
+def own_text(exc: BaseException) -> SafeText:
+    """The typed text a CLI class was raised with, else `failure_text`. No code, no `str(exc)`."""
+    kept = message_of(exc)
+    return kept if kept is not None else failure_text(exc)
+
+
+def coded_failure(exc: BaseException) -> SafeText:
+    """`<code>: <text>` for a failure at a command boundary, `<text>` when it has no code.
+
+    The text is the typed text a CLI class was raised with (`message_of`), else the engine's own
+    typed text or catalog summary, else the closed label (`failure_text`). Never `str(exc)`,
+    `args` or `.message`. The code is the error's registry code when it has one.
+    """
+    text = own_text(exc)
+    code = getattr(exc, "code", None)
+    return coded(str(code), text) if isinstance(code, str) and code else text
+
+
 def record_sink_miss(site: str, exc: BaseException | None = None) -> SafeText:
     """Handle text that failed the check. Never prints or logs the text."""
     from decoy_engine.safe_output import SafeText, strict_checks_enabled

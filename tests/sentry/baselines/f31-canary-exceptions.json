@@ -43,12 +43,6 @@
   },
   "known_leak::validate-preflight-unreadable/json::stdout.json:checks[].message::CFG": {
    "reason": "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
-  },
-  "known_leak::tokenize-compile-config-default/human::stderr::PW": {
-   "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
-  },
-  "known_leak::tokenize-compile-config-default/json::stdout.json:error::PW": {
-   "reason": "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
   }
  }
 }

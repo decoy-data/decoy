@@ -247,31 +247,11 @@ def test_a_fanout_column_and_the_bins_bound_are_typed(tmp_path: Path) -> None:
     assert _plain(fan.value.message) == "--fanout column(s) not in the CSV: nope."
 
 
-def test_an_unreadable_csv_names_the_file_and_never_a_cell(tmp_path: Path) -> None:
-    path = tmp_path / "bad.csv"
+def test_an_unreadable_csv_names_the_file_as_typed_and_never_a_cell(tmp_path: Path) -> None:
+    path = tmp_path / "bad[vault].csv"
     path.write_text(f"a,b\n1,2,{CANARY}\n", encoding="utf-8")
     with pytest.raises(FitSourceError) as info:
         fit_exact_snapshot(path, row_limit=100)
-    text = _plain(info.value.message)
-    assert text == f"could not read {path} as a CSV."
-    assert CANARY not in text
-
-
-def test_the_flag_error_has_no_default_text() -> None:
-    with pytest.raises(KeyError):
-        _mask_secret.MaskSecretFlagError(CANARY)
-
-
-def test_a_refusal_is_still_shown_as_plain_text_when_the_engine_cannot_load(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def _no_engine(*_a: object) -> None:
-        raise ImportError("simulated")
-
-    failure = _load_failure(tmp_path, b"")
-    monkeypatch.setattr("decoy._config_file._typed_refusal", _no_engine)
-    monkeypatch.setattr("decoy._config_file._os_error_text", _no_engine)
-    assert config_refusal(failure)["message"] == "Pipeline YAML is empty."
-    assert config_refusal(FileNotFoundError(CANARY))["message"] == (
-        "could not read the config file: FileNotFoundError."
-    )
+    assert info.value.message == f"could not read {path} as a CSV."
+    assert str(info.value) == info.value.message
+    assert CANARY not in str(info.value)

@@ -169,20 +169,25 @@ def _starts_segment(text: str, pos: int, name: str) -> bool:
 
 
 def _declared(config: object) -> set[str]:
-    """Every mapping key and every `name` value in `config`, at any depth."""
-    found: set[str] = set()
+    """Every mapping key and every `name` value in `config`, at any depth.
 
-    def walk(node: object) -> None:
+    Iterative and visiting each container once by identity, so a YAML alias that points back at
+    its own parent (`a: &a [*a]`) ends the walk instead of recursing."""
+    found: set[str] = set()
+    seen: set[int] = set()
+    stack: list[object] = [config]
+    while stack:
+        node = stack.pop()
+        if not isinstance(node, (Mapping, list)) or id(node) in seen:
+            continue
+        seen.add(id(node))
         if isinstance(node, Mapping):
             for key, value in node.items():
                 if isinstance(key, str):
                     found.add(key)
                 if key == "name" and isinstance(value, str):
                     found.add(value)
-                walk(value)
-        elif isinstance(node, list):
-            for item in node:
-                walk(item)
-
-    walk(config)
+                stack.append(value)
+        else:
+            stack.extend(node)
     return found
