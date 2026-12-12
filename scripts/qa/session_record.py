@@ -16,6 +16,7 @@ Every refusal is a `SessionRecordError` with a fixed message that holds no value
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 import time
@@ -304,15 +305,16 @@ def _read_marker(path: Path) -> bytes | None:
     return None
 
 
-def _destination_ok(folder: Path) -> bool:
-    """A folder to pair: an existing folder (empty, checked by the caller) or one that can be made,
-    so a refused create never leaves a marker on either side."""
-    if folder.exists():
-        return folder.is_dir()
-    parent = folder.parent
-    while not parent.exists() and parent != parent.parent:
-        parent = parent.parent
-    return parent.is_dir()
+def _make_folder(folder: Path) -> bool:
+    """Make the findings folder and prove it is an empty folder this user can write to, so a
+    refused create never leaves a marker on either side."""
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        return (
+            folder.is_dir() and not any(folder.iterdir()) and os.access(folder, os.W_OK | os.X_OK)
+        )
+    except OSError:
+        return False
 
 
 def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None) -> Store:
@@ -359,7 +361,7 @@ def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None
                 break
             time.sleep(0.05)
         bad = "a findings folder that holds files cannot be paired"
-    elif not _destination_ok(folder):
+    elif not _make_folder(folder):
         bad = "the findings folder cannot be made there"
     if bad is not None:
         raise SessionRecordError(bad)

@@ -5,6 +5,7 @@ These cases moved here from `test_findings.py` with the code. The helpers they s
 
 from __future__ import annotations
 
+import os
 import shutil
 from pathlib import Path
 
@@ -753,3 +754,22 @@ def test_a_bad_first_findings_root_leaves_no_marker_and_a_good_retry_works(tmp_p
     assert not (run / session_record.PAIRED).exists()
     store = session_record.open_store(tmp_path / "good", run, create=session_record.RUN)
     assert store.folder == tmp_path / "good" / PASS
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write into a read-only folder")
+def test_a_read_only_first_findings_root_leaves_no_marker_and_a_good_retry_works(
+    tmp_path: Path,
+) -> None:
+    """The folder is made before any marker is written, so this refusal leaves nothing behind."""
+    world = World(tmp_path)
+    ro = tmp_path / "readonly-root"
+    ro.mkdir()
+    ro.chmod(0o555)
+    try:
+        with pytest.raises(session_record.SessionRecordError, match="cannot be made"):
+            session_record.open_store(ro, world.folder, create=session_record.RUN)
+        assert not (world.folder / session_record.PAIRED).exists() and not any(ro.iterdir())
+    finally:
+        ro.chmod(0o755)
+    store = session_record.open_store(tmp_path / "good", world.folder, create=session_record.RUN)
+    assert store.folder.is_dir()
