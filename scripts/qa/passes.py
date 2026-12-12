@@ -28,7 +28,7 @@ import stat
 import sys
 import zipfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from io import StringIO
 from pathlib import Path
 
@@ -38,15 +38,16 @@ else:
     import tomli as tomllib
 
 from scripts.qa import checklist, findings, io
-from scripts.qa.corpus import fetch, generate, shapes
+from scripts.qa.corpus import fetch, formats, generate, shapes
 from scripts.qa.corpus.manifest import Item, load_manifest
-from scripts.qa.sweep import NothingRead, RefusalSet, RefusalSetError, require_input
+from scripts.qa.scan import require_scannable
+from scripts.qa.sweep import NothingRead, RefusalSet, RefusalSetError
 from scripts.qa.textio import Refused
 
 BRIEF_DIR = Path(__file__).resolve().parents[2] / "docs" / "qa" / "briefs"
 LAYER_BRIEFS = {"L1": "checklist-pass", "L2": "doc-walk"}  # L3 names a persona brief
 MARKER = re.compile(rf"{shapes.MARKER}[0-9]+")
-ASSIGNMENTS = "assignments.json"
+SAVED = "pass.json"  # the spec, the corpus files and the assignments, as `init` verified them
 CONTEXTS = "contexts"
 BRIEFS_DIR = "briefs"
 _SPEC_KEYS = {
@@ -54,7 +55,7 @@ _SPEC_KEYS = {
     "engine_version": str, "corpus_seed": int, "corpus_items": list, "testers": list,
 }  # fmt: skip
 _TESTER_REQUIRED = {"id": str, "layer": str, "persona": str, "group": str, "brief": str}
-_TESTER_OPTIONAL = {"checklist_group": str, "pages": list}
+_TESTER_OPTIONAL = {"checklist_group": str, "pages": list, "corpus_item": str}
 
 
 @dataclass(frozen=True)
@@ -66,13 +67,14 @@ class Tester:
     brief: str
     checklist_group: str = ""
     pages: tuple[str, ...] = ()
+    corpus_item: str = ""  # the one manifest id this tester works on; a bug record names it
 
     def context(self, spec: PassSpec) -> findings.HarnessContext:
         return findings.HarnessContext(
             tester=self.id, layer=self.layer, persona=self.persona, group=self.group,
             platform=spec.platform, cli_version=spec.cli_version,
             engine_version=spec.engine_version, bundle_digest=spec.bundle_digest,
-            checklist_group=self.checklist_group,
+            checklist_group=self.checklist_group, corpus_item=self.corpus_item,
         )  # fmt: skip
 
     @property
@@ -121,16 +123,11 @@ def _strings(values: list) -> tuple[str, ...]:
     return tuple(values)
 
 
-def load_spec(text: str) -> PassSpec:
-    """Strict reader of the pass spec. Registry checks are in `check_spec`."""
-    bad = None
-    try:
-        doc = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        doc, bad = {}, "the pass spec is not valid TOML"
-    if bad is not None:
-        raise Refused(bad)
+def spec_from_doc(doc: object) -> PassSpec:
+    """The spec from a parsed document (the TOML file, or the copy `init` saved), checked for
+    members and types. A tester with no `corpus_item` takes the pass's only item."""
     top = _typed(doc, _SPEC_KEYS)
+    items = _strings(top["corpus_items"])
     testers = tuple(
         Tester(
             **{
@@ -140,7 +137,31 @@ def load_spec(text: str) -> PassSpec:
         )
         for t in top["testers"]
     )
-    return PassSpec(**{**top, "corpus_items": _strings(top["corpus_items"]), "testers": testers})
+    testers = tuple(
+        replace(t, corpus_item=t.corpus_item or (items[0] if len(items) == 1 else ""))
+        for t in testers
+    )
+    return PassSpec(**{**top, "corpus_items": items, "testers": testers})
+
+
+def spec_to_doc(spec: PassSpec) -> dict[str, object]:
+    return {
+        **asdict(spec),
+        "corpus_items": list(spec.corpus_items),
+        "testers": [{**asdict(t), "pages": list(t.pages)} for t in spec.testers],
+    }
+
+
+def load_spec(text: str) -> PassSpec:
+    """Strict reader of the pass spec. Registry checks are in `check_spec`."""
+    bad = None
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        doc, bad = {}, "the pass spec is not valid TOML"
+    if bad is not None:
+        raise Refused(bad)
+    return spec_from_doc(doc)
 
 
 def check_spec(spec: PassSpec, manifest: Sequence[Item]) -> None:
@@ -176,6 +197,8 @@ def _check_tester(spec: PassSpec, tester: Tester) -> None:
         raise Refused("a tester has a persona or a checklist group that does not fit its layer")
     if (layer == "L2") != bool(tester.pages) or (layer != "L2" and tester.pages):
         raise Refused("only a doc-walk tester names pages, and it must name at least one")
+    if tester.corpus_item not in spec.corpus_items:
+        raise Refused("a tester has no corpus item, or one that the pass does not list")
     problem = findings.context_problem(tester.context(spec))  # every structural value, the mapping
     if problem is not None:
         raise Refused(problem)
@@ -201,25 +224,44 @@ _PUBLIC_READERS: dict[str, Callable[[Path], Iterator[object]]] = {
 
 
 def _generated_scalars(item: Item, seed: int) -> Iterator[object]:
+    """Every cell, and the text the file holds for it: a float is written with two decimals, and
+    a tester can copy `123.40` from the file where the cell value is `123.4`."""
     for table in generate.build_item(item, seed).tables:
         for column in table.columns:
-            yield from column.values
+            for value in column.values:
+                yield value
+                if value is not None:
+                    yield formats.cell_text(value, column.kind)
 
 
-def check_item(item: Item, corpus_root: Path, seed: int) -> Iterator[object]:
-    """Check one item on disk, then return its scalars. Raises when the item cannot be proved.
+def check_item(item: Item, corpus_root: Path, seed: int) -> tuple[list[str], Iterator[object]]:
+    """Check one item on disk. Returns the file names it must hold and its scalars; raises when the
+    item cannot be proved.
 
     A generated item has no hash: it is rendered again from the seed and compared (the rule
     `generate.py` uses for an existing file). A public item must match its manifest SHA-256.
     """
     if item.generated:
-        generate.verify_item(item, corpus_root, seed)
-        return _generated_scalars(item, seed)
+        return generate.verify_item(item, corpus_root, seed), _generated_scalars(item, seed)
     reader = _PUBLIC_READERS.get(item.format)
-    path = corpus_root / item.id / fetch.check_item(item, fetch.SCHEMES)
+    name = fetch.check_item(item, fetch.SCHEMES)
+    path = corpus_root / item.id / name
     if reader is None or path.is_symlink() or fetch.sha256_file(path) != item.sha256:
         raise ValueError
-    return reader(path)
+    return [name], reader(path)
+
+
+def corpus_hashes(item: Item, corpus_root: Path, names: Sequence[str]) -> dict[str, str]:
+    """File name to SHA-256 for an item's folder, which must hold exactly `names` and nothing else.
+
+    A file beside the verified ones would reach the tester through the folder mount with none of
+    its values in the refusal set. `init` saves these hashes and preflight checks them again.
+    """
+    folder = corpus_root / item.id
+    held = sorted(p.name for p in folder.iterdir())
+    if held != sorted(names) or any((folder / n).is_symlink() for n in held):
+        raise ValueError
+    return {n: fetch.sha256_file(folder / n) for n in held}
 
 
 def _markers(item: Item, seed: int) -> list[str]:
@@ -245,38 +287,40 @@ def _secrets(path: Path | None) -> list[str]:
 # init -----------------------------------------------------------------------------------------
 
 
-def _write_inputs(spec: PassSpec, folder: Path, corpus_root: Path, secrets: Path | None) -> None:
+def _write_inputs(
+    spec: PassSpec, folder: Path, corpus_root: Path, secrets: Path | None
+) -> dict[str, dict[str, str]]:
+    """Check the corpus, write the needles and the refusal set. Returns the verified files of each
+    item with their hashes, for the saved pass."""
     items = [i for i in load_manifest(findings.MANIFEST) if i.id in spec.corpus_items]
-    checked = []
+    checked, files = [], {}
     for item in items:
         bad = False
         try:
-            checked.append(check_item(item, corpus_root, spec.corpus_seed))
-        except (
-            ValueError,
-            OSError,
-            RuntimeError,
-            zipfile.BadZipFile,
-            fetch.FetchRefused,
-        ):
+            names, scalars = check_item(item, corpus_root, spec.corpus_seed)
+            files[item.id] = corpus_hashes(item, corpus_root, names)
+            checked.append(scalars)
+        except (ValueError, OSError, RuntimeError, zipfile.BadZipFile, fetch.FetchRefused):
             bad = True
         if bad:
             raise Refused(f"corpus item {item.id} failed its check")
     needles = [m for i in items if i.generated for m in _markers(i, spec.corpus_seed)]
     needles += _secrets(secrets)
+    needles = tuple(n.encode("utf-8") for n in needles)
     refusal = RefusalSet.build(itertools.chain.from_iterable(checked))
-    require_input(needles := tuple(n.encode("utf-8") for n in needles), refusal)
+    require_scannable(needles, refusal)  # the invariant preflight will hold the pass to
     io.publish_private_once(folder / "needles.txt", b"".join(n + b"\n" for n in needles))
     io.publish_private_once(folder / "refusal.json", refusal.dumps().encode("utf-8"))
+    return files
 
 
-def _write_testers(spec: PassSpec, folder: Path) -> None:
+def _write_testers(spec: PassSpec, folder: Path) -> dict[str, dict[str, object]]:
     snapshot = folder / findings.DOCS_SNAPSHOT
     for tester in spec.testers:  # pages are checked against the saved copy, not the source folder
         if any(findings.docs_page(snapshot, page) is None for page in tester.pages):
             raise Refused("a doc-walk page is not in the docs copy")
     io.make_private_dir(folder / CONTEXTS)
-    saved: dict[str, object] = {"pass": spec.pass_id, "testers": {}}
+    saved: dict[str, dict[str, object]] = {}
     for tester in spec.testers:
         io.publish_private_once(
             folder / CONTEXTS / f"{tester.id}.toml", tester.context(spec).dumps()
@@ -287,12 +331,35 @@ def _write_testers(spec: PassSpec, folder: Path) -> None:
         io.publish_private_once(
             folder / BRIEFS_DIR / tester.id / f"{tester.brief}.md", text.encode()
         )
-        saved["testers"][tester.id] = {  # type: ignore[index]
+        saved[tester.id] = {
             "layer": tester.layer, "group": tester.group, "persona": tester.persona,
             "brief": tester.brief, "checklist_group": tester.checklist_group,
+            "corpus_item": tester.corpus_item,
             "checks": list(tester.checks), "pages": list(tester.pages),
         }  # fmt: skip
-    io.publish_private_once(folder / ASSIGNMENTS, json.dumps(saved, indent=1).encode("utf-8"))
+    return saved
+
+
+def _check_trees(run_root: Path, docs: Path, secrets: Path | None) -> Path:
+    """The docs source must be a real folder that shares nothing with the run tree, and the secrets
+    file may not sit inside it: the snapshot is mounted into a tester's container."""
+    docs = docs.resolve()
+    root = run_root.resolve()
+    if not docs.is_dir() or docs == root or root in docs.parents or docs in root.parents:
+        raise Refused("the docs source is not a folder apart from the run folder")
+    if secrets is not None and docs in secrets.resolve().parents:
+        raise Refused("the secrets file sits inside the docs source")
+    return docs
+
+
+@dataclass(frozen=True)
+class SavedPass:
+    """What `init` verified and saved: preflight and the launch lines use this and nothing newer."""
+
+    spec: PassSpec
+    corpus_root: Path
+    corpus: dict[str, dict[str, str]]  # item id -> file name -> SHA-256
+    testers: dict[str, dict[str, object]]
 
 
 def init(
@@ -300,6 +367,8 @@ def init(
 ) -> Path:
     """Make the pass folder. The pass is made once: an existing folder is a refusal."""
     check_spec(spec, load_manifest(findings.MANIFEST))
+    docs = _check_trees(Path(run_root), Path(docs), secrets)
+    corpus_root = Path(corpus_root).resolve()
     folder = Path(run_root) / spec.pass_id
     taken = False
     try:
@@ -310,9 +379,14 @@ def init(
         raise Refused("the pass folder already exists: a pass is made once")
     done = False
     try:
-        _write_inputs(spec, folder, Path(corpus_root), secrets)
-        io.copy_private_tree(Path(docs), folder / findings.DOCS_SNAPSHOT)
-        _write_testers(spec, folder)
+        files = _write_inputs(spec, folder, corpus_root, secrets)
+        io.copy_private_tree(docs, folder / findings.DOCS_SNAPSHOT)
+        testers = _write_testers(spec, folder)
+        doc = {
+            "spec": spec_to_doc(spec), "corpus_root": str(corpus_root), "corpus": files,
+            "testers": testers,
+        }  # fmt: skip
+        io.publish_private_once(folder / SAVED, json.dumps(doc, indent=1).encode("utf-8"))
         done = True
     finally:
         if not done:
@@ -320,10 +394,23 @@ def init(
     return folder
 
 
+def read_saved(pass_dir: Path) -> SavedPass:
+    """The saved pass, strictly read: the spec goes through the same reader as the spec file."""
+    bad = None
+    try:
+        doc = json.loads((Path(pass_dir) / SAVED).read_text(encoding="utf-8"))
+        spec = spec_from_doc(doc["spec"])
+        saved = SavedPass(spec, Path(doc["corpus_root"]), dict(doc["corpus"]), dict(doc["testers"]))
+    except (ValueError, KeyError, TypeError):
+        bad = "the saved pass is not valid"
+    if bad is not None:
+        raise Refused(bad)
+    return saved
+
+
 def read_assignments(pass_dir: Path) -> dict[str, dict[str, object]]:
     """The saved assignments by tester id, as `init` wrote them."""
-    doc = json.loads((Path(pass_dir) / ASSIGNMENTS).read_text(encoding="utf-8"))
-    return dict(doc["testers"])
+    return read_saved(pass_dir).testers
 
 
 def main(argv_: Sequence[str] | None = None) -> int:

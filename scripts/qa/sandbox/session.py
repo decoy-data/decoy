@@ -4,7 +4,7 @@
 Every run is a new one-shot session in its own folder, made by an exclusive `mkdir` under the
 tester lock:
 
-    <run_root>/<pass>/<tester>/<session>/
+    <run_root>/<pass>/testers/<tester>/<session>/
         session.toml   written once before the agent starts: brief, findings root, issued ids,
                        allowed submission types and the checked harness context
         inbox/         the only writable host path of the sandbox
@@ -64,8 +64,14 @@ class Paths:
         return self.run_root / self.pass_id
 
     @property
+    def testers_dir(self) -> Path:
+        """The parent of every tester folder. Pass-wide folders (the docs snapshot, contexts, briefs)
+        sit beside it, so no tester id can name one of them."""
+        return self.pass_dir / "testers"
+
+    @property
     def tester_dir(self) -> Path:
-        return self.pass_dir / self.tester
+        return self.testers_dir / self.tester
 
     @property
     def issued(self) -> Path:
@@ -73,7 +79,7 @@ class Paths:
 
     def prepare(self) -> None:
         """Make the pass and tester folders, each private. `run_root` exists."""
-        for folder in (self.pass_dir, self.issued, self.tester_dir):
+        for folder in (self.pass_dir, self.issued, self.testers_dir, self.tester_dir):
             io.make_private_dir(folder)
 
 

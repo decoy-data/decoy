@@ -29,6 +29,13 @@ def with_token(needles: Sequence[bytes], token: str | bytes) -> tuple[bytes, ...
     return (*needles, blob)
 
 
+def require_scannable(needles: Sequence[bytes], refusal: RefusalSet) -> None:
+    """The pass invariant: real needles AND a non-empty refusal set. `init` checks it before it
+    publishes a pass, and `ScanInputs.load` checks it again, so the two cannot disagree."""
+    if not any(needles) or refusal.is_empty():
+        raise NothingRead("the pass needles or the refusal set are empty: nothing to scan with")
+
+
 @dataclass(frozen=True)
 class ScanInputs:
     needles: tuple[bytes, ...]  # the pass needles, then the token
@@ -43,6 +50,5 @@ class ScanInputs:
         """
         needles = read_needles((Path(pass_dir) / "needles.txt").read_text(encoding="utf-8"))
         refusal = RefusalSet.loads((Path(pass_dir) / "refusal.json").read_text(encoding="utf-8"))
-        if not any(needles) or refusal.is_empty():
-            raise NothingRead("the pass needles or the refusal set are empty: nothing to scan with")
+        require_scannable(needles, refusal)
         return cls(with_token(needles, token), refusal)

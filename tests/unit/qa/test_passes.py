@@ -1,4 +1,4 @@
-"""AT-18 and AT-19: `passes init` makes a checked pass folder, `passes preflight` checks the node.
+"""AT-18 and AT-19: `passes init` makes a checked pass folder, `launch preflight` checks the node.
 
 The commands run against the real manifest and the real generator (S tier items, a small docs
 folder) and a fake command runner, so no container starts.
@@ -18,7 +18,7 @@ from scripts.qa.corpus import generate
 from scripts.qa.corpus.manifest import Item, load_manifest
 from scripts.qa.sandbox import QA_DIR, Result, SandboxError, argv, candidates, preflight
 from scripts.qa.sandbox.session import Paths
-from scripts.qa.sweep import RefusalSet, read_needles
+from scripts.qa.sweep import NothingRead, RefusalSet, read_needles
 from scripts.qa.textio import Refused
 
 SEED = 7
@@ -86,7 +86,7 @@ def mode(path: Path) -> int:
 def test_init_writes_private_files_and_the_scan_inputs(world: dict[str, Path]) -> None:
     folder = init(world)
     assert mode(folder) == 0o700
-    for name in ("needles.txt", "refusal.json", "assignments.json", "contexts/l1-lib.toml"):
+    for name in ("needles.txt", "refusal.json", "pass.json", "contexts/l1-lib.toml"):
         assert mode(folder / name) == 0o600, name
     needles = read_needles((folder / "needles.txt").read_text())
     built = generate.build_item(MANIFEST[ITEM], SEED)
@@ -254,7 +254,8 @@ def test_the_zip_reader_returns_scalars_and_checks_the_hash(tmp_path: Path) -> N
     )  # fmt: skip
     (tmp_path / "pub").mkdir()
     (tmp_path / "pub" / "x.zip").write_bytes(archive.read_bytes())
-    assert list(passes.check_item(item, tmp_path, SEED)) == ["Zelda", "31"]  # no header row
+    names, scalars = passes.check_item(item, tmp_path, SEED)
+    assert names == ["x.zip"] and list(scalars) == ["Zelda", "31"]  # no header row
     (tmp_path / "pub" / "x.zip").write_bytes(b"changed")
     with pytest.raises(ValueError):
         passes.check_item(item, tmp_path, SEED)
@@ -322,8 +323,8 @@ def token(tmp_path: Path) -> Path:
 
 def run_preflight(world: dict[str, Path], node: Node, token: Path, **kw: object) -> list[str]:
     return preflight.preflight(
-        spec(), world["run"], kw.pop("image", IMAGE), BUNDLE, world["tmp"] / "findings",  # type: ignore[arg-type]
-        run=node, token_path=token, corpus_root=world["corpus"], **kw,  # type: ignore[arg-type]
+        world["run"], "pass-1", kw.pop("image", IMAGE), BUNDLE, world["tmp"] / "findings",  # type: ignore[arg-type]
+        run=node, token_path=token, **kw,  # type: ignore[arg-type]
     )  # fmt: skip
 
 
@@ -384,22 +385,41 @@ def test_preflight_refuses_empty_scan_inputs(world: dict[str, Path], token: Path
         run_preflight(world, Node(world["tmp"]), token)
 
 
-def test_preflight_refuses_testers_that_are_not_the_saved_ones(
+def test_preflight_uses_only_the_saved_pass_and_names_every_corpus_item(
+    world: dict[str, Path], token: Path
+) -> None:
+    folder = init(world)
+    lines = run_preflight(world, Node(world["tmp"]), token)
+    assert all(f"--corpus {world['corpus'].resolve()}/{ITEM}" in line for line in lines)
+    saved = passes.read_saved(folder)
+    assert saved.spec == spec() and saved.corpus_root == world["corpus"].resolve()
+    assert set(saved.corpus[ITEM]) and all(len(h) == 64 for h in saved.corpus[ITEM].values())
+
+
+def test_preflight_refuses_a_file_added_to_a_verified_corpus_folder(
     world: dict[str, Path], token: Path
 ) -> None:
     init(world)
-    other = spec().testers[0]
-    smaller = passes.PassSpec(**{**spec().__dict__, "testers": (other,)})
-    with pytest.raises(Refused):
-        preflight.preflight(
-            smaller,
-            world["run"],
-            IMAGE,
-            BUNDLE,
-            world["tmp"],
-            run=Node(world["tmp"]),
-            token_path=token,
-        )
+    (world["corpus"] / ITEM / "extra.csv").write_text("secret,value\n")
+    with pytest.raises(Refused, match="not what init verified"):
+        run_preflight(world, Node(world["tmp"]), token)
+
+
+def test_preflight_refuses_a_verified_file_changed_after_init(
+    world: dict[str, Path], token: Path
+) -> None:
+    init(world)
+    target = next((world["corpus"] / ITEM).iterdir())
+    target.write_bytes(target.read_bytes() + b"x")
+    with pytest.raises(Refused, match="not what init verified"):
+        run_preflight(world, Node(world["tmp"]), token)
+
+
+def test_preflight_refuses_a_pass_that_was_never_initialised(
+    world: dict[str, Path], token: Path
+) -> None:
+    with pytest.raises((Refused, OSError)):
+        run_preflight(world, Node(world["tmp"]), token)
 
 
 def test_the_pass_folder_and_private_files_belong_to_this_user(world: dict[str, Path]) -> None:
@@ -411,9 +431,106 @@ def test_preflight_refuses_a_platform_the_sandbox_does_not_run(
     world: dict[str, Path], token: Path
 ) -> None:
     init(world, spec=spec(**{'platform = "linux-x86_64"': 'platform = "macos-arm64"'}))
-    the_spec = spec(**{'platform = "linux-x86_64"': 'platform = "macos-arm64"'})
     with pytest.raises(Refused, match="Linux"):
-        preflight.preflight(
-            the_spec, world["run"], IMAGE, BUNDLE, world["tmp"], run=Node(world["tmp"]),
-            token_path=token,
-        )  # fmt: skip
+        run_preflight(world, Node(world["tmp"]), token)
+
+
+# Codex R1 regressions ---------------------------------------------------------------------------
+
+
+def test_the_context_init_writes_names_the_testers_corpus_item(world: dict[str, Path]) -> None:
+    folder = init(world)
+    got = findings.read_context((folder / "contexts" / "l1-lib.toml").read_text())
+    assert got.corpus_item == ITEM
+    saved = passes.read_assignments(folder)
+    assert saved["l1-lib"]["corpus_item"] == ITEM
+
+
+def test_a_tester_must_name_its_corpus_item_when_the_pass_has_several(
+    world: dict[str, Path],
+) -> None:
+    two = spec(**{f'["{ITEM}"]': f'["{ITEM}", "single-tsv-s"]'})
+    refuses(world, spec=two)
+    text = SPEC_TEXT.replace(f'["{ITEM}"]', f'["{ITEM}", "single-tsv-s"]')
+    text = text.replace(
+        'checklist_group = "LIB"', 'checklist_group = "LIB"\ncorpus_item = "single-tsv-s"'
+    )
+    text = text.replace(
+        'pages = ["docs/cli-reference.md"]',
+        f'pages = ["docs/cli-reference.md"]\ncorpus_item = "{ITEM}"',
+    )
+    generate.generate_item(MANIFEST["single-tsv-s"], world["corpus"], SEED)
+    folder = init(world, spec=passes.load_spec(text))
+    saved = passes.read_assignments(folder)
+    assert (saved["l1-lib"]["corpus_item"], saved["l2-docs"]["corpus_item"]) == (
+        "single-tsv-s",
+        ITEM,
+    )
+
+
+def test_a_docs_source_that_holds_the_run_folder_or_the_secrets_is_refused(
+    world: dict[str, Path],
+) -> None:
+    inside = world["docs"] / "runs"
+    inside.mkdir(mode=0o700)
+    with pytest.raises(Refused, match="docs source"):
+        passes.init(spec(), inside, world["corpus"], world["docs"])
+    secrets = world["docs"] / "secrets.txt"
+    secrets.write_text("S3cretValueXYZ\n")
+    secrets.chmod(0o600)
+    refuses(world, secrets=secrets)
+
+
+def test_a_missing_docs_source_is_refused_not_snapshotted_as_empty(world: dict[str, Path]) -> None:
+    with pytest.raises(Refused, match="docs source"):
+        passes.init(spec(), world["run"], world["corpus"], world["tmp"] / "no-such-docs")
+    assert not (world["run"] / "pass-1").exists()
+
+
+def test_a_tester_named_like_a_pass_folder_cannot_put_a_session_in_the_docs_mount(
+    tmp_path: Path,
+) -> None:
+    from scripts.qa.sandbox.session import Paths, Session
+
+    run = tmp_path / "run"
+    run.mkdir(mode=0o700)
+    paths = Paths(run, "pass-1", "docs-snapshot")
+    paths.prepare()
+    (paths.pass_dir / "docs-snapshot").mkdir(mode=0o700)  # what init makes
+    session = Session.create(paths)
+    assert (paths.pass_dir / "docs-snapshot") not in session.dir.parents
+    assert not list((paths.pass_dir / "docs-snapshot").iterdir())
+
+
+def test_the_refusal_set_holds_a_float_as_the_file_writes_it(world: dict[str, Path]) -> None:
+    folder = init(world)
+    refusal = RefusalSet.loads((folder / "refusal.json").read_text())
+    built = generate.build_item(MANIFEST[ITEM], SEED)
+    odd = next(
+        v
+        for t in built.tables
+        for c in t.columns
+        if c.kind == "float"
+        for v in c.values
+        if v is not None and f"{v:.2f}" != str(v)
+    )
+    assert refusal.found_in(f"the balance {odd:.2f} looks wrong")
+
+
+def test_init_refuses_a_pass_the_scan_loader_would_refuse(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A public-only pass with no secrets has a refusal set and no needles: `init` says so."""
+    item = MANIFEST["synthea-csv-apr2020"]
+    monkeypatch.setattr(passes, "check_item", lambda *a: (["x.zip"], iter(["Zelda", "31"])))
+    monkeypatch.setattr(passes, "corpus_hashes", lambda *a: {"x.zip": "0" * 64})
+    only = spec(**{f'["{ITEM}"]': f'["{item.id}"]'})
+    with pytest.raises(NothingRead):
+        init(world, spec=only)
+    assert not (world["run"] / "pass-1").exists()
+
+
+def test_the_runbook_names_the_real_preflight_command_and_a_private_token_folder() -> None:
+    text = (QA_DIR / "nodes.md").read_text()
+    assert "scripts.qa.passes preflight" not in text and "scripts.qa.launch preflight" in text
+    assert "chmod 700 ~/.config/decoy-qa" in text

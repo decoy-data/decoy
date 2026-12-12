@@ -1,8 +1,8 @@
 """Node preflight for a QA pass (QA-BETA S3 plan 4.1): refuse a node that is not ready, then print
 one launcher line per tester.
 
-    python -m scripts.qa.launch preflight --spec FILE --run-root DIR --findings-root DIR \
-        --image REF@sha256:... --bundle DIR [--corpus-root DIR] [--time-box MINUTES] [--dist DIR]
+    python -m scripts.qa.launch preflight --pass ID --run-root DIR --findings-root DIR \
+        --image REF@sha256:... --bundle DIR [--time-box MINUTES] [--dist DIR]
 
 It lives in the sandbox package because it builds container commands, which only the sandbox
 package and the launcher may do (`argv.py` holds every `podman` row). It refuses with a fixed
@@ -27,14 +27,15 @@ from scripts.qa.passes import (
     BRIEFS_DIR,
     CONTEXTS,
     PassSpec,
+    SavedPass,
     Tester,
     check_spec,
-    load_spec,
-    read_assignments,
+    corpus_hashes,
+    read_saved,
 )
 from scripts.qa.sandbox import Result, SandboxError, argv, check_module_copies, run_command
 from scripts.qa.sandbox.candidates import LINUX_TARGET
-from scripts.qa.sandbox.session import SessionConfig
+from scripts.qa.sandbox.session import SessionConfig, persona_of
 from scripts.qa.scan import ScanInputs
 from scripts.qa.sweep import NothingRead, RefusalSetError
 from scripts.qa.textio import Refused
@@ -75,72 +76,94 @@ def _check_bundle(run: Run, bundle: Path, cli_version: str) -> None:
 
 
 def launch_line(
-    spec: PassSpec, tester: Tester, folder: Path, *, findings_root: Path, image: str,
-    bundle: Path, corpus_root: Path | None, time_box: int, dist: Path | None,
+    saved: SavedPass, tester: Tester, folder: Path, *, findings_root: Path, image: str,
+    bundle: Path, time_box: int, dist: Path | None,
 ) -> str:  # fmt: skip
-    """One launcher command line. It names paths and ids only, never a token."""
+    """One launcher command line, from the saved pass only. It names paths and ids, never a token."""
     parts = [
         "python", "-m", "scripts.qa.launch", "run", tester.id, "--brief", tester.brief,
-        "--pass", spec.pass_id, "--run-root", str(folder.parent),
+        "--pass", saved.spec.pass_id, "--run-root", str(folder.parent),
         "--findings-root", str(findings_root), "--context", str(folder / CONTEXTS / f"{tester.id}.toml"),
         "--briefs", str(folder / BRIEFS_DIR / tester.id), "--image", image,
         "--bundle", str(bundle), "--docs", str(folder / findings.DOCS_SNAPSHOT),
         "--time-box", str(time_box),
     ]  # fmt: skip
-    for item in spec.corpus_items if corpus_root is not None else ():
-        parts += ["--corpus", str(corpus_root / item)]
+    for item in saved.spec.corpus_items:
+        parts += ["--corpus", str(saved.corpus_root / item)]
     if dist is not None:
         parts += ["--dist", str(dist)]
     return shlex.join(parts)
 
 
+def _check_corpus(saved: SavedPass) -> None:
+    """The corpus folders hold exactly the files `init` verified, byte for byte."""
+    manifest = {i.id: i for i in load_manifest(findings.MANIFEST)}
+    for item_id in saved.spec.corpus_items:
+        bad = False
+        try:
+            names = list(saved.corpus[item_id])
+            bad = (
+                corpus_hashes(manifest[item_id], saved.corpus_root, names) != saved.corpus[item_id]
+            )
+        except (KeyError, ValueError, OSError):
+            bad = True
+        if bad:
+            raise Refused(f"corpus item {item_id} is not what init verified")
+
+
 def preflight(
-    spec: PassSpec, run_root: Path, image: str, bundle: Path, findings_root: Path, *,
-    run: Run = run_command, corpus_root: Path | None = None, time_box: int = DEFAULT_TIME_BOX,
-    dist: Path | None = None, token_path: Path = tokenfile.TOKEN_PATH,
+    run_root: Path, pass_id: str, image: str, bundle: Path, findings_root: Path, *,
+    run: Run = run_command, time_box: int = DEFAULT_TIME_BOX, dist: Path | None = None,
+    token_path: Path = tokenfile.TOKEN_PATH,
 ) -> list[str]:  # fmt: skip
-    """Refuse the pass when the node is not ready; else one launcher line per tester."""
-    folder = Path(run_root) / spec.pass_id
+    """Refuse the pass when the node is not ready; else one launcher line per tester.
+
+    The spec, the corpus and the assignments come from the pass folder `init` saved, never from a
+    newer file, so what a tester is given is what `init` scanned against.
+    """
+    if findings.PASS_ID.fullmatch(pass_id) is None:
+        raise Refused("the pass id is not valid")
+    folder = Path(run_root).resolve() / pass_id
+    bundle, findings_root = Path(bundle).resolve(), Path(findings_root).resolve()
+    dist = None if dist is None else Path(dist).resolve()
+    saved = read_saved(folder)
+    spec = saved.spec
     check_spec(spec, load_manifest(findings.MANIFEST))
-    if set(read_assignments(folder)) != {t.id for t in spec.testers}:
-        raise Refused("the saved assignments are not the testers of the pass spec")
+    if spec.pass_id != pass_id or set(saved.testers) != {t.id for t in spec.testers}:
+        raise Refused("the saved pass is not the pass named")
+    _check_corpus(saved)
     _check_proxy(run)
     _check_image(run, image)
     _check_bundle(run, bundle, spec.cli_version)
-    _check_testers(spec, findings_root)
+    _check_testers(spec, findings_root, dist)
     token = tokenfile.read_token(token_path)  # refuses a wrong mode, owner or folder
     ScanInputs.load(folder, token)  # needles and refusal set load and are not empty
     return [
         launch_line(
-            spec,
-            t,
-            folder,
-            findings_root=Path(findings_root),
-            image=image,
-            bundle=Path(bundle),
-            corpus_root=corpus_root,
-            time_box=time_box,
-            dist=dist,
+            saved, t, folder, findings_root=findings_root, image=image, bundle=bundle,
+            time_box=time_box, dist=dist,
         )
         for t in spec.testers
-    ]
+    ]  # fmt: skip
 
 
-def _check_testers(spec: PassSpec, findings_root: Path) -> None:
+def _check_testers(spec: PassSpec, findings_root: Path, dist: Path | None) -> None:
     """The launcher's own rules, before any launch: Linux platform, persona and brief agree."""
     for tester in spec.testers:
         context = tester.context(spec)
         if context.platform != LINUX_TARGET:
             raise Refused("the sandbox runs the Linux target only")
         SessionConfig.for_launch(tester.brief, Path(findings_root), (), context)
+        if persona_of(tester.brief) == "P1" and dist is None:  # the launcher's own rule
+            raise Refused("a P1 tester needs --dist: the signed release inputs")
 
 
 def add_arguments(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") -> None:
     p = sub.add_parser("preflight")
-    for flag in ("spec", "run-root", "findings-root", "bundle"):
+    for flag in ("run-root", "findings-root", "bundle"):
         p.add_argument(f"--{flag}", type=Path, required=True)
+    p.add_argument("--pass", dest="pass_id", required=True)
     p.add_argument("--image", required=True)
-    p.add_argument("--corpus-root", type=Path)
     p.add_argument("--dist", type=Path)
     p.add_argument("--time-box", type=int, default=DEFAULT_TIME_BOX)
 
@@ -148,10 +171,9 @@ def add_arguments(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
 def run_cli(args: argparse.Namespace) -> int:
     """Print the launcher lines, or the fixed refusal and exit 1."""
     try:
-        spec = load_spec(args.spec.read_text(encoding="utf-8"))
         lines = preflight(
-            spec, args.run_root, args.image, args.bundle, args.findings_root,
-            corpus_root=args.corpus_root, time_box=args.time_box, dist=args.dist,
+            args.run_root, args.pass_id, args.image, args.bundle, args.findings_root,
+            time_box=args.time_box, dist=args.dist,
         )  # fmt: skip
     except (Refused, SandboxError, tokenfile.TokenError, NothingRead, RefusalSetError) as exc:
         print(f"refused: {exc}", file=sys.stderr)

@@ -88,7 +88,7 @@ def test_a_run_publishes_every_candidate_and_prints_only_counts_and_ids(args) ->
     )
     assert "value" not in line and "captured" not in line and done.exit_code() == 0
     assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 2
-    folder = args.run_root / "pass-1" / "p1" / "s1"
+    folder = args.run_root / "pass-1" / "testers" / "p1" / "s1"
     assert folder.joinpath("capture.log").read_bytes().startswith(b"captured")
     assert folder.joinpath("capture.log").stat().st_mode & 0o777 == 0o600
     assert not (folder / "inbox").exists() and (folder / "session.toml").is_file()
@@ -111,11 +111,13 @@ def test_ids_are_tester_scoped(args) -> None:
 
 def test_a_second_session_for_the_same_tester_succeeds_with_disjoint_ids(args) -> None:
     _, first = go(args)
-    first_result = (args.run_root / "pass-1" / "p1" / "s1" / "result.toml").read_bytes()
+    first_result = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "result.toml").read_bytes()
     second_line, second = go(args)
     assert "session=s2" in second_line and second.exit_code() == 0
     assert not set(first.ids) & set(second.ids)
-    assert (args.run_root / "pass-1" / "p1" / "s1" / "result.toml").read_bytes() == first_result
+    assert (
+        args.run_root / "pass-1" / "testers" / "p1" / "s1" / "result.toml"
+    ).read_bytes() == first_result
     assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 4
 
 
@@ -157,14 +159,16 @@ def test_a_failing_sweep_refuses_the_launch_before_any_folder_is_made(args) -> N
     node.hook = lambda cmd: Result(125) if cmd[:2] == ["podman", "ps"] else None
     with pytest.raises(SandboxError, match="launch is refused"):
         go(args, node)
-    assert not (args.run_root / "pass-1" / "p1").exists()
+    assert not (args.run_root / "pass-1" / "testers" / "p1").exists()
 
 
 def test_a_context_file_for_another_tester_is_refused(args) -> None:
     args.tester = "p2"
     with pytest.raises(SandboxError, match="another tester"):
         go(args)
-    assert not (args.run_root / "pass-1" / "p2").exists(), "a bad context leaves no half state"
+    assert not (args.run_root / "pass-1" / "testers" / "p2").exists(), (
+        "a bad context leaves no half state"
+    )
 
 
 @pytest.mark.parametrize("what", ["unreadable context", "missing brief", "persona", "no dist"])
@@ -181,7 +185,7 @@ def test_a_bad_input_creates_no_folder_for_the_tester(args, what: str, tmp_path:
     node = Podman()
     with pytest.raises((SandboxError, findings.ReaderError)):
         go(args, node)
-    assert not (args.run_root / "pass-1" / "p1").exists() and node.calls == []
+    assert not (args.run_root / "pass-1" / "testers" / "p1").exists() and node.calls == []
 
 
 def test_the_brief_and_the_dist_are_mounted_read_only(args) -> None:
@@ -351,7 +355,7 @@ def test_a_context_file_with_an_unknown_field_is_refused(tmp_path) -> None:
 
 def test_a_launch_writes_a_session_file_that_reloads_as_written(args) -> None:
     go(args)
-    saved = (args.run_root / "pass-1" / "p1" / "s1" / "session.toml").read_text()
+    saved = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "session.toml").read_text()
     config = session.SessionConfig.loads(saved)
     assert config.dumps().decode() == saved and config.charter == "p1-solo-developer"
 
@@ -367,6 +371,6 @@ def test_a_launch_writes_a_session_file_that_reloads_as_written(args) -> None:
 )
 def test_a_session_file_with_an_unknown_or_malformed_member_is_refused(args, edit) -> None:
     go(args)
-    saved = (args.run_root / "pass-1" / "p1" / "s1" / "session.toml").read_text()
+    saved = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "session.toml").read_text()
     with pytest.raises((SandboxError, findings.ReaderError)):
         session.SessionConfig.loads(edit(saved))

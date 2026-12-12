@@ -87,17 +87,18 @@ def generate_item(item: Item, out: Path, seed: int = DEFAULT_SEED) -> list[Path]
     return written
 
 
-def verify_item(item: Item, out: Path, seed: int = DEFAULT_SEED) -> None:
+def verify_item(item: Item, out: Path, seed: int = DEFAULT_SEED) -> list[str]:
     """Check that `out/<id>/` holds exactly what `seed` renders for `item`. It writes nothing.
 
     The same comparison `generate_item` makes for an existing file, but a missing file is a
-    difference too. A pass start uses it so the corpus the testers see is the corpus the needles
+    difference too. Returns the file names it checked. A pass start uses it so the corpus the testers see is the corpus the needles
     and the refusal set were built from.
     """
     if not item.generated:
         raise ValueError(f"item {item.id!r} is not generated; use fetch.py")
     tables_only = item.format == "duckdb" and not {"empty_file", "malformed"} & set(item.shapes)
-    for name, data in render_item(item, seed).items():
+    rendered = render_item(item, seed)
+    for name, data in rendered.items():
         target = out / item.id / name
         if target.is_symlink() or not target.is_file():
             raise RegenerationDiffers(f"{name} is missing")
@@ -105,6 +106,7 @@ def verify_item(item: Item, out: Path, seed: int = DEFAULT_SEED) -> None:
             _check_existing_duckdb(item, target, seed)
         elif target.read_bytes() != data:
             raise RegenerationDiffers(f"{name} exists with different bytes")
+    return list(rendered)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

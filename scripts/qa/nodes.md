@@ -28,11 +28,12 @@ system, never under `/mnt/c`, where file modes are not real.
 
 3. Start the proxy. It joins both networks, publishes no port and reads a copy of the checked-in
    config read-only. Make the copy at proxy start, from a checkout at the commit the pass uses, in a
-   node-local folder. `passes preflight` hashes the file the running proxy mounted, so a later change
+   node-local folder. `launch preflight` hashes the file the running proxy mounted, so a later change
    in the checkout shows as a mismatch. The start row refuses to mount the repository file itself.
 
    ```
-   mkdir -p ~/.config/decoy-qa && cp scripts/qa/proxy/squid.conf ~/.config/decoy-qa/squid.conf
+   (umask 077 && mkdir -p ~/.config/decoy-qa) && chmod 700 ~/.config/decoy-qa
+   cp scripts/qa/proxy/squid.conf ~/.config/decoy-qa/squid.conf
    podman run -d --name qa-proxy --network qa-internal,qa-egress \
      --read-only --cap-drop=ALL --cap-add=SETUID,SETGID \
      -v "$HOME/.config/decoy-qa/squid.conf:/etc/squid/squid.conf:ro" \
@@ -41,7 +42,7 @@ system, never under `/mnt/c`, where file modes are not real.
 
    After a node reboot the container is stopped. Start it again with `podman start qa-proxy`, or
    remove it and repeat this step with a fresh copy when the checked-in config changed. Then run
-   `passes preflight` again.
+   `launch preflight` again.
 
    If rootless Podman refuses a container on two networks, stop. There is no fallback to host
    networking.
@@ -74,12 +75,14 @@ Then:
 
 ```
 python -m scripts.qa.passes init --spec SPEC --run-root RUNS --corpus-root CORPUS --docs DOCS
-python -m scripts.qa.passes preflight --spec SPEC --run-root RUNS --findings-root FINDINGS \
-  --image REF@sha256:... --bundle BUNDLE --corpus-root CORPUS
+python -m scripts.qa.launch preflight --pass PASS --run-root RUNS --findings-root FINDINGS \
+  --image REF@sha256:... --bundle BUNDLE [--dist DIST]
 ```
 
 `init` makes the pass folder once: the needles, the refusal set, a private copy of the docs, one
-context file and one brief per tester. `preflight` refuses a node that is not ready and prints one
+context file and one brief per tester, and `pass.json`, which holds the spec, the verified corpus
+files with their hashes and the assignments. `preflight` reads only `pass.json`, refuses a node
+that is not ready (or a corpus folder that no longer matches what `init` verified) and prints one
 launcher line per tester. Run the printed lines. A pass folder is never reused: a new pass gets a
 new id.
 

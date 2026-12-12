@@ -35,7 +35,10 @@ def pass_folder(tmp_path_factory: pytest.TempPathFactory) -> Path:
         generate.generate_item(item, corpus, SEED)
     items = ", ".join(f'"{i.id}"' for i in S_ITEMS)
     text = SPEC_TEXT.replace('corpus_items = ["single-csv-s"]', f"corpus_items = [{items}]")
-    text = text.replace('"docs/cli-reference.md"', '"docs/cli-reference.md"')
+    text = text.replace(
+        'brief = "checklist-pass"', 'brief = "checklist-pass"\ncorpus_item = "single-csv-s"'
+    )
+    text = text.replace('brief = "doc-walk"', 'brief = "doc-walk"\ncorpus_item = "single-csv-s"')
     docs = base / "docs-src"
     docs.mkdir()
     (docs / "cli-reference.md").write_text((REPO / "docs" / "cli-reference.md").read_text())
@@ -93,3 +96,21 @@ def test_an_l1_example_passes_with_its_stamped_checklist_group(
         docs=pass_folder / findings.DOCS_SNAPSHOT,
     )  # fmt: skip
     assert findings.read_record(path.read_text())["checklist_group"] == "LIB"
+
+
+def test_a_bug_finding_publishes_through_the_context_init_wrote(
+    pass_folder: Path, tmp_path: Path
+) -> None:
+    """The template examples build their own context; this one reads the file `init` saved."""
+    context = findings.read_context((pass_folder / "contexts" / "l1-lib.toml").read_text())
+    example = tomllib.loads(TEMPLATE.read_text())["bug"]
+    candidate = {k: v for k, v in example.items() if k not in findings.CONTEXT_FIELDS}
+    candidate["id"] = "l1-lib-0123456789ab"
+    candidate["coordinate"] = "c12"
+    needles = (*read_needles((pass_folder / "needles.txt").read_text()), b"token-not-in-docs")
+    refusal = RefusalSet.loads((pass_folder / "refusal.json").read_text())
+    path = findings.write(
+        tmp_path, "pass-1", candidate, needles, refusal, context=context,
+        artifacts={"repro.sh": b"decoy run\n"}, docs=pass_folder / findings.DOCS_SNAPSHOT,
+    )  # fmt: skip
+    assert findings.read_record(path.read_text())["corpus_item"] == context.corpus_item
