@@ -64,7 +64,7 @@ def test_full_strategy_reads_every_row(
 def test_bad_options_raise_before_the_engine(
     engine: list[dict[str, Any]], prepared: PreparedDeclaredSources
 ) -> None:
-    with pytest.raises(ScanUsageError, match="rows must be 0 or more."):
+    with pytest.raises(ScanUsageError, match=r"rows must be 0 or more\."):
         scan_descriptors(prepared, rows=-1, strategy="head")
     allowed = [s.value for s in SampleStrategy]
     with pytest.raises(ScanUsageError) as info:
