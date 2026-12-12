@@ -291,12 +291,10 @@ def committed_pins() -> CommittedPins:
     backup_text = _pin_text(release_key._BACKUP_KEY_FILE)
     try:
         statement = key_rotation_mod.committed_statement_bytes()
-        main_pem = signing.canonical_public_pem(main_text)
-        backup_pem = signing.canonical_public_pem(backup_text)
+        main_pem = signing.require_canonical_pem(main_text)
+        backup_pem = signing.require_canonical_pem(backup_text)
     except (OSError, ValueError):
         raise ValueError("candidate_rotation_mismatch") from None
-    if (main_text, backup_text) != (main_pem, backup_pem):
-        raise ValueError("candidate_rotation_mismatch")
     if key_rotation_mod.check_release_pins(main_text, backup_text, statement):
         raise ValueError("candidate_rotation_mismatch")
     return CommittedPins(main_pem, backup_pem, statement)

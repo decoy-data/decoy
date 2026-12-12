@@ -460,6 +460,23 @@ def signer_pair_findings(pem: bytes | None, signers: bytes | None) -> list[str]:
     return []
 
 
+def test_the_pair_sentry_refuses_a_pem_with_a_second_block():
+    """A valid public PEM followed by anything else is not the committed form of the key."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from packaging_tools.sign_release import allowed_signers_line
+
+    pem = (
+        Ed25519PrivateKey.generate()
+        .public_key()
+        .public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    )
+    line = allowed_signers_line(pem.decode("ascii")).encode("utf-8")
+    assert signer_pair_findings(pem, line) == []
+    extra = b"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+    assert signer_pair_findings(pem + extra, line) != []
+
+
 def _committed(path: Path) -> bytes | None:
     return path.read_bytes() if path.is_file() else None
 

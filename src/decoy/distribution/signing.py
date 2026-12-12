@@ -86,6 +86,15 @@ def canonical_public_pem(text: str) -> str:
     ).decode("ascii")
 
 
+def require_canonical_pem(text: str) -> str:
+    """``text`` itself when it is exactly the canonical PEM of its one Ed25519 public key, byte
+    for byte (no second block, no CRLF, no padding). Raises ValueError otherwise. The one check
+    behind the candidate pins, the pair sentry and the signer-file generator."""
+    if canonical_public_pem(text) != text:
+        raise ValueError("input is not the canonical public key PEM")
+    return text
+
+
 FINGERPRINT = re.compile(r"[0-9a-f]{64}")
 
 

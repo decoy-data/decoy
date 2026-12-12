@@ -207,6 +207,7 @@ def allowed_signers_line(public_pem: str) -> str:
     from decoy.distribution import signing
     from decoy.distribution.release_identity import SIGNING_PRINCIPAL
 
+    signing.require_canonical_pem(public_pem)
     blob = _public_forms(Ed25519PublicKey.from_public_bytes(signing.raw_public_bytes(public_pem)))[1]
     return f'{SIGNING_PRINCIPAL} namespaces="{_SSHSIG_NAMESPACE}" ssh-ed25519 {blob}\n'
 
@@ -214,13 +215,26 @@ def allowed_signers_line(public_pem: str) -> str:
 _PLACEHOLDER_PEM = f"-----BEGIN PUBLIC KEY-----\n{_PEM_PLACEHOLDER}\n-----END PUBLIC KEY-----\n"
 
 
+def pair_paths() -> tuple[Path, Path]:
+    """(main PEM, signer file) of the checkout this script is in. The one choke point before any
+    read or write of the pair: a `decoy` imported from another checkout (an editable install that
+    points elsewhere) is refused, so this command never touches another tree."""
+    from decoy.distribution import release_key
+    from packaging_tools import candidate
+
+    if not candidate.own_package():
+        raise ValueError("decoy is imported from another checkout")
+    return release_key.main_key_file(), release_key.signers_file()
+
+
 def expected_signers_text() -> str:
     """What the committed signer file must hold for the committed main PEM: the SSH marker and LF
-    for the exact placeholder PEM, else the line for that key. Raises on a missing or malformed PEM."""
-    from decoy.distribution import release_key
-
-    pem = release_key.main_key_file().read_text(encoding="utf-8")
-    return _SSH_PLACEHOLDER + "\n" if pem == _PLACEHOLDER_PEM else allowed_signers_line(pem)
+    for the exact placeholder PEM bytes, else the line for that key. The PEM is read as bytes, so
+    a CRLF placeholder is not the placeholder. Raises on a missing or malformed PEM."""
+    raw = pair_paths()[0].read_bytes()
+    if raw == _PLACEHOLDER_PEM.encode("ascii"):
+        return _SSH_PLACEHOLDER + "\n"
+    return allowed_signers_line(raw.decode("utf-8"))
 
 
 def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bool:
@@ -303,9 +317,8 @@ def _cmd_inject_keys(args: argparse.Namespace) -> int:
 def _cmd_write_allowed_signers(args: argparse.Namespace) -> int:
     """Public-key-only: derive the signer file from the committed PEM beside it. No key arguments
     and no environment override. The text is computed before anything is replaced."""
-    from decoy.distribution import release_key
-
-    _write_atomic(release_key.signers_file(), expected_signers_text())
+    text = expected_signers_text()
+    _write_atomic(pair_paths()[1], text)
     return 0
 
 
@@ -337,7 +350,7 @@ def _cmd_check_keys(args: argparse.Namespace) -> int:
     check_keys(text)
     # Before the placeholder return: a placeholder PEM beside a real signer file is also a mismatch.
     try:
-        if release_key.signers_file().read_bytes() != expected_signers_text().encode("utf-8"):
+        if pair_paths()[1].read_bytes() != expected_signers_text().encode("utf-8"):
             raise ValueError("pair differs")
     except (OSError, ValueError):
         sys.stderr.write(_SIGNERS_OTHER + "\n")

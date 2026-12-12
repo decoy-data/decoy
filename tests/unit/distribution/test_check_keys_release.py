@@ -393,6 +393,48 @@ def test_write_allowed_signers_fails_before_replacing_the_file(release_pins, cap
     assert capsys.readouterr().err.strip().splitlines()[-1] == "write-allowed-signers: failed"
 
 
+_TRAILING_BLOCK = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"
+
+
+def test_a_key_file_with_a_second_block_is_refused_by_the_generator_and_check_keys(
+    tmp_path, release_pins, capsys
+):
+    """The signer line is derived only from a PEM that fills the whole file."""
+    before = _signers(release_pins).read_bytes()
+    installer = _installer(tmp_path, release_pins.k1)
+    release_pins.main_file.write_text(public_pem(release_pins.k1) + _TRAILING_BLOCK, encoding="utf-8")
+    assert sign_release.main(["write-allowed-signers"]) == 1
+    assert _signers(release_pins).read_bytes() == before
+    _fails_on_pair(tmp_path, release_pins, capsys, installer)
+
+
+def test_a_crlf_placeholder_pem_is_not_the_placeholder(tmp_path, release_pins, capsys):
+    """The placeholder is compared as bytes, as the CI sentry does: CRLF is a malformed key."""
+    marker = release_key.PLACEHOLDER_MARKER
+    installer = _installer(tmp_path, Ed25519PrivateKey.generate())
+    release_pins.main_file.write_bytes(
+        f"-----BEGIN PUBLIC KEY-----\r\n{marker}\r\n-----END PUBLIC KEY-----\r\n".encode()
+    )
+    _signers(release_pins).write_bytes(b"__DECOY_RELEASE_SSH_PUBLIC_KEY__\n")
+    _fails_on_pair(tmp_path, release_pins, capsys, installer)
+    assert sign_release.main(["write-allowed-signers"]) == 1
+
+
+def test_the_pair_tools_refuse_a_decoy_imported_from_another_checkout(
+    tmp_path, release_pins, monkeypatch, capsys
+):
+    """An editable install that points at another tree must not make either command read or
+    write that tree. The module path stands in for the other checkout."""
+    installer = _installer(tmp_path, release_pins.k1)
+    before = _signers(release_pins).read_bytes()
+    _signers(release_pins).unlink()
+    monkeypatch.setattr(release_key, "__file__", str(tmp_path / "other" / "release_key.py"))
+    assert sign_release.main(["write-allowed-signers"]) == 1
+    assert not _signers(release_pins).exists()
+    _signers(release_pins).write_bytes(before)
+    _fails_on_pair(tmp_path, release_pins, capsys, installer)
+
+
 def test_the_verifier_and_the_generator_share_one_formatter(tmp_path, release_pins, monkeypatch):
     """`sshsig_verify` builds its signer line with `allowed_signers_line`: a formatter that names
     another key makes a good signature fail."""
