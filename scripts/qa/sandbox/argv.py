@@ -30,7 +30,7 @@ else:
     import tomli as tomllib
 
 from scripts.qa import submission
-from scripts.qa.findings import PASS_ID, VERSION
+from scripts.qa.findings import PASS_ID, TESTER_ID, VERSION
 from scripts.qa.sandbox import SandboxError
 
 TOPOLOGY = Path(__file__).resolve().parents[1] / "proxy" / "topology.toml"
@@ -123,7 +123,7 @@ def load_topology(path: Path = TOPOLOGY) -> Topology:
 
 def check_ids(pass_id: str, tester: str) -> None:
     """The pass and tester ids must fit the finding grammar: they become container and clone names."""
-    if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(tester) is None:
+    if PASS_ID.fullmatch(pass_id) is None or TESTER_ID.fullmatch(tester) is None:
         raise SandboxError("the pass id or the tester id is not valid")
 
 

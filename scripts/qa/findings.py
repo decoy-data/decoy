@@ -255,6 +255,10 @@ TRIAGE = ("confirmed", "not-reproduced", "duplicate", "v1", "v2-log", "docs-only
 VERDICT_FIELDS: dict[str, type] = {"id": str, "triage": str}
 COORDINATE = re.compile(r"[a-z0-9][a-z0-9/-]{0,63}")
 PASS_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+TESTER_ID = re.compile(
+    rf"[a-z0-9][a-z0-9-]{{0,{submission.TESTER_ID_MAX - 1}}}"
+)  # fits `<id>-<hex>`
+CORPUS_COPY = "corpus"  # `<pass>/corpus/<item>/`: the verified copy of each item, the only mount
 MARKER_PREFIX = "qamark"
 RECORDS = Path(__file__).resolve().parents[2] / "docs/records"
 MANIFEST = Path(__file__).resolve().parents[2] / "docs/qa/corpus/manifest.toml"
@@ -436,7 +440,7 @@ def _validate_event(doc: Mapping[str, object], *, reading: bool) -> None:
     if (
         doc["event"] not in EVENTS | (READ_ONLY_EVENTS if reading else frozenset())
         or STEP.fullmatch(str(doc["step"])) is None
-        or PASS_ID.fullmatch(str(doc["tester"])) is None
+        or TESTER_ID.fullmatch(str(doc["tester"])) is None
         or not isinstance(count, int)
         or not 0 <= count <= MAX_EVENT_COUNT
     ):
@@ -499,7 +503,7 @@ def write(
     `docs` is the pass's docs copy (`DOCS_SNAPSHOT`); without it no page reference can match.
     """
     artifacts = artifacts or {}
-    if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(context.tester) is None:
+    if PASS_ID.fullmatch(pass_id) is None or TESTER_ID.fullmatch(context.tester) is None:
         raise Refused("the pass id or the tester is not valid")
     require_input(needles, refusal)  # an empty input set would let everything through
     if set(candidate) & set(CONTEXT_FIELDS):
@@ -565,7 +569,7 @@ def write_workflow(
     It is one file with no record, so it is never a finding and never triaged. It is scanned like
     any other submitted file. `root` is the pass-run folder, not the findings folder.
     """
-    if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(tester) is None:
+    if PASS_ID.fullmatch(pass_id) is None or TESTER_ID.fullmatch(tester) is None:
         raise Refused("the pass id or the tester is not valid")
     require_input(needles, refusal)
     name = f"{ident}{submission.WORKFLOW_SUFFIX}"

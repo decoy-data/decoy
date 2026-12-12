@@ -88,22 +88,22 @@ def launch_line(
         "--bundle", str(bundle), "--docs", str(folder / findings.DOCS_SNAPSHOT),
         "--time-box", str(time_box),
     ]  # fmt: skip
-    for item in saved.spec.corpus_items:
-        parts += ["--corpus", str(saved.corpus_root / item)]
+    parts += ["--corpus", str(folder / findings.CORPUS_COPY / tester.corpus_item)]  # its item only
     if dist is not None:
         parts += ["--dist", str(dist)]
     return shlex.join(parts)
 
 
-def _check_corpus(saved: SavedPass) -> None:
-    """The corpus folders hold exactly the files `init` verified, byte for byte."""
+def _check_corpus(saved: SavedPass, folder: Path) -> None:
+    """The pass's corpus copies hold exactly the files `init` verified, byte for byte."""
     manifest = {i.id: i for i in load_manifest(findings.MANIFEST)}
     for item_id in saved.spec.corpus_items:
         bad = False
         try:
             names = list(saved.corpus[item_id])
             bad = (
-                corpus_hashes(manifest[item_id], saved.corpus_root, names) != saved.corpus[item_id]
+                corpus_hashes(manifest[item_id], folder / findings.CORPUS_COPY, names)
+                != saved.corpus[item_id]
             )
         except (KeyError, ValueError, OSError):
             bad = True
@@ -131,7 +131,7 @@ def preflight(
     check_spec(spec, load_manifest(findings.MANIFEST))
     if spec.pass_id != pass_id or set(saved.testers) != {t.id for t in spec.testers}:
         raise Refused("the saved pass is not the pass named")
-    _check_corpus(saved)
+    _check_corpus(saved, folder)
     _check_proxy(run)
     _check_image(run, image)
     _check_bundle(run, bundle, spec.cli_version)

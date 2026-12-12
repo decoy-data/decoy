@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, launch, sweep, tokenfile
+from scripts.qa import findings, launch, submission, sweep, tokenfile
 from scripts.qa.sandbox import Result, SandboxError, candidates, result, session, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
@@ -69,10 +69,11 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
     )  # fmt: skip
 
 
-def write_context(path: Path, persona: str) -> None:
+def write_context(path: Path, persona: str, tester: str = "p1", corpus_item: str = "") -> None:
     ctx = findings.HarnessContext(
-        tester="p1", layer="L3", persona=persona, group="run", platform="linux-x86_64",
+        tester=tester, layer="L3", persona=persona, group="run", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
+        corpus_item=corpus_item,
     )  # fmt: skip
     path.write_bytes(ctx.dumps())
 
@@ -374,3 +375,40 @@ def test_a_session_file_with_an_unknown_or_malformed_member_is_refused(args, edi
     saved = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "session.toml").read_text()
     with pytest.raises((SandboxError, findings.ReaderError)):
         session.SessionConfig.loads(edit(saved))
+
+
+def test_the_longest_tester_id_launches_and_its_findings_reload(args, tmp_path: Path) -> None:
+    longest = "p" * submission.TESTER_ID_MAX
+    args.tester = longest
+    write_context(args.context, persona="P1", tester=longest)
+    line, done = go(args)
+    assert done.exit_code() == 0 and f"tester={longest} findings=2" in line
+    records = list((args.findings_root / "pass-1").glob("*.toml"))
+    assert len(records) == 2 and all(r.stem.startswith(f"{longest}-") for r in records)
+    assert all(submission.ID.fullmatch(r.stem) for r in records)  # every issued id fits the grammar
+    too_long = "p" * (submission.TESTER_ID_MAX + 1)
+    args.tester = too_long
+    with pytest.raises(SandboxError):
+        go(args)
+
+
+def test_a_launch_mounts_only_the_pass_copy_of_the_testers_item(args) -> None:
+    pass_dir = args.run_root / "pass-1"
+    write_context(args.context, persona="P1", corpus_item="single-csv-s")
+    mine = pass_dir / "corpus" / "single-csv-s"
+    other = pass_dir / "corpus" / "single-tsv-s"
+    live = args.run_root.parent / "live" / "single-csv-s"  # the source folder, never mounted
+    for folder in (mine, other, live):
+        folder.mkdir(parents=True)
+    for bad in (other, live, mine.parent):
+        args.corpus = [bad]
+        with pytest.raises(SandboxError, match="corpus mount"):
+            go(args)
+    args.corpus = [mine, mine]
+    with pytest.raises(SandboxError, match="corpus mount"):
+        go(args)
+    args.corpus = [mine]
+    node = Podman()
+    go(args, node)
+    mounts = [c for cmd in node.calls for c in cmd if "/opt/qa/corpus/" in c]
+    assert mounts == [f"{mine}:/opt/qa/corpus/single-csv-s:ro"]

@@ -7,13 +7,15 @@ folder) and a fake command runner, so no container starts.
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import shutil
 import stat
 import zipfile
 from pathlib import Path
 
 import pytest
-from scripts.qa import checklist, findings, passes
+from scripts.qa import checklist, findings, passes, submission
 from scripts.qa.corpus import generate
 from scripts.qa.corpus.manifest import Item, load_manifest
 from scripts.qa.sandbox import QA_DIR, Result, SandboxError, argv, candidates, preflight
@@ -50,6 +52,7 @@ brief = "doc-walk"
 pages = ["docs/cli-reference.md"]
 """
 MANIFEST = {i.id: i for i in load_manifest(findings.MANIFEST)}
+CORPUS_LINE = f"Corpus item: {ITEM}. It is the only item mounted for you."
 
 
 @pytest.fixture
@@ -134,11 +137,15 @@ def test_each_brief_is_the_checked_in_brief_plus_one_assignment_line(
 ) -> None:
     folder = init(world)
     for tester, brief, line in (
-        ("l1-lib", "checklist-pass", "Assignment: checklist group LIB, LIB-01 to LIB-10."),
+        (
+            "l1-lib",
+            "checklist-pass",
+            f"{CORPUS_LINE}\nAssignment: checklist group LIB, LIB-01 to LIB-10.",
+        ),
         (
             "l2-docs",
             "doc-walk",
-            "Assignment: walk these pages in this order: docs/cli-reference.md.",
+            f"{CORPUS_LINE}\nAssignment: walk these pages in this order: docs/cli-reference.md.",
         ),
     ):
         source = (passes.BRIEF_DIR / f"{brief}.md").read_text().rstrip("\n")
@@ -390,17 +397,17 @@ def test_preflight_uses_only_the_saved_pass_and_names_every_corpus_item(
 ) -> None:
     folder = init(world)
     lines = run_preflight(world, Node(world["tmp"]), token)
-    assert all(f"--corpus {world['corpus'].resolve()}/{ITEM}" in line for line in lines)
+    assert all(f"--corpus {folder}/corpus/{ITEM}" in line for line in lines)
     saved = passes.read_saved(folder)
-    assert saved.spec == spec() and saved.corpus_root == world["corpus"].resolve()
+    assert saved.spec == spec()
     assert set(saved.corpus[ITEM]) and all(len(h) == 64 for h in saved.corpus[ITEM].values())
 
 
 def test_preflight_refuses_a_file_added_to_a_verified_corpus_folder(
     world: dict[str, Path], token: Path
 ) -> None:
-    init(world)
-    (world["corpus"] / ITEM / "extra.csv").write_text("secret,value\n")
+    folder = init(world)
+    (folder / "corpus" / ITEM / "extra.csv").write_text("secret,value\n")
     with pytest.raises(Refused, match="not what init verified"):
         run_preflight(world, Node(world["tmp"]), token)
 
@@ -408,8 +415,8 @@ def test_preflight_refuses_a_file_added_to_a_verified_corpus_folder(
 def test_preflight_refuses_a_verified_file_changed_after_init(
     world: dict[str, Path], token: Path
 ) -> None:
-    init(world)
-    target = next((world["corpus"] / ITEM).iterdir())
+    folder = init(world)
+    target = next((folder / "corpus" / ITEM).iterdir())
     target.write_bytes(target.read_bytes() + b"x")
     with pytest.raises(Refused, match="not what init verified"):
         run_preflight(world, Node(world["tmp"]), token)
@@ -525,6 +532,8 @@ def test_init_refuses_a_pass_the_scan_loader_would_refuse(
     monkeypatch.setattr(passes, "check_item", lambda *a: (["x.zip"], iter(["Zelda", "31"])))
     monkeypatch.setattr(passes, "corpus_hashes", lambda *a: {"x.zip": "0" * 64})
     only = spec(**{f'["{ITEM}"]': f'["{item.id}"]'})
+    (world["corpus"] / item.id).mkdir()
+    (world["corpus"] / item.id / "x.zip").write_bytes(b"stand-in")  # the snapshot has a source
     with pytest.raises(NothingRead):
         init(world, spec=only)
     assert not (world["run"] / "pass-1").exists()
@@ -534,3 +543,78 @@ def test_the_runbook_names_the_real_preflight_command_and_a_private_token_folder
     text = (QA_DIR / "nodes.md").read_text()
     assert "scripts.qa.passes preflight" not in text and "scripts.qa.launch preflight" in text
     assert "chmod 700 ~/.config/decoy-qa" in text
+
+
+# Codex R2 regressions ---------------------------------------------------------------------------
+
+
+def two_item_spec(world: dict[str, Path]) -> passes.PassSpec:
+    text = SPEC_TEXT.replace(f'["{ITEM}"]', f'["{ITEM}", "single-tsv-s"]')
+    text = text.replace(
+        'checklist_group = "LIB"', 'checklist_group = "LIB"\ncorpus_item = "single-tsv-s"'
+    )
+    text = text.replace(
+        'pages = ["docs/cli-reference.md"]',
+        f'pages = ["docs/cli-reference.md"]\ncorpus_item = "{ITEM}"',
+    )
+    generate.generate_item(MANIFEST["single-tsv-s"], world["corpus"], SEED)
+    return passes.load_spec(text)
+
+
+def test_init_copies_each_item_into_the_pass_and_hashes_the_copy(world: dict[str, Path]) -> None:
+    folder = init(world)
+    copy = folder / "corpus" / ITEM
+    assert sorted(p.name for p in copy.iterdir()) == sorted(
+        p.name for p in (world["corpus"] / ITEM).iterdir()
+    )
+    assert mode(folder / "corpus") == 0o700 and mode(copy) == 0o700
+    assert all(mode(p) == 0o600 for p in copy.iterdir())
+    saved = passes.read_saved(folder)
+    assert saved.corpus[ITEM] == passes.corpus_hashes(
+        MANIFEST[ITEM], folder / "corpus", list(saved.corpus[ITEM])
+    )
+    assert "corpus_root" not in json.loads((folder / passes.SAVED).read_text())
+
+
+def test_the_source_folder_can_change_after_init_without_reaching_a_tester(
+    world: dict[str, Path], token: Path
+) -> None:
+    folder = init(world)
+    before = run_preflight(world, Node(world["tmp"]), token)
+    shutil.rmtree(world["corpus"])  # the live corpus is gone, or rewritten with other bytes
+    (world["corpus"] / ITEM).mkdir(parents=True)
+    (world["corpus"] / ITEM / "extra.csv").write_text("secret,value\n")
+    assert run_preflight(world, Node(world["tmp"]), token) == before
+    assert all(str(world["corpus"]) not in line for line in before)
+    assert all(f"--corpus {folder}/corpus/{ITEM}" in line for line in before)
+
+
+def test_a_symlink_inside_a_corpus_item_refuses_at_init(world: dict[str, Path]) -> None:
+    (world["corpus"] / ITEM / "link").symlink_to(world["docs"] / "cli-reference.md")
+    refuses(world)
+
+
+def test_a_tester_is_launched_with_only_its_assigned_item(
+    world: dict[str, Path], token: Path
+) -> None:
+    folder = init(world, spec=two_item_spec(world))
+    lines = run_preflight(world, Node(world["tmp"]), token)
+    by_tester = {line.split()[4]: line for line in lines}
+    assert by_tester["l1-lib"].count("--corpus") == 1
+    assert f"--corpus {folder}/corpus/single-tsv-s " in by_tester["l1-lib"] + " "
+    assert by_tester["l2-docs"].count("--corpus") == 1
+    assert f"--corpus {folder}/corpus/{ITEM} " in by_tester["l2-docs"] + " "
+    brief = (folder / "briefs" / "l1-lib" / "checklist-pass.md").read_text()
+    assert "Corpus item: single-tsv-s." in brief and ITEM not in brief.split("Corpus item:")[1]
+
+
+def test_the_longest_tester_id_is_accepted_and_one_more_is_refused(world: dict[str, Path]) -> None:
+    longest = "t" * submission.TESTER_ID_MAX
+    folder = init(world, spec=spec(**{'id = "l1-lib"': f'id = "{longest}"'}))
+    assert (folder / "contexts" / f"{longest}.toml").is_file()
+    Paths(world["run"], "pass-1", longest)  # the launcher's own id check agrees
+    too_long = "t" * (submission.TESTER_ID_MAX + 1)
+    with pytest.raises(Refused):
+        passes.check_spec(spec(**{'id = "l1-lib"': f'id = "{too_long}"'}), list(MANIFEST.values()))
+    with pytest.raises(SandboxError):
+        Paths(world["run"], "pass-1", too_long)

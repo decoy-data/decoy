@@ -73,6 +73,10 @@ class Paths:
     def tester_dir(self) -> Path:
         return self.testers_dir / self.tester
 
+    def corpus_copy(self, item: str) -> Path:
+        """The pass's verified copy of one corpus item, made by `init`."""
+        return self.pass_dir / findings.CORPUS_COPY / item
+
     @property
     def issued(self) -> Path:
         return self.pass_dir / "issued"

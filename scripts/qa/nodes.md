@@ -79,12 +79,13 @@ python -m scripts.qa.launch preflight --pass PASS --run-root RUNS --findings-roo
   --image REF@sha256:... --bundle BUNDLE [--dist DIST]
 ```
 
-`init` makes the pass folder once: the needles, the refusal set, a private copy of the docs, one
-context file and one brief per tester, and `pass.json`, which holds the spec, the verified corpus
-files with their hashes and the assignments. `preflight` reads only `pass.json`, refuses a node
-that is not ready (or a corpus folder that no longer matches what `init` verified) and prints one
-launcher line per tester. Run the printed lines. A pass folder is never reused: a new pass gets a
-new id.
+`init` makes the pass folder once: the needles, the refusal set, a private copy of the docs, a
+private copy of each corpus item, one context file and one brief per tester, and `pass.json`, which
+holds the spec, the hashes of the copied corpus files and the assignments. `preflight` reads only
+`pass.json`, refuses a node that is not ready (or a corpus copy that no longer matches what `init`
+verified) and prints one launcher line per tester. Each line mounts only that tester's corpus item,
+from the copy in the pass folder, never the live corpus. Run the printed lines. A pass folder is
+never reused: a new pass gets a new id.
 
 End. Triage the findings, run `python -m scripts.qa.findings publish`, then remove the token with
 `python -m scripts.qa.launch remove-token NODE`.

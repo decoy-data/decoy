@@ -18,7 +18,7 @@ from __future__ import annotations
 import hashlib
 import os
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -51,11 +51,24 @@ def checked_context(paths: Paths, source: Path) -> findings.HarnessContext:
     return context
 
 
+def checked_corpus(
+    paths: Paths, context: findings.HarnessContext, corpus: Sequence[Path]
+) -> tuple[Path, ...]:
+    """The corpus mounts a launch may use: none, or the pass's own copy of this tester's item.
+
+    The copy is the folder `init` made and hashed, and the item is the one the context names, so a
+    tester never sees another item and never the live source folder."""
+    want = paths.corpus_copy(context.corpus_item)
+    if any(Path(p).resolve() != want.resolve() for p in corpus) or len(corpus) > 1:
+        raise SandboxError("the corpus mount is not the pass copy of the tester's item")
+    return tuple(Path(p) for p in corpus)
+
+
 def allocate_ids(
     paths: Paths,
     count: int,
     *,
-    token: Callable[[], str] = lambda: secrets.token_hex(6),
+    token: Callable[[], str] = lambda: secrets.token_hex(submission.ISSUED_HEX_BYTES),
 ) -> list[str]:
     """Issue `count` ids for one tester. An id is `<tester>-<random hex>`, reserved once.
 

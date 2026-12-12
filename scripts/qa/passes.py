@@ -6,10 +6,12 @@
 The pass spec is one TOML file the coordinator writes. It holds no secret and no data: the pass id,
 the bundle digest, the versions, the corpus seed and item ids, and one entry per tester.
 
-`init` makes `<run-root>/<pass>/`. It checks each corpus item against its source of truth (a
-generated item is rendered again from the seed, a public item is hashed), then writes `needles.txt`,
-`refusal.json`, a private snapshot of the docs, one context file and one brief per tester, and the
-saved assignments. A refusal removes the folder it made. The node check (`preflight`) is in
+`init` makes `<run-root>/<pass>/`. It takes a private snapshot of each corpus item (the folder
+`<pass>/corpus/<item>/`) and checks the snapshot against the item's source of truth (a generated
+item is rendered again from the seed, a public item is hashed). A tester mounts that snapshot and
+nothing else, so the source folder can change or hold other files without reaching a tester. It then writes `needles.txt`, `refusal.json`, a
+private snapshot of the docs, one context file and one brief per tester, and the saved
+assignments. A refusal removes the folder it made. The node check (`preflight`) is in
 `scripts/qa/sandbox/preflight.py`, because it builds container commands.
 
 Known limit: the refusal set covers the pass inputs. A tester's outputs stay on the sandbox tmpfs,
@@ -83,13 +85,19 @@ class Tester:
         return checklist.checks_of(self.checklist_group) if self.layer == "L1" else ()
 
     def assignment_line(self) -> str:
-        """The one fixed line added to the brief. It names only members of a closed set."""
+        """The fixed lines added to the brief. They name only members of closed sets: the corpus
+        item this tester may read, and the checks or pages of its layer."""
+        lines = [f"Corpus item: {self.corpus_item}. It is the only item mounted for you."]
         if self.layer == "L1":
             ids = self.checks
-            return f"Assignment: checklist group {self.checklist_group}, {ids[0]} to {ids[-1]}."
+            lines.append(
+                f"Assignment: checklist group {self.checklist_group}, {ids[0]} to {ids[-1]}."
+            )
         if self.layer == "L2":
-            return "Assignment: walk these pages in this order: " + ", ".join(self.pages) + "."
-        return ""
+            lines.append(
+                "Assignment: walk these pages in this order: " + ", ".join(self.pages) + "."
+            )
+        return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -174,7 +182,7 @@ def check_spec(spec: PassSpec, manifest: Sequence[Item]) -> None:
     if not set(spec.corpus_items) <= known or len(set(spec.corpus_items)) != len(spec.corpus_items):
         raise Refused("a corpus item is unknown or listed twice")
     ids = [t.id for t in spec.testers]
-    if len(set(ids)) != len(ids) or any(findings.PASS_ID.fullmatch(i) is None for i in ids):
+    if len(set(ids)) != len(ids) or any(findings.TESTER_ID.fullmatch(i) is None for i in ids):
         raise Refused("a tester id is not valid or is used twice")
     for tester in spec.testers:
         _check_tester(spec, tester)
@@ -287,18 +295,33 @@ def _secrets(path: Path | None) -> list[str]:
 # init -----------------------------------------------------------------------------------------
 
 
+def _copy_and_check(
+    item: Item, source: Path, copies: Path, seed: int
+) -> tuple[Iterator[object], dict[str, str]]:
+    """Snapshot one item in the pass folder, then check the snapshot, not the source: what is checked
+    is what a tester mounts, and a later change to the source cannot reach it. The snapshot refuses
+    a symlink or special file; the check refuses a file beside the verified ones."""
+    folder = source / item.id
+    if folder.is_symlink() or not folder.is_dir():
+        raise ValueError
+    io.copy_private_tree(folder, copies / item.id)
+    names, scalars = check_item(item, copies, seed)
+    return scalars, corpus_hashes(item, copies, names)
+
+
 def _write_inputs(
     spec: PassSpec, folder: Path, corpus_root: Path, secrets: Path | None
 ) -> dict[str, dict[str, str]]:
-    """Check the corpus, write the needles and the refusal set. Returns the verified files of each
-    item with their hashes, for the saved pass."""
+    """Snapshot and check the corpus, write the needles and the refusal set. Returns the verified files
+    of each item with their hashes, for the saved pass."""
     items = [i for i in load_manifest(findings.MANIFEST) if i.id in spec.corpus_items]
     checked, files = [], {}
     for item in items:
         bad = False
         try:
-            names, scalars = check_item(item, corpus_root, spec.corpus_seed)
-            files[item.id] = corpus_hashes(item, corpus_root, names)
+            scalars, files[item.id] = _copy_and_check(
+                item, corpus_root, folder / findings.CORPUS_COPY, spec.corpus_seed
+            )
             checked.append(scalars)
         except (ValueError, OSError, RuntimeError, zipfile.BadZipFile, fetch.FetchRefused):
             bad = True
@@ -326,8 +349,8 @@ def _write_testers(spec: PassSpec, folder: Path) -> dict[str, dict[str, object]]
             folder / CONTEXTS / f"{tester.id}.toml", tester.context(spec).dumps()
         )
         brief = (BRIEF_DIR / f"{tester.brief}.md").read_text(encoding="utf-8").rstrip("\n")
-        line = tester.assignment_line()
-        text = f"{brief}\n\n{line}\n" if line else f"{brief}\n"
+        line = tester.assignment_line()  # never empty: it names the tester's corpus item
+        text = f"{brief}\n\n{line}\n"
         io.publish_private_once(
             folder / BRIEFS_DIR / tester.id / f"{tester.brief}.md", text.encode()
         )
@@ -354,10 +377,10 @@ def _check_trees(run_root: Path, docs: Path, secrets: Path | None) -> Path:
 
 @dataclass(frozen=True)
 class SavedPass:
-    """What `init` verified and saved: preflight and the launch lines use this and nothing newer."""
+    """What `init` verified and saved: preflight and the launch lines use this and nothing newer.
+    The corpus hashes are those of the copies in the pass folder."""
 
     spec: PassSpec
-    corpus_root: Path
     corpus: dict[str, dict[str, str]]  # item id -> file name -> SHA-256
     testers: dict[str, dict[str, object]]
 
@@ -383,8 +406,7 @@ def init(
         io.copy_private_tree(docs, folder / findings.DOCS_SNAPSHOT)
         testers = _write_testers(spec, folder)
         doc = {
-            "spec": spec_to_doc(spec), "corpus_root": str(corpus_root), "corpus": files,
-            "testers": testers,
+            "spec": spec_to_doc(spec), "corpus": files, "testers": testers,
         }  # fmt: skip
         io.publish_private_once(folder / SAVED, json.dumps(doc, indent=1).encode("utf-8"))
         done = True
@@ -400,7 +422,7 @@ def read_saved(pass_dir: Path) -> SavedPass:
     try:
         doc = json.loads((Path(pass_dir) / SAVED).read_text(encoding="utf-8"))
         spec = spec_from_doc(doc["spec"])
-        saved = SavedPass(spec, Path(doc["corpus_root"]), dict(doc["corpus"]), dict(doc["testers"]))
+        saved = SavedPass(spec, dict(doc["corpus"]), dict(doc["testers"]))
     except (ValueError, KeyError, TypeError):
         bad = "the saved pass is not valid"
     if bad is not None:
