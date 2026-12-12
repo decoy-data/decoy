@@ -51,7 +51,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import checklist, submission
+from scripts.qa import checklist, derived_ids, submission
 from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.io import AlreadyPublished, exclusive_claim, publish_or_same, publish_private_once
 from scripts.qa.scan import ScanInputs as ScanInputs  # the one scan-input loader (plan 5.6)
@@ -172,7 +172,7 @@ KINDS: dict[str, FindingKind] = {
 }
 # Harness and process events are not findings and have no kind. An event record holds the event
 # name, the tester, the lifecycle step and a count, never narrative text.
-EVENTS = frozenset({"stall", "paused", "failed", "candidate-refused", "publish-hit"})
+EVENTS = derived_ids.EVENTS
 # Events an earlier launcher wrote. They are no longer emitted, but a pass that holds one still reads
 # and publishes.
 READ_ONLY_EVENTS = frozenset({"export-failed", "recovery-blocked"})
@@ -255,9 +255,7 @@ TRIAGE = ("confirmed", "not-reproduced", "duplicate", "v1", "v2-log", "docs-only
 VERDICT_FIELDS: dict[str, type] = {"id": str, "triage": str}
 COORDINATE = re.compile(r"[a-z0-9][a-z0-9/-]{0,63}")
 PASS_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
-TESTER_ID = re.compile(
-    rf"[a-z0-9][a-z0-9-]{{0,{submission.TESTER_ID_MAX - 1}}}"
-)  # fits `<id>-<hex>`
+TESTER_ID = derived_ids.TESTER_ID  # a new tester id: every id derived from it fits the grammar
 CORPUS_COPY = "corpus"  # `<pass>/corpus/<item>/`: the verified copy of each item, the only mount
 MARKER_PREFIX = "qamark"
 RECORDS = Path(__file__).resolve().parents[2] / "docs/records"
@@ -419,7 +417,7 @@ def _validate(doc: Mapping[str, object], *, reading: bool, tester: str | None = 
     if problem is not None:
         raise _Invalid(problem)
     ident = str(doc["id"])
-    if ID.fullmatch(ident) is None or (tester is not None and not ident.startswith(f"{tester}-")):
+    if ID.fullmatch(ident) is None or (tester is not None and not derived_ids.owns(ident, tester)):
         raise _Invalid("id is not a tester-scoped id")
     for name in ("id", "coordinate"):
         if MARKER_PREFIX in str(doc.get(name, "")).lower():
@@ -440,7 +438,7 @@ def _validate_event(doc: Mapping[str, object], *, reading: bool) -> None:
     if (
         doc["event"] not in EVENTS | (READ_ONLY_EVENTS if reading else frozenset())
         or STEP.fullmatch(str(doc["step"])) is None
-        or TESTER_ID.fullmatch(str(doc["tester"])) is None
+        or (TESTER_ID if not reading else PASS_ID).fullmatch(str(doc["tester"])) is None
         or not isinstance(count, int)
         or not 0 <= count <= MAX_EVENT_COUNT
     ):
@@ -573,7 +571,7 @@ def write_workflow(
         raise Refused("the pass id or the tester is not valid")
     require_input(needles, refusal)
     name = f"{ident}{submission.WORKFLOW_SUFFIX}"
-    if not blob or not ident.startswith(f"{tester}-") or MARKER_PREFIX in ident.lower():
+    if not blob or not derived_ids.owns(ident, tester) or MARKER_PREFIX in ident.lower():
         raise Refused("id is not a tester-scoped id, or the workflow is empty")
     if _check_files(ident, {name: len(blob)}).name != submission.WORKFLOW_CANDIDATE:
         raise Refused("the file is not a workflow candidate")
@@ -601,7 +599,7 @@ def write_event(
     if bad is None and (
         PASS_ID.fullmatch(pass_id) is None
         or ID.fullmatch(event_id) is None
-        or not event_id.startswith(f"{tester}-")
+        or not derived_ids.owns(event_id, tester)
     ):
         bad = "the pass id or the event id is not valid"
     if bad is not None:

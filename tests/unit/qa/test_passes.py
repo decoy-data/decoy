@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
-from scripts.qa import checklist, findings, passes, submission
+from scripts.qa import checklist, derived_ids, findings, io, passes
 from scripts.qa.corpus import generate
 from scripts.qa.corpus.manifest import Item, load_manifest
 from scripts.qa.sandbox import QA_DIR, Result, SandboxError, argv, candidates, preflight
@@ -609,12 +609,36 @@ def test_a_tester_is_launched_with_only_its_assigned_item(
 
 
 def test_the_longest_tester_id_is_accepted_and_one_more_is_refused(world: dict[str, Path]) -> None:
-    longest = "t" * submission.TESTER_ID_MAX
+    longest = "t" * derived_ids.TESTER_ID_MAX
     folder = init(world, spec=spec(**{'id = "l1-lib"': f'id = "{longest}"'}))
     assert (folder / "contexts" / f"{longest}.toml").is_file()
     Paths(world["run"], "pass-1", longest)  # the launcher's own id check agrees
-    too_long = "t" * (submission.TESTER_ID_MAX + 1)
+    too_long = "t" * (derived_ids.TESTER_ID_MAX + 1)
     with pytest.raises(Refused):
         passes.check_spec(spec(**{'id = "l1-lib"': f'id = "{too_long}"'}), list(MANIFEST.values()))
     with pytest.raises(SandboxError):
         Paths(world["run"], "pass-1", too_long)
+
+
+def test_the_corpus_snapshot_is_not_held_to_the_docs_size_cap(
+    world: dict[str, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A supported L-tier item is far over the docs cap; the check of the item bounds it instead."""
+    monkeypatch.setattr(io, "MAX_TREE_BYTES", 1000)
+    assert sum(p.stat().st_size for p in (world["corpus"] / ITEM).iterdir()) > 1000
+    folder = init(world)  # the docs copy (a few dozen bytes) is under the cap; the item is not
+    assert (folder / "corpus" / ITEM).is_dir()
+
+
+def test_a_tree_copy_keeps_its_cap_unless_the_caller_lifts_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(io, "MAX_TREE_BYTES", 10)
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "a.bin").write_bytes(b"x" * (3 * io.COPY_CHUNK // 2))  # more than one chunk
+    with pytest.raises(ValueError, match="size cap"):
+        io.copy_private_tree(src, tmp_path / "capped")
+    io.copy_private_tree(src, tmp_path / "free", unbounded=True)
+    assert (tmp_path / "free" / "a.bin").read_bytes() == (src / "a.bin").read_bytes()
+    assert mode(tmp_path / "free" / "a.bin") == 0o600

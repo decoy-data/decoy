@@ -29,7 +29,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import submission
+from scripts.qa import derived_ids, submission
 from scripts.qa.findings import PASS_ID, TESTER_ID, VERSION
 from scripts.qa.sandbox import SandboxError
 
@@ -130,7 +130,7 @@ def check_ids(pass_id: str, tester: str) -> None:
 def container_name(pass_id: str, tester: str, session: str) -> str:
     check_ids(pass_id, session)
     check_ids(pass_id, tester)
-    return f"qa-{pass_id}-{tester}-{session}"
+    return derived_ids.container_name(pass_id, tester, session)
 
 
 def proxy_url(address: str, topo: Topology) -> str:

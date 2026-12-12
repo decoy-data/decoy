@@ -304,7 +304,7 @@ def _copy_and_check(
     folder = source / item.id
     if folder.is_symlink() or not folder.is_dir():
         raise ValueError
-    io.copy_private_tree(folder, copies / item.id)
+    io.copy_private_tree(folder, copies / item.id, unbounded=True)  # the check bounds it
     names, scalars = check_item(item, copies, seed)
     return scalars, corpus_hashes(item, copies, names)
 

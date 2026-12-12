@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, launch, submission, sweep, tokenfile
+from scripts.qa import derived_ids, findings, launch, submission, sweep, tokenfile
 from scripts.qa.sandbox import Result, SandboxError, candidates, result, session, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
@@ -60,16 +60,20 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
     (pass_dir / "needles.txt").write_text("qamark0042\n")
     refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
     (pass_dir / "refusal.json").write_text(refusal.dumps())
+    corpus = pass_dir / "corpus" / "single-csv-s"
+    corpus.mkdir(parents=True)
     write_context(tmp_path / "ctx.toml", persona="P1")
     return argparse.Namespace(
         tester="p1", brief="p1-solo-developer", pass_id="pass-1", run_root=run_root,
         findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml",
-        image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
+        image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[corpus], evidence=None,
         dist=tmp_path / "dist", briefs=BRIEFS, ids=2, time_box=1,
     )  # fmt: skip
 
 
-def write_context(path: Path, persona: str, tester: str = "p1", corpus_item: str = "") -> None:
+def write_context(
+    path: Path, persona: str, tester: str = "p1", corpus_item: str = "single-csv-s"
+) -> None:
     ctx = findings.HarnessContext(
         tester=tester, layer="L3", persona=persona, group="run", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
@@ -318,7 +322,7 @@ def context_with(tmp_path: Path, **over: str) -> findings.HarnessContext:
     base = dict(
         tester="p1", layer="L1", persona="", group="library", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
-        checklist_group="LIB",
+        checklist_group="LIB", corpus_item="single-csv-s",
     )  # fmt: skip
     return findings.HarnessContext(**{**base, **over})
 
@@ -377,8 +381,8 @@ def test_a_session_file_with_an_unknown_or_malformed_member_is_refused(args, edi
         session.SessionConfig.loads(edit(saved))
 
 
-def test_the_longest_tester_id_launches_and_its_findings_reload(args, tmp_path: Path) -> None:
-    longest = "p" * submission.TESTER_ID_MAX
+def test_the_longest_tester_id_launches_and_its_findings_reload(args) -> None:
+    longest = "p" * derived_ids.TESTER_ID_MAX
     args.tester = longest
     write_context(args.context, persona="P1", tester=longest)
     line, done = go(args)
@@ -386,22 +390,34 @@ def test_the_longest_tester_id_launches_and_its_findings_reload(args, tmp_path: 
     records = list((args.findings_root / "pass-1").glob("*.toml"))
     assert len(records) == 2 and all(r.stem.startswith(f"{longest}-") for r in records)
     assert all(submission.ID.fullmatch(r.stem) for r in records)  # every issued id fits the grammar
-    too_long = "p" * (submission.TESTER_ID_MAX + 1)
-    args.tester = too_long
+    args.tester = "p" * (derived_ids.TESTER_ID_MAX + 1)
     with pytest.raises(SandboxError):
         go(args)
 
 
+def test_the_longest_tester_id_can_record_a_refusal_and_a_stall(args) -> None:
+    """Every event id the launcher builds fits the grammar at the longest tester id."""
+    longest = "p" * derived_ids.TESTER_ID_MAX
+    args.tester = longest
+    write_context(args.context, persona="P1", tester=longest)
+    line, _ = go(args, Podman(leak="qamark0042"))
+    assert "findings=0" in line and "refused=2" in line
+    names = sorted(p.stem for p in (args.findings_root / "pass-1" / "events").glob("*.toml"))
+    assert names == [f"{longest}-candidate-refused-{n}" for n in (1, 2)]
+    assert all(submission.ID.fullmatch(n) for n in names)
+    for event in derived_ids.EVENTS:
+        assert submission.ID.fullmatch(derived_ids.event_id(longest, event, 9999))
+
+
 def test_a_launch_mounts_only_the_pass_copy_of_the_testers_item(args) -> None:
     pass_dir = args.run_root / "pass-1"
-    write_context(args.context, persona="P1", corpus_item="single-csv-s")
     mine = pass_dir / "corpus" / "single-csv-s"
     other = pass_dir / "corpus" / "single-tsv-s"
     live = args.run_root.parent / "live" / "single-csv-s"  # the source folder, never mounted
-    for folder in (mine, other, live):
+    for folder in (other, live):
         folder.mkdir(parents=True)
-    for bad in (other, live, mine.parent):
-        args.corpus = [bad]
+    for bad in (other, live, mine.parent, None):
+        args.corpus = [] if bad is None else [bad]
         with pytest.raises(SandboxError, match="corpus mount"):
             go(args)
     args.corpus = [mine, mine]
@@ -412,3 +428,11 @@ def test_a_launch_mounts_only_the_pass_copy_of_the_testers_item(args) -> None:
     go(args, node)
     mounts = [c for cmd in node.calls for c in cmd if "/opt/qa/corpus/" in c]
     assert mounts == [f"{mine}:/opt/qa/corpus/single-csv-s:ro"]
+
+
+def test_a_context_with_no_corpus_item_is_refused_even_for_the_corpus_folder(args) -> None:
+    """No `""` default: an item-less context could mount `<pass>/corpus`, every item at once."""
+    write_context(args.context, persona="P1", corpus_item="")
+    args.corpus = [args.run_root / "pass-1" / "corpus"]
+    with pytest.raises(SandboxError, match="no corpus item"):
+        go(args)
