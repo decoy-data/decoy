@@ -340,28 +340,22 @@ def _file_moves(
     lost: dict[str, object],
     grown: dict[str, object],
     mv: ModuleType,
+    ident: ModuleType,
     renames: Callable[[], Mapping[str, str]],
     read_base: Callable[[str], str | None],
     read_head: Callable[[str], str | None],
 ) -> list[tuple[str, str]]:
-    """A path key moved by a git rename: old path gone, same bytes at the new path, same entry."""
+    """Path keys moved by a git rename. The proof is the shared ``prove`` (rename record, old path
+    gone, identical bytes); this only checks the key is a Markdown path and the entry matches."""
+    shape = ident.Identity("F", root)
     found = []
     for old in sorted(lost):
-        new = renames().get(root + old)
-        if new is None or not new.startswith(root) or not _path_ok(old):
+        key = renames().get(root + old, "")[len(root) :]
+        if not (_path_ok(old) and _path_ok(key) and key in grown):
             continue
-        key = new[len(root) :]
-        if key not in grown or key == old or not _path_ok(key):
-            continue
-        try:
-            same = (
-                read_head(root + old) is None
-                and (text := read_base(root + old)) is not None
-                and text == read_head(new)
-            )
-        except mv.ReadError:
-            same = False
-        if same and mv.entry_match(lost[old], grown[key]):
+        parsed_old, parsed_new = (mv.Parsed("", k, "", ()) for k in (old, key))
+        proof = mv.prove(parsed_old, parsed_new, shape, read_base, read_head, renames)
+        if proof is not None and mv.entry_match(lost[old], grown[key]):
             found.append((old, key))
     return found
 
@@ -402,7 +396,7 @@ def infer(
 
     renames = _Renames(root, sha)
     if file_root is not None:
-        pairs = _file_moves(file_root, lost, grown, mv, renames, read_base, read_head)
+        pairs = _file_moves(file_root, lost, grown, mv, ident, renames, read_base, read_head)
         findings = [f"{sid}: the rename list cannot be read from the checkout"] * renames.failed
         report = [f"{sid}: moved {o} -> {n} (inferred; git rename, same content)" for o, n in pairs]
         return frozenset(n for _, n in pairs), report, findings
