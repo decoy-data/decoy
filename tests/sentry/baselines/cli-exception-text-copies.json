@@ -86,14 +86,6 @@
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
-  "cli/gen/_scaffold.py::scaffold_generate::str(exc)::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/init.py::_decoy_from_mapping::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "cli/init.py::_init::str(exc)::terminal": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
@@ -107,10 +99,6 @@
    "max": 1
   },
   "cli/io/_pipelines.py::resolve_pipeline::exc.message::terminal": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/lang/_scaffold.py::decoy_scaffold::exc.message::raise": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
@@ -143,38 +131,6 @@
    "max": 1
   },
   "cli/project/_new.py::new_command::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_run_all.py::_members_or_fail::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_run_all.py::_project_or_fail::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_run_all.py::only_pipeline::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 2
-  },
-  "cli/project/_scaffold.py::_refuse::exc.message::terminal": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_scan_scaffold.py::_render_or_refuse::exc.message::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_scan_scaffold.py::_render_or_refuse::str(exc)::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_scan_scaffold.py::build_scaffold::str(exc)::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/project/_scan_scaffold.py::refuse_unusable_names::str(exc)::other": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
@@ -243,18 +199,6 @@
    "max": 1
   },
   "cli/run/_value_free.py::value_free_error::exc.message::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/scan.py::_emit_load_error::exc.msg::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/scan.py::_emit_load_error::str(exc)::assign": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/scanning/_multi.py::run_scan::str(exc)::terminal": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },

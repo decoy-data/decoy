@@ -275,7 +275,11 @@ def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:
     from decoy.cli.scanning import _multi
 
     def _raise(*args, **kwargs):
-        raise _multi.ScanUsageError("install 'decoy-engine[vault]' first", "retry.")
+        from decoy_engine.safe_output import SafeText
+
+        raise _multi.ScanUsageError(
+            SafeText.const("install 'decoy-engine[vault]' first"), SafeText.const("retry.")
+        )
 
     monkeypatch.setattr(_multi, "resolve_sources", _raise)
 

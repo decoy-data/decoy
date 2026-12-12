@@ -20,14 +20,15 @@ import sys
 from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 import yaml
 
 from decoy import _mask_secret_guidance
-from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError, describe
+from decoy._atomic import ATOMIC_TARGET_EXISTS, AtomicWriteError
 from decoy._atomic_batch import LocalTarget
+from decoy._safe_messages import text_of
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
@@ -45,6 +46,7 @@ from decoy.cli.project import (
     classify_tokens,
     confirm_overwrites,
     guard_init_outputs,
+    init_text,
     placed_members,
     prepare,
     protected_inputs,
@@ -70,8 +72,10 @@ from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, hint, success
 
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 # `init FILE --preset generate` writes a snapshot beside a YAML config; it has no `.decoy` form.
-_SNAPSHOT_IS_YAML = "init FILE --preset generate writes YAML; name the -o file .yaml or .yml."
 
 _INIT_EPILOG = """\
 Examples:
@@ -187,7 +191,7 @@ def _decoy_from_mapping(
     except ScaffoldError as exc:
         failed = exc
     if failed is not None:
-        refuse(state, failed.message, exit_code=EXIT_RUNTIME)
+        refuse(state, text_of(failed), exit_code=EXIT_RUNTIME)
     return text
 
 
@@ -413,14 +417,14 @@ def _init(
     if destination.yaml is not None:
         guard_init_outputs(state, [destination.yaml], inputs)  # early; the writer checks again
     if kind_refusal is not None:  # after the collision check, before any read
-        refuse(state, kind_refusal.message, code=kind_refusal.code)
+        refuse(state, text_of(kind_refusal), code=kind_refusal.code)
     if (
         preset == "generate"
         and input_file is not None
         and kind == "decoy"
         and out_arg not in (None, "-")
     ):
-        refuse(state, _SNAPSHOT_IS_YAML)
+        refuse(state, init_text.snapshot_is_yaml())
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = destination.name if destination.is_member and destination.name else str(out)
     shown = shown_path(out) if destination.yaml is not None else "-"
@@ -586,7 +590,7 @@ def _write_yaml(
     `replace` holds the outputs whose overwrite was confirmed (`--yes` or the prompt); any other
     file is created only if still absent.
     """
-    failed: str | None = None
+    failed: SafeText | None = None
     lost = False
     try:
         publish_init_files(
@@ -594,11 +598,11 @@ def _write_yaml(
         )
     except AtomicWriteError as exc:
         failed, lost = (
-            f"could not write the scaffold: {describe(exc)}",
+            init_text.scaffold_not_written(exc),
             exc.code == ATOMIC_TARGET_EXISTS,
         )
     if lost:  # created by someone else while the scan ran
-        refuse(state, "The output file already exists.", code=OUTPUT_EXISTS)
+        refuse(state, init_text.output_exists(), code=OUTPUT_EXISTS)
     if failed is not None:
         refuse(state, failed, exit_code=EXIT_RUNTIME)
 

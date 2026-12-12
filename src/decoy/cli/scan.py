@@ -33,9 +33,11 @@ import difflib
 import json as _json
 from enum import Enum
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
+from decoy._safe_messages import text_of
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
@@ -44,6 +46,7 @@ from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
     SampleStrategy,
+    _scan_text,
     diff_scan_sets,
     pii_bucket,
     saved_field_facts,
@@ -55,6 +58,9 @@ from decoy.ui.card import render_card
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import code, hint, risk_high, risk_med, success
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _SCAN_GROUP_HELP = (
     "Profile a dataset for PII and re-identification risk. `decoy scan "
@@ -147,35 +153,26 @@ def _emit_load_error(state: OutputState, scan: Locator, exc: Exception, command_
     (cause line + verb-sentence hint).
     """
     raw_data = _looks_like_raw_data(scan)
-    shown = str(scan)
+    scan_cmd: SafeText | None = None
     if raw_data:
-        label = scan.name
-        message = f"{label} looks like raw data, not a saved scan JSON."
-        scan_cmd = f"decoy scan {shown} --has-header --output scan.json"
+        message = _scan_text.looks_like_raw_data(scan)
+        scan_cmd = _scan_text.scan_it_first(scan)
     elif isinstance(exc, FileNotFoundError):
-        message = f"could not open {shown}: file not found."
-        scan_cmd = None
+        message = _scan_text.load_not_found(scan)
     elif isinstance(exc, _json.JSONDecodeError):
-        message = f"could not parse {shown} as JSON ({exc.msg})."
-        scan_cmd = None
+        message = _scan_text.load_bad_json(scan)  # the decoder's own wording is not copied
     elif isinstance(exc, ScanSetFormatError):
-        message = str(exc)  # fixed text: an exact version tag at most, else table names
-        scan_cmd = None
+        message = text_of(exc)  # typed: an exact version tag at most, else names
     else:
         # An OSError text can quote file content; name the type only.
-        message = f"could not load {shown} ({type(exc).__name__})."
-        scan_cmd = None
+        message = _scan_text.load_failed(scan, exc)
 
     emit_error(
         state,
         command_name,
         message,
-        hint=(
-            f"scan it first: {scan_cmd}"
-            if scan_cmd is not None
-            else "pass the JSON file produced by decoy scan --output scan.json"
-        ),
-        context={"scan": shown},
+        hint=scan_cmd if scan_cmd is not None else _scan_text.pass_scan_json(),
+        context={"scan": str(scan)},
     )
 
 
@@ -196,10 +193,10 @@ def _read_table(scan: Locator, table: str | None) -> dict:
 
 
 # One literal per code, so each can be found with grep.
-_REMOTE_SOURCE = ("source", "scan.remote_source")
-_REMOTE_LAYOUT = ("layout", "scan.remote_layout")
-_REMOTE_OUTPUT = ("output", "scan.remote_output")
-_REMOTE_LIBRARY = ("library", "scan.remote_library")
+_REMOTE_SOURCE = "scan.remote_source"
+_REMOTE_LAYOUT = "scan.remote_layout"
+_REMOTE_OUTPUT = "scan.remote_output"
+_REMOTE_LIBRARY = "scan.remote_library"
 
 
 def _scan(
@@ -307,10 +304,9 @@ def _scan(
         (out, _REMOTE_OUTPUT),
         (library, _REMOTE_LIBRARY),
     ]
-    for raw, (name, code_) in remote:
+    for raw, code_ in remote:
         if raw is not None and is_uri(raw):
-            msg = f"The {name} must be a local file; cloud locations are not supported here."
-            emit_error(state, "scan", msg, code=code_)
+            emit_error(state, "scan", _scan_text.remote_not_local(code_), code=code_)
             raise typer.Exit(code=EXIT_USAGE)
     for raw in sources:  # Click's own wording and usage line, now that no URL is left
         if not Path(raw).exists():
@@ -496,11 +492,11 @@ def _show(
         emit_error(
             state,
             "scan show",
-            f"Field {field!r} not in scan.",
+            _scan_text.field_not_in_scan(field),
             hint=(
-                f"did you mean {suggestion[0]}"
+                _scan_text.did_you_mean(suggestion[0])
                 if suggestion
-                else f"list all fields with decoy scan fields {loc}"
+                else _scan_text.list_fields(loc)
             ),
             context={
                 "scan": str(loc),
@@ -600,8 +596,8 @@ def _diff(
         emit_error(
             state,
             "scan diff",
-            "give OLD and NEW, or --latest alone.",
-            hint="decoy scan diff OLD NEW, or decoy scan diff --latest",
+            _scan_text.diff_arguments(),
+            hint=_scan_text.diff_arguments_hint(),
         )
         raise typer.Exit(code=EXIT_USAGE)
     failure: Exception | None = None
@@ -621,8 +617,8 @@ def _diff(
         emit_error(
             state,
             "scan diff",
-            "only one of OLD or NEW can be `-` (stdin).",
-            hint="pipe one scan, pass the other as a path.",
+            _scan_text.diff_one_stdin(),
+            hint=_scan_text.diff_one_stdin_hint(),
         )
         raise typer.Exit(code=EXIT_USAGE)
 

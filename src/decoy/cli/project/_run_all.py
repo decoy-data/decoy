@@ -26,11 +26,12 @@ import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import NoReturn
+from typing import TYPE_CHECKING, NoReturn
 
 import typer
 from rich.table import Table
 
+from decoy._safe_messages import text_of
 from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, PRECEDENCE
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
@@ -44,14 +45,21 @@ from decoy.cli.io import (
     list_pipelines,
     member_ref,
 )
+from decoy.cli.project import _init_text
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 _RUN_CODES = frozenset(PRECEDENCE)
-_INIT_HINT = "Make one with `decoy init <name>`."
 
 
 def _fail(
-    state: OutputState, message: str, *, code: str | None = None, hint: str | None = None
+    state: OutputState,
+    message: SafeText,
+    *,
+    code: str | None = None,
+    hint: SafeText | None = None,
 ) -> NoReturn:
     emit_error(state, "run", message, code=code, hint=hint)
     raise typer.Exit(code=EXIT_USAGE)
@@ -66,7 +74,7 @@ def _project_or_fail(state: OutputState, ctx: typer.Context) -> tuple[Project, l
         return project, list_pipelines(project)
     except LayoutError as exc:
         failure = exc
-    _fail(state, failure.message, code=failure.code)
+    _fail(state, text_of(failure), code=failure.code)
 
 
 def _members_or_fail(state: OutputState, project: Project) -> list[PipelineEntry]:
@@ -75,7 +83,7 @@ def _members_or_fail(state: OutputState, project: Project) -> list[PipelineEntry
         return list_pipelines(project)
     except LayoutError as exc:
         failure = exc
-    _fail(state, failure.message, code=failure.code)
+    _fail(state, text_of(failure), code=failure.code)
 
 
 def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
@@ -91,7 +99,7 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     else:
         failure = None
     if failure is not None:
-        _fail(state, failure.message, code=failure.code)
+        _fail(state, text_of(failure), code=failure.code)
     if project.implicit:
         raise typer.BadParameter(
             "Missing argument 'CONFIG'. Name a pipeline or give its path, or run inside a "
@@ -101,21 +109,18 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
         )
     entries = _members_or_fail(state, project)
     if not entries:
-        _fail(state, f"No pipelines in {project.root}.", hint=_INIT_HINT)
+        message, hint = _init_text.no_pipelines(project.root)
+        _fail(state, message, hint=hint)
     if len(entries) > 1:
-        names = ", ".join(e.name for e in entries)
-        _fail(
-            state,
-            f"{project.root} has {len(entries)} pipelines: {names}.",
-            hint="name one, or run them all with `decoy run --all`.",
-        )
+        message, hint = _init_text.several_pipelines(project.root, [e.name for e in entries])
+        _fail(state, message, hint=hint)
     if state.mode is OutputMode.default:
         state.err_console.print(f"Running the only pipeline: {entries[0].name}", markup=False)
     try:
         return member_ref(project, entries[0].name)
     except LayoutError as exc:
         failure = exc
-    _fail(state, failure.message, code=failure.code)
+    _fail(state, text_of(failure), code=failure.code)
 
 
 def _effective(returncode: int | None, payload: object) -> int:
@@ -205,16 +210,14 @@ def run_all(
     each name one file; `flags` and `env` are what each child gets besides the fixed command.
     """
     if named:
-        _fail(state, "--all runs every pipeline of the project, so it takes no pipeline name.")
+        _fail(state, _init_text.all_takes_no_name())
     if refused:
-        _fail(
-            state,
-            f"{', '.join(refused)} names one file, and --all would write it once per pipeline.",
-            hint="run the pipelines one at a time to use it.",
-        )
+        message, hint = _init_text.all_refuses_flags(refused)
+        _fail(state, message, hint=hint)
     project, entries = _project_or_fail(state, ctx)
     if not entries:
-        _fail(state, f"No pipelines in {project.root}.", hint=_INIT_HINT)
+        message, hint = _init_text.no_pipelines(project.root)
+        _fail(state, message, hint=hint)
     records: list[dict] = []
     rows: list[tuple[str, int, str]] = []
     for position, entry in enumerate(entries, start=1):
@@ -246,5 +249,5 @@ def run_all(
         _render(state, rows, summary)
     elif summary != EXIT_OK:
         failed = sum(1 for r in rows if r[1])
-        emit_error(state, "run", f"{failed} of {len(rows)} pipelines failed.")
+        emit_error(state, "run", _init_text.pipelines_failed(failed, len(rows)))
     raise typer.Exit(code=summary)

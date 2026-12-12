@@ -22,9 +22,11 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 
 from decoy import _mask_secret_guidance
+from decoy._safe_messages import text_of
 from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_refusal_fields
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.io import is_uri
+from decoy.cli.project import _init_text
 from decoy.cli.project._columns import (
     UnsafeNameError,
     check_names,
@@ -41,6 +43,7 @@ from decoy.cli.project._init_errors import (
     SOURCE_EMPTY,
     ScaffoldError,
 )
+from decoy.cli.project._init_text import ScanFlag
 from decoy.cli.project._init_writes import confirm_overwrites, guard_init_outputs
 from decoy.cli.project._scaffold import (
     Placement,
@@ -71,20 +74,15 @@ from decoy.ui.theme import hint, success
 if TYPE_CHECKING:
     from decoy_engine.profiling import ScanSet, StarterConfig
 
+    from decoy._safe_messages import SafeText
+
 # Builds the `.decoy` text: `decoy.cli.lang.decoy_scaffold`, handed in by `cli/init.py` so this
 # module (which `decoy run` reaches) does not import the language commands.
 DecoyText = Callable[..., str]
 
-_REMOTE = "decoy init reads local files only; cloud sources are not supported here."
-_OUTPUT_EXISTS = "The output file already exists."
-_OUTPUT_EXISTS_HINT = "rerun with --yes to replace it."
 # Engine 0.28.15 writes no seed unless one is passed, and the `.decoy` writer refuses a pipeline
 # with none. The scaffold keeps the seed it always had.
 STARTER_SEED = 42
-HEADER_SUSPECT = (
-    "A file looks like it has no header row. For one file, run again with --no-header and "
-    "--column-names A,B,... (one name per column)."
-)
 
 
 @dataclass(frozen=True)
@@ -99,18 +97,18 @@ class ScanOptions:
     detectors: str | None
     ner_model: str | None
 
-    def given_flags(self) -> str:
-        """The scan flags the user typed, comma-joined; empty when none."""
+    def given_flags(self) -> list[ScanFlag]:
+        """The scan flags the user typed, in a fixed order; empty when none."""
         flags = {
-            "--has-header/--no-header": self.has_header,
-            "--column-names": self.column_names,
-            "--format": self.fmt,
-            "--layout": self.layout,
-            "--rows": self.rows,
-            "--detectors": self.detectors,
-            "--ner-model": self.ner_model,
+            ScanFlag.HEADER: self.has_header,
+            ScanFlag.COLUMN_NAMES: self.column_names,
+            ScanFlag.FORMAT: self.fmt,
+            ScanFlag.LAYOUT: self.layout,
+            ScanFlag.ROWS: self.rows,
+            ScanFlag.DETECTORS: self.detectors,
+            ScanFlag.NER_MODEL: self.ner_model,
         }
-        return ", ".join(flag for flag, value in flags.items() if value is not None)
+        return [flag for flag, value in flags.items() if value is not None]
 
 
 @dataclass(frozen=True)
@@ -155,10 +153,10 @@ class _Contained:
 
 def refuse(
     state: OutputState,
-    message: str,
+    message: SafeText,
     *,
     code: str | None = None,
-    hint: str | None = None,
+    hint: SafeText | None = None,
     exit_code: int = EXIT_USAGE,
 ) -> NoReturn:
     """Print a fixed-text refusal and exit. Nothing here is built from a cell value."""
@@ -174,11 +172,11 @@ def refuse_unusable_names(state: OutputState, raw: Iterable[str | None]) -> None
     """
     given = [r for r in raw if r is not None]
     if any(is_uri(r) for r in given):
-        refuse(state, _REMOTE, code=REMOTE_SOURCE)
+        refuse(state, _init_text.remote_source(), code=REMOTE_SOURCE)
     try:
         check_text(*given)
     except UnsafeNameError as exc:
-        refuse(state, str(exc), code=exc.code)
+        refuse(state, text_of(exc), code=exc.code)
 
 
 def check_destination(
@@ -190,14 +188,19 @@ def check_destination(
     outputs whose overwrite is confirmed, for the writer.
     """
     if destination.is_stdout and state.mode is OutputMode.json:
-        refuse(state, "-o - prints the pipeline on stdout, which --json also uses.")
+        refuse(state, _init_text.stdout_with_json())
     out = destination.yaml
     if out is None:
         return frozenset()
     guard_init_outputs(state, [out], inputs)
 
     def refuse_existing(_path: Path) -> NoReturn:
-        refuse(state, _OUTPUT_EXISTS, code=OUTPUT_EXISTS, hint=_OUTPUT_EXISTS_HINT)
+        refuse(
+            state,
+            _init_text.output_exists(),
+            code=OUTPUT_EXISTS,
+            hint=_init_text.output_exists_hint(),
+        )
 
     return confirm_overwrites(state, [out], yes=yes, refuse_existing=refuse_existing, prompt=False)
 
@@ -266,16 +269,12 @@ def classify_tokens(
     refused; with nothing to scan it is refused too, before placement can prompt or write.
     """
     if source is not None and not source.strip():  # an unset shell variable is not "absent"
-        refuse(state, "--source is empty; name a data file.", code=SOURCE_EMPTY)
+        refuse(state, _init_text.source_empty(), code=SOURCE_EMPTY)
     flags = o.given_flags()
     if flags and preset is not None:
-        refuse(
-            state,
-            f"{flags} only apply when init scans data files; drop them or --preset.",
-            code=SCAN_FLAG_WITH_PRESET,
-        )
+        refuse(state, _init_text.flags_with_preset(flags), code=SCAN_FLAG_WITH_PRESET)
     if flags and preset is None and source is None and not given:
-        refuse(state, f"{flags} need a data file to scan; name one.", code=SCAN_FLAG_WITHOUT_SOURCE)
+        refuse(state, _init_text.flags_without_source(flags), code=SCAN_FLAG_WITHOUT_SOURCE)
     suffix = any(is_fixed_width_path(Path(t)) for t in given)
     return preset is None and source is None and bool(given) and bool(flags or suffix)
 
@@ -346,7 +345,7 @@ def build_scaffold(
 ) -> Scaffold:
     """Scan `sources` once and return the scaffold text, as `kind`. Exits through `typer.Exit`
     on a refusal."""
-    gate_refusal: tuple[str, str | None] | None = None
+    gate_refusal: tuple[SafeText, str | None] | None = None
     rows = DEFAULT_SCAN_ROWS if options.rows is None else options.rows
     try:
         descriptors, shown = resolve_sources(
@@ -360,7 +359,7 @@ def build_scaffold(
         check_scan_options(rows, "head")
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, DetectorsUsageError) as exc:
-        refuse(state, str(exc), hint=getattr(exc, "hint_text", None))
+        refuse(state, text_of(exc), hint=getattr(exc, "hint_text", None))
     except scan_gate_refusals() as exc:
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
@@ -436,22 +435,22 @@ def _render_or_refuse(
     except ScaffoldError as exc:
         failed = exc
     if unsafe is not None:
-        refuse(state, str(unsafe), code=unsafe.code)
+        refuse(state, text_of(unsafe), code=unsafe.code)
     if failed is not None:
-        refuse(state, failed.message, exit_code=EXIT_RUNTIME)
+        refuse(state, text_of(failed), exit_code=EXIT_RUNTIME)
     return body
 
 
 def _starter(
     result: ScanSet, descriptors: dict[str, dict[str, Any]], shown: dict[str, Locator]
-) -> tuple[StarterConfig | None, tuple[str, str | None, int] | None]:
+) -> tuple[StarterConfig | None, tuple[SafeText, str | None, int] | None]:
     """`starter_config` for the scan, or a `(message, code, exit)` refusal. Never the exception."""
     from decoy_engine import reasons
     from decoy_engine.config import PipelineConfigError
     from decoy_engine.profiling import starter_config
 
     targets = {name: _target(descriptors[name], shown[name]) for name in descriptors}
-    problem: tuple[str, str | None, int] | None = None
+    problem: tuple[SafeText, str | None, int] | None = None
     built = None
     with _Contained() as starting:
         try:
@@ -459,16 +458,12 @@ def _starter(
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:
-                problem = (HEADER_SUSPECT, HEADER_SUSPECT_CODE, EXIT_USAGE)
+                problem = (_init_text.header_suspect(), HEADER_SUSPECT_CODE, EXIT_USAGE)
             else:
                 message, code = scan_refusal_fields(exc)
                 problem = (message, code, EXIT_USAGE)
     if starting.error is not None:
-        problem = (
-            f"the starter config failed: {type(starting.error).__name__}.",
-            None,
-            EXIT_RUNTIME,
-        )
+        problem = (_init_text.starter_failed(starting.error), None, EXIT_RUNTIME)
     return built, problem
 
 
@@ -484,12 +479,10 @@ def _check_config(state: OutputState, config: dict[str, Any]) -> None:
     with _Contained() as checking:
         parse_pipeline_config(config)
     if checking.error is not None:
-        message = f"the scaffold failed PipelineConfig validation: {type(checking.error).__name__}."
-        refuse(state, message, exit_code=EXIT_RUNTIME)
+        refuse(state, _init_text.scaffold_invalid(checking.error), exit_code=EXIT_RUNTIME)
 
 
 __all__ = [
-    "HEADER_SUSPECT",
     "Scaffold",
     "ScanOptions",
     "build_scaffold",

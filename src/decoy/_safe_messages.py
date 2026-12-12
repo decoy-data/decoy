@@ -263,6 +263,11 @@ def message_of(exc: BaseException) -> SafeText | None:
     return value if type(value) is SafeText else None
 
 
+def text_of(exc: BaseException) -> SafeText:
+    """The typed text `exc` was raised with, else its closed class label. A sink reads this."""
+    return message_of(exc) or label_of(exc)
+
+
 class SafeMessageError(Exception):
     """Base of a CLI error whose text is typed. `str(exc)` and `args` read as the text does."""
 

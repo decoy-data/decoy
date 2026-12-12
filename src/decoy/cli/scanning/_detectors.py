@@ -14,13 +14,18 @@ set from its per-process cache). Everything printed is source names, model ids a
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
+from decoy._safe_messages import SafeMessageError
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import load_detector_set
+from decoy.cli.scanning import _scan_text
 from decoy.ui.output import OutputState, emit_error
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 DETECTORS_OPTION: Any = typer.Option(
     None,
@@ -37,13 +42,9 @@ NER_MODEL_OPTION: Any = typer.Option(
     help="NER model package to use with --detectors ner (default: en_core_web_sm).",
 )
 
-_BAD_LIST = "--detectors takes classifier and ner, each once; regex always runs."
-_BAD_MODEL = "--ner-model must be a plain package name."
-_NEEDS_NER = "--ner-model needs ner in --detectors."
 
-
-class DetectorsUsageError(Exception):
-    """A bad `--detectors` or `--ner-model`, found before any file is read. Fixed text only."""
+class DetectorsUsageError(SafeMessageError):
+    """A bad `--detectors` or `--ner-model`, found before any file is read. Typed fixed text."""
 
 
 # The engine reads `pre_scan` only inside a whole pipeline, so the options ride in the smallest
@@ -68,7 +69,7 @@ def resolve_pre_scan(detectors: str | None, ner_model: str | None) -> Any:
     pre_scan: dict[str, Any] = {"detectors": names}
     if ner_model is not None:
         pre_scan["ner_model"] = ner_model
-    problem: str | None = None
+    problem: SafeText | None = None
     parsed = None
     try:
         parsed = parse_pipeline_config({**_SHELL, "pre_scan": pre_scan}).pre_scan
@@ -77,9 +78,13 @@ def resolve_pre_scan(detectors: str | None, ner_model: str | None) -> Any:
         codes = {str(p.code) for p in exc.problems}
         at_model = any(str(p.location).endswith("ner_model") for p in exc.problems)
         if str(reasons.config.PRE_SCAN_NER_INACTIVE) in codes:
-            problem = _NEEDS_NER  # the engine's own cross-field rule, mapped to fixed text
+            problem = (
+                _scan_text.detectors_needs_ner()
+            )  # the engine's own cross-field rule, mapped to fixed text
         else:
-            problem = _BAD_MODEL if at_model else _BAD_LIST
+            problem = (
+                _scan_text.detectors_bad_model() if at_model else _scan_text.detectors_bad_list()
+            )
     if problem is not None:
         raise DetectorsUsageError(problem)
     return None if parsed.detectors == ("regex",) else parsed
@@ -102,7 +107,7 @@ def preflight(
     emit_error(
         state,
         command,
-        f"the {refused.source} model {refused.model_id} cannot run here.",
+        _scan_text.model_cannot_run(refused.source, refused.model_id),
         code=refused.reason,
         hint=hint(refused),
         context=where,

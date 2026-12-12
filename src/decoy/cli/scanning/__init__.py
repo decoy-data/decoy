@@ -42,6 +42,7 @@ from decoy.cli.scanning._save import (
     check_savable,
 )
 from decoy.cli.scanning._saved import DIFF_LIBRARY_OPTION, LATEST_OPTION, resolve_pair
+from decoy.cli.scanning._scan_text import dataframe_options
 
 __all__ = [
     "API_SPELLING",
@@ -65,6 +66,7 @@ __all__ = [
     "check_savable",
     "check_scan_options",
     "core_bytes",
+    "dataframe_options",
     "detector_members",
     "detectors_line",
     "diff_scan_sets",
