@@ -230,14 +230,16 @@ def atomic_write_text(code: str, number: int | None) -> SafeText:
 _FIELD = "_safe_message"
 _BUILDER = "_safe_builder"
 _FALLBACK = "_safe_fallback"
-# What loading the engine or building text from it can raise: a missing module, an OSError from a
-# native dependency, a bad build, a missing table key. The same set `record_sink_miss` guards.
+# What a missing, broken or partly installed engine can raise at import or when text is rendered:
+# a missing module, an OSError from a native dependency, a truncated module (SyntaxError), a bad
+# build, a missing table key. The set `record_sink_miss` guards, plus SyntaxError.
 _TEXT_FAILURES = (
     AttributeError,
     ImportError,
     LookupError,
     OSError,
     RuntimeError,
+    SyntaxError,
     TypeError,
     ValueError,
 )

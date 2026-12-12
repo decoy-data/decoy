@@ -18,7 +18,11 @@ import pytest
 
 from decoy import _mask_secret
 
-BREAKS = ["raise ImportError('simulated unavailable engine')", "raise OSError('native lib')"]
+BREAKS = [
+    "raise ImportError('simulated unavailable engine')",
+    "raise OSError('native lib')",
+    "x = (",  # a truncated module: SyntaxError on import
+]
 
 
 def _decoy(tmp_path: Path, break_with: str, *args: str) -> subprocess.CompletedProcess[str]:
@@ -68,3 +72,37 @@ def test_a_mask_secret_given_twice_keeps_its_usage_error_without_the_engine(
     assert result.returncode == 1, result.stderr
     assert json.loads(result.stdout)["error"] == _mask_secret.BOTH_SET
     assert "FIRST" not in result.stdout and "SECOND" not in result.stdout
+
+
+_RECORD = """
+import sys
+
+attempts = []
+
+
+class Finder:
+    def find_spec(self, name, path=None, target=None):
+        if name.split(".")[0] == "decoy_engine":
+            attempts.append(name)
+            raise ImportError("blocked")
+        return None
+
+
+sys.meta_path.insert(0, Finder())
+from decoy._mask_secret import BOTH_SET, MaskSecretFlagError
+from decoy._resources import ResourceError
+
+built = [ResourceError("--threads", "count"), MaskSecretFlagError(BOTH_SET)]
+assert attempts == [], attempts
+shown = [str(e.shown) for e in built]
+assert attempts, "display should try the engine"
+print(shown[0] == str(built[0]), shown[1] == BOTH_SET)
+"""
+
+
+def test_a_lazy_error_tries_no_engine_import_until_it_is_shown(tmp_path: Path) -> None:
+    result = subprocess.run(
+        [sys.executable, "-c", _RECORD], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "True True"
