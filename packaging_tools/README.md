@@ -50,6 +50,9 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
   the key once through `_rel_key.release_key()`, signs, and ends in `candidate.verify_release_set`
   with the expectations it signed from. A refused run leaves no `candidate.json`. It has no
   command line yet.
+- **Bundle contents:** `build_bundle.assemble_stage` copies `LICENSE.md` and `NOTICE` to the
+  stage root. On the release path `_rel_inputs.stage` also adds `sbom.cdx.json`, made from the
+  stage's own `dist-info` records (`stage_pins`, `add_sbom`); the manifest covers all three.
 
 Generate a dev/bootstrap keypair:
 

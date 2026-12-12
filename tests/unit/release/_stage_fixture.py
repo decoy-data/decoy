@@ -64,9 +64,21 @@ def write_installed(python_bin: str | Path) -> None:
     target.write_text("installed\n", encoding="utf-8")
 
 
-def install_spy(calls: list[dict[str, Any]]) -> types.SimpleNamespace:
+def write_dist_info(site: Path, name: str, version: str) -> None:
+    """The `dist-info` record `pip install` leaves in ``site`` for one distribution (METADATA only)."""
+    record = site / f"{name.replace('-', '_')}-{version}.dist-info"
+    record.mkdir(parents=True, exist_ok=True)
+    (record / "METADATA").write_text(
+        f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n", encoding="utf-8"
+    )
+
+
+def install_spy(
+    calls: list[dict[str, Any]], extra_dists: tuple[tuple[str, str], ...] = ()
+) -> types.SimpleNamespace:
     """A stand-in for the `subprocess` module of `build_bundle`: records each call and writes
-    the fake installed file."""
+    the fake installed file, the `dist-info` of the root (the version of its `decoy-cli==` pin)
+    and of each name and version in ``extra_dists``."""
 
     def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         links = Path(cmd[cmd.index("--find-links") + 1])
@@ -74,6 +86,11 @@ def install_spy(calls: list[dict[str, Any]]) -> types.SimpleNamespace:
             {"argv": list(cmd), "links": sorted(p.name for p in links.iterdir()), **kwargs}
         )
         write_installed(cmd[0])
+        root_pin = next(arg for arg in cmd if arg.startswith("decoy-cli=="))
+        site = Path(cmd[0]).parent.parent / "lib/python3.12/site-packages"
+        write_dist_info(site, "decoy-cli", root_pin.split("==", 1)[1])
+        for name, version in extra_dists:
+            write_dist_info(site, name, version)
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     return types.SimpleNamespace(run=run, PIPE=subprocess.PIPE)

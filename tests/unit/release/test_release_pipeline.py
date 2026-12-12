@@ -403,6 +403,8 @@ def _stage(
 
     monkeypatch.setattr(rel, "subprocess", types.SimpleNamespace(run=through, PIPE=subprocess.PIPE))
     monkeypatch.setattr(build_bundle, "subprocess", install_spy(installs))
+    # The SBOM tool needs uv and the network; `test_stage_sbom.py` runs the real call path.
+    monkeypatch.setattr(rel, "make_sbom", lambda pins, version, work: b"{}")
     ctl = tmp_path / "ctl"
     py = make_interpreter(tmp_path / "py", ctl, version, platform)
     (ctl / "exit").write_text(f"{exit_code}\n", encoding="utf-8")

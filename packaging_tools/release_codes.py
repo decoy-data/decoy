@@ -43,6 +43,8 @@ class ReleaseCode(enum.Enum):
     smoke_template_failed = "smoke_template_failed"
     smoke_step_error = "smoke_step_error"
     smoke_temp_root_left = "smoke_temp_root_left"
+    # build_bundle.py: the files a bundle carries at its root.
+    bundle_legal_file_missing = "bundle_legal_file_missing"
     # scripts/release/_rel_inputs.py: the pinned release inputs and the one subprocess boundary.
     release_tool_refused = "release_tool_refused"
     release_tool_failed = "release_tool_failed"
