@@ -23,7 +23,14 @@ import typer
 
 from decoy._version import __version__
 from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
-from decoy.distribution import installer, key_rotation, layout, release_key, trust_state
+from decoy.distribution import (
+    install_text,
+    installer,
+    key_rotation,
+    layout,
+    release_key,
+    trust_state,
+)
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import TrustCode, UnknownFormat
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
@@ -31,6 +38,7 @@ from decoy.ui.theme import hint, success
 
 if TYPE_CHECKING:
     from decoy import _outbound
+    from decoy._safe_messages import SafeText
 
 UPGRADE_EPILOG = """\
 Examples:
@@ -51,31 +59,10 @@ release key before anything is swapped. A bad signature or checksum refuses the 
 
 _T = TypeVar("_T")
 
-_INSTALLER_HINT = (
-    f"download the latest installer from {vd.DOWNLOAD_PAGE_URL} and run it with --replace; "
-    "it keeps your settings."
-)
-
-# One fixed line per trust code: the registry (`errors.TrustCode`) names the codes, and this table
-# is the only place that words them. Nothing from a document, key or state file reaches a line.
-TRUST_TEXT: dict[TrustCode, str] = {
-    TrustCode.SIGNATURE_INVALID: "version-document signature INVALID -- refusing (possible tampering).",
-    TrustCode.KEY_REVOKED: "the update channel is signed with a release key this install has revoked",
-    TrustCode.ROTATION_INVALID: "the key rotation statement in the update channel is not valid",
-    TrustCode.ROTATION_REPLAYED: "the key rotation statement is older than one this install accepted",
-    TrustCode.ROTATION_UNAVAILABLE: "this build cannot follow a key rotation",
-    TrustCode.FORMAT_UNKNOWN: "the update channel uses a format this decoy cannot read",
-    TrustCode.ROLLBACK_KEY_ROTATED: "that version was signed before the release key rotated",
-}
-TRUST_HINT: dict[TrustCode, str] = {
-    TrustCode.KEY_REVOKED: _INSTALLER_HINT,
-    TrustCode.ROTATION_UNAVAILABLE: _INSTALLER_HINT,
-    TrustCode.FORMAT_UNKNOWN: _INSTALLER_HINT,
-    TrustCode.ROLLBACK_KEY_ROTATED: (
-        "if it was re-published under the new key, install it again with "
-        "`decoy upgrade --force --version <version>`."
-    ),
-}
+# One fixed line per trust code: `distribution.install_text` is the only place that words them.
+# Nothing from a document, key or state file reaches a line.
+TRUST_TEXT = install_text.TRUST_TEXT
+TRUST_HINT = install_text.TRUST_HINT
 _FAILURES = (
     release_key.NoPinnedKeyError,
     key_rotation.TrustRefusal,
@@ -108,11 +95,10 @@ def _refuse_scheme(state, url: str) -> None:
     except _outbound.OutboundRefused as exc:
         refused = exc
     if refused is not None:
-        allowed = " or ".join(_outbound.allowed_schemes("upgrade_document"))
         emit_error(
             state,
             "upgrade",
-            f"the version-document URL scheme is not allowed (use {allowed}).",
+            install_text.scheme_refused(_outbound.allowed_schemes("upgrade_document")),
             code=refused.code,
         )
         raise typer.Exit(code=EXIT_USAGE)
@@ -143,8 +129,8 @@ def upgrade(
         emit_error(
             state,
             "upgrade",
-            "`decoy upgrade` manages a bundled install, but this looks like a pip/dev install.",
-            hint="upgrade it the way you installed it (e.g. `pip install -U decoy-cli`).",
+            install_text.not_managed(),
+            hint=install_text.not_managed_hint(),
         )
         raise typer.Exit(code=EXIT_USAGE)
 
@@ -152,7 +138,7 @@ def upgrade(
     _guarded(
         state,
         key_rotation.require_pinned_key,
-        "this build carries no pinned release key.",
+        install_text.no_pinned_key(),
         "upgrade_no_key",
     )
 
@@ -173,7 +159,7 @@ def upgrade(
         outcome = _guarded(
             state,
             lambda: installer.activate_local_version(version, home=home),
-            "could not activate the installed version",
+            install_text.activate_failed(),
             "upgrade_activate_failed",
         )
         _report_outcome(state, outcome, "activated")
@@ -189,31 +175,34 @@ def upgrade(
         failure = exc
     # Refused outside the `except`, so no `__context__` carries the URL (defect class 3).
     if isinstance(failure, _outbound.OutboundRefused):
-        _refuse(state, _outbound_text(failure, "the version endpoint"), failure.code, failure)
-    if failure is not None:
         _refuse(
-            state, "could not reach the version endpoint", "upgrade_endpoint_unreachable", failure
+            state,
+            install_text.outbound_refused(failure.code, endpoint=True),
+            failure.code,
+            failure,
         )
+    if failure is not None:
+        _refuse(state, install_text.endpoint_unreachable(), "upgrade_endpoint_unreachable", failure)
 
     # The trust decision: which key verifies the document, and what a rotation changes. The same
     # question is asked again under the install lock, which is the one that counts.
     decision = _guarded(
         state,
         lambda: key_rotation.resolve_main_key(doc_bytes, doc_sig, home),
-        "version document failed the freshness check",
+        install_text.freshness_failed(),
         "upgrade_document_stale",
     )
     doc = _guarded(
         state,
         lambda: vd.parse_document(doc_bytes),
-        "version document rejected",
+        install_text.document_rejected(),
         "upgrade_document_rejected",
     )
     # --check is read-only, so it enforces freshness but does not advance the state.
     _guarded(
         state,
         lambda: installer.check_document_freshness(doc, home, decision, record=False),
-        "version document failed the freshness check",
+        install_text.freshness_failed(),
         "upgrade_document_stale",
     )
     latest = doc.get("latest")
@@ -224,7 +213,7 @@ def upgrade(
         stored_epoch = _guarded(
             state,
             lambda: trust_state.read_trust_state(home).epoch,
-            "version document failed the freshness check",
+            install_text.freshness_failed(),
             "upgrade_document_stale",
         )
         if not check and decision.epoch > stored_epoch:
@@ -232,7 +221,7 @@ def upgrade(
             _guarded(
                 state,
                 lambda: installer.record_trust(doc_bytes, doc_sig, home),
-                "the upgrade failed and the installed runtime is unchanged",
+                install_text.install_failed(),
                 "upgrade_install_failed",
             )
         if state.mode is OutputMode.json:
@@ -289,7 +278,7 @@ def upgrade(
     if isinstance(install_failure, _outbound.OutboundRefused):
         _refuse(
             state,
-            _outbound_text(install_failure, "a download"),
+            install_text.outbound_refused(install_failure.code, endpoint=False),
             install_failure.code,
             install_failure,
         )
@@ -297,7 +286,7 @@ def upgrade(
         _fail(
             state,
             install_failure,
-            "the upgrade failed and the installed runtime is unchanged",
+            install_text.install_failed(),
             "upgrade_install_failed",
         )
 
@@ -305,14 +294,7 @@ def upgrade(
     raise typer.Exit(code=EXIT_OK)
 
 
-def _outbound_text(exc, what: str) -> str:
-    """Fixed text for an outbound refusal, chosen by its code."""
-    if exc.code == "url_redirect_refused":
-        return f"{what} redirected somewhere not allowed"
-    return f"{what} uses a URL scheme that is not allowed"
-
-
-def _guarded(state, call: Callable[[], _T], message: str, code: str) -> _T:
+def _guarded(state, call: Callable[[], _T], message: SafeText, code: str) -> _T:
     """Run one step of the upgrade. A failure becomes a coded refusal, raised after the `except`
     block closes so the exception cannot ride along in `__context__`."""
     failure: BaseException | None = None
@@ -326,31 +308,36 @@ def _guarded(state, call: Callable[[], _T], message: str, code: str) -> _T:
     return result  # type: ignore[return-value]
 
 
-def _fail(state, failure: BaseException, message: str, code: str) -> NoReturn:
+def _fail(state, failure: BaseException, message: SafeText, code: str) -> NoReturn:
     """Pick the output for a failed step: no pinned key, a trust refusal (its own code and
     text, even when raised under the lock), or the step's generic refusal."""
     if isinstance(failure, release_key.NoPinnedKeyError):
-        emit_error(
-            state, "upgrade", "this build carries no pinned release key.", code="upgrade_no_key"
-        )
+        emit_error(state, "upgrade", install_text.no_pinned_key(), code="upgrade_no_key")
         raise typer.Exit(code=EXIT_USAGE) from None
     if isinstance(failure, (key_rotation.TrustRefusal, UnknownFormat)):
         trust = failure.code
         if trust is TrustCode.SIGNATURE_INVALID:
-            emit_error(state, "upgrade", TRUST_TEXT[trust], code=trust.value)
+            emit_error(state, "upgrade", TRUST_TEXT[trust](), code=trust.value)
             raise typer.Exit(code=EXIT_RUNTIME) from None
-        _refuse(state, TRUST_TEXT[trust], trust.value, failure, hint=TRUST_HINT.get(trust))
+        hint_of = TRUST_HINT.get(trust)
+        _refuse(
+            state,
+            TRUST_TEXT[trust](),
+            trust.value,
+            failure,
+            hint=None if hint_of is None else hint_of(),
+        )
     _refuse(state, message, code, failure)
 
 
 def _refuse(
-    state, message: str, code: str, exc: BaseException, *, hint: str | None = None
+    state, message: SafeText, code: str, exc: BaseException, *, hint: SafeText | None = None
 ) -> NoReturn:
     """Fixed text and a code, plus the exception type, then exit. Never `str(exc)`: a network,
     installer or version-document error can quote the `--url` (credentials included), a system
     message or a literal from the document. The exit drops the chain (`from None`) for the same
     reason, so the exception cannot sit in `__cause__`."""
-    emit_error(state, "upgrade", f"{message}: {type(exc).__name__}.", code=code, hint=hint)
+    emit_error(state, "upgrade", install_text.failure_line(message, exc), code=code, hint=hint)
     raise typer.Exit(code=EXIT_RUNTIME) from None
 
 

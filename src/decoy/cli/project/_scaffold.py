@@ -19,11 +19,12 @@ import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, NoReturn
+from typing import TYPE_CHECKING, Literal, NoReturn
 
 import typer
 
 from decoy._config_file import PIPELINE_SUFFIXES, is_decoy_path
+from decoy._safe_messages import SafeMessageError, text_of
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import (
     PIPELINE_NAME_INVALID,
@@ -39,13 +40,12 @@ from decoy.cli.io import (
     member_has_link,
     name_slug,
 )
-from decoy.cli.project._init_errors import (
-    OUTPUT_KIND,
-    OUTPUT_KIND_CONFLICT,
-    OUTPUT_KIND_CONFLICT_TEXT,
-    OUTPUT_KIND_TEXT,
-)
+from decoy.cli.project import _init_text
+from decoy.cli.project._init_errors import OUTPUT_KIND, OUTPUT_KIND_CONFLICT
 from decoy.ui.output import OutputMode, OutputState, emit_error
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # The one table of source file types `init` scaffolds from: suffix to (format, csv delimiter).
 SOURCE_SUFFIXES: dict[str, tuple[str, str | None]] = {
@@ -61,12 +61,11 @@ ScaffoldKind = Literal["yaml", "decoy"]
 _YAML_SUFFIXES = tuple(suffix for suffix in PIPELINE_SUFFIXES if not is_decoy_path(suffix))
 
 
-class ScaffoldRefused(Exception):
-    """A usage refusal with fixed text. `code` is None unless the refusal is an `init.*` one."""
+class ScaffoldRefused(SafeMessageError):
+    """A usage refusal with typed fixed text. `code` is None unless the refusal is an `init.*` one."""
 
-    def __init__(self, message: str, code: str | None = None) -> None:
+    def __init__(self, message: SafeText, code: str | None = None) -> None:
         super().__init__(message)
-        self.message = message
         self.code = code
 
 
@@ -103,17 +102,17 @@ def split_argument(token: str | None, source: Path | None) -> Argument:
     of becoming a pipeline called `missing.csv`.
     """
     if source is not None and not source.is_file():
-        raise ScaffoldRefused(f"{source} does not exist.")
+        raise ScaffoldRefused(_init_text.source_missing(source))
     if token is None:
         return Argument(None, source)
     is_data = token.lower().endswith(DATA_SUFFIXES)
     # An extensionless name that happens to match a file is still a name.
     if (Path(token).suffix or looks_like_path(token)) and os.path.isfile(token):
         if source is not None:
-            raise ScaffoldRefused("Give the source file once: as the argument or with --source.")
+            raise ScaffoldRefused(_init_text.source_given_twice())
         return Argument(None, Path(token))
     if is_data:
-        raise ScaffoldRefused(f"{token} does not exist.")
+        raise ScaffoldRefused(_init_text.source_missing(token))
     return Argument(token, source)
 
 
@@ -136,11 +135,11 @@ def scaffold_kind(out: Path | None, yaml_flag: bool) -> tuple[ScaffoldKind, Scaf
         return ("yaml" if yaml_flag else "decoy"), None
     if is_decoy_path(out):
         if yaml_flag:
-            return "yaml", ScaffoldRefused(OUTPUT_KIND_CONFLICT_TEXT, OUTPUT_KIND_CONFLICT)
+            return "yaml", ScaffoldRefused(_init_text.output_kind_conflict(), OUTPUT_KIND_CONFLICT)
         return "decoy", None
     if str(out).lower().endswith(_YAML_SUFFIXES):
         return "yaml", None
-    return "yaml", ScaffoldRefused(OUTPUT_KIND_TEXT, OUTPUT_KIND)
+    return "yaml", ScaffoldRefused(_init_text.output_kind(), OUTPUT_KIND)
 
 
 def _check_member_output(out: Path, explicit: Path | None) -> None:
@@ -211,12 +210,9 @@ def check_folder(destination: Placement) -> None:
         failed = True
         linked = False
     if failed:
-        raise ScaffoldRefused("The pipeline folder could not be checked.")
+        raise ScaffoldRefused(_init_text.folder_unchecked())
     if linked or escaped:
-        raise ScaffoldRefused(
-            f"{PIPELINES_DIR}/{destination.name} is, or sits under, a link; init does not write "
-            "through links."
-        )
+        raise ScaffoldRefused(_init_text.folder_linked(destination.name))
 
 
 def prepare_folder(destination: Placement) -> None:
@@ -230,7 +226,7 @@ def prepare_folder(destination: Placement) -> None:
     else:
         failed = False
     if failed:
-        raise ScaffoldRefused("The pipeline folder could not be made.")
+        raise ScaffoldRefused(_init_text.folder_not_made())
 
 
 def _relative(source: Path, base: Path) -> str | None:
@@ -267,7 +263,7 @@ def target_text(source: Path, file_format: str) -> str:
 
 def _refuse(state: OutputState, failure: LayoutError | ScaffoldRefused) -> NoReturn:
     """Print a placement refusal (a `layout.*` code or fixed text) and exit 1."""
-    emit_error(state, "init", failure.message, code=failure.code)
+    emit_error(state, "init", text_of(failure), code=failure.code)
     raise typer.Exit(code=EXIT_USAGE)
 
 
@@ -311,7 +307,7 @@ def resolve_destination(
     assert argument is not None and destination is not None
     if destination.is_member and destination.name is None and destination.root is not None:
         if state.mode is not OutputMode.default:
-            emit_error(state, "init", "Give the pipeline a name: decoy init <name>.")
+            emit_error(state, "init", _init_text.name_needed())
             raise typer.Exit(code=EXIT_USAGE)
         try:
             destination = member_placement(

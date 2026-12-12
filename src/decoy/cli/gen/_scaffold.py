@@ -13,7 +13,7 @@ import re
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 import yaml
@@ -22,12 +22,23 @@ from decoy import _atomic
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
+from decoy._safe_messages import text_of
 from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
-from decoy.cli.project import confirm_overwrites, guard_init_outputs, publish_init_files
+from decoy.cli.project import (
+    confirm_overwrites,
+    guard_init_outputs,
+    init_text,
+    publish_init_files,
+)
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
+
+if TYPE_CHECKING:
+    from decoy._atomic import AtomicWriteError
+    from decoy._safe_messages import SafeText
 
 _STDOUT = "-"
 _NAME_OK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -41,7 +52,7 @@ _CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
 class ScaffoldInvalid(Exception):
     """The candidate pair does not validate. `messages` hold names and locations only."""
 
-    def __init__(self, messages: list[str]) -> None:
+    def __init__(self, messages: list[SafeText]) -> None:
         super().__init__("scaffold failed validation")
         self.messages = messages
 
@@ -161,13 +172,11 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
         if f.code != opt_in_code or not (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     if others:
-        raise ScaffoldInvalid(
-            [f.text + (f" (at {f.location})" if f.location else "") for f in others]
-        )
+        raise ScaffoldInvalid([_text.finding_text(f) for f in others])
     return opt_in
 
 
-def _fail(state: OutputState, text: str, hint_text: str | None = None) -> NoReturn:
+def _fail(state: OutputState, text: SafeText, hint_text: SafeText | None = None) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
     raise typer.Exit(code=EXIT_USAGE)
@@ -188,21 +197,12 @@ def scaffold_generate(
 ) -> None:
     """Fit `csv`, validate the pair, publish both files or neither. Exits 1 on any failure."""
     if str(out) == _STDOUT:
-        _fail(
-            state,
-            "init <csv> --preset generate writes a snapshot file beside the config, so the "
-            "config cannot go to stdout.",
-            "choose a file with -o, for example -o pipeline.yaml.",
-        )
-    for label, path in (("the CSV path", csv), ("the output path", out)):
+        _fail(state, *_text.to_stdout())
+    for is_csv, path in ((True, csv), (False, out)):
         if _CONTROL.search(str(path)):
-            _fail(
-                state,
-                f"{label} contains a control character, such as a line break.",
-                "rename the file or choose another path.",
-            )
+            _fail(state, *_text.control_character(csv=is_csv))
     if not csv.is_file():
-        _fail(state, f"{csv} does not exist.")
+        _fail(state, init_text.source_missing(csv))
     layout = layout_for(csv, out)
     # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
     guard_init_outputs(state, [layout.snapshot, layout.config], inputs)
@@ -210,9 +210,7 @@ def scaffold_generate(
         state,
         [layout.snapshot, layout.config],
         yes=yes,
-        refuse_existing=lambda p: _fail(
-            state, f"{p} already exists.", "rerun with --yes to overwrite."
-        ),
+        refuse_existing=lambda p: _fail(state, *init_text.already_exists(p)),
     )
 
     failure: Exception | None = None
@@ -221,11 +219,12 @@ def scaffold_generate(
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, getattr(failure, "message", None) or str(failure))
+        _fail(state, text_of(failure))
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)
-    problem = ""
+    problem: AtomicWriteError | None = None
+    failed = False
     atomic_code = ""
     kept: tuple[str, ...] = ()
     left: tuple[str, ...] = ()
@@ -258,48 +257,27 @@ def scaffold_generate(
     except ScaffoldInvalid as exc:
         invalid = exc
     except _atomic.AtomicWriteError as exc:
-        problem, atomic_code = _atomic.describe(exc), exc.code
+        problem, atomic_code = exc, exc.code
         kept, left = exc.kept, exc.left
     except OSError:
-        problem = "write failed"
+        failed = True
     # A sync failure means both files are in place, and an incomplete rollback means the old
     # data sits in a backup: neither may remove anything.
     keep_all = atomic_code in {_atomic.ATOMIC_SYNC_FAILED, _atomic.ATOMIC_ROLLBACK_INCOMPLETE}
-    if (invalid is not None or problem) and not keep_all:
+    if (invalid is not None or failed or problem is not None) and not keep_all:
         for folder in reversed(made):
             try:
                 folder.rmdir()
             except OSError:
                 break
     if invalid is not None:
-        shown = invalid.messages[:_SHOWN_FINDINGS]
-        more = len(invalid.messages) - len(shown)
-        _fail(
-            state,
-            "the generated config does not validate: "
-            + "; ".join(shown)
-            + (f" (and {more} more)" if more else ""),
-            "replace the column with a generator type (decoy explain generation) or remove it.",
-        )
-    if atomic_code == _atomic.ATOMIC_SYNC_FAILED:
-        _fail(
-            state,
-            f"the scaffold files were written, but the disk did not confirm them ({problem}).",
-            f"check {layout.config} and {layout.snapshot} before you use them.",
-        )
+        _fail(state, *_text.does_not_validate(invalid.messages, _SHOWN_FINDINGS))
+    if problem is not None and atomic_code == _atomic.ATOMIC_SYNC_FAILED:
+        _fail(state, *_text.not_confirmed(problem, layout.config, layout.snapshot))
     if atomic_code == _atomic.ATOMIC_ROLLBACK_INCOMPLETE:
-        parts = []
-        if kept:
-            parts.append(f"The old file is kept at {', '.join(kept)} in {layout.config.parent}.")
-        if left:
-            parts.append(f"A new file could not be removed: {', '.join(left)}.")
-        _fail(
-            state,
-            "could not write the scaffold and could not undo every file. " + " ".join(parts),
-            "rename a kept file back over the one it replaced; delete a left-over new file.",
-        )
-    if problem:
-        _fail(state, f"could not write the scaffold: {problem}. Nothing was changed.")
+        _fail(state, *_text.rollback_incomplete(kept, left, layout.config.parent))
+    if failed or problem is not None:
+        _fail(state, _text.not_written(problem))
 
     _report(state, csv, layout, fitted.rows_total, len(fitted.snapshot["columns"]), opt_in)
 

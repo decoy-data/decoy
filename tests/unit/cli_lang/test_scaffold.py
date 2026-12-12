@@ -79,7 +79,7 @@ def test_a_review_key_on_a_link_child_writes_nothing() -> None:
         decoy_scaffold(_config(), {("orders", "customer_id"): "x"}, header=_HEADER)
 
     assert caught.value.internal
-    assert "customer_id" not in caught.value.message
+    assert "customer_id" not in str(caught.value)
 
 
 def test_no_review_gives_no_mark() -> None:
@@ -102,4 +102,4 @@ def test_a_header_that_changes_the_mark_count_is_caught(monkeypatch: pytest.Monk
     with pytest.raises(ScaffoldError) as caught:
         decoy_scaffold(_config(), {("orders", "total"): "x"}, header=_HEADER)
 
-    assert caught.value.internal and "review marks" in caught.value.message
+    assert caught.value.internal and "review marks" in str(caught.value)

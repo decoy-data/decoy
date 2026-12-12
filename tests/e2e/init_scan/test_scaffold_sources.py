@@ -183,7 +183,7 @@ def test_an_unknown_suffix_is_still_refused_without_a_format(workdir) -> None:
     (workdir / "data.xlsx").write_bytes(b"not a table")
     result = _init("data.xlsx", "--has-header", "-o", "-")
     assert result.exit_code == 1
-    assert "unsupported file extension '.xlsx'" in _text(result)
+    assert "unsupported file extension .xlsx" in _text(result)
 
 
 # --- AT-C3t ------------------------------------------------------------------------------------

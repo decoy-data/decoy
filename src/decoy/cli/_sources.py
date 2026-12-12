@@ -26,6 +26,8 @@ import pyarrow as pa
 if TYPE_CHECKING:
     from decoy_engine import DeclarationRequest, PreparedDeclaredSources
 
+    from decoy._safe_messages import SafeText
+
 
 def resolve_path(raw_path: str, base_dir: Path) -> Path:
     """Resolve a YAML path against the config's directory; absolute paths pass through.
@@ -186,14 +188,14 @@ def scan_gate_refusals() -> tuple[type[Exception], ...]:
     return (PipelineValidationError, PipelineConfigError, ConfigError)
 
 
-def scan_refusal_fields(exc: Exception) -> tuple[str, str | None]:
-    """The printable message and the reason code of a scan gate refusal, as the engine raised it.
+def scan_refusal_fields(exc: Exception) -> tuple[SafeText, str | None]:
+    """The typed message and the reason code of a scan gate refusal, as the engine raised it.
 
     The code is the exception's own `code`, or its first config problem's code; a refusal the
     engine leaves untagged (a descriptor that fails validation) has none, and prints without a
     `[code]` prefix. The reason adapter is not asked: G-ONE-REASON keeps that call in `decoy run`'s
-    failure helper. The message drops a leading `code: ` (the printer shows the code itself) and,
-    like every engine refusal here, names a table or key, never a value.
+    failure helper. The message is the engine's own typed text or catalog summary
+    (`failure_text`), which the printer shows after the code.
     """
     from decoy.ui.output import is_reason_code
 
@@ -203,7 +205,23 @@ def scan_refusal_fields(exc: Exception) -> tuple[str, str | None]:
         code = getattr(problems[0], "code", None) if problems else None
     if not is_reason_code(code):
         code = None
-    return refusal_message(exc), code
+    return _refusal_text(exc), code
+
+
+def _refusal_text(exc: Exception) -> SafeText:
+    """A config refusal shows the catalog summary of its first problem, like the gate does; any
+    other engine refusal shows its own typed text or catalog summary."""
+    from typing import cast
+
+    from decoy._safe_messages import failure_text
+    from decoy.cli.gate import problem_text
+
+    problems = getattr(exc, "problems", ())
+    if problems:
+        text = problem_text(problems[0])
+        if not isinstance(text, str):
+            return cast("SafeText", text)
+    return failure_text(exc)
 
 
 def scan_prepared_sources(

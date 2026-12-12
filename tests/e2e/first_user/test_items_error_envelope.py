@@ -275,7 +275,11 @@ def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:
     from decoy.cli.scanning import _multi
 
     def _raise(*args, **kwargs):
-        raise _multi.ScanUsageError("install 'decoy-engine[vault]' first", "retry.")
+        from decoy_engine.safe_output import SafeText
+
+        raise _multi.ScanUsageError(
+            SafeText.const("install 'decoy-engine[vault]' first"), SafeText.const("retry.")
+        )
 
     monkeypatch.setattr(_multi, "resolve_sources", _raise)
 
@@ -299,7 +303,7 @@ def test_init_names_an_unsupported_extension_with_fixed_text(files: Path) -> Non
 
     assert result.exit_code == EXIT_USAGE, result.output
     assert json.loads(result.stdout)["error"] == (
-        "unsupported file extension '.xlsx'; expected .csv, .tsv, or .parquet"
+        "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
     )
 
 
