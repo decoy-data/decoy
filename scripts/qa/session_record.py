@@ -304,6 +304,17 @@ def _read_marker(path: Path) -> bytes | None:
     return None
 
 
+def _destination_ok(folder: Path) -> bool:
+    """A folder to pair: an existing folder (empty, checked by the caller) or one that can be made,
+    so a refused create never leaves a marker on either side."""
+    if folder.exists():
+        return folder.is_dir()
+    parent = folder.parent
+    while not parent.exists() and parent != parent.parent:
+        parent = parent.parent
+    return parent.is_dir()
+
+
 def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None) -> Store:
     """The one way to a findings store. Every check runs before any write.
 
@@ -321,7 +332,7 @@ def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None
     def paired() -> tuple[Store | None, bytes | None, bytes | None]:
         store_side, run_side = _read_marker(folder / BINDING), _read_marker(pass_dir / PAIRED)
         kind = next((k for k, text in wanted.items() if text == store_side), None)
-        if store_side is not None and store_side == run_side and create in (None, kind):
+        if kind is not None and store_side == run_side and create in (None, kind):
             return Store(Path(findings_root), pass_dir, str(kind)), store_side, run_side
         return None, store_side, run_side
 
@@ -348,6 +359,8 @@ def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None
                 break
             time.sleep(0.05)
         bad = "a findings folder that holds files cannot be paired"
+    elif not _destination_ok(folder):
+        bad = "the findings folder cannot be made there"
     if bad is not None:
         raise SessionRecordError(bad)
     text = wanted[create]

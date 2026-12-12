@@ -658,7 +658,7 @@ def test_a_second_findings_root_for_a_run_is_refused_and_the_first_still_checks_
     assert _run(world, capsys, "check") == (0, "", "")
 
 
-def _action_args(world: World, action: str, tmp_path: Path) -> list[str]:
+def _action_args(world: World, action: str, tmp_path: Path, ident: str) -> list[str]:
     """Valid arguments for each action, so only the pairing can be the reason for a refusal."""
     record, ctx = tmp_path / "inbox" / "rec.toml", tmp_path / "launcher" / "ctx.toml"
     record.parent.mkdir(exist_ok=True)
@@ -673,8 +673,8 @@ def _action_args(world: World, action: str, tmp_path: Path) -> list[str]:
         "write": ["--record", str(record), "--context", str(ctx)],
         "publish": ["--no-slack", "--records-dir", str(tmp_path / "rec")],
         "list": [],
-        "show": ["--id", f"{L1}-0000000000aa"],
-        "triage": ["--id", f"{L1}-0000000000aa", "--verdict", "v1"],
+        "show": ["--id", ident],
+        "triage": ["--id", ident, "--verdict", "v1"],
         "check": ["--run-root", str(world.run)],
     }[action]
 
@@ -687,6 +687,8 @@ def _action_args(world: World, action: str, tmp_path: Path) -> list[str]:
         "files-and-no-marker",
         "run-side-missing",
         "run-side-other",
+        "copied-run",
+        "copied-store",
     ],
 )
 @pytest.mark.parametrize("action", findings_cli.ACTIONS)
@@ -702,8 +704,19 @@ def test_every_action_refuses_a_store_that_is_not_paired_with_its_run(
         root, run = a.findings_root, b.folder
     elif store == "missing-root":
         root, run = tmp_path / "nowhere", a.folder
+    elif store == "copied-run":  # a copied run folder keeps a marker that names the original
+        root, run = a.findings_root, tmp_path / "copy" / PASS
+        shutil.copytree(a.folder, run)
+    elif store == "copied-store":  # a copied findings folder keeps a marker naming the original
+        root, run = tmp_path / "snapshot", a.folder
+        shutil.copytree(a.findings_root / PASS, root / PASS)
     elif store in ("run-side-missing", "run-side-other"):
         root, run = a.findings_root, a.folder  # the store's own marker still matches
+        if action == "write":  # a standalone write only ever meets a standalone pairing
+            text = session_record._pairing(
+                session_record.STANDALONE, a.folder.resolve(), (root / PASS).resolve()
+            )
+            (root / PASS / session_record.BINDING).write_bytes(text)
         side = a.folder / session_record.PAIRED
         side.unlink()
         if store == "run-side-other":
@@ -715,9 +728,28 @@ def test_every_action_refuses_a_store_that_is_not_paired_with_its_run(
     runner = World.__new__(World)
     runner.__dict__.update({**a.__dict__, "folder": run, "findings_root": root, "run": run.parent})
     argv = [action, "--root", str(root), "--pass", PASS, "--pass-dir", str(run)]
-    argv += _action_args(runner, action, tmp_path)
+    argv += _action_args(runner, action, tmp_path, sess.ids[0])
     before = _tree(a.findings_root, b.findings_root, a.run, b.run, root, tmp_path / "rec")
     assert findings_cli.main(argv) == 2
     out = capsys.readouterr()
     assert out.out == ""
     assert _tree(a.findings_root, b.findings_root, a.run, b.run, root, tmp_path / "rec") == before
+
+
+def test_a_bad_first_findings_root_leaves_no_marker_and_a_good_retry_works(tmp_path: Path) -> None:
+    """A refused create writes nothing on either side, so the corrected root can still pair."""
+    world = World(tmp_path)
+    run = world.folder
+    bad_root = tmp_path / "a-file"
+    bad_root.write_text("not a folder")
+    for root in (bad_root, bad_root / "deeper"):
+        with pytest.raises(session_record.SessionRecordError, match="cannot be made"):
+            session_record.open_store(root, run, create=session_record.RUN)
+        assert not (run / session_record.PAIRED).exists()
+    (tmp_path / "rootx").mkdir()
+    (tmp_path / "rootx" / PASS).write_text("the pass path is a file")
+    with pytest.raises(session_record.SessionRecordError, match="cannot be made"):
+        session_record.open_store(tmp_path / "rootx", run, create=session_record.RUN)
+    assert not (run / session_record.PAIRED).exists()
+    store = session_record.open_store(tmp_path / "good", run, create=session_record.RUN)
+    assert store.folder == tmp_path / "good" / PASS
