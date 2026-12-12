@@ -306,13 +306,11 @@ def _read_marker(path: Path) -> bytes | None:
 
 
 def _make_folder(folder: Path) -> bool:
-    """Make the findings folder and prove it is an empty folder this user can write to, so a
-    refused create never leaves a marker on either side."""
+    """Make the findings folder and prove it is a folder this user can write to (the caller has
+    just checked it is empty), so a refused create never leaves a marker on either side."""
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        return (
-            folder.is_dir() and not any(folder.iterdir()) and os.access(folder, os.W_OK | os.X_OK)
-        )
+        return folder.is_dir() and os.access(folder, os.W_OK | os.X_OK)
     except OSError:
         return False
 
