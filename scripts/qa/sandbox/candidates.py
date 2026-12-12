@@ -2,12 +2,13 @@
 step 4, AT-10).
 
 Everything a tester wrote is an untrusted candidate. This module groups it with `submission.py`
-and sends each id to the one host choke point, `findings.write` (or `write_workflow` for a
-`workflow-candidate`), with the scan inputs `findings.ScanInputs` loads: the host-only needles, the
+and sends each id to the one host choke point, `findings.write` (`write_workflow` for a
+`workflow-candidate`, `results.write` for a `check-results` sheet), with the scan inputs `findings.ScanInputs` loads: the host-only needles, the
 refusal set and the subscription token. A refused candidate becomes a `candidate-refused` event and
 its bytes stay in the session's node-local `refused/` folder until the pass record is published.
 
-There is no replay: an id that already exists is a refusal, whoever wrote it. Which submission types
+Findings are committed first, then workflows and sheets, so a sheet that links a finding of the
+same session resolves whatever the order of the ids. There is no replay: an id that already exists is a refusal, whoever wrote it. Which submission types
 a tester may send comes from the session file, which is built from the trusted persona.
 
 Messages are fixed and name no file.
@@ -22,7 +23,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from scripts.qa import derived_ids, findings, io, submission, textio
+from scripts.qa import derived_ids, findings, io, results, session_record, submission, textio
 from scripts.qa.sandbox import SandboxError
 from scripts.qa.sandbox.result import SessionResult
 from scripts.qa.sandbox.session import Paths, Session, SessionConfig
@@ -193,6 +194,21 @@ def _publish_workflow(pub: Publisher, ident: str, blobs: Mapping[str, bytes]) ->
     )  # fmt: skip
 
 
+def sheet_scope(pub: Publisher, ident: str) -> results.Scope:
+    """The trusted scope of a sheet taken in by this session: its owner is this very session."""
+    owner, name = session_record.owner_of(pub.paths.pass_dir, ident)
+    if name != pub.session.name or owner != pub.config:
+        raise SandboxError("a sheet belongs to another session")
+    return session_record.scope_for(owner, pub.paths.pass_dir, ident)
+
+
+def _publish_sheet(pub: Publisher, ident: str, blobs: Mapping[str, bytes]) -> None:
+    results.write(
+        pub.findings_root, pub.paths.pass_id, blobs[f"{ident}{submission.RESULTS_SUFFIX}"],
+        sheet_scope(pub, ident), pub.scan.needles,
+    )  # fmt: skip
+
+
 def _keep_refused(session: Session, blobs: Mapping[str, bytes]) -> None:
     """Keep refused bytes node-local for the pass record's owner; deleted when it is published.
 
@@ -205,11 +221,20 @@ def _keep_refused(session: Session, blobs: Mapping[str, bytes]) -> None:
         io.publish_or_same(session.refused / f"{key}.refused", blob)
 
 
+ORDER = (submission.FINDING, submission.WORKFLOW_CANDIDATE, submission.CHECK_RESULTS)
+_PUBLISHERS = {
+    submission.FINDING: _publish_finding,
+    submission.WORKFLOW_CANDIDATE: _publish_workflow,
+    submission.CHECK_RESULTS: _publish_sheet,
+}
+
+
 def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Counts:
     """Publish every acceptable id; refuse the rest with one event each.
 
     `skipped` counts entries the reader could not take as files (a link, a folder, an oversize
-    file); each is a refusal too. Returns the counts and the published ids only.
+    file); each is a refusal too. Returns the counts, and the ids of the accepted findings only: a
+    sheet or a workflow counts as published but names no finding.
     """
     groups: dict[str, dict[str, bytes]] = {}
     loose: list[Mapping[str, bytes]] = []
@@ -219,22 +244,31 @@ def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Cou
             loose.append({name: blob})
         else:
             groups.setdefault(parts[0], {})[name] = blob
-    done: list[str] = []
     refused = skipped
+    # Check each group once by type and by the saved permissions, then commit findings before
+    # workflows and sheets: a sheet's links resolve against the findings already stored.
+    ready: list[tuple[int, str, str, dict[str, bytes]]] = []
     for ident, blobs in sorted(groups.items()):
         try:
             kind = submission.check_files(ident, {n: len(b) for n, b in blobs.items()})
             if kind.name not in pub.config.allowed:
                 raise findings.Refused("this tester may not send this submission type")
-            if kind.name == submission.FINDING:
-                _publish_finding(pub, ident, blobs)
-            else:
-                _publish_workflow(pub, ident, blobs)
-            done.append(ident)
-        # A reader, size, type or id error is a refusal, and so is an id that already exists or a
-        # store error for this one id. The bytes stay in `refused/`, and one candidate failing never
-        # stops the intake of the others.
+            ready.append((ORDER.index(kind.name), kind.name, ident, blobs))
         except (ValueError, OSError):
+            refused += 1
+            _keep_refused(pub.session, blobs)
+    done: list[str] = []
+    accepted: list[str] = []
+    for _, kind_name, ident, blobs in sorted(ready, key=lambda r: r[:3:2]):
+        try:
+            _PUBLISHERS[kind_name](pub, ident, blobs)
+            done.append(ident)
+            if kind_name == submission.FINDING:
+                accepted.append(ident)
+        # A reader, size, type or id error is a refusal, and so is an id that already exists or a
+        # store error for this one id, or a sheet that is not this session's own. The bytes stay in
+        # `refused/`, and one candidate failing never stops the intake of the others.
+        except (ValueError, OSError, SandboxError):
             refused += 1
             _keep_refused(pub.session, blobs)
     for stray in loose:
@@ -242,13 +276,13 @@ def publish(pub: Publisher, files: Mapping[str, bytes], skipped: int = 0) -> Cou
         _keep_refused(pub.session, stray)
     for _ in range(refused):
         record_event(pub, "candidate-refused", "publish")
-    return Counts(len(done), refused, tuple(done))
+    return Counts(len(done), refused, tuple(accepted))
 
 
 def handback(tester: str, session: str, issued: int, result: SessionResult) -> str:
     """One line for the coordinator: counts, the delay of a pause and ids. Names only, no record."""
     return (
-        f"tester={tester} findings={result.published} issued={issued} refused={result.refused} "
+        f"tester={tester} findings={len(result.ids)} issued={issued} refused={result.refused} "
         f"exit={result.state} session={session} retry_after={result.retry_after_seconds} "
         f"ids={','.join(result.ids)}"
     )

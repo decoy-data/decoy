@@ -15,8 +15,10 @@ ID = "t1-0123456789ab"
 FINDING = {f"{ID}.toml": 100, f"{ID}.repro.sh": 100}
 
 
-def test_the_two_types_and_their_files_are_the_ones_the_plan_names() -> None:
-    assert set(submission.TYPES) == {"finding", "workflow-candidate"}
+def test_the_types_and_their_files_are_the_ones_the_plan_names() -> None:
+    assert set(submission.TYPES) == {"finding", "workflow-candidate", "check-results"}
+    sheet = submission.TYPES["check-results"]
+    assert (sheet.required, dict(sheet.limits)) == (".results.toml", {".results.toml": 65536})
     finding = submission.TYPES["finding"]
     assert (finding.required, dict(finding.limits)) == (
         ".toml",
@@ -36,6 +38,13 @@ def test_a_workflow_candidate_is_one_workflow_file_and_nothing_else() -> None:
     for extra in (".toml", ".repro.sh"):
         with pytest.raises(submission.SubmissionError):
             submission.check_files(ID, {f"{ID}.workflow.yml": 1, f"{ID}{extra}": 1})
+
+
+def test_a_results_sheet_is_one_sheet_file_and_nothing_else() -> None:
+    assert submission.check_files(ID, {f"{ID}.results.toml": 1}).name == "check-results"
+    for extra in (".toml", ".repro.sh", ".workflow.yml"):  # an id carries one submission only
+        with pytest.raises(submission.SubmissionError):
+            submission.check_files(ID, {f"{ID}.results.toml": 1, f"{ID}{extra}": 1})
 
 
 @pytest.mark.parametrize(

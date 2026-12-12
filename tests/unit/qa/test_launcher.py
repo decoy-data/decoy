@@ -14,7 +14,7 @@ import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import derived_ids, findings, launch, submission, sweep, tokenfile
+from scripts.qa import derived_ids, findings, launch, session_record, submission, sweep, tokenfile
 from scripts.qa.sandbox import Result, SandboxError, candidates, result, session, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
@@ -436,3 +436,18 @@ def test_a_context_with_no_corpus_item_is_refused_even_for_the_corpus_folder(arg
     args.corpus = [args.run_root / "pass-1" / "corpus"]
     with pytest.raises(SandboxError, match="no corpus item"):
         go(args)
+
+
+def test_a_launch_binds_the_findings_folder_to_its_run_folder_and_a_second_run_folder_is_refused(
+    args, tmp_path
+) -> None:
+    go(args)
+    bound = args.findings_root / "pass-1" / ".run-pass-dir"
+    run_pass = (args.run_root / "pass-1").resolve()
+    assert bound.read_text().startswith(f"qa-pairing 1\nrun\n{run_pass}\n")
+    assert (run_pass / session_record.PAIRED).read_bytes() == bound.read_bytes()
+    other = tmp_path / "other-run"
+    other.mkdir(mode=0o700)
+    args.run_root = other
+    with pytest.raises(SandboxError):
+        go(args)  # the same findings folder, another run folder

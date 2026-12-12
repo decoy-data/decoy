@@ -145,6 +145,16 @@ def test_a_finding_and_its_repro_land_in_the_inbox_as_private_files(
         assert stat.S_IMODE(item.stat().st_mode) == 0o600
 
 
+def test_a_results_sheet_is_one_sheet_file_and_qa_submit_has_no_new_literal_for_it(
+    tmp_path: Path, inbox: Path
+) -> None:
+    client = _load()
+    sheet = _file(tmp_path, f"{ID}.results.toml")
+    assert client.main([ID, str(sheet)], _env(inbox)) == 0
+    assert [p.name for p in inbox.iterdir()] == [f"{ID}.results.toml"]
+    assert ".results" not in (QA_SCRIPTS / "image" / "qa-submit.py").read_text()
+
+
 def test_a_workflow_candidate_is_one_workflow_file(tmp_path: Path, inbox: Path) -> None:
     client = _load()
     workflow = _file(tmp_path, f"{ID}.workflow.yml")

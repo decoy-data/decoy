@@ -29,7 +29,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import derived_ids, submission
+from scripts.qa import derived_ids, session_record, submission
 from scripts.qa.findings import PASS_ID, TESTER_ID, VERSION
 from scripts.qa.sandbox import SandboxError
 
@@ -74,7 +74,7 @@ STOP_GUEST_SECONDS = "60"
 
 _BY_DIGEST = re.compile(r"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}")
 _TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
-CHARTER = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
+CHARTER = session_record.CHARTER  # one grammar for the argv and the saved session file
 _NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
