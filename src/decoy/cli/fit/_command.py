@@ -11,6 +11,7 @@ import typer
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy._safe_messages import failure_text, own_text, render
+from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.fit._args import (
     _build_column_schema,
@@ -23,6 +24,7 @@ from decoy.cli.gen import (
     FIT_SAMPLE_SEED,
     FitSourceError,
     fit_exact_snapshot,
+    parse_joint_pairs,
     read_fit_csv,
     strict_csv,
 )
@@ -283,16 +285,12 @@ def fit(
             if verbose:
                 state.err_console.print(" ", f"{refusal.code}: {render(failure_text(refusal))}")
 
-    joint_pairs: list[tuple[str, str]] = []
-    for spec in joint:
-        parts = [p.strip() for p in spec.split(",") if p.strip()]
-        if len(parts) != 2:
-            _emit_error(
-                f"--joint expects 'colA,colB'; got {spec!r}.",
-                err_code="dp_usage_joint_spec_invalid",
-            )
-            raise typer.Exit(code=EXIT_USAGE)
-        joint_pairs.append((parts[0], parts[1]))
+    joint_pairs = parse_joint_pairs(joint)
+    if joint_pairs is None:
+        _emit_error(
+            SafeText.const("--joint expects 'colA,colB'."), err_code="dp_usage_joint_spec_invalid"
+        )
+        raise typer.Exit(code=EXIT_USAGE)
     if joint_max_cells is not None and not joint_pairs:
         _emit_error(
             "--joint-max-cells sets the cell cap of a --joint pair; pass --joint 'a,b' with it.",
@@ -501,8 +499,12 @@ def fit(
         # operator explicitly opts in with --dp-allow-omit.
         omitted_columns = sorted(set(dp_header) - set(column_schema))
         if omitted_columns and not dp_allow_omit:
+            # Counted, never named: a headerless file makes its first row the header.
             _emit_error(
-                f"source column(s) not declared for the DP release: {', '.join(omitted_columns)}.",
+                SafeText.literal_template(
+                    "{count} source column(s) not declared for the DP release.",
+                    counts={"count": count_slot(len(omitted_columns))},
+                ),
                 err_code="dp_columns_omitted",
                 hint_text=(
                     "declare each with --dp-number/--dp-flag/--dp-text, or pass "
@@ -510,13 +512,11 @@ def fit(
                 ),
             )
             raise typer.Exit(code=EXIT_USAGE)
-        if omitted_columns:
-            omission_notice = (
-                f"omitting {len(omitted_columns)} undeclared source column(s) from "
-                f"the DP release: {', '.join(omitted_columns)}."
+        if omitted_columns and state.mode is not OutputMode.quiet:
+            state.err_console.print(
+                warn("notice:"),
+                f"omitting {len(omitted_columns)} undeclared source column(s) from the DP release.",
             )
-            if state.mode is not OutputMode.quiet:
-                state.err_console.print(warn("notice:"), omission_notice)
 
         # A declared column absent from the CSV is a usage error, surfaced by
         # name before the engine steps. Otherwise a phantom --dp-flag column

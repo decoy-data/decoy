@@ -18,6 +18,7 @@ from decoy.cli._sources import (
     read_report_source,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE, exit_code_for
+from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
 from decoy.ui.output import (
@@ -228,6 +229,7 @@ def _fidelity(
     blowing up unexpectedly).
     """
     import yaml as _yaml
+    from decoy_engine.safe_output import SafeText
 
     state = setup_output(json_, quiet, verbose)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
@@ -244,13 +246,10 @@ def _fidelity(
             context={"source": source_str, "output": output_str},
         )
 
-    joint_pairs: list[tuple[str, str]] = []
-    for spec in joint:
-        parts = [p.strip() for p in spec.split(",") if p.strip()]
-        if len(parts) != 2:
-            _emit_error(f"--joint expects 'colA,colB'; got {spec!r}.")
-            raise typer.Exit(code=EXIT_USAGE)
-        joint_pairs.append((parts[0], parts[1]))
+    joint_pairs = parse_joint_pairs(joint)
+    if joint_pairs is None:
+        _emit_error(SafeText.const("--joint expects 'colA,colB'."))
+        raise typer.Exit(code=EXIT_USAGE)
 
     if min_grade is not None and min_score is not None:
         _emit_error("specify only one of --min-grade / --min-score, not both.")

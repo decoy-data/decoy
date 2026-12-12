@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json as _json
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal
-from decoy._safe_messages import failure_text, own_text
+from decoy._safe_messages import failure_text, own_text, render
+from decoy._safe_slots import path_slot
 from decoy.cli._sources import (
     ReportSourceError,
     gate_report_source,
@@ -55,6 +57,25 @@ or more fail-severity findings); 1 EXIT_USAGE for missing files;
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
 """
+
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
+
+def source_mismatch_text(source: str, declared: str) -> SafeText:
+    """The `--source` mismatch warning. Both locations go through the path slot, so a configured
+    URL never shows its userinfo."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--source {source} does not match pipeline input.path {declared}; proceeding with "
+            "--source as ground truth (suppress with --allow-source-mismatch).",
+            paths={"source": path_slot(source), "declared": path_slot(declared)},
+        ),
+    )
 
 
 def _integrity(
@@ -162,9 +183,8 @@ def _integrity(
             ):
                 state.err_console.print(
                     hint("warning:"),
-                    f"--source {source_str} does not match pipeline "
-                    f"input.path {declared_path}; proceeding with --source "
-                    "as ground truth (suppress with --allow-source-mismatch).",
+                    render(source_mismatch_text(source_str, str(declared_path))),
+                    markup=False,
                 )
         else:
             # No config: a minimal dict; the runner's branches degrade when it is bare.

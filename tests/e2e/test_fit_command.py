@@ -517,7 +517,8 @@ class TestFitDpOmission:
         )
         assert result.exit_code == EXIT_USAGE
         assert "dp_columns_omitted" in result.output
-        assert "notes" in result.output
+        assert "notes" not in result.output  # counted, never named
+        assert "1 source column(s) not declared" in result.output
         assert not out.exists()
 
     def test_allow_omit_proceeds_past_the_omission_check(self, tmp_path: Path) -> None:
@@ -548,7 +549,8 @@ class TestFitDpOmission:
         # --dp-allow-omit let the fit proceed rather than usage-erroring.
         assert result.exit_code == EXIT_RUNTIME
         assert _REFUSAL_LINE in _flat(result.output)
-        assert "notes" in result.output  # the itemized notice names it
+        assert "notes" not in result.output
+        assert "omitting 1 undeclared" in result.output
         assert not out.exists()
 
 
