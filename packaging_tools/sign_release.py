@@ -75,23 +75,17 @@ _SSH_PLACEHOLDER = "__DECOY_RELEASE_SSH_PUBLIC_KEY__"
 _SSHSIG_NAMESPACE = "decoy-release"
 # The one name of the tool behind both SSHSIG calls; a test points it at a name that is not on PATH.
 SSH_KEYGEN = "ssh-keygen"
-_PEM_RE = re.compile(
-    r"^PINNED_PUBKEY='-----BEGIN PUBLIC KEY-----\n(.*?)\n-----END PUBLIC KEY-----'", re.M | re.S
-)
+_PEM_RE = re.compile(r"^PINNED_PUBKEY='-----BEGIN PUBLIC KEY-----\n(.*?)\n-----END PUBLIC KEY-----'", re.M | re.S)
 _SSH_RE = re.compile(r"^PINNED_SSH_PUBKEY='([^'\n]*)'", re.M)
 # One fixed line per failure: key material or tool output must never reach a CI log.
 _KEYS_BAD = "release keys in install.sh are not one valid key"
 
 
 def public_key_pem(key: Ed25519PrivateKey) -> str:
-    return (
-        key.public_key()
-        .public_bytes(
-            encoding=serialization.Encoding.PEM,
-            format=serialization.PublicFormat.SubjectPublicKeyInfo,
-        )
-        .decode("utf-8")
-    )
+    return key.public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    ).decode("utf-8")
 
 
 def published_public_key_pem() -> str:
@@ -117,9 +111,7 @@ def sign_file(path: str | Path, key: Ed25519PrivateKey) -> Path:
 
 
 def _public_forms(pub: Ed25519PublicKey) -> tuple[str, str]:
-    pem = pub.public_bytes(
-        serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo
-    )
+    pem = pub.public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
     ssh = pub.public_bytes(serialization.Encoding.OpenSSH, serialization.PublicFormat.OpenSSH)
     return "".join(pem.decode("ascii").splitlines()[1:-1]), ssh.decode("ascii").split()[1]
 
@@ -137,12 +129,7 @@ def check_keys(text: str) -> None:
     # Exactly one assignment of each: the shell runs the last one, so a validated first
     # assignment would say nothing about the key the installer really uses.
     pems, sshs = _PEM_RE.findall(text), _SSH_RE.findall(text)
-    if (
-        len(pems) != 1
-        or len(sshs) != 1
-        or text.count("PINNED_PUBKEY=") != 1
-        or text.count("PINNED_SSH_PUBKEY=") != 1
-    ):
+    if len(pems) != 1 or len(sshs) != 1 or text.count("PINNED_PUBKEY=") != 1 or text.count("PINNED_SSH_PUBKEY=") != 1:
         raise ValueError(_KEYS_BAD)
     pem_body, ssh_body = pems[0], sshs[0]
     if _PEM_PLACEHOLDER in pem_body or _SSH_PLACEHOLDER in ssh_body:
@@ -198,10 +185,7 @@ def sshsig_file(path: str | Path, out: str | Path, key: Ed25519PrivateKey) -> No
             with os.fdopen(fd, "wb") as fout:
                 r = subprocess.run(
                     [tool, "-Y", "sign", "-f", str(keyfile), "-n", _SSHSIG_NAMESPACE],
-                    stdin=fin,
-                    stdout=fout,
-                    stderr=subprocess.DEVNULL,
-                    check=False,
+                    stdin=fin, stdout=fout, stderr=subprocess.DEVNULL, check=False,
                     # The caller's environment holds the release key in the sign job.
                     env=child_env("/usr/bin"),
                 )
@@ -223,9 +207,7 @@ def allowed_signers_line(public_pem: str) -> str:
     from decoy.distribution import signing
     from decoy.distribution.release_identity import SIGNING_PRINCIPAL
 
-    blob = _public_forms(Ed25519PublicKey.from_public_bytes(signing.raw_public_bytes(public_pem)))[
-        1
-    ]
+    blob = _public_forms(Ed25519PublicKey.from_public_bytes(signing.raw_public_bytes(public_pem)))[1]
     return f'{SIGNING_PRINCIPAL} namespaces="{_SSHSIG_NAMESPACE}" ssh-ed25519 {blob}\n'
 
 
@@ -246,7 +228,6 @@ def sshsig_verify(path: str | Path, sig_path: str | Path, public_pem: str) -> bo
     ``public_pem``. A tool that is missing, cannot start or exits non-zero is False, so a checking
     host without ``ssh-keygen`` refuses and never accepts."""
     from decoy.distribution.release_identity import SIGNING_PRINCIPAL
-
     tool = _ssh_keygen()
     if tool is None:
         return False
@@ -567,7 +548,9 @@ def _cmd_sign(args: argparse.Namespace) -> int:
     if args.assert_published:
         from decoy.distribution.signing import raw_public_bytes
 
-        if raw_public_bytes(public_key_pem(key)) != raw_public_bytes(published_public_key_pem()):
+        if raw_public_bytes(public_key_pem(key)) != raw_public_bytes(
+            published_public_key_pem()
+        ):
             sys.stderr.write("refusing to sign: loaded key != committed release-key.pub.pem\n")
             return 2
     for f in args.files:
@@ -583,9 +566,7 @@ def main(argv: list[str] | None = None) -> int:
     kg.add_argument("--out", required=True, help="private key output path (written 0600)")
     kg.add_argument("--pub", help="also write the public key PEM here")
     kg.add_argument(
-        "--encrypt",
-        action="store_true",
-        help="protect the private key with a passphrase (asked twice)",
+        "--encrypt", action="store_true", help="protect the private key with a passphrase (asked twice)"
     )
     kg.set_defaults(func=_cmd_keygen)
     sg = sub.add_parser("sign", help="detached-sign one or more files")
@@ -609,17 +590,13 @@ def main(argv: list[str] | None = None) -> int:
     ck = sub.add_parser("check-keys", help="fail unless install.sh pins one key in both forms")
     ck.add_argument("installer")
     ck.set_defaults(func=_cmd_check_keys)
-    ws = sub.add_parser(
-        "write-allowed-signers", help="write release_key.allowed_signers from the committed PEM"
-    )
+    ws = sub.add_parser("write-allowed-signers", help="write release_key.allowed_signers from the committed PEM")
     ws.set_defaults(func=_cmd_write_allowed_signers)
     ss = sub.add_parser("sshsig", help="write an SSHSIG sidecar (key from the sign env vars)")
     ss.add_argument("--in", dest="infile", required=True)
     ss.add_argument("--out", required=True)
     ss.set_defaults(func=_cmd_sshsig)
-    bc = sub.add_parser(
-        "backup-check", help="confirm an encrypted backup key file matches the committed pin"
-    )
+    bc = sub.add_parser("backup-check", help="confirm an encrypted backup key file matches the committed pin")
     bc.add_argument("--backup-key-file", required=True, help="encrypted PKCS8 backup private key")
     bc.set_defaults(func=_cmd_backup_check)
     ro = sub.add_parser("rotation", help="sign the statement that moves the main release key")
@@ -635,20 +612,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     ro.set_defaults(func=_cmd_rotation)
     args = ap.parse_args(argv)
-    if args.cmd in {
-        "pubkeys",
-        "inject-keys",
-        "check-keys",
-        "sshsig",
-        "rotation",
-        "write-allowed-signers",
-    }:
+    if args.cmd in {"pubkeys", "inject-keys", "check-keys", "sshsig", "rotation", "write-allowed-signers"}:
         try:
             return args.func(args)
         except Exception:
-            sys.stderr.write(
-                f"{args.cmd}: failed\n" if args.cmd != "check-keys" else _KEYS_BAD + "\n"
-            )
+            sys.stderr.write(f"{args.cmd}: failed\n" if args.cmd != "check-keys" else _KEYS_BAD + "\n")
             return 1
     return args.func(args)
 
