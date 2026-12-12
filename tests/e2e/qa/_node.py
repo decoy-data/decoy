@@ -196,7 +196,7 @@ def node_lock() -> Iterator[None]:
     resources. The home folder comes from the account, not `$HOME`, which tests change."""
     folder = Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache"
     folder.mkdir(exist_ok=True)
-    with open(folder / "decoy-qa-e2e.lock", "w") as held:
+    with (folder / "decoy-qa-e2e.lock").open("w") as held:
         try:
             fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
