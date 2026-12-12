@@ -138,7 +138,7 @@ def _assert_value_free(result, tmp_path: Path) -> None:
     # such as 08:40:21.080644Z held the same digits and made this check fail by chance. A hex
     # letter next to the digits also ends the match, so only a standalone mode counts.
     text = _UUID.sub("<uuid>", _RUN_ID.sub("<run-id>", result.output))
-    assert not re.search(r"(?<![0-9A-Za-z])0?644(?![0-9A-Za-z])", text), result.output
+    assert not re.search(r"(?<![0-9A-Za-z])(?:0o|0)?644(?![0-9A-Za-z])", text), result.output
     assert not (tmp_path / "fresh.bin").exists() and not (tmp_path / "bad" / "out.csv").exists()
 
 
