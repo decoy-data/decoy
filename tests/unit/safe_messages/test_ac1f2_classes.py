@@ -215,14 +215,14 @@ def test_a_resource_error_withholds_a_place_it_does_not_know() -> None:
 # --- FitSourceError ---------------------------------------------------------------------------
 
 
-def test_a_fit_source_error_keeps_typed_text_and_a_plain_str_is_a_sink_miss() -> None:
+def test_a_fit_source_error_keeps_typed_text_and_other_values_are_a_sink_miss() -> None:
     text = SafeText.const("the CSV changed while it was being read; run the command again.")
     exc = FitSourceError(text, "fit_source_changed")
     assert exc.message is text and message_of(exc) is text
     assert (str(exc), exc.code) == (str(text), "fit_source_changed")
     with strict_checks(), pytest.raises(SinkMissError):
-        FitSourceError(CANARY)  # type: ignore[arg-type]
-    quiet = FitSourceError(CANARY)  # type: ignore[arg-type]
+        FitSourceError(CANARY.encode())  # type: ignore[arg-type]
+    quiet = FitSourceError(CANARY.encode())  # type: ignore[arg-type]
     assert CANARY not in str(quiet) + repr(quiet) + str(quiet.message)
 
 
