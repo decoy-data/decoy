@@ -130,7 +130,7 @@ def test_a_workflow_is_accepted_from_p3_and_refused_from_p1_with_the_same_bytes(
     env: Env, p3: Env
 ) -> None:
     got = candidates.publish(p3.pub, WORKFLOW)
-    assert got == candidates.Counts(1, 0) and got.ids == ("p1-aaaaaa",)
+    assert got == candidates.Counts(1, 0) and got.ids == ()  # a workflow names no finding
     assert candidates.publish(env.pub, WORKFLOW) == candidates.Counts(0, 1)
     assert (p3.paths.pass_dir / "workflows" / "p1-aaaaaa.workflow.yml").is_file()
     assert not (env.paths.pass_dir / "workflows").exists()

@@ -42,7 +42,7 @@ def bug_candidate(ident: str, **over: object) -> bytes:
     rec = {
         "id": ident, "kind": "bug", "command": "decoy run shop", "config": "values removed",
         "expected": f"{PAGE}:1", "actual": "the command reported an internal error", "exit": 1,
-        "signature": "exit-1-crash", "coordinate": "c12",
+        "signature": "internal-error", "coordinate": "c12",
     } | over  # fmt: skip
     return findings._render(rec)
 
@@ -85,6 +85,7 @@ class Sess:
 
 class World:
     def __init__(self, tmp: Path) -> None:
+        tmp.mkdir(parents=True, exist_ok=True)
         self.run = tmp / "runs"
         self.run.mkdir(mode=0o700)
         corpus = tmp / "corpus"

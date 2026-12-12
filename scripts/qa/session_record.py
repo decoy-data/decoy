@@ -3,7 +3,7 @@
 `session.toml` is shared data: the launcher writes it before the agent starts, the host candidate
 step reads it, and `findings check` and `publish` read it again to prove that a stored results
 sheet belongs to one session of one tester. This module holds that format and its readers, so
-the sandbox package and the findings command line both use one copy. It imports nothing from
+the sandbox package and the findings command line share one reader. It imports nothing from
 `scripts/qa/sandbox/`; the sandbox imports it (and re-exports the names, so a caller of
 `sandbox.session` sees no change).
 

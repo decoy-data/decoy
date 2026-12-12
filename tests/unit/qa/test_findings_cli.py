@@ -176,10 +176,16 @@ def _everything(world: World):
          "expected": f"{PAGE}:1", "actual": "the output was unclear"}
     )  # fmt: skip
     docs = findings._render(
-        {"id": doc_id, "kind": "docs", "doc": f"{PAGE}:1", "actual": "a step is missing"}
+        {
+            "id": doc_id,
+            "kind": "docs",
+            "command": "decoy run shop",
+            "doc": f"{PAGE}:1",
+            "actual": "a step is missing",
+        }
     )
     perf = findings._render(
-        {"id": perf_id, "kind": "performance", "route": "native", "tier": "S", "wall_seconds": 1.5,
+        {"id": perf_id, "kind": "performance", "command": "decoy run shop", "route": "native", "tier": "S", "wall_seconds": 1.5,
          "peak_rss_mib": 100, "felt_slow": False}
     )  # fmt: skip
     files = {
@@ -419,3 +425,33 @@ def test_show_renders_a_clean_record_and_an_unknown_id_or_verdict_is_refused(
     assert code == 2 and out == "" and "no finding record" in err
     assert _run(world, capsys, "triage", "--id", bug_id, "--verdict", "great")[0] == 2
     assert _run(world, capsys, "triage", "--id", "l1-lib-0000000000aa", "--verdict", "v1")[0] == 2
+
+
+def test_a_run_folder_with_sessions_and_no_binding_refuses_a_record_that_has_no_owner(
+    tmp_path, capsys
+) -> None:
+    """The standalone-pass rule ends where a session exists: then every record needs its owner."""
+    world = World(tmp_path)
+    sess, bug_id, _ = _everything(world)
+    (sess.folder / session_record.BINDING).unlink()  # a findings folder from before the binding
+    assert _run(world, capsys, "check") == (0, "", "")  # every record has its saved owner
+    stray = sess.folder / "l1-lib-0000000000ff.toml"
+    stray.write_bytes((sess.folder / f"{bug_id}.toml").read_bytes())  # an id no session was issued
+    for action, extra in (("show", ["--id", bug_id]), ("check", []), ("publish", ["--no-slack"])):
+        code = findings_cli.main(_argv(world, action, *extra, run=action == "check"))
+        out = capsys.readouterr()
+        assert code != 0 and out.out == "" and "owner" in out.err
+    assert not (sess.folder / session_record.BINDING).exists()  # a read never makes the binding
+
+
+def test_a_run_folder_with_no_session_is_a_standalone_pass_and_its_records_are_read(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    sess, bug_id, _ = _everything(world)
+    (sess.folder / session_record.BINDING).unlink()
+    shutil.rmtree(world.folder / "testers")  # no session was ever run here
+    stray = sess.folder / "l1-lib-0000000000ff.toml"
+    stray.write_bytes((sess.folder / f"{bug_id}.toml").read_bytes())
+    code, out, _ = _run(world, capsys, "show", "--id", bug_id)
+    assert code == 0 and "kind = 'bug'" in out

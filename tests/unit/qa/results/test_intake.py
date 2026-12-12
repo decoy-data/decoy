@@ -60,6 +60,7 @@ def test_a_persona_context_refuses_a_sheet_that_a_checklist_context_accepts(
     assert ok.publish(sheet_for(ok)).published == 1
     from tests.unit.qa.test_candidates import Env
 
+    (tmp_path / "p1env").mkdir()
     persona = Env(tmp_path / "p1env")  # persona P1, charter p1-solo-developer
     files = {"p1-aaaaaa.results.toml": sheet_for(ok)[f"{ok.ids[0]}.results.toml"]}
     assert candidates.publish(persona.pub, files) == candidates.Counts(0, 1)

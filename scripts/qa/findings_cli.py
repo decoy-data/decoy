@@ -166,7 +166,9 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
         if f".{name}" not in finding.limits or name == "toml":
             raise Refused("an artifact name is not valid")
         arts[name] = read_inbox_file(Path(path), finding.limits[f".{name}"])
-    session_record.bind(args.root, args.pass_dir)  # the standalone writer starts the pass pairing
+    session_record.require_binding(
+        args.root, args.pass_dir
+    )  # a conflicting pairing, before a write
     write(
         args.root,
         args.pass_id,
@@ -177,6 +179,7 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
         artifacts=arts,
         docs=args.pass_dir / DOCS_SNAPSHOT,
     )
+    session_record.bind(args.root, args.pass_dir)  # the standalone writer starts the pairing
     return 0
 
 

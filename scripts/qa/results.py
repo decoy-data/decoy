@@ -42,7 +42,6 @@ PASS, FAIL, BLOCKED, NOT_RUN = "pass", "fail", "blocked", "not-run"
 STATES = (PASS, FAIL, BLOCKED, NOT_RUN)
 WORST_FIRST = (FAIL, BLOCKED, NOT_RUN, PASS)  # the effective state of a key two sheets name
 _CANDIDATE = frozenset({"schema_version", "results"})
-_STAMPS = ("tester", "layer", "group", "checklist_group")
 
 
 @dataclass(frozen=True)
