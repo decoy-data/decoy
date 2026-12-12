@@ -51,7 +51,11 @@ reads that repo's `uv.lock`, not a requirements file).
 ## How it is built
 
 The upstream `cyclonedx-py requirements` tool reads the pin list, writes the SBOM and
-validates it against the CycloneDX schema. The format is never hand-written.
+validates it against the CycloneDX 1.6 schema. The format is never hand-written.
+
+`sbom.sh --validate FILE` checks against 1.6 too: a document that declares another version
+fails, even when it is valid for the version it declares. The release signer runs no SBOM tool;
+it requires the same `specVersion` in `candidate.check_sbom_bytes`.
 
 The tool itself is pinned end to end. `scripts/release/sbom-tool-requirements.txt` is the
 fully resolved, hashed environment of `cyclonedx-bom==7.6.0` and `cyclonedx-python-lib==11.12.0`

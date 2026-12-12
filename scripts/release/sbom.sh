@@ -104,10 +104,12 @@ import sys
 from cyclonedx.schema import SchemaVersion
 from cyclonedx.validation.json import JsonStrictValidator
 t = open(sys.argv[1]).read()
-v = SchemaVersion.from_version(json.loads(t)["specVersion"])
-e = JsonStrictValidator(v).validate_str(t)
+if json.loads(t).get("specVersion") != sys.argv[2]:
+    print("INVALID specVersion is not", sys.argv[2])
+    sys.exit(1)
+e = JsonStrictValidator(SchemaVersion.from_version(sys.argv[2])).validate_str(t)
 print("INVALID", e) if e else print("VALID")
-sys.exit(1 if e else 0)' "$target"
+sys.exit(1 if e else 0)' "$target" "$SPEC_VERSION"
   exit $?
 fi
 

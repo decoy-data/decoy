@@ -70,6 +70,7 @@ _PATTERNS = {
 }
 # The root project of every SBOM.
 CLI_ROOT = "decoy-cli"
+SBOM_SPEC_VERSION = "1.6"  # the CycloneDX version `scripts/release/sbom.sh` writes and checks
 _SUMS_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._+-]*)")
 
 
@@ -441,7 +442,7 @@ def _check_installer(ctx: _Ctx, name: str, rule: Rule) -> None:
 
 def check_sbom_bytes(data: bytes, version: str) -> None:
     """The one SBOM content rule, for the sign side and the check side: strict JSON, an object, a
-    CycloneDX ``bomFormat`` and a root component that is the CLI (``CLI_ROOT``, after PEP 503) at
+    CycloneDX ``bomFormat`` at ``specVersion`` 1.6 and a root component that is the CLI (``CLI_ROOT``, after PEP 503) at
     ``version``. An SBOM of another project or another version is refused."""
     try:
         document = strict_json(data)
@@ -449,6 +450,7 @@ def check_sbom_bytes(data: bytes, version: str) -> None:
         name, found = component.get("name"), component.get("version")
         ok = (
             document.get("bomFormat") == "CycloneDX"
+            and document.get("specVersion") == SBOM_SPEC_VERSION
             and type(name) is str
             and canonicalize_name(name) == CLI_ROOT
             and type(found) is str

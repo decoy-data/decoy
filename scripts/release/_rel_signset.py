@@ -134,7 +134,7 @@ def _check_components(document: dict[str, object]) -> None:
 
 def _stage_sbom(stage: Path, version: str) -> bytes:
     """The SBOM a stage carries, once it is shown to describe that stage: the licence and notice
-    equal the checkout's, the root is the CLI at ``version``, the bytes pass the CycloneDX schema,
+    equal the checkout's, the root is the CLI at ``version``, the bytes declare CycloneDX 1.6,
     and the components are the distributions installed in the stage (the same multiset of
     normalized name and version, read again here from the stage's own records, each with its
     package URL). Returns the checked bytes. The signer copies those bytes and generates none."""
@@ -150,7 +150,6 @@ def _stage_sbom(stage: Path, version: str) -> bytes:
         _check_components(document)
     except (OSError, ValueError):
         raise StepFailed("candidate_sbom_invalid") from None
-    _rel_inputs.validate_sbom_bytes(data)
     installed = build_bundle.stage_pins(stage, root=_rel_inputs.ROOT)
     if sbom_checks.completeness_violations(installed, document):
         raise StepFailed("candidate_sbom_invalid")

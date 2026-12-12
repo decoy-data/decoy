@@ -1,7 +1,7 @@
 """AT-R1 to AT-R3 and AT-R6: the SBOM of a release set is the one inside each bundle.
 
-`sign_set` makes no SBOM. For each opened stage it reads `sbom.cdx.json`, checks its root, its
-schema and its inventory (names, versions and package URLs) against the stage's own `dist-info`
+`sign_set` makes no SBOM and runs no SBOM tool. For each opened stage it reads `sbom.cdx.json`,
+checks its root, its declared CycloneDX version (1.6) and its inventory (names, versions and package URLs) against the stage's own `dist-info`
 records, and copies the checked bytes. Every refusal comes before the key is loaded. The `sbom.sh`
 here is a stub that records each call.
 """
@@ -61,10 +61,20 @@ def test_the_set_holds_one_sbom_per_target_copied_from_its_bundle(run: Run) -> N
     assert not (out / f"decoy-{run.version}-sbom.cdx.json").exists()
 
 
-def test_the_signer_runs_the_schema_check_and_no_generator(run: Run) -> None:
+def test_the_signer_runs_no_sbom_tool(run: Run) -> None:
     run.sign()
-    calls = run.sbom_calls()
-    assert [argv[0] for argv, _ in calls] == ["--validate"] * len(TARGETS)
+    assert run.sbom_calls() == []
+
+
+def test_the_signer_signs_without_uv(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    real = shutil.which
+    monkeypatch.setattr(
+        rel_inputs.shutil,
+        "which",
+        lambda name, *a, **k: None if name == "uv" else real(name, *a, **k),
+    )
+    assert run.sign().is_dir()
+    assert run.sbom_calls() == []
 
 
 @pytest.mark.parametrize(
@@ -88,15 +98,16 @@ def _no_spec_version(document: dict) -> None:
     del document["specVersion"]
 
 
-def test_an_sbom_that_fails_the_schema_check_is_refused_before_the_key(run: Run) -> None:
-    # Manifest-consistent, right root, right inventory: only the schema rejects it.
-    _refuses_before_the_key(run, "candidate_sbom_invalid", _edit_sbom(_no_spec_version))
+def _spec_version_1_5(document: dict) -> None:
+    document["specVersion"] = "1.5"
 
 
-def test_a_failing_validator_run_is_refused_before_the_key(run: Run) -> None:
-    (run.ctl / "validate_fail").write_text("")
-    run.refused("candidate_sbom_invalid")
-    assert run.key_calls == []
+@pytest.mark.parametrize("change", [_no_spec_version, _spec_version_1_5], ids=["missing", "1.5"])
+def test_an_sbom_that_does_not_declare_1_6_is_refused_before_the_key(
+    run: Run, change: Callable[[dict], object]
+) -> None:
+    # Manifest-consistent, right root, right inventory: only the declared version is wrong.
+    _refuses_before_the_key(run, "candidate_sbom_invalid", _edit_sbom(change))
 
 
 def _dependency_version(document: dict) -> None:

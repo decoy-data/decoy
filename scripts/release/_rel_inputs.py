@@ -202,22 +202,13 @@ def _bash_and_uv() -> str:
 def validate_sbom_file(path: Path) -> None:
     """The schema check of `sbom.sh --validate`: the pinned CycloneDX schema, in the hashed tool
     environment, run in a fresh working directory. The one place a release SBOM is schema-checked,
-    for the generator's output and for the stage SBOM the signer reads. A fault is
+    for the generator's output. A fault is
     `candidate_sbom_invalid`."""
     bash = _bash_and_uv()
     with tempfile.TemporaryDirectory(prefix="decoy-sbom-") as cwd:
         checked = _run_tool([bash, str(sbom_script()), "--validate", str(path)], cwd=Path(cwd))
     if checked.returncode != 0:
         raise StepFailed("candidate_sbom_invalid")
-
-
-def validate_sbom_bytes(data: bytes) -> None:
-    """`validate_sbom_file` over a private copy of ``data``, so the bytes checked are the bytes the
-    caller goes on to use."""
-    with tempfile.TemporaryDirectory(prefix="decoy-sbom-check-") as tmp:
-        copy = _fresh_dir(Path(tmp) / "check", private=True) / build_bundle.SBOM_NAME
-        copy.write_bytes(data)
-        validate_sbom_file(copy)
 
 
 def make_sbom(pins: Path, version: str, work: Path) -> bytes:

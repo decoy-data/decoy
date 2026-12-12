@@ -254,6 +254,24 @@ def test_check_sbom_bytes_refuses(document):
         cand.check_sbom_bytes(json.dumps(document).encode(), VERSION)
 
 
+@pytest.mark.parametrize(
+    "declared", ["1.5", "1.7", 1.6, None], ids=["1.5", "1.7", "number", "missing"]
+)
+def test_check_sbom_bytes_refuses_a_version_other_than_1_6(declared):
+    document = sbom_document(VERSION)
+    if declared is None:
+        del document["specVersion"]
+    else:
+        document["specVersion"] = declared
+    with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
+        cand.check_sbom_bytes(json.dumps(document).encode(), VERSION)
+
+
+def test_the_generator_script_holds_the_version_the_content_rule_requires():
+    script = Path(cand.__file__).resolve().parents[1] / "scripts" / "release" / "sbom.sh"
+    assert f'SPEC_VERSION="{cand.SBOM_SPEC_VERSION}"' in script.read_text(encoding="utf-8")
+
+
 def test_check_sbom_bytes_accepts_the_matching_version_and_refuses_bad_json():
     assert cand.check_sbom_bytes(json.dumps(sbom_document(VERSION)).encode(), VERSION) is None
     for data in (b"[]", b"not json", b'{"bomFormat": "CycloneDX", "bomFormat": "CycloneDX"}'):

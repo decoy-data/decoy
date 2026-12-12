@@ -41,3 +41,13 @@ def test_an_sbom_without_spec_version_fails_the_real_validator(tmp_path: Path) -
     with pytest.raises(StepFailed) as refusal:
         rel_inputs.validate_sbom_file(_write(tmp_path, document))
     assert refusal.value.code == "candidate_sbom_invalid"
+
+
+def test_a_valid_1_5_sbom_fails_the_real_validator(tmp_path: Path) -> None:
+    # The build stage checks against 1.6, not against the version the document declares.
+    assert shutil.which("uv"), "uv is required on PATH to run the SBOM tests"
+    document = _document()
+    document["specVersion"] = "1.5"
+    with pytest.raises(StepFailed) as refusal:
+        rel_inputs.validate_sbom_file(_write(tmp_path, document))
+    assert refusal.value.code == "candidate_sbom_invalid"
