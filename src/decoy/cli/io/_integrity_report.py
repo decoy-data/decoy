@@ -30,7 +30,7 @@ import typer
 from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
 from decoy._safe_messages import atomic_write_text, label_of
-from decoy._safe_slots import path_slot
+from decoy._safe_slots import name_slot, path_slot, token_slot
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io._layout import RunLayout, shown_path
 from decoy.cli.io._run_outputs import implicit_report_path
@@ -339,9 +339,20 @@ def report_detectors(
         return None
     detectors, refused = _load(post)
     if refused is not None:
+        from decoy_engine.safe_output import SafeText
+
         from decoy.cli.models import hint
 
-        text = f"the {refused.source} model {refused.model_id} cannot run here."
+        text = cast(
+            "SafeText",
+            SafeText.literal_template(
+                "the {source} model {model} cannot run here.",
+                names={
+                    "source": token_slot(str(refused.source)),
+                    "model": name_slot(str(refused.model_id)),
+                },
+            ),
+        )
         emit_error(
             state,
             "report integrity",
