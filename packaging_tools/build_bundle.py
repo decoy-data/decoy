@@ -44,11 +44,6 @@ from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
 
-try:
-    import tomllib
-except ModuleNotFoundError:  # Python 3.10
-    import tomli as tomllib  # type: ignore[no-redef]
-
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
 # toolchains use; any constant works as long as it is constant).
 _FIXED_MTIME = 1_700_000_000
@@ -177,6 +172,19 @@ LEGAL_FILES = ("LICENSE.md", "NOTICE")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 # The grammar `scripts/release/sbom_checks.py` accepts for a pin list name, after PEP 503.
 _CANONICAL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+# PEP 508 name, ASCII only. Checked on the raw text, before canonicalize_name lowercases it:
+# lower() folds U+212A (KELVIN SIGN) to "k", so a canonical-form check alone lets it through.
+_PEP508_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", re.ASCII)
+
+
+def _load_toml(text: str) -> dict:
+    """Parse TOML. The reader is imported here so Python 3.10 needs ``tomli`` only for the
+    stage-inventory path, never for argument parsing."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib  # type: ignore[no-redef]
+    return tomllib.loads(text)
 
 
 def _write_manifest(stage: Path) -> None:
@@ -208,7 +216,7 @@ def _copy_legal_files(stage: Path) -> None:
 def _installed_pins(stage: Path, root: Path) -> str:
     info = json.loads((stage / "BUNDLE_INFO.json").read_bytes())
     bundle_version = Version(info["version"])
-    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    project = _load_toml((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
     root_name = canonicalize_name(project["name"])
     sites = sorted(stage.glob("python/lib/python3.*/site-packages"))
     if len(sites) != 1:
@@ -218,6 +226,8 @@ def _installed_pins(stage: Path, root: Path) -> str:
         names, versions = dist.metadata.get_all("Name"), dist.metadata.get_all("Version")
         if not names or not versions or len(names) != 1 or len(versions) != 1:
             raise ValueError("metadata")
+        if not _PEP508_NAME.fullmatch(names[0]):
+            raise ValueError("name")
         name = canonicalize_name(names[0])
         if not _CANONICAL_NAME.fullmatch(name):
             raise ValueError("name")

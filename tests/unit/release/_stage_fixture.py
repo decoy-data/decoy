@@ -64,9 +64,8 @@ def write_installed(python_bin: str | Path) -> None:
     target.write_text("installed\n", encoding="utf-8")
 
 
-def write_dist_info(python_bin: str | Path, name: str, version: str) -> None:
-    """The `dist-info` record `pip install` leaves for one distribution (its METADATA only)."""
-    site = Path(python_bin).parent.parent / "lib/python3.12/site-packages"
+def write_dist_info(site: Path, name: str, version: str) -> None:
+    """The `dist-info` record `pip install` leaves in ``site`` for one distribution (METADATA only)."""
     record = site / f"{name.replace('-', '_')}-{version}.dist-info"
     record.mkdir(parents=True, exist_ok=True)
     (record / "METADATA").write_text(
@@ -88,9 +87,10 @@ def install_spy(
         )
         write_installed(cmd[0])
         root_pin = next(arg for arg in cmd if arg.startswith("decoy-cli=="))
-        write_dist_info(cmd[0], "decoy-cli", root_pin.split("==", 1)[1])
+        site = Path(cmd[0]).parent.parent / "lib/python3.12/site-packages"
+        write_dist_info(site, "decoy-cli", root_pin.split("==", 1)[1])
         for name, version in extra_dists:
-            write_dist_info(cmd[0], name, version)
+            write_dist_info(site, name, version)
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     return types.SimpleNamespace(run=run, PIPE=subprocess.PIPE)

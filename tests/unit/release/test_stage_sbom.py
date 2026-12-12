@@ -21,6 +21,7 @@ from tests.unit.release._stage_fixture import (
     install_spy,
     load_rel_inputs,
     make_interpreter,
+    write_dist_info,
     write_installed,
 )
 
@@ -41,11 +42,7 @@ cp "$CTL/sbom.json" "$2"
 
 
 def _write_dist(stage: Path, name: str, version: str) -> None:
-    record = stage / SITE / f"{name.replace('-', '_')}-{version}.dist-info"
-    record.mkdir(parents=True, exist_ok=True)
-    (record / "METADATA").write_text(
-        f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n", encoding="utf-8"
-    )
+    write_dist_info(stage / SITE, name, version)
 
 
 def _fixture_stage(tmp_path: Path, dists: list[tuple[str, str]]) -> tuple[Path, Path]:
@@ -120,6 +117,7 @@ _BREAKS = {
     "bad-version": lambda stage: _metadata(stage, "Name: six\nVersion: not-a-version\n"),
     "no-metadata-file": lambda stage: (stage / SITE / "six-1.17.0.dist-info" / "METADATA").unlink(),
     "bad-name": lambda stage: _metadata(stage, "Name: --\nVersion: 1.0\n"),
+    "kelvin-name": lambda stage: _metadata(stage, "Name: duc\u212adb\nVersion: 1.0\n"),
     "two-sites": lambda stage: (stage / "python/lib/python3.11/site-packages").mkdir(parents=True),
     "no-site": lambda stage: shutil.rmtree(stage / "python"),
     "no-bundle-info": lambda stage: (stage / "BUNDLE_INFO.json").unlink(),
@@ -142,6 +140,7 @@ def _break(stage: Path, how: str) -> None:
         "bad-version",
         "no-metadata-file",
         "bad-name",
+        "kelvin-name",
         "two-sites",
         "no-site",
         "no-bundle-info",
@@ -360,3 +359,17 @@ def test_the_real_tool_describes_the_installed_set(tmp_path):
         check=False,
     )
     assert checked.returncode == 0, checked.stderr
+
+
+def test_builder_arguments_parse_without_a_toml_reader(monkeypatch):
+    """`--help` must not need `tomllib` or `tomli`: only the stage inventory reads pyproject."""
+    import importlib
+    import sys
+
+    monkeypatch.setitem(sys.modules, "tomllib", None)
+    monkeypatch.setitem(sys.modules, "tomli", None)
+    monkeypatch.delitem(sys.modules, "packaging_tools.build_bundle", raising=False)
+    fresh = importlib.import_module("packaging_tools.build_bundle")
+    with pytest.raises(SystemExit) as done:
+        fresh.main(["--help"])
+    assert done.value.code == 0
