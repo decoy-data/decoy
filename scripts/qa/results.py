@@ -132,8 +132,8 @@ def check_sheet(
     if bad is not None:
         raise Refused(bad)
     assert doc is not None  # `bad` is set whenever the document did not parse
-    table: dict[str, dict[str, str]] = doc["results"]  # type: ignore[assignment]
-    return {k: (e["state"], e.get("finding_id", "")) for k, e in table.items()}
+    entries: dict[str, dict[str, str]] = doc["results"]  # type: ignore[assignment]
+    return {k: (e["state"], e.get("finding_id", "")) for k, e in entries.items()}
 
 
 def render(entries: Mapping[str, tuple[str, str]], scope: Scope) -> bytes:
