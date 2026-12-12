@@ -4,7 +4,7 @@
 Every run is a new one-shot session in its own folder, made by an exclusive `mkdir` under the
 tester lock:
 
-    <run_root>/<pass>/<tester>/<session>/
+    <run_root>/<pass>/testers/<tester>/<session>/
         session.toml   written once before the agent starts: brief, findings root, issued ids,
                        allowed submission types and the checked harness context
         inbox/         the only writable host path of the sandbox
@@ -64,8 +64,18 @@ class Paths:
         return self.run_root / self.pass_id
 
     @property
+    def testers_dir(self) -> Path:
+        """The parent of every tester folder. Pass-wide folders (the docs snapshot, contexts, briefs)
+        sit beside it, so no tester id can name one of them."""
+        return self.pass_dir / "testers"
+
+    @property
     def tester_dir(self) -> Path:
-        return self.pass_dir / self.tester
+        return self.testers_dir / self.tester
+
+    def corpus_copy(self, item: str) -> Path:
+        """The pass's verified copy of one corpus item, made by `init`."""
+        return self.pass_dir / findings.CORPUS_COPY / item
 
     @property
     def issued(self) -> Path:
@@ -73,7 +83,7 @@ class Paths:
 
     def prepare(self) -> None:
         """Make the pass and tester folders, each private. `run_root` exists."""
-        for folder in (self.pass_dir, self.issued, self.tester_dir):
+        for folder in (self.pass_dir, self.issued, self.testers_dir, self.tester_dir):
             io.make_private_dir(folder)
 
 
@@ -179,11 +189,16 @@ class SessionConfig:
         except tomllib.TOMLDecodeError:
             raise SandboxError("the session file is not valid") from None
         names = ("charter", "findings_root", "ids", "allowed")
-        if not all(type(doc.get(k)) is str for k in names):
+        known = {*names, *findings.CONTEXT_KEYS}
+        if not all(type(doc.get(k)) is str for k in names) or set(doc) - known:
+            raise SandboxError("the session file is not valid")
+        if argv.CHARTER.fullmatch(doc["charter"]) is None:
             raise SandboxError("the session file is not valid")
         ids = tuple(i for i in doc["ids"].split(",") if i)
         if not all(submission.ID.fullmatch(i) for i in ids):
             raise SandboxError("the session file is not valid")
-        context = findings.read_context(text)
+        context = findings.context_from_doc(
+            {k: v for k, v in doc.items() if k in findings.CONTEXT_KEYS}
+        )
         allowed = tuple(doc["allowed"].split(","))
         return cls(doc["charter"], Path(doc["findings_root"]), ids, allowed, context)

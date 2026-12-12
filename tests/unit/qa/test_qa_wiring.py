@@ -70,10 +70,12 @@ def test_only_findings_publish_writes_records_or_calls_slack() -> None:
     offenders = {
         p.relative_to(ROOT).as_posix(): lines
         for p in _modules()
-        if p != QA / "findings.py" and (lines := records_or_slack(p.read_text(encoding="utf-8")))
+        if p not in (QA / "findings.py", QA / "findings_cli.py")  # the command line moved out (S3a)
+        and (lines := records_or_slack(p.read_text(encoding="utf-8")))
     }
     assert offenders == {}, "route this through scripts/qa/findings.py publish"
-    assert records_or_slack((QA / "findings.py").read_text(encoding="utf-8"))  # the scan sees it
+    for name in ("findings.py", "findings_cli.py"):
+        assert records_or_slack((QA / name).read_text(encoding="utf-8"))  # the scan sees it
 
 
 def test_the_journey_calls_the_one_sweep_and_has_no_second_implementation() -> None:

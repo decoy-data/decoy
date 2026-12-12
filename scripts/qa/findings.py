@@ -1,12 +1,8 @@
 """Finding records: the host-side choke point for a tester's candidate, and the one publisher
 (plan 5.6, 5.7).
 
-    python -m scripts.qa.findings write --root DIR --pass ID --pass-dir DIR --record R \
-        --context C [--artifact repro.sh=PATH]
-    python -m scripts.qa.findings publish --root DIR --pass ID --pass-dir DIR
-
-`--root` is the findings store and `--pass-dir` is the run pass folder with `needles.txt` and
-`refusal.json`. A tester never runs this module: it submits with `qa-submit`, which checks structure
+The command line (`write`, `publish`) is `scripts/qa/findings_cli.py`; `python -m scripts.qa.findings`
+still reaches it. A tester never runs this module: it submits with `qa-submit`, which checks structure
 only. After the sandbox exits, the launcher passes each candidate to `write` (or `write_workflow`).
 Every write path scans with `ScanInputs.load`: the needles, the refusal set and the agent token.
 
@@ -42,11 +38,9 @@ raised outside any handler, so it has no `__cause__` and no `__context__` that c
 
 from __future__ import annotations
 
-import argparse
 import datetime
 import os
 import re
-import subprocess
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
@@ -57,26 +51,22 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import submission, tokenfile
+from scripts.qa import checklist, derived_ids, submission
 from scripts.qa.corpus.manifest import load_manifest
 from scripts.qa.io import AlreadyPublished, exclusive_claim, publish_or_same, publish_private_once
 from scripts.qa.scan import ScanInputs as ScanInputs  # the one scan-input loader (plan 5.6)
 from scripts.qa.scan import with_token as with_token
 from scripts.qa.sweep import (
-    NothingRead,
     RefusalSet,
-    RefusalSetError,
     hits,
     require_input,
 )
 from scripts.qa.textio import (
     Refused,
     decodings,
-    read_inbox_file,
     render,
     strings,
     unencodable,
-    utf8,
 )
 
 # The engine ships no py.typed marker, so mypy cannot type this one import.
@@ -92,7 +82,7 @@ FIELDS: dict[str, type] = {
         (
             "id", "kind", "layer", "persona", "group", "platform", "cli_version", "engine_version",
             "bundle_digest", "corpus_item", "command", "config", "expected", "actual", "doc",
-            "signature", "proposed_tier", "coordinate", "route", "tier",
+            "signature", "proposed_tier", "coordinate", "route", "tier", "checklist_group",
         ),
         str,
     ),
@@ -113,7 +103,7 @@ COMMON = (
     "id", "kind", "layer", "persona", "group", "platform", "cli_version", "engine_version",
     "bundle_digest", "command",
 )  # fmt: skip
-COMMON_OPTIONAL = ("proposed_tier",)
+COMMON_OPTIONAL = ("proposed_tier", "checklist_group")
 TRIAGE_DESTINATIONS = frozenset({"group-row", "docs-row", "timing-table"})
 REPRO = "repro.sh"
 
@@ -182,7 +172,7 @@ KINDS: dict[str, FindingKind] = {
 }
 # Harness and process events are not findings and have no kind. An event record holds the event
 # name, the tester, the lifecycle step and a count, never narrative text.
-EVENTS = frozenset({"stall", "paused", "failed", "candidate-refused", "publish-hit"})
+EVENTS = derived_ids.EVENTS
 # Events an earlier launcher wrote. They are no longer emitted, but a pass that holds one still reads
 # and publishes.
 READ_ONLY_EVENTS = frozenset({"export-failed", "recovery-blocked"})
@@ -244,19 +234,29 @@ STRUCTURAL: dict[str, Callable[[str], bool]] = {
     "tier": lambda value: value in SIZE_TIERS,
     "route": lambda value: value in ROUTES,
     "corpus_item": lambda value: value in _corpus_ids(),
+    "checklist_group": lambda value: value in checklist.prefixes(),
 }
 CONTEXT_FIELDS = (
     "layer", "persona", "group", "platform", "cli_version", "engine_version", "bundle_digest",
-    "corpus_item",
+    "corpus_item", "checklist_group",
 )  # fmt: skip
 # `corpus_item` is optional for some kinds, so the launcher sets it only when it has one.
-CONTEXT_OPTIONAL = frozenset({"corpus_item"})
+# `checklist_group` is set for layer L1 only (`checklist_problem`).
+CONTEXT_OPTIONAL = frozenset({"corpus_item", "checklist_group"})
+# The invariants of `scripts/qa/invariants/`, one module each. A finding may cite one as its source.
+INVARIANT_IDS = frozenset(f"I{n}" for n in range(1, 8))
+DOC_REF = re.compile(r"(docs/[A-Za-z0-9_./-]+):([1-9][0-9]*)")
+# The pass folder keeps a read-only copy of the public docs the testers read. A `doc` reference
+# is checked against it, so a line that exists in a checkout but not in the copy is refused.
+DOCS_SNAPSHOT = "docs-snapshot"
 # The triager's vocabulary. A tester never writes a verdict on their own finding.
 TRIAGE = ("confirmed", "not-reproduced", "duplicate", "v1", "v2-log", "docs-only")
 # The verdict file's descriptor. A verdict is written and read through it, as a record is.
 VERDICT_FIELDS: dict[str, type] = {"id": str, "triage": str}
 COORDINATE = re.compile(r"[a-z0-9][a-z0-9/-]{0,63}")
 PASS_ID = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
+TESTER_ID = derived_ids.TESTER_ID  # a new tester id: every id derived from it fits the grammar
+CORPUS_COPY = "corpus"  # `<pass>/corpus/<item>/`: the verified copy of each item, the only mount
 MARKER_PREFIX = "qamark"
 RECORDS = Path(__file__).resolve().parents[2] / "docs/records"
 MANIFEST = Path(__file__).resolve().parents[2] / "docs/qa/corpus/manifest.toml"
@@ -324,6 +324,7 @@ class HarnessContext:
     engine_version: str
     bundle_digest: str
     corpus_item: str = ""
+    checklist_group: str = ""
 
     def fields(self) -> dict[str, object]:
         """The fields the harness sets: `corpus_item` only when the launcher has one."""
@@ -350,6 +351,56 @@ def _in_range(name: str, value: float) -> bool:
     return (low < value if low_exclusive else low <= value) and value <= high
 
 
+def checklist_problem(doc: Mapping[str, object], *, reading: bool = False) -> str | None:
+    """The one rule for `checklist_group`: layer L1 has one that maps to the record's group, any
+    other layer has none. A stored record read back may lack it (a pass from before the field)."""
+    group = doc.get("checklist_group")
+    if doc.get("layer") != "L1":
+        return "checklist_group is only for layer L1" if group is not None else None
+    if group is None:
+        return None if reading else "checklist_group is missing for layer L1"
+    if checklist.roadmap_of(str(group)) != doc.get("group"):
+        return "checklist_group does not map to the group"
+    return None
+
+
+def context_problem(context: HarnessContext) -> str | None:
+    """Why a launcher context is refused, or None. Every structural value fits its registry and
+    the checklist group agrees with the layer and the roadmap group (checked before a session)."""
+    fields = context.fields()
+    for name, value in fields.items():
+        if not STRUCTURAL[name](str(value)):
+            return f"the context has a value the registry refuses: {name}"
+    return checklist_problem(fields)
+
+
+def docs_page(docs: Path | None, name: str) -> Path | None:
+    """The file of page `name` (`docs/<path>`) in the pass docs copy, or None when there is no
+    such regular file. The path must fit the grammar and may not climb out of the copy."""
+    if docs is None or re.fullmatch(r"docs/[A-Za-z0-9_./-]+", name) is None:
+        return None
+    parts = name.split("/")[1:]
+    if any(p in ("", ".", "..") for p in parts):
+        return None
+    page = Path(docs).joinpath(*parts)
+    return page if page.is_file() and not page.is_symlink() else None
+
+
+def doc_ref_ok(value: str, docs: Path | None) -> bool:
+    """True for an invariant id, or `docs/<page>:<line>` where the page is in the pass docs copy
+    and has that line (counting from one). The whole string must match."""
+    if value in INVARIANT_IDS:
+        return True
+    found = DOC_REF.fullmatch(value)
+    page = docs_page(docs, found.group(1)) if found else None
+    if found is None or page is None:
+        return False
+    try:
+        return int(found.group(2)) <= len(page.read_text(encoding="utf-8").splitlines())
+    except (OSError, UnicodeDecodeError):
+        return False
+
+
 def _validate(doc: Mapping[str, object], *, reading: bool, tester: str | None = None) -> None:
     spec = _kind_of(doc)
     for name in spec.forbidden:
@@ -362,8 +413,11 @@ def _validate(doc: Mapping[str, object], *, reading: bool, tester: str | None = 
     for name in RANGES:
         if name in doc and not _in_range(name, doc[name]):  # type: ignore[arg-type]
             raise _Invalid(f"{name} is out of range")
+    problem = checklist_problem(doc, reading=reading)
+    if problem is not None:
+        raise _Invalid(problem)
     ident = str(doc["id"])
-    if ID.fullmatch(ident) is None or (tester is not None and not ident.startswith(f"{tester}-")):
+    if ID.fullmatch(ident) is None or (tester is not None and not derived_ids.owns(ident, tester)):
         raise _Invalid("id is not a tester-scoped id")
     for name in ("id", "coordinate"):
         if MARKER_PREFIX in str(doc.get(name, "")).lower():
@@ -384,7 +438,7 @@ def _validate_event(doc: Mapping[str, object], *, reading: bool) -> None:
     if (
         doc["event"] not in EVENTS | (READ_ONLY_EVENTS if reading else frozenset())
         or STEP.fullmatch(str(doc["step"])) is None
-        or PASS_ID.fullmatch(str(doc["tester"])) is None
+        or (TESTER_ID if not reading else PASS_ID).fullmatch(str(doc["tester"])) is None
         or not isinstance(count, int)
         or not 0 <= count <= MAX_EVENT_COUNT
     ):
@@ -436,6 +490,7 @@ def write(
     context: HarnessContext,
     artifacts: Mapping[str, bytes] | None = None,
     expected_id: str | None = None,
+    docs: Path | None = None,
 ) -> Path:
     """Publish `root/<pass>/<id>.toml`, then its `repro.sh` artifact as `<id>.repro.sh`.
 
@@ -443,9 +498,10 @@ def write(
     decides whether `repro.sh` is required (`bug`) or not allowed. `needles` should already hold
     the subscription token (`with_token`). A record whose id is not `expected_id`, the id issued
     for the file it came from, is refused: no publishing under an id the tester was not given.
+    `docs` is the pass's docs copy (`DOCS_SNAPSHOT`); without it no page reference can match.
     """
     artifacts = artifacts or {}
-    if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(context.tester) is None:
+    if PASS_ID.fullmatch(pass_id) is None or TESTER_ID.fullmatch(context.tester) is None:
         raise Refused("the pass id or the tester is not valid")
     require_input(needles, refusal)  # an empty input set would let everything through
     if set(candidate) & set(CONTEXT_FIELDS):
@@ -457,10 +513,14 @@ def write(
     spec = KINDS[str(record["kind"])]
     if (spec.repro == "required") != (REPRO in artifacts) or set(artifacts) - {REPRO}:
         raise Refused("the artifacts do not match the kind's repro policy")
+    if "doc" in record and not doc_ref_ok(str(record["doc"]), docs):
+        raise Refused("doc is not an invariant id or a page and line of the pass docs")
     for name, value in record.items():
         for text in strings(value):
             # Structural fields passed their grammar above; only free text gets the scalar lookup.
-            _guard(text, name, needles, None if name in STRUCTURAL else refusal)
+            # A reference that matches the doc rule is metadata like a version: needles only.
+            plain = name in STRUCTURAL or (name in ("doc", "expected") and doc_ref_ok(text, docs))
+            _guard(text, name, needles, None if plain else refusal)
     ident = str(record["id"])
     rendered = _render(record)
     _check_files(
@@ -507,11 +567,11 @@ def write_workflow(
     It is one file with no record, so it is never a finding and never triaged. It is scanned like
     any other submitted file. `root` is the pass-run folder, not the findings folder.
     """
-    if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(tester) is None:
+    if PASS_ID.fullmatch(pass_id) is None or TESTER_ID.fullmatch(tester) is None:
         raise Refused("the pass id or the tester is not valid")
     require_input(needles, refusal)
     name = f"{ident}{submission.WORKFLOW_SUFFIX}"
-    if not blob or not ident.startswith(f"{tester}-") or MARKER_PREFIX in ident.lower():
+    if not blob or not derived_ids.owns(ident, tester) or MARKER_PREFIX in ident.lower():
         raise Refused("id is not a tester-scoped id, or the workflow is empty")
     if _check_files(ident, {name: len(blob)}).name != submission.WORKFLOW_CANDIDATE:
         raise Refused("the file is not a workflow candidate")
@@ -539,7 +599,7 @@ def write_event(
     if bad is None and (
         PASS_ID.fullmatch(pass_id) is None
         or ID.fullmatch(event_id) is None
-        or not event_id.startswith(f"{tester}-")
+        or not derived_ids.owns(event_id, tester)
     ):
         bad = "the pass id or the event id is not valid"
     if bad is not None:
@@ -591,10 +651,27 @@ def read_candidate(text: str) -> dict[str, object]:
     return _read(text, lambda d: _kind_of(d).schema(candidate=True).check(d, reading=False))
 
 
+CONTEXT_KEYS = frozenset({"schema_version", "tester", *CONTEXT_FIELDS})
+
+
+def context_from_doc(doc: Mapping[str, object]) -> HarnessContext:
+    """The context members of a parsed file, checked: exact types, no member the context does not
+    define. The session file calls this with its context members only."""
+    bad = None
+    try:
+        CONTEXT.check(doc, reading=True)
+        if set(doc) - CONTEXT_KEYS:
+            raise _Invalid("the context has a field it does not define")
+    except _Invalid as exc:
+        bad = str(exc)
+    if bad is not None:
+        raise ReaderError(bad)
+    return HarnessContext(**{k: str(doc[k]) for k in ("tester", *CONTEXT_FIELDS) if k in doc})  # type: ignore[arg-type]
+
+
 def read_context(text: str) -> HarnessContext:
     """Strict reader for the launcher's context file: the same descriptor machinery as a record."""
-    doc = _read(text, lambda d: CONTEXT.check(d, reading=True))
-    return HarnessContext(**{k: str(doc[k]) for k in ("tester", *CONTEXT_FIELDS) if k in doc})  # type: ignore[arg-type]
+    return context_from_doc(_read(text, lambda _doc: None))
 
 
 def read_triage(text: str) -> dict[str, object]:
@@ -703,98 +780,7 @@ def _event_counts(events: Path) -> dict[str, int]:
     return counts
 
 
-def _slack(text: str) -> str:
-    """Post and say what happened: `posted`, `skipped (...)` or `failed`."""
-    script = os.environ.get("QA_SLACK_SCRIPT")
-    if not script:
-        return "skipped (QA_SLACK_SCRIPT is not set)"
-    try:
-        done = subprocess.run([script, "manual", text], check=False, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return "failed"
-    return "posted" if done.returncode == 0 else "failed"
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("action", choices=("write", "publish"))
-    ap.add_argument("--root", type=Path, required=True)
-    ap.add_argument("--pass", dest="pass_id", required=True)
-    ap.add_argument("--pass-dir", type=Path, required=True, help="the run pass folder")
-    ap.add_argument("--record", type=Path)
-    ap.add_argument("--context", type=Path, help="the launcher's context file (write)")
-    ap.add_argument("--artifact", action="append", default=[], metavar="repro.sh=PATH")
-    ap.add_argument("--records-dir", type=Path, default=RECORDS)
-    ap.add_argument("--no-slack", action="store_true", help="publish without posting to Slack")
-    args = ap.parse_args(argv)
-    try:
-        if args.pass_dir.resolve().name != args.pass_id:  # the needles must be this pass's own
-            raise Refused("--pass-dir is not the run folder of --pass")
-        scan = ScanInputs.load(args.pass_dir, _agent_token())
-        if args.action == "publish":
-            return _publish_cli(args, scan.needles, scan.refusal)
-        return _write_cli(args, scan.needles, scan.refusal)
-    except NothingRead as exc:
-        sys.stderr.write(f"not run: {exc}\n")
-        return 2
-    except OSError as exc:
-        if isinstance(exc, FileExistsError):
-            sys.stderr.write(f"refused: {exc}\n")
-            return 1
-        sys.stderr.write("not run: an input file could not be read\n")
-        return 2
-    except (Refused, ReaderError, RefusalSetError) as exc:
-        sys.stderr.write(f"refused: {exc}\n")
-        return 1
-
-
-def _agent_token() -> str:
-    """The checked token file."""
-    try:
-        return tokenfile.read_token()
-    except tokenfile.TokenError:
-        raise NothingRead("the agent token file is not usable") from None
-
-
-def _publish_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: RefusalSet) -> int:
-    # Fail closed: a pass nobody was told about is a pass that did not happen.
-    if not args.no_slack and not os.environ.get("QA_SLACK_SCRIPT"):
-        sys.stderr.write("refused: QA_SLACK_SCRIPT is not set (use --no-slack)\n")
-        return 1
-    status: list[str] = []
-    notify = None if args.no_slack else lambda t: status.append(_slack(t))
-    publish(args.root, args.pass_id, needles, refusal, records_dir=args.records_dir, notify=notify)
-    sys.stdout.write(f"slack: {'not sent' if args.no_slack else status[0]}\n")
-    return 1 if not args.no_slack and status[0] != "posted" else 0
-
-
-def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: RefusalSet) -> int:
-    """The submission entry point. The structural fields and the tester come from the launcher's
-    context file, which must sit outside the tester's record folder and the pass root."""
-    if args.context is None or args.record is None:
-        sys.stderr.write("refused: write needs --context and --record\n")
-        return 1
-    here = args.context.resolve().parent
-    fenced = (args.record.resolve().parent, args.root.resolve())
-    if any(here == d or d in here.parents for d in fenced):
-        sys.stderr.write("refused: the context file must be outside the record and pass folders\n")
-        return 1
-    context = read_context(args.context.read_text(encoding="utf-8"))
-    names = [a.partition("=")[0] for a in args.artifact]
-    if any("=" not in a for a in args.artifact) or len(set(names)) != len(names):
-        sys.stderr.write("refused: each --artifact is NAME=PATH and each name appears once\n")
-        return 1
-    finding = submission.TYPES[submission.FINDING]
-    text = read_inbox_file(args.record, finding.limits[submission.RECORD_SUFFIX])
-    candidate = read_candidate(utf8(text))
-    arts = {}
-    for name, _, path in (a.partition("=") for a in args.artifact):
-        if f".{name}" not in finding.limits or name == "toml":
-            raise Refused("an artifact name is not valid")
-        arts[name] = read_inbox_file(Path(path), finding.limits[f".{name}"])
-    write(args.root, args.pass_id, candidate, needles, refusal, context=context, artifacts=arts)
-    return 0
-
-
 if __name__ == "__main__":
+    from scripts.qa.findings_cli import main
+
     sys.exit(main())

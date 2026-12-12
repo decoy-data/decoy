@@ -28,6 +28,6 @@ def _private_node_lock(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def _agent_token(monkeypatch):
     """The findings command line reads the checked token file; tests give it a fixed value."""
-    from scripts.qa import findings
+    from scripts.qa import findings_cli
 
-    monkeypatch.setattr(findings, "_agent_token", lambda: "tok-cli-test")
+    monkeypatch.setattr(findings_cli, "_agent_token", lambda: "tok-cli-test")

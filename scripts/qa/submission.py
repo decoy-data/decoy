@@ -21,7 +21,8 @@ from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 KIB = 1024
-ID_PATTERN = r"[a-z0-9][a-z0-9-]{2,63}"
+ID_MAX = 64  # the longest finding, workflow or event id
+ID_PATTERN = rf"[a-z0-9][a-z0-9-]{{2,{ID_MAX - 1}}}"
 ID = re.compile(ID_PATTERN)
 
 FINDING = "finding"

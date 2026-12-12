@@ -13,8 +13,11 @@ The standing rule still applies: QA runs only on a feature group that is V1 comp
 group is ready for QA" in the checklist). Anything found in an unfinished group is filed against
 that group and held until its pass.
 
-Some tooling named here is not built yet. Each such item says which slice of the plan builds it
-(S1a, S1b or S2). Until that slice merges, the item does not exist and a pass cannot use it.
+The tooling is built in slices (the S3 plan continues the program plan). S0 to S2 are merged.
+The pass setup (`scripts/qa/passes.py`), the findings command line and the checklist-to-roadmap
+mapping come with S3a. The results sheet, the triage actions and the pre-publish check (S3b), the
+sandbox probes (S3c) and the matrix runner (S4) follow. An item that names a later slice does not
+exist yet, and a pass cannot use it.
 
 ## Four layers
 
@@ -93,7 +96,7 @@ composite key; a cycle (the docs refuse it in V1); wide (200 columns); free text
 emails inside; dates in five formats and bad dates; heavy nulls (90%); all-null and constant
 columns; duplicate keys; a header-only file; an empty file; one malformed file per format.
 
-**Size tiers.** S is 1k rows, M is 100k, L is 1M. L runs only on the Dell or a GCP test node,
+**Size tiers.** S is 1k rows, M is 100k, L is 1M. L runs only on the Dell,
 never on the devbox. Nothing above L runs. Larger sizes are extrapolated from the S to L timings
 (decision A-2). `mask-big` (checklist RUN-07, RUN-08) covers large single runs.
 
@@ -353,11 +356,11 @@ dev loop.
 
 ## Capacity and nodes
 
-- Testers count against the builder cap (6 builders and 2 reviewers).
-- One QA pass runs at most 4 testers at once. That leaves 2 builder slots for remediation.
+- One tester runs at a time on the Dell: the launcher holds one node lock per rootless Podman user,
+  and the node has one such user. There are no cloud test nodes (decided 2026-12-08).
 - - Each charter has a time box. Usage is checked each tick.
-- L runs use the Dell first, then the GCP test nodes.
+- L runs use the Dell only.
 - macOS runs return with the Mac slice.
 - Windows cells wait for rows 89 (WIN-FEAS) and 6 (WIN-RUNNER), as in the checklist.
-- Each run has a timeout. A stall is recorded as a finding of type `stall`. The test stall guard
+- Each run has a timeout. A stall is recorded as a `stall` event, never as a finding. The test stall guard
   and node-watch stay on.

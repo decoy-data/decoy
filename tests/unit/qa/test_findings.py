@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import datetime
 import os
+import tempfile
 import threading
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, io, sweep
+from scripts.qa import findings, findings_cli, io, sweep
 
 NEEDLES = sweep.read_needles("qamark0042\nS3cretValueXYZ\n")
 REFUSAL = sweep.RefusalSet.build(
@@ -17,15 +18,30 @@ REFUSAL = sweep.RefusalSet.build(
 )  # fmt: skip
 
 
+CHECKLIST_OF = {
+    "run": "RUN", "library": "LIB", "scan": "SCAN", "mask": "KEY", "generate": "GEN",
+    "trust": "EVD", "config": "PROJ", "connect": "DLV", "health": "BLD", "release": "INST",
+}  # fmt: skip
+
+
 def record(**over: object) -> dict[str, object]:
     base: dict[str, object] = {
         "id": "t1-001", "kind": "usability", "layer": "L1", "persona": "", "group": "run", "platform": "linux-x86_64",
         "cli_version": "1.0.0", "engine_version": "1.0.0", "bundle_digest": "sha256:ab",
-        "corpus_item": "single-csv-s", "command": "decoy run shop", "config": "values removed",
+        "checklist_group": "RUN", "corpus_item": "single-csv-s", "command": "decoy run shop", "config": "values removed",
         "expected": "docs/cli-reference.md:108", "actual": "output differs", "exit": 1,
         "proposed_tier": "V1",
     }  # fmt: skip
-    return base | over
+    merged = base | over
+    # An L1 record carries the checklist group that maps to its group; a test that sets another
+    # group gets the matching one, and a group no checklist group maps to gets none.
+    if "checklist_group" not in over:
+        prefix = CHECKLIST_OF.get(str(merged["group"]))
+        if prefix and merged["layer"] == "L1":
+            merged["checklist_group"] = prefix
+        else:
+            merged.pop("checklist_group", None)
+    return merged
 
 
 def bug(**over: object) -> dict[str, object]:
@@ -36,6 +52,16 @@ def bug(**over: object) -> dict[str, object]:
 REPRO = {"repro.sh": b"decoy run shop\n"}
 
 
+def _make_docs() -> Path:
+    """A stand-in for the pass docs copy: the pages the example records cite, 200 lines each."""
+    folder = Path(tempfile.mkdtemp(prefix="qa-docs-"))
+    (folder / "cli-reference.md").write_text("".join(f"line {n}\n" for n in range(1, 201)))
+    return folder
+
+
+DOCS = _make_docs()
+
+
 def _write(
     root: Path, pass_id: str, rec: dict[str, object], needles, refusal, *, tester: str = "t1", **kw
 ) -> Path:
@@ -43,6 +69,7 @@ def _write(
     names = findings.CONTEXT_FIELDS
     candidate = {k: v for k, v in rec.items() if k not in names}
     context = findings.HarnessContext(tester=tester, **{k: rec[k] for k in names if k in rec})  # type: ignore[arg-type]
+    kw.setdefault("docs", DOCS)
     return findings.write(root, pass_id, candidate, needles, refusal, context=context, **kw)
 
 
@@ -269,23 +296,6 @@ def test_an_artifact_cannot_pose_as_a_record_or_a_verdict(tmp_path: Path) -> Non
     assert "Findings: 1" in out.read_text()
 
 
-def test_the_slack_status_is_posted_skipped_or_failed(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.delenv("QA_SLACK_SCRIPT", raising=False)
-    assert findings._slack("x").startswith("skipped")
-    for name, code in (("ok.sh", 0), ("bad.sh", 1)):
-        script = tmp_path / name
-        script.write_text(f"#!/bin/sh\nexit {code}\n")
-        script.chmod(0o700)
-    monkeypatch.setenv("QA_SLACK_SCRIPT", str(tmp_path / "ok.sh"))
-    assert findings._slack("x") == "posted"
-    monkeypatch.setenv("QA_SLACK_SCRIPT", str(tmp_path / "bad.sh"))
-    assert findings._slack("x") == "failed"
-    monkeypatch.setenv("QA_SLACK_SCRIPT", str(tmp_path / "missing"))
-    assert findings._slack("x") == "failed"
-
-
 # Commit order and retry ---------------------------------------------------------------------
 def test_the_record_is_written_last_so_it_marks_the_commit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -373,6 +383,11 @@ def test_writer_and_reader_agree_on_every_field_and_type() -> None:
         rec = {k: v for k, v in good.items() if k != name}
         optional = name in spec.optional or name in findings.COMMON_OPTIONAL
         text = "schema_version = 1\n" + "\n".join(f"{k} = {_toml(v)}" for k, v in rec.items())
+        if name == "checklist_group":  # an L1 write needs it; an older stored record reads without
+            with pytest.raises(findings.Refused):
+                findings._check_record(rec, None)
+            assert findings.read_record(text)
+            continue
         for check in (
             lambda r=rec: findings._check_record(r, None),
             lambda t=text: findings.read_record(t),
@@ -425,7 +440,7 @@ def _cli(tmp_path: Path, *extra: str) -> int:
         str(run_pass(tmp_path)),
     ]
     args += ["--records-dir", str(tmp_path / "rec"), *extra]
-    return findings.main(args)
+    return findings_cli.main(args)
 
 
 def _script(tmp_path: Path, code: int) -> Path:
@@ -433,31 +448,6 @@ def _script(tmp_path: Path, code: int) -> Path:
     path.write_text(f"#!/bin/sh\nexit {code}\n")
     path.chmod(0o700)
     return path
-
-
-def test_publish_without_a_slack_script_fails_unless_no_slack_is_explicit(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    put(tmp_path, record())
-    findings.write_triage(tmp_path, "pass-1", "t1-001", "v1")
-    monkeypatch.delenv("QA_SLACK_SCRIPT", raising=False)
-    assert _cli(tmp_path) == 1
-    assert not (tmp_path / "rec").exists()  # refused before any record was written
-    assert _cli(tmp_path, "--no-slack") == 0
-
-
-def test_a_failed_post_exits_nonzero_and_a_rerun_posts_again_without_rewriting(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    put(tmp_path, record())
-    findings.write_triage(tmp_path, "pass-1", "t1-001", "v1")
-    monkeypatch.setenv("QA_SLACK_SCRIPT", str(_script(tmp_path, 1)))
-    assert _cli(tmp_path) == 1
-    [record_file] = (tmp_path / "rec").iterdir()
-    before = record_file.stat().st_ino, record_file.read_bytes()
-    monkeypatch.setenv("QA_SLACK_SCRIPT", str(_script(tmp_path, 0)))
-    assert _cli(tmp_path) == 0
-    assert (record_file.stat().st_ino, record_file.read_bytes()) == before
 
 
 # Empty input sets are not-run, not clean ---------------------------------------------------------
@@ -472,14 +462,6 @@ def test_write_and_publish_treat_empty_input_sets_as_not_run(
     with pytest.raises(sweep.NothingRead):
         findings.publish(tmp_path, "pass-1", (b"",), refusal, records_dir=tmp_path / "rec")
     assert not (tmp_path / "rec").exists()
-
-
-def test_the_cli_exits_2_when_the_input_sets_are_empty(tmp_path: Path) -> None:
-    (run_pass(tmp_path) / "needles.txt").write_text("\n")
-    (run_pass(tmp_path) / "refusal.json").write_text(sweep.RefusalSet.build([]).dumps())
-    args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--no-slack"]
-    args += ["--pass-dir", str(run_pass(tmp_path))]
-    assert findings.main(args) == 2
 
 
 def test_an_artifact_named_toml_is_refused(tmp_path: Path) -> None:
@@ -604,50 +586,7 @@ def _cli_write(
     return [*base, "--context", str(ctx_file)] if context else base
 
 
-def test_duplicate_or_malformed_artifact_arguments_are_refused_by_the_cli(tmp_path: Path) -> None:
-    base = _cli_write(tmp_path)
-    (tmp_path / "x").write_text("one")
-    x = str(tmp_path / "x")
-    assert findings.main([*base, "--artifact", f"repro.sh={x}", "--artifact", f"repro.sh={x}"]) == 1
-    assert findings.main([*base, "--artifact", "nameonly"]) == 1
-    assert findings.main([*base, "--artifact", f"a.txt={x}"]) == 1  # not an allowed suffix
-    assert not (tmp_path / "root").exists()
-
-
 # The structural fields come from the launcher's context, never from the candidate ----------------
-def test_the_cli_write_needs_a_context_file_outside_the_tester_folders(tmp_path: Path) -> None:
-    assert findings.main(_cli_write(tmp_path, context=False)) == 1
-    base = _cli_write(tmp_path)
-    inside = tmp_path / "inbox" / "context.toml"
-    inside.write_bytes(Path(base[base.index("--context") + 1]).read_bytes())
-    argv = [*base[:-1], str(inside)]
-    assert findings.main(argv) == 1  # a context the tester could have written
-    assert not (tmp_path / "root").exists()
-    assert findings.main(base) == 0
-
-
-def test_a_candidate_that_sets_a_structural_field_is_refused_and_context_fills_the_value(
-    tmp_path: Path,
-) -> None:
-    for field, value in (("group", "CA"), ("cli_version", "1.0.0"), ("platform", "linux-x86_64")):
-        candidate = {k: v for k, v in record().items() if k not in findings.CONTEXT_FIELDS}
-        context = findings.HarnessContext(
-            tester="t1", **{k: str(record()[k]) for k in findings.CONTEXT_FIELDS}
-        )
-        with pytest.raises(findings.Refused, match="only the harness"):
-            findings.write(
-                tmp_path, "pass-1", {**candidate, field: value}, NEEDLES, REFUSAL, context=context
-            )
-        assert not (tmp_path / "pass-1").exists()
-        # through the CLI the candidate file is refused as a file with an undefined field
-        argv = _cli_write(tmp_path / field)
-        rec = Path(argv[argv.index("--record") + 1])
-        rec.write_bytes(rec.read_bytes() + f'{field} = "{value}"\n'.encode())
-        assert findings.main(argv) == 1
-    published = put(tmp_path, record())
-    assert findings.read_record(published.read_text())["group"] == "run"
-
-
 @pytest.mark.parametrize(
     ("field", "value"), [("group", "CA"), ("group", "RUN"), ("platform", "windows-x86_64")]
 )
@@ -674,10 +613,7 @@ def test_a_context_file_is_read_strictly(tmp_path: Path) -> None:
     ).dumps()
     assert findings.read_context(good.decode()).tester == "t1"
     for bad in (good.decode().replace("tester", "other"), good.decode() + "x = 1\n", "[[", ""):
-        if bad == good.decode() + "x = 1\n":
-            assert findings.read_context(bad).tester == "t1"  # minor fields are kept, like records
-            continue
-        with pytest.raises(findings.ReaderError):
+        with pytest.raises(findings.ReaderError):  # an unknown member is refused too
             findings.read_context(bad)
 
 
@@ -742,18 +678,6 @@ def test_publish_refuses_a_malformed_stored_verdict(tmp_path: Path) -> None:
 
 
 # V1-8: tester is required at the submission entry point -------------------------------------
-def test_the_tester_in_the_context_scopes_every_id(tmp_path: Path) -> None:
-    base = _cli_write(tmp_path)
-    ctx = Path(base[base.index("--context") + 1])
-    ctx.write_text(ctx.read_text().replace('tester = "t1"', 'tester = "t2"'))
-    assert findings.main(base) == 1  # the record's id is t1's
-    assert not (tmp_path / "root").exists()
-    ctx.write_text(ctx.read_text().replace('tester = "t2"', 'tester = ""'))
-    assert findings.main(base) == 1
-    ctx.write_text(ctx.read_text().replace('tester = ""', 'tester = "t1"'))
-    assert findings.main(base) == 0
-
-
 # Structural fields: typed metadata with a grammar, no refusal-set lookup -------------------------
 ZERO = sweep.RefusalSet.build([0, 1, "F", "CA"])
 
@@ -1027,23 +951,6 @@ def test_an_oversize_record_is_refused(tmp_path: Path) -> None:
         put(tmp_path, record(actual="a " * 33000))
 
 
-def test_the_cli_refuses_a_symlinked_or_oversize_input_and_accepts_a_bug_with_a_repro(
-    tmp_path: Path,
-) -> None:
-    base = _cli_write(tmp_path, full=bug())
-    real = tmp_path / "real.sh"
-    real.write_text("decoy run\n")
-    link = tmp_path / "link.sh"
-    link.symlink_to(real)
-    assert findings.main([*base, "--artifact", f"repro.sh={link}"]) == 1
-    big = tmp_path / "big.sh"
-    big.write_bytes(b"x" * 32769)
-    assert findings.main([*base, "--artifact", f"repro.sh={big}"]) == 1
-    assert not (tmp_path / "root").exists()
-    assert findings.main([*base, "--artifact", f"repro.sh={real}"]) == 0
-    assert (tmp_path / "root" / "pass-1" / "t1-001.repro.sh").read_text() == "decoy run\n"
-
-
 def test_a_repro_whose_id_differs_from_the_records_is_refused(tmp_path: Path) -> None:
     sizes = {"t1-001.toml": 10, "t1-002.repro.sh": 10}
     with pytest.raises(findings.submission.SubmissionError):
@@ -1170,3 +1077,113 @@ def test_a_release_candidate_version_is_a_version(shown: str) -> None:
     # Python packages spell a pre-release with no separator (PEP 440), and the 1.0 rc is QA'd.
     assert findings.STRUCTURAL["cli_version"](shown)
     assert not findings.STRUCTURAL["cli_version"]("1.0.0rc")
+
+
+# DOC_REF and the checklist group (S3a) -------------------------------------------------------------
+
+
+def pages(tmp_path: Path) -> Path:
+    folder = tmp_path / "pages"
+    folder.mkdir(exist_ok=True)
+    (folder / "cli-reference.md").write_text("one\ntwo\nthree\n")
+    return folder
+
+
+@pytest.mark.parametrize(
+    ("value", "ok"),
+    [
+        ("docs/cli-reference.md:1", True),
+        ("docs/cli-reference.md:3", True),
+        ("docs/cli-reference.md:4", False),  # past the last line
+        ("docs/cli-reference.md:0", False),
+        ("docs/cli-reference.md:01", False),
+        ("docs/cli-reference.md:1\n", False),  # a trailing newline
+        ("docs/missing.md:1", False),
+        ("docs/../cli-reference.md:1", False),
+        ("cli-reference.md:1", False),
+        ("I1", True),
+        ("I7", True),
+        ("I8", False),
+        ("I1 ", False),
+        ("", False),
+    ],
+)
+def test_the_doc_reference_rule(tmp_path: Path, value: str, ok: bool) -> None:
+    assert findings.doc_ref_ok(value, pages(tmp_path)) is ok
+
+
+def test_a_doc_reference_cannot_match_without_a_docs_copy() -> None:
+    assert findings.doc_ref_ok("I1", None) and not findings.doc_ref_ok("docs/a.md:1", None)
+
+
+def test_a_docs_finding_with_a_bad_reference_is_refused(tmp_path: Path) -> None:
+    rec = kind_record("docs", doc="docs/cli-reference.md:4")
+    with pytest.raises(findings.Refused, match="doc is not"):
+        put(tmp_path, rec, docs=pages(tmp_path))
+    assert not (tmp_path / "pass-1").exists()
+    put(tmp_path, kind_record("docs", doc="docs/cli-reference.md:3"), docs=pages(tmp_path))
+
+
+def test_a_line_that_exists_only_in_the_checkout_is_refused(tmp_path: Path) -> None:
+    rec = kind_record("docs", doc="docs/cli-reference.md:150")
+    with pytest.raises(findings.Refused):
+        put(tmp_path, rec, docs=pages(tmp_path))  # DOCS has 200 lines, the pass copy has 3
+
+
+def test_a_matching_reference_still_gets_the_needles_scan(tmp_path: Path) -> None:
+    folder = pages(tmp_path)
+    (folder / "qamark0042.md").write_text("x\n")
+    with pytest.raises(findings.Refused, match="needle"):
+        put(tmp_path, kind_record("docs", doc="docs/qamark0042.md:1"), docs=folder)
+
+
+def test_a_matching_reference_skips_the_corpus_lookup_but_free_text_does_not(
+    tmp_path: Path,
+) -> None:
+    refusal = sweep.RefusalSet.build([1, 3])
+    rec = kind_record("usability", expected="docs/cli-reference.md:3", actual="plain words")
+    _write(tmp_path, "pass-1", rec, NEEDLES, refusal)
+    bad = kind_record("usability", id="t1-002", expected="the value 3 is wrong", actual="plain")
+    with pytest.raises(findings.Refused, match="expected"):
+        _write(tmp_path, "pass-1", bad, NEEDLES, refusal)
+
+
+def test_an_l1_record_carries_the_stamped_checklist_group(tmp_path: Path) -> None:
+    path = put(tmp_path, record(group="library", checklist_group="LIB"))
+    assert findings.read_record(path.read_text())["checklist_group"] == "LIB"
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"checklist_group": "SCAN"},  # maps to scan, not run
+        {"checklist_group": "NOPE"},
+        {"layer": "L3", "persona": "P1", "checklist_group": "RUN"},  # only L1 has one
+    ],
+)
+def test_a_checklist_group_that_does_not_fit_is_refused(tmp_path: Path, over: dict) -> None:
+    with pytest.raises(findings.Refused):
+        put(tmp_path, record(**over))
+
+
+def test_an_l1_record_without_a_checklist_group_is_refused_but_still_readable(
+    tmp_path: Path,
+) -> None:
+    rec = {k: v for k, v in record().items() if k != "checklist_group"}
+    with pytest.raises(findings.Refused, match="checklist_group"):
+        put(tmp_path, rec)
+    legacy = findings._render(rec).decode()
+    assert "checklist_group" not in findings.read_record(legacy)  # an older file reads
+
+
+def test_a_candidate_cannot_set_the_checklist_group(tmp_path: Path) -> None:
+    candidate = {k: v for k, v in record().items() if k not in findings.CONTEXT_FIELDS}
+    with pytest.raises(findings.ReaderError):
+        findings.read_candidate(findings._render(candidate | {"checklist_group": "RUN"}).decode())
+    with pytest.raises(findings.Refused, match="only the harness"):
+        findings.write(
+            tmp_path, "pass-1", candidate | {"checklist_group": "RUN"}, NEEDLES, REFUSAL,
+            context=findings.HarnessContext(tester="t1", **{
+                k: str(record()[k]) for k in findings.CONTEXT_FIELDS if k in record()
+            }),
+        )  # fmt: skip

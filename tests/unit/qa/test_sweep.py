@@ -559,12 +559,12 @@ def test_a_malformed_stored_set_is_refused_never_read_as_clean(text: str) -> Non
 
 
 def test_the_cli_refuses_a_malformed_stored_set(tmp_path: Path) -> None:
-    from scripts.qa import findings
+    from scripts.qa import findings_cli
 
     needles, refusal = tmp_path / "needles.txt", tmp_path / "refusal.json"
     needles.write_text("qamark0042\n")
     refusal.write_text(_stored(groups={"2": []}))
-    code = findings.main(
+    code = findings_cli.main(
         ["publish", "--root", str(tmp_path), "--pass", "p1", "--pass-dir", str(tmp_path),
          "--no-slack"]
     )  # fmt: skip
