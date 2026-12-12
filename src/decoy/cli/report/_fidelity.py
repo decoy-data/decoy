@@ -276,7 +276,7 @@ def _fidelity(
         try:
             config_dict = parse_pipeline_config(raw_cfg).model_dump()
         except Exception as exc:
-            _emit_error(_config_parse_text(pipeline_config, exc))
+            _emit_error(_config_parse_text(str(pipeline_config), exc))
             raise typer.Exit(code=EXIT_USAGE)
     strategy_map = _build_strategy_map(config_dict)
 
