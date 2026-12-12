@@ -158,12 +158,15 @@ def test_run_all_refusal_shows_a_label_for_an_untyped_layout_error(work: Path) -
 def test_generate_scaffold_fit_failure_shows_a_label(work: Path) -> None:
     """Mutation: print `failure.message` of the fit error."""
     from decoy.cli.gen import FitSourceError
+    from decoy.cli.gen._fit import _changed_text
 
-    boom = FitSourceError(f"the CSV broke {CANARY}")
+    boom = FitSourceError(_changed_text())
+    boom.args = (f"the CSV broke {CANARY}",)  # the sink reads the typed text, never `args`
     with mock.patch("decoy.cli.gen._scaffold.fit_exact_snapshot", side_effect=boom):
         as_json, human = _both(["init", "people.csv", "--preset", "generate", "-o", "g.yaml"])
     assert as_json.exit_code == human.exit_code == 1
     _clean(as_json, human)
+    assert "the CSV changed while it was being read" in " ".join(human.stderr.split())
 
 
 def test_generate_scaffold_findings_show_typed_text_or_the_code_only() -> None:

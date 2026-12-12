@@ -164,7 +164,11 @@ def setup_command(
             path = host.write_settings(json.dumps(doc, indent=2) + "\n")
     except host.ResourceError as exc:
         # The refusal is chosen by the closed reason code; the error's own text is not read.
-        emit_error(state, "setup", _text.settings_refused(exc.code), code=f"setup_{exc.code}")
+        try:
+            refusal = _text.settings_refused(exc.code)
+        except (ImportError, OSError, SyntaxError):
+            refusal = exc.shown  # the engine cannot load: the one fixed fallback line
+        emit_error(state, "setup", refusal, code=f"setup_{exc.code}")
         raise typer.Exit(code=EXIT_USAGE) from None
     except AtomicWriteError as exc:
         emit_error(
