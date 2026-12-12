@@ -29,25 +29,42 @@ def _dash(node: ast.AST) -> bool:
     return isinstance(node, ast.Constant) and isinstance(node.value, str) and "-" in node.value
 
 
+def _fstring_join(node: ast.JoinedStr) -> bool:
+    for a, b in itertools.pairwise(node.values):
+        for x, y in ((a, b), (b, a)):  # `{tester}-...` and `...-{tester}`
+            if isinstance(x, ast.FormattedValue) and _is_tester(x.value) and _dash(y):
+                return True
+    return False
+
+
+def _operator_join(node: ast.BinOp) -> bool:
+    sides = (node.left, node.right)
+    return any(_is_tester(s) for s in sides) and any(_dash(s) for s in sides)
+
+
+def _format_join(node: ast.Call) -> bool:
+    func = node.func
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == "format"
+        and _dash(func.value)
+        and any(_is_tester(a) for a in node.args)
+    )
+
+
+def _joins_tester(node: ast.AST) -> bool:
+    if isinstance(node, ast.JoinedStr):
+        return _fstring_join(node)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add | ast.Mod):
+        return _operator_join(node)
+    if isinstance(node, ast.Call):
+        return _format_join(node)
+    return False
+
+
 def derived_sites(source: str) -> list[int]:
     """Lines that join a tester id to a `-` suffix or prefix: the shape of a derived id."""
-    sites = []
-    for node in ast.walk(ast.parse(source)):
-        if isinstance(node, ast.JoinedStr):
-            parts = node.values
-            for a, b in itertools.pairwise(parts):
-                for x, y in ((a, b), (b, a)):  # `{tester}-...` and `...-{tester}`
-                    if isinstance(x, ast.FormattedValue) and _is_tester(x.value) and _dash(y):
-                        sites.append(node.lineno)
-        elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add | ast.Mod):
-            sides = (node.left, node.right)
-            if any(_is_tester(s) for s in sides) and any(_dash(s) for s in sides):
-                sites.append(node.lineno)
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-            if node.func.attr == "format" and _dash(node.func.value):
-                if any(_is_tester(a) for a in node.args):
-                    sites.append(node.lineno)
-    return sites
+    return [node.lineno for node in ast.walk(ast.parse(source)) if _joins_tester(node)]
 
 
 def test_no_module_but_derived_ids_builds_an_id_from_a_tester_name() -> None:
