@@ -303,7 +303,7 @@ def test_init_names_an_unsupported_extension_with_fixed_text(files: Path) -> Non
 
     assert result.exit_code == EXIT_USAGE, result.output
     assert json.loads(result.stdout)["error"] == (
-        "unsupported file extension '.xlsx'; expected .csv, .tsv, or .parquet"
+        "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
     )
 
 

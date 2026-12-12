@@ -210,7 +210,7 @@ def scaffold_generate(
         state,
         [layout.snapshot, layout.config],
         yes=yes,
-        refuse_existing=lambda p: _fail(state, *_text.already_exists(p)),
+        refuse_existing=lambda p: _fail(state, *init_text.already_exists(p)),
     )
 
     failure: Exception | None = None

@@ -36,8 +36,11 @@ import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from decoy._safe_messages import checked, render
 from decoy.distribution import (
+    install_text,
     installer,
     key_rotation,
     layout,
@@ -47,6 +50,9 @@ from decoy.distribution import (
 )
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import InstallError, UnknownFormat
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 EXIT_REFUSED = 3
 EXIT_FAILED = 4
@@ -93,9 +99,13 @@ def _say(text: str) -> None:
     sys.stderr.write(f"{text}\n")
 
 
-def _refuse(reason: str) -> int:
-    print(f"first_install: refused ({reason})", file=sys.stderr)
-    return EXIT_STALE
+def _refuse(reason: SafeText, exit_code: int = EXIT_STALE) -> int:
+    """The one refusal line. The reason is typed text, checked here: a plain `str` is a sink miss
+    (strict checks raise, production prints the fixed fallback), so no unchecked text reaches
+    stderr. `distribution` may not import `ui`, so this writer keeps its own line."""
+    text = checked(reason, site="first_install.refuse")
+    print(f"first_install: refused ({render(text)})", file=sys.stderr)
+    return exit_code
 
 
 def _state_for(home: Path, replace: bool) -> tuple[trust_state.TrustState, bool] | None:
@@ -113,26 +123,26 @@ def _record_document(home: Path, document: Path, signature: Path, *, replace: bo
         data = document.read_bytes()
         sig = signature.read_text(encoding="ascii").strip()
     except (OSError, ValueError):
-        return _refuse("document unreadable")
+        return _refuse(install_text.reason_document_unreadable())
     stored = _state_for(home, replace)
     if stored is None:
-        return _refuse("trust state unreadable")
+        return _refuse(install_text.reason_trust_state_unreadable())
     state, recovering = stored
     try:
         decision = key_rotation.resolve_for_state(data, sig, state)
         doc = vd.parse_document(data)
     except key_rotation.TrustRefusal as exc:
-        return _refuse(exc.code.value)
+        return _refuse(install_text.reason_trust_code(exc.code))
     except UnknownFormat as exc:
-        return _refuse(exc.code.value)
+        return _refuse(install_text.reason_trust_code(exc.code))
     except release_key.NoPinnedKeyError:
-        return _refuse("no pinned release key")
+        return _refuse(install_text.reason_no_pinned_key())
     except (InstallError, ValueError):
-        return _refuse("document rejected")
+        return _refuse(install_text.reason_document_rejected())
     try:
         if recovering:
             if not key_rotation.proved_without_state(data, decision):
-                return _refuse("trust state unreadable")
+                return _refuse(install_text.reason_trust_state_unreadable())
             vd.check_fresh(doc)
             trust_state.reset_trust_state(
                 home, decision, latest=doc.get("latest"), document_serial=doc["serial"]
@@ -141,7 +151,7 @@ def _record_document(home: Path, document: Path, signature: Path, *, replace: bo
         else:
             installer.check_document_freshness(doc, home, decision)
     except (InstallError, ValueError):
-        return _refuse("stale or expired document")
+        return _refuse(install_text.reason_stale_or_expired())
     return 0
 
 
@@ -175,9 +185,9 @@ def _pin_refusal(home: Path, *, has_document: bool) -> int | None:
     try:
         revoked = key_rotation.pin_is_revoked(trust_state.read_trust_state(home))
     except InstallError:
-        return None if has_document else _refuse("trust state unreadable")
+        return None if has_document else _refuse(install_text.reason_trust_state_unreadable())
     except release_key.NoPinnedKeyError:
-        return _refuse("no pinned release key")
+        return _refuse(install_text.reason_no_pinned_key())
     if revoked:
         _say(OUT_OF_DATE)
         return EXIT_STALE
@@ -186,8 +196,7 @@ def _pin_refusal(home: Path, *, has_document: bool) -> int | None:
 
 def _run(request: Request, home: Path) -> int:
     if request.replace and not _existing_runtime(home):
-        _say("first_install: refused (replace_no_existing_install)")
-        return EXIT_REFUSED
+        return _refuse(install_text.reason_replace_no_existing_install(), EXIT_REFUSED)
     if not request.replace and _existing_runtime(home):
         print(
             "an existing Decoy runtime is installed; refusing to overwrite it",
@@ -232,8 +241,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with lock.exclusive(home):
             return _run(request, home)
-    except lock.InstallBusyError as exc:
-        print(str(exc), file=sys.stderr)
+    except lock.InstallBusyError:
+        print(
+            render(checked(install_text.install_busy(), site="first_install.busy")), file=sys.stderr
+        )
         return EXIT_REFUSED
 
 

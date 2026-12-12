@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **Upgrade, installer, setup and init-preset refusals are typed text (F31 AC1g4).** `decoy upgrade`, the installer's `first_install: refused (...)` line, `decoy setup` and the `decoy init` preset and source-suffix errors build their sentence once from a literal. The installer line goes through the same check as every other error line; a flag or preset the user typed shows through the display rule, and a failure shows its class label, never its text. Exit codes and reason codes are unchanged.
+
 - **Scan, init and `run --all` refusals are typed text (F31 AC1g5).** The `decoy scan` usage, load and failure messages, the `decoy init` scaffold refusals, the `.decoy` scaffold writer, the generate scaffold and the `run --all` refusals each build their sentence once from a literal. A file or name goes in through a checked slot, so an operand the user typed (a `--format` value, a JSON decoder message, an engine exception) is no longer copied into the line. Exit codes and codes are unchanged.
 
 - **Layout, target-format, saved-scan and `--duckdb-source` refusals are typed text (F31 AC1f1).** Every `layout.*` and `report.*` descriptor builds its sentence once from a literal, and a layout refusal shows `<code>: <message>` once on the run line. A name or path that is not plain shows `<withheld>`. `--duckdb-source` no longer repeats the flag value, which can be a URL with a password: the refusal reads `--duckdb-source: expected TABLE=DB_PATH`. A CSV column drift lists the column names without the Python list brackets, and a table list in a refusal is joined with commas. Exit codes, codes and JSON keys are unchanged.

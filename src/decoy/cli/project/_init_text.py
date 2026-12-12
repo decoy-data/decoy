@@ -350,3 +350,67 @@ def pipelines_failed(failed: int, total: int) -> SafeText:
             counts={"failed": count_slot(failed), "total": count_slot(total)},
         )
     )
+
+
+def already_exists(path: Path) -> tuple[SafeText, SafeText]:
+    """`<file> already exists.` and the hint to rerun with `--yes`."""
+    from decoy_engine.safe_output import SafeText
+
+    message = SafeText.literal_template("{file} already exists.", texts={"file": _path(path)})
+    return _typed(message), _typed(SafeText.const("rerun with --yes to overwrite."))
+
+
+def unsupported_extension(suffix: str) -> SafeText:
+    """`suffix` is the file's own suffix, shown through the path rule."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "unsupported file extension {suffix}; expected .csv, .tsv, or .parquet",
+            texts={"suffix": _path(suffix)},
+        )
+    )
+
+
+def unknown_preset(preset: str) -> SafeText:
+    """`preset` is the word the user typed, shown through the display rule."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template("unknown preset {preset}.", texts={"preset": name_text(preset)})
+    )
+
+
+def did_you_mean_preset(guess: str) -> SafeText:
+    """`guess` is one of the bundled preset names."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template("did you mean {guess}?", texts={"guess": name_text(guess)})
+    )
+
+
+def list_presets_hint() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(SafeText.const("list every preset with `decoy list templates`."))
+
+
+def pick_preset_hint(names: Sequence[str]) -> SafeText:
+    """`names` are the bundled preset names."""
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "pick one of: {names}.", texts={"names": joined([name_text(n) for n in names])}
+        )
+    )
+
+
+def template_has_no_path(key: str) -> SafeText:
+    """`key` is `sources` or `targets`, the two blocks a preset template fills in."""
+    from decoy_engine.safe_output import SafeText
+
+    if key == "sources":
+        return _typed(SafeText.const("preset template has no path under sources:"))
+    return _typed(SafeText.const("preset template has no path under targets:"))

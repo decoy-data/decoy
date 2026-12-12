@@ -26,6 +26,14 @@ SOURCE_EMPTY = "init.source_empty"
 UNSAFE_NAME = "init.unsafe_name"
 
 
+class UnsupportedSourceError(SafeMessageError, ValueError):
+    """A source file whose suffix `decoy init` cannot scaffold from. The text is typed."""
+
+
+class PresetTemplateError(SafeMessageError, ValueError):
+    """A bundled preset that `decoy init` cannot fill in. The text is typed."""
+
+
 class ScaffoldError(SafeMessageError):
     """A `.decoy` scaffold that could not be written, or that failed its own check.
 

@@ -38,9 +38,11 @@ from decoy.cli.project import (
     OUTPUT_EXISTS,
     SOURCE_SUFFIXES,
     Placement,
+    PresetTemplateError,
     ScaffoldError,
     ScaffoldKind,
     ScanOptions,
+    UnsupportedSourceError,
     build_scaffold,
     check_destination,
     classify_tokens,
@@ -204,7 +206,7 @@ def _render(preset: str, input_path: str | None, output_path: str | None) -> str
     """
     template = get_template(preset)
     if template is None:
-        raise ValueError(f"unknown preset: {preset!r}")
+        raise PresetTemplateError(init_text.unknown_preset(preset))
     body = template.body
     if preset in _PATHED_PRESETS and input_path and output_path:
         body = _replace_yaml_path(body, "sources", input_path)
@@ -238,7 +240,7 @@ def _entry_path_line(lines: list[str], key: str) -> int:
             child_indent = indent
         if indent == child_indent and stripped.startswith("path:"):
             return i
-    raise ValueError(f"preset template has no path under {key}:")
+    raise PresetTemplateError(init_text.template_has_no_path(key))
 
 
 def _template_path(body: str, key: str) -> str:
@@ -295,7 +297,7 @@ def _scaffold_source(input_file: Path) -> dict[str, Any]:
     path = str(input_file)
     kind = SOURCE_SUFFIXES.get(suffix)
     if kind is None:
-        raise ValueError(f"unsupported file extension {suffix!r}; expected .csv, .tsv, or .parquet")
+        raise UnsupportedSourceError(init_text.unsupported_extension(suffix))
     file_format, delimiter = kind
     if file_format == "parquet":
         return {"type": "file", "format": "parquet", "path": path}
@@ -466,11 +468,9 @@ def _init(
         emit_error(
             state,
             "init",
-            f"unknown preset {preset!r}.",
+            init_text.unknown_preset(preset),
             hint=(
-                f"did you mean {guess[0]}?"
-                if guess
-                else "list every preset with `decoy list templates`."
+                init_text.did_you_mean_preset(guess[0]) if guess else init_text.list_presets_hint()
             ),
             context={"preset": preset, "did_you_mean": guess[0] if guess else None},
         )
@@ -538,8 +538,8 @@ def _init(
             emit_error(
                 state,
                 "init",
-                f"unknown preset {chosen!r}.",
-                hint=f"pick one of: {', '.join(_template_names())}.",
+                init_text.unknown_preset(chosen),
+                hint=init_text.pick_preset_hint(_template_names()),
             )
             chosen = typer.prompt("Preset", default="minimal").strip().lower()
     else:
@@ -570,7 +570,7 @@ def _init(
             rendered = _render_preset(state, chosen, None, None, kind)
             inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
     except ValueError as exc:
-        emit_error(state, "init", str(exc))
+        emit_error(state, "init", text_of(exc))
         raise typer.Exit(code=EXIT_RUNTIME) from None
 
     prepare(state, destination)
@@ -625,12 +625,12 @@ def _source_check(
 
 def _supported_format(state: OutputState, source: Path) -> str:
     """The source's file format, or exit 1 with the fixed unsupported-extension text."""
-    unsupported: str | None = None
+    unsupported: SafeText | None = None
     file_format = ""
     try:
         file_format = _scaffold_source(source)["format"]
-    except ValueError as exc:
-        unsupported = str(exc)
+    except UnsupportedSourceError as exc:
+        unsupported = text_of(exc)
     if unsupported is not None:
         emit_error(state, "init", unsupported)
         raise typer.Exit(code=EXIT_USAGE)
@@ -649,7 +649,8 @@ def _preset_paths(
 
 def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
-    emit_error(state, "init", f"{out} already exists.", hint="rerun with --yes to overwrite.")
+    message, hint_text = init_text.already_exists(out)
+    emit_error(state, "init", message, hint=hint_text)
     raise typer.Exit(code=EXIT_USAGE)
 
 
@@ -660,7 +661,7 @@ def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKi
     so the two are refused.
     """
     if state.mode is OutputMode.json:
-        emit_error(state, "init", "-o - prints the pipeline on stdout, which --json also uses.")
+        emit_error(state, "init", init_text.stdout_with_json())
         raise typer.Exit(code=EXIT_USAGE)
     chosen = preset or "minimal"
     rendered = _render_preset(state, chosen, None, None, kind)

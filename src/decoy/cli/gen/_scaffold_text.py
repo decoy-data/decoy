@@ -55,13 +55,6 @@ def control_character(*, csv: bool) -> tuple[SafeText, SafeText]:
     return _typed(message), _typed(hint)
 
 
-def already_exists(path: Path) -> tuple[SafeText, SafeText]:
-    from decoy_engine.safe_output import SafeText
-
-    message = SafeText.literal_template("{file} already exists.", texts={"file": _path(path)})
-    return _typed(message), _typed(SafeText.const("rerun with --yes to overwrite."))
-
-
 def finding_text(finding: GateFinding) -> SafeText:
     """One gate finding: its typed message when it has one, else its reason code; then its
     location as the display rule shows it."""
