@@ -443,7 +443,7 @@ def test_a_launch_binds_the_findings_folder_to_its_run_folder_and_a_second_run_f
 ) -> None:
     go(args)
     bound = args.findings_root / "pass-1" / ".run-pass-dir"
-    assert bound.read_text() == str((args.run_root / "pass-1").resolve())
+    assert bound.read_text() == f"run {(args.run_root / 'pass-1').resolve()}"
     other = tmp_path / "other-run"
     other.mkdir(mode=0o700)
     args.run_root = other

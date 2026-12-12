@@ -33,17 +33,15 @@ from scripts.qa.findings import (
     DOCS_SNAPSHOT,
     ID,
     RECORDS,
-    REPRO,
     TESTER_ID,
     ReaderError,
     ScanInputs,
-    check_record,
+    check_stored,
     publish,
     read_candidate,
     read_context,
     read_record,
     read_triage,
-    scan_blob,
     write,
     write_event,
     write_triage,
@@ -112,7 +110,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return refused if args.action in STRICT else 1
         sys.stderr.write("not run: an input file could not be read\n")
         return 2
-    except (Refused, ReaderError, RefusalSetError, session_record.SessionRecordError) as exc:
+    except session_record.SessionRecordError as exc:  # no store, or not this run's: never a result
+        sys.stderr.write(f"refused: {exc}\n")
+        return 2
+    except (Refused, ReaderError, RefusalSetError) as exc:
         sys.stderr.write(f"refused: {exc}\n")
         return refused
 
@@ -135,6 +136,7 @@ def _publish_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Re
     saved = args.pass_dir / passes.SAVED
     publish(
         args.root, args.pass_id, needles, refusal, records_dir=args.records_dir, notify=notify,
+        docs=args.pass_dir / DOCS_SNAPSHOT,
         assignments=passes.read_assignments(args.pass_dir) if saved.exists() else None,
         scope_of=lambda ident: session_record.stored_sheet_scope(args.pass_dir, args.root, ident),
     )  # fmt: skip
@@ -166,9 +168,6 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
         if f".{name}" not in finding.limits or name == "toml":
             raise Refused("an artifact name is not valid")
         arts[name] = read_inbox_file(Path(path), finding.limits[f".{name}"])
-    session_record.require_binding(
-        args.root, args.pass_dir
-    )  # a conflicting pairing, before a write
     write(
         args.root,
         args.pass_id,
@@ -178,8 +177,8 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
         context=context,
         artifacts=arts,
         docs=args.pass_dir / DOCS_SNAPSHOT,
+        before_commit=lambda: session_record.bind(args.root, args.pass_dir, standalone=True),
     )
-    session_record.bind(args.root, args.pass_dir)  # the standalone writer starts the pairing
     return 0
 
 
@@ -224,21 +223,11 @@ def _show_cli(args: argparse.Namespace, scan: ScanInputs) -> int:
     folder = _folder(args)
     if not (folder / f"{args.ident}.toml").is_file():
         raise Refused("there is no finding record with this id")
-    record = _check_stored(folder, args.ident, scan, args.pass_dir)
+    record = check_stored(
+        folder, args.ident, scan.needles, scan.refusal, args.pass_dir / DOCS_SNAPSHOT
+    )
     sys.stdout.write("".join(f"{k} = {v!r}\n" for k, v in sorted(record.items())))
     return 0
-
-
-def _check_stored(folder: Path, ident: str, scan: ScanInputs, pass_dir: Path) -> dict[str, object]:
-    """One stored record through the writer's own guard, and its repro through the artifact scan."""
-    record = read_record((folder / f"{ident}.toml").read_text(encoding="utf-8"))
-    if record["id"] != ident:
-        raise ReaderError("a record's id does not match its file name")
-    check_record(record, scan.needles, scan.refusal, pass_dir / DOCS_SNAPSHOT)
-    repro = folder / f"{ident}.{REPRO}"
-    if repro.is_file():
-        scan_blob(f"artifact {REPRO}", repro.read_bytes(), scan.needles, scan.refusal)
-    return record
 
 
 def _hit_event(args: argparse.Namespace, ident: str) -> None:
@@ -270,7 +259,7 @@ def _check_cli(args: argparse.Namespace, scan: ScanInputs) -> int:
     problems: list[tuple[str, str]] = []
     for ident in _record_ids(folder):
         try:
-            _check_stored(folder, ident, scan, args.pass_dir)
+            check_stored(folder, ident, scan.needles, scan.refusal, args.pass_dir / DOCS_SNAPSHOT)
         except (Refused, ReaderError) as exc:
             problems.append((ident, str(exc)))
     for sheet in sorted((folder / results.FOLDER).glob(f"*{submission.RESULTS_SUFFIX}")):

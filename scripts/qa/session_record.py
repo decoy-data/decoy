@@ -153,7 +153,12 @@ def _committed_finding(folder: Path, ident: str, config: SessionConfig) -> bool:
     if bad or record.get("id") != ident:
         return False
     stamps = config.context.fields()
-    if any(record.get(name) != value for name, value in stamps.items()):
+    # An older L1 record may lack `checklist_group` (the reading rule of `findings.read_record`).
+    if any(
+        record.get(name) != value
+        for name, value in stamps.items()
+        if name in record or name != "checklist_group"
+    ):
         return False
     if "checklist_group" not in stamps and "checklist_group" in record:
         return False
@@ -259,59 +264,78 @@ def scope_for(config: SessionConfig, pass_dir: Path, ident: str) -> results.Scop
 
 
 # The binding of a findings pass folder to its run pass folder ---------------------------------
+# A findings store is either bound to one run (the launcher made it) or explicitly standalone
+# (`findings write` made it, with no session behind it). The marker file says which, and names the
+# run pass folder whose scan inputs the store's records were written against. No other inference
+# is made: a store with no marker is a legacy one and is read only against positive ownership.
+
+RUN, STANDALONE = "run", "standalone"
 
 
 def _binding_file(findings_root: Path, pass_id: str) -> Path:
     return Path(findings_root) / pass_id / BINDING
 
 
-def bind(findings_root: Path, pass_dir: Path) -> None:
-    """Pair the findings pass folder with its run pass folder, once. The launcher calls it before
-    a session starts. A different run folder for the same findings pass folder is refused; a
-    folder that already holds records (a legacy pass) is adopted only when every record and sheet
-    in it has a unique saved owner in this run folder."""
+def _stored_names(folder: Path) -> list[str]:
+    """The record and sheet files of a findings pass folder: the files `owner_of` must find."""
+    names = [p.name for p in folder.glob("*.toml")] if folder.is_dir() else []
+    names += [p.name for p in sorted((folder / results.FOLDER).glob("*.toml"))]
+    owned = (submission.RECORD_SUFFIX, submission.RESULTS_SUFFIX)  # a verdict has a dot in its stem
+    return [n for n in names if (parts := submission.split_name(n)) and parts[1] in owned]
+
+
+def verify_unbound(findings_root: Path, pass_dir: Path) -> None:
+    """A store with no marker is read only when it holds records and every record and sheet has one
+    saved owner in this run folder, and that owner saved this findings folder."""
+    names = _stored_names(Path(findings_root) / Path(pass_dir).name)
+    if not names:
+        raise SessionRecordError("there is no findings store for this pass")
+    for name in names:
+        parts = submission.split_name(name)
+        assert parts is not None
+        config, _ = owner_of(pass_dir, parts[0])
+        check_owner_root(config, findings_root, Path(pass_dir))
+
+
+def _marker(kind: str, pass_dir: Path) -> bytes:
+    return f"{kind} {pass_dir}".encode()
+
+
+def bind(findings_root: Path, pass_dir: Path, *, standalone: bool = False) -> None:
+    """Make the marker, once, before a record is stored. The launcher binds a run; the standalone
+    writer marks a store it starts. The same pairing again is fine and any other is refused. A
+    populated store with no marker is adopted by a run only when every file in it has its saved
+    owner; a standalone writer never adopts one."""
     pass_dir = Path(pass_dir).resolve()
     target = _binding_file(Path(findings_root), pass_dir.name)
     if not target.exists():
-        verify_unbound(findings_root, pass_dir)
+        folder = target.parent
+        if standalone and _stored_names(folder):
+            raise SessionRecordError("a store with records and no marker cannot start standalone")
+        if not standalone and _stored_names(folder):
+            verify_unbound(findings_root, pass_dir)
     bad = None
     try:
-        io.publish_or_same(target, str(pass_dir).encode("utf-8"))
+        io.publish_or_same(target, _marker(STANDALONE if standalone else RUN, pass_dir))
     except io.AlreadyPublished:
-        bad = "the findings folder is bound to another run folder"
+        bad = "the findings folder is bound to another run folder or kind"
     if bad is not None:
         raise SessionRecordError(bad)
 
 
 def require_binding(findings_root: Path, pass_dir: Path) -> None:
-    """The read boundary: the resolved `--pass-dir` equals the saved binding. A folder with no
-    binding is a legacy pass: every stored record and sheet needs its unique saved owner here, and
-    nothing is created."""
+    """The read boundary, before any scan input loads. The store must exist and either carry a
+    marker that names this resolved `--pass-dir`, or be a legacy store with positive ownership.
+    Nothing is created."""
     pass_dir = Path(pass_dir).resolve()
     target = _binding_file(Path(findings_root), pass_dir.name)
+    if not target.parent.is_dir():
+        raise SessionRecordError("there is no findings store for this pass")
     try:
-        saved = target.read_text(encoding="utf-8") if target.exists() else None
+        saved = target.read_bytes() if target.exists() else None
     except OSError:
         raise SessionRecordError("the findings binding could not be read") from None
     if saved is None:
         verify_unbound(findings_root, pass_dir)
-    elif saved != str(pass_dir):
+    elif saved not in (_marker(RUN, pass_dir), _marker(STANDALONE, pass_dir)):
         raise SessionRecordError("the findings folder is bound to another run folder")
-
-
-def verify_unbound(findings_root: Path, pass_dir: Path) -> None:
-    """Every record and sheet already in the findings pass folder has one saved owner in the run
-    folder, and that owner saved this findings folder. A run folder with no session at all belongs
-    to a standalone writer (`findings write`): its records have no owner to find."""
-    folder = Path(findings_root) / Path(pass_dir).name
-    if not (Path(pass_dir) / "testers").is_dir():
-        return  # a standalone pass: no session ever ran here, so no record has an owner to find
-    names = [p.name for p in folder.glob("*.toml")] if folder.is_dir() else []
-    for sheet in sorted((folder / results.FOLDER).glob("*.toml")) if folder.is_dir() else ():
-        names.append(sheet.name)
-    for name in names:
-        parts = submission.split_name(name)
-        if parts is None or parts[1] not in (submission.RECORD_SUFFIX, submission.RESULTS_SUFFIX):
-            continue  # a verdict (`<id>.triage.toml`) is not an owned file
-        config, _ = owner_of(pass_dir, parts[0])
-        check_owner_root(config, findings_root, Path(pass_dir))

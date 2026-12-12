@@ -12,25 +12,21 @@ not findings and have no kind (`write_event`). The id grammar, the submission ty
 suffixes and the size limits come from `submission.py`.
 
 `write` refuses a record that holds a needle or any scalar from the pass's refusal set, in any
-field or attached artifact, and an id that holds marker text. The structural fields (layer,
-group, platform, versions, digest, corpus item) and the tester come from the launcher's context
-file (`--context`, outside the tester's inbox); a candidate that sets one is refused. An id must
-start with the tester's name, so two testers cannot collide. Nothing is written on a refusal. A
+field or attached artifact, and an id that holds marker text. The structural fields and the tester
+come from the launcher's context file (`--context`, outside the tester's inbox); a candidate that
+sets one is refused. An id must start with the tester's name. Nothing is written on a refusal. A
 bundle (the artifacts and the record) is published under one exclusive per-id claim
 (`io.exclusive_claim`): first a durable manifest of the complete artifact-name set, then the
 artifacts, then the record as the commit marker. Two writers of one id take turns: the second
-finds the record and loses. A retry after a kill must name exactly the manifest's set or it is
-refused, so a record never commits with an artifact missing or beside another writer's files.
+finds the record and loses. A retry after a kill must name exactly the manifest's set.
 
 A `workflow-candidate` (persona P3) is one `<id>.workflow.yml` and no record. `write_workflow`
-scans it the same way and stores it under `<pass>/workflows/`, outside the findings, and it is
-never triaged.
+scans it the same way and stores it under `<pass>/workflows/`; it is never triaged.
 
-`publish` is the only QA code that writes under `docs/records` or posts to Slack. It sweeps the
-pass record and the Slack text first. A hit stops publication. It also refuses a pass whose
-findings are not all triaged, and a triage record with no finding, so it can be run again after
-triage and a pass record never commits an `untriaged` row. The pass record lists the findings, a
-timing table for `performance` notes and the event counts.
+`publish` is the only QA code that writes under `docs/records` or posts to Slack. It checks every
+stored record with `check_stored` and sweeps the pass record and the Slack text first. A hit stops
+publication, as does a finding with no verdict or a verdict with no finding. The pass record lists
+the findings, a timing table, the coverage of each assigned group and the event counts.
 
 Every refusal is a `Refused` with a fixed message that names the field and never the value. It is
 raised outside any handler, so it has no `__cause__` and no `__context__` that could carry text.
@@ -173,8 +169,7 @@ KINDS: dict[str, FindingKind] = {
 # Harness and process events are not findings and have no kind. An event record holds the event
 # name, the tester, the lifecycle step and a count, never narrative text.
 EVENTS = derived_ids.EVENTS
-# Events an earlier launcher wrote. They are no longer emitted, but a pass that holds one still reads
-# and publishes.
+# Events an earlier launcher wrote: no longer emitted, but a pass that holds one still publishes.
 READ_ONLY_EVENTS = frozenset({"export-failed", "recovery-blocked"})
 EVENT_FIELDS: dict[str, type] = {"event": str, "tester": str, "step": str, "count": int}
 MAX_EVENT_COUNT = 1_000_000
@@ -449,10 +444,10 @@ def _render(doc: Mapping[str, object]) -> bytes:
     return render(doc, SCHEMA_VERSION)
 
 
-def _check_record(record: Mapping[str, object], tester: str | None) -> None:
+def _check_record(record: Mapping[str, object], tester: str | None, reading: bool = False) -> None:
     bad = None
     try:
-        _validate(record, reading=False, tester=tester)
+        _validate(record, reading=reading, tester=tester)
     except _Invalid as exc:
         bad = str(exc)
     if bad is not None:  # raised outside the handler so no __context__ rides along
@@ -466,11 +461,11 @@ def check_record(
     docs: Path | None,
     *,
     tester: str | None = None,
+    reading: bool = False,
 ) -> None:
-    """The one per-field guard of a record: `write` runs it before it stores, `findings check` runs
-    it on every stored record. Grammar and kind rules, the `doc` reference rule, then each string
-    field against the needles and, for free text only, the refusal set."""
-    _check_record(record, tester)
+    """The one per-field guard: `write` runs it before it stores, `check_stored` on each stored
+    record (`reading`: an older L1 record may lack `checklist_group`)."""
+    _check_record(record, tester, reading)
     if "doc" in record and not doc_ref_ok(str(record["doc"]), docs):
         raise Refused("doc is not an invariant id or a page and line of the pass docs")
     for name, value in record.items():
@@ -511,6 +506,7 @@ def write(
     artifacts: Mapping[str, bytes] | None = None,
     expected_id: str | None = None,
     docs: Path | None = None,
+    before_commit: Callable[[], None] | None = None,
 ) -> Path:
     """Publish `root/<pass>/<id>.toml`, then its `repro.sh` artifact as `<id>.repro.sh`.
 
@@ -544,6 +540,8 @@ def write(
         scan_blob(f"artifact {name}", blob, needles, refusal)
     target = Path(root) / pass_id / f"{ident}.toml"
     prefix = f"{ident}."
+    if before_commit is not None:
+        before_commit()  # a refusal here leaves nothing stored
     with exclusive_claim(target):
         # The record is the commit marker: an id that has one is used for good, whoever wrote it.
         if os.path.lexists(target):
@@ -701,6 +699,33 @@ def read_record(text: str) -> dict[str, object]:
     return _read(text, lambda d: _validate(d, reading=True))
 
 
+def check_stored(
+    folder: Path,
+    ident: str,
+    needles: Sequence[bytes],
+    refusal: RefusalSet | None,
+    docs: Path | None,
+) -> dict[str, object]:
+    """The one check of a stored finding, run by `findings check` and `publish`: needles on the
+    original bytes, the writer's field rules (reading form), its repro policy, size limits and
+    artifact scan."""
+    blob = (folder / f"{ident}.toml").read_bytes()
+    scan_blob("record", blob, needles, None)
+    record = read_record(blob.decode("utf-8", "replace"))
+    if record["id"] != ident:
+        raise ReaderError("a record's id does not match its file name")
+    check_record(record, needles, refusal, docs, reading=True)
+    repro = folder / f"{ident}.{REPRO}"
+    if (KINDS[str(record["kind"])].repro == "required") != repro.is_file():
+        raise Refused("the artifacts do not match the kind's repro policy")
+    sizes = {f"{ident}{submission.RECORD_SUFFIX}": len(blob)}
+    if repro.is_file():
+        sizes[f"{ident}{submission.REPRO_SUFFIX}"] = repro.stat().st_size
+        scan_blob(f"artifact {REPRO}", repro.read_bytes(), needles, refusal)
+    _check_files(ident, sizes)
+    return record
+
+
 def publish(
     root: Path,
     pass_id: str,
@@ -710,31 +735,23 @@ def publish(
     records_dir: Path = RECORDS,
     notify: Callable[[str], None] | None = None,
     today: datetime.date | None = None,
+    docs: Path | None = None,
     assignments: Mapping[str, Mapping[str, object]] | None = None,
     scope_of: Callable[[str], results.Scope] | None = None,
 ) -> Path:
     """Write the pass record under `docs/records`, then send the Slack text (counts and ids).
 
-    `assignments` are the pass's saved assignments: with them the record carries a coverage
-    section for every assigned group, even one with no sheet. Without them (a legacy pass) it
-    keeps its earlier output. `scope_of` resolves each stored sheet to its saved owner."""
+    `assignments` (the saved ones) add a coverage section; without them the record is as before.
+    `scope_of` resolves each stored sheet to its saved owner."""
     if PASS_ID.fullmatch(pass_id) is None:
         raise Refused("the pass id is not valid")
     require_input(needles, refusal)
     folder = Path(root) / pass_id
-    # Only `<id>.toml` is a record: an artifact or a verdict has a dot in its stem.
-    found = []
-    for p in sorted(folder.glob("*.toml")):
-        if ID.fullmatch(p.stem):
-            record = read_record(p.read_text(encoding="utf-8"))
-            if record["id"] != p.stem:
-                raise ReaderError("a record's id does not match its file name")
-            if (
-                KINDS[str(record["kind"])].repro == "required"
-                and not (folder / f"{p.stem}.{REPRO}").is_file()
-            ):
-                raise Refused("a record is missing its repro artifact")
-            found.append(record)
+    found = [
+        check_stored(folder, p.stem, needles, refusal, docs)
+        for p in sorted(folder.glob("*.toml"))
+        if ID.fullmatch(p.stem)
+    ]
     verdicts = {}
     for p in sorted(folder.glob("*.triage.toml")):
         doc = read_triage(p.read_text(encoding="utf-8"))
@@ -757,8 +774,7 @@ def publish(
     slack = f"QA-BETA pass {pass_id}: {len(found)} findings. Ids: " + ", ".join(
         str(r["id"]) for r in found
     )
-    # Both texts hold only grammar-checked fields and counts, so a corpus number such as `1` would
-    # collide with a count: needles only. Free text was checked when each record was written.
+    # Both texts hold only checked fields and counts (a corpus `1` would match a count): needles only.
     _guard(record_text, "the pass record", needles, None)
     _guard(slack, "the Slack text", needles, None)
     day = (today or datetime.date.today()).isoformat()

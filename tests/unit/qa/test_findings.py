@@ -9,7 +9,7 @@ import threading
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, findings_cli, io, sweep
+from scripts.qa import findings, findings_cli, io, session_record, sweep
 
 NEEDLES = sweep.read_needles("qamark0042\nS3cretValueXYZ\n")
 REFUSAL = sweep.RefusalSet.build(
@@ -74,6 +74,9 @@ def _write(
 
 
 def put(tmp_path: Path, rec: dict[str, object], **kw) -> Path:
+    """Write as the standalone writer does: the store is marked before the record is committed."""
+    run = tmp_path / "run" / "pass-1"
+    kw.setdefault("before_commit", lambda: session_record.bind(tmp_path, run, standalone=True))
     return _write(tmp_path, "pass-1", rec, NEEDLES, REFUSAL, **kw)
 
 
@@ -214,10 +217,8 @@ def test_concurrent_same_id_writes_allow_one_complete_record(tmp_path: Path) -> 
     assert sorted(results) == ["lost"] * 7 + ["won"]
     final = findings.read_record((tmp_path / "pass-1" / "t1-001.toml").read_text())
     assert str(final["actual"]).startswith("attempt ")
-    assert sorted(p.name for p in (tmp_path / "pass-1").iterdir()) == [
-        ".t1-001.bundle",
-        "t1-001.toml",
-    ]
+    held = sorted(p.name for p in (tmp_path / "pass-1").iterdir())
+    assert [n for n in held if n != session_record.BINDING] == [".t1-001.bundle", "t1-001.toml"]
 
 
 def test_an_interrupted_write_leaves_no_target_and_allows_one_retry(
@@ -540,7 +541,9 @@ def test_two_writers_of_one_id_with_different_artifact_sets_leave_one_bundle(
     io.publish_private_once(folder / ".t1-001.bundle", b"")  # a killed writer fixed an empty set
     with pytest.raises(findings.Refused, match="unfinished"):
         put(tmp_path, bug(), artifacts=REPRO)
-    assert sorted(p.name for p in folder.iterdir()) == [".t1-001.bundle"]
+    assert sorted(p.name for p in folder.iterdir() if p.name != session_record.BINDING) == [
+        ".t1-001.bundle"
+    ]
 
 
 def test_a_retry_after_a_killed_bug_write_names_the_same_repro(

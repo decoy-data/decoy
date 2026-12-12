@@ -21,7 +21,7 @@ def world(tmp_path: Path) -> World:
 
 def publish(world: World, tmp_path: Path, *, legacy: bool = False) -> str:
     target = findings.publish(
-        world.findings_root, PASS, NEEDLES, world.refusal, records_dir=tmp_path / "rec", today=DAY,
+        world.findings_root, PASS, NEEDLES, world.refusal, records_dir=tmp_path / "rec", today=DAY, docs=world.folder / "docs-snapshot",
         assignments=None if legacy else passes.read_assignments(world.folder),
         scope_of=lambda ident: session_record.stored_sheet_scope(
             world.folder, world.findings_root, ident

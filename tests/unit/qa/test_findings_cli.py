@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from scripts.qa import findings, findings_cli, results, session_record, sweep
 from scripts.qa.sandbox import candidates
+from scripts.qa.sweep import read_needles
 from tests.unit.qa.results._world import L1, PAGE, PASS, TOKEN, World, toml_text
 from tests.unit.qa.test_findings import (
     NEEDLES,
@@ -231,10 +232,11 @@ def test_check_refuses_a_needle_in_a_structural_field_and_in_a_sheet(tmp_path, c
         record.read_text().replace('cli_version = "1.0.0"', 'cli_version = "qamark0042"')
     )
     sheet = sess.folder / "results" / f"{sheet_id}.results.toml"
-    sheet.write_text(sheet.read_text() + "# qamark0042\n")
+    needle = (world.folder / "needles.txt").read_text().split()[0]
+    sheet.write_text(sheet.read_text() + f"# {needle}\n")
     code, _, err = _run(world, capsys, "check")
     assert code == 1 and f"{bug_id}: cli_version" in err and f"{sheet_id}:" in err
-    assert "qamark0042" not in err
+    assert needle not in err
     assert len(list((sess.folder / "events").iterdir())) == 2  # one publish-hit for each
 
 
@@ -318,7 +320,7 @@ def test_a_sheet_with_no_unique_saved_owner_is_refused_by_check_and_publish(
         "--records-dir",
         str(tmp_path / "rec"),
     ]
-    assert findings_cli.main(pub) == 1 and not (tmp_path / "rec").exists()
+    assert findings_cli.main(pub) == 2 and not (tmp_path / "rec").exists()  # no owner: refused
 
 
 def test_a_session_saved_before_sheets_existed_refuses_them_while_a_newer_one_accepts(
@@ -347,11 +349,12 @@ def test_a_session_saved_before_sheets_existed_refuses_them_while_a_newer_one_ac
     assert code == 1 and ident in err  # a sheet planted under the old session's id
 
 
-def _pair(tmp_path: Path):
+def _pair(tmp_path: Path, *, b_has_sessions: bool = True):
     a, b = World(tmp_path / "a"), World(tmp_path / "b")
     sess = a.session(L1)
     assert sess.publish(sess.bug(sess.ids[0])).published == 1
-    b.session(L1)
+    if b_has_sessions:
+        b.session(L1)
     record = sess.folder / f"{sess.ids[0]}.toml"
     record.write_text(
         record.read_text().replace(
@@ -361,11 +364,12 @@ def _pair(tmp_path: Path):
     return a, b, sess.ids[0]
 
 
-@pytest.mark.parametrize("unbind", [False, True])
+@pytest.mark.parametrize(("unbind", "b_sessions"), [(False, True), (True, True), (True, False)])
 def test_findings_of_one_run_are_never_read_with_another_runs_scan_inputs(
-    tmp_path, capsys, unbind: bool
+    tmp_path, capsys, unbind: bool, b_sessions: bool
 ) -> None:
-    a, b, ident = _pair(tmp_path)
+    """The last case is a freshly initialized run B: no `testers/` folder, so no owner to find."""
+    a, b, ident = _pair(tmp_path, b_has_sessions=b_sessions)
     if unbind:  # a legacy folder: the owners in run B are the only thing left to check
         (a.findings_root / PASS / session_record.BINDING).unlink()
     mixed = World.__new__(World)
@@ -444,14 +448,153 @@ def test_a_run_folder_with_sessions_and_no_binding_refuses_a_record_that_has_no_
     assert not (sess.folder / session_record.BINDING).exists()  # a read never makes the binding
 
 
-def test_a_run_folder_with_no_session_is_a_standalone_pass_and_its_records_are_read(
+def _write_standalone(world: World, ident: str, **over: object) -> Path:
+    """A finding written the way `findings write` does: the store is marked before the commit."""
+    ctx = findings.read_context((world.folder / "contexts" / f"{L1}.toml").read_text())
+    cand = {
+        "id": ident, "kind": "usability", "command": "decoy run shop", "config": "values removed",
+        "expected": f"{PAGE}:1", "actual": "the output was unclear",
+    } | over  # fmt: skip
+    needles = tuple(read_needles((world.folder / "needles.txt").read_text()))
+    return findings.write(
+        world.findings_root, PASS, cand, needles, world.refusal, context=ctx,
+        docs=world.folder / findings.DOCS_SNAPSHOT,
+        before_commit=lambda: session_record.bind(world.findings_root, world.folder, standalone=True),
+    )  # fmt: skip
+
+
+def test_a_standalone_store_is_marked_and_its_records_are_read_without_any_session(
     tmp_path, capsys
 ) -> None:
     world = World(tmp_path)
+    shutil.rmtree(world.folder / "testers", ignore_errors=True)
+    _write_standalone(world, f"{L1}-0000000000aa")
+    marker = world.findings_root / PASS / session_record.BINDING
+    assert marker.read_text() == f"standalone {world.folder.resolve()}"
+    code, out, _ = _run(world, capsys, "show", "--id", f"{L1}-0000000000aa")
+    assert code == 0 and "kind = 'usability'" in out
+    assert _run(world, capsys, "check") == (0, "", "")
+
+
+def test_a_root_that_does_not_exist_or_has_no_store_is_refused_not_reported_empty(
+    tmp_path, capsys
+) -> None:
+    """Item 2: a mistyped `--root` must never give a clean check or an empty pass report."""
+    world = World(tmp_path)
+    sess = world.session(L1)
+    assert sess.publish(sess.bug(sess.ids[0])).published == 1
+    real = world.findings_root
+    world.findings_root = tmp_path / "typo"
+    rec = tmp_path / "rec"
+    assert _run(world, capsys, "check")[0] == 2
+    pub = [*_argv(world, "publish", run=False), "--no-slack", "--records-dir", str(rec)]
+    assert findings_cli.main(pub) == 2 and not rec.exists()
+    assert not world.findings_root.exists()
+    (tmp_path / "typo" / PASS).mkdir(parents=True)  # a folder, but no marker and no records
+    assert _run(world, capsys, "check")[0] == 2 and findings_cli.main(pub) == 2
+    capsys.readouterr()
+    world.findings_root = real
+    findings.write_triage(real, PASS, sess.ids[0], "v1")
+    assert _run(world, capsys, "check") == (0, "", "")  # the real, bound store passes
+
+
+def test_a_bound_empty_pass_still_checks_clean_and_publishes_an_empty_report(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    world.session(L1)  # binds the store; no finding yet
+    assert _run(world, capsys, "check") == (0, "", "")
+    pub = [
+        *_argv(world, "publish", run=False),
+        "--no-slack",
+        "--records-dir",
+        str(tmp_path / "rec"),
+    ]
+    assert findings_cli.main(pub) == 0
+
+
+def test_a_standalone_write_onto_an_unmarked_populated_store_is_refused_before_it_commits(
+    tmp_path, capsys
+) -> None:
+    """Item 3: nothing is stored, so a retry meets no occupied id and later reads still pass."""
+    world = World(tmp_path)
+    sess = world.session(L1)
+    assert sess.publish(sess.bug(sess.ids[0])).published == 1
+    (sess.folder / session_record.BINDING).unlink()  # a legacy store: every record has its owner
+    before = sorted(p.name for p in sess.folder.iterdir())
+    with pytest.raises(session_record.SessionRecordError, match="cannot start standalone"):
+        _write_standalone(world, f"{L1}-0000000000bb")
+    assert sorted(p.name for p in sess.folder.iterdir()) == before
+    assert _run(world, capsys, "check") == (0, "", "")
+
+
+def test_check_refuses_what_publish_refuses_a_bug_without_its_repro(tmp_path, capsys) -> None:
+    """Item 4: no sheet links the bug, and `check` still refuses the incomplete bundle."""
+    world = World(tmp_path)
+    sess = world.session(L1)
+    bug_id = sess.ids[0]
+    assert sess.publish(sess.bug(bug_id)).published == 1
+    (sess.folder / f"{bug_id}.repro.sh").unlink()
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and bug_id in err and "repro" in err
+    findings.write_triage(world.findings_root, PASS, bug_id, "v1")
+    pub = [
+        *_argv(world, "publish", run=False),
+        "--no-slack",
+        "--records-dir",
+        str(tmp_path / "rec"),
+    ]
+    assert findings_cli.main(pub) == 1 and not (tmp_path / "rec").exists()
+
+
+def test_check_refuses_a_repro_on_a_kind_that_forbids_one_and_an_oversize_repro(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    sess = world.session(L1)
+    use_id, bug_id = sess.ids[:2]
+    _write_via_intake = sess.publish(sess.bug(bug_id))
+    assert _write_via_intake.published == 1
+    usability = findings._render(
+        {"id": use_id, "kind": "usability", "command": "decoy run shop", "config": "values removed",
+         "expected": f"{PAGE}:1", "actual": "the output was unclear"}
+    )  # fmt: skip
+    assert sess.publish({f"{use_id}.toml": usability}).published == 1
+    (sess.folder / f"{use_id}.repro.sh").write_text("decoy run shop\n")  # clean, but not allowed
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and use_id in err and bug_id not in err
+    (sess.folder / f"{use_id}.repro.sh").unlink()
+    (sess.folder / f"{bug_id}.repro.sh").write_bytes(b"x" * (32 * 1024 + 1))
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and bug_id in err and "size" in err
+
+
+def test_check_finds_a_needle_that_sits_in_a_toml_comment(tmp_path, capsys) -> None:
+    """Item 5: a comment is not a field, so only the original bytes show it."""
+    world = World(tmp_path)
     sess, bug_id, _ = _everything(world)
-    (sess.folder / session_record.BINDING).unlink()
-    shutil.rmtree(world.folder / "testers")  # no session was ever run here
-    stray = sess.folder / "l1-lib-0000000000ff.toml"
-    stray.write_bytes((sess.folder / f"{bug_id}.toml").read_bytes())
+    needle = (world.folder / "needles.txt").read_text().split()[0]  # a real pass needle
+    stored = sess.folder / f"{bug_id}.toml"
+    stored.write_text(stored.read_text() + f"# {needle}\n")
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and bug_id in err and needle not in err
+    findings.write_triage(world.findings_root, PASS, bug_id, "v1")
     code, out, _ = _run(world, capsys, "show", "--id", bug_id)
-    assert code == 0 and "kind = 'bug'" in out
+    assert code == 2 and out == ""
+
+
+def test_a_historical_l1_record_without_a_checklist_group_is_read_and_checked(
+    tmp_path, capsys
+) -> None:
+    """Item 6: the reader allows it, so `show` and `check` do too; a new write still stamps it."""
+    world = World(tmp_path)
+    sess, bug_id, _ = _everything(world)
+    for ident in sess.ids[:4]:
+        stored = sess.folder / f"{ident}.toml"
+        stored.write_text(stored.read_text().replace('checklist_group = "LIB"\n', ""))
+    assert _run(world, capsys, "check") == (0, "", "")
+    code, out, _ = _run(world, capsys, "show", "--id", bug_id)
+    assert code == 0 and "checklist_group" not in out
+    old = findings.read_record((sess.folder / f"{bug_id}.toml").read_text())
+    with pytest.raises(findings.Refused, match="checklist_group"):  # a new write must stamp it
+        findings.check_record(old, (b"qamark0042",), world.refusal, world.folder / "docs-snapshot")

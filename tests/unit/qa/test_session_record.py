@@ -111,11 +111,42 @@ def test_the_binding_is_made_once_and_a_second_run_folder_is_refused(tmp_path: P
         session_record.require_binding(findings_root, two)
 
 
-def test_a_read_never_creates_a_binding(tmp_path: Path) -> None:
+def test_a_read_never_creates_a_binding_and_a_missing_store_is_refused(tmp_path: Path) -> None:
     run = tmp_path / "run" / PASS
     run.mkdir(parents=True)
-    session_record.require_binding(tmp_path / "findings", run)
+    with pytest.raises(SessionRecordError, match="no findings store"):
+        session_record.require_binding(tmp_path / "findings", run)
     assert not (tmp_path / "findings").exists()
+    (tmp_path / "findings" / PASS).mkdir(parents=True)  # a folder with no marker and no record
+    with pytest.raises(SessionRecordError, match="no findings store"):
+        session_record.require_binding(tmp_path / "findings", run)
+    assert not (tmp_path / "findings" / PASS / session_record.BINDING).exists()
+
+
+def test_a_standalone_store_and_a_run_store_are_different_kinds_of_pairing(tmp_path: Path) -> None:
+    run = tmp_path / "run" / PASS
+    run.mkdir(parents=True)
+    store = tmp_path / "findings"
+    session_record.bind(store, run, standalone=True)
+    session_record.bind(store, run, standalone=True)
+    session_record.require_binding(store, run)
+    with pytest.raises(SessionRecordError, match="another run folder or kind"):
+        session_record.bind(store, run)  # a launcher may not take over a standalone store
+
+
+def test_a_populated_store_with_no_marker_never_starts_standalone_and_a_fresh_run_has_no_owner(
+    tmp_path: Path,
+) -> None:
+    world = World(tmp_path / "a")
+    sess = world.session(L1)
+    assert sess.publish(sess.bug(sess.ids[0])).published == 1
+    (sess.folder / session_record.BINDING).unlink()
+    with pytest.raises(SessionRecordError, match="cannot start standalone"):
+        session_record.bind(world.findings_root, world.folder, standalone=True)
+    fresh = tmp_path / "b" / "runs" / PASS  # a run folder that has no `testers/` at all
+    fresh.mkdir(parents=True)
+    with pytest.raises(SessionRecordError, match="unique saved owner"):
+        session_record.require_binding(world.findings_root, fresh)
 
 
 def test_a_populated_legacy_folder_is_adopted_only_when_every_file_has_its_saved_owner(
