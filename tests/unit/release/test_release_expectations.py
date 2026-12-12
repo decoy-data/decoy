@@ -202,7 +202,7 @@ def test_a_signed_set_that_yanks_its_own_version_is_refused(tmp_path, release_pi
 def other_value(field: str) -> str:
     return {
         "cli_sha": "c" * 40,
-        "engine_tag": "v0.28.15",
+        "engine_tag": "v0.28.16",
         "engine_commit": "d" * 40,
         "cli_version": "1.0.1",
     }[field]
