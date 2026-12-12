@@ -38,19 +38,18 @@ VERSION = "0.2.0"
 PUBLIC_ORIGIN = "https://trydecoy.com"
 STRICT = os.environ.get("AT_V1_STRICT") == "1"
 
-pytestmark = [
-    pytest.mark.skipif(
-        HOST is None
-        or not sys.platform.startswith("linux")
-        or not (shutil.which("openssl") and shutil.which("curl")),
-        reason="needs a supported Linux host target plus openssl and curl",
-    ),
-]
-
 
 def _need(ok: bool, why: str) -> None:
+    """A missing prerequisite skips, except under AT_V1_STRICT=1 where it fails."""
     if not ok:
         (pytest.fail if STRICT else pytest.skip)(why)
+
+
+@pytest.fixture(autouse=True)
+def _prerequisites() -> None:
+    _need(HOST is not None, "this host is not a supported install target")
+    _need(sys.platform.startswith("linux"), "needs Linux")
+    _need(bool(shutil.which("openssl") and shutil.which("curl")), "needs openssl and curl")
 
 
 def _guide_commands(heading: str) -> list[str]:
@@ -185,8 +184,8 @@ def test_the_quick_install_and_uninstall_commands_work_against_loopback(loopback
     run(quick)
     assert VERSION in _launcher_version(env)
 
-    for command in _guide_commands("Uninstall"):
-        run(command)
+    # The guide's uninstall block makes a new directory and enters it, so it runs as one script.
+    run("set -e\n" + "\n".join(_guide_commands("Uninstall")))
 
     home, launcher = Path(env["DECOY_HOME"]), Path(env["DECOY_BIN_DIR"]) / "decoy"
     assert not home.exists()

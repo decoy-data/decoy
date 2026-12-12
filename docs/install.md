@@ -59,10 +59,10 @@ Polars / DuckDB / PyArrow and the native companion).
 The installer is a POSIX `sh` script. It does not need Python, but it needs these tools on
 the host and stops with `required tool not found` when one is missing:
 
-- `openssl` with Ed25519 support (OpenSSL 1.1.1 or newer), to check the signatures;
+- `openssl` 3.0 or newer, to check the signatures. The installer runs `openssl pkeyutl -verify -rawin` with Ed25519, which OpenSSL 1.1.1 cannot do. Check yours with `openssl version`;
 - `tar` and `mktemp`;
 - `sha256sum` or `shasum`, to check the checksum;
-- `curl` or `wget`, to download. The offline install below does not need either one.
+- `curl`, to run the quick install and uninstall commands in this guide. The installer itself falls back to `wget` for its own downloads. The offline install below needs neither one.
 
 You also need about 650 MB of free disk space and write access to `~/.decoy` and
 `~/.local/bin`, or to the directories you name with `DECOY_HOME` and `DECOY_BIN_DIR`.
@@ -200,7 +200,7 @@ for your target, and the bundle's two sidecars, `decoy-<version>-<target>.tar.gz
 `decoy-<version>-<target>.tar.gz.sig`. The installer is at `https://trydecoy.com/cli/install.sh`.
 The bundle and its sidecars are release assets of `https://github.com/decoy-data/decoy`
 (the release download base the installer uses). Copy all four files together into one
-directory on the target. From that directory run the command below. Replace `<version>` and
+new, empty directory on the target. From that directory run the command below. Replace `<version>` and
 `<target>` with the real values, for example `0.1.0` and `linux-x86_64`:
 
 ```sh
@@ -214,9 +214,12 @@ to replace an existing runtime). The update check degrades silently with no netw
 ## Uninstall
 
 The quick install pipes the script to `sh` and leaves no installer on disk, so download it
-first. Then run its `uninstall` action:
+first. Make a new, empty directory and work in it, so the download cannot overwrite a file
+of yours named `install.sh`. Then run the `uninstall` action. Use the same `DECOY_HOME` and
+`DECOY_BIN_DIR` settings you installed with, if you set any:
 
 ```sh
+mkdir decoy-uninstall && cd decoy-uninstall
 curl -LsSf https://trydecoy.com/cli/install.sh -o ./install.sh
 sh ./install.sh uninstall
 ```
@@ -259,11 +262,13 @@ A source install does not carry the signed bundle: it has no bundled Python and 
 verified native companion, so the engine keeps its optional-accelerator behavior and runs
 can be slower. Use the bundle above for real work.
 
-You need Python 3.10 or newer, `git` and `venv`. Work in an empty parent directory:
+You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
+refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
+interpreter when you create the virtual environment. Work in an empty parent directory:
 
 ```sh
 mkdir decoy-src && cd decoy-src
-python3 -m venv .venv
+python3.12 -m venv .venv
 . ./.venv/bin/activate
 git clone https://github.com/decoy-data/decoy.git
 ```
