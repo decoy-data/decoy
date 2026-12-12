@@ -7,9 +7,9 @@ the sandbox package and the findings command line share one reader. It imports n
 `scripts/qa/sandbox/`; the sandbox imports it (and re-exports the names, so a caller of
 `sandbox.session` sees no change).
 
-It also binds a findings pass folder to its run pass folder. The launcher makes the binding when
-it first pairs the two roots, and every findings read command checks it first, so one pass's
-records cannot be read against another run's scan inputs.
+It also pairs a findings pass folder with its run pass folder: one pairing text on both sides, one
+`open_store` that every findings action goes through, and no read of an unmarked store, so one
+pass's records are never read against another run's scan inputs or published from a second root.
 
 Every refusal is a `SessionRecordError` with a fixed message that holds no value.
 """
@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import re
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -263,79 +264,98 @@ def scope_for(config: SessionConfig, pass_dir: Path, ident: str) -> results.Scop
     return sheet_scope(config, Path(pass_dir), ident, pages, checks)
 
 
-# The binding of a findings pass folder to its run pass folder ---------------------------------
-# A findings store is either bound to one run (the launcher made it) or explicitly standalone
-# (`findings write` made it, with no session behind it). The marker file says which, and names the
-# run pass folder whose scan inputs the store's records were written against. No other inference
-# is made: a store with no marker is a legacy one and is read only against positive ownership.
+# The pairing of a findings pass folder with its run pass folder ------------------------------
+# One text, stored as the same bytes on both sides, says which two folders belong together and
+# whether a launcher (`run`) or the standalone writer (`standalone`) made the pair. One function
+# opens a store, and every action gets its store from it and from nowhere else. No unmarked
+# store is read, and a folder that holds any file is never paired.
 
 RUN, STANDALONE = "run", "standalone"
+PAIRED = ".findings-folder"  # in the run pass folder: the findings pass folder it is paired with
 
 
-def _binding_file(findings_root: Path, pass_id: str) -> Path:
-    return Path(findings_root) / pass_id / BINDING
+@dataclass(frozen=True)
+class Store:
+    root: Path  # the findings root as given
+    pass_dir: Path  # the resolved run pass folder
+    kind: str
+
+    @property
+    def pass_id(self) -> str:
+        return self.pass_dir.name
+
+    @property
+    def folder(self) -> Path:
+        return self.root / self.pass_id
 
 
-def _stored_names(folder: Path) -> list[str]:
-    """The record and sheet files of a findings pass folder: the files `owner_of` must find."""
-    names = [p.name for p in folder.glob("*.toml")] if folder.is_dir() else []
-    names += [p.name for p in sorted((folder / results.FOLDER).glob("*.toml"))]
-    owned = (submission.RECORD_SUFFIX, submission.RESULTS_SUFFIX)  # a verdict has a dot in its stem
-    return [n for n in names if (parts := submission.split_name(n)) and parts[1] in owned]
+def _pairing(kind: str, pass_dir: Path, folder: Path) -> bytes:
+    return f"qa-pairing 1\n{kind}\n{pass_dir}\n{folder}\n".encode()
 
 
-def verify_unbound(findings_root: Path, pass_dir: Path) -> None:
-    """A store with no marker is read only when it holds records and every record and sheet has one
-    saved owner in this run folder, and that owner saved this findings folder."""
-    names = _stored_names(Path(findings_root) / Path(pass_dir).name)
-    if not names:
-        raise SessionRecordError("there is no findings store for this pass")
-    for name in names:
-        parts = submission.split_name(name)
-        assert parts is not None
-        config, _ = owner_of(pass_dir, parts[0])
-        check_owner_root(config, findings_root, Path(pass_dir))
-
-
-def _marker(kind: str, pass_dir: Path) -> bytes:
-    return f"{kind} {pass_dir}".encode()
-
-
-def bind(findings_root: Path, pass_dir: Path, *, standalone: bool = False) -> None:
-    """Make the marker, once, before a record is stored. The launcher binds a run; the standalone
-    writer marks a store it starts. The same pairing again is fine and any other is refused. A
-    populated store with no marker is adopted by a run only when every file in it has its saved
-    owner; a standalone writer never adopts one."""
-    pass_dir = Path(pass_dir).resolve()
-    target = _binding_file(Path(findings_root), pass_dir.name)
-    if not target.exists():
-        folder = target.parent
-        if standalone and _stored_names(folder):
-            raise SessionRecordError("a store with records and no marker cannot start standalone")
-        if not standalone and _stored_names(folder):
-            verify_unbound(findings_root, pass_dir)
-    bad = None
+def _read_marker(path: Path) -> bytes | None:
+    bad = False
     try:
-        io.publish_or_same(target, _marker(STANDALONE if standalone else RUN, pass_dir))
-    except io.AlreadyPublished:
-        bad = "the findings folder is bound to another run folder or kind"
+        return path.read_bytes() if path.is_file() else None
+    except OSError:
+        bad = True
+    if bad:
+        raise SessionRecordError("the pairing could not be read")
+    return None
+
+
+def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None) -> Store:
+    """The one way to a findings store. Every check runs before any write.
+
+    With `create=None` the store is only read: both markers must exist, be equal and name exactly
+    this run folder and this findings folder. With `create` set (`RUN` or `STANDALONE`) a missing
+    or empty findings folder is paired with the run folder, the run side first; the same pairing
+    again is fine, and any other (a second findings root for the run, a store that holds a file,
+    another kind) is refused. There is no adoption of an existing store."""
+    pass_dir = Path(pass_dir).resolve()
+    if not pass_dir.is_dir():
+        raise SessionRecordError("there is no run folder for this pass")
+    folder = (Path(findings_root) / pass_dir.name).resolve()
+    wanted = {k: _pairing(k, pass_dir, folder) for k in (RUN, STANDALONE)}
+
+    def paired() -> tuple[Store | None, bytes | None, bytes | None]:
+        store_side, run_side = _read_marker(folder / BINDING), _read_marker(pass_dir / PAIRED)
+        kind = next((k for k, text in wanted.items() if text == store_side), None)
+        if store_side is not None and store_side == run_side and create in (None, kind):
+            return Store(Path(findings_root), pass_dir, str(kind)), store_side, run_side
+        return None, store_side, run_side
+
+    store, store_side, run_side = paired()
+    if store is not None:
+        return store
+    if create is None:
+        raise SessionRecordError(
+            "the findings folder and the run folder are not paired with each other"
+            if folder.is_dir()
+            else "there is no findings store for this pass"
+        )
+    bad = None
+    if store_side is not None:
+        bad = "this findings folder belongs to another run folder or kind"
+    elif run_side is not None and run_side != wanted[create]:
+        bad = "this run folder is paired with another findings folder"
+    elif folder.is_dir() and any(folder.iterdir()):
+        for _ in range(40):  # the same pairing may be in progress in another writer
+            store, _, run_now = paired()
+            if store is not None:
+                return store
+            if run_now != wanted[create]:
+                break
+            time.sleep(0.05)
+        bad = "a findings folder that holds files cannot be paired"
     if bad is not None:
         raise SessionRecordError(bad)
-
-
-def require_binding(findings_root: Path, pass_dir: Path) -> None:
-    """The read boundary, before any scan input loads. The store must exist and either carry a
-    marker that names this resolved `--pass-dir`, or be a legacy store with positive ownership.
-    Nothing is created."""
-    pass_dir = Path(pass_dir).resolve()
-    target = _binding_file(Path(findings_root), pass_dir.name)
-    if not target.parent.is_dir():
-        raise SessionRecordError("there is no findings store for this pass")
+    text = wanted[create]
     try:
-        saved = target.read_bytes() if target.exists() else None
-    except OSError:
-        raise SessionRecordError("the findings binding could not be read") from None
-    if saved is None:
-        verify_unbound(findings_root, pass_dir)
-    elif saved not in (_marker(RUN, pass_dir), _marker(STANDALONE, pass_dir)):
-        raise SessionRecordError("the findings folder is bound to another run folder")
+        io.publish_or_same(pass_dir / PAIRED, text)  # the run side first
+        io.publish_or_same(folder / BINDING, text)
+    except io.AlreadyPublished:
+        bad = "the pairing was changed while it was being made"
+    if bad is not None:
+        raise SessionRecordError(bad)
+    return Store(Path(findings_root), pass_dir, create)

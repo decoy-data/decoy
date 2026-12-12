@@ -54,7 +54,7 @@ class Sess:
         self.world, self.tester = world, tester
         paths = Paths(world.run, PASS, tester)
         paths.prepare()
-        session_record.bind(world.findings_root, paths.pass_dir)  # as the launcher does
+        session_record.open_store(world.findings_root, paths.pass_dir, create=session_record.RUN)
         self.session = Session.create(paths)
         taken = len(list(paths.issued.iterdir()))
         self.ids = [derived_ids.issued_id(tester, f"{taken + i:012x}") for i in range(n)]

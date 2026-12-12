@@ -63,7 +63,7 @@ def launch(args: argparse.Namespace, *, run=run_command) -> tuple[str, result.Se
     with capacity.node_lock():
         podman.sweep(run)
         paths.prepare()
-        session_record.bind(args.findings_root, paths.pass_dir)  # before any submission is taken
+        session_record.open_store(args.findings_root, paths.pass_dir, create=session_record.RUN)
         session = Session.create(paths)
         ids = tuple(candidates.allocate_ids(paths, args.ids))
         config = SessionConfig.for_launch(args.brief, args.findings_root, ids, context)

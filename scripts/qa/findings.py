@@ -72,7 +72,7 @@ SCHEMA_VERSION = 1
 # The one descriptor of a record's fields and their types. `KINDS` below says which of them each
 # kind requires, may add or may not hold. The writer and the reader both validate through it, so
 # they cannot drift. Policy for members it does not list: the writer refuses them (a tester may
-# not invent fields), the reader keeps them (a later minor version may add some).
+# not invent fields), the reader accepts and drops them (a later minor version may add some).
 FIELDS: dict[str, type] = {
     **dict.fromkeys(
         (
@@ -656,8 +656,7 @@ def _read(text: str, check: Callable[[dict[str, object]], None]) -> dict[str, ob
 
 
 def read_candidate(text: str) -> dict[str, object]:
-    """The tester's file: the record's fields without the structural ones, which the harness
-    adds. A candidate that holds a structural field fails here, as an undefined field."""
+    """The tester's file, without the structural fields the harness adds (one fails as undefined)."""
     return _read(text, lambda d: _kind_of(d).schema(candidate=True).check(d, reading=False))
 
 
@@ -695,8 +694,11 @@ def read_event(text: str) -> dict[str, object]:
 
 
 def read_record(text: str) -> dict[str, object]:
-    """Strict reader: version 1 only, exact primitive types, unknown extra members allowed."""
-    return _read(text, lambda d: _validate(d, reading=True))
+    """Strict reader: version 1, exact types. An unknown extra member (a later writer) is accepted
+    and dropped, so it can never reach a printer."""
+    doc = _read(text, lambda d: _validate(d, reading=True))
+    known = {"schema_version", *KINDS[str(doc["kind"])].schema().fields}
+    return {name: value for name, value in doc.items() if name in known}
 
 
 def check_stored(
@@ -706,9 +708,8 @@ def check_stored(
     refusal: RefusalSet | None,
     docs: Path | None,
 ) -> dict[str, object]:
-    """The one check of a stored finding, run by `findings check` and `publish`: needles on the
-    original bytes, the writer's field rules (reading form), its repro policy, size limits and
-    artifact scan."""
+    """The one check of a stored finding (`check`, `publish`): needles on the original bytes, the
+    writer's field rules in reading form, its repro policy, sizes and artifact scan."""
     blob = (folder / f"{ident}.toml").read_bytes()
     scan_blob("record", blob, needles, None)
     record = read_record(blob.decode("utf-8", "replace"))
@@ -741,8 +742,7 @@ def publish(
 ) -> Path:
     """Write the pass record under `docs/records`, then send the Slack text (counts and ids).
 
-    `assignments` (the saved ones) add a coverage section; without them the record is as before.
-    `scope_of` resolves each stored sheet to its saved owner."""
+    `assignments` add a coverage section; `scope_of` resolves each stored sheet to its owner."""
     if PASS_ID.fullmatch(pass_id) is None:
         raise Refused("the pass id is not valid")
     require_input(needles, refusal)

@@ -331,9 +331,14 @@ failed.
 
 The triager is an agent. The steps are:
 
-1. **Collect.** Read the finding records through `findings.py` (`list`, then `show --id`; `show`
-   checks the record before it prints anything). The coordinator hand-back has counts and
-   finding ids only. Write each verdict with `findings.py triage --id ID --verdict WORD`.
+1. **Collect.** Every command below takes `--root FINDINGS --pass PASS --pass-dir RUNS/PASS`. Read
+   the finding records through `findings.py` (`list`, then `show --id`; `show` checks the record
+   before it prints anything). The coordinator hand-back has counts and finding ids only. Write
+   each verdict with `findings.py triage --id ID --verdict WORD`.
+
+   A run pass folder and a findings pass folder are paired once, at the first launch (or the first
+   standalone `findings write`). Every `findings` action refuses a pair that does not match, with
+   exit 2. A second findings root for the same run is refused at launch.
 2. **Check our own text.** Run `findings.py check --root FINDINGS --pass PASS --pass-dir RUNS/PASS
    --run-root RUNS` before anything is published. It runs every stored record through the same
    field rules `findings.write` runs, and every stored results sheet through the sheet check. A

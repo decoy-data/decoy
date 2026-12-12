@@ -17,6 +17,7 @@ from tests.unit.qa.test_findings import (
     _cli,
     _cli_write,
     kind_record,
+    pair,
     put,
     record,
     run_pass,
@@ -137,6 +138,7 @@ def test_an_old_event_is_no_longer_written_but_still_reads_and_publishes(
 ) -> None:
     with pytest.raises(findings.Refused):
         findings.write_event(tmp_path, "pass-1", "t1-ev001", name, "t1", "run", 1)
+    pair(tmp_path)
     old = tmp_path / "pass-1" / "events"
     old.mkdir(parents=True)
     doc = {"event": name, "tester": "t1", "step": "run", "count": 2}

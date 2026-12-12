@@ -364,26 +364,57 @@ def _pair(tmp_path: Path, *, b_has_sessions: bool = True):
     return a, b, sess.ids[0]
 
 
-@pytest.mark.parametrize(("unbind", "b_sessions"), [(False, True), (True, True), (True, False)])
-def test_findings_of_one_run_are_never_read_with_another_runs_scan_inputs(
-    tmp_path, capsys, unbind: bool, b_sessions: bool
-) -> None:
-    """The last case is a freshly initialized run B: no `testers/` folder, so no owner to find."""
-    a, b, ident = _pair(tmp_path, b_has_sessions=b_sessions)
-    if unbind:  # a legacy folder: the owners in run B are the only thing left to check
-        (a.findings_root / PASS / session_record.BINDING).unlink()
+def _mixed(a: World, b: World) -> World:
+    """A's findings store with B's run folder: the pairing a mistyped flag would make."""
     mixed = World.__new__(World)
-    mixed.__dict__.update({**b.__dict__, "findings_root": a.findings_root})  # A's findings, B's run
+    mixed.__dict__.update({**b.__dict__, "findings_root": a.findings_root})
+    return mixed
+
+
+def _tree(*roots: Path) -> dict[str, bytes]:
+    """Every file under the roots, by path, with its bytes: the before and after of a refusal."""
+    return {
+        str(p): p.read_bytes()
+        for root in roots
+        if root.exists()
+        for p in root.rglob("*")
+        if p.is_file()
+    }
+
+
+@pytest.mark.parametrize("b_sessions", [True, False])
+def test_findings_of_one_run_are_never_read_with_another_runs_scan_inputs(
+    tmp_path, capsys, b_sessions: bool
+) -> None:
+    """Every action refuses. The second case is a freshly initialized run B with no `testers/`."""
+    a, b, ident = _pair(tmp_path, b_has_sessions=b_sessions)
+    mixed = _mixed(a, b)
     rec = tmp_path / "rec"
+    before = _tree(a.findings_root, a.run, b.run)
     for action, extra in (
         ("show", ["--id", ident]),
         ("check", []),
+        ("list", []),
+        ("triage", ["--id", ident, "--verdict", "v1"]),
         ("publish", ["--no-slack", "--records-dir", str(rec)]),
     ):
         code = findings_cli.main(_argv(mixed, action, *extra, run=action == "check"))
         out = capsys.readouterr()
-        assert code != 0 and out.out == "" and "Zebulon" not in out.err and "Quill" not in out.err
-    assert not rec.exists() and not (a.findings_root / PASS / "events").exists()
+        assert code == 2 and out.out == "" and "Zebulon" not in out.err and "Quill" not in out.err
+    assert not rec.exists() and _tree(a.findings_root, a.run, b.run) == before
+
+
+def test_list_and_triage_refuse_another_runs_store_and_work_on_their_own(tmp_path, capsys) -> None:
+    """R2-2: a verdict is create-once, so a foreign one could never be corrected."""
+    a, b, ident = _pair(tmp_path)
+    before = _tree(a.findings_root)
+    mixed = _mixed(a, b)
+    assert _run(mixed, capsys, "list")[:2] == (2, "")
+    assert _run(mixed, capsys, "triage", "--id", ident, "--verdict", "v1")[0] == 2
+    assert _tree(a.findings_root) == before
+    assert not list((a.findings_root / PASS).glob("*.triage.toml"))
+    assert _run(a, capsys, "triage", "--id", ident, "--verdict", "v1")[0] == 0
+    assert f"{ident} bug v1" in _run(a, capsys, "list")[1]
 
 
 def test_the_correctly_paired_clean_controls_pass(tmp_path, capsys) -> None:
@@ -431,25 +462,8 @@ def test_show_renders_a_clean_record_and_an_unknown_id_or_verdict_is_refused(
     assert _run(world, capsys, "triage", "--id", "l1-lib-0000000000aa", "--verdict", "v1")[0] == 2
 
 
-def test_a_run_folder_with_sessions_and_no_binding_refuses_a_record_that_has_no_owner(
-    tmp_path, capsys
-) -> None:
-    """The standalone-pass rule ends where a session exists: then every record needs its owner."""
-    world = World(tmp_path)
-    sess, bug_id, _ = _everything(world)
-    (sess.folder / session_record.BINDING).unlink()  # a findings folder from before the binding
-    assert _run(world, capsys, "check") == (0, "", "")  # every record has its saved owner
-    stray = sess.folder / "l1-lib-0000000000ff.toml"
-    stray.write_bytes((sess.folder / f"{bug_id}.toml").read_bytes())  # an id no session was issued
-    for action, extra in (("show", ["--id", bug_id]), ("check", []), ("publish", ["--no-slack"])):
-        code = findings_cli.main(_argv(world, action, *extra, run=action == "check"))
-        out = capsys.readouterr()
-        assert code != 0 and out.out == "" and "owner" in out.err
-    assert not (sess.folder / session_record.BINDING).exists()  # a read never makes the binding
-
-
 def _write_standalone(world: World, ident: str, **over: object) -> Path:
-    """A finding written the way `findings write` does: the store is marked before the commit."""
+    """A finding written the way `findings write` does: the store is paired before the commit."""
     ctx = findings.read_context((world.folder / "contexts" / f"{L1}.toml").read_text())
     cand = {
         "id": ident, "kind": "usability", "command": "decoy run shop", "config": "values removed",
@@ -459,21 +473,44 @@ def _write_standalone(world: World, ident: str, **over: object) -> Path:
     return findings.write(
         world.findings_root, PASS, cand, needles, world.refusal, context=ctx,
         docs=world.folder / findings.DOCS_SNAPSHOT,
-        before_commit=lambda: session_record.bind(world.findings_root, world.folder, standalone=True),
+        before_commit=lambda: session_record.open_store(
+            world.findings_root, world.folder, create=session_record.STANDALONE
+        ),
     )  # fmt: skip
 
 
-def test_a_standalone_store_is_marked_and_its_records_are_read_without_any_session(
+def test_a_standalone_store_is_paired_on_both_sides_and_read_without_any_session(
     tmp_path, capsys
 ) -> None:
     world = World(tmp_path)
-    shutil.rmtree(world.folder / "testers", ignore_errors=True)
     _write_standalone(world, f"{L1}-0000000000aa")
     marker = world.findings_root / PASS / session_record.BINDING
-    assert marker.read_text() == f"standalone {world.folder.resolve()}"
+    assert marker.read_text().startswith("qa-pairing 1\nstandalone\n")
+    assert (world.folder / session_record.PAIRED).read_bytes() == marker.read_bytes()
     code, out, _ = _run(world, capsys, "show", "--id", f"{L1}-0000000000aa")
     assert code == 0 and "kind = 'usability'" in out
     assert _run(world, capsys, "check") == (0, "", "")
+
+
+def test_a_store_whose_marker_is_gone_is_refused_by_every_action_and_by_a_standalone_write(
+    tmp_path, capsys
+) -> None:
+    """There is no legacy path: an unpaired store is never read, adopted or written to."""
+    world = World(tmp_path)
+    sess, bug_id, _ = _everything(world)
+    (sess.folder / session_record.BINDING).unlink()
+    before = _tree(world.findings_root, world.run)
+    for action, extra in (
+        ("show", ["--id", bug_id]), ("check", []), ("list", []),
+        ("triage", ["--id", bug_id, "--verdict", "v1"]),
+        ("publish", ["--no-slack", "--records-dir", str(tmp_path / "rec")]),
+    ):  # fmt: skip
+        code = findings_cli.main(_argv(world, action, *extra, run=action == "check"))
+        out = capsys.readouterr()
+        assert code == 2 and out.out == ""
+    with pytest.raises(session_record.SessionRecordError):
+        _write_standalone(world, f"{L1}-0000000000bb")
+    assert _tree(world.findings_root, world.run) == before and not (tmp_path / "rec").exists()
 
 
 def test_a_root_that_does_not_exist_or_has_no_store_is_refused_not_reported_empty(
@@ -511,21 +548,6 @@ def test_a_bound_empty_pass_still_checks_clean_and_publishes_an_empty_report(
         str(tmp_path / "rec"),
     ]
     assert findings_cli.main(pub) == 0
-
-
-def test_a_standalone_write_onto_an_unmarked_populated_store_is_refused_before_it_commits(
-    tmp_path, capsys
-) -> None:
-    """Item 3: nothing is stored, so a retry meets no occupied id and later reads still pass."""
-    world = World(tmp_path)
-    sess = world.session(L1)
-    assert sess.publish(sess.bug(sess.ids[0])).published == 1
-    (sess.folder / session_record.BINDING).unlink()  # a legacy store: every record has its owner
-    before = sorted(p.name for p in sess.folder.iterdir())
-    with pytest.raises(session_record.SessionRecordError, match="cannot start standalone"):
-        _write_standalone(world, f"{L1}-0000000000bb")
-    assert sorted(p.name for p in sess.folder.iterdir()) == before
-    assert _run(world, capsys, "check") == (0, "", "")
 
 
 def test_check_refuses_what_publish_refuses_a_bug_without_its_repro(tmp_path, capsys) -> None:
@@ -598,3 +620,89 @@ def test_a_historical_l1_record_without_a_checklist_group_is_read_and_checked(
     old = findings.read_record((sess.folder / f"{bug_id}.toml").read_text())
     with pytest.raises(findings.Refused, match="checklist_group"):  # a new write must stamp it
         findings.check_record(old, (b"qamark0042",), world.refusal, world.folder / "docs-snapshot")
+
+
+def test_show_never_prints_a_member_the_schema_does_not_define(tmp_path, capsys) -> None:
+    """R2-1: a later writer's extra number is accepted on read and dropped, so it cannot print."""
+    world = World(tmp_path)
+    sess = world.session(L1)
+    bug_id = sess.ids[0]
+    assert sess.publish(sess.bug(bug_id)).published == 1
+    (world.folder / "refusal.json").write_text(
+        sweep.RefusalSet.build([847291, "Zelda Quinn", 1, 0]).dumps()
+    )
+    stored = sess.folder / f"{bug_id}.toml"
+    stored.write_text(stored.read_text() + 'customer_number = 847291\nnote = "Zelda Quinn"\n')
+    code, out, _ = _run(world, capsys, "show", "--id", bug_id)
+    assert code == 0 and "kind = 'bug'" in out
+    for text in ("847291", "customer_number", "Zelda", "note"):
+        assert text not in out
+    assert not {"customer_number", "note"} & set(findings.read_record(stored.read_text()))
+    assert _run(world, capsys, "check") == (0, "", "")  # a forward-compatible read still passes
+
+
+def test_a_second_findings_root_for_a_run_is_refused_and_the_first_still_checks_clean(
+    tmp_path, capsys
+) -> None:
+    """R2-3: a typo on a later launch must never give a second store that can publish a subset."""
+    world = World(tmp_path)
+    sess = world.session(L1)
+    assert sess.publish(sess.bug(sess.ids[0])).published == 1
+    first, rec = world.findings_root, tmp_path / "rec"
+    world.findings_root = tmp_path / "second"
+    assert _run(world, capsys, "check")[0] == 2
+    pub = [*_argv(world, "publish", run=False), "--no-slack", "--records-dir", str(rec)]
+    assert findings_cli.main(pub) == 2 and not rec.exists() and not world.findings_root.exists()
+    capsys.readouterr()
+    world.findings_root = first
+    assert _run(world, capsys, "check") == (0, "", "")
+
+
+def _action_args(world: World, action: str, tmp_path: Path) -> list[str]:
+    """Valid arguments for each action, so only the pairing can be the reason for a refusal."""
+    record, ctx = tmp_path / "inbox" / "rec.toml", tmp_path / "launcher" / "ctx.toml"
+    record.parent.mkdir(exist_ok=True)
+    ctx.parent.mkdir(exist_ok=True)
+    cand = {
+        "id": f"{L1}-0000000000aa", "kind": "usability", "command": "decoy run shop",
+        "config": "values removed", "expected": f"{PAGE}:1", "actual": "the output was unclear",
+    }  # fmt: skip
+    record.write_bytes(findings._render(cand))
+    ctx.write_bytes((world.folder / "contexts" / f"{L1}.toml").read_bytes())
+    return {
+        "write": ["--record", str(record), "--context", str(ctx)],
+        "publish": ["--no-slack", "--records-dir", str(tmp_path / "rec")],
+        "list": [],
+        "show": ["--id", f"{L1}-0000000000aa"],
+        "triage": ["--id", f"{L1}-0000000000aa", "--verdict", "v1"],
+        "check": ["--run-root", str(world.run)],
+    }[action]
+
+
+@pytest.mark.parametrize("store", ["another-runs-store", "missing-root", "files-and-no-marker"])
+@pytest.mark.parametrize("action", findings_cli.ACTIONS)
+def test_every_action_refuses_a_store_that_is_not_paired_with_its_run(
+    tmp_path, capsys, action: str, store: str
+) -> None:
+    """The guard for the whole class: a new action is covered without an edit here."""
+    a, b = World(tmp_path / "a"), World(tmp_path / "b")
+    sess = a.session(L1)
+    assert sess.publish(sess.bug(sess.ids[0])).published == 1
+    b.session(L1)
+    if store == "another-runs-store":
+        root, run = a.findings_root, b.folder
+    elif store == "missing-root":
+        root, run = tmp_path / "nowhere", a.folder
+    else:
+        root, run = tmp_path / "loose", a.folder
+        (root / PASS).mkdir(parents=True)
+        (root / PASS / "stray.txt").write_text("x")
+    runner = World.__new__(World)
+    runner.__dict__.update({**a.__dict__, "folder": run, "findings_root": root, "run": run.parent})
+    argv = [action, "--root", str(root), "--pass", PASS, "--pass-dir", str(run)]
+    argv += _action_args(runner, action, tmp_path)
+    before = _tree(a.findings_root, b.findings_root, a.run, b.run, root, tmp_path / "rec")
+    assert findings_cli.main(argv) == 2
+    out = capsys.readouterr()
+    assert out.out == ""
+    assert _tree(a.findings_root, b.findings_root, a.run, b.run, root, tmp_path / "rec") == before

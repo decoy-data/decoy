@@ -73,10 +73,19 @@ def _write(
     return findings.write(root, pass_id, candidate, needles, refusal, context=context, **kw)
 
 
+def pair(tmp_path: Path) -> None:
+    """Pair the store with its run folder up front, for a test that places files before a write."""
+    run = run_pass(tmp_path)
+    session_record.open_store(tmp_path, run, create=session_record.STANDALONE)
+
+
 def put(tmp_path: Path, rec: dict[str, object], **kw) -> Path:
     """Write as the standalone writer does: the store is marked before the record is committed."""
-    run = tmp_path / "run" / "pass-1"
-    kw.setdefault("before_commit", lambda: session_record.bind(tmp_path, run, standalone=True))
+    store = session_record.STANDALONE  # the run folder is made only when the write gets that far
+    kw.setdefault(
+        "before_commit",
+        lambda: session_record.open_store(tmp_path, run_pass(tmp_path), create=store),
+    )
     return _write(tmp_path, "pass-1", rec, NEEDLES, REFUSAL, **kw)
 
 
@@ -195,7 +204,7 @@ def test_reader_is_strict_about_types_and_allows_minor_fields() -> None:
         findings.read_record(toml_of().replace("exit = 1", 'exit = "1"'))
     with pytest.raises(findings.ReaderError):
         findings.read_record(toml_of().replace('proposed_tier = "V1"', "proposed_tier = 0"))
-    assert findings.read_record(toml_of() + "new_minor_field = 3\n")["new_minor_field"] == 3
+    assert "new_minor_field" not in findings.read_record(toml_of() + "new_minor_field = 3\n")
 
 
 # AT-13 --------------------------------------------------------------------------------------
@@ -231,7 +240,8 @@ def test_an_interrupted_write_leaves_no_target_and_allows_one_retry(
         m.setattr(os, "link", boom)
         with pytest.raises(KeyboardInterrupt):
             put(tmp_path, record())
-    assert list((tmp_path / "pass-1").iterdir()) == []  # no target, no reservation
+    held = (tmp_path / "pass-1").iterdir() if (tmp_path / "pass-1").exists() else []
+    assert list(held) == []  # no target, no reservation, and no pairing either
     put(tmp_path, record())
     with pytest.raises(io.AlreadyPublished):
         put(tmp_path, record())
@@ -337,6 +347,7 @@ def test_a_retry_after_an_interruption_between_artifacts_and_record_succeeds(
 
 
 def test_an_existing_artifact_with_other_bytes_is_refused(tmp_path: Path) -> None:
+    pair(tmp_path)
     folder = tmp_path / "pass-1"
     io.publish_private_once(folder / "t1-001.repro.sh", b"somebody else")
     with pytest.raises(io.AlreadyPublished):
@@ -400,12 +411,11 @@ def test_writer_and_reader_agree_on_every_field_and_type() -> None:
                     check()
 
 
-def test_unknown_members_are_refused_on_write_and_kept_on_read() -> None:
+def test_unknown_members_are_refused_on_write_and_dropped_on_read() -> None:
     with pytest.raises(findings.Refused):
         findings._check_record(record(extra="x"), None)
-    assert (
-        findings.read_record(findings._render(record()).decode() + 'extra = "x"\n')["extra"] == "x"
-    )
+    read = findings.read_record(findings._render(record()).decode() + 'extra = "x"\n')
+    assert "extra" not in read and read["id"] == "t1-001"
 
 
 def _toml(value: object) -> str:
@@ -537,6 +547,7 @@ def test_a_lone_surrogate_is_refused_not_written(tmp_path: Path) -> None:
 def test_two_writers_of_one_id_with_different_artifact_sets_leave_one_bundle(
     tmp_path: Path,
 ) -> None:
+    pair(tmp_path)
     folder = tmp_path / "pass-1"
     io.publish_private_once(folder / ".t1-001.bundle", b"")  # a killed writer fixed an empty set
     with pytest.raises(findings.Refused, match="unfinished"):
@@ -974,6 +985,7 @@ def test_a_workflow_candidate_is_stored_as_one_file_under_workflows(tmp_path: Pa
 
 
 def test_a_workflow_candidate_is_never_a_finding(tmp_path: Path) -> None:
+    pair(tmp_path)
     findings.write_workflow(tmp_path, "pass-1", "t1-w001", "t1", WORKFLOW, NEEDLES, REFUSAL)
     put(tmp_path, record())
     findings.write_triage(tmp_path, "pass-1", "t1-001", "v1")
@@ -1015,6 +1027,7 @@ def test_a_workflow_id_that_is_not_tester_scoped_or_is_oversize_is_refused(tmp_p
 def test_an_event_is_written_once_under_events_and_listed_in_the_pass_record(
     tmp_path: Path,
 ) -> None:
+    pair(tmp_path)
     path = findings.write_event(tmp_path, "pass-1", "t1-ev001", "stall", "t1", "run", 2)
     assert path == tmp_path / "pass-1" / "events" / "t1-ev001.toml"
     assert findings.read_event(path.read_text()) == {
@@ -1190,3 +1203,9 @@ def test_a_candidate_cannot_set_the_checklist_group(tmp_path: Path) -> None:
                 k: str(record()[k]) for k in findings.CONTEXT_FIELDS if k in record()
             }),
         )  # fmt: skip
+
+
+def test_every_printable_field_is_text_a_bool_or_a_ranged_number() -> None:
+    """The closed output list: a new numeric field cannot be added without a range."""
+    for name, kind in findings.FIELDS.items():
+        assert kind in (str, bool) or name in findings.RANGES, name

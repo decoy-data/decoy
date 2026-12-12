@@ -3,20 +3,21 @@
     python -m scripts.qa.findings write --root DIR --pass ID --pass-dir DIR --record R \
         --context C [--artifact repro.sh=PATH]
     python -m scripts.qa.findings publish --root DIR --pass ID --pass-dir DIR
-    python -m scripts.qa.findings list --root DIR --pass ID
+    python -m scripts.qa.findings list --root DIR --pass ID --pass-dir DIR
     python -m scripts.qa.findings show --root DIR --pass ID --pass-dir DIR --id ID
-    python -m scripts.qa.findings triage --root DIR --pass ID --id ID --verdict WORD
+    python -m scripts.qa.findings triage --root DIR --pass ID --pass-dir DIR --id ID --verdict WORD
     python -m scripts.qa.findings check --root DIR --pass ID --pass-dir DIR --run-root DIR
 
 `--root` is the findings store and `--pass-dir` is the run pass folder with `needles.txt` and
-`refusal.json`. The actions that read or write field values (`write`, `publish`, `show`, `check`)
-load the scan inputs with `ScanInputs.load`: the needles, the refusal set and the agent token. The
-read actions first require that `--pass-dir` is the run folder the findings folder was bound to.
-The record rules live in `findings.py` and the sheet rules in `results.py`; this module parses
-arguments and reports. `check` is the pre-publish check of the whole pass: it runs every stored
-record through the writer's own guard and every stored sheet through `results.check_sheet`.
-Exits: 0 done, 1 a hit or a refused record, 2 refused before the check (`list`, `show`, `triage`
-and `check` use 2 for every refusal).
+`refusal.json`. Every action except `write` first opens the store through
+`session_record.open_store`, which requires the findings folder and the run folder to be paired with
+each other; `write` pairs them just before it commits. The actions that read or write field values
+(`write`, `publish`, `show`, `check`) then load the scan inputs with `ScanInputs.load`. The record
+rules live in `findings.py` and the sheet rules in `results.py`. `check` is the pre-publish check of
+the whole pass: every stored record goes through `findings.check_stored` and every stored sheet
+through `results.check_sheet`.
+Exits: 0 done, 1 a hit or a refused record, 2 refused before the check. A pairing refusal exits 2
+for every action, `write` included; `list`, `show`, `triage` and `check` use 2 for every refusal.
 """
 
 from __future__ import annotations
@@ -46,12 +47,12 @@ from scripts.qa.findings import (
     write_event,
     write_triage,
 )
-from scripts.qa.sweep import NothingRead, RefusalSet, RefusalSetError
+from scripts.qa.session_record import Store
+from scripts.qa.sweep import NothingRead, RefusalSetError
 from scripts.qa.textio import Refused, read_inbox_file, utf8
 
 ACTIONS = ("write", "publish", "list", "show", "triage", "check")
 STRICT = ("list", "show", "triage", "check")  # a refusal here exits 2
-SCANNING = ("write", "publish", "show", "check")  # these load the scan inputs
 
 
 def _slack(text: str) -> str:
@@ -83,24 +84,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = ap.parse_args(argv)
     refused = 2 if args.action in STRICT else 1
     try:
-        if args.action == "list":
-            return _list_cli(args)
-        if args.action == "triage":
-            return _triage_cli(args)
         if args.pass_dir is None or args.pass_dir.resolve().name != args.pass_id:
-            raise Refused(
-                "--pass-dir is not the run folder of --pass"
-            )  # the needles are this pass's
-        if args.action != "write":  # a writer binds just before it stores, after its checks
-            session_record.require_binding(args.root, args.pass_dir)  # before any scan input loads
+            raise Refused("--pass-dir is not the run folder of --pass")  # the needles are its own
+        # Every action but `write` opens its store first: a store that is not paired with this run
+        # is never listed, shown, checked, triaged or published. `write` pairs just before it commits.
+        if args.action == "write":
+            return _write_cli(args, ScanInputs.load(args.pass_dir, _agent_token()))
+        store = session_record.open_store(args.root, args.pass_dir)
+        if args.action == "list":
+            return _list_cli(store)
+        if args.action == "triage":
+            return _triage_cli(args, store)
         scan = ScanInputs.load(args.pass_dir, _agent_token())
-        if args.action == "check":
-            return _check_cli(args, scan)
         if args.action == "show":
-            return _show_cli(args, scan)
-        if args.action == "publish":
-            return _publish_cli(args, scan.needles, scan.refusal)
-        return _write_cli(args, scan.needles, scan.refusal)
+            return _show_cli(args, store, scan)
+        if args.action == "check":
+            return _check_cli(args, store, scan)
+        return _publish_cli(args, store, scan)
     except NothingRead as exc:
         sys.stderr.write(f"not run: {exc}\n")
         return 2
@@ -126,25 +126,27 @@ def _agent_token() -> str:
         raise NothingRead("the agent token file is not usable") from None
 
 
-def _publish_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: RefusalSet) -> int:
+def _publish_cli(args: argparse.Namespace, store: Store, scan: ScanInputs) -> int:
     # Fail closed: a pass nobody was told about is a pass that did not happen.
     if not args.no_slack and not os.environ.get("QA_SLACK_SCRIPT"):
         sys.stderr.write("refused: QA_SLACK_SCRIPT is not set (use --no-slack)\n")
         return 1
     status: list[str] = []
     notify = None if args.no_slack else lambda t: status.append(_slack(t))
-    saved = args.pass_dir / passes.SAVED
+    saved = store.pass_dir / passes.SAVED
     publish(
-        args.root, args.pass_id, needles, refusal, records_dir=args.records_dir, notify=notify,
-        docs=args.pass_dir / DOCS_SNAPSHOT,
-        assignments=passes.read_assignments(args.pass_dir) if saved.exists() else None,
-        scope_of=lambda ident: session_record.stored_sheet_scope(args.pass_dir, args.root, ident),
+        store.root, store.pass_id, scan.needles, scan.refusal, records_dir=args.records_dir,
+        notify=notify, docs=store.pass_dir / DOCS_SNAPSHOT,
+        assignments=passes.read_assignments(store.pass_dir) if saved.exists() else None,
+        scope_of=lambda ident: session_record.stored_sheet_scope(
+            store.pass_dir, store.root, ident
+        ),
     )  # fmt: skip
     sys.stdout.write(f"slack: {'not sent' if args.no_slack else status[0]}\n")
     return 1 if not args.no_slack and status[0] != "posted" else 0
 
 
-def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: RefusalSet) -> int:
+def _write_cli(args: argparse.Namespace, scan: ScanInputs) -> int:
     """The submission entry point. The structural fields and the tester come from the launcher's
     context file, which must sit outside the tester's record folder and the pass root."""
     if args.context is None or args.record is None:
@@ -160,6 +162,10 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
     if any("=" not in a for a in args.artifact) or len(set(names)) != len(names):
         sys.stderr.write("refused: each --artifact is NAME=PATH and each name appears once\n")
         return 1
+
+    def pair() -> None:
+        session_record.open_store(args.root, args.pass_dir, create=session_record.STANDALONE)
+
     finding = submission.TYPES[submission.FINDING]
     text = read_inbox_file(args.record, finding.limits[submission.RECORD_SUFFIX])
     candidate = read_candidate(utf8(text))
@@ -172,18 +178,14 @@ def _write_cli(args: argparse.Namespace, needles: Sequence[bytes], refusal: Refu
         args.root,
         args.pass_id,
         candidate,
-        needles,
-        refusal,
+        scan.needles,
+        scan.refusal,
         context=context,
         artifacts=arts,
         docs=args.pass_dir / DOCS_SNAPSHOT,
-        before_commit=lambda: session_record.bind(args.root, args.pass_dir, standalone=True),
+        before_commit=pair,
     )
     return 0
-
-
-def _folder(args: argparse.Namespace) -> Path:
-    return Path(args.root) / args.pass_id
 
 
 def _record_ids(folder: Path) -> list[str]:
@@ -200,42 +202,42 @@ def _verdict(folder: Path, ident: str) -> str:
     )
 
 
-def _list_cli(args: argparse.Namespace) -> int:
+def _list_cli(store: Store) -> int:
     """One line per stored record: its id, kind and triage state, all from closed fields."""
-    folder = _folder(args)
+    folder = store.folder
     for ident in _record_ids(folder):
         record = read_record((folder / f"{ident}.toml").read_text(encoding="utf-8"))
         sys.stdout.write(f"{record['id']} {record['kind']} {_verdict(folder, ident)}\n")
     return 0
 
 
-def _triage_cli(args: argparse.Namespace) -> int:
+def _triage_cli(args: argparse.Namespace, store: Store) -> int:
     if args.ident is None or args.verdict is None:
         raise Refused("triage needs --id and --verdict")
-    write_triage(args.root, args.pass_id, args.ident, args.verdict)
+    write_triage(store.root, store.pass_id, args.ident, args.verdict)
     return 0
 
 
-def _show_cli(args: argparse.Namespace, scan: ScanInputs) -> int:
+def _show_cli(args: argparse.Namespace, store: Store, scan: ScanInputs) -> int:
     """One record, checked as `check` checks it before any byte is printed."""
     if args.ident is None or ID.fullmatch(args.ident) is None:
         raise Refused("show needs --id")
-    folder = _folder(args)
+    folder = store.folder
     if not (folder / f"{args.ident}.toml").is_file():
         raise Refused("there is no finding record with this id")
     record = check_stored(
-        folder, args.ident, scan.needles, scan.refusal, args.pass_dir / DOCS_SNAPSHOT
+        folder, args.ident, scan.needles, scan.refusal, store.pass_dir / DOCS_SNAPSHOT
     )
     sys.stdout.write("".join(f"{k} = {v!r}\n" for k, v in sorted(record.items())))
     return 0
 
 
-def _hit_event(args: argparse.Namespace, ident: str) -> None:
+def _hit_event(store: Store, ident: str) -> None:
     """One `publish-hit` event for a stored file that failed `check`: the saved owner's tester, or
     the id's own tester prefix. No event when neither fits the tester grammar."""
     tester = ""
     try:
-        tester = session_record.owner_of(args.pass_dir, ident)[0].context.tester
+        tester = session_record.owner_of(store.pass_dir, ident)[0].context.tester
     except (session_record.SessionRecordError, OSError):
         tester = ident.rpartition("-")[0]
     if not TESTER_ID.fullmatch(tester):
@@ -243,7 +245,7 @@ def _hit_event(args: argparse.Namespace, ident: str) -> None:
     for n in range(1, derived_ids.EVENT_COUNTER_MAX + 1):
         try:
             write_event(
-                args.root, args.pass_id, derived_ids.event_id(tester, "publish-hit", n),
+                store.root, store.pass_id, derived_ids.event_id(tester, "publish-hit", n),
                 "publish-hit", tester, "check", 1,
             )  # fmt: skip
         except FileExistsError:
@@ -251,27 +253,27 @@ def _hit_event(args: argparse.Namespace, ident: str) -> None:
         return
 
 
-def _check_cli(args: argparse.Namespace, scan: ScanInputs) -> int:
+def _check_cli(args: argparse.Namespace, store: Store, scan: ScanInputs) -> int:
     """Pre-publish check of a whole pass. A hit names the id and the field, never the value."""
-    if args.run_root is None or (args.run_root / args.pass_id).resolve() != args.pass_dir.resolve():
+    if args.run_root is None or (args.run_root / store.pass_id).resolve() != store.pass_dir:
         raise Refused("--run-root does not hold the pass folder of --pass-dir")
-    folder = _folder(args)
+    folder = store.folder
     problems: list[tuple[str, str]] = []
     for ident in _record_ids(folder):
         try:
-            check_stored(folder, ident, scan.needles, scan.refusal, args.pass_dir / DOCS_SNAPSHOT)
+            check_stored(folder, ident, scan.needles, scan.refusal, store.pass_dir / DOCS_SNAPSHOT)
         except (Refused, ReaderError) as exc:
             problems.append((ident, str(exc)))
     for sheet in sorted((folder / results.FOLDER).glob(f"*{submission.RESULTS_SUFFIX}")):
         ident = sheet.name.removesuffix(submission.RESULTS_SUFFIX)
         try:
-            scope = session_record.stored_sheet_scope(args.pass_dir, args.root, ident)
+            scope = session_record.stored_sheet_scope(store.pass_dir, store.root, ident)
             results.read_stored(sheet.read_bytes(), scope, scan.needles)
         except (Refused, session_record.SessionRecordError) as exc:
             problems.append((ident, str(exc)))
     for ident, message in problems:
         sys.stderr.write(f"check: {ident}: {message}\n")
-        _hit_event(args, ident)
+        _hit_event(store, ident)
     return 1 if problems else 0
 
 

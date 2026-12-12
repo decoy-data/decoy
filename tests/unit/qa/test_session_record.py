@@ -97,69 +97,85 @@ def test_two_sessions_that_claim_one_id_are_ambiguous(tmp_path: Path) -> None:
         session_record.owner_of(world.folder, first.ids[0])
 
 
-def test_the_binding_is_made_once_and_a_second_run_folder_is_refused(tmp_path: Path) -> None:
-    findings_root = tmp_path / "findings"
+def _runs(tmp_path: Path) -> tuple[Path, Path, Path]:
     one, two = tmp_path / "run1" / PASS, tmp_path / "run2" / PASS
     one.mkdir(parents=True)
     two.mkdir(parents=True)
-    session_record.bind(findings_root, one)
-    session_record.bind(findings_root, one)  # the same pairing again is fine
-    session_record.require_binding(findings_root, one)
-    with pytest.raises(SessionRecordError, match="bound to another"):
-        session_record.bind(findings_root, two)
-    with pytest.raises(SessionRecordError, match="bound to another"):
-        session_record.require_binding(findings_root, two)
+    return tmp_path / "findings", one, two
 
 
-def test_a_read_never_creates_a_binding_and_a_missing_store_is_refused(tmp_path: Path) -> None:
-    run = tmp_path / "run" / PASS
-    run.mkdir(parents=True)
-    with pytest.raises(SessionRecordError, match="no findings store"):
-        session_record.require_binding(tmp_path / "findings", run)
-    assert not (tmp_path / "findings").exists()
-    (tmp_path / "findings" / PASS).mkdir(parents=True)  # a folder with no marker and no record
-    with pytest.raises(SessionRecordError, match="no findings store"):
-        session_record.require_binding(tmp_path / "findings", run)
-    assert not (tmp_path / "findings" / PASS / session_record.BINDING).exists()
-
-
-def test_a_standalone_store_and_a_run_store_are_different_kinds_of_pairing(tmp_path: Path) -> None:
-    run = tmp_path / "run" / PASS
-    run.mkdir(parents=True)
-    store = tmp_path / "findings"
-    session_record.bind(store, run, standalone=True)
-    session_record.bind(store, run, standalone=True)
-    session_record.require_binding(store, run)
+def test_a_pairing_is_made_once_on_both_sides_and_the_same_pairing_again_is_fine(
+    tmp_path: Path,
+) -> None:
+    root, one, two = _runs(tmp_path)
+    store = session_record.open_store(root, one, create=session_record.RUN)
+    assert store.kind == "run" and store.folder == root / PASS and store.pass_dir == one.resolve()
+    again = session_record.open_store(root, one, create=session_record.RUN)
+    assert again == store and session_record.open_store(root, one) == store
+    mine, theirs = root / PASS / session_record.BINDING, one / session_record.PAIRED
+    assert mine.read_bytes() == theirs.read_bytes()
+    assert mine.read_text().startswith("qa-pairing 1\nrun\n")  # versioned
     with pytest.raises(SessionRecordError, match="another run folder or kind"):
-        session_record.bind(store, run)  # a launcher may not take over a standalone store
+        session_record.open_store(root, two, create=session_record.RUN)
+    with pytest.raises(SessionRecordError, match="not paired"):
+        session_record.open_store(root, two)
 
 
-def test_a_populated_store_with_no_marker_never_starts_standalone_and_a_fresh_run_has_no_owner(
-    tmp_path: Path,
+def test_a_read_creates_nothing_and_a_missing_or_unpaired_folder_is_refused(tmp_path: Path) -> None:
+    root, one, _ = _runs(tmp_path)
+    with pytest.raises(SessionRecordError, match="no findings store"):
+        session_record.open_store(root, one)
+    assert not root.exists() and not (one / session_record.PAIRED).exists()
+    (root / PASS).mkdir(parents=True)  # a folder, but no marker on either side
+    with pytest.raises(SessionRecordError, match="not paired"):
+        session_record.open_store(root, one)
+    assert not (root / PASS / session_record.BINDING).exists()
+    with pytest.raises(SessionRecordError, match="no run folder"):
+        session_record.open_store(root, tmp_path / "missing" / PASS)
+
+
+def test_run_and_standalone_pairings_do_not_mix(tmp_path: Path) -> None:
+    root, one, _ = _runs(tmp_path)
+    session_record.open_store(root, one, create=session_record.STANDALONE)
+    assert session_record.open_store(root, one).kind == "standalone"
+    with pytest.raises(SessionRecordError, match="another run folder or kind"):
+        session_record.open_store(root, one, create=session_record.RUN)
+
+
+@pytest.mark.parametrize("kind", ["run", "standalone"])
+def test_a_folder_that_holds_any_file_and_no_marker_is_never_paired(
+    tmp_path: Path, kind: str
 ) -> None:
-    world = World(tmp_path / "a")
-    sess = world.session(L1)
-    assert sess.publish(sess.bug(sess.ids[0])).published == 1
-    (sess.folder / session_record.BINDING).unlink()
-    with pytest.raises(SessionRecordError, match="cannot start standalone"):
-        session_record.bind(world.findings_root, world.folder, standalone=True)
-    fresh = tmp_path / "b" / "runs" / PASS  # a run folder that has no `testers/` at all
-    fresh.mkdir(parents=True)
-    with pytest.raises(SessionRecordError, match="unique saved owner"):
-        session_record.require_binding(world.findings_root, fresh)
+    root, one, _ = _runs(tmp_path)
+    (root / PASS).mkdir(parents=True)
+    (root / PASS / "stray.txt").write_text("x")
+    with pytest.raises(SessionRecordError, match="holds files"):
+        session_record.open_store(root, one, create=kind)
+    assert not (one / session_record.PAIRED).exists()  # nothing was written, either side
 
 
-def test_a_populated_legacy_folder_is_adopted_only_when_every_file_has_its_saved_owner(
-    tmp_path: Path,
-) -> None:
+def test_a_run_pairs_with_one_findings_root(tmp_path: Path) -> None:
+    """R2-3: a second `--findings-root` for the same run is refused, and nothing is created."""
     world = World(tmp_path)
     sess = world.session(L1)
     assert sess.publish(sess.bug(sess.ids[0])).published == 1
-    (sess.folder / session_record.BINDING).unlink()  # a folder from before the binding
-    session_record.require_binding(world.findings_root, world.folder)  # verified, not created
-    assert not (sess.folder / session_record.BINDING).exists()
-    stray = sess.folder / "l1-lib-0000000000ff.toml"
-    stray.write_bytes((sess.folder / f"{sess.ids[0]}.toml").read_bytes())
-    with pytest.raises(SessionRecordError, match="unique saved owner"):
-        session_record.bind(world.findings_root, world.folder)
-    assert not (sess.folder / session_record.BINDING).exists()
+    other = tmp_path / "typo"
+    with pytest.raises(SessionRecordError, match="paired with another findings folder"):
+        session_record.open_store(other, world.folder, create=session_record.RUN)
+    assert not other.exists()
+
+
+@pytest.mark.parametrize("marker_kept", [True, False])
+def test_a_folder_that_holds_only_events_is_never_paired(tmp_path: Path, marker_kept: bool) -> None:
+    """R2-4: run A leaves an event and no finding; run B with the same pass name cannot take it."""
+    a, b = World(tmp_path / "a"), World(tmp_path / "b")
+    sess = a.session(L1)
+    findings.write_event(a.findings_root, PASS, f"{L1}-stall-1", "stall", L1, "agent", 1)
+    marker = sess.folder / session_record.BINDING
+    if not marker_kept:
+        marker.unlink()
+    event = sess.folder / "events" / f"{L1}-stall-1.toml"
+    before = event.read_bytes()
+    with pytest.raises(SessionRecordError):
+        session_record.open_store(a.findings_root, b.folder, create=session_record.RUN)
+    assert not (b.folder / session_record.PAIRED).exists() and event.read_bytes() == before
