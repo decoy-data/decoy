@@ -304,8 +304,10 @@ def _read_marker(path: Path) -> bytes | None:
             if not stat.S_ISREG(os.fstat(fd).st_mode):
                 bad = True
             else:
-                with os.fdopen(fd, "rb", closefd=False) as handle:
-                    return handle.read()
+                chunks = []
+                while chunk := os.read(fd, 65536):
+                    chunks.append(chunk)
+                return b"".join(chunks)
         finally:
             os.close(fd)
     except (FileNotFoundError, NotADirectoryError):
