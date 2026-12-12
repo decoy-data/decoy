@@ -15,7 +15,7 @@ from decoy.cli.gate._layers import (
     schema_findings,
 )
 from decoy.cli.gate._models import model_finding
-from decoy.cli.gate._problem_text import compile_warning_text, problem_text
+from decoy.cli.gate._problem_text import compile_warning_text, problem_text, schema_refusal_text
 from decoy.cli.gate._run import (
     ERROR_TEXT_CAP,
     PreRunCheckError,
@@ -50,5 +50,6 @@ __all__ = [
     "run_gate",
     "run_gate_on_config",
     "schema_findings",
+    "schema_refusal_text",
     "validated_dump",
 ]

@@ -14,6 +14,7 @@ import typer
 
 from decoy import _mask_secret
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import failure_text
 from decoy.cli.exit_codes import EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_option, resolve_pipeline
 from decoy.cli.reports._refusal import vault_hint
@@ -22,6 +23,8 @@ from decoy.ui.theme import code, hint, success
 
 if TYPE_CHECKING:
     from decoy_engine.vault import OpenedVault
+
+    from decoy._safe_messages import SafeText
 
 # Hex characters of the vault id shown. The key check value is never shown.
 _VAULT_ID_SHOWN = 12
@@ -99,7 +102,9 @@ def vault_command(
     state = setup_output(json_, quiet, verbose)
     config_path = resolve_pipeline(config, state, "report vault").yaml
 
-    def _emit_error(message: str, *, hint_text: str | None = None, code: str | None = None) -> None:
+    def _emit_error(
+        message: SafeText | str, *, hint_text: SafeText | None = None, code: str | None = None
+    ) -> None:
         emit_error(
             state, "report vault", message, code=code, hint=hint_text, context={"vault": str(vault)}
         )
@@ -131,7 +136,7 @@ def vault_command(
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.REPORT_VAULT, raw))
         raise typer.Exit(code=EXIT_USAGE)
     except VaultError as refusal:
-        _emit_error(refusal.message, hint_text=vault_hint(refusal.code), code=refusal.code)
+        _emit_error(failure_text(refusal), hint_text=vault_hint(refusal.code), code=refusal.code)
         raise typer.Exit(code=exit_code_for(refusal))
     _show(state, vault, opened)
 

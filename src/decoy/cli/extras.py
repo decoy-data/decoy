@@ -258,6 +258,22 @@ def plan_compile_error_fields(exc: Exception, config: object) -> tuple[str, Safe
     return exc.code, plan_error_text(exc, config)  # type: ignore[attr-defined]
 
 
+def refusal_text(exc: Exception, config: object) -> SafeText:
+    """The text a command shows for an engine or CLI refusal: `<code>: <typed text>`.
+
+    A `PlanCompileError` goes through `plan_compile_error_fields`, so the `[ner]` rewrite and the
+    config place reach every command that shows one; any other error shows its own typed text,
+    its catalog summary or its label (`coded_failure`). Never `str(exc)` or `.message`.
+    """
+    from decoy_engine.plan import PlanCompileError
+
+    from decoy._safe_messages import coded, coded_failure
+
+    if isinstance(exc, PlanCompileError):
+        return coded(*plan_compile_error_fields(exc, config))
+    return coded_failure(exc)
+
+
 def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
     """If `exc` is a ModuleNotFoundError for a known optional-extra module
     (raised lazily from inside the engine, e.g. a pipeline step that
@@ -285,6 +301,27 @@ def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
         f"Add it with:  {install_line(extra)}",
         extra=extra,
     )
+
+
+def secret_slot_problem(raw: dict) -> SafeText | str | None:
+    """The refusal for the raw `global_settings` block or `mask_secret_ref`, else None.
+
+    Read before the schema parse: a wrong-type reference would otherwise ride a Pydantic
+    validation error that echoes its input into the text.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    from decoy import _mask_secret
+    from decoy._safe_messages import token_text
+
+    settings = raw.get("global_settings")
+    if settings is not None and not isinstance(settings, dict):
+        return SafeText.literal_template(
+            "global_settings must be a mapping (a YAML block of key: value pairs), not a {kind}.",
+            texts={"kind": token_text(type(settings).__name__)},
+        )
+    ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
+    return None if ref is None else _mask_secret.mask_secret_ref_problem(ref)
 
 
 # The short-secret refusal also names the reference the user typed (QA-MASK-3), so they know

@@ -14,16 +14,17 @@ fpe columns. The secret is the decryption key; the config only names it.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import render
+from decoy._safe_messages import coded_failure, failure_text
 from decoy.cli._sources import read_file
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
-from decoy.cli.extras import secret_refusal_text
+from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
     TargetFormatError,
     check_output_path,
@@ -38,6 +39,9 @@ from decoy.cli.io import (
 from decoy.cli.reports import is_vault_code, vault_hint
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, success, warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _UNMASK_EPILOG = """\
 Examples:
@@ -137,7 +141,9 @@ def unmask(
     ref = resolve_pipeline(config, state, "unmask")
     config_path = ref.yaml
 
-    def _emit_error(message: str, *, hint_text: str | None = None, code: str | None = None) -> None:
+    def _emit_error(
+        message: SafeText | str, *, hint_text: SafeText | str | None = None, code: str | None = None
+    ) -> None:
         emit_error(
             state, "unmask", message, code=code, hint=hint_text, context={"config": str(config)}
         )
@@ -157,7 +163,7 @@ def unmask(
         try:
             check_output_path(output)
         except TargetFormatError as exc:
-            _emit_error(f"{exc.code}: {exc}")
+            _emit_error(coded_failure(exc))
             raise typer.Exit(code=EXIT_USAGE)
 
     mask_tables = [
@@ -200,7 +206,7 @@ def unmask(
             owning_pipeline(config_path, raw.get("name"), ref.project),
         )
     except TargetFormatError as exc:
-        _emit_error(f"{exc.code}: {exc}")
+        _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_USAGE)
 
     try:
@@ -240,17 +246,14 @@ def unmask(
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.UNMASK, raw))
         raise typer.Exit(code=EXIT_USAGE)
     except PlanCompileError as exc:
-        from decoy.cli.extras import plan_compile_error_fields
-
-        err_code, message = plan_compile_error_fields(exc, raw)
-        _emit_error(f"{err_code}: {render(message)}")
+        _emit_error(refusal_text(exc, raw))
         raise typer.Exit(code=EXIT_USAGE)
     except (ExecutionError, ConfigError, VaultError) as exc:
         # The engine re-raises a vault's failure as an ExecutionError with the vault's own code.
         failure_code = getattr(exc, "code", None)
         if is_vault_code(failure_code):
             _emit_error(
-                str(getattr(exc, "message", "")),
+                failure_text(exc),
                 code=failure_code,
                 hint_text=vault_hint(failure_code),
             )
@@ -258,7 +261,7 @@ def unmask(
             if failure_code == reasons.runtime.VAULT_TAMPERED:
                 raise typer.Exit(code=exit_code_for(exc))
             raise typer.Exit(code=EXIT_USAGE)
-        _emit_error(f"{getattr(exc, 'code', type(exc).__name__)}: {getattr(exc, 'message', exc)}")
+        _emit_error(coded_failure(exc))
         raise typer.Exit(code=EXIT_USAGE)
     except Exception as exc:  # runtime failure, not a usage problem
         # The type only: a runtime error's text can quote a source or masked cell.

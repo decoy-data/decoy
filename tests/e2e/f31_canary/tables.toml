@@ -48,20 +48,6 @@ marker = "CFG"
 closes = "AC3b"
 reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
 
-[[known_leak]]
-cell = "tokenize-compile-config-default/human"
-surface = "stderr"
-marker = "PW"
-closes = "AC1g1"
-reason = "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
-
-[[known_leak]]
-cell = "tokenize-compile-config-default/json"
-surface = "stdout.json:error"
-marker = "PW"
-closes = "AC1g1"
-reason = "tokenize prints the plan-compile message with the quoted provider (cli/tokenize.py:397); slice AC1g1 closes it and deletes this row"
-
 [[deliberate]]
 command = "fit"
 cell = "fit-include-values"

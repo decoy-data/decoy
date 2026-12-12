@@ -50,6 +50,7 @@ import secrets
 import sqlite3
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING, cast
 
 from decoy._private_file import (
     PRIVATE_BUSY,
@@ -60,6 +61,11 @@ from decoy._private_file import (
     lock_exclusive,
     open_private,
 )
+from decoy._safe_messages import SafeMessageError
+from decoy._safe_slots import count_slot, path_slot, token_slot
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 def _mint_scope() -> bytes:
@@ -67,18 +73,117 @@ def _mint_scope() -> bytes:
     return secrets.token_bytes(_SCOPE_BYTES)
 
 
-class TokenVaultError(Exception):
+class TokenVaultError(SafeMessageError):
     """A coded, value-free failure of the local token vault.
 
-    `code` is a stable machine token (mirrors the engine's error-code style);
-    `message` never names a plaintext or a token, so it is safe to print and to
-    ride into a `--json` error envelope.
+    `code` is a stable machine token (mirrors the engine's error-code style). The text is typed:
+    it names the vault path and a closed reason, never a plaintext or a token, so it is safe to
+    print and to ride into a `--json` error envelope. Show it with `message_of` or
+    `coded_failure`.
     """
 
-    def __init__(self, code: str, message: str) -> None:
+    def __init__(self, code: str, message: SafeText) -> None:
         super().__init__(message)
         self.code = code
-        self.message = message
+
+
+def _path_text(path: Path, fmt_key: str) -> SafeText:
+    """The refusal text for a vault `path`; `fmt_key` picks the sentence."""
+    from decoy_engine.safe_output import SafeText
+
+    paths = {"p": path_slot(path)}
+    if fmt_key == "not_found":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "token vault {p} does not exist; detokenize needs the vault the tokenize run "
+                "wrote. Pass the correct --vault path.",
+                paths=paths,
+            ),
+        )
+    if fmt_key == "not_sqlite":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{p} is not a decoy token vault (not a readable SQLite database); pass the "
+                "vault the tokenize run wrote.",
+                paths=paths,
+            ),
+        )
+    if fmt_key == "no_table":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{p} is not a decoy token vault (no token_map table); pass the vault the "
+                "tokenize run wrote.",
+                paths=paths,
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "token vault {p} was written under another schema version than this CLI reads "
+            "(version {current}); re-tokenize under the current CLI.",
+            paths=paths,
+            counts={"current": count_slot(_SCHEMA_VERSION)},
+        ),
+    )
+
+
+def _path_reason_text(path: Path, reason: str, fmt_key: str) -> SafeText:
+    """`could not <lock|create|open> token vault <path>: <reason>.` with a closed reason word."""
+    from decoy_engine.safe_output import SafeText
+
+    paths, names = {"p": path_slot(path)}, {"r": token_slot(reason)}
+    if fmt_key == "lock":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not lock token vault {p}: {r}.", paths=paths, names=names
+            ),
+        )
+    if fmt_key == "create":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not create token vault {p}: {r}.", paths=paths, names=names
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template("could not open token vault {p}: {r}.", paths=paths, names=names),
+    )
+
+
+def _fixed_text(fmt_key: str, reason: str = "") -> SafeText:
+    """The vault refusals that name no path."""
+    from decoy_engine.safe_output import SafeText
+
+    if fmt_key == "busy":
+        return cast(
+            "SafeText",
+            SafeText.const(
+                "another decoy run is writing this token vault; wait for it to finish or use a "
+                "different --vault."
+            ),
+        )
+    if fmt_key == "permission":
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "could not restrict permissions on the token vault: {r}; refusing to write the "
+                "token vault.",
+                names={"r": token_slot(reason)},
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "the token vault already holds a different token for a value in this namespace "
+            "(likely a different mask key or a reused vault); reversal would be ambiguous, so "
+            "the run is aborted. Use a fresh vault, or the mask secret the vault was built with."
+        ),
+    )
 
 
 # Bumped only on an incompatible on-disk change. Stored in `meta` so a
@@ -119,13 +224,7 @@ class LocalTokenVault:
         self._lock_fd: int | None = None
         self._committed = False
         if not create and not path.exists():
-            raise TokenVaultError(
-                code="vault_not_found",
-                message=(
-                    f"token vault {path!s} does not exist; detokenize needs the "
-                    "vault the tokenize run wrote. Pass the correct --vault path."
-                ),
-            )
+            raise TokenVaultError("vault_not_found", _path_text(path, "not_found"))
         try:
             if create:
                 parent = path.parent
@@ -145,16 +244,9 @@ class LocalTokenVault:
                         lock_failure = exc
                     if lock_failure is not None:
                         if lock_failure.code == PRIVATE_BUSY:
-                            raise TokenVaultError(
-                                code="vault_busy",
-                                message=(
-                                    "another decoy run is writing this token vault; "
-                                    "wait for it to finish or use a different --vault."
-                                ),
-                            )
+                            raise TokenVaultError("vault_busy", _fixed_text("busy"))
                         raise TokenVaultError(
-                            code="vault_open_error",
-                            message=f"could not lock token vault {path!s}: {lock_failure.code}.",
+                            "vault_open_error", _path_reason_text(path, lock_failure.code, "lock")
                         )
                 # Exclusive create decides "this run made the file", under the lock.
                 self.created = create_private_exclusive(path)
@@ -167,15 +259,10 @@ class LocalTokenVault:
                 except PrivateFileError as exc:
                     if exc.code == PRIVATE_MODE_FAILED:
                         raise TokenVaultError(
-                            code="vault_permission_error",
-                            message=(
-                                "could not restrict permissions on the token vault: "
-                                f"{exc.code}; refusing to write the token vault."
-                            ),
+                            "vault_permission_error", _fixed_text("permission", exc.code)
                         ) from None
                     raise TokenVaultError(
-                        code="vault_open_error",
-                        message=f"could not create token vault {path!s}: {exc.code}.",
+                        "vault_open_error", _path_reason_text(path, exc.code, "create")
                     ) from None
             open_failure: sqlite3.Error | None = None
             try:
@@ -189,8 +276,8 @@ class LocalTokenVault:
                 open_failure = exc
             if open_failure is not None:
                 raise TokenVaultError(
-                    code="vault_open_error",
-                    message=f"could not open token vault {path!s}: {type(open_failure).__name__}.",
+                    "vault_open_error",
+                    _path_reason_text(path, type(open_failure).__name__, "open"),
                 )
             self._ensure_schema(create=create)
         except BaseException as exc:
@@ -256,31 +343,13 @@ class LocalTokenVault:
                 ).fetchone()
             except sqlite3.DatabaseError as exc:
                 raise TokenVaultError(
-                    code="vault_not_a_token_vault",
-                    message=(
-                        f"{self._path!s} is not a decoy token vault "
-                        "(not a readable SQLite database); pass the vault the "
-                        "tokenize run wrote."
-                    ),
+                    "vault_not_a_token_vault", _path_text(self._path, "not_sqlite")
                 ) from exc
             if row is None:
-                raise TokenVaultError(
-                    code="vault_not_a_token_vault",
-                    message=(
-                        f"{self._path!s} is not a decoy token vault "
-                        "(no token_map table); pass the vault the tokenize run wrote."
-                    ),
-                )
+                raise TokenVaultError("vault_not_a_token_vault", _path_text(self._path, "no_table"))
             ver = cur.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
             if ver is not None and ver[0] != str(_SCHEMA_VERSION):
-                raise TokenVaultError(
-                    code="vault_schema_mismatch",
-                    message=(
-                        f"token vault {self._path!s} was written under schema "
-                        f"version {ver[0]}, but this CLI reads version "
-                        f"{_SCHEMA_VERSION}; re-tokenize under the current CLI."
-                    ),
-                )
+                raise TokenVaultError("vault_schema_mismatch", _path_text(self._path, "schema"))
 
     # -- engine TokenVaultWriter protocol -----------------------------------
 
@@ -314,15 +383,7 @@ class LocalTokenVault:
             existing = self.lookup_existing(namespace, plaintext)
             if existing == token:
                 return token
-            raise TokenVaultError(
-                code="vault_token_conflict",
-                message=(
-                    "the token vault already holds a different token for a value "
-                    "in this namespace (likely a different mask key or a reused "
-                    "vault); reversal would be ambiguous, so the run is aborted. "
-                    "Use a fresh vault, or the mask secret the vault was built with."
-                ),
-            ) from None
+            raise TokenVaultError("vault_token_conflict", _fixed_text("conflict")) from None
         return token
 
     # -- CLI-local reverse path (detokenize) --------------------------------

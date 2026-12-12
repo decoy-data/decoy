@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol, cast
 
 if TYPE_CHECKING:
+    from decoy_engine.config import PipelineConfigError
     from decoy_engine.safe_output import SafeText
 
 
@@ -41,6 +42,34 @@ def problem_text(problem: _CodedProblem) -> SafeText | str:
     if summary is not None:
         return cast("SafeText", summary)
     return cast("SafeText", SafeText.const("The config has an error at this place."))
+
+
+def schema_refusal_text(refusal: PipelineConfigError, config: object) -> SafeText:
+    """The schema refusal as one typed line: `<place>: <summary>` for each problem, `, ` apart.
+
+    The summary is `problem_text`, so a command that shows the refusal never reads the engine's
+    own text. A summary that is not typed text is a sink miss and shows its label.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._display import Loc
+    from decoy._safe_messages import checked, joined, loc_text
+
+    parts: list[SafeText] = []
+    for problem in refusal.problems:
+        text = checked(problem_text(problem), site="cli.schema_refusal", exc=refusal)
+        place = Loc.parse(problem.location, config)
+        parts.append(
+            text
+            if place is None
+            else cast(
+                "SafeText",
+                SafeText.literal_template(
+                    "{place}: {text}", texts={"place": loc_text(place), "text": text}
+                ),
+            )
+        )
+    return joined(parts)
 
 
 def compile_warning_text() -> SafeText:
