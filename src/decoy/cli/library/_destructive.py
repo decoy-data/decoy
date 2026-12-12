@@ -31,9 +31,11 @@ def _say(state: OutputState, *parts: object) -> None:
 
 
 def _duration(cmd: LibraryCommand, text: str) -> timedelta:
+    from decoy.cli.library import refusal_text
+
     found = _DURATION.fullmatch(text)
     if found is None:
-        cmd.fail("--older-than takes a number and d, h or m, for example 90d")
+        cmd.fail(refusal_text.older_than_invalid())
     return timedelta(**{_UNIT[found.group(2)]: int(found.group(1))})
 
 
@@ -53,12 +55,19 @@ def prune_command(
     """Delete records you no longer keep. Never one a ref or a kept record links to, one younger
     than an hour, or one of a kind this Decoy does not know. With no options, applies the
     `keep_last` rules in `.decoy/library.yaml`."""
-    from decoy.cli.library import LibraryError, PruneRule, policy_rules, prune_apply, prune_preview
+    from decoy.cli.library import (
+        LibraryError,
+        PruneRule,
+        policy_rules,
+        prune_apply,
+        prune_preview,
+        refusal_text,
+    )
 
     cmd = start("library prune")
     state = cmd.state
     if keep_last is not None and keep_last < 0:
-        cmd.fail("--keep-last takes 0 or more")
+        cmd.fail(refusal_text.keep_last_negative())
     age = None if older_than is None else _duration(cmd, older_than)
     root = cmd.root(library)
     opened = cmd.library(root.path)
