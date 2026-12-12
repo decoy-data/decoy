@@ -13,15 +13,19 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
+from decoy._safe_messages import label_of, message_of
 from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
 from decoy.cli.io import PipelineRef, pipeline_option, resolve_pipeline
 from decoy.cli.library._cli import LibraryCommand, library_option, start
 from decoy.safe_url import display_copy, display_safe, location_fields
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 __all__ = ["diff_command", "list_command", "ref_command", "show_command"]
 
@@ -62,7 +66,7 @@ def _pipeline_label(cmd: LibraryCommand, ref: PipelineRef) -> str:
         return pipeline_label(ref.yaml, ref.project)
     except LayoutError as exc:
         failure = exc
-    cmd.fail(str(failure), code=getattr(failure, "code", None))
+    cmd.fail(message_of(failure) or label_of(failure), code=getattr(failure, "code", None))
 
 
 def list_command(
@@ -91,7 +95,7 @@ def list_command(
     library: Path | None = library_option(),
 ) -> None:
     """List stored records, oldest first, from the index (no record file is opened)."""
-    from decoy.cli.library import parse_instant
+    from decoy.cli.library import parse_instant, refusal_text
 
     state = setup_output(json_, False, False)
     cmd = LibraryCommand(state, "library list")
@@ -103,7 +107,7 @@ def list_command(
         except ValueError:
             cutoff = None
         if cutoff is None:
-            cmd.fail("--since takes a date (YYYY-MM-DD) or an ISO time")
+            cmd.fail(refusal_text.since_invalid())
     label = None if ref is None else _pipeline_label(cmd, ref)
     opened = cmd.library(cmd.root(library, ref).path)
     rows = [
@@ -125,19 +129,19 @@ def list_command(
 
 
 def _target(cmd: LibraryCommand, opened: Any, text: str) -> str:
-    from decoy.cli.library import LibraryError, TargetError, resolve_target
+    from decoy.cli.library import LibraryError, TargetError, refusal_text, resolve_target
 
-    problem: str | None = None
+    problem: SafeText | None = None
     caught: LibraryError | None = None
     try:
         return resolve_target(opened, text)
     except TargetError as exc:
-        problem = str(exc)
+        problem = message_of(exc) or label_of(exc)
     except LibraryError as exc:
         caught = exc
     if caught is not None:
         cmd.fail_library(caught)
-    cmd.fail(problem or "no record")
+    cmd.fail(problem or refusal_text.no_record())
 
 
 def _read(cmd: LibraryCommand, opened: Any, record_id: str) -> Any:
@@ -224,10 +228,12 @@ def diff_command(
     opened = cmd.library(cmd.root(library).path)
     ids = [_target(cmd, opened, text) for text in (a, b)]
     old, new = (_read(cmd, opened, rid) for rid in ids)
+    from decoy.cli.library import refusal_text
+
     if _status(old) != "known" or _status(new) != "known":
-        cmd.fail("cannot diff a record of a kind or version this Decoy cannot read")
+        cmd.fail(refusal_text.record_unreadable())
     if old.kind != new.kind:
-        cmd.fail(f"cannot diff records of different kinds ({old.kind} and {new.kind})")
+        cmd.fail(refusal_text.kinds_differ(old.kind, new.kind))
     spec = kind_spec(old.kind)
     rule, found = display_safe(
         diff_payloads(spec.diff_rule if spec else None, old.raw["payload"], new.raw["payload"])
@@ -258,13 +264,13 @@ def ref_command(
     library: Path | None = library_option(),
 ) -> None:
     """Show a stored ref, or set it to a record (under the library lock)."""
-    from decoy.cli.library import LibraryError
+    from decoy.cli.library import LibraryError, refusal_text
 
     cmd = start("library ref")
     state = cmd.state
     kind, _, rest = name.partition("/")
     if not rest:
-        cmd.fail("a ref name is KIND/NAME, for example scan-set/baseline")
+        cmd.fail(refusal_text.ref_name_shape())
     opened = cmd.library(cmd.root(library).path)
     caught: LibraryError | None = None
     current: str | None = None
@@ -279,6 +285,6 @@ def ref_command(
     if caught is not None:
         cmd.fail_library(caught)
     if current is None:
-        cmd.fail("no ref of that name is set", EXIT_USAGE)
+        cmd.fail(refusal_text.no_ref_set(), EXIT_USAGE)
     _say(state, current)
     raise typer.Exit(code=EXIT_OK)

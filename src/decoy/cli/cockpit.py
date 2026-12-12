@@ -27,6 +27,7 @@ import sys
 
 import typer
 
+from decoy._safe_messages import render
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -613,7 +614,10 @@ def _resource_checks() -> list[dict]:
     try:
         r = _resources.resolve()
     except _resources.ResourceError as exc:
-        return [*extra, {"name": "resources", "kind": "soft", "status": "warn", "note": str(exc)}]
+        return [
+            *extra,
+            {"name": "resources", "kind": "soft", "status": "warn", "note": render(exc.shown)},
+        ]
     rows = (
         ("max-memory", f"{_resources.format_size(r.memory_bytes)} ({r.memory_source})"),
         ("threads", f"{r.threads} ({r.threads_source})"),

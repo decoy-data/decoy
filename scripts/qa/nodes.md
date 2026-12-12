@@ -67,6 +67,22 @@ system, never under `/mnt/c`, where file modes are not real.
    folder as a 0600 file, at `~/.config/decoy-qa/agent-token`. It is never in argv and never in
    this file.
 
+## Sandbox tests on the Dell
+
+The tests in `tests/e2e/qa` start a real Squid, two networks and tester containers. They run
+only when `DECOY_QA_NODE_E2E=1` is set; without it every test skips, so a generic CI job never
+touches Podman. With it, a missing prerequisite fails the run. Run them on a node that has no
+`qa-proxy`, `qa-internal` or `qa-egress`, and use `-n 0` so the three modules share one process:
+
+```
+VMRUN_LINUX=1 ~/bin/vm-run cli <wt> 'DECOY_QA_NODE_E2E=1 $PY -m pytest tests/e2e/qa -n 0 -q -rs -p no:cacheprovider'
+```
+
+A lock file (`~/.cache/decoy-qa-e2e.lock`) lets one run own the node, so a second run fails at
+once. The run tags its own images `localhost/qa-e2e-base-<id>` and `localhost/qa-e2e-stub-<id>` and
+removes those tags only, so a `qa-tester` image from step 4 stays. Once the node holds the real
+proxy, run these tests on another node.
+
 ## Starting and ending a pass
 
 Start. Write the pass spec (the pass id, the bundle digest, the versions, the corpus seed and item

@@ -19,10 +19,12 @@ from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 
+from decoy._safe_messages import failure_text, label_of, message_of
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.ui.output import OutputState, emit_error, setup_output
 
 if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
     from decoy.cli.io import PipelineRef
     from decoy.cli.library import Library, LibraryRoot
 
@@ -44,7 +46,7 @@ class LibraryCommand:
     name: str
 
     def fail(
-        self, message: str, exit_code: int = EXIT_USAGE, *, code: str | None = None
+        self, message: SafeText, exit_code: int = EXIT_USAGE, *, code: str | None = None
     ) -> NoReturn:
         """Report a refusal through the one emitter and exit. `message` names the problem,
         never a path, a value or the typed text."""
@@ -53,11 +55,14 @@ class LibraryCommand:
 
     def fail_library(self, exc: Exception | None) -> NoReturn:
         """A `LibraryError` (or a layout refusal): its code and error class, never a path."""
-        from decoy.cli.library import USAGE_CODES
+        from decoy.cli.library import USAGE_CODES, refusal_text
 
         code = getattr(exc, "code", None)
         exit_code = EXIT_USAGE if code in USAGE_CODES else EXIT_RUNTIME
-        self.fail(str(exc), exit_code, code=code)
+        text = (
+            refusal_text.command_failed() if exc is None else message_of(exc) or failure_text(exc)
+        )
+        self.fail(text, exit_code, code=code)
 
     def root(self, library: Path | None, pipeline: PipelineRef | None = None) -> LibraryRoot:
         """The library root: `--library`, else the environment, else the project of the pipeline
@@ -79,7 +84,12 @@ class LibraryCommand:
             fault = exc
         if fault is not None:
             self.fail_library(fault)
-        self.fail(str(failure), EXIT_USAGE, code=getattr(failure, "code", None))
+        assert failure is not None  # the try either returned or caught one of the two
+        self.fail(
+            message_of(failure) or label_of(failure),
+            EXIT_USAGE,
+            code=getattr(failure, "code", None),
+        )
 
     def library(self, root: Path) -> Library:
         from decoy.cli.library import LibraryError, open_library

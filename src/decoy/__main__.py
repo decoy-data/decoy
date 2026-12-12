@@ -8,7 +8,7 @@ through `if __name__ == "__main__":`.
 import copy
 import errno
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 from typer.core import TyperGroup
@@ -51,6 +51,9 @@ from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.validate import validate_app
 from decoy.ui.output import emit_error, print_traceback, setup_output
 from decoy.ui.theme import error, hint
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # Quick-start hints embedded in the root help. Picked up by Typer's
 # default formatter; the `decoy info` command renders the same idea
@@ -135,7 +138,22 @@ def _parsed_verbose(ctx: Any) -> bool:
     return any(bool(c.params.get("verbose")) for c in seen)
 
 
-def _env_flag_report(exc: Exception) -> tuple[str, str, int] | None:
+def _env_flag_text(variable: str) -> "SafeText":
+    """The engine's wording for a bad flag spelling: the variable name and the accepted set."""
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_slots import token_slot
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{variable} must be 1, true, yes, on, 0, false, no, off or empty (any case)",
+            names={"variable": token_slot(variable)},
+        ),
+    )
+
+
+def _env_flag_report(exc: Exception) -> "tuple[SafeText, str, int] | None":
     """`(message, code, exit)` for an engine `EnvFlagError`, else None. Never raises.
 
     The engine text names the variable, never its value. The import is lazy so a normal run
@@ -146,7 +164,7 @@ def _env_flag_report(exc: Exception) -> tuple[str, str, int] | None:
 
         if not isinstance(exc, EnvFlagError):
             return None
-        return str(exc), exc.code, exit_code_for(exc)
+        return _env_flag_text(exc.variable), exc.code, exit_code_for(exc)
     except Exception:
         return None
 

@@ -71,9 +71,9 @@ def test_put_conflict_on_different_token_fails_closed(tmp_path: Path) -> None:
             v.put("ns", "distinctive_plaintext", "tok_DIFFERENT")
     assert exc.value.code == "vault_token_conflict"
     # The value-free message never names the plaintext or either token.
-    assert "distinctive_plaintext" not in exc.value.message
-    assert "tok_original" not in exc.value.message
-    assert "tok_DIFFERENT" not in exc.value.message
+    assert "distinctive_plaintext" not in str(exc.value)
+    assert "tok_original" not in str(exc.value)
+    assert "tok_DIFFERENT" not in str(exc.value)
 
 
 def test_uncommitted_writes_are_discarded_on_close(tmp_path: Path) -> None:

@@ -22,7 +22,6 @@ from decoy import _atomic
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy._safe_messages import text_of
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
@@ -176,7 +175,7 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
     return opt_in
 
 
-def _fail(state: OutputState, text: SafeText, hint_text: SafeText | None = None) -> NoReturn:
+def _fail(state: OutputState, text: str | SafeText, hint_text: SafeText | None = None) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
     raise typer.Exit(code=EXIT_USAGE)
@@ -213,13 +212,13 @@ def scaffold_generate(
         refuse_existing=lambda p: _fail(state, *init_text.already_exists(p)),
     )
 
-    failure: Exception | None = None
+    failure: FitSourceError | ResourceError | None = None
     try:
         fitted = fit_exact_snapshot(csv, row_limit=read_fit_max_rows())
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, text_of(failure))
+        _fail(state, failure.shown)
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)

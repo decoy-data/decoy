@@ -20,12 +20,16 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
 from decoy._atomic import WriteMode, write_atomic
+from decoy._safe_messages import SafeMessageError, name_text
 from decoy.distribution.layout import decoy_home
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 SCHEMA_VERSION = "1.0"
 SETTINGS_NAME = "settings.json"
@@ -52,20 +56,6 @@ _SIZE = re.compile(r"([1-9][0-9]{0,15})(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)?")
 _COUNT = re.compile(r"[1-9][0-9]{0,4}")
 _VERSION = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
 
-_TEXT = {
-    "size": 'must be a size such as 8GiB, 512MiB or 4000000000, or "auto"',
-    "count": 'must be a whole number from 1 to 65535, or "auto"',
-    "version": 'schema_version must be a string like "1.0" with major version 1',
-    "table": "resources must be a table",
-    "fit_table": "fit must be a table",
-    "rows": "must be a whole number of 1 or more",
-    "unreadable": "cannot be read",
-    "invalid": "is not a valid settings object",
-    "over_limit": "is larger than the 64 KiB settings limit; shrink it by hand",
-    "busy": "is being updated by another decoy process; re-run in a moment",
-    "detect": "could not detect this host's value; set it explicitly",
-}
-
 MAX_MEMORY_OPTION: Any = typer.Option(
     None,
     "--max-memory",
@@ -87,12 +77,69 @@ THREADS_OPTION: Any = typer.Option(
 )
 
 
-class ResourceError(Exception):
-    """A resource setting is unusable. The text is the key and a fixed reason."""
+class ResourceError(SafeMessageError):
+    """A resource setting is unusable. The text is typed, built when it is shown: the setting's
+    name and a fixed reason, never a value. Without the engine it is one fixed line."""
 
     def __init__(self, where: str, code: str) -> None:
-        super().__init__(f"{where} {_TEXT[code]}")
+        super().__init__(lambda: _resource_text(where, code), fallback=_ENGINE_FREE_TEXT)
         self.code = code
+
+
+_ENGINE_FREE_TEXT = "a resource setting is not usable; the engine could not load to name which."
+
+
+def _where_text(where: str) -> SafeText:
+    """The place a refusal names: one of this module's fixed setting names. Any other word goes
+    through the name rule."""
+    from decoy_engine.safe_output import SafeText
+
+    fixed = {
+        "--max-memory": SafeText.const("--max-memory"),
+        "--threads": SafeText.const("--threads"),
+        ENV_MEMORY: SafeText.const("DECOY_MAX_MEMORY"),
+        ENV_THREADS: SafeText.const("DECOY_THREADS"),
+        "settings.json": SafeText.const("settings.json"),
+        "settings.json schema_version": SafeText.const("settings.json schema_version"),
+        "settings.json resources.max_memory": SafeText.const("settings.json resources.max_memory"),
+        "settings.json resources.threads": SafeText.const("settings.json resources.threads"),
+        "settings.json fit.max_rows": SafeText.const("settings.json fit.max_rows"),
+    }
+    found = fixed.get(where)
+    return cast("SafeText", found) if found is not None else name_text(where)
+
+
+def _reason_text(code: str) -> SafeText:
+    """The fixed reason of a refusal code."""
+    from decoy_engine.safe_output import SafeText
+
+    reasons = {
+        "size": SafeText.const('must be a size such as 8GiB, 512MiB or 4000000000, or "auto"'),
+        "count": SafeText.const('must be a whole number from 1 to 65535, or "auto"'),
+        "version": SafeText.const(
+            'schema_version must be a string like "1.0" with major version 1'
+        ),
+        "table": SafeText.const("resources must be a table"),
+        "fit_table": SafeText.const("fit must be a table"),
+        "rows": SafeText.const("must be a whole number of 1 or more"),
+        "unreadable": SafeText.const("cannot be read"),
+        "invalid": SafeText.const("is not a valid settings object"),
+        "over_limit": SafeText.const("is larger than the 64 KiB settings limit; shrink it by hand"),
+        "busy": SafeText.const("is being updated by another decoy process; re-run in a moment"),
+        "detect": SafeText.const("could not detect this host's value; set it explicitly"),
+    }
+    return cast("SafeText", reasons.get(code) or SafeText.const("is not usable"))
+
+
+def _resource_text(where: str, code: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{where} {reason}", texts={"where": _where_text(where), "reason": _reason_text(code)}
+        ),
+    )
 
 
 @dataclass(frozen=True)

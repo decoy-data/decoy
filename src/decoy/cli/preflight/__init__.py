@@ -199,7 +199,7 @@ def preflight(
         raw = load_config_mapping(config_path)
     except (ConfigFileError, OSError) as exc:
         refusal_text, reason = config_refusal(exc).values()  # reason is None for an OSError
-        acc.add_fail(name=reason or "config.unreadable", message=str(refusal_text))
+        acc.add_fail(name=reason or "config.unreadable", message=refusal_text)
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
         raise typer.Exit(code=exit_code_for(exc))
 

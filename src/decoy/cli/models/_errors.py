@@ -6,8 +6,9 @@ no index URL and no user path goes in one: configured index URLs can hold creden
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from decoy._safe_messages import SafeMessageError, checked
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 
 INSTALL_FAILED = "models.install_failed"
@@ -29,20 +30,23 @@ CODES = tuple(
 _RUNTIME = frozenset({INSTALL_FAILED, ENV_CHANGED})
 
 
-class ModelsError(Exception):
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
+
+class ModelsError(SafeMessageError):
     """A refused or failed model install. Always raised outside any `except` block."""
 
     def __init__(
         self,
         code: str | None,
-        message: str,
+        message: SafeText,
         *,
-        hint: str | None = None,
+        hint: SafeText | None = None,
         context: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
-        self.message = message
-        self.hint = hint
+        self.hint = None if hint is None else checked(hint, site="models.error_hint")
         self.context = context or {}
         self.exit_code = EXIT_RUNTIME if code in _RUNTIME else EXIT_USAGE

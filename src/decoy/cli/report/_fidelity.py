@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import json as _json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import own_text
+from decoy._safe_slots import path_slot
 from decoy._yaml_errors import sanitize_yaml_error
 from decoy.cli._sources import (
     ReportSourceError,
@@ -16,6 +18,8 @@ from decoy.cli._sources import (
     read_report_source,
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE, exit_code_for
+from decoy.cli.gate import config_failure_text
+from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
 from decoy.ui.output import (
@@ -28,6 +32,9 @@ from decoy.ui.summary import (
     null_rate_pairs,
     render_fidelity_report,
 )
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # Grade -> minimum overall_score, mirroring the engine's own grade thresholds
 # (decoy_engine.quality.report._GRADE_THRESHOLDS: A >= 0.95, B >= 0.85,
@@ -67,6 +74,20 @@ when the policy verdict is fail, or warn with --fail-on-warning set;
 
 See also: decoy report integrity, decoy fit, decoy run.
 """
+
+
+def _config_parse_text(pipeline_config: str, exc: Exception, raw: object) -> SafeText:
+    """`could not parse --config <path>: <cause>`, the cause as the engine's typed text."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not parse --config {path}: {cause}",
+            paths={"path": path_slot(pipeline_config)},
+            texts={"cause": config_failure_text(exc, raw)},
+        ),
+    )
 
 
 def _build_strategy_map(config_dict: dict[str, Any]) -> dict[str, str]:
@@ -209,6 +230,7 @@ def _fidelity(
     blowing up unexpectedly).
     """
     import yaml as _yaml
+    from decoy_engine.safe_output import SafeText
 
     state = setup_output(json_, quiet, verbose)
     ref = resolve_pipeline(pipeline_config, state, "report fidelity")
@@ -216,7 +238,7 @@ def _fidelity(
     source_str = str(source)
     output_str = str(output)
 
-    def _emit_error(message: str, *, code: str | None = None) -> None:
+    def _emit_error(message: SafeText | str, *, code: str | None = None) -> None:
         emit_error(
             state,
             "report fidelity",
@@ -225,13 +247,10 @@ def _fidelity(
             context={"source": source_str, "output": output_str},
         )
 
-    joint_pairs: list[tuple[str, str]] = []
-    for spec in joint:
-        parts = [p.strip() for p in spec.split(",") if p.strip()]
-        if len(parts) != 2:
-            _emit_error(f"--joint expects 'colA,colB'; got {spec!r}.")
-            raise typer.Exit(code=EXIT_USAGE)
-        joint_pairs.append((parts[0], parts[1]))
+    joint_pairs = parse_joint_pairs(joint)
+    if joint_pairs is None:
+        _emit_error(SafeText.const("--joint expects 'colA,colB'."))
+        raise typer.Exit(code=EXIT_USAGE)
 
     if min_grade is not None and min_score is not None:
         _emit_error("specify only one of --min-grade / --min-score, not both.")
@@ -257,7 +276,7 @@ def _fidelity(
         try:
             config_dict = parse_pipeline_config(raw_cfg).model_dump()
         except Exception as exc:
-            _emit_error(f"could not parse --config {pipeline_config}: {exc}")
+            _emit_error(_config_parse_text(str(pipeline_config), exc, raw_cfg))
             raise typer.Exit(code=EXIT_USAGE)
     strategy_map = _build_strategy_map(config_dict)
 
@@ -290,7 +309,7 @@ def _fidelity(
         table = gate_report_source(config_dict, config_dir, source)
         src_df = read_report_source(source, config_dict, config_dir, table)
     except ReportSourceError as exc:
-        _emit_error(exc.message, code=exc.code)
+        _emit_error(own_text(exc), code=exc.code)
         raise typer.Exit(code=EXIT_USAGE)
     except Exception as exc:
         _emit_error(f"could not read {source}: {type(exc).__name__}.")
