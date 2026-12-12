@@ -189,7 +189,7 @@ def fit(
         help=(
             "Allow the DP release to omit source columns nobody declared with "
             "--dp-number/--dp-flag/--dp-text (default: omission is a usage error "
-            "listing the columns). Requires --epsilon."
+            "that counts the columns). Requires --epsilon."
         ),
     ),
     fanout: list[str] = typer.Option(
@@ -471,7 +471,7 @@ def fit(
     # _build_typed_frame below converts only flags; number and text columns
     # reach the engine as raw strings.
     dp_read_kwargs: dict[str, Any] = {"dtype": str, "keep_default_na": False, "index_col": False}
-    omitted_columns: list[str] = []
+    omitted_column_count = 0
     dp_header: list[str] = []
     dp_kwargs: dict[str, Any] = {}
 
@@ -497,13 +497,14 @@ def fit(
         # source column is a usage error by default (the foot-gun of silently
         # dropping a column the operator expected to see), unless the
         # operator explicitly opts in with --dp-allow-omit.
-        omitted_columns = sorted(set(dp_header) - set(column_schema))
-        if omitted_columns and not dp_allow_omit:
+        # Only the count leaves this comparison: a header read from a headerless file is data.
+        omitted_column_count = len(set(dp_header) - set(column_schema))
+        if omitted_column_count and not dp_allow_omit:
             # Counted, never named: a headerless file makes its first row the header.
             _emit_error(
                 SafeText.literal_template(
                     "{count} source column(s) not declared for the DP release.",
-                    counts={"count": count_slot(len(omitted_columns))},
+                    counts={"count": count_slot(omitted_column_count)},
                 ),
                 err_code="dp_columns_omitted",
                 hint_text=(
@@ -512,10 +513,10 @@ def fit(
                 ),
             )
             raise typer.Exit(code=EXIT_USAGE)
-        if omitted_columns and state.mode is not OutputMode.quiet:
+        if omitted_column_count and state.mode is not OutputMode.quiet:
             state.err_console.print(
                 warn("notice:"),
-                f"omitting {len(omitted_columns)} undeclared source column(s) from the DP release.",
+                f"omitting {omitted_column_count} undeclared source column(s) from the DP release.",
             )
 
         # A declared column absent from the CSV is a usage error, surfaced by
@@ -657,7 +658,7 @@ def fit(
             payload["redacted_columns"] = withheld
         if epsilon is not None:
             payload["dp"] = {"schema": snapshot["dp"]["schema"]}
-            payload["omitted_columns"] = omitted_columns
+            payload["omitted_column_count"] = omitted_column_count
         emit_json(state, payload)
         return
     if state.mode is OutputMode.quiet:

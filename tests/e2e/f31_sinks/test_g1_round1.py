@@ -66,3 +66,29 @@ def test_joint_operand_is_never_echoed() -> None:
     )
     assert fid.exit_code == EXIT_USAGE
     assert "1974-03-12" not in _all(fit) + _all(fid)
+
+
+def test_dp_fit_success_reports_an_omission_count_never_a_label(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr("decoy_engine.quality.check_dp_fit_request", lambda *a, **k: None)
+    fake = {
+        "schema_version": "distribution-snapshot/v1",
+        "row_count": 2,
+        "columns": {"active": {"kind": "categorical", "carrier": "text"}},
+        "joints": [],
+        "dp": {"schema": "dps-marginal/v3", "epsilon_total": 1.0, "delta_total": 1e-6},
+    }
+    monkeypatch.setattr("decoy_engine.quality.dp.fit_dp_snapshot", lambda *a, **k: fake)
+    src = tmp_path / "input.csv"
+    src.write_text("active,f31@example.test\ninactive,second@example.test\n", encoding="utf-8")
+    result = runner.invoke(
+        app,
+        [
+            "fit", str(src), "--epsilon", "1", "--delta", "1e-6", "--dp-text", "active",
+            "--dp-allow-omit", "--output", str(tmp_path / "snap.json"), "--json",
+        ],
+    )  # fmt: skip
+    assert result.exit_code == 0, _all(result)
+    body = json.loads(result.stdout)
+    assert body["omitted_column_count"] == 1
+    assert "omitted_columns" not in body
+    assert "f31@example.test" not in _all(result)

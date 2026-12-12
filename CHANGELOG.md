@@ -11,6 +11,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Added
 
+- **`decoy fit --epsilon --json` reports `omitted_column_count` instead of `omitted_columns` (F31 AC1g2).** An undeclared column is counted, never named: with a headerless file the first row becomes the header, so a name can be a data value. The refusal and the `--dp-allow-omit` notice give the count too. **Breaking:** the `omitted_columns` list is gone from the JSON document.
+
 - **Layout, target-format, saved-scan and `--duckdb-source` refusals are typed text (F31 AC1f1).** Every `layout.*` and `report.*` descriptor builds its sentence once from a literal, and a layout refusal shows `<code>: <message>` once on the run line. A name or path that is not plain shows `<withheld>`. `--duckdb-source` no longer repeats the flag value, which can be a URL with a password: the refusal reads `--duckdb-source: expected TABLE=DB_PATH`. A CSV column drift lists the column names without the Python list brackets, and a table list in a refusal is joined with commas. Exit codes, codes and JSON keys are unchanged.
 
 - **Release signing pass `sign_set` (CLI-REL S0a3c).** `scripts/release/_rel_signset.py` signs the packed stages into one release set in a fixed order, with every key-free check before the first key use, and returns the directory only when `verify_release_set` passes. `install.ps1` stays out of the 1.0.0 set until a Windows bundle ships (decided 2026-12-06). No command line yet.

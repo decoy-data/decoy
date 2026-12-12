@@ -38,7 +38,7 @@ because that message can quote a cell. Check the file's encoding and quoting.
 ### `dp_columns_omitted`
 
 ```text
-error: dp_columns_omitted: source column(s) not declared for the DP release: customer_id, email, ...
+error: dp_columns_omitted: 4 source column(s) not declared for the DP release.
 ```
 
 Declare each column with `--dp-number`, `--dp-text` or `--dp-flag`, or pass
