@@ -134,9 +134,10 @@ class ConfigProblem:
     message: str
     position: Position | None = None
     hint: str | None = None
-    safe: SafeText | None = field(default=None, compare=False, repr=False)
-    """The message as typed text, for a problem whose text is fixed here. `None` for a message
-    that is still plain text (the `.decoy` compiler's diagnostics)."""
+    safe: Callable[[], SafeText] | None = field(default=None, compare=False, repr=False)
+    """Builds the message as typed text, for a problem whose text is fixed here. It is called when
+    the text is shown, so raising the error never loads the engine. `None` for a message that is
+    still plain text (the `.decoy` compiler's diagnostics)."""
 
     @property
     def text(self) -> str:
@@ -159,7 +160,7 @@ class ConfigFileError(Exception):
         code: str,
         message: str,
         position: Position | None = None,
-        safe: SafeText | None = None,
+        safe: Callable[[], SafeText] | None = None,
     ) -> None:
         self._set((ConfigProblem(code, message, position, safe=safe),))
 
@@ -218,14 +219,16 @@ def decode_config_bytes(data: bytes) -> str:
     """`data` decoded as strict UTF-8 with a leading BOM dropped, or `yaml.not_utf8`."""
     text = _decode(data)
     if text is None:
-        raise ConfigFileError("yaml.not_utf8", NOT_UTF8, safe=_fixed_text("yaml.not_utf8"))
+        raise ConfigFileError("yaml.not_utf8", NOT_UTF8, safe=lambda: _fixed_text("yaml.not_utf8"))
     return text
 
 
 def _decode_decoy_bytes(data: bytes) -> str:
     text = _decode(data)
     if text is None:
-        raise ConfigFileError("lang.not_utf8", _DECOY_NOT_UTF8, safe=_fixed_text("lang.not_utf8"))
+        raise ConfigFileError(
+            "lang.not_utf8", _DECOY_NOT_UTF8, safe=lambda: _fixed_text("lang.not_utf8")
+        )
     return text
 
 
@@ -263,15 +266,15 @@ def _parse_yaml_mapping(text: str) -> dict[str, Any]:
         parse_failure = sanitize_yaml_error(exc)
     if parse_failure is not None:
         raise ConfigFileError(
-            "yaml.parse_error", parse_failure, safe=_parse_failure_text(parse_failure)
+            "yaml.parse_error", parse_failure, safe=lambda: _parse_failure_text(parse_failure)
         )
     if raw is None:
-        raise ConfigFileError("yaml.empty", EMPTY, safe=_fixed_text("yaml.empty"))
+        raise ConfigFileError("yaml.empty", EMPTY, safe=lambda: _fixed_text("yaml.empty"))
     if not isinstance(raw, dict):
         raise ConfigFileError(
             "yaml.not_mapping",
             f"Pipeline YAML must be a YAML mapping (object), not {type(raw).__name__}.",
-            safe=_not_mapping_text(type(raw).__name__),
+            safe=lambda kind=type(raw).__name__: _not_mapping_text(kind),
         )
     return raw
 
@@ -308,7 +311,7 @@ def _load_decoy(text: str) -> PipelineFile:
     from decoy.lang import LangError, lower_text
 
     if not text.strip():
-        raise ConfigFileError("lang.empty", _DECOY_EMPTY, safe=_fixed_text("lang.empty"))
+        raise ConfigFileError("lang.empty", _DECOY_EMPTY, safe=lambda: _fixed_text("lang.empty"))
     problems: tuple[ConfigProblem, ...] | None = None
     lowered = None
     try:
@@ -383,7 +386,7 @@ def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFil
             "config.variable_token",
             _VARIABLE_TOKEN_MESSAGE,
             pipeline.locate(".".join(hit) or None),
-            safe=_fixed_text("config.variable_token"),
+            safe=lambda: _fixed_text("config.variable_token"),
         )
     return pipeline
 
@@ -403,9 +406,9 @@ def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
     from decoy_engine.safe_output import SafeText
 
     lead = exc.problems[0]
-    text = lead.safe
-    if text is None:
+    if lead.safe is None:
         return None
+    text = lead.safe()
     more = len(exc.problems) - 1
     if more:
         text = cast(
@@ -436,32 +439,49 @@ def _typed_refusal(exc: ConfigFileError) -> SafeText | None:
     )
 
 
+def _os_error_text(exc: OSError) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not read the config file: {label}.", texts={"label": label_of(exc)}
+        ),
+    )
+
+
+def _typed_or_none(build: Callable[[], SafeText | None]) -> SafeText | None:
+    """`build()`, or `None` when the engine cannot load: a refusal is still shown, as plain text,
+    on an install whose engine is broken."""
+    try:
+        return build()
+    except ImportError:
+        return None
+
+
 def config_refusal(exc: ConfigFileError | OSError) -> dict[str, SafeText | str | None]:
     """The `message` and `code` a command prints for a failed config load.
 
     A `ConfigFileError` carries its own, led by the first problem's line and column when it has
     them. The message is typed text, except for a `.decoy` compiler diagnostic, whose text is
-    still a plain `str` until those messages are typed. An `OSError` (the environment failed, not
-    the config) gets typed text naming only the exception's label, never the path or the system
-    message, and no code; its exit is `exit_code_for(exc)`, 3."""
-    from decoy_engine.safe_output import SafeText
-
+    still a plain `str` until those messages are typed, and for any message when the engine
+    cannot load. An `OSError` (the environment failed, not the config) gets typed text naming
+    only the exception's label, never the path or the system message, and no code; its exit is
+    `exit_code_for(exc)`, 3."""
     if isinstance(exc, ConfigFileError):
         lead = exc.problems[0]
-        typed = _typed_refusal(exc)
+        typed = _typed_or_none(lambda: _typed_refusal(exc))
         return {
             "message": typed
             if typed is not None
             else ConfigProblem(lead.code, exc.message, lead.position).text,
             "code": exc.code,
         }
+    os_typed = _typed_or_none(lambda: _os_error_text(exc))
     return {
-        "message": cast(
-            "SafeText",
-            SafeText.literal_template(
-                "could not read the config file: {label}.", texts={"label": label_of(exc)}
-            ),
-        ),
+        "message": os_typed
+        if os_typed is not None
+        else f"could not read the config file: {type(exc).__name__}.",
         "code": None,
     }
 

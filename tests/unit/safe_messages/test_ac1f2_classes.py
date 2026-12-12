@@ -77,7 +77,10 @@ def test_a_token_refusal_leads_with_its_line_and_stays_typed(tmp_path: Path) -> 
 
 def test_the_count_of_the_other_problems_is_typed_too() -> None:
     first = ConfigProblem(
-        "yaml.empty", "Pipeline YAML is empty.", Position(3, None), safe=SafeText.const("one.")
+        "yaml.empty",
+        "Pipeline YAML is empty.",
+        Position(3, None),
+        safe=lambda: SafeText.const("one."),
     )
     other = ConfigProblem("yaml.empty", "two.", None)
     refusal = config_refusal(ConfigFileError.from_problems((first, other, other)))
@@ -257,3 +260,18 @@ def test_an_unreadable_csv_names_the_file_and_never_a_cell(tmp_path: Path) -> No
 def test_the_flag_error_has_no_default_text() -> None:
     with pytest.raises(KeyError):
         _mask_secret.MaskSecretFlagError(CANARY)
+
+
+def test_a_refusal_is_still_shown_as_plain_text_when_the_engine_cannot_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _no_engine(*_a: object) -> None:
+        raise ImportError("simulated")
+
+    failure = _load_failure(tmp_path, b"")
+    monkeypatch.setattr("decoy._config_file._typed_refusal", _no_engine)
+    monkeypatch.setattr("decoy._config_file._os_error_text", _no_engine)
+    assert config_refusal(failure)["message"] == "Pipeline YAML is empty."
+    assert config_refusal(FileNotFoundError(CANARY))["message"] == (
+        "could not read the config file: FileNotFoundError."
+    )

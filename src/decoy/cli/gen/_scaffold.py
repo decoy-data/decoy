@@ -22,7 +22,6 @@ from decoy import _atomic
 from decoy._atomic_batch import LocalTarget
 from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy._safe_messages import checked, message_of
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
@@ -219,13 +218,13 @@ def scaffold_generate(
         ),
     )
 
-    failure: Exception | None = None
+    failure: FitSourceError | ResourceError | None = None
     try:
         fitted = fit_exact_snapshot(csv, row_limit=read_fit_max_rows())
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, checked(message_of(failure), site="fit.scaffold_source", exc=failure))
+        _fail(state, failure.shown)
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)

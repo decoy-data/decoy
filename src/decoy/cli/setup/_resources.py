@@ -8,13 +8,13 @@ from typing import Any
 import typer
 
 from decoy import _resources
-from decoy._safe_messages import checked, message_of, render
+from decoy._safe_messages import render
 
 
 def _refusal(where: str, code: str) -> str:
     """The typed refusal text of a setting, as the plain text Click needs for its usage line."""
     failure = _resources.ResourceError(where, code)
-    return render(checked(message_of(failure), site="setup.resources", exc=failure))
+    return render(failure.shown)
 
 
 def _check_memory(text: str) -> str:

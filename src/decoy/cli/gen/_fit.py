@@ -47,7 +47,7 @@ class FitSourceError(SafeMessageError):
 
     def __init__(self, message: SafeText, code: str | None = None) -> None:
         super().__init__(message)
-        self.message = checked(message_of(self), site="fit.source_error", exc=self)
+        self.message = self.shown = checked(message_of(self), site="fit.source_error", exc=self)
         self.code = code
 
 

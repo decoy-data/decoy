@@ -13,7 +13,6 @@ import typer
 
 from decoy import _resources as host
 from decoy._atomic import AtomicWriteError, describe
-from decoy._safe_messages import message_of
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.setup._sections import SECTIONS, STEPS
 from decoy.cli.setup._step import SetupAnswers
@@ -164,7 +163,7 @@ def setup_command(
             path = host.write_settings(json.dumps(doc, indent=2) + "\n")
     except host.ResourceError as exc:
         # `ResourceError` text is the setting key and a fixed reason, never a value.
-        emit_error(state, "setup", message_of(exc), code=f"setup_{exc.code}")
+        emit_error(state, "setup", exc.shown, code=f"setup_{exc.code}")
         raise typer.Exit(code=EXIT_USAGE) from None
     except AtomicWriteError as exc:
         emit_error(
