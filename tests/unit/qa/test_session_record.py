@@ -4,10 +4,13 @@ stored file and the binding of a findings folder to its run folder."""
 from __future__ import annotations
 
 import ast
+import errno
+import os
+import tempfile
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, session_record, submission
+from scripts.qa import findings, io, session_record, submission
 from scripts.qa.sandbox import SandboxError, session
 from scripts.qa.session_record import SessionConfig, SessionRecordError, allowed_types
 from tests.unit.qa._paths import QA_SCRIPTS
@@ -182,3 +185,73 @@ def test_a_folder_that_holds_only_events_is_never_paired(tmp_path: Path, marker_
     with pytest.raises(SessionRecordError):
         session_record.open_store(a.findings_root, b.folder, create=session_record.RUN)
     assert not (b.folder / session_record.PAIRED).exists() and event.read_bytes() == before
+
+
+def _fail_write_step(monkeypatch: pytest.MonkeyPatch, step: str, run: Path, folder: Path) -> None:
+    """Make one write step of the pairing fail with ENOSPC: a temp file or a link, on either side."""
+    real_mkstemp, real_link = tempfile.mkstemp, os.link
+    full = OSError(errno.ENOSPC, "no space left on device")
+
+    def mkstemp(*args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+        where = {"store-temp": folder, "run-temp": run}.get(step)
+        if where is not None and Path(str(kwargs["dir"])) == where:
+            raise full
+        return real_mkstemp(*args, **kwargs)  # type: ignore[arg-type]
+
+    def link(src: object, dst: object, *args: object, **kwargs: object) -> None:
+        name = {"store-link": session_record.BINDING, "run-link": session_record.PAIRED}.get(step)
+        if name is not None and Path(str(dst)).name == name:
+            raise full
+        real_link(src, dst, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(tempfile, "mkstemp", mkstemp)
+    monkeypatch.setattr(os, "link", link)
+
+
+@pytest.mark.parametrize("retry_root", ["same", "other"])
+@pytest.mark.parametrize("step", ["store-temp", "store-link", "run-temp", "run-link"])
+def test_a_failed_write_step_leaves_no_half_pairing_and_a_good_retry_works(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str, retry_root: str
+) -> None:
+    """A full volume at any write step must not block the corrected retry (R5)."""
+    root, run, _ = _runs(tmp_path)
+    folder = (root / PASS).resolve()
+    with monkeypatch.context() as m:
+        _fail_write_step(m, step, run.resolve(), folder)
+        with pytest.raises(SessionRecordError, match="cannot be made"):
+            session_record.open_store(root, run, create=session_record.RUN)
+    assert not (run / session_record.PAIRED).exists()
+    assert not (folder / session_record.BINDING).exists()
+    good = root if retry_root == "same" else tmp_path / "other"
+    store = session_record.open_store(good, run, create=session_record.RUN)
+    assert session_record.open_store(good, run) == store
+
+
+def test_a_run_marker_with_no_store_marker_is_a_half_pairing_a_new_attempt_replaces(
+    tmp_path: Path,
+) -> None:
+    root, run, _ = _runs(tmp_path)
+    lost = (tmp_path / "lost" / PASS).resolve()  # an attempt that named a folder it never made
+    text = session_record._pairing(session_record.RUN, run.resolve(), lost)
+    io.publish_private_once(run / session_record.PAIRED, text)
+    with pytest.raises(SessionRecordError, match="no findings store"):
+        session_record.open_store(tmp_path / "lost", run)  # a half pairing is never a commit
+    session_record.open_store(root, run, create=session_record.RUN)
+    assert session_record.open_store(root, run).kind == "run"
+    with pytest.raises(SessionRecordError, match="another findings folder"):
+        session_record.open_store(
+            tmp_path / "lost", run, create=session_record.RUN
+        )  # now it is full
+
+
+def test_a_store_marker_left_by_a_killed_attempt_is_finished_by_the_same_attempt(
+    tmp_path: Path,
+) -> None:
+    root, run, _ = _runs(tmp_path)
+    folder = (root / PASS).resolve()
+    text = session_record._pairing(session_record.RUN, run.resolve(), folder)
+    io.publish_private_once(folder / session_record.BINDING, text)
+    with pytest.raises(SessionRecordError, match="not paired"):
+        session_record.open_store(root, run)
+    session_record.open_store(root, run, create=session_record.RUN)
+    assert (run / session_record.PAIRED).read_bytes() == text

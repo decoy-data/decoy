@@ -16,10 +16,9 @@ Every refusal is a `SessionRecordError` with a fixed message that holds no value
 
 from __future__ import annotations
 
-import os
+import contextlib
 import re
 import sys
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -305,24 +304,28 @@ def _read_marker(path: Path) -> bytes | None:
     return None
 
 
-def _make_folder(folder: Path) -> bool:
-    """Make the findings folder and prove it is a folder this user can write to (the caller has
-    just checked it is empty), so a refused create never leaves a marker on either side."""
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-        return folder.is_dir() and os.access(folder, os.W_OK | os.X_OK)
-    except OSError:
+def _is_half(run_side: bytes) -> bool:
+    """True when a run marker names a findings folder that holds no matching store marker: an
+    abandoned attempt, not a pairing. An unreadable marker is never taken for one."""
+    lines = run_side.decode("utf-8", "replace").split("\n")
+    if len(lines) != 5 or lines[0] != "qa-pairing 1" or not lines[3].startswith("/"):
         return False
+    return _read_marker(Path(lines[3]) / BINDING) != run_side
 
 
 def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None) -> Store:
     """The one way to a findings store. Every check runs before any write.
 
     With `create=None` the store is only read: both markers must exist, be equal and name exactly
-    this run folder and this findings folder. With `create` set (`RUN` or `STANDALONE`) a missing
-    or empty findings folder is paired with the run folder, the run side first; the same pairing
-    again is fine, and any other (a second findings root for the run, a store that holds a file,
-    another kind) is refused. There is no adoption of an existing store."""
+    this run folder and this findings folder. A pairing counts only when BOTH markers exist and
+    match; a run marker alone is a half pairing, never a commit.
+
+    With `create` set (`RUN` or `STANDALONE`) the work runs under a claim on the run side. A
+    missing or empty findings folder is paired with the run folder: the store marker first, the run
+    marker last, and a failure on the run side removes the store marker again, so a good retry
+    works. A half pairing (a run marker whose findings folder holds no matching marker) is replaced.
+    A full pairing elsewhere, a store that holds a file, another kind or a copy is refused. There
+    is no adoption of an existing store."""
     pass_dir = Path(pass_dir).resolve()
     if not pass_dir.is_dir():
         raise SessionRecordError("there is no run folder for this pass")
@@ -345,30 +348,46 @@ def open_store(findings_root: Path, pass_dir: Path, *, create: str | None = None
             if folder.is_dir()
             else "there is no findings store for this pass"
         )
-    bad = None
-    if store_side is not None:
-        bad = "this findings folder belongs to another run folder or kind"
-    elif run_side is not None and run_side != wanted[create]:
-        bad = "this run folder is paired with another findings folder"
-    elif folder.is_dir() and any(folder.iterdir()):
-        for _ in range(40):  # the same pairing may be in progress in another writer
-            store, _, run_now = paired()
-            if store is not None:
-                return store
-            if run_now != wanted[create]:
-                break
-            time.sleep(0.05)
-        bad = "a findings folder that holds files cannot be paired"
-    elif not _make_folder(folder):
-        bad = "the findings folder cannot be made there"
-    if bad is not None:
-        raise SessionRecordError(bad)
-    text = wanted[create]
+    with io.exclusive_claim(pass_dir / PAIRED):  # one creator at a time for this run
+        store, store_side, run_side = paired()  # a peer may have finished while we waited
+        if store is not None:
+            return store
+        return _create(
+            findings_root, pass_dir, folder, wanted[create], create, store_side, run_side
+        )
+
+
+def _create(
+    findings_root: Path,
+    pass_dir: Path,
+    folder: Path,
+    text: bytes,
+    kind: str,
+    store_side: bytes | None,
+    run_side: bytes | None,
+) -> Store:
+    """The create step of `open_store`, under its claim."""
+    if store_side is not None and (store_side != text or run_side is not None):
+        raise SessionRecordError("this findings folder belongs to another run folder or kind")
+    if run_side is not None and run_side != text and not _is_half(run_side):
+        raise SessionRecordError("this run folder is paired with another findings folder")
+    own = {BINDING} if store_side == text else set()  # our marker, left by an unfinished attempt
+    if folder.is_dir() and {p.name for p in folder.iterdir()} - own:
+        raise SessionRecordError("a findings folder that holds files cannot be paired")
+    side = pass_dir / PAIRED
     try:
-        io.publish_or_same(pass_dir / PAIRED, text)  # the run side first
-        io.publish_or_same(folder / BINDING, text)
+        if run_side is not None and run_side != text:
+            side.unlink()  # a half pairing named another folder: this attempt replaces it
+        io.publish_or_same(folder / BINDING, text)  # the store side first, the run side last
+        try:
+            io.publish_or_same(side, text)
+        except BaseException:
+            if store_side is None:
+                with contextlib.suppress(OSError):
+                    (folder / BINDING).unlink()
+            raise
     except io.AlreadyPublished:
-        bad = "the pairing was changed while it was being made"
-    if bad is not None:
-        raise SessionRecordError(bad)
-    return Store(Path(findings_root), pass_dir, create)
+        raise SessionRecordError("the pairing was changed while it was being made") from None
+    except OSError:
+        raise SessionRecordError("the pairing cannot be made there") from None
+    return Store(Path(findings_root), pass_dir, kind)
