@@ -31,7 +31,7 @@ verbatim.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import typer
 
@@ -76,6 +76,9 @@ What this command checks before touching any data:
 
 See also: decoy run, decoy validate, decoy validate preflight.
 """
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 def subset(
@@ -504,7 +507,7 @@ def _fail_usage(state, config_str: str, *, code_: str, message: str) -> None:
     )
 
 
-def _fail_runtime(state, config_str: str, *, code_: str, message: str) -> None:
+def _fail_runtime(state, config_str: str, *, code_: str, message: str | SafeText) -> None:
     emit_error(
         state,
         "subset",

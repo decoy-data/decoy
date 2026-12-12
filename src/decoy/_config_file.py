@@ -77,25 +77,21 @@ Locate = Callable[[str | None], Position | None]
 # --- the typed form of each fixed refusal text ---------------------------------------------
 
 
-def _fixed_text(message: str) -> SafeText:
-    """The typed form of one of this module's fixed refusal texts."""
+def _fixed_text(code: str) -> SafeText:
+    """The typed form of the fixed refusal text of `code`. Any other code is a `KeyError`."""
     from decoy_engine.safe_output import SafeText
 
-    if message == NOT_UTF8:
-        return cast("SafeText", SafeText.const("Pipeline YAML is not UTF-8 text."))
-    if message == EMPTY:
-        return cast("SafeText", SafeText.const("Pipeline YAML is empty."))
-    if message == _DECOY_NOT_UTF8:
-        return cast("SafeText", SafeText.const("Pipeline file is not UTF-8 text."))
-    if message == _DECOY_EMPTY:
-        return cast("SafeText", SafeText.const("Pipeline file is empty."))
-    return cast(
-        "SafeText",
-        SafeText.const(
+    builders = {
+        "yaml.not_utf8": lambda: SafeText.const("Pipeline YAML is not UTF-8 text."),
+        "yaml.empty": lambda: SafeText.const("Pipeline YAML is empty."),
+        "lang.not_utf8": lambda: SafeText.const("Pipeline file is not UTF-8 text."),
+        "lang.empty": lambda: SafeText.const("Pipeline file is empty."),
+        "config.variable_token": lambda: SafeText.const(
             "A value or key holds a `${...}` variable token. "
             "Decoy does not substitute variables; write the value itself."
         ),
-    )
+    }
+    return cast("SafeText", builders[code]())
 
 
 _PARSE_AT = re.compile(r"could not parse YAML: invalid syntax at line (\d+), column (\d+)")
@@ -222,14 +218,14 @@ def decode_config_bytes(data: bytes) -> str:
     """`data` decoded as strict UTF-8 with a leading BOM dropped, or `yaml.not_utf8`."""
     text = _decode(data)
     if text is None:
-        raise ConfigFileError("yaml.not_utf8", NOT_UTF8, safe=_fixed_text(NOT_UTF8))
+        raise ConfigFileError("yaml.not_utf8", NOT_UTF8, safe=_fixed_text("yaml.not_utf8"))
     return text
 
 
 def _decode_decoy_bytes(data: bytes) -> str:
     text = _decode(data)
     if text is None:
-        raise ConfigFileError("lang.not_utf8", _DECOY_NOT_UTF8, safe=_fixed_text(_DECOY_NOT_UTF8))
+        raise ConfigFileError("lang.not_utf8", _DECOY_NOT_UTF8, safe=_fixed_text("lang.not_utf8"))
     return text
 
 
@@ -270,7 +266,7 @@ def _parse_yaml_mapping(text: str) -> dict[str, Any]:
             "yaml.parse_error", parse_failure, safe=_parse_failure_text(parse_failure)
         )
     if raw is None:
-        raise ConfigFileError("yaml.empty", EMPTY, safe=_fixed_text(EMPTY))
+        raise ConfigFileError("yaml.empty", EMPTY, safe=_fixed_text("yaml.empty"))
     if not isinstance(raw, dict):
         raise ConfigFileError(
             "yaml.not_mapping",
@@ -312,7 +308,7 @@ def _load_decoy(text: str) -> PipelineFile:
     from decoy.lang import LangError, lower_text
 
     if not text.strip():
-        raise ConfigFileError("lang.empty", _DECOY_EMPTY, safe=_fixed_text(_DECOY_EMPTY))
+        raise ConfigFileError("lang.empty", _DECOY_EMPTY, safe=_fixed_text("lang.empty"))
     problems: tuple[ConfigProblem, ...] | None = None
     lowered = None
     try:
@@ -387,7 +383,7 @@ def load_pipeline(path: Path, *, text: str | bytes | None = None) -> PipelineFil
             "config.variable_token",
             _VARIABLE_TOKEN_MESSAGE,
             pipeline.locate(".".join(hit) or None),
-            safe=_fixed_text(_VARIABLE_TOKEN_MESSAGE),
+            safe=_fixed_text("config.variable_token"),
         )
     return pipeline
 

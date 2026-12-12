@@ -162,7 +162,6 @@ def test_only_the_weak_secret_code_names_a_reference() -> None:
         (_mask_secret.BOTH_SET, _mask_secret.BOTH_SET),
         (_mask_secret.INVALID, _mask_secret.INVALID),
         (_mask_secret.UNKNOWN_PROVIDER, _mask_secret.UNKNOWN_PROVIDER),
-        (CANARY, _mask_secret.INVALID),
     ],
 )
 def test_the_flag_error_keeps_one_of_three_typed_texts(text: str, expected: str) -> None:
@@ -253,3 +252,8 @@ def test_an_unreadable_csv_names_the_file_and_never_a_cell(tmp_path: Path) -> No
     text = _plain(info.value.message)
     assert text == f"could not read {path} as a CSV."
     assert CANARY not in text
+
+
+def test_the_flag_error_has_no_default_text() -> None:
+    with pytest.raises(KeyError):
+        _mask_secret.MaskSecretFlagError(CANARY)

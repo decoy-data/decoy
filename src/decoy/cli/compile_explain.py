@@ -35,6 +35,7 @@ Reuses the engine's compile_plan path. Does NOT reimplement compilation.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -84,6 +85,9 @@ See also: decoy validate, decoy validate config, decoy scan.
 # change any decisions.
 _RATIONALE_DECLARED = "declared in pipeline config"
 _RATIONALE_NONE = "no strategy declared"
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 
 def compile(
@@ -346,7 +350,12 @@ def compile(
 
 
 def _simple_error(
-    state, config: Path, msg: str, *, code: str | None = None, location: str | None = None
+    state,
+    config: Path,
+    msg: str | SafeText,
+    *,
+    code: str | None = None,
+    location: str | None = None,
 ) -> None:
     """Render a usage error in the compile command's envelope / console style."""
     context = {"config": str(config)}

@@ -64,7 +64,7 @@ FLAG_HELP = (
 class MaskSecretFlagError(SafeMessageError):
     """A usage error from `apply_mask_secret` (exits EXIT_USAGE). Its text is typed and holds no
     value. It takes one of this module's three fixed texts (`BOTH_SET`, `INVALID`,
-    `UNKNOWN_PROVIDER`) and keeps the typed form of it; any other text shows as `INVALID`."""
+    `UNKNOWN_PROVIDER`) and keeps the typed form of it."""
 
     def __init__(self, text: str) -> None:
         super().__init__(_flag_text(text))
@@ -80,36 +80,29 @@ UNKNOWN_PROVIDER = (
 
 
 def _flag_text(text: str) -> SafeText:
-    """The typed form of one of the fixed refusal texts above."""
+    """The typed form of one of the three fixed refusal texts above, selected by that text.
+    Any other text is a `KeyError`: nothing else is raised through `MaskSecretFlagError`."""
     from decoy_engine.safe_output import SafeText
 
-    if text == BOTH_SET:
-        return cast(
-            "SafeText",
-            SafeText.const(
-                "--mask-secret was passed but the YAML already sets "
-                "global_settings.mask_secret_ref. Set the masking "
-                "secret in exactly one place: drop --mask-secret, or "
-                "remove mask_secret_ref from the config."
-            ),
-        )
-    if text == UNKNOWN_PROVIDER:
-        return cast(
-            "SafeText",
-            SafeText.const(
-                "secret_provider_unknown: the reference names a secret provider this CLI does "
-                "not register (it reads env: and file: references). See `decoy explain keys`."
-            ),
-        )
-    return cast(
-        "SafeText",
-        SafeText.const(
+    builders = {
+        BOTH_SET: lambda: SafeText.const(
+            "--mask-secret was passed but the YAML already sets "
+            "global_settings.mask_secret_ref. Set the masking "
+            "secret in exactly one place: drop --mask-secret, or "
+            "remove mask_secret_ref from the config."
+        ),
+        UNKNOWN_PROVIDER: lambda: SafeText.const(
+            "secret_provider_unknown: the reference names a secret provider this CLI does "
+            "not register (it reads env: and file: references). See `decoy explain keys`."
+        ),
+        INVALID: lambda: SafeText.const(
             "Invalid global_settings.mask_secret_ref or --mask-secret: expected an "
             "'env:NAME' or 'file:/PATH' reference to a >=32-byte secret. It "
             "is a REFERENCE, never the raw secret. "
             "See: decoy explain keys."
         ),
-    )
+    }
+    return cast("SafeText", builders[text]())
 
 
 def mask_secret_ref_problem(raw: object) -> str | None:
