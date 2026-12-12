@@ -14,10 +14,9 @@ import typer
 
 from decoy import _mask_secret
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import failure_text
 from decoy.cli.exit_codes import EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_option, resolve_pipeline
-from decoy.cli.reports._refusal import vault_hint
+from decoy.cli.reports._refusal import vault_failure_text, vault_hint
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success
 
@@ -136,7 +135,9 @@ def vault_command(
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.REPORT_VAULT, raw))
         raise typer.Exit(code=EXIT_USAGE)
     except VaultError as refusal:
-        _emit_error(failure_text(refusal), hint_text=vault_hint(refusal.code), code=refusal.code)
+        _emit_error(
+            vault_failure_text(refusal), hint_text=vault_hint(refusal.code), code=refusal.code
+        )
         raise typer.Exit(code=exit_code_for(refusal))
     _show(state, vault, opened)
 

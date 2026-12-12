@@ -72,3 +72,22 @@ def vault_kept_text(exc: BaseException) -> SafeText:
             texts={"text": typed if typed is not None else failure_text(exc)},
         ),
     )
+
+
+def vault_failure_text(exc: BaseException) -> SafeText:
+    """The text of an engine vault refusal. A missing vault package also names the extra to
+    install: the engine's own wording is not shown, so the fix is written here."""
+    from decoy_engine import reasons
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_messages import failure_text
+
+    text = failure_text(exc)
+    if getattr(exc, "code", None) != reasons.runtime.VAULT_CRYPTO_NOT_INSTALLED:
+        return text
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{text} Install it with: pip install 'decoy-engine[vault]'", texts={"text": text}
+        ),
+    )

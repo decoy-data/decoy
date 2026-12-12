@@ -21,7 +21,7 @@ import typer
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import coded_failure, failure_text
+from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
@@ -36,7 +36,7 @@ from decoy.cli.io import (
     side_file_default,
     write_private_table,
 )
-from decoy.cli.reports import is_vault_code, vault_hint
+from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, success, warn
 
@@ -253,7 +253,7 @@ def unmask(
         failure_code = getattr(exc, "code", None)
         if is_vault_code(failure_code):
             _emit_error(
-                failure_text(exc),
+                vault_failure_text(exc),
                 code=failure_code,
                 hint_text=vault_hint(failure_code),
             )
