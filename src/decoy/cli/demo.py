@@ -13,10 +13,10 @@ from typing import TYPE_CHECKING
 
 import typer
 
+from decoy._safe_messages import failure_text, message_of
 from decoy.cli._sources import (
     csv_file_source,
     read_source,
-    refusal_message,
     resolved_source_config,
 )
 from decoy.cli.exit_codes import exit_code_for
@@ -54,6 +54,8 @@ See also: decoy scan, decoy run.
 
 if TYPE_CHECKING:
     from decoy_engine import PipelineValidationError
+
+    from decoy._safe_messages import SafeText
 
 
 # ---------------------------------------------------------------------------
@@ -307,9 +309,9 @@ def _load_sources_from_config(config_dict: dict, base_dir: Path) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def _coded_refusal_text(exc: "PipelineValidationError | TargetTableMissingError") -> str:
-    """The fixed text of a coded refusal: the declared-source message or the table names."""
-    return exc.message if isinstance(exc, TargetTableMissingError) else refusal_message(exc)
+def _coded_refusal_text(exc: "PipelineValidationError | TargetTableMissingError") -> "SafeText":
+    """The typed text of a coded refusal: the table names, or the engine's text for the code."""
+    return message_of(exc) or failure_text(exc)
 
 
 def _demo(

@@ -7,6 +7,7 @@ from pathlib import Path
 import typer
 
 from decoy._atomic import WriteMode, write_local_target
+from decoy._safe_messages import checked, render
 from decoy.cli import evidence
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.cli.io import ReportTarget
@@ -100,7 +101,7 @@ def _render(
     with target.recording():
         write_local_target(out, content.encode("utf-8"), WriteMode.REPLACE)
     if target.error is not None:
-        msg = target.error
+        msg = render(checked(target.error, site="report.render"))
         if state.mode is OutputMode.json:
             emit_json(state, {"command": "report render", "status": "error", "error": msg})
         else:

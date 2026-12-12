@@ -2,10 +2,6 @@
  "sentry_id": "cli-exception-text-copies",
  "created_in": "F31-AC3a",
  "entries": {
-  "__main__.py::_env_flag_report::str(exc)::return": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
   "_config_file.py::config_refusal::exc.message::dict": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
@@ -55,10 +51,6 @@
    "max": 1
   },
   "cli/compile_explain.py::compile::str(exc)::other": {
-   "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
-   "max": 1
-  },
-  "cli/demo.py::_coded_refusal_text::exc.message::return": {
    "reason": "legacy copy of exception text recorded when the F31 copy ratchet landed; render the cause by type or label and delete this entry, never raise it",
    "max": 1
   },
