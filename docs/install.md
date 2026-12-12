@@ -213,15 +213,14 @@ to replace an existing runtime). The update check degrades silently with no netw
 
 ## Uninstall
 
-The quick install pipes the script to `sh` and leaves no installer on disk, so download it
-first. Make a new, empty directory and work in it, so the download cannot overwrite a file
-of yours named `install.sh`. Then run the `uninstall` action. Use the same `DECOY_HOME` and
-`DECOY_BIN_DIR` settings you installed with, if you set any:
+The quick install pipes the script to `sh` and leaves no installer on disk, so the command
+below downloads it to a temporary file, runs its `uninstall` action and deletes the file. It
+writes nothing into your current folder. Run it from the folder where you ran the install, and
+set the same `DECOY_HOME` and `DECOY_BIN_DIR` you installed with, if you set any. A relative
+path in either setting is read from the folder you run this in:
 
 ```sh
-mkdir decoy-uninstall && cd decoy-uninstall
-curl -LsSf https://trydecoy.com/cli/install.sh -o ./install.sh
-sh ./install.sh uninstall
+tmp="$(mktemp -d)" && curl -LsSf https://trydecoy.com/cli/install.sh -o "$tmp/install.sh" && sh "$tmp/install.sh" uninstall; rm -rf "$tmp"
 ```
 
 This removes `~/.decoy` and the `decoy` launcher (or the directories you named with

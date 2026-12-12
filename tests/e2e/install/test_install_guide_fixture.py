@@ -184,10 +184,66 @@ def test_the_quick_install_and_uninstall_commands_work_against_loopback(loopback
     run(quick)
     assert VERSION in _launcher_version(env)
 
-    # The guide's uninstall block makes a new directory and enters it, so it runs as one script.
-    run("set -e\n" + "\n".join(_guide_commands("Uninstall")))
+    run(_uninstall_command())
 
     home, launcher = Path(env["DECOY_HOME"]), Path(env["DECOY_BIN_DIR"]) / "decoy"
     assert not home.exists()
     assert not launcher.exists()
     assert not launcher.is_symlink()
+
+
+def _uninstall_command() -> str:
+    (command,) = _guide_commands("Uninstall")
+    return command
+
+
+def _run_in(work: Path, env: dict[str, str], origin: str, command: str) -> None:
+    done = subprocess.run(
+        ["sh", "-c", command.replace(PUBLIC_ORIGIN, origin)],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, f"{command}\n{done.stderr}"
+
+
+def _quick_install_command() -> str:
+    (quick,) = [c for c in _guide_commands("Quick install") if c.startswith("curl ")]
+    return quick
+
+
+def test_the_uninstall_command_leaves_an_existing_install_sh_untouched(loopback_release):
+    ch, origin = loopback_release
+    env = _install_env(ch)
+    env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
+    work = ch.tmp / "reader"
+    work.mkdir()
+    mine = b"#!/bin/sh\necho this file is mine\n"
+    (work / "install.sh").write_bytes(mine)
+    _run_in(work, env, origin, _quick_install_command())
+
+    _run_in(work, env, origin, _uninstall_command())
+
+    assert (work / "install.sh").read_bytes() == mine
+    assert sorted(p.name for p in work.iterdir()) == ["install.sh"]
+    assert not Path(env["DECOY_HOME"]).exists()
+
+
+def test_the_uninstall_command_honours_relative_install_settings(loopback_release):
+    ch, origin = loopback_release
+    env = _install_env(ch)
+    env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
+    env["DECOY_HOME"] = "./home"
+    env["DECOY_BIN_DIR"] = "./bin"
+    work = ch.tmp / "relative"
+    work.mkdir()
+    _run_in(work, env, origin, _quick_install_command())
+    assert (work / "bin" / "decoy").exists()
+
+    _run_in(work, env, origin, _uninstall_command())
+
+    assert not (work / "bin" / "decoy").exists()
+    assert not (work / "bin" / "decoy").is_symlink()
+    assert not (work / "home").exists()
