@@ -35,6 +35,7 @@ from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, PRECEDENCE
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
+    Phrase,
     PipelineEntry,
     PipelineRef,
     Project,
@@ -61,7 +62,7 @@ def _project_or_fail(state: OutputState, ctx: typer.Context) -> tuple[Project, l
     try:
         project = find_project(None, explicit_project(ctx))
         if project.implicit:
-            raise PROJECT_NOT_FOUND.error(where="the current folder")
+            raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
         return project, list_pipelines(project)
     except LayoutError as exc:
         failure = exc

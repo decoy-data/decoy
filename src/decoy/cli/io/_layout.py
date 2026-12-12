@@ -35,6 +35,9 @@ from decoy.cli.io._layout_errors import (
     PIPELINE_NAME_INVALID,
     PIPELINE_NAME_MISMATCH,
     LayoutWarning,
+    Phrase,
+    RawPath,
+    claim_file,
 )
 from decoy.cli.io._member_file import (
     ensure_unambiguous,
@@ -327,7 +330,9 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
             raise PIPELINE_NAME_INVALID.error(name=folder)
         ensure_unambiguous(root, folder)
         if declared is not None and declared != folder:
-            raise PIPELINE_NAME_MISMATCH.error(path=yaml_rel, declared=declared, folder=folder)
+            raise PIPELINE_NAME_MISMATCH.error(
+                path=RawPath(yaml_rel), declared=declared, folder=folder
+            )
         return PipelineName(folder, True, yaml_rel)
     if declared is not None:
         if not is_valid_name(declared):
@@ -336,7 +341,7 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
         other = _taken(root, declared, yaml_rel)
         if other is not None:
             raise PIPELINE_NAME_COLLISION.error(
-                name=declared, other=other, claim=f"out/{declared}/{_CLAIM_NAME}"
+                name=declared, other=RawPath(other), claim=claim_file(declared)
             )
         return PipelineName(declared, True, yaml_rel)
     stem = yaml.name.rsplit(".", 1)[0] if "." in yaml.name else yaml.name
@@ -512,8 +517,8 @@ class RunLayout:
         if other is not None:
             raise PIPELINE_NAME_COLLISION.error(
                 name=name.name,
-                other=other or "unreadable claim",
-                claim=f"out/{name.name}/{_CLAIM_NAME}",
+                other=RawPath(other) if other else Phrase.UNREADABLE_CLAIM,
+                claim=claim_file(name.name),
             )
         run = create_run_folder(folder, started or datetime.now(timezone.utc), invocation_id)
         return cls(
@@ -570,7 +575,7 @@ class RunLayout:
             else contained_path(self._base, raw)
         )
         if placed is None:
-            raise OUTPUT_PATH_ESCAPES.error(path=raw, base=self.base)
+            raise OUTPUT_PATH_ESCAPES.error(path=RawPath(raw), base=self.base)
         return placed
 
     def place_quarantine(self, config_dict: dict) -> str | None:

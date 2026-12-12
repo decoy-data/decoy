@@ -9,6 +9,7 @@ from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
     LayoutWarning,
+    Phrase,
     Project,
     explicit_project,
     find_project,
@@ -71,7 +72,7 @@ def show_command(
     try:
         project = find_project(None, explicit_project(ctx))
         if project.implicit:
-            raise PROJECT_NOT_FOUND.error(where="the current folder")
+            raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
         rows, warnings = _rows(project)
     except LayoutError as exc:
         failure = exc

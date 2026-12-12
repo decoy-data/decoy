@@ -24,7 +24,7 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
-from decoy.cli.io import OutputPlacement, resolved_output_collisions, run_outputs
+from decoy.cli.io import OutputPlacement, Phrase, resolved_output_collisions, run_outputs
 from tests.e2e.project_layout.test_layout_gate import (
     COLLISION,
     _codes,
@@ -219,7 +219,7 @@ def test_characterization_the_destination_key_never_raises_on_unencodable_paths(
     outputs = run_outputs({}, OutputPlacement(typed=typed), Path("p.yaml"), None)
     assert resolved_output_collisions(outputs) in (
         None,
-        ("--vault", "--evidence-out"),
-        ("--evidence-out", "--vault"),
+        (Phrase.VAULT, Phrase.EVIDENCE_OUT),
+        (Phrase.EVIDENCE_OUT, Phrase.VAULT),
     )
     assert json.dumps(raw)  # the cell's input is a plain str, not bytes

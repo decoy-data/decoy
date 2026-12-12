@@ -196,8 +196,8 @@ def test_unknown_relation_is_usage_error(tmp_path: Path):
     db = _make_duckdb(tmp_path / "other.duckdb", table="customers")
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", f"people={db}"])
     assert result.exit_code == EXIT_USAGE
-    assert "people" in result.output
-    assert "not found" in result.output
+    assert "the relation was not found in the database" in result.output
+    assert "people" not in result.output
     assert not (tmp_path / "out.csv").exists()
 
 
@@ -206,7 +206,8 @@ def test_table_not_in_pipeline_is_usage_error(tmp_path: Path):
     config = _config(tmp_path, {})
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", f"ghost={db}"])
     assert result.exit_code == EXIT_USAGE
-    assert "ghost" in result.output
+    assert "names a table that is not in the pipeline `tables:`" in result.output
+    assert "ghost" not in result.output
     assert not (tmp_path / "out.csv").exists()
 
 

@@ -23,7 +23,7 @@ from decoy import _atomic_batch
 from decoy._atomic import WriteMode
 from decoy._atomic_batch import LocalTarget
 from decoy.cli.exit_codes import EXIT_USAGE
-from decoy.cli.io import OutputKind, RunOutput, claim_dir, resolved_output_collisions
+from decoy.cli.io import OutputKind, Phrase, RunOutput, claim_dir, resolved_output_collisions
 from decoy.cli.project._init_errors import OUTPUT_IS_INPUT, OUTPUT_SYMLINK
 from decoy.ui.output import OutputMode, OutputState, emit_error
 from decoy.ui.theme import hint
@@ -46,10 +46,10 @@ def guard_init_outputs(state: OutputState, outputs: Sequence[Path], inputs: Sequ
     A dangling link counts.
     """
     declared = tuple(
-        RunOutput("-o" if i == 0 else f"-o {i + 1}", OutputKind.SCAFFOLD, p, replaces_final=False)
-        for i, p in enumerate(outputs)
+        RunOutput(Phrase.SCAFFOLD_OUT, OutputKind.SCAFFOLD, p, replaces_final=False)
+        for p in outputs
     )
-    protected = tuple((f"input {i}", p) for i, p in enumerate(inputs, start=1))
+    protected = tuple((Phrase.INPUT_FILE, p) for p in inputs)
     if resolved_output_collisions(declared, protected=protected) is not None:
         _refuse(state, _OUTPUT_IS_INPUT, OUTPUT_IS_INPUT)
     if any(p.is_symlink() for p in outputs):

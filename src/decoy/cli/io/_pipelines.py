@@ -45,6 +45,8 @@ from decoy.cli.io._layout_errors import (
     PROJECT_NOT_FOUND,
     LayoutError,
     LayoutWarning,
+    Phrase,
+    RawPath,
 )
 from decoy.cli.io._member_file import PIPELINES_DIR, member_file
 from decoy.cli.io._pointer import read_latest
@@ -247,7 +249,7 @@ def _by_path(token: PipelineToken) -> PipelineRef:
     given = find_project(None, token.project_flag)
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, given.root):
-        raise PROJECT_MISMATCH.error(path=token.raw, actual=walked.root, given=given.root)
+        raise PROJECT_MISMATCH.error(path=RawPath(token.raw), actual=walked.root, given=given.root)
     return PipelineRef(yaml, given, None, "path")
 
 
@@ -257,15 +259,15 @@ def _by_name(token: PipelineToken) -> PipelineRef:
         raise PIPELINE_NAME_INVALID.error(name=name)
     project = find_project(None, _select(token.project_flag))
     if project.implicit:
-        raise PROJECT_NOT_FOUND.error(where="the current folder")
+        raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
     if member_file(project.root, name) is None:
         names = [entry.name for entry in list_pipelines(project)]
         close = difflib.get_close_matches(name, names, n=1)
         raise PIPELINE_UNKNOWN.error(
             name=name,
             root=project.root,
-            known=", ".join(names) or "none",
-            close=f" Did you mean {close[0]}?" if close else "",
+            known=names,
+            close=close[0] if close else None,
         )
     return member_ref(project, name)
 
@@ -279,11 +281,11 @@ def member_ref(project: Project, name: str) -> PipelineRef:
     """
     yaml = member_file(project.root, name)
     if yaml is None:
-        raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known="none", close="")
+        raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known=(), close=None)
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, project.root):
         raise PROJECT_MISMATCH.error(
-            path=yaml.relative_to(project.root).as_posix(), actual=walked.root, given=project.root
+            path=yaml.relative_to(project.root), actual=walked.root, given=project.root
         )
     return PipelineRef(yaml, project, name, "name")
 

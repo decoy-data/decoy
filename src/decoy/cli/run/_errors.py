@@ -13,10 +13,10 @@ from decoy._safe_messages import (
     atomic_write_text,
     carries_message,
     checked,
+    coded,
     label_of,
     message_of,
     store_text,
-    token_text,
 )
 from decoy._safe_slots import token_slot
 from decoy.cli import exit_codes as _exit_codes
@@ -82,19 +82,9 @@ class OutDirUsageError(LayoutError):
     """
 
     def __init__(self, _detail: str = "") -> None:
-        from decoy_engine.safe_output import SafeText
-
         error = OUTPUT_DIR_UNUSABLE.error()
         super().__init__(error.code, error.message)
-        # The run sink shows `<code>: <message>`, the same line as before; `str(exc)` and
-        # `args` stay the message alone.
-        store_text(
-            self,
-            SafeText.literal_template(
-                "{code}: {message}",
-                texts={"code": token_text(error.code), "message": message_of(error)},
-            ),
-        )
+        store_text(self, message_of(error))
 
 
 def _engine_family(exc_type: type) -> bool:
@@ -249,7 +239,8 @@ def _safe_error_text(
     if carries_message(exc):
         typed = message_of(exc)
         if typed is not None:
-            return _clipped(typed)
+            # A layout refusal shows `<code>: <message>`; the class keeps the message alone.
+            return _clipped(coded(exc.code, typed) if isinstance(exc, LayoutError) else typed)
     elif isinstance(exc, AtomicWriteError):
         return _clipped(atomic_write_text(exc.code, exc.errno))
     elif isinstance(exc, LayoutError):

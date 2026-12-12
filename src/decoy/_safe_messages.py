@@ -150,6 +150,18 @@ def loc_text(loc: str) -> SafeText:
     return out if out is not None else cast("SafeText", SafeText.const(""))
 
 
+def coded(code: str, text: SafeText) -> SafeText:
+    """`<code>: <text>`, the one spelling of a coded refusal line."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{code}: {text}", texts={"code": token_text("".join(code)), "text": text}
+        ),
+    )
+
+
 def joined(parts: Sequence[SafeText]) -> SafeText:
     """`parts` joined with `, `. Every part is already typed text."""
     from decoy_engine.safe_output import SafeText

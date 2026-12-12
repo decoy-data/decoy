@@ -20,6 +20,7 @@ from decoy.cli.io._layout_errors import (
     CLOUD_TARGET_UNSUPPORTED,
     DELIVERY_ROOT_SPLIT,
     LayoutError,
+    Phrase,
 )
 
 # Key field per cloud type comes from the endpoint registry in `cli/extras.py`. GCS stays refused until real-bucket evidence exists (AT-C40).
@@ -89,8 +90,8 @@ def _key_is_plain(raw: object) -> bool:
     )
 
 
-def _unsupported(table: str, field: str) -> Issue:
-    return None, CLOUD_TARGET_UNSUPPORTED.error(subject=f"table {table}", field=field)
+def _unsupported(table: str, field: str | Phrase) -> Issue:
+    return None, CLOUD_TARGET_UNSUPPORTED.error(table=table, field=field)
 
 
 def _unsupported_issues(config_dict: dict, cloud: dict[str, dict], chunked: bool) -> list[Issue]:
@@ -104,9 +105,9 @@ def _unsupported_issues(config_dict: dict, cloud: dict[str, dict], chunked: bool
             if entry.get(field) is not None:
                 issues.append(_unsupported(table, field))
     if quarantine_enabled(config_dict):
-        issues.append(_unsupported(first, "quarantine.enabled"))
+        issues.append(_unsupported(first, Phrase.QUARANTINE_ENABLED))
     if chunked:
-        issues.append(_unsupported(first, "--chunked"))
+        issues.append(_unsupported(first, Phrase.CHUNKED))
     return issues
 
 
@@ -114,7 +115,6 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
     issues: list[Issue] = []
     seen: dict[str, str] = {}
     for table, entry in cloud.items():
-        subject = f"table {table}"
         field = _KEY_FIELD[entry["type"]]
         if not isinstance(entry.get(field), str):
             continue  # a missing or non-string key is the engine schema's refusal
@@ -122,11 +122,7 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
             issues.append(
                 (
                     Loc.of("targets", table, field),
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject,
-                        rule=f"has a {field} that is not a plain object path (no leading or "
-                        "trailing slash, empty or dot segment, or control character)",
-                    ),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="key", field=field),
                 )
             )
             continue
@@ -135,18 +131,14 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
             issues.append(
                 (
                     Loc.of("targets", table, field),
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject, rule="uses the reserved file name MANIFEST"
-                    ),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="reserved"),
                 )
             )
         elif basename in seen:
             issues.append(
                 (
                     Loc.of("targets", table, field),
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject, rule=f"shares its file name with table {seen[basename]}"
-                    ),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="shared", other=seen[basename]),
                 )
             )
         else:
@@ -161,7 +153,7 @@ def _split_issues(config_dict: dict, cloud: dict[str, dict]) -> list[Issue]:
     ]
     first_table, first = next(iter(cloud.items()))
     if files:
-        label = f"targets.{first_table}.{_KEY_FIELD[first['type']]}"
+        label = Loc.of("targets", first_table, _KEY_FIELD[first["type"]])
         return [(None, DELIVERY_ROOT_SPLIT.error(first=files[0], second=label))]
     first_dir = (_split_key(first) or ("", ""))[0]
     for table, entry in list(cloud.items())[1:]:
@@ -177,7 +169,8 @@ def _split_issues(config_dict: dict, cloud: dict[str, dict]) -> list[Issue]:
                     (
                         None,
                         DELIVERY_ROOT_SPLIT.error(
-                            first=f"targets.{first_table}.{name}", second=f"targets.{table}.{name}"
+                            first=Loc.of("targets", first_table, name),
+                            second=Loc.of("targets", table, name),
                         ),
                     )
                 ]

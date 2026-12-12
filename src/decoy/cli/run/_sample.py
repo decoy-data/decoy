@@ -31,12 +31,14 @@ from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     TARGET_SUFFIX,
     LayoutError,
+    Phrase,
     RunLayout,
     explicit_project,
     find_project,
     is_portable_component,
     quarantine_enabled,
     sample_target_format,
+    table_name,
 )
 from decoy.cli.run import _deliver
 from decoy.cli.run._context import RunContext, UsageRefusal
@@ -49,7 +51,7 @@ if TYPE_CHECKING:
 SCRATCH_OWNER = "sample"  # the library scratch owner; the folder is `sample-<invocation id>`
 SCRATCH_TTL = timedelta(hours=24)
 QUARANTINE_FILE = "quarantine.jsonl"
-_SAMPLE_BASE = "the sample folder"
+_SAMPLE_BASE = Phrase.SAMPLE_FOLDER
 
 
 def sample_config(config_dict: dict) -> dict:
@@ -68,7 +70,7 @@ def sample_config(config_dict: dict) -> dict:
     if isinstance(targets, dict):
         for table in targets:
             if not is_portable_component(table):
-                raise OUTPUT_PATH_ESCAPES.error(path=f"the table name {table!r}", base=_SAMPLE_BASE)
+                raise OUTPUT_PATH_ESCAPES.error(path=table_name(table), base=_SAMPLE_BASE)
         config["targets"] = {table: _sample_target(table, spec) for table, spec in targets.items()}
     if quarantine_enabled(config):
         config["quarantine"]["output_path"] = QUARANTINE_FILE
@@ -117,7 +119,7 @@ def require_project(ctx: RunContext) -> None:
     except LayoutError as exc:
         failure = exc
     if failure is None and project is not None and project.implicit:
-        failure = PROJECT_NOT_FOUND.error(where="the pipeline's folder")
+        failure = PROJECT_NOT_FOUND.error(where=Phrase.PIPELINE_FOLDER)
     if failure is not None:
         raise UsageRefusal(_project_refusal_text(failure), code=failure.code)
     ctx._sample_project = project

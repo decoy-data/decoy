@@ -17,6 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli.io import Phrase
 from tests.e2e.conftest import FakeModels
 
 runner = CliRunner()
@@ -357,7 +358,7 @@ def test_an_output_that_is_an_input_is_refused(people, workdir, yes, monkeypatch
     assert layout.exit_code == 1 and "init.output_is_input" in layout.stderr
     first_outputs, protected = seen[0]
     assert [(o.label, o.kind.value, o.replaces_final) for o in first_outputs] == [
-        ("-o", "scaffold", False)
+        (Phrase.SCAFFOLD_OUT, "scaffold", False)
     ]
     assert protected
 

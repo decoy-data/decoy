@@ -72,14 +72,16 @@ def test_messages_are_value_free() -> None:
         assert issue.code == code
         with pytest.raises(TargetFormatError) as err:
             check_target_formats(config, chunked=True)
-        assert str(err.value) == issue.message
+        assert str(err.value) == str(issue.message)
         assert err.value.code == code
         assert err.value.__cause__ is None and err.value.__context__ is None
-        for text in (str(err.value), issue.message):
+        for text in (str(err.value), str(issue.message)):
             assert "zz_marker_dir" not in text
             assert "xlsx" not in text
             assert "targets.t" in text
-    assert "'parquet'" in target_format_issues(cases[SUFFIX_MISMATCH], chunked=False)[0].message
+    assert "'parquet'" in str(
+        target_format_issues(cases[SUFFIX_MISMATCH], chunked=False)[0].message
+    )
 
 
 def test_issues_come_in_sorted_table_order_and_skip_non_file_targets() -> None:
