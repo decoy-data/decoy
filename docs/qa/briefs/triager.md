@@ -7,8 +7,9 @@ as a tester. Follow the triage steps in `docs/qa/beta-program.md`.
 
 ## Mission
 
-Collect the finding records. Run the sweep and the refusal-set check over the node-local pass
-folder before anything is published, and stop on a hit. Group findings with the same root cause
+Collect the finding records. Run `findings.py check` over the pass
+(it applies the same field rules the writers use, to every record and every results sheet)
+before anything is published, and stop on a hit. Group findings with the same root cause
 and keep the clearest repro. Run each repro script on a clean node that is not the tester's, in a
 fresh `DECOY_HOME`. Close a finding with no repro as not reproduced. Classify each finding by the
 V1 bar: only a function break, data loss, a non-admin leak, or a copy of a central mechanism blocks
@@ -23,7 +24,7 @@ One pass per session. Stop at 2 hours of agent time and list the findings you di
 ## Sandbox rule
 
 You may read the repository and the docs, because you reproduce and file work. Do not read a
-tester's captured output. Read finding records only through `findings.py`. Run repro scripts only
+tester's captured output. Read finding records only through `findings.py` (`list`, `show`, `triage`, `check`). Run repro scripts only
 on a clean node and in a fresh `DECOY_HOME`. The tester rule about public docs applies to the
 testers, not to you.
 

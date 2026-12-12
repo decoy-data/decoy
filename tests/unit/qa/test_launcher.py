@@ -436,3 +436,16 @@ def test_a_context_with_no_corpus_item_is_refused_even_for_the_corpus_folder(arg
     args.corpus = [args.run_root / "pass-1" / "corpus"]
     with pytest.raises(SandboxError, match="no corpus item"):
         go(args)
+
+
+def test_a_launch_binds_the_findings_folder_to_its_run_folder_and_a_second_run_folder_is_refused(
+    args, tmp_path
+) -> None:
+    go(args)
+    bound = args.findings_root / "pass-1" / ".run-pass-dir"
+    assert bound.read_text() == str((args.run_root / "pass-1").resolve())
+    other = tmp_path / "other-run"
+    other.mkdir(mode=0o700)
+    args.run_root = other
+    with pytest.raises(SandboxError):
+        go(args)  # the same findings folder, another run folder

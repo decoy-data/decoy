@@ -23,7 +23,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.qa import findings, io, tokenfile
+from scripts.qa import findings, io, session_record, tokenfile
 from scripts.qa.sandbox import (
     SandboxError,
     argv,
@@ -63,6 +63,7 @@ def launch(args: argparse.Namespace, *, run=run_command) -> tuple[str, result.Se
     with capacity.node_lock():
         podman.sweep(run)
         paths.prepare()
+        session_record.bind(args.findings_root, paths.pass_dir)  # before any submission is taken
         session = Session.create(paths)
         ids = tuple(candidates.allocate_ids(paths, args.ids))
         config = SessionConfig.for_launch(args.brief, args.findings_root, ids, context)

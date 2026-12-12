@@ -48,3 +48,13 @@ once. Pick one kind for each finding and use the fields that kind lists in
 The harness adds the structural fields (layer, group, platform, versions and corpus item). Do not
 set them. Submissions go into your inbox (`QA_INBOX`), which only you can read. When you finish,
 send the coordinator counts and finding ids only.
+
+## Results sheet
+
+When you finish, send one results sheet with `qa-submit`, under one of your issued ids (use an
+id you did not use for a finding): a `<id>.results.toml` file in the format of
+`docs/qa/results-template.toml`. It lists every check of your assignment with one state:
+`pass` (you ran it and it matched), `fail` (it did not match; link the `bug` finding you filed,
+which needs its repro), `blocked` (you could not run it; a check marked 1.x is always blocked)
+or `not-run` (you did not reach it). A check you leave out counts as not run. The sheet has no free
+text. Never put a value, a note or a comment in it.

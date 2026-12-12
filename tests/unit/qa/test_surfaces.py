@@ -23,6 +23,7 @@ SURFACES = {
     "notification-payloads",
     "tester-capture",
     "finding-records",
+    "results-sheets",
     "pass-records",
     "slack-text",
 }

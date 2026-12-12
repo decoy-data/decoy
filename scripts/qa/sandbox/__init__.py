@@ -14,11 +14,14 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from scripts.qa.session_record import SessionRecordError
+
 TIMED_OUT = 124  # the exit code `timeout(1)` uses, so a caller sees one value for "ran too long"
 
 
-class SandboxError(Exception):
-    """A sandbox step refused or failed. The message is fixed and never holds a value."""
+# A sandbox step refused or failed. The message is fixed and never holds a value. The saved
+# session file is shared data (`scripts/qa/session_record.py`), so its refusals are the same class.
+SandboxError = SessionRecordError
 
 
 @dataclass(frozen=True)

@@ -5,10 +5,13 @@ These cases moved here from `test_findings.py` with the code. The helpers they s
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, findings_cli, sweep
+from scripts.qa import findings, findings_cli, results, session_record, sweep
+from scripts.qa.sandbox import candidates
+from tests.unit.qa.results._world import L1, PAGE, PASS, TOKEN, World, toml_text
 from tests.unit.qa.test_findings import (
     NEEDLES,
     REFUSAL,
@@ -145,3 +148,274 @@ def test_the_cli_refuses_a_symlinked_or_oversize_input_and_accepts_a_bug_with_a_
     assert not (tmp_path / "root").exists()
     assert findings_cli.main([*base, "--artifact", f"repro.sh={real}"]) == 0
     assert (tmp_path / "root" / "pass-1" / "t1-001.repro.sh").read_text() == "decoy run\n"
+
+
+# AT-29 and the triage actions (S3b): a real pass, real sessions, a separate findings root. ------
+# The refusal set holds `1` and `0`, so a check that scanned a typed field would refuse everything.
+
+
+def _argv(world: World, action: str, *extra: str, run: bool = True) -> list[str]:
+    args = [action, "--root", str(world.findings_root), "--pass", PASS]
+    args += ["--pass-dir", str(world.folder)]
+    return [*args, *(["--run-root", str(world.run)] if run else []), *extra]
+
+
+def _run(world: World, capsys, action: str, *extra: str) -> tuple[int, str, str]:
+    code = findings_cli.main(_argv(world, action, *extra, run=action == "check"))
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def _everything(world: World):
+    """One session with one finding of each kind and a sheet that links the bug."""
+    sess = world.session(L1, n=6)
+    ids = iter(sess.ids)
+    bug_id, use_id, doc_id, perf_id, sheet_id = (next(ids) for _ in range(5))
+    usability = findings._render(
+        {"id": use_id, "kind": "usability", "command": "decoy run shop", "config": "values removed",
+         "expected": f"{PAGE}:1", "actual": "the output was unclear"}
+    )  # fmt: skip
+    docs = findings._render(
+        {"id": doc_id, "kind": "docs", "doc": f"{PAGE}:1", "actual": "a step is missing"}
+    )
+    perf = findings._render(
+        {"id": perf_id, "kind": "performance", "route": "native", "tier": "S", "wall_seconds": 1.5,
+         "peak_rss_mib": 100, "felt_slow": False}
+    )  # fmt: skip
+    files = {
+        **sess.bug(bug_id),
+        f"{use_id}.toml": usability,
+        f"{doc_id}.toml": docs,
+        f"{perf_id}.toml": perf,
+    }
+    files.update(
+        sess.sheet(sheet_id, {"LIB-01": "pass", "LIB-02": ("fail", bug_id), "LIB-04": "blocked"})
+    )
+    assert sess.publish(files).published == 5
+    return sess, bug_id, sheet_id
+
+
+def test_check_passes_a_good_record_of_each_kind_and_a_good_sheet(tmp_path, capsys) -> None:
+    world = World(tmp_path)
+    _everything(world)
+    assert _run(world, capsys, "check") == (0, "", "")
+
+
+def test_check_names_the_id_and_the_field_of_a_planted_scalar_and_never_the_value(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    sess, bug_id, _ = _everything(world)
+    stored = sess.folder / f"{bug_id}.toml"
+    stored.write_text(
+        stored.read_text().replace("the command reported an internal error", "row for Zelda Quinn")
+    )
+    code, out, err = _run(world, capsys, "check")
+    assert code == 1 and out == "" and bug_id in err and "actual" in err and "Zelda" not in err
+    assert [p.name for p in (sess.folder / "events").iterdir()] == ["l1-lib-publish-hit-1.toml"]
+    code, out, err = _run(world, capsys, "show", "--id", bug_id)
+    assert code == 2 and out == "" and "Zelda" not in err  # nothing is printed from a bad record
+
+
+def test_check_refuses_a_needle_in_a_structural_field_and_in_a_sheet(tmp_path, capsys) -> None:
+    world = World(tmp_path)
+    sess, bug_id, sheet_id = _everything(world)
+    record = sess.folder / f"{bug_id}.toml"
+    record.write_text(
+        record.read_text().replace('cli_version = "1.0.0"', 'cli_version = "qamark0042"')
+    )
+    sheet = sess.folder / "results" / f"{sheet_id}.results.toml"
+    sheet.write_text(sheet.read_text() + "# qamark0042\n")
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and f"{bug_id}: cli_version" in err and f"{sheet_id}:" in err
+    assert "qamark0042" not in err
+    assert len(list((sess.folder / "events").iterdir())) == 2  # one publish-hit for each
+
+
+def _verdicts(world: World, root: Path, actual: str) -> tuple[bool, bool]:
+    """Whether `findings.write` and `findings.check_record` accept one record: (write, check)."""
+    needles = (b"qamark0042",)
+    docs = world.folder / findings.DOCS_SNAPSHOT
+    ctx = findings.read_context((world.folder / "contexts" / f"{L1}.toml").read_text())
+    cand = {
+        "id": f"{L1}-00000000aaaa", "kind": "usability", "command": "decoy run shop",
+        "config": "values removed", "expected": f"{PAGE}:1", "actual": actual,
+    }  # fmt: skip
+    try:
+        findings.write(root, PASS, cand, needles, world.refusal, context=ctx, docs=docs)
+        wrote = True
+    except findings.Refused:
+        wrote = False
+    try:
+        findings.check_record({**cand, **ctx.fields()}, needles, world.refusal, docs, tester=L1)
+        checked = True
+    except findings.Refused:
+        checked = False
+    return wrote, checked
+
+
+def test_check_and_write_give_the_same_verdict_for_one_record(tmp_path) -> None:
+    world = World(tmp_path)
+    assert _verdicts(world, tmp_path / "w1", "the output differs") == (True, True)
+    assert _verdicts(world, tmp_path / "w2", "row for Zelda Quinn") == (False, False)
+
+
+def _triage_all(world: World, *ids: str) -> None:
+    for ident in ids:
+        findings.write_triage(world.findings_root, PASS, ident, "v1")
+
+
+def test_a_sheet_links_only_its_own_sessions_findings_at_intake_check_and_publish(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    a, b = world.session(L1), world.session(L1)
+    a_bug, b_bug, b_sheet, b_other = a.ids[0], b.ids[0], b.ids[1], b.ids[2]
+    assert a.publish(a.bug(a_bug)).published == 1 and b.publish(b.bug(b_bug)).published == 1
+    assert b.publish(b.sheet(b_sheet, {"LIB-01": ("fail", b_bug)})).published == 1
+    assert _run(world, capsys, "check")[0] == 0
+    _triage_all(world, a_bug, b_bug)
+    rec = tmp_path / "rec"
+    assert (
+        findings_cli.main(
+            [*_argv(world, "publish", run=False), "--no-slack", "--records-dir", str(rec)]
+        )
+        == 0
+    )
+    capsys.readouterr()
+    # intake refuses the link to the other session's finding
+    assert b.publish(b.sheet(b_other, {"LIB-02": ("fail", a_bug)})).refused == 1
+    # a stored sheet whose only change is that link is refused by check and publish
+    stored = b.folder / "results" / f"{b_sheet}.results.toml"
+    stored.write_text(stored.read_text().replace(b_bug, a_bug))
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and b_sheet in err
+    shutil.rmtree(rec)
+    pub = [*_argv(world, "publish", run=False), "--no-slack", "--records-dir", str(rec)]
+    assert findings_cli.main(pub) == 1 and not rec.exists()
+
+
+def test_a_sheet_with_no_unique_saved_owner_is_refused_by_check_and_publish(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    sess = world.session(L1)
+    ghost = f"{L1}-0000000000ff"  # never issued to any session
+    results_dir = sess.folder / "results"
+    scope = results.Scope(ghost, L1, "L1", "library", "LIB", frozenset({"LIB-01"}), frozenset())
+    results.write(world.findings_root, PASS, toml_text({"LIB-01": "pass"}), scope, (b"qamark0042",))
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and ghost in err and "owner" in err and results_dir.is_dir()
+    pub = [
+        *_argv(world, "publish", run=False),
+        "--no-slack",
+        "--records-dir",
+        str(tmp_path / "rec"),
+    ]
+    assert findings_cli.main(pub) == 1 and not (tmp_path / "rec").exists()
+
+
+def test_a_session_saved_before_sheets_existed_refuses_them_while_a_newer_one_accepts(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    old, new = world.session(L1), world.session(L1)
+    envelope = session_record.SessionConfig(
+        old.config.charter,
+        old.config.findings_root,
+        tuple(old.ids),
+        ("finding",),
+        old.config.context,
+    )  # the envelope #617 saved: findings only
+    old.session.config.write_bytes(envelope.dumps())
+    old_pub = candidates.Publisher.load(old.session, TOKEN)
+    ident = old.ids[0]
+    assert candidates.publish(old_pub, old.sheet(ident, {"LIB-01": "pass"})) == candidates.Counts(
+        0, 1
+    )
+    assert new.publish(new.sheet(new.ids[0], {"LIB-01": "pass"})).published == 1
+    assert _run(world, capsys, "check")[0] == 0  # the old envelope still loads
+    scope = results.Scope(ident, L1, "L1", "library", "LIB", frozenset({"LIB-01"}), frozenset())
+    results.write(world.findings_root, PASS, toml_text({"LIB-01": "pass"}), scope, (b"qamark0042",))
+    code, _, err = _run(world, capsys, "check")
+    assert code == 1 and ident in err  # a sheet planted under the old session's id
+
+
+def _pair(tmp_path: Path):
+    a, b = World(tmp_path / "a"), World(tmp_path / "b")
+    sess = a.session(L1)
+    assert sess.publish(sess.bug(sess.ids[0])).published == 1
+    b.session(L1)
+    record = sess.folder / f"{sess.ids[0]}.toml"
+    record.write_text(
+        record.read_text().replace(
+            "the command reported an internal error", "a Zebulon Quill value"
+        )
+    )
+    return a, b, sess.ids[0]
+
+
+@pytest.mark.parametrize("unbind", [False, True])
+def test_findings_of_one_run_are_never_read_with_another_runs_scan_inputs(
+    tmp_path, capsys, unbind: bool
+) -> None:
+    a, b, ident = _pair(tmp_path)
+    if unbind:  # a legacy folder: the owners in run B are the only thing left to check
+        (a.findings_root / PASS / session_record.BINDING).unlink()
+    mixed = World.__new__(World)
+    mixed.__dict__.update({**b.__dict__, "findings_root": a.findings_root})  # A's findings, B's run
+    rec = tmp_path / "rec"
+    for action, extra in (
+        ("show", ["--id", ident]),
+        ("check", []),
+        ("publish", ["--no-slack", "--records-dir", str(rec)]),
+    ):
+        code = findings_cli.main(_argv(mixed, action, *extra, run=action == "check"))
+        out = capsys.readouterr()
+        assert code != 0 and out.out == "" and "Zebulon" not in out.err and "Quill" not in out.err
+    assert not rec.exists() and not (a.findings_root / PASS / "events").exists()
+
+
+def test_the_correctly_paired_clean_controls_pass(tmp_path, capsys) -> None:
+    a, b, ident = _pair(tmp_path)
+    assert _run(b, capsys, "check") == (0, "", "")  # run B holds a session and no findings
+    record = a.findings_root / PASS / f"{ident}.toml"
+    record.write_text(record.read_text().replace("a Zebulon Quill value", "the output differs"))
+    assert _run(a, capsys, "check") == (0, "", "")
+    assert _run(a, capsys, "show", "--id", ident)[0] == 0
+
+
+def test_list_prints_ids_kinds_and_states_and_triage_then_publish_succeeds(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    _, bug_id, _ = _everything(world)
+    code, out, _ = _run(world, capsys, "list")
+    rows = sorted(out.splitlines())
+    assert code == 0 and len(rows) == 4 and f"{bug_id} bug untriaged" in rows
+    for row in rows:
+        ident = row.split()[0]
+        assert _run(world, capsys, "triage", "--id", ident, "--verdict", "v1")[0] == 0
+    assert f"{bug_id} bug v1" in _run(world, capsys, "list")[1]
+    pub = [
+        *_argv(world, "publish", run=False),
+        "--no-slack",
+        "--records-dir",
+        str(tmp_path / "rec"),
+    ]
+    assert findings_cli.main(pub) == 0
+    text = next((tmp_path / "rec").iterdir()).read_text()
+    assert "Coverage LIB (l1-lib): 1 pass, 1 fail, 1 blocked, 7 not-run" in text
+
+
+def test_show_renders_a_clean_record_and_an_unknown_id_or_verdict_is_refused(
+    tmp_path, capsys
+) -> None:
+    world = World(tmp_path)
+    _, bug_id, _ = _everything(world)
+    code, out, _ = _run(world, capsys, "show", "--id", bug_id)
+    assert code == 0 and "kind = 'bug'" in out and "checklist_group = 'LIB'" in out
+    code, out, err = _run(world, capsys, "show", "--id", "l1-lib-0000000000aa")
+    assert code == 2 and out == "" and "no finding record" in err
+    assert _run(world, capsys, "triage", "--id", bug_id, "--verdict", "great")[0] == 2
+    assert _run(world, capsys, "triage", "--id", "l1-lib-0000000000aa", "--verdict", "v1")[0] == 2

@@ -13,10 +13,10 @@ The standing rule still applies: QA runs only on a feature group that is V1 comp
 group is ready for QA" in the checklist). Anything found in an unfinished group is filed against
 that group and held until its pass.
 
-The tooling is built in slices (the S3 plan continues the program plan). S0 to S2 are merged.
+The tooling is built in slices (the S3 plan continues the program plan). S0 to S3b are merged.
 The pass setup (`scripts/qa/passes.py`), the findings command line and the checklist-to-roadmap
-mapping come with S3a. The results sheet, the triage actions and the pre-publish check (S3b), the
-sandbox probes (S3c) and the matrix runner (S4) follow. An item that names a later slice does not
+mapping came with S3a. The results sheet, the triage actions and the pre-publish check came with
+S3b. The sandbox probes (S3c) and the matrix runner (S4) follow. An item that names a later slice does not
 exist yet, and a pass cannot use it.
 
 ## Four layers
@@ -331,10 +331,14 @@ failed.
 
 The triager is an agent. The steps are:
 
-1. **Collect.** Read the finding records through `findings.py`. The coordinator hand-back has
-   counts and finding ids only.
-2. **Check our own text.** Run the sweep and the refusal-set check over the node-local pass
-   folder before anything is published. A hit stops publication and creates a process finding.
+1. **Collect.** Read the finding records through `findings.py` (`list`, then `show --id`; `show`
+   checks the record before it prints anything). The coordinator hand-back has counts and
+   finding ids only. Write each verdict with `findings.py triage --id ID --verdict WORD`.
+2. **Check our own text.** Run `findings.py check --root FINDINGS --pass PASS --pass-dir RUNS/PASS
+   --run-root RUNS` before anything is published. It runs every stored record through the same
+   field rules `findings.write` runs, and every stored results sheet through the sheet check. A
+   hit exits 1, names the id and the field and never the value, and writes a `publish-hit` event.
+   It stops publication and creates a process finding.
 3. **Dedupe.** Group findings with the same root cause. Keep the clearest repro.
 4. **Reproduce.** Run each repro script on a clean node, not the tester's node. The repro runs in
    a fresh `DECOY_HOME` and must show the same failure. `scripts/qa/repro.py` runs it (built by

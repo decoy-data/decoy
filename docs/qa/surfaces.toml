@@ -75,6 +75,11 @@ name = "finding records"
 check = "needles"
 
 [[surface]]
+id = "results-sheets"
+name = "results sheets (closed keys and states, no free text)"
+check = "needles"
+
+[[surface]]
 id = "pass-records"
 name = "pass records"
 check = "needles"

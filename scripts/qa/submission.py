@@ -10,6 +10,8 @@ Each issued id is used by one submission type:
 - `finding`: `<id>.toml` (the record) and optionally `<id>.repro.sh`.
 - `workflow-candidate` (persona P3 only): `<id>.workflow.yml` and nothing else. It has no record,
   is never stored with findings and is never triaged.
+- `check-results` (checklist and doc-walk testers): `<id>.results.toml` and nothing else. One results
+  sheet at the end of a session: a state for each check or page. It is not a finding.
 
 Every refusal is a `SubmissionError` with a fixed message that never holds a file name.
 """
@@ -27,10 +29,12 @@ ID = re.compile(ID_PATTERN)
 
 FINDING = "finding"
 WORKFLOW_CANDIDATE = "workflow-candidate"
+CHECK_RESULTS = "check-results"
 
 RECORD_SUFFIX = ".toml"
 REPRO_SUFFIX = ".repro.sh"
 WORKFLOW_SUFFIX = ".workflow.yml"
+RESULTS_SUFFIX = ".results.toml"
 
 
 class SubmissionError(ValueError):
@@ -51,6 +55,7 @@ TYPES: dict[str, SubmissionType] = {
     WORKFLOW_CANDIDATE: SubmissionType(
         WORKFLOW_CANDIDATE, WORKFLOW_SUFFIX, {WORKFLOW_SUFFIX: 32 * KIB}
     ),
+    CHECK_RESULTS: SubmissionType(CHECK_RESULTS, RESULTS_SUFFIX, {RESULTS_SUFFIX: 64 * KIB}),
 }
 
 
