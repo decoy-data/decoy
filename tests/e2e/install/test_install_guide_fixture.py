@@ -145,6 +145,32 @@ def test_the_offline_install_command_installs_the_fixture_with_no_network(tmp_pa
     assert VERSION in _launcher_version(env)
 
 
+def _uninstall_command() -> str:
+    (command,) = _guide_commands("Uninstall")
+    return command
+
+
+def _run_in(
+    work: Path, env: dict[str, str], origin: str, command: str, *, expect: int = 0
+) -> subprocess.CompletedProcess[str]:
+    """Run one guide command in `work`, with the public host swapped for the loopback origin."""
+    done = subprocess.run(
+        ["sh", "-c", command.replace(PUBLIC_ORIGIN, origin)],
+        cwd=work,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == expect, f"{command}\n{done.stderr}"
+    return done
+
+
+def _quick_install_command() -> str:
+    (quick,) = [c for c in _guide_commands("Quick install") if c.startswith("curl ")]
+    return quick
+
+
 @pytest.fixture
 def loopback_release(tmp_path, release_pins):
     """A signed fixture release served from loopback at the guide's `/cli/` paths."""
@@ -173,45 +199,15 @@ def test_the_quick_install_and_uninstall_commands_work_against_loopback(loopback
     work = ch.tmp / "empty"
     work.mkdir()
 
-    def run(command: str) -> None:
-        command = command.replace(PUBLIC_ORIGIN, origin)
-        done = subprocess.run(
-            ["sh", "-c", command], cwd=work, env=env, capture_output=True, text=True, check=False
-        )
-        assert done.returncode == 0, f"{command}\n{done.stderr}"
-
-    (quick,) = [c for c in _guide_commands("Quick install") if c.startswith("curl ")]
-    run(quick)
+    _run_in(work, env, origin, _quick_install_command())
     assert VERSION in _launcher_version(env)
 
-    run(_uninstall_command())
+    _run_in(work, env, origin, _uninstall_command())
 
     home, launcher = Path(env["DECOY_HOME"]), Path(env["DECOY_BIN_DIR"]) / "decoy"
     assert not home.exists()
     assert not launcher.exists()
     assert not launcher.is_symlink()
-
-
-def _uninstall_command() -> str:
-    (command,) = _guide_commands("Uninstall")
-    return command
-
-
-def _run_in(work: Path, env: dict[str, str], origin: str, command: str) -> None:
-    done = subprocess.run(
-        ["sh", "-c", command.replace(PUBLIC_ORIGIN, origin)],
-        cwd=work,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, f"{command}\n{done.stderr}"
-
-
-def _quick_install_command() -> str:
-    (quick,) = [c for c in _guide_commands("Quick install") if c.startswith("curl ")]
-    return quick
 
 
 def test_the_uninstall_command_leaves_an_existing_install_sh_untouched(loopback_release):
@@ -247,3 +243,29 @@ def test_the_uninstall_command_honours_relative_install_settings(loopback_releas
     assert not (work / "bin" / "decoy").exists()
     assert not (work / "bin" / "decoy").is_symlink()
     assert not (work / "home").exists()
+
+
+def test_a_failed_download_keeps_its_status_cleans_up_and_leaves_the_install(loopback_release):
+    ch, origin = loopback_release
+    env = _install_env(ch)
+    env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
+    work = ch.tmp / "failing"
+    work.mkdir()
+    _run_in(work, env, origin, _quick_install_command())
+
+    # A curl that fails like an HTTP error (22) and records where the guide told it to write.
+    stubs, log = ch.tmp / "stubs", ch.tmp / "curl-target.log"
+    stubs.mkdir()
+    (stubs / "curl").write_text(
+        f'#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && echo "$2" >> "{log}"; shift; done\nexit 22\n'
+    )
+    (stubs / "curl").chmod(0o755)
+    failing = dict(env, PATH=f"{stubs}{os.pathsep}{env['PATH']}")
+
+    _run_in(work, failing, origin, _uninstall_command(), expect=22)
+
+    (target,) = log.read_text().split()
+    assert target.endswith("/install.sh")
+    assert not Path(target).parent.exists()
+    assert VERSION in _launcher_version(env)
+    assert (Path(env["DECOY_HOME"]) / "current").exists()
