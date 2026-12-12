@@ -215,16 +215,26 @@ def allowed_signers_line(public_pem: str) -> str:
 _PLACEHOLDER_PEM = f"-----BEGIN PUBLIC KEY-----\n{_PEM_PLACEHOLDER}\n-----END PUBLIC KEY-----\n"
 
 
-def pair_paths() -> tuple[Path, Path]:
-    """(main PEM, signer file) of the checkout this script is in. The one choke point before any
-    read or write of the pair: a `decoy` imported from another checkout (an editable install that
-    points elsewhere) is refused, so this command never touches another tree."""
-    from decoy.distribution import release_key
-    from packaging_tools import candidate
+# The checkout this script file is in, from its own location and nothing imported. The pair paths
+# come from here so a `decoy` or `packaging_tools` that another checkout supplies cannot move them.
+_CHECKOUT_ROOT = Path(__file__).resolve().parent.parent
+_PAIR_DIR = _CHECKOUT_ROOT / "src" / "decoy" / "distribution"
+_SIGNERS_NAME = "release_key.allowed_signers"
 
-    if not candidate.own_package():
-        raise ValueError("decoy is imported from another checkout")
-    return release_key.main_key_file(), release_key.signers_file()
+
+def pair_paths() -> tuple[Path, Path]:
+    """(main PEM, signer file) of the checkout this script file is in. The one choke point before
+    any read or write of the pair. The paths come from `__file__`, and the imported `decoy` and its
+    `release_key` must resolve under that same checkout, else this raises: a `decoy` that another
+    checkout puts first on `PYTHONPATH` cannot make this command check or write that tree."""
+    import decoy
+    from decoy.distribution import release_key
+
+    package = _CHECKOUT_ROOT / "src" / "decoy"
+    for module in (decoy, release_key):
+        if not Path(module.__file__ or "").resolve().is_relative_to(package):
+            raise ValueError("decoy is imported from another checkout")
+    return _PAIR_DIR / "release_key.pub.pem", _PAIR_DIR / _SIGNERS_NAME
 
 
 def expected_signers_text() -> str:

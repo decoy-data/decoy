@@ -6,9 +6,11 @@ from __future__ import annotations
 import getpass
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -433,6 +435,34 @@ def test_the_pair_tools_refuse_a_decoy_imported_from_another_checkout(
     assert not _signers(release_pins).exists()
     _signers(release_pins).write_bytes(before)
     _fails_on_pair(tmp_path, release_pins, capsys, installer)
+
+
+def _copy_checkout(dest: Path) -> Path:
+    """The subtrees the signer imports, as a second checkout. Its signer file is absent."""
+    ignore = shutil.ignore_patterns("__pycache__", "*.pyc")
+    shutil.copytree(REPO_ROOT / "src" / "decoy", dest / "src" / "decoy", ignore=ignore)
+    shutil.copytree(REPO_ROOT / "packaging_tools", dest / "packaging_tools", ignore=ignore)
+    (dest / "src" / "decoy" / "distribution" / "release_key.allowed_signers").unlink(missing_ok=True)
+    return dest
+
+
+def test_the_script_of_one_checkout_refuses_the_packages_of_another_on_the_path(tmp_path):
+    """Checkout A's script by file path, with B first on PYTHONPATH: `decoy` and `packaging_tools`
+    both come from B, so every import agrees with itself. Only the script's own location can tell.
+    B's signer file must stay absent and the failure line must be fixed text."""
+    other = _copy_checkout(tmp_path / "checkout-b")
+    signers = other / "src" / "decoy" / "distribution" / "release_key.allowed_signers"
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(other / "src"), str(other)]))
+    for name in ("DECOY_RELEASE_KEY_PEM", "DECOY_RELEASE_KEY_FILE"):
+        env.pop(name, None)
+    script = REPO_ROOT / "packaging_tools" / "sign_release.py"
+    done = subprocess.run(
+        [sys.executable, str(script), "write-allowed-signers"],
+        env=env, capture_output=True, text=True, check=False,
+    )
+    assert done.returncode == 1, done.stderr
+    assert not signers.exists()
+    assert str(other) not in done.stdout + done.stderr
 
 
 def test_the_verifier_and_the_generator_share_one_formatter(tmp_path, release_pins, monkeypatch):
