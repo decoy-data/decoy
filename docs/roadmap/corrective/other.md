@@ -8,9 +8,9 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 
 1. Observability spans and update check: about 6 items, imp L, size S. Small fixes; bound the update-check wait by total time, not per socket read.
 2. Structure and maintainability program: about 8 items, imp M, size XL. Already planned as the TNR rows and STRUCTURE-REVIEW in releases-1x.md. Follow that placement.
-3. Post-mask comparison edge cases: about 8 items, imp M, size S. One key-normalizing function for the post-mask comparison (bool, int and float keys). Do it before FB-020.
+3. Post-mask comparison edge cases: about 8 items, imp M, size S. One key-normalizing function for the post-mask comparison (bool, int and float keys). Order: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere). Placed 2026-12-11: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 4. Hand-built inputs skip checks: about 4 items, imp L, size S. Mostly outside the threat model. Validate at the public entry and stop there.
-5. Pointers to other lists: about 4 items, imp M, size S. Fold the four unmerged finding notes (data-flow gaps, the two QA finding notes, the freeze audit) into this log, then delete the pointers.
+5. Pointers to other lists: about 4 items, imp M, size S. Fold the four unmerged finding notes (data-flow gaps, the two QA finding notes, the freeze audit) into this log, then delete the pointers. Placed 2026-12-11: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 6. Single notes: about 20 items, imp L, size S each. Notes that fit no theme. Fix each one when its file is next touched, or close it as a record.
 
 - [CLI Loc.parse, 2026-12-11] a declared key that starts with `.` or `[0]` loses that prefix before the declared-name match. Needs a constructed key, not an accidental paste.

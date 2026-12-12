@@ -18,11 +18,11 @@ from __future__ import annotations
 import hashlib
 import os
 import secrets
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from scripts.qa import findings, io, submission, textio
+from scripts.qa import derived_ids, findings, io, submission, textio
 from scripts.qa.sandbox import SandboxError
 from scripts.qa.sandbox.result import SessionResult
 from scripts.qa.sandbox.session import Paths, Session, SessionConfig
@@ -43,19 +43,36 @@ def checked_context(paths: Paths, source: Path) -> findings.HarnessContext:
     context = findings.read_context(source.read_text(encoding="utf-8"))
     if context.tester != paths.tester:
         raise SandboxError("the context file names another tester")
-    for name, value in context.fields().items():
-        if not findings.STRUCTURAL[name](str(value)):
-            raise SandboxError(f"the context file has a value the registry refuses: {name}")
+    problem = findings.context_problem(context)  # names a field, never a value
+    if problem is not None:
+        raise SandboxError(problem)
     if context.platform != LINUX_TARGET:
         raise SandboxError("the context file names a platform the sandbox does not run")
+    if not context.corpus_item:
+        raise SandboxError("the context file names no corpus item")  # a launch always has one
     return context
+
+
+def checked_corpus(
+    paths: Paths, context: findings.HarnessContext, corpus: Sequence[Path]
+) -> tuple[Path, ...]:
+    """The one corpus mount a launch may use: the pass's own copy of this tester's item.
+
+    The copy is the folder `init` made and hashed, and the item is the one the context names, so a
+    tester never sees another item, the folder that holds them all, or the live source folder."""
+    want = paths.corpus_copy(context.corpus_item) if context.corpus_item else None
+    if want is None or len(corpus) != 1 or Path(corpus[0]).resolve() != want.resolve():
+        raise SandboxError("the corpus mount is not the pass copy of the tester's item")
+    if not want.is_dir():
+        raise SandboxError("the pass has no copy of the tester's corpus item")
+    return (want,)
 
 
 def allocate_ids(
     paths: Paths,
     count: int,
     *,
-    token: Callable[[], str] = lambda: secrets.token_hex(6),
+    token: Callable[[], str] = lambda: secrets.token_hex(derived_ids.ISSUED_HEX_BYTES),
 ) -> list[str]:
     """Issue `count` ids for one tester. An id is `<tester>-<random hex>`, reserved once.
 
@@ -65,7 +82,7 @@ def allocate_ids(
     """
     ids: list[str] = []
     while len(ids) < count:
-        ident = f"{paths.tester}-{token()}"
+        ident = derived_ids.issued_id(paths.tester, token())
         try:
             io.publish_private_once(paths.issued / ident, b"")
         except FileExistsError:
@@ -115,7 +132,7 @@ def record_event(pub: Publisher, event: str, step: str, count: int = 1) -> None:
     while True:
         try:
             findings.write_event(
-                pub.findings_root, paths.pass_id, f"{paths.tester}-{event}-{n}",
+                pub.findings_root, paths.pass_id, derived_ids.event_id(paths.tester, event, n),
                 event, paths.tester, step, count,
             )  # fmt: skip
         except FileExistsError:
@@ -164,7 +181,7 @@ def _publish_finding(pub: Publisher, ident: str, blobs: Mapping[str, bytes]) -> 
     findings.write(
         pub.findings_root, pub.paths.pass_id, candidate, pub.scan.needles, pub.scan.refusal,
         context=pub.config.context, artifacts={findings.REPRO: repro} if repro is not None else {},
-        expected_id=ident,
+        expected_id=ident, docs=pub.paths.pass_dir / findings.DOCS_SNAPSHOT,
     )  # fmt: skip
 
 

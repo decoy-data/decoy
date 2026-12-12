@@ -5,6 +5,7 @@ This file is the command line; the lifecycle is in `scripts/qa/sandbox/`.
         --findings-root DIR --context FILE --image REF@sha256:... --bundle DIR --docs DIR \
         --time-box MINUTES [--dist DIR]
     python -m scripts.qa.launch send-token|remove-token NODE
+    python -m scripts.qa.launch preflight --pass ID --run-root DIR ...   (see sandbox/preflight.py)
 
 Each run is a one-shot session: the launcher sweeps old tester containers under the per-user node
 lock, runs the tester, takes its inbox in only after the container is gone, and writes one result.
@@ -29,6 +30,7 @@ from scripts.qa.sandbox import (
     candidates,
     capacity,
     podman,
+    preflight,
     result,
     run_command,
     token,
@@ -69,7 +71,7 @@ def launch(args: argparse.Namespace, *, run=run_command) -> tuple[str, result.Se
         proxy = run(argv.inspect_proxy_address()).out.decode("utf-8", "replace").strip()
         spec = argv.TesterSpec(
             args.pass_id, args.tester, args.image, os.getuid(), os.getgid(), proxy, ids,
-            args.bundle, args.docs, tuple(args.corpus), session.inbox, token.TOKEN_PATH,
+            args.bundle, args.docs, candidates.checked_corpus(paths, context, args.corpus), session.inbox, token.TOKEN_PATH,
             args.brief, brief, session.name, context.cli_version, args.dist, args.evidence,
             args.brief == "p5-careless-user",
         )  # fmt: skip
@@ -83,6 +85,7 @@ def _parser() -> argparse.ArgumentParser:
     sub = ap.add_subparsers(dest="action", required=True)
     for name in ("send-token", "remove-token"):
         sub.add_parser(name).add_argument("node")
+    preflight.add_arguments(sub)
     run = sub.add_parser("run")
     run.add_argument("tester")
     run.add_argument("--brief", choices=BRIEFS, required=True)
@@ -109,6 +112,8 @@ def main(argv_: Sequence[str] | None = None) -> int:
             token.copy_to_node(run_command, args.node, token.read_token())
         elif args.action == "remove-token":
             token.remove_from_node(run_command, args.node)
+        elif args.action == "preflight":
+            return preflight.run_cli(args)
         else:
             line, done = launch(args)
             print(line)

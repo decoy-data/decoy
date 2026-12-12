@@ -17,9 +17,9 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 | `wave` | Build priority, independent of release. 1 is built first, 2 next, 3 later. 2.0 needs a compatibility break under [post-1.0-plan.md](post-1.0-plan.md). An item can be wave 1 and still have a later release, or none. Ship order comes from the release tables in [releases-1x.md](releases-1x.md) and `releases-1x/section-*.md`. |
 | `needs` | Items that must ship first. |
 
-Items with a release slot say so in the sentence ("planned for 1.2"). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite.
+Items with a release slot say "(placed)" and link to the placement table in section 5. Items with no slot are grouped for release in [releases-1x/section-5.md](releases-1x/section-5.md). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite in this file. The prerequisites of placed items are in the placement table.
 
-Items on this page: 192 (75 of them point at an existing roadmap row).
+Items on this page: 210 (94 of them point at an existing roadmap row).
 
 Counts per area:
 
@@ -33,7 +33,7 @@ Counts per area:
 - Init and scan: 15
 - Local library and reports: 5
 - Run behavior and reliability: 12
-- Performance and scale: 39
+- Performance and scale: 57
 - Platform and UI: 9
 - Release and distribution: 5
 
@@ -51,10 +51,10 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [X-03] Excel workbooks: read sheets from `.xlsx` as tables and write a masked workbook (sources: groups/connect.md#candidates) {imp: M, size: M, wave: 3}
 - [X-04] XML with path masking: mask XML files by path, including attributes, with safe parsing of untrusted input (sources: groups/connect.md#candidates) {imp: L, size: L, wave: 3}
 - [X-05] Delta Lake and Apache Iceberg tables: read a table version and write a masked table as a new commit (sources: groups/connect.md#candidates) {imp: M, size: L, wave: 3}
-- [SRC-PREFIX] Part files as one table: see the row in [groups/connect.md](groups/connect.md) (planned for 1.2 as fill, decided 2026-12-11) {imp: H, size: M, wave: 1, needs: 64}
+- [SRC-PREFIX] Part files as one table: see the row in [groups/connect.md](groups/connect.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: H, size: M, wave: 1, needs: 64}
 - [F05] Fixed-width streaming: process large fixed-width files without loading them whole (sources: groups/connect.md#F05) {imp: L, size: M, wave: 3}
-- [CSV-SOURCE-ENCODING] Non-UTF-8 CSV sources: see the row in [groups/connect.md](groups/connect.md) {imp: H, size: S, wave: 1}
-- [CSV-TARGET-DIALECT] CSV target options: see the row in [groups/connect.md](groups/connect.md) {imp: M, size: S, wave: 1}
+- [CSV-SOURCE-ENCODING] Non-UTF-8 CSV sources: see the row in [groups/connect.md](groups/connect.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: H, size: S, wave: 1}
+- [CSV-TARGET-DIALECT] CSV target options: see the row in [groups/connect.md](groups/connect.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: S, wave: 1}
 - [FB-001] COBOL copybook import: build a fixed-width layout from a COBOL copybook file (sources: inbox.md#2026-11-19 layout_file note) {imp: L, size: M, wave: 3}
 - [F38] Dataset metadata preserve: keep or redact file and column comments, units and sidecars, opt-in only (sources: 2.0-holding.md#F38) {imp: L, size: M, wave: 3}
 - [X-19] File metadata scrubbing: remove or rewrite hidden metadata such as image EXIF and PDF author fields (sources: groups/mask.md#candidates) {imp: L, size: M, wave: 3}
@@ -87,7 +87,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [F39] OpenLineage export: write run evidence as OpenLineage events for data catalogs (sources: groups/trust.md#F39) {imp: L, size: M, wave: 3}
 - [F40] Plugin SDK: add strategies, providers, detectors, readers and writers from separate packages through a stable contract (sources: groups/mask.md#F40) {imp: M, size: XL, wave: 3}
 - [FB-006] Job-outcome notifications: notify on success as well as failure, and a CLI `--notify` flag (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#7) {imp: L, size: S, wave: 3}
-- [FB-054] Readable-sink protocol for wrapper sinks: a foreign or wrapper sink declares that it can be read back, so a job with relationships can use it without staying resident {imp: L, size: M, wave: 3}
+- [FB-054] Readable-sink protocol for wrapper sinks: a foreign or wrapper sink declares that it can be read back, so a job with relationships can use it without staying resident ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: L, size: M, wave: 3}
 
 ## Masking strategies
 
@@ -100,7 +100,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [F47] Healthcare packs: ready-made journeys, datasets and message packs for healthcare (sources: groups/mask.md#F47) {imp: L, size: L, wave: 3}
 - [F17] Portable disguise bundles: export and import compliance preset bundles between projects (sources: groups/mask.md#F17) {imp: L, size: M, wave: 3}
 - [HC1-CORPORA] Full code-set corpora: ICD-10-CM, HCPCS, NDC and MCC corpora with a dated update path, chosen by config (sources: 2.0-holding.md#HC1-CORPORA; engine repo docs/backlog/hc-1-codeset-slice2-and-hardening-tail.md) {imp: L, size: M, wave: 3}
-- [FB-007] Temporal and decimal Faker sources: deterministic Faker output for date, time and decimal columns (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: M, size: S, wave: 2}
+- [FB-007] Temporal and decimal Faker sources: deterministic Faker output for date, time and decimal columns ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/mask.md#candidates; the platform V2 candidate plan) {imp: M, size: S, wave: 2}
 - [FB-008] NDC therapeutic-chapter derivation: derive a therapeutic chapter from an NDC code through an ATC mapping (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: L, size: S, wave: 3}
 - [FB-009] Wider `windowed_date` range: accept anchors and results outside 1700 to 2200 (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#phase-F) {imp: L, size: S, wave: 3}
 - [FB-010] Conditional hashing of number columns: `when:` hashing on a number column, with a string output for the hashed rows (sources: groups/mask.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#11) {imp: L, size: S, wave: 3}
@@ -133,7 +133,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [FB-016] Certified DP stack for normal users: a differential-privacy fit works on a default install and on a supported Python, not only CPython 3.10 (sources: groups/generate.md#candidates; releases-1x/section-2.md#1.3) {imp: L, size: M, wave: 2}
 - [FB-017] Per-provider options and `unique`: options and a uniqueness switch on `type: provider` columns (sources: groups/generate.md#candidates) {imp: M, size: S, wave: 2}
 - [HC5-FIT-CLI] High-cardinality fit in the CLI: `decoy fit` takes `high_cardinality_columns` (engine half merged) (sources: groups/generate.md#candidates; engine repo docs/backlog/hc-5-cli-fit-wiring.md) {imp: M, size: S, wave: 2}
-- [FB-018] Generate columns on a masked table: add generated columns beside masked ones in one table (sources: groups/generate.md#candidates) {imp: M, size: M, wave: 2}
+- [FB-018] Generate columns on a masked table: add generated columns beside masked ones in one table ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/generate.md#candidates) {imp: M, size: M, wave: 2}
 - [FB-019] Streamed bounded generation: generate 100M-row tables with bounded memory under a new generation version (sources: 2.0-holding.md#Phase F; platform repo docs/backlog/v2-candidate-plan.md#phase-F) {imp: M, size: L, wave: 3, needs: BEHAVIOR-VERSION}
 - [FB-053] Number-type inference for computed columns: infer the number type of a computed column such as `lid * 2`, so a per-parent aggregate does not need `output_type` {imp: L, size: S, wave: 2}
 
@@ -147,14 +147,14 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [78] F10 lock envelope: see the row in [groups/trust.md](groups/trust.md) (planned for 1.11) {imp: L, size: L, wave: 3}
 - [31] DIST-INTEGRITY: see the row in [groups/scan.md](groups/scan.md) (planned for 1.12) {imp: M, size: M, wave: 3}
 - [F12] Customer regression suites: a golden registry and rehearsal run a customer can keep (sources: groups/trust.md#F12) {imp: L, size: L, wave: 3}
-- [FB-020] Source-versus-output compare and leak check: a command that compares a source and its masked output (now the row [SRC-OUT-COMPARE](groups/trust.md), no release yet, decided 2026-12-11) {imp: H, size: M, wave: 1}
+- [FB-020] Source-versus-output compare and leak check: a command that compares a source and its masked output (now the row [SRC-OUT-COMPARE](groups/trust.md), [placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: H, size: M, wave: 1, needs: see the placement table}
 - [FB-021] Support bundle as Parquet: write support bundle data as Parquet, old format stays default (sources: groups/trust.md#candidates) {imp: L, size: S, wave: 3, needs: 70}
 
 ## CLI and .decoy language
 
 - [LANG-SIDECAR] Compiled-YAML sidecar: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: L, size: S, wave: 1}
 - [PIPE-PARAMS] Pipeline parameters: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: H, size: M, wave: 1}
-- [OPTIONAL-TABLES] Optional tables and columns: see the row in [groups/config.md](groups/config.md) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
+- [OPTIONAL-TABLES] Optional tables and columns: see the row in [groups/config.md](groups/config.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
 - [INIT-RULES] User rule files for init: see the row in [groups/config.md](groups/config.md) (planned for 1.1) {imp: M, size: M, wave: 1}
 - [PROJECT-LAYOUT] Project folder layout: see the row in [groups/config.md](groups/config.md) (planned for 1.2) {imp: M, size: M, wave: 2, needs: PIPE-PARAMS}
 - [BEHAVIOR-VERSION] Behavior version key: one key for generation, detection and profiling; no key means 1.0 behavior (planned for 1.1) (sources: releases-1x/section-1.md#1.1) {imp: H, size: M, wave: 1}
@@ -165,9 +165,9 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [F11] Output ordering and byte reproducibility: opt-in stable row order and identical bytes between runs (sources: 2.0-holding.md#F11) {imp: M, size: M, wave: 3}
 - [WIDE-SIGNATURES] Config objects for the engine API: config objects beside the wide `run_pipeline` and `stream_table` signatures (sources: 2.0-holding.md#WIDE-SIGNATURES) {imp: L, size: M, wave: 2.0}
 - [FB-022] `decoy convert` suggestions: write the column classifier's type guesses as suggested rules in a `.decoy` file (sources: groups/config.md#candidates) {imp: L, size: S, wave: 3}
-- [FB-023] New helper commands: `secret generate`, `ci init`, `subset init`, `report summary` and help panels (sources: inbox.md#first-user QA) {imp: M, size: S, wave: 2}
-- [FB-024] Sample preview and dry run: `decoy run --dry-run` and a deterministic sample preview (sources: groups/run.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 1}
-- [FB-055] Hard-link-aware layout identity: two hard-linked target names count as separate destinations where the writer can keep them apart; today the layout gate refuses them {imp: L, size: M, wave: 3}
+- [FB-023] New helper commands: `secret generate`, `ci init`, `subset init`, `report summary` and help panels ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: inbox.md#first-user QA) {imp: M, size: S, wave: 2}
+- [FB-024] Sample preview and dry run: `decoy run --dry-run` and a deterministic sample preview ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/run.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 1}
+- [FB-055] Hard-link-aware layout identity: two hard-linked target names count as separate destinations where the writer can keep them apart; today the layout gate refuses them ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: L, size: M, wave: 3}
 
 ## Init and scan
 
@@ -177,7 +177,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [32] DRIFT: see the row in [groups/scan.md](groups/scan.md) (planned for 1.2) {imp: H, size: M, wave: 2, needs: 30}
 - [DRIFT-LIGHT] Structure drift check: see the row in [groups/scan.md](groups/scan.md) (planned for 1.2) {imp: H, size: S, wave: 2, needs: 32}
 - [80] F15 bound baseline: see the row in [groups/scan.md](groups/scan.md) (planned for 1.12) {imp: L, size: M, wave: 3, needs: 32}
-- [SCAN-DELIMITER] Delimiter option for scan and init: see the row in [groups/scan.md](groups/scan.md) {imp: M, size: S, wave: 1}
+- [SCAN-DELIMITER] Delimiter option for scan and init: see the row in [groups/scan.md](groups/scan.md) ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: S, wave: 1}
 - [DETECT-PROFILES] Detection profiles: named sets of detectors, thresholds and ML settings that a pipeline picks by name (sources: groups/scan.md#candidates) {imp: L, size: M, wave: 3}
 - [X-09] Secrets detection: detect API keys, JWTs, private keys and connection-string passwords in columns and text (sources: groups/scan.md#candidates) {imp: M, size: M, wave: 3, needs: FB-028}
 - [X-11] Better free-text detection: more detectors, context scoring and an optional zero-shot model, as a new opt-in detector set (sources: 2.0-holding.md#X-11; engine repo docs/backlog/tx-freetext-ner-implementation.md) {imp: M, size: L, wave: 3, needs: FB-028}
@@ -185,7 +185,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [FB-026] Trend and drift analytics: trends across scans and reports (sources: groups/scan.md#candidates) {imp: L, size: M, wave: 3, needs: 30}
 - [FB-027] Relationship discovery from values: find PK and FK relationships by value overlap and add a `relationships detect` command (sources: groups/scan.md#candidates; inbox.md#first-user QA) {imp: H, size: M, wave: 3}
 - [FB-028] Detector set version: record which detector set a scan ran with, so a better default can arrive as a named set (sources: groups/scan.md#candidates) {imp: M, size: S, wave: 2, needs: BEHAVIOR-VERSION}
-- [FB-051] Multi-table drift baseline in CI: the CI drift check accepts a multi-table baseline through a `table:` key in the drift manifest {imp: M, size: S, wave: 2, needs: 29, 32}
+- [FB-051] Multi-table drift baseline in CI: the CI drift check accepts a multi-table baseline through a `table:` key in the drift manifest ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) {imp: M, size: S, wave: 2, needs: 29, 32}
 
 ## Local library and reports
 
@@ -207,7 +207,7 @@ Source paths: bare names such as `groups/connect.md` and `releases-1x.md` are un
 - [F28] Local execution node: an optional local daemon beside the CLI and platform workers (sources: groups/run.md#F28) {imp: L, size: L, wave: 3}
 - [FB-031] Enforced capacity admission: an opt-in mode where F24 refuses a run that would not fit (sources: 2.0-holding.md#F24 enforced admission) {imp: L, size: S, wave: 3}
 - [FB-032] Chunk-level resume: resume inside a table, not only at table level (sources: groups/run.md#candidates) {imp: L, size: L, wave: 3, needs: 85}
-- [FB-033] Subset from non-Parquet sources: subset CSV and other sources, not only Parquet (sources: groups/run.md#candidates) {imp: H, size: M, wave: 2}
+- [FB-033] Subset from non-Parquet sources: subset CSV and other sources, not only Parquet ([placed](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) (sources: groups/run.md#candidates) {imp: H, size: M, wave: 2}
 - [FB-052] Progress events on the chunked mask route: `decoy run --chunked` emits mask phase events, so a trace and the progress display show the mask phases {imp: M, size: S, wave: 1}
 
 ## Performance and scale
@@ -222,10 +222,28 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [FF-NATIVE-SEAM] Native seam on the full-frame route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1}
 - [UNIFIED-MULTI-TABLE] Unified native slice per table in a multi-table job with no FK: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
 - [PER-COLUMN-ROUTING-S2] Shared full-frame pass: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
-- [OOC-NATIVE-GAPS] Three native gaps on out-of-core and sequential FK routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
+- [OOC-NATIVE-GAPS] Three native gaps on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-QUARANTINE] Quarantine on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2}
 - [OOC-DATE-BUCKET] Out-of-core `date_shift` and bucketize, so large FK jobs with dates stay on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-QUARANTINE}
 - [MIXED-ARROW-ECHO] Mixed route accepts generated nulls: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTING-END-STATE] One written routing target: one decider, one value-free decision record: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 1}
+- [RUN-EVENTS] Value-free run events, one vocabulary on every route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 1, needs: ROUTING-END-STATE}
+- [POSTMASK-KEYCHECK] Key counts during masking, not a second DuckDB read: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1}
+- [OOC-FROM-PARENT] `from_parent` on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: OOC-QUARANTINE}
+- [FK-LINK-NO-LOOKUP] Child key from the source value with no parent lookup: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: FK-FINAL-PARENT-READ}
+- [SEQ-RETIRE] Retire the sequential route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT, OOC-DATE-BUCKET}
+- [DATE-SHIFT-GLUE] Remove the Python glue around the `date_shift` kernel: see the row in [groups/run.md](groups/run.md) {imp: M, size: S, wave: 1, needs: RUST-DATE-TEXT}
+- [PARQUET-WRITE-TUNE] Parquet write tuning: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [EVIDENCE-HASH-NATIVE] Evidence hashing in Rust: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTE-PROBE-WORKER] Confirm and remove or reuse the separate probe worker: see the row in [groups/run.md](groups/run.md) {imp: L, size: S, wave: 2}
+- [ROUTE-RECORD] One value-free decision record every output reads: see the row in [groups/run.md](groups/run.md) {imp: H, size: L, wave: 1, needs: ROUTING-END-STATE}
+- [OOC-COLUMN-FALLBACK] A Python column on the out-of-core route without moving the table: see the row in [groups/run.md](groups/run.md) {imp: H, size: M, wave: 1, needs: OOC-QUARANTINE}
+- [OOC-TRANSFORMS] Table transforms on the out-of-core route: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-COLUMN-FALLBACK}
+- [LINKED-CHECKS-BOUNDED] Fidelity report and output check on linked jobs without full_frame: see the row in [groups/run.md](groups/run.md) {imp: M, size: L, wave: 2, needs: UNIFIED-MULTI-TABLE}
+- [ROUTE-SET] Three routes per table group, `mixed` retired, one byte rule and one memory budget: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: ROUTE-RULES}
+- [OOC-SELF-REF] Self-referencing keys on out-of-core: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: OOC-FROM-PARENT}
+- [BOUNDED-PRICE] Price the unbounded parts of bounded routes: see the row in [groups/run.md](groups/run.md) {imp: M, size: M, wave: 2, needs: WHOLE-COLUMN-PREPASS}
+- [GEN-FAKER-POOL] Default generated `faker` column draws from a pool; same-seed output may change, so it waits for BEHAVIOR-VERSION unless the plan proves equal bytes: see the row in [groups/generate.md](groups/generate.md) {imp: H, size: M, wave: 1, needs: GEN-ONE-DRAW}
 - [ARROW-MOVE] Arrow `shuffle` and `bucketize`: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: M, wave: 2}
 - [EXPR-ENGINE] Expression engine: see the row in [groups/mask.md](groups/mask.md) {imp: M, size: L, wave: 2}
 - [KEYED-ID-NATIVE] Native keyed identifiers: see the row in [groups/mask.md](groups/mask.md) {imp: H, size: M, wave: 1}
@@ -244,7 +262,7 @@ All items keep output bytes the same unless the sentence says otherwise.
 - [GEN-POOL-WIDEN] Wider Faker pools and pooled `address_full`, only for configs that set the behavior version (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 2, needs: BEHAVIOR-VERSION}
 - [GEN-POOL-CACHE] Faker pool cache: cache the pool build, only if a bench shows the build matters (sources: ../ROADMAP.md#generation speed program) {imp: L, size: S, wave: 3}
 - [FB-034] Multi-hop FK chains: composite multi-hop foreign-key chains run instead of a coded decline (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#6) {imp: M, size: L, wave: 2}
-- [FB-035] FK cycles on the bounded route: cross-table FK cycles run on the bounded sequential route (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#8) {imp: L, size: L, wave: 3}
+- [FB-035] Cross-table FK cycles use `full_frame` when they fit. Otherwise G28 calls for the R7 refusal. It gives the estimate, budget and host limit in bytes when priced, or only a registered reason code when unpriced. (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#8) {imp: L, size: L, wave: 3}
 - [FB-036] Bounded reorder for large parents: a partitioned join so very large parent tables stay bounded and fast (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#9) {imp: M, size: L, wave: 2}
 - [FB-037] Nested and arbitrary-N relationships out of core (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#secondary) {imp: L, size: L, wave: 3}
 - [FB-038] Mixed-job composite FK keys: composite keys in a generate-plus-mask job (sources: groups/run.md#candidates; platform repo docs/backlog/v2-candidate-plan.md#phase-F) {imp: L, size: M, wave: 3}

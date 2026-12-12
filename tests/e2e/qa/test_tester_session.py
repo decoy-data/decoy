@@ -164,9 +164,12 @@ def args(
     refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
     (run / "pass-1" / "refusal.json").write_text(refusal.dumps())
     ctx = findings.HarnessContext(
-        tester="p2", layer="L1", persona="P2", group="run", platform="linux-x86_64",
+        tester="p2", layer="L3", persona="P2", group="run", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
+        corpus_item="single-csv-s",
     )  # fmt: skip
+    corpus = run / "pass-1" / "corpus" / "single-csv-s"
+    corpus.mkdir(parents=True)
     (tmp_path / "ctx.toml").write_bytes(ctx.dumps())
     bundle = tmp_path / "bundle"  # the shipped layout: `decoy` at the root, `python/` beside it
     (bundle / "python").mkdir(parents=True)
@@ -177,7 +180,7 @@ def args(
     return argparse.Namespace(
         tester="p2", brief="p2-data-engineer", pass_id="pass-1", run_root=run,
         findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml",
-        image=node["image"], bundle=bundle, docs=docs, corpus=[], evidence=None, dist=None,
+        image=node["image"], bundle=bundle, docs=docs, corpus=[corpus], evidence=None, dist=None,
         briefs=BRIEFS, ids=2, time_box=1,
     )  # fmt: skip
 
@@ -191,11 +194,13 @@ def test_a_stub_agent_publishes_one_finding_and_a_second_session_gets_its_own_id
     stored = sorted((args.findings_root / "pass-1").glob("*.toml"))
     assert [p.stem for p in stored] == list(first.ids)
 
-    first_result = (args.run_root / "pass-1" / "p2" / "s1" / "result.toml").read_bytes()
+    first_result = (args.run_root / "pass-1" / "testers" / "p2" / "s1" / "result.toml").read_bytes()
     line, second = launch.launch(args)
     assert second.exit_code() == 0, line
     assert "session=s2" in line and not set(first.ids) & set(second.ids)
-    assert (args.run_root / "pass-1" / "p2" / "s1" / "result.toml").read_bytes() == first_result
+    assert (
+        args.run_root / "pass-1" / "testers" / "p2" / "s1" / "result.toml"
+    ).read_bytes() == first_result
     assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 2
     left = podman("ps", "-a", "-q", "--filter", "label=qa.tester").stdout.strip()
     assert left == "", "no tester container is left behind"

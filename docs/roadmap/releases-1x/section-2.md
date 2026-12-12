@@ -15,18 +15,22 @@ Theme: a security review asks where the keys are, who can read them, and what pr
 | 79b F09 rotation and remap | [mask](../groups/mask.md) | stays in 1.2; CLIENT-KEYS needs its `key_version` | about 4 |
 | RUN-PARAMS | [config](../groups/config.md) | dated input and output paths for scheduled jobs, on the `params` mechanism that PIPE-PARAMS builds in 1.1 (moved to 1.1, decided 2026-12-11); CLIENT-KEYS reads its secret name from a parameter | not sized |
 | CLIENT-KEYS | [mask](../groups/mask.md) | one mask key per client; no plan | not sized |
-| TOKEN-VAULT-MAC | [mask](../groups/mask.md) | keyed MAC and optional encryption at rest (owner 2026-11-24); a new stored-format tag beside the reader for the current format | not sized |
+| TOKEN-VAULT-MAC | [mask](../groups/mask.md) | keyed MAC and optional encryption at rest (decided 2026-11-24); a new stored-format tag beside the reader for the current format | not sized |
 | Crypto inventory | [releases-1x.md](../releases-1x.md) (docs) | one page: each primitive, where Decoy uses it, its standard and its validation status. It is an inventory, not a FIPS 140 validation | docs |
 | 72 F33 | [trust](../groups/trust.md) | C1a and C1b (CLI verification) and the release slice that repins the certified stack. No engine route writes a signed bundle yet, so a signing producer is still missing. Plan the producer before the release calls its evidence signed | 3, plus the producer (not sized) |
 | 30 SCAN-LIB and 32 DRIFT | [scan](../groups/scan.md) | moved with DRIFT-LIGHT, which needs row 32; row 32 needs row 30 | about 4 |
 | DRIFT-LIGHT | [scan](../groups/scan.md) | local inputs first; cloud inputs wait for row 87 (1.8) | not sized |
-| SRC-PREFIX (fill) | [connect](../groups/connect.md) | a folder, glob or cloud prefix of part files as one table; moved from the pool (decided 2026-12-11); needs row 64 (1.1); plan it with the WAREHOUSE.1 multi-part reader; if 1.2 does not fit, it moves to 1.4 | not sized |
+| SRC-PREFIX | [connect](../groups/connect.md) | a folder, glob or cloud prefix of part files as one table; moved from the pool (decided 2026-12-11); plan it with the WAREHOUSE.1 multi-part reader; prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
+| SRC-OUT-COMPARE | [trust](../groups/trust.md) | a command that compares a source with its masked output and reports changed, unchanged and leaked cells; moved from "no release" (decided 2026-12-11), because this is the proof minor. Prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
+| FB-051 multi-table drift baseline in CI | [scan](../groups/scan.md), candidate in [feature-backlog.md](../feature-backlog.md) | the CI drift check accepts a multi-table baseline through a `table:` key; (decided 2026-12-11); prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | about 1 |
+| CSV-SOURCE-ENCODING, SCAN-DELIMITER (the flag), CSV-TARGET-DIALECT | [connect](../groups/connect.md), [scan](../groups/scan.md) | one plan for the three: `encoding` on CSV sources, `--delimiter` and `--encoding` on scan and init, `header` and `delimiter` on CSV targets; moved from "1.x" (decided 2026-12-11); the warning, prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
+| OPTIONAL-TABLES | [config](../groups/config.md) | a table or column marked `optional` is skipped with a coded note when a client's source lacks it; beside CLIENT-KEYS for the multi-client refresh scenario; moved from the pool (decided 2026-12-11); prerequisites and fallback are in the [placement table](section-5.md#corrective-themes-placed-elsewhere) | not sized |
 
 Moved out on 2026-12-11: PIPE-PARAMS to 1.1.
 
 Moved in on 2026-12-10: 83 from 1.7, 72 from 1.10, and 30 and 32 from 1.8. 79b stays. The rest of
 the old 1.2 theme (generate completeness and identifiers) moved back to 1.6. If 1.2 does not fit, the
-proof part (72, 30, 32 and DRIFT-LIGHT) moves to 1.4 as one unit.
+proof part (72, 30, 32 and DRIFT-LIGHT) moves to 1.4 as one unit, with the placed items that need it (see the [placement table](section-5.md#corrective-themes-placed-elsewhere)).
 
 Depends on: the 1.0 part of row 79 (the vault header); 1.1 (row 36, for row 30; PIPE-PARAMS, for CLIENT-KEYS and RUN-PARAMS). The vault format is
 fixed for the life of 1.x.
@@ -44,18 +48,20 @@ lanes, which exist once the 1.0.1 Windows runner (row 6) is in place.
 | PIP-NATIVE-EXTRA, PYPI, PY-VERSIONS | [release](../groups/release.md) | publish on PyPI with companion wheels; add Python 3.13 | about 3 |
 | A certified row on a supported Python | [releases-1x.md](../releases-1x.md) | moved to 1.0 (decided 2026-12-11): PY-FLOOR adds the CPython 3.12 certified row and raises the Python minimum to 3.12 before the freeze, so 1.3 adds no interpreter row | none in 1.3 |
 | 38 L3b-cli, 42 L5b-cli | [library](../groups/library.md) | plans passed | 2 |
-| 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, owner 2026-11-22) | about 1 |
-| 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, owner 2026-11-22) | 1 |
-| 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, owner 2026-11-22) | about 3 |
+| 58b F25 quotas | [run](../groups/run.md) | opt-in, no default quota (moved from 1.0, decided 2026-11-22) | about 1 |
+| 61b DELIV best-effort | [run](../groups/run.md) | DELIV C3 and exit 6; lifts the 1.0 refusal (moved from 1.0, decided 2026-11-22) | 1 |
+| 74b F26 `decoy cleanup` | [run](../groups/run.md) | stage half of E2b, C1a, C1b (moved from 1.0, decided 2026-11-22) | about 3 |
+| FB-024 dry run and sample preview | [run](../groups/run.md), candidate in [feature-backlog.md](../feature-backlog.md) | `decoy run --dry-run` and a deterministic sample output, so a user can see the output without a full run; placed here on 2026-12-11 (decided); prerequisites are in the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
+| FB-023 helper commands | [config](../groups/config.md), candidate in [feature-backlog.md](../feature-backlog.md) | `secret generate`, `ci init`, `subset init`, `report summary` and help panels; placed here on 2026-12-11 (decided); slot, status and prerequisites are in the [placement table](section-5.md#corrective-themes-placed-elsewhere). No plan and no row yet | not sized |
 
 Policy items (findings E6, E7 and E8). They cost no slices in a minor:
 
 - Support window: security fixes go to the newest minor and the minor before it.
-- Windows signing is decided (owner 2026-12-04). Windows ships in 1.0.1 without a code-signing
+- Windows signing is decided (decided 2026-12-04). Windows ships in 1.0.1 without a code-signing
   certificate. The install docs explain how to check the Ed25519 bundle signature. There is no new
   decision.
 - Open question for the owner: reconsider the row 90a image check (a public image that refuses to run
-  without a valid license, owner 2026-11-08) against the licence FAQ. Row 90a does not change until
+  without a valid license, decided 2026-11-08) against the licence FAQ. Row 90a does not change until
   the owner decides.
 - The minor where the connector SDK leaves the experimental tier: to decide.
 
@@ -80,7 +86,7 @@ safe, but a refusal on the main table ends an evaluation.
 | Azure Blob storage | no row yet | Azure Blob as a source and a target, like S3 and GCS, through the object-store seam of row 64. Add a row at the next triage | not sized |
 
 Moved on 2026-12-10: the old 1.4 theme (row 87 and AVRO-ORC) moved back to 1.8. The four items above
-moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX moved to 1.2 as fill
+moved in from the pool. The pool had SRC-PREFIX and CLOUD-CHUNKED beside row 87; SRC-PREFIX moved out
 on 2026-12-11.
 
 Depends on: 1.1 (64 CLI-CLOUD).
@@ -89,11 +95,11 @@ Depends on: 1.1 (64 CLI-CLOUD).
 
 Theme: database to database is the most common test-data use. Competitors list MySQL, SQL Server and
 Snowflake among their standard connectors (evaluation section 3). In this section Decoy reads
-databases. It does not write to them (owner 2026-12-10).
+databases. It does not write to them (decided 2026-12-10).
 
 | Item | Group | What is left | Slices |
 |---|---|---|---|
-| 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, owner 2026-12-10) | about 5 |
+| 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, decided 2026-12-10) | about 5 |
 | DB-NEXT | [connect](../groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
 | SNOWFLAKE | [connect](../groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
 | WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach and multi-part Parquet; it may be the route for DB-NEXT | not sized |

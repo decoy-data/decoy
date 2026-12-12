@@ -43,6 +43,11 @@ def _cell(value: object, kind: str, embed_newline: bool) -> str:
     return text
 
 
+def cell_text(value: object, kind: str) -> str:
+    """The text a delimited file holds for one cell (a float has two decimals)."""
+    return _cell(value, kind, False)
+
+
 def _strings(table: Table, embed_newline: bool = False) -> list[list[str]]:
     return [[_cell(v, c.kind, embed_newline) for v in c.values] for c in table.columns]
 

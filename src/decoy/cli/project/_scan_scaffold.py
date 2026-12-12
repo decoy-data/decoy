@@ -78,14 +78,13 @@ DecoyText = Callable[..., str]
 _REMOTE = "decoy init reads local files only; cloud sources are not supported here."
 _OUTPUT_EXISTS = "The output file already exists."
 _OUTPUT_EXISTS_HINT = "rerun with --yes to replace it."
+# Engine 0.28.15 writes no seed unless one is passed, and the `.decoy` writer refuses a pipeline
+# with none. The scaffold keeps the seed it always had.
+STARTER_SEED = 42
 HEADER_SUSPECT = (
     "A file looks like it has no header row. For one file, run again with --no-header and "
     "--column-names A,B,... (one name per column)."
 )
-
-
-# The `decided_by` values of the engine's ColumnSuggestion, in the order `--json` reports them.
-_DECIDED_BY = ("regex", "classifier", "declared_key", "integer_key", "fallback")
 
 
 @dataclass(frozen=True)
@@ -126,6 +125,7 @@ class Scaffold:
     detectors: list[dict[str, Any]]
     kind: ScaffoldKind = "yaml"
     keyed: bool = False  # the config needs a mask secret; set for every kind
+    link_candidate_count: int = 0  # shared key groups, not columns
 
 
 class _Contained:
@@ -226,7 +226,7 @@ def report_scaffold(
                 "column_count": scaffold.column_count,
                 "suggestion_counts": scaffold.suggestion_counts,
                 "review_count": scaffold.review_count,
-                "link_candidate_count": 0,  # C6 fills this in
+                "link_candidate_count": scaffold.link_candidate_count,
                 "detectors": scaffold.detectors,
                 **placed_members(destination),
             },
@@ -387,12 +387,22 @@ def build_scaffold(
     )
     _check_config(state, config)
     columns = sum(len(t["columns"]) for t in config["tables"])
-    counts = dict.fromkeys(_DECIDED_BY, 0)
+    from decoy_engine.profiling import DECIDED_BY  # the engine owns the `decided_by` vocabulary
+
+    counts = dict.fromkeys(DECIDED_BY, 0)
     for suggestion in starter.suggestions:
         counts[suggestion.decided_by] += 1
     keyed = _mask_secret_guidance.config_is_keyed(config)
     return Scaffold(
-        body, len(config["tables"]), columns, counts, len(starter.notes), members, kind, keyed
+        body,
+        len(config["tables"]),
+        columns,
+        counts,
+        len(starter.notes),
+        members,
+        kind,
+        keyed,
+        link_candidate_count=len(starter.shared_keys),
     )
 
 
@@ -445,7 +455,7 @@ def _starter(
     built = None
     with _Contained() as starting:
         try:
-            built = starter_config(result, targets=targets)
+            built = starter_config(result, targets=targets, seed=STARTER_SEED)
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:

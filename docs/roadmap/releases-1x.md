@@ -172,7 +172,7 @@ Size is added lines, source / tests, against the merge base.
 |---|---|---|---|---|---|---|
 | INTL-IDS.1 | `feat/v1plus-p2.1-check-digit-schemes`, #671; 9 ahead, 93 behind | built, merge main and review | 0 | plan rev 2 PWC; code review round 2 PWC. Visible CI green; ruff, mypy, regression, layers and prove-regression were skipped (draft), so their result is unknown | 177 / 334; S, 1 slice | yes |
 | INTL-IDS.2 | `feat/v1plus-p2.3-national-id-generators`, no PR; 10 ahead, 331 behind | built, port to current main | 5 files, 1 source (`execution/native/_draw_sites_provider_backed.py`); the rest are generated or ledger files | plan rev 2 PWC; code review PWC (4 P2 handled). Last CI 2026-11-06 | 617 / 658 (includes old INTL-IDS.1 commits); S | no (new providers a config can name) |
-| INTL-IDS.3 | `feat/v1plus-p2.4-faker-locales`, no PR; 4 ahead, 331 behind | built, port to current main; 1.x (1.6), since FAKER-MIGRATE closed without it (owner 2026-12-03) | 3 files, no source | plan rev 3; code review not recorded in the inventory | 354 / 336; S | no (changes capability rows) |
+| INTL-IDS.3 | no PR; 4 ahead, 331 behind | built, port to the current default branch; 1.x (1.6), since FAKER-MIGRATE closed without it (decided 2026-12-03) | 3 files, no source | n/a | 354 / 336; S | no (changes capability rows) |
 | EDGE-CASES.1 | `feat/v2-5.4-edge-case-providers`, no PR; 8 ahead, 329 behind | built, port to current main | 6 files, 1 source (the same draw-site catalog file as INTL-IDS.2) | plan rev 3; code review round 2 PWC (3 advisory P2). Not run: the cross-model gate and the full suite | 862 / 707; S | no |
 
 What each does. INTL-IDS.1 adds nine national check-digit schemes (gb_nhs, ca_sin, in_aadhaar, au_tfn,
@@ -379,7 +379,7 @@ vault work, which main has as B-6. None of the DuckDB or warehouse parts exist o
 Landing steps:
 
 1. 86-E0: mark cell e expected-fail (it records that DuckDB `interrupt()` does not cancel the server
-   statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, in Section 4 (owner 2026-12-10; it was 1.11, and 1.9
+   statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, in Section 4 (decided 2026-12-10; it was 1.11, and 1.9
    before the reorder of 2026-11-22), with the watchdog design.
 2. WAREHOUSE.3: merge as docs whenever a platform docs merge is allowed. It is the input to the plans.
 3. WAREHOUSE.1 (release 1.5, with DB-NEXT and SNOWFLAKE): write a fresh plan for the DuckDB attach and the multi-part Parquet reader on the current
@@ -474,7 +474,7 @@ group. It is the last 1.x item and merges on its own.
 ## Release schedule
 
 Carried from #321, updated on 2026-11-22 and cut into four sections on 2026-12-10 (owner,
-[decisions.md](decisions.md)). Changes from #321: rows 24p, 24q and 24s left 1.2 (24p and 24q became
+[decisions.md](decisions.md)). Section 5 was added on 2026-12-11. Changes from #321: rows 24p, 24q and 24s left 1.2 (24p and 24q became
 1.0 rows on 2026-11-19, and 24s closed); row 84 closed; the named speed slots of 2026-11-19
 ([post-1.0-plan.md](post-1.0-plan.md)) are placed; the seven categories above are slotted; two new
 minors (databases and copula) were added on 2026-11-22.
@@ -484,7 +484,8 @@ Order history. On 2026-11-22, after the V2-to-V1 evaluation (vault
 before the copula and anonymity releases, and moved the copula from 1.10 to 1.6. On 2026-12-10 the
 owner cut the releases into the four sections below. Each section says which rows moved.
 
-The releases after 1.0 come in four sections, in this order:
+The releases after 1.0 come in five sections. Sections 1 to 4 are in this order; Section 5 runs beside
+them:
 
 | Section | Releases | What it holds |
 |---|---|---|
@@ -492,12 +493,13 @@ The releases after 1.0 come in four sections, in this order:
 | [2. Enterprise ready](#section-2-enterprise-ready-about-12-to-15) | about 1.2 to 1.5 | secrets and keys, proof, larger runs with vaults and buckets, Azure Blob, install methods and support policy, database and warehouse sources (read only) |
 | [3. Breadth](#section-3-breadth-about-16-to-113) | about 1.6 to 1.13 | generate completeness, joint-distribution synthesis, file formats, masking options and policy, quality contracts and privacy risk, the rest of the evidence work, scan baselines, nested data |
 | [4. Later](#section-4-later) | after Section 3 | database write-back and application-ready databases, the platform restart, the pool, 2.0 |
+| [5. Backlog releases](#section-5-backlog-releases) | beside Sections 1 to 4 as fill, then after Section 4 | the feature-backlog items with no release and the corrective themes that no scheduled row needs first, in parallel lanes |
 
-The sections and their order are the owner's call of 2026-12-10. The minor numbers inside a section
+The sections and their order were decided 2026-12-10; Section 5 was decided 2026-12-11. The minor numbers inside a section
 may still shift: under the pre-release rule, no product decision is locked until the release is
 called.
 
-Rules for all four sections:
+Rules for Sections 1 to 4:
 
 - The TNR placement of 2026-12-10 (CLI #583) stands. The TNR rows are fill. STRUCTURE-REVIEW comes
   last, after every other 1.x item.
@@ -523,7 +525,7 @@ How to read it:
 - Dates are not given. A minor is planned as two to three weeks of work.
 
 1.0 itself is not 1.x. The V2-to-V1 cut added the 1.0 rows NESTED-FREEZE and FIT-CODES-TEXT. No built
-item of this program is in 1.0: INTL-IDS.3 did not land with FAKER-MIGRATE (owner 2026-12-03) and is
+item of this program is in 1.0: INTL-IDS.3 did not land with FAKER-MIGRATE (decided 2026-12-03) and is
 now a 1.x item in 1.6.
 
 Dependencies across the sections:
@@ -537,7 +539,7 @@ Dependencies across the sections:
   87 (1.8), so its local inputs come first.
 - 1.5 holds 64b and its Postgres CI lane, which row 86 F01 (Section 4) needs.
 - 1.10 holds F35, which comes before F32 in 1.11 (owner Q5, 2026-11-08). F36 slice 4 comes after F32
-  E1b, so it is in 1.11 too (registry chain order, owner 2026-11-03).
+  E1b, so it is in 1.11 too (registry chain order, decided 2026-11-03).
 - 1.13 (82 F07, NESTED-NATIVE) uses the path grammar that 1.0 row NESTED-FREEZE fixes.
 - The copula (1.7) depends on no other 1.x release. The anonymity stack (1.10) needs only F35, which
   is in the same release.
@@ -546,7 +548,7 @@ Dependencies across the sections:
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (owner 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
+| 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (decided 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
 | 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
 | 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus PIPE-PARAMS not sized | yes |
@@ -565,8 +567,8 @@ target of E1 (Section 4) and the platform restart date of E4 (Section 4).
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; SRC-PREFIX (fill) | about 15, plus 5 rows not sized | yes |
-| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13 | yes |
+| 1.2 | Secrets, keys and proof | 83, 79b, RUN-PARAMS, CLIENT-KEYS, TOKEN-VAULT-MAC, a crypto inventory; 72, 30, 32, DRIFT-LIGHT; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 16, plus 10 rows not sized | yes |
+| 1.3 | More ways to install, and support policy | 90a, 38, 42, PIP-NATIVE-EXTRA; candidates PYPI, PY-VERSIONS; scope cut: 58b, 61b, 74b; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)); the support window (the certified row on a supported Python moved to 1.0 as PY-FLOOR, decided 2026-12-11) | about 13, plus placed backlog items not sized | yes |
 | 1.4 | Larger runs with vaults and buckets | VAULT-STREAM, TOKENIZE-CHUNKED, CLOUD-CHUNKED, Azure Blob storage | not sized; needs plans | yes |
 | 1.5 | Database and warehouse sources, read only | 64b, DB-NEXT (MySQL or SQL Server), SNOWFLAKE; WAREHOUSE.1, WAREHOUSE.3; digest pins for custom providers | not sized; needs plans | yes |
 
@@ -582,9 +584,9 @@ So the section runs to 1.13 for now. The owner named "about 1.6 to 1.10".
 
 | Release | Theme | Headline rows and 1.x items | Size (slices) | Engine release |
 |---|---|---|---|---|
-| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed) | about 10 | yes |
+| 1.6 | Generate completeness and identifiers | 24qb, FIT-DATE-SHAPE, FIDELITY-ONE-INFERENCE; INTL-IDS.2, INTL-IDS.3, EDGE-CASES.1 (24r and 24n are closed); plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 10, plus placed backlog items not sized | yes |
 | 1.7 | Joint-distribution synthesis | COPULA.1 to COPULA.3, COPULA.5, COPULA.6 (COPULA.4 not needed); candidate F48 | about 10 (COPULA.5 and .6 not sized) | yes |
-| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2 | about 13 | yes |
+| 1.8 | More file sources and formats | 87; AVRO-ORC.1, AVRO-ORC.2; plus placed backlog items ([placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere)) | about 13, plus placed backlog items not sized | yes |
 | 1.9 | Policy and date options | 81 with 24zt; DATE-ENTITY.1 | about 8 | yes |
 | 1.10 | Quality contracts and privacy risk | 69, 68 (without its slice 4 registry); ANON.1 to ANON.9 | about 17 | yes |
 | 1.11 | Evidence, the rest | 78, 70, then the 68 F36 slice 4 registry | about 9 | yes |
@@ -595,9 +597,21 @@ Detail for each release: [section-3.md](releases-1x/section-3.md).
 
 ### Section 4: Later
 
-Owner, 2026-12-10: database writes wait for a while. Reading comes first (Section 2).
+Decided 2026-12-10: database writes wait for a while. Reading comes first (Section 2).
 
 Detail for each release: [section-4.md](releases-1x/section-4.md).
+
+### Section 5: Backlog releases
+
+Decided 2026-12-11: work both backlogs, slot each item where it makes sense, and group the items so that
+the work flows and can run in parallel. Section 5 holds the feature-backlog items with no release and
+the corrective themes that no scheduled row needs first. The work is cut into lanes by code area, each
+lane into ordered steps (fix first, then build), and a release batch takes the next step from several
+lanes. A batch ships as fill in an earlier minor or as its own minor after Section 4. It never delays a
+row of Sections 1 to 4. The backlog items that belong earlier moved into Sections 1 to 3 on the same
+day ([decisions.md](decisions.md)); Section 5 is what is left. No Section 5 release is called.
+
+Detail: [section-5.md](releases-1x/section-5.md).
 
 ## The upgrade path
 
@@ -627,22 +641,8 @@ The update channel point from #321 is now 1.0 row UPGRADE-KEY ([release](groups/
 
 ## Corrective backlog by bucket and theme
 
-The vault file `handoffs/V2-CORRECTIVE-BACKLOG.md` holds the corrective backlog. Counts are in
-[post-1.0-plan.md](post-1.0-plan.md). This page does not copy the entries. It says where each theme goes
-when it is triaged.
-
-| Bucket | Themes | Goes to |
-|---|---|---|
-| 1.x minor (17) | generate options (renamed parent with `condition_on`, number-type inference, `unique_together`) | 1.6 fill |
-| | run and observability (`RouteSummary` and cap contract exports, a public subset guard, the subset signal in `decoy.mask()` and `tokenize`) | 1.1 fill |
-| | connectors (one retry choke point, a readable-sink protocol for wrapper sinks) | 1.8 fill |
-| | scan and post-scan (multi-table drift baseline, all-null key columns, gate memory pressure read as out of memory) | 1.12 fill |
-| | library and layout (writer sentry edge cases, fsck repair of special files, hard-link-aware layout identity) | 1.3 fill (L3b, L5b) |
-| | web client `default_by` | [platform-parked.md](platform-parked.md) |
-| either | new refusals and changed reason strings | 1.x if they only warn or add a reason beside the old one, in the minor that touches the code; listed as a class in [2.0-holding.md](2.0-holding.md) |
-| patch | review notes from POSTSCAN, DUP-FREEZE, F21, F22, H-1, CLI-CLOUD, SUB-RUN, LIB, the Rust companion audit, distribution-model QA, CI and tooling | 1.0.x patches, by theme |
-| V1 (16) | entries that say they stay V1 | check each against the three 1.0 tests; a live one becomes a 1.0 row, else it is 1.x |
-| check (10) | owner questions and missing facts | inbox at the next triage |
+The current corrective backlog is in [corrective-backlog.md](corrective-backlog.md), one file per area in [corrective/](corrective/).
+Where each theme goes, and the counts by bucket, are in the [placement table](releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 
 ## Not verified
 

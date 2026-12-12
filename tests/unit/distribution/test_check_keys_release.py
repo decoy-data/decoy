@@ -17,6 +17,7 @@ from tests.conftest import ReleasePins, public_pem
 from tests.unit.distribution._helpers import INSTALL_SH, write_key
 
 from decoy.distribution import key_rotation, release_key, signing
+from decoy.distribution.release_identity import SITE_ORIGIN
 
 PASSPHRASE = "throwaway-pass"
 OK = "release keys ok"
@@ -252,7 +253,7 @@ def _built(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict:
     (dist / f"{name}.sha256").write_text(hashlib.sha256(b"x").hexdigest() + f"  {name}\n")
     out = tmp_path / "version.json"
     argv = ["--version", "1.0.0", "--min-supported", "1.0.0", "--dist", str(dist)]
-    argv += ["--base-url", "https://decoy.dev/cli", "--out", str(out)]
+    argv += ["--base-url", f"{SITE_ORIGIN}/cli", "--out", str(out)]
     assert make_version_document.main(argv) == 0
     return json.loads(out.read_bytes())
 

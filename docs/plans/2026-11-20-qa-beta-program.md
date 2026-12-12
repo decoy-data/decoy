@@ -366,7 +366,7 @@ Core only (decided 2026-11-10): the leak checker, the finding writer, the fetche
 | `tests/e2e/qa/test_proxy_rules.py` | AT-14 allow and deny tests (need Podman; run on the Dell) | same new row |
 | `tests/e2e/qa/test_tester_session.py` | the Dell end-to-end test: real image, stub agent, two sessions for one tester (needs Podman; runs on the Dell) | same new row |
 
-Nothing goes under `src/`. `scripts/qa/` is not in the wheel. It does not import private product modules. No module exceeds 400 lines. The package has fewer than 10 direct Python modules. The `corpus`, `invariants` and `sandbox` concerns use named subpackages.
+Nothing goes under `src/`. `scripts/qa/` is not in the wheel. It does not import private product modules. No module exceeds 400 lines. The package has 13 direct Python modules after the S3 slices (the S3 plan, section 6); a later slice moves `matrix.py` into a subpackage. The `corpus`, `invariants` and `sandbox` concerns use named subpackages.
 
 Original estimate: 30 to 36 new or changed files and about 3,600 hand-written lines. New public tooling names are `findings.py write`, `findings.py publish`, `publish_private_once` and the invariant ids I1 to I7. Size estimates are for review planning, not caps (decided 2026-11-20 evening: "I don't care how long it is"). There is no program line ceiling. Each slice keeps its own estimate in section 13. A slice that runs well past its estimate (more than 20 percent) gets a scope check by the orchestrator, who confirms the extra lines are in scope and not a copied mechanism. It is not a stop. Re-baseline 2026-11-20: S1a came in near 3,500 lines; S1b is estimated at 1,700; S2 at 4,150.
 

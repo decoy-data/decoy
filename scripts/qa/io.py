@@ -19,6 +19,7 @@ from __future__ import annotations
 import contextlib
 import fcntl
 import os
+import shutil
 import stat
 import tempfile
 from collections.abc import Iterator
@@ -27,7 +28,8 @@ from pathlib import Path
 PRIVATE_FILE = 0o600
 PRIVATE_DIR = 0o700
 PRIVATE_EXEC = 0o700  # a launcher-owned script, runnable by this user only
-MAX_TREE_BYTES = 64 * 1024 * 1024  # the most `copy_private_tree` will copy
+MAX_TREE_BYTES = 64 * 1024 * 1024  # the most `copy_private_tree` copies unless told otherwise
+COPY_CHUNK = 1024 * 1024
 
 
 class AlreadyPublished(FileExistsError):
@@ -240,11 +242,12 @@ def append_private_line(path: Path, line: str) -> None:
         os.close(fd)
 
 
-def copy_private_tree(source: Path, dest: Path) -> None:
+def copy_private_tree(source: Path, dest: Path, *, unbounded: bool = False) -> None:
     """Copy the regular files under `source` into a new private tree at `dest`.
 
     A symlink or special file is refused (it could point outside the folder), the owner exec bit
-    is kept so a repro script still runs, and the total size is capped at `MAX_TREE_BYTES`.
+    is kept so a repro script still runs, and the total size is capped at `MAX_TREE_BYTES` (unless
+    `unbounded`, for a tree whose size the caller verifies another way, such as a corpus item). Files are copied in chunks, so a large file is never held whole in memory.
     """
     source, dest = Path(source), Path(dest)
     _ensure_parents(dest)
@@ -258,10 +261,13 @@ def copy_private_tree(source: Path, dest: Path) -> None:
             continue
         info = path.stat()
         total += info.st_size
-        if total > MAX_TREE_BYTES:
+        if not unbounded and total > MAX_TREE_BYTES:
             raise ValueError("refused: the folder is over the size cap")
         mode = PRIVATE_EXEC if info.st_mode & stat.S_IXUSR else PRIVATE_FILE
-        publish_private_once(dest / relative, path.read_bytes(), mode=mode)
+        with staged_private(dest / relative, mode) as staged, path.open("rb") as handle:
+            while chunk := handle.read(COPY_CHUNK):
+                staged.write(chunk)
+            staged.publish()
 
 
 @contextlib.contextmanager
@@ -326,3 +332,12 @@ def open_private_capture(path: Path, *, inheritable: bool = False) -> int:
             os.unlink(path)
         raise
     return fd
+
+
+def discard_tree(path: Path) -> None:
+    """Remove a folder this process just made, after a failed step, so no partial pass is left.
+
+    Errors are ignored: it runs on a failure path, and a leftover is found by the next `init`,
+    which refuses an existing pass folder.
+    """
+    shutil.rmtree(path, ignore_errors=True)

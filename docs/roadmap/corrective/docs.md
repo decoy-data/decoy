@@ -6,7 +6,7 @@ Part of the corrective backlog: [index](../corrective-backlog.md). Item format a
 
 Themes (added 2026-12-11; the counts come from keyword matching, so read them as rough):
 
-1. Contract, strategy and reference pages behind the code: about 17 items, imp H, size M. Generate the capability and strategy tables from the operator registry and the reason registry, so they cannot fall behind. This is the same source the proof page and the docs lane use. Fix the contract page by hand.
+1. Contract, strategy and reference pages behind the code: about 17 items, imp H, size M. Generate the capability and strategy tables from the operator registry and the reason registry, so they cannot fall behind. This is the same source the proof page and the docs lane use. Fix the contract page by hand. Placed 2026-12-11: see the [placement table](../releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 2. Roadmap and shipped-log rows: about 10 items, imp L, size S. Batch into the next roadmap pull request.
 3. Changelog lines: about 5 items, imp L, size S. Fix in the next release notes pass.
 4. Stale comments and docstrings: about 17 items, imp L, size S. Fix on touch.

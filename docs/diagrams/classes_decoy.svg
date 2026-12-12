@@ -3252,19 +3252,20 @@
 <!-- decoy.cli.project._scan_scaffold.Scaffold -->
 <g id="node200" class="node">
 <title>decoy.cli.project._scan_scaffold.Scaffold</title>
-<polygon fill="none" stroke="black" points="40222.88,-492.12 40222.88,-688.62 40469.12,-688.62 40469.12,-492.12 40222.88,-492.12"/>
-<text xml:space="preserve" text-anchor="start" x="40317.5" y="-671.33" font-family="Times,serif" font-size="14.00">Scaffold</text>
-<polyline fill="none" stroke="black" points="40222.88,-663.38 40469.12,-663.38"/>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-646.08" font-family="Times,serif" font-size="14.00">body : str</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-628.83" font-family="Times,serif" font-size="14.00">column_count : int</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-611.58" font-family="Times,serif" font-size="14.00">detectors : list[dict[str, Any]]</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-594.33" font-family="Times,serif" font-size="14.00">keyed : bool</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-577.08" font-family="Times,serif" font-size="14.00">kind : Literal</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-559.83" font-family="Times,serif" font-size="14.00">review_count : int</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-542.58" font-family="Times,serif" font-size="14.00">suggestion_counts : dict[str, int]</text>
-<text xml:space="preserve" text-anchor="start" x="40230.88" y="-525.33" font-family="Times,serif" font-size="14.00">table_count : int</text>
-<polyline fill="none" stroke="black" points="40222.88,-517.38 40469.12,-517.38"/>
-<text xml:space="preserve" text-anchor="start" x="40343.75" y="-500.07" font-family="Times,serif" font-size="14.00"> </text>
+<polygon fill="none" stroke="black" points="40222.88,-483.5 40222.88,-697.25 40469.12,-697.25 40469.12,-483.5 40222.88,-483.5"/>
+<text xml:space="preserve" text-anchor="start" x="40317.5" y="-679.95" font-family="Times,serif" font-size="14.00">Scaffold</text>
+<polyline fill="none" stroke="black" points="40222.88,-672 40469.12,-672"/>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-654.7" font-family="Times,serif" font-size="14.00">body : str</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-637.45" font-family="Times,serif" font-size="14.00">column_count : int</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-620.2" font-family="Times,serif" font-size="14.00">detectors : list[dict[str, Any]]</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-602.95" font-family="Times,serif" font-size="14.00">keyed : bool</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-585.7" font-family="Times,serif" font-size="14.00">kind : Literal</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-568.45" font-family="Times,serif" font-size="14.00">link_candidate_count : int</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-551.2" font-family="Times,serif" font-size="14.00">review_count : int</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-533.95" font-family="Times,serif" font-size="14.00">suggestion_counts : dict[str, int]</text>
+<text xml:space="preserve" text-anchor="start" x="40230.88" y="-516.7" font-family="Times,serif" font-size="14.00">table_count : int</text>
+<polyline fill="none" stroke="black" points="40222.88,-508.75 40469.12,-508.75"/>
+<text xml:space="preserve" text-anchor="start" x="40343.75" y="-491.45" font-family="Times,serif" font-size="14.00"> </text>
 </g>
 <!-- decoy.cli.project._init_errors.ScaffoldError -->
 <g id="node201" class="node">

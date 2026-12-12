@@ -47,7 +47,7 @@ class Env:
         refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
         (self.paths.pass_dir / "refusal.json").write_text(refusal.dumps())
         ctx = findings.HarnessContext(
-            tester=TESTER, layer="L1", persona=persona, group="run", platform="linux-x86_64",
+            tester=TESTER, layer="L3", persona=persona, group="run", platform="linux-x86_64",
             cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab", corpus_item="single-csv-s",
         )  # fmt: skip
         self.session = Session.create(self.paths)
@@ -193,7 +193,7 @@ def test_skipped_entries_each_make_one_refused_event(env: Env) -> None:
 
 def _context_file(env: Env, tmp_path: Path, **over: str) -> Path:
     base = {
-        "tester": TESTER, "layer": "L1", "persona": "P1", "group": "run",
+        "tester": TESTER, "layer": "L3", "persona": "P1", "group": "run",
         "platform": "linux-x86_64", "cli_version": "1.0.0", "engine_version": "1.0.0",
         "bundle_digest": "sha256:ab", "corpus_item": "single-csv-s",
     } | over  # fmt: skip

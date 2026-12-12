@@ -10,7 +10,7 @@ import datetime
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, sweep
+from scripts.qa import findings, findings_cli, sweep
 from tests.unit.qa.test_findings import (
     NEEDLES,
     REFUSAL,
@@ -62,9 +62,9 @@ def test_load_refuses_an_empty_token(tmp_path: Path) -> None:
 def test_the_manual_write_path_scans_with_the_token(tmp_path: Path) -> None:
     """`findings write` once loaded only the disk needles, so a token in a candidate got through."""
     clean = _cli_write(tmp_path / "ok")
-    assert findings.main(clean) == 0
+    assert findings_cli.main(clean) == 0
     leak = _cli_write(tmp_path / "leak", full=record(actual=f"saw {TOKEN} here"))
-    assert findings.main(leak) == 1
+    assert findings_cli.main(leak) == 1
     assert not (tmp_path / "leak" / "root").exists()
 
 
@@ -72,7 +72,7 @@ def test_the_manual_write_path_scans_the_token_in_a_repro(tmp_path: Path) -> Non
     argv = _cli_write(tmp_path, full=record(kind="bug", signature="exit-1-crash"))
     repro = tmp_path / "repro.sh"
     repro.write_text(f"curl -H {TOKEN}\n")
-    assert findings.main([*argv, "--artifact", f"repro.sh={repro}"]) == 1
+    assert findings_cli.main([*argv, "--artifact", f"repro.sh={repro}"]) == 1
 
 
 def test_a_pass_dir_that_is_not_the_selected_pass_is_refused_by_write_and_publish(
@@ -83,15 +83,15 @@ def test_a_pass_dir_that_is_not_the_selected_pass_is_refused_by_write_and_publis
     other = pass_dir(tmp_path, needles="onlyinpass2\n", pass_id="pass-2")
     write = _cli_write(tmp_path, full=record(actual="saw onlyinpass2 here"))
     swapped = [str(other) if a == str(run_pass(tmp_path)) else a for a in write]
-    assert swapped != write and findings.main(swapped) == 1
+    assert swapped != write and findings_cli.main(swapped) == 1
     assert not (tmp_path / "root").exists()
     put(tmp_path, record())
     findings.write_triage(tmp_path, "pass-1", "t1-001", "v1")
     args = ["publish", "--root", str(tmp_path), "--pass", "pass-1", "--no-slack"]
     args += ["--records-dir", str(tmp_path / "rec")]
-    assert findings.main([*args, "--pass-dir", str(other)]) == 1
+    assert findings_cli.main([*args, "--pass-dir", str(other)]) == 1
     assert not (tmp_path / "rec").exists()
-    assert findings.main([*args, "--pass-dir", str(run_pass(tmp_path))]) == 0
+    assert findings_cli.main([*args, "--pass-dir", str(run_pass(tmp_path))]) == 0
 
 
 def test_publish_loads_the_pass_dir_and_stops_without_a_usable_token(
@@ -105,7 +105,7 @@ def test_publish_loads_the_pass_dir_and_stops_without_a_usable_token(
     def broken() -> str:
         raise sweep.NothingRead("no token")
 
-    monkeypatch.setattr(findings, "_agent_token", broken)
+    monkeypatch.setattr(findings_cli, "_agent_token", broken)
     assert _cli(tmp_path, "--no-slack") == 2
 
 

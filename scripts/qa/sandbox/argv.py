@@ -29,11 +29,13 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import submission
-from scripts.qa.findings import PASS_ID, VERSION
+from scripts.qa import derived_ids, submission
+from scripts.qa.findings import PASS_ID, TESTER_ID, VERSION
 from scripts.qa.sandbox import SandboxError
 
 TOPOLOGY = Path(__file__).resolve().parents[1] / "proxy" / "topology.toml"
+PROXY_CONF = Path(__file__).resolve().parents[1] / "proxy" / "squid.conf"
+PROXY_CONF_DEST = "/etc/squid/squid.conf"
 
 NET_INTERNAL = "qa-internal"
 NET_EGRESS = "qa-egress"
@@ -72,7 +74,7 @@ STOP_GUEST_SECONDS = "60"
 
 _BY_DIGEST = re.compile(r"[a-z0-9][a-z0-9./_-]*@sha256:[0-9a-f]{64}")
 _TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
-_CHARTER = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
+CHARTER = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
 _NODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 
 
@@ -121,14 +123,14 @@ def load_topology(path: Path = TOPOLOGY) -> Topology:
 
 def check_ids(pass_id: str, tester: str) -> None:
     """The pass and tester ids must fit the finding grammar: they become container and clone names."""
-    if PASS_ID.fullmatch(pass_id) is None or PASS_ID.fullmatch(tester) is None:
+    if PASS_ID.fullmatch(pass_id) is None or TESTER_ID.fullmatch(tester) is None:
         raise SandboxError("the pass id or the tester id is not valid")
 
 
 def container_name(pass_id: str, tester: str, session: str) -> str:
     check_ids(pass_id, session)
     check_ids(pass_id, tester)
-    return f"qa-{pass_id}-{tester}-{session}"
+    return derived_ids.container_name(pass_id, tester, session)
 
 
 def proxy_url(address: str, topo: Topology) -> str:
@@ -181,13 +183,28 @@ def network_egress() -> list[str]:
 
 
 def proxy_run(image: str, conf: Path) -> list[str]:
+    """Start the proxy with `conf` mounted. `conf` is a copy made at proxy start: mounting the
+    repository file itself would let a later edit change what the proxy reads, and a preflight
+    that hashes the mount source would then compare the file with itself."""
+    if Path(conf).resolve() == PROXY_CONF.resolve():
+        raise SandboxError("the proxy must mount a copy of its config, not the repository file")
     return [
         "podman", "run", "-d", "--name", PROXY_NAME,
         "--network", f"{NET_INTERNAL},{NET_EGRESS}",
         "--read-only", "--cap-drop=ALL", "--cap-add=SETUID,SETGID",
-        "--volume", _mount(conf, "/etc/squid/squid.conf"),
+        "--volume", _mount(conf, PROXY_CONF_DEST),
         _by_digest(image),
     ]  # fmt: skip
+
+
+def inspect_proxy_running() -> list[str]:
+    return ["podman", "inspect", "--format", "{{.State.Running}}", PROXY_NAME]
+
+
+def inspect_proxy_conf_source() -> list[str]:
+    """The host path mounted at the proxy's config: the file the running proxy actually read."""
+    fmt = '{{range .Mounts}}{{if eq .Destination "%s"}}{{.Source}}{{end}}{{end}}' % PROXY_CONF_DEST
+    return ["podman", "inspect", "--format", fmt, PROXY_NAME]
 
 
 def inspect_proxy_address() -> list[str]:
@@ -237,7 +254,7 @@ def entry_args(charter: str, ids: tuple[str, ...], share: str) -> list[str]:
 # N4: one tester container.
 def tester_run(spec: TesterSpec, topo: Topology) -> list[str]:
     name = container_name(spec.pass_id, spec.tester, spec.session)
-    if min(spec.uid, 1) < 1 or spec.gid < 0 or _CHARTER.fullmatch(spec.charter) is None:
+    if min(spec.uid, 1) < 1 or spec.gid < 0 or CHARTER.fullmatch(spec.charter) is None:
         raise SandboxError("the user or the charter is not valid")
     if VERSION.fullmatch(spec.cli_version) is None:
         raise SandboxError("the expected CLI version is not valid")

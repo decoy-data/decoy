@@ -14,8 +14,8 @@ import os
 from pathlib import Path
 
 import pytest
-from scripts.qa import findings, launch, sweep, tokenfile
-from scripts.qa.sandbox import Result, SandboxError, result, token
+from scripts.qa import derived_ids, findings, launch, submission, sweep, tokenfile
+from scripts.qa.sandbox import Result, SandboxError, candidates, result, session, token
 from tests.unit.qa._paths import BRIEFS, QA_SCRIPTS
 from tests.unit.qa.test_candidates import candidate_text
 from tests.unit.qa.test_lifecycle import IMAGE, Node, module_sums
@@ -60,19 +60,24 @@ def args(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> argparse.Namespace:
     (pass_dir / "needles.txt").write_text("qamark0042\n")
     refusal = sweep.RefusalSet.build(["Zelda Quinn", datetime.date(2020, 1, 2)])
     (pass_dir / "refusal.json").write_text(refusal.dumps())
+    corpus = pass_dir / "corpus" / "single-csv-s"
+    corpus.mkdir(parents=True)
     write_context(tmp_path / "ctx.toml", persona="P1")
     return argparse.Namespace(
         tester="p1", brief="p1-solo-developer", pass_id="pass-1", run_root=run_root,
         findings_root=tmp_path / "findings", context=tmp_path / "ctx.toml",
-        image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[], evidence=None,
+        image=IMAGE, bundle=tmp_path / "b", docs=tmp_path / "d", corpus=[corpus], evidence=None,
         dist=tmp_path / "dist", briefs=BRIEFS, ids=2, time_box=1,
     )  # fmt: skip
 
 
-def write_context(path: Path, persona: str) -> None:
+def write_context(
+    path: Path, persona: str, tester: str = "p1", corpus_item: str = "single-csv-s"
+) -> None:
     ctx = findings.HarnessContext(
-        tester="p1", layer="L1", persona=persona, group="run", platform="linux-x86_64",
+        tester=tester, layer="L3", persona=persona, group="run", platform="linux-x86_64",
         cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
+        corpus_item=corpus_item,
     )  # fmt: skip
     path.write_bytes(ctx.dumps())
 
@@ -88,7 +93,7 @@ def test_a_run_publishes_every_candidate_and_prints_only_counts_and_ids(args) ->
     )
     assert "value" not in line and "captured" not in line and done.exit_code() == 0
     assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 2
-    folder = args.run_root / "pass-1" / "p1" / "s1"
+    folder = args.run_root / "pass-1" / "testers" / "p1" / "s1"
     assert folder.joinpath("capture.log").read_bytes().startswith(b"captured")
     assert folder.joinpath("capture.log").stat().st_mode & 0o777 == 0o600
     assert not (folder / "inbox").exists() and (folder / "session.toml").is_file()
@@ -111,11 +116,13 @@ def test_ids_are_tester_scoped(args) -> None:
 
 def test_a_second_session_for_the_same_tester_succeeds_with_disjoint_ids(args) -> None:
     _, first = go(args)
-    first_result = (args.run_root / "pass-1" / "p1" / "s1" / "result.toml").read_bytes()
+    first_result = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "result.toml").read_bytes()
     second_line, second = go(args)
     assert "session=s2" in second_line and second.exit_code() == 0
     assert not set(first.ids) & set(second.ids)
-    assert (args.run_root / "pass-1" / "p1" / "s1" / "result.toml").read_bytes() == first_result
+    assert (
+        args.run_root / "pass-1" / "testers" / "p1" / "s1" / "result.toml"
+    ).read_bytes() == first_result
     assert len(list((args.findings_root / "pass-1").glob("*.toml"))) == 4
 
 
@@ -157,14 +164,16 @@ def test_a_failing_sweep_refuses_the_launch_before_any_folder_is_made(args) -> N
     node.hook = lambda cmd: Result(125) if cmd[:2] == ["podman", "ps"] else None
     with pytest.raises(SandboxError, match="launch is refused"):
         go(args, node)
-    assert not (args.run_root / "pass-1" / "p1").exists()
+    assert not (args.run_root / "pass-1" / "testers" / "p1").exists()
 
 
 def test_a_context_file_for_another_tester_is_refused(args) -> None:
     args.tester = "p2"
     with pytest.raises(SandboxError, match="another tester"):
         go(args)
-    assert not (args.run_root / "pass-1" / "p2").exists(), "a bad context leaves no half state"
+    assert not (args.run_root / "pass-1" / "testers" / "p2").exists(), (
+        "a bad context leaves no half state"
+    )
 
 
 @pytest.mark.parametrize("what", ["unreadable context", "missing brief", "persona", "no dist"])
@@ -181,7 +190,7 @@ def test_a_bad_input_creates_no_folder_for_the_tester(args, what: str, tmp_path:
     node = Podman()
     with pytest.raises((SandboxError, findings.ReaderError)):
         go(args, node)
-    assert not (args.run_root / "pass-1" / "p1").exists() and node.calls == []
+    assert not (args.run_root / "pass-1" / "testers" / "p1").exists() and node.calls == []
 
 
 def test_the_brief_and_the_dist_are_mounted_read_only(args) -> None:
@@ -304,3 +313,126 @@ def test_only_argv_builds_container_guest_ssh_or_squid_commands() -> None:
             if isinstance(n, ast.List) and n.elts:
                 first = n.elts[0]
                 assert not (isinstance(first, ast.Constant) and first.value in families), path
+
+
+# AT-31: the checklist group in the context, and the session envelope ------------------------------
+
+
+def context_with(tmp_path: Path, **over: str) -> findings.HarnessContext:
+    base = dict(
+        tester="p1", layer="L1", persona="", group="library", platform="linux-x86_64",
+        cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:ab",
+        checklist_group="LIB", corpus_item="single-csv-s",
+    )  # fmt: skip
+    return findings.HarnessContext(**{**base, **over})
+
+
+def check(tmp_path: Path, **over: str) -> findings.HarnessContext:
+    (tmp_path / "c.toml").write_bytes(context_with(tmp_path, **over).dumps())
+    paths = session.Paths(tmp_path / "runs", "pass-1", "p1")
+    return candidates.checked_context(paths, tmp_path / "c.toml")
+
+
+def test_an_l1_context_with_a_checklist_group_that_maps_to_its_group_is_accepted(tmp_path) -> None:
+    assert check(tmp_path).checklist_group == "LIB"
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"checklist_group": ""},  # L1 needs one
+        {"checklist_group": "SCAN"},  # maps to scan, not library
+        {"checklist_group": "NOPE"},
+        {"layer": "L2", "checklist_group": "LIB"},  # only L1 has one
+        {"layer": "L3", "persona": "P1", "checklist_group": "LIB"},
+    ],
+)
+def test_a_context_whose_checklist_group_does_not_fit_is_refused(tmp_path, over) -> None:
+    with pytest.raises(SandboxError):
+        check(tmp_path, **over)
+
+
+def test_a_context_file_with_an_unknown_field_is_refused(tmp_path) -> None:
+    text = context_with(tmp_path).dumps().decode() + 'extra = "x"\n'
+    with pytest.raises(findings.ReaderError):
+        findings.read_context(text)
+
+
+def test_a_launch_writes_a_session_file_that_reloads_as_written(args) -> None:
+    go(args)
+    saved = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "session.toml").read_text()
+    config = session.SessionConfig.loads(saved)
+    assert config.dumps().decode() == saved and config.charter == "p1-solo-developer"
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda t: t + 'extra = "x"\n',
+        lambda t: t.replace("charter = ", "charter = 1\nold = "),
+        lambda t: t.replace('charter = "p1-solo-developer"', 'charter = "P1 Solo/../"'),
+        lambda t: t.replace("allowed = ", "allowed = 3\nold = "),
+    ],
+)
+def test_a_session_file_with_an_unknown_or_malformed_member_is_refused(args, edit) -> None:
+    go(args)
+    saved = (args.run_root / "pass-1" / "testers" / "p1" / "s1" / "session.toml").read_text()
+    with pytest.raises((SandboxError, findings.ReaderError)):
+        session.SessionConfig.loads(edit(saved))
+
+
+def test_the_longest_tester_id_launches_and_its_findings_reload(args) -> None:
+    longest = "p" * derived_ids.TESTER_ID_MAX
+    args.tester = longest
+    write_context(args.context, persona="P1", tester=longest)
+    line, done = go(args)
+    assert done.exit_code() == 0 and f"tester={longest} findings=2" in line
+    records = list((args.findings_root / "pass-1").glob("*.toml"))
+    assert len(records) == 2 and all(r.stem.startswith(f"{longest}-") for r in records)
+    assert all(submission.ID.fullmatch(r.stem) for r in records)  # every issued id fits the grammar
+    args.tester = "p" * (derived_ids.TESTER_ID_MAX + 1)
+    with pytest.raises(SandboxError):
+        go(args)
+
+
+def test_the_longest_tester_id_can_record_a_refusal_and_a_stall(args) -> None:
+    """Every event id the launcher builds fits the grammar at the longest tester id."""
+    longest = "p" * derived_ids.TESTER_ID_MAX
+    args.tester = longest
+    write_context(args.context, persona="P1", tester=longest)
+    line, _ = go(args, Podman(leak="qamark0042"))
+    assert "findings=0" in line and "refused=2" in line
+    names = sorted(p.stem for p in (args.findings_root / "pass-1" / "events").glob("*.toml"))
+    assert names == [f"{longest}-candidate-refused-{n}" for n in (1, 2)]
+    assert all(submission.ID.fullmatch(n) for n in names)
+    for event in derived_ids.EVENTS:
+        assert submission.ID.fullmatch(derived_ids.event_id(longest, event, 9999))
+
+
+def test_a_launch_mounts_only_the_pass_copy_of_the_testers_item(args) -> None:
+    pass_dir = args.run_root / "pass-1"
+    mine = pass_dir / "corpus" / "single-csv-s"
+    other = pass_dir / "corpus" / "single-tsv-s"
+    live = args.run_root.parent / "live" / "single-csv-s"  # the source folder, never mounted
+    for folder in (other, live):
+        folder.mkdir(parents=True)
+    for bad in (other, live, mine.parent, None):
+        args.corpus = [] if bad is None else [bad]
+        with pytest.raises(SandboxError, match="corpus mount"):
+            go(args)
+    args.corpus = [mine, mine]
+    with pytest.raises(SandboxError, match="corpus mount"):
+        go(args)
+    args.corpus = [mine]
+    node = Podman()
+    go(args, node)
+    mounts = [c for cmd in node.calls for c in cmd if "/opt/qa/corpus/" in c]
+    assert mounts == [f"{mine}:/opt/qa/corpus/single-csv-s:ro"]
+
+
+def test_a_context_with_no_corpus_item_is_refused_even_for_the_corpus_folder(args) -> None:
+    """No `""` default: an item-less context could mount `<pass>/corpus`, every item at once."""
+    write_context(args.context, persona="P1", corpus_item="")
+    args.corpus = [args.run_root / "pass-1" / "corpus"]
+    with pytest.raises(SandboxError, match="no corpus item"):
+        go(args)
