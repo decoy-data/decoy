@@ -77,6 +77,8 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ### Changed
 
+- **The ratchet follows moved keys (RATCHET MK-C1).** `ratchet_check.py` lets a baseline key follow a proven move: a function moved to a new module, or a Markdown file in `old-org-refs` renamed with identical content. The key keeps its baseline count, and a raised count or an edited file is still growth. After the head run, the checker from the base commit runs against the same checkout, and its rejection fails the gate, so a change cannot weaken the checker to excuse its own growth. The vendored `tests/sentry/layout/_moves.py` is re-copied from the engine with its lint fixes. Developer tooling only: no CLI flag, exit code or output change.
+
 - **Release signatures and docs use trydecoy.com.** The signing principal is `decoy-release@trydecoy.com`, the install docs and the version endpoint contract name `trydecoy.com`, and the install docs say the download is not published yet. The error schema `$id` now points at its file in the repository.
 
 - **Compile and gate findings show fixed text, not the engine's message (F31 AC1c).** `decoy run`, `validate`, `validate compile`, `validate preflight`, `subset` and `unmask` print the engine's catalog text for a plan-compile or subset refusal, or the error class when it has none. The code, location, exit code and JSON keys do not change. A plan warning in the compile layer reads `The plan compiled with a warning.`

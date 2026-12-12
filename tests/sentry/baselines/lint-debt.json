@@ -1328,7 +1328,7 @@
   },
   "tests/sentry/_ratchet.py::C901": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",
-   "count": 2
+   "count": 1
   },
   "tests/sentry/_ratchet.py::PLR0912": {
    "reason": "hit present when the lint-debt ratchet was recorded (2026-11-22); may only shrink",

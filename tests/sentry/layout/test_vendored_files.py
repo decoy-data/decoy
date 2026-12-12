@@ -1,10 +1,10 @@
-"""Sentry: the two layout helpers vendored from the engine are pinned by digest.
+"""Sentry: the layout helpers vendored from the engine are pinned by digest.
 
-``_layout.py`` and ``_ratchet_cases.py`` are byte-for-byte copies of the engine's files at
-engine main commit ``096ecfeae3476fc451024481d173011145287a32`` (first vendored at LAYOUT E2). ``PINS`` holds the same digests
-as the engine's own ``test_vendored_files.py``, and the ``ci/vendored.toml`` rows for both files
-must agree with them, so the cross-repository byte check in ``test_ci_lock_installs.py`` covers
-them too. Changing a helper means landing it in the engine first, then re-vendoring here and
+``_layout.py``, ``_moves.py`` and ``_ratchet_cases.py`` are byte-for-byte copies of the engine's
+files at engine main commit ``cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e``. ``PINS`` holds the same
+digests as the engine's own ``test_vendored_files.py``, and the ``ci/vendored.toml`` rows for the
+files must agree with them, so the cross-repository byte check in ``test_ci_lock_installs.py``
+covers them too. Changing a helper means landing it in the engine first, then re-vendoring here and
 updating both the pins and the ledger rows.
 """
 
@@ -21,11 +21,12 @@ else:
 
 LAYOUT = Path(__file__).resolve().parent
 ROOT = LAYOUT.parents[2]
-ENGINE_COMMIT = "6c2b985e3bae1f58b04376a1d86b37f08169ec65"
+ENGINE_COMMIT = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
 
 PINS: dict[str, str] = {
     "_layout.py": "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c",
-    "_ratchet_cases.py": "0305e162f7f3253ed66e90d135c0e511a8c00a95328a137ec6dc7b128115a68d",
+    "_moves.py": "21e40693a5d4b3277cef40b173a2a6323d039de3e5aed509a97461408994455f",
+    "_ratchet_cases.py": "f787fd188a7767a066ae44539128ebda4457d01d00278e42ddbed8aac26c3d08",
 }
 
 
@@ -59,7 +60,7 @@ def test_the_ledger_rows_agree_with_the_pins() -> None:
         assert (row["blob_sha256"], row["commit"]) == (pinned, ENGINE_COMMIT)
 
 
-def test_one_changed_byte_in_either_helper_is_red(tmp_path: Path) -> None:
+def test_one_changed_byte_in_any_helper_is_red(tmp_path: Path) -> None:
     for changed in PINS:
         for name in PINS:
             data = (LAYOUT / name).read_bytes()

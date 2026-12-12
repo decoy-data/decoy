@@ -21,24 +21,12 @@ Ported from decoy-engine ``tests/sentry/_ratchet.py`` (X0a), plus the platform's
 ``created_in`` rules: every baseline names a non-empty ``created_in``, and a first inventory
 must name the slice passed as ``slice_name`` when one is given.
 
-A code move renames baseline keys without adding anything. A baseline may carry a top-level
-``"moved_from": {new_key: old_key}`` map. A gained key is admitted only when the map names an
-old key that was in the merge base, is gone from the head, is named once, and whose base entry
-equals the new head entry exactly. An entry whose new key is already in the base is a leftover
-of a merged move and is ignored. The map is top-level, not inside an entry, because other
-sentries compare entries exactly.
-
-A code split moves one counted key's hits into several files. A baseline may carry a top-level
-``"split_from": {old_key: [new_key, ...]}`` map (CLI-SPLIT). The new keys are admitted only when
-the old key was in the merge base and is gone from the head, every listed new key is a head entry,
-each new entry equals the old one apart from its ceilings, and each ceiling the old entry held
-sums across the new entries to exactly the old value, with each part in ``0..old``. A new key
-named by both maps is a finding, and so is an old key consumed by both a move and a split. A
-move or split must keep the part of the key after the last ``::`` (the lint rule), so one rule
-cannot pay for another, and a moved entry keeps its JSON types (``1`` is not ``true``). A split whose new keys are all already in the
-base is a leftover of a merged split and is ignored. Only a registry row marked ``split = true``
-may carry ``split_from``: the parts of an additive count (lint-debt hits) sum across files, but
-a module size does not, so one oversize ``max`` could otherwise become several.
+A key that only moved is not growth. A baseline may declare a move in a top-level ``moved_from``
+map or a split in ``split_from``, and a lost and a grown key of one sentry may pair by inference
+when their defs and entries match and the old site is gone. The rules are in
+``ratchet/_move_check.py`` (declared maps, inference wiring), ``layout/_moves.py`` (the shared
+move rules) and ``ratchet/_identity.py`` (which sentry keys can move). Each admission prints a
+``<id>: moved <old> -> <new> (declared or inferred; proof)`` line.
 
 A JSON object that repeats a key anywhere in a baseline is a finding: ``json`` would keep only the
 last copy and hide the other.
@@ -62,8 +50,6 @@ else:
 
 REGISTRY = "scripts/dev/sentry_registry.toml"
 BASELINE_DIR = "tests/sentry/baselines"
-# Numeric fields a baseline entry may carry as a count the ratchet lets only fall, each checked.
-CEILING_FIELDS = ("max", "count", "sites")
 # Numeric fields a baseline entry may carry as a floor the ratchet lets only rise.
 FLOOR_FIELDS = ("min",)
 # Baselines whose keys are guards (scalar caps and floors), not debts: a lost key loosens the
@@ -74,9 +60,9 @@ GUARD_KEYS = frozenset({"sentry-limits"})
 _HELPERS: dict[Path, ModuleType] = {}
 
 
-def _helper(name: str) -> ModuleType:
-    """``ratchet/<name>.py``, loaded by path so an extracted checker uses its own copy."""
-    path = Path(__file__).resolve().parent / "ratchet" / f"{name}.py"
+def _helper(name: str, folder: str = "ratchet") -> ModuleType:
+    """``<folder>/<name>.py``, loaded by path so an extracted checker uses its own copy."""
+    path = Path(__file__).resolve().parent / folder / f"{name}.py"
     if path not in _HELPERS:
         spec = importlib.util.spec_from_file_location(f"_ratchet{name}_{len(_HELPERS)}", path)
         if spec is None or spec.loader is None:
@@ -94,6 +80,15 @@ def _integrity() -> ModuleType:
 
 def _bounds() -> ModuleType:
     return _helper("_bounds")
+
+
+def _moves_check() -> ModuleType:
+    return _helper("_move_check")
+
+
+# Numeric fields a baseline entry may carry as a count the ratchet lets only fall, each checked.
+CEILING_FIELDS = _moves_check().CEILING_FIELDS
+_int_field = _moves_check().int_field
 
 
 def _decision_ok(text: object) -> bool:
@@ -323,11 +318,6 @@ def _donor_entries(
     return out, findings
 
 
-def _int_field(entry: dict[str, object], field: str) -> int | None:
-    value = entry.get(field)
-    return value if isinstance(value, int) and not isinstance(value, bool) else None
-
-
 def max_raised(head: object, base: object) -> bool:
     """True when the ceiling of an entry rose, was dropped, or moved to another field.
 
@@ -364,199 +354,6 @@ def bound_loosened(head: object, base: object) -> bool:
     return max_raised(head, base) or min_lowered(head, base)
 
 
-def _same_json(a: object, b: object) -> bool:
-    """JSON equality that keeps types apart: ``1`` is not ``true`` and ``1`` is not ``1.0``."""
-    if type(a) is not type(b):
-        return False
-    if isinstance(a, dict) and isinstance(b, dict):
-        return a.keys() == b.keys() and all(_same_json(a[k], b[k]) for k in a)
-    if isinstance(a, list) and isinstance(b, list):
-        return len(a) == len(b) and all(_same_json(x, y) for x, y in zip(a, b))
-    return a == b
-
-
-def _rule_of(key: str) -> str | None:
-    """The part after the last ``::`` (a lint rule or a symbol), or None for a key without one."""
-    return key.rpartition("::")[2] if "::" in key else None
-
-
-def move_findings(
-    path: str, head: Baseline, base: Baseline | None, gained: frozenset[str]
-) -> tuple[list[str], frozenset[str]]:
-    """Validate ``moved_from`` against the base; return findings and the admitted new keys."""
-    raw = head.moved_from
-    if raw is None:
-        return [], frozenset()
-    if not isinstance(raw, dict):
-        return [f"{path}: moved_from is not an object"], frozenset()
-    findings: list[str] = []
-    admitted: set[str] = set()
-    base_keys = base.keys if base is not None else frozenset()
-    base_entries = base.reasons if base is not None else {}
-    named_olds: dict[str, str] = {}
-    for new, old in sorted(raw.items(), key=lambda kv: str(kv[0])):
-        if (
-            not isinstance(new, str)
-            or not isinstance(old, str)
-            or not new.strip()
-            or not old.strip()
-        ):
-            findings.append(f"{path}: moved_from needs non-empty string keys and values")
-            continue
-        if old in named_olds:
-            findings.append(f"{path}: moved_from names {old} for both {named_olds[old]} and {new}")
-            continue
-        named_olds[old] = new
-        if new not in head.keys:
-            findings.append(f"{path}: moved_from key {new} is not an entry in the head")
-        elif new not in gained:
-            continue  # the move already merged: the key is in the base, so it admits nothing
-        elif old not in base_keys:
-            findings.append(f"{path}: moved_from old key {old} was not in the merge base")
-        elif old in head.keys:
-            findings.append(f"{path}: moved_from old key {old} is still in the head")
-        elif _rule_of(old) != _rule_of(new):
-            findings.append(f"{path}: moved entry {new} changes the rule after :: of {old}")
-        elif not _same_json(base_entries[old], head.reasons[new]):
-            findings.append(f"{path}: moved entry {new} differs from {old} in the merge base")
-        else:
-            admitted.add(new)
-    return findings, frozenset(admitted)
-
-
-def _split_entry_finding(
-    path: str, old: str, old_entry: object, news: list[str], head: Baseline
-) -> str | None:
-    """Why the split of ``old`` into ``news`` is refused, or None when it keeps the total."""
-    held = (
-        [f for f in CEILING_FIELDS if _int_field(old_entry, f) is not None]
-        if isinstance(old_entry, dict)
-        else []
-    )
-    if not held:
-        return f"{path}: split of {old} needs a counted entry (max, count or sites)"
-    assert isinstance(old_entry, dict)
-    rest = {k: v for k, v in old_entry.items() if k not in CEILING_FIELDS}
-    for new in news:
-        entry = head.reasons[new]
-        if not isinstance(entry, dict) or (
-            not _same_json({k: v for k, v in entry.items() if k not in CEILING_FIELDS}, rest)
-            or {f for f in CEILING_FIELDS if f in entry} != set(held)
-            or any(_int_field(entry, f) is None for f in held)
-        ):
-            return f"{path}: split entry {new} differs from {old} in the merge base"
-    for new in news:
-        if _rule_of(new) != _rule_of(old):
-            return f"{path}: split entry {new} changes the rule after :: of {old}"
-    for field in held:
-        why = _split_field_finding(path, old, _int_field(old_entry, field) or 0, field, news, head)
-        if why is not None:
-            return why
-    return None
-
-
-def _split_field_finding(
-    path: str, old: str, cap: int, field: str, news: list[str], head: Baseline
-) -> str | None:
-    """Each part of ``field`` must lie in ``0..cap`` and the parts must sum to ``cap``."""
-    parts: list[int] = []
-    for new in news:
-        entry = head.reasons[new]
-        part = _int_field(entry, field) if isinstance(entry, dict) else None
-        if part is None or not 0 <= part <= cap:
-            return f"{path}: split entry {new}: {field} {part} is outside 0..{cap}"
-        parts.append(part)
-    if sum(parts) != cap:
-        return f"{path}: split of {old}: {field} sums to {sum(parts)}, the merge base holds {cap}"
-    return None
-
-
-def double_spend_findings(path: str, head: Baseline) -> list[str]:
-    """An old key named by both ``moved_from`` and ``split_from``. A key named twice inside one
-    map is the move check's finding (or the repeated-key finding), so it is not repeated here."""
-    moved, split = head.moved_from, head.split_from
-    if not isinstance(moved, dict) or not isinstance(split, dict):
-        return []
-    split_olds = {k for k in [*split, *getattr(split, "dupes", ())] if isinstance(k, str)}
-    shared = {v for v in moved.values() if isinstance(v, str)} & split_olds
-    return [
-        f"{path}: old key {old} is consumed by both moved_from and split_from"
-        for old in sorted(shared)
-    ]
-
-
-def _split_shape_finding(
-    path: str, old: object, news: object, seen: set[str], moved: dict[str, str], head: Baseline
-) -> str | None:
-    """Why one ``split_from`` group is malformed, or None; records its new keys in ``seen``."""
-    if (
-        not isinstance(old, str)
-        or not old.strip()
-        or not isinstance(news, list)
-        or not news
-        or not all(isinstance(n, str) and n.strip() for n in news)
-    ):
-        return f"{path}: split_from needs non-empty string keys and lists of keys"
-    twice = sorted({n for n in news if n in seen or news.count(n) > 1})
-    if twice:
-        return f"{path}: split_from names {', '.join(twice)} twice"
-    seen.update(news)
-    both = sorted(n for n in news if n in moved)
-    if both:
-        return f"{path}: {', '.join(both)} is named by both moved_from and split_from"
-    missing = sorted(n for n in news if n not in head.keys)
-    if missing:
-        return f"{path}: split_from key {', '.join(missing)} is not an entry in the head"
-    return None
-
-
-def split_findings(
-    path: str,
-    head: Baseline,
-    base: Baseline | None,
-    gained: frozenset[str],
-    additive: bool = False,
-) -> tuple[list[str], frozenset[str]]:
-    """Validate ``split_from`` against the base; return findings and the admitted new keys.
-
-    ``additive`` is the registry row's ``split = true``: without it no split is admitted.
-    """
-    raw = head.split_from
-    if raw is None:
-        return [], frozenset()
-    if not additive:
-        return [f"{path}: split_from is not allowed here, the registry row has no split = true"], (
-            frozenset()
-        )
-    if not isinstance(raw, dict):
-        return [f"{path}: split_from is not an object"], frozenset()
-    findings: list[str] = []
-    admitted: set[str] = set()
-    base_keys = base.keys if base is not None else frozenset()
-    moved = head.moved_from if isinstance(head.moved_from, dict) else {}
-    seen: set[str] = set()
-    for old, news in sorted(raw.items(), key=lambda kv: str(kv[0])):
-        why = _split_shape_finding(path, old, news, seen, moved, head)
-        if why is not None:
-            findings.append(why)
-            continue
-        if not any(n in gained for n in news):
-            continue  # the split already merged: its keys are in the base, so it admits nothing
-        if old not in base_keys:
-            findings.append(f"{path}: split_from old key {old} was not in the merge base")
-            continue
-        if old in head.keys:
-            findings.append(f"{path}: split_from old key {old} is still in the head")
-            continue
-        assert base is not None
-        why = _split_entry_finding(path, old, base.reasons[old], news, head)
-        if why is not None:
-            findings.append(why)
-            continue
-        admitted.update(news)
-    return findings, frozenset(admitted)
-
-
 def _fmt(keys: frozenset[str]) -> str:
     return ", ".join(sorted(keys))
 
@@ -581,9 +378,8 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     if sha is None:
         return [f"base commit not found: {base_ref}"], []
     try:
-        base_text = helper.open_input(
-            helper.Side("base", root, helper.BaseTree(root, sha)), REGISTRY
-        )
+        base_tree = helper.BaseTree(root, sha)
+        base_text = helper.open_input(helper.Side("base", root, base_tree), REGISTRY)
     except helper.BaseReadError as exc:
         return [f"cannot read {exc.what} from the {exc.side} commit"], []
     except helper.InputReadError as exc:
@@ -601,7 +397,7 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
     head, parse_findings = parse_registry(reg_text)
     findings += schema + parse_findings
     findings += helper.registry_present(len(base_doc.get("sentry", [])), len(doc.get("sentry", [])))
-    bounds = _bounds()
+    bounds, mc = _bounds(), _moves_check()
     approvals, approval_findings = parse_approvals(reg_text)
     retired_growth, growth_findings = parse_retired_growth(reg_text)
     split_ids = parse_split_ids(reg_text)
@@ -692,14 +488,33 @@ def check(root: Path, base_ref: str, slice_name: str | None = None) -> tuple[lis
                 )
                 findings += lost
                 report += lost_report
-            moved_f, admitted = move_findings(path, head_doc, old_doc, grown)
+            moved_f, admitted = mc.move_findings(path, head_doc, old_doc, grown)
             findings += moved_f
-            grown -= admitted
-            split_f, split_admitted = split_findings(
+            report += [
+                f"{sid}: moved {o} -> {n} (declared; old key gone)"
+                for n, o in sorted(admitted.items())
+            ]
+            grown -= frozenset(admitted)
+            split_f, split_admitted = mc.split_findings(
                 path, head_doc, old_doc, grown, sid in split_ids
             )
-            findings += split_f + double_spend_findings(path, head_doc)
+            findings += split_f + mc.double_spend_findings(path, head_doc)
             grown -= split_admitted
+            if grown and old_doc is not None and sid not in GUARD_KEYS:
+                reserved_old, reserved_new = mc.claimed(head_doc)
+                lost = {
+                    k: e
+                    for k, e in old_doc.reasons.items()
+                    if k not in head_doc.keys and k not in reserved_old
+                }
+                pool = {k: head_doc.reasons[k] for k in sorted(grown - reserved_new)}
+                inferred, inf_report, inf_findings = mc.infer(
+                    sid, root, sha, helper, base_tree, _helper("_moves", "layout"),
+                    _helper("_identity"), lost, pool,
+                )  # fmt: skip
+                grown -= inferred
+                report += inf_report
+                findings += inf_findings
             approved = grown & frozenset(approvals.get(sid, {}))
             report += [
                 f"{sid}: approved growth {k} ({approvals[sid][k]})" for k in sorted(approved)

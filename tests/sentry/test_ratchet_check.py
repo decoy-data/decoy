@@ -297,7 +297,7 @@ def test_two_new_keys_naming_one_old_key_fail(repo: Path) -> None:
     _write(repo, A, _moved(entries, {"n::g": "m::g", "o::g": "m::g"}))
     _assert_red(repo, "moved_from names m::g for both")
     res = _run(repo)
-    assert (res.stdout + res.stderr).count("m::g") == 1, "one problem, one finding"
+    assert res.stderr.count("m::g") == 1, "one problem, one finding"
 
 
 def test_move_from_a_key_not_in_the_base_fails(repo: Path) -> None:
