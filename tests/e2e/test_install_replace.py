@@ -140,14 +140,17 @@ class Channel:
         version: str = "0.2.0",
         serial: int = 5,
         statement: bytes | None = None,
+        url_base: str | None = None,
     ) -> bytes:
         """Serve a document and bundle signed by ``signer``. ``statement`` is committed beside the
-        pins first, so `vd.build_document` embeds it as it does on a release. Returns the bytes."""
+        pins first, so `vd.build_document` embeds it as it does on a release. ``url_base`` names
+        the bundle and signature by that origin instead of `file://`. Returns the bytes."""
         if statement is not None:
             self.pins.statement_file.write_bytes(statement)
         tarball = self._bundle(signer, version)
         data = tarball.read_bytes()
         tarball.with_name(tarball.name + ".sig").write_text(_b64(signer.sign(data)))
+        bundle_url = f"file://{tarball}" if url_base is None else f"{url_base}/{tarball.name}"
         document = vd.build_document(
             latest=version,
             min_supported="0.0.1",
@@ -155,9 +158,9 @@ class Channel:
             expires=FUTURE,
             artifacts={
                 HOST: {
-                    "url": f"file://{tarball}",
+                    "url": bundle_url,
                     "sha256": hashlib.sha256(data).hexdigest(),
-                    "sig": f"file://{tarball}.sig",
+                    "sig": f"{bundle_url}.sig",
                 }
             },
         )
