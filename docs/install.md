@@ -54,6 +54,19 @@ broken runtime.
 A full install is roughly 600-650 MB on disk (the bundled interpreter plus pandas /
 Polars / DuckDB / PyArrow and the native companion).
 
+## System prerequisites
+
+The installer is a POSIX `sh` script. It does not need Python, but it needs these tools on
+the host and stops with `required tool not found` when one is missing:
+
+- `openssl` 3.0 or newer, to check the signatures. The installer runs `openssl pkeyutl -verify -rawin` with Ed25519, which OpenSSL 1.1.1 cannot do. Check yours with `openssl version`;
+- `tar` and `mktemp`;
+- `sha256sum` or `shasum`, to check the checksum;
+- `curl`, to run the quick install and uninstall commands in this guide. The installer itself falls back to `wget` for its own downloads. The offline install below needs neither one.
+
+You also need about 650 MB of free disk space and write access to `~/.decoy` and
+`~/.local/bin`, or to the directories you name with `DECOY_HOME` and `DECOY_BIN_DIR`.
+
 ## What the installer verifies
 
 Before anything is laid down, the installer:
@@ -107,7 +120,7 @@ you here). Every upgrade and same-version repair goes through `decoy upgrade`:
 ```sh
 decoy upgrade          # upgrade to the latest release if one is available
 decoy upgrade --check  # report only; change nothing
-decoy upgrade --version 0.2.0   # install a specific version (pin or downgrade)
+decoy upgrade --version "0.2.0"   # install a specific version (pin or downgrade)
 decoy upgrade --force  # reinstall/repair the current version from verified bits
 ```
 
@@ -118,7 +131,7 @@ same-version repair stages a distinct directory and flips to it, then reclaims t
 -- so an interrupted upgrade always leaves a working runtime. The previous version stays on disk, so a rollback is:
 
 ```sh
-decoy upgrade --version <previous-version>
+decoy upgrade --version "<previous-version>"
 ```
 
 When that version is still installed locally (the common rollback case), this is an
@@ -181,11 +194,17 @@ data or identifiers, and fails silent on any network error. Suppress it with any
 
 ## Offline / air-gapped install
 
-Download the bundle, its `.sha256`, and its `.sig` for your target on a connected machine,
-copy all three to the target, then:
+On a connected machine, collect four files from the release: the rendered installer
+`install.sh` (it has the release key pinned), the bundle `decoy-<version>-<target>.tar.gz`
+for your target, and the bundle's two sidecars, `decoy-<version>-<target>.tar.gz.sha256` and
+`decoy-<version>-<target>.tar.gz.sig`. The installer is at `https://trydecoy.com/cli/install.sh`.
+The bundle and its sidecars are release assets of `https://github.com/decoy-data/decoy`
+(the release download base the installer uses). Copy all four files together into one
+new, empty directory on the target. From that directory run the command below. Replace `<version>` and
+`<target>` with the real values, for example `0.1.0` and `linux-x86_64`:
 
 ```sh
-DECOY_LOCAL_BUNDLE=/path/to/decoy-<version>-<target>.tar.gz sh install.sh
+DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --version "<version>"
 ```
 
 The installer verifies the checksum and signature from the local sidecars exactly as it
@@ -194,12 +213,19 @@ to replace an existing runtime). The update check degrades silently with no netw
 
 ## Uninstall
 
+The quick install pipes the script to `sh` and leaves no installer on disk, so the command
+below downloads it to a temporary file, runs its `uninstall` action and deletes the file. It
+writes nothing into your current folder. If the download or the uninstall fails, the command exits with that failure's status and still deletes the temporary file. Run it from the folder where you ran the install, and
+set the same `DECOY_HOME` and `DECOY_BIN_DIR` you installed with, if you set any. A relative
+path in either setting is read from the folder you run this in:
+
 ```sh
-sh install.sh uninstall     # or: sh uninstall.sh
+(tmp="$(mktemp -d)" && trap 'rm -rf "$tmp"' EXIT && curl -LsSf https://trydecoy.com/cli/install.sh -o "$tmp/install.sh" && sh "$tmp/install.sh" uninstall)
 ```
 
-This removes `~/.decoy` and the `decoy` launcher. Remove the PATH line from your shell
-profile if you added one.
+This removes `~/.decoy` and the `decoy` launcher (or the directories you named with
+`DECOY_HOME` and `DECOY_BIN_DIR`). Remove the PATH line from your shell profile if you
+added one.
 
 ## Leftover scratch after an interrupted run
 
@@ -227,6 +253,56 @@ The count leaves these out. They sit in the same temp folder and can hold source
 
 They are private to your user (folders 0700, files 0600). Decoy cannot prove them dead, so it
 neither counts nor removes them. Remove one only when no Decoy process of your user is running.
+
+## Install from source
+
+Use this path to read, test or change Decoy. It is not the supported way to run Decoy.
+A source install does not carry the signed bundle: it has no bundled Python and no
+verified native companion, so the engine keeps its optional-accelerator behavior and runs
+can be slower. Use the bundle above for real work.
+
+You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
+refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
+interpreter when you create the virtual environment. Work in an empty parent directory:
+
+```sh
+mkdir decoy-src && cd decoy-src
+python3.12 -m venv .venv
+. ./.venv/bin/activate
+git clone https://github.com/decoy-data/decoy.git
+```
+
+Check out the CLI release you want, then read the engine version it pins:
+
+```sh
+git -C ./decoy checkout "<cli-version-tag>"
+grep 'decoy-engine==' ./decoy/pyproject.toml
+```
+
+Clone the engine beside the CLI and check out the tag for that version. The tag is `v`
+followed by the version, for example `v0.28.3` for `decoy-engine==0.28.3`:
+
+```sh
+git clone https://github.com/decoy-data/decoy-engine.git
+git -C ./decoy-engine checkout "v<engine-version>"
+```
+
+From the parent directory, install both checkouts in editable mode:
+
+```sh
+python -m pip install -e './decoy-engine' -e './decoy'
+decoy --version
+```
+
+## Optional tracing extra
+
+`decoy run --otel-endpoint` exports traces. It needs the `otel` extra, which a source
+install does not add. From the same parent directory, with the same virtual environment
+active, run:
+
+```sh
+python -m pip install -e './decoy[otel]'
+```
 
 ## Where things live
 

@@ -434,7 +434,10 @@ info "bundle signature verified"
 mkdir -p "$VERSIONS"
 INCOMING="$VERSIONS/.incoming.$$"
 rm -rf "$INCOMING"; mkdir -p "$INCOMING"
-tar -xzf "$TARBALL" -C "$INCOMING"
+# -o is "do not restore owner" on extract in GNU tar, bsdtar and busybox tar (the long
+# --no-same-owner form is not in every busybox build). As root in a rootless container the
+# archive's uid cannot be set, and without -o every file fails with "Invalid argument".
+tar -xzof "$TARBALL" -C "$INCOMING"
 # The archive holds a single top-level dir decoy-<version>-<target>/.
 BUNDLE_ROOT=$(find "$INCOMING" -mindepth 1 -maxdepth 1 -type d | head -n1)
 [ -n "$BUNDLE_ROOT" ] || die "bundle archive is malformed (no top-level dir)"
