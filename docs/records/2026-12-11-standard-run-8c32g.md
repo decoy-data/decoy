@@ -32,7 +32,7 @@ this file or can be computed from it. Throughput is input rows per second.
 | Limit check | A probe inside the same limits printed `nproc` 8, affinity 8 and `memory.max` 34,359,738,368 |
 | Engine memory budget | 8,589,934,592 bytes (8 GiB), source `auto`. The engine sets it to 25% of the limit. |
 | Engine threads | 8, source `auto` |
-| Shared node | Other jobs ran on the node. Load average before each run was 7.9 to 9.5. Cores 0 to 7 were not reserved. |
+| Load | Shared node. Load average before each run was 7.9 to 9.5. Cores 0 to 7 were not reserved. |
 
 Peak memory is the largest sum of resident memory over all processes in the run's cgroup, sampled
 every 50 ms. A short spike between samples can be missed.
@@ -54,12 +54,7 @@ Three Parquet tables, 12 columns each (36 in all), made once from seed 20261211 
 Foreign keys: `orders.customer_id` points to `customers.customer_id`, and `order_items.order_id`
 points to `orders.order_id`. Every child row has a parent.
 
-| Table | Rows | Share |
-|---|---|---|
-| `customers` | 1,000,000 | 10% |
-| `orders` | 3,000,000 | 30% |
-| `order_items` | 6,000,000 | 60% |
-| Total | 10,000,000 | 100% |
+Tables: `customers` 1,000,000 rows, `orders` 3,000,000, `order_items` 6,000,000. Total 10,000,000.
 
 Column types: integer ids, names, emails, phones, street addresses, cities, states, zip codes,
 dates, decimal amounts, status codes and free-text notes. Input and output are Parquet.
@@ -78,13 +73,10 @@ caches stay on. Wall time covers the whole process: start, validate, read, mask,
 Pipeline `standard_run.decoy`:
 
     decoy 1
-
     pipeline standard_run {
       seed 20261211
       secret ref("env:DECOY_MASK_SECRET")
-
       let shift = date_shift(min_days: -30, max_days: 30) in dates
-
       mask customers from parquet("in/customers.parquet") to parquet("out/customers.parquet") {
         customer_id    : hash in customer_identity
         first_name     : faker(person_first_name) in first_names deterministic
@@ -99,7 +91,6 @@ Pipeline `standard_run.decoy`:
         notes          : redact
         keep status
       }
-
       mask orders from parquet("in/orders.parquet") to parquet("out/orders.parquet") {
         order_id        : hash in order_identity
         customer_id     <- customers.customer_id orphans fail
@@ -110,7 +101,6 @@ Pipeline `standard_run.decoy`:
         notes           : redact
         keep status, total_amount, tax_amount, currency
       }
-
       mask order_items from parquet("in/order_items.parquet") to parquet("out/order_items.parquet") {
         item_id      : hash in item_identity
         order_id     <- orders.order_id orphans fail
@@ -135,33 +125,24 @@ Rows per second is 10,000,000 divided by the wall time of that run. The median w
 third of the five sorted times (172.105, 173.959, 174.426, 175.585, 181.092). The median peak
 memory is the third of the five sorted values and comes from run 4, not run 5.
 
-Output check, not timed. A run counts only if all of these hold:
-
-1. Output row counts equal input row counts for every table, and row order is kept.
-2. Foreign keys still join: each masked child key equals the masked parent key of the same
-   original key, for all rows.
-3. No original email appears in an output email, and customer notes carry no `@`.
-4. A masked first and last name pair equals the original pair in under 0.1% of rows.
-5. Phones and street addresses changed, dates shifted, notes redacted, status codes and amounts
-   unchanged.
+Output check, not timed. A run counts only if row counts and order match the input, every
+child key joins to its masked parent, no original email appears in the output, name pairs match
+the original in under 0.1% of rows, and phones, streets, dates and notes changed while status
+codes and amounts did not.
 
 ## 7. Limits of this number
 
-- One node, one day, one run set. The 5 runs span 172 to 181 s, about 5%.
-- The node was shared and under load. Other runs of the same job on the same node varied by
-  about 20%.
-- The engine kept the whole job in memory (route `sequential`). The same data written without
-  the `<-` foreign-key form took the chunked route in 65 s and 1.6 GiB in a separate test. That
-  test dropped the declared relationship, so it is not a like-for-like figure.
-- Run time is mostly Python glue around native kernels. More threads did not help: 1M rows took
-  24.2 s on 1 thread and 20.7 s on 8.
-- With a memory limit of 8 GiB, a separate test of the same job was killed by the kernel at about 8.4 GB.
-- This number must be rerun after speed work lands. Do not compare it with a run on other
-  hardware or other versions.
+- One node, one day, one run set. The five runs span 172 to 181 s, about 5%.
+- The node was shared and under load. Repeat runs of the same job on it varied by about 20%.
+- The engine kept the whole job in memory (route `sequential`). A separate test of the same data
+  without the `<-` foreign-key form took the chunked route in 65 s and 1.6 GiB. It dropped the
+  declared relationship, so it is not a like-for-like figure.
+- More threads did not help: 1M rows took 24.2 s on 1 thread and 20.7 s on 8.
+- With a memory limit of 8 GiB, a separate test of the same job was killed at about 8.4 GB.
+- Rerun after speed work lands. Do not compare with other hardware or versions.
 
 ## 8. Raw data
 
-The raw driver output (per-run timings, load averages, per-table times, route probes) stays
-private. Only the figures above are published. The driver and the fixture generator are in the
-engine repository on branch `bench/standard-run-2026-12-11`, under `scripts/bench-standard-run/`,
-commit `24cb62d229a5b5407170e8ac9752dafe0d06a60a`.
+The raw driver output (per-run timings, load averages, route probes) stays private. The driver
+and fixture generator are in the engine repository, branch `bench/standard-run-2026-12-11`,
+`scripts/bench-standard-run/`, commit `24cb62d229a5b5407170e8ac9752dafe0d06a60a`.
