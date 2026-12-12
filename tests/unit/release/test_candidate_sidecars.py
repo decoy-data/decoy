@@ -41,22 +41,30 @@ NAMES = [
     "candidate.json",
     "candidate.json.sig",
     "candidate.json.sshsig",
+    "decoy-1.0.0-linux-aarch64-sbom.cdx.json",
+    "decoy-1.0.0-linux-aarch64-sbom.cdx.json.sha256",
+    "decoy-1.0.0-linux-aarch64-sbom.cdx.json.sig",
+    "decoy-1.0.0-linux-aarch64-sbom.cdx.json.sshsig",
     "decoy-1.0.0-linux-aarch64.tar.gz",
     "decoy-1.0.0-linux-aarch64.tar.gz.sha256",
     "decoy-1.0.0-linux-aarch64.tar.gz.sig",
     "decoy-1.0.0-linux-aarch64.tar.gz.sshsig",
+    "decoy-1.0.0-linux-x86_64-sbom.cdx.json",
+    "decoy-1.0.0-linux-x86_64-sbom.cdx.json.sha256",
+    "decoy-1.0.0-linux-x86_64-sbom.cdx.json.sig",
+    "decoy-1.0.0-linux-x86_64-sbom.cdx.json.sshsig",
     "decoy-1.0.0-linux-x86_64.tar.gz",
     "decoy-1.0.0-linux-x86_64.tar.gz.sha256",
     "decoy-1.0.0-linux-x86_64.tar.gz.sig",
     "decoy-1.0.0-linux-x86_64.tar.gz.sshsig",
+    "decoy-1.0.0-macos-arm64-sbom.cdx.json",
+    "decoy-1.0.0-macos-arm64-sbom.cdx.json.sha256",
+    "decoy-1.0.0-macos-arm64-sbom.cdx.json.sig",
+    "decoy-1.0.0-macos-arm64-sbom.cdx.json.sshsig",
     "decoy-1.0.0-macos-arm64.tar.gz",
     "decoy-1.0.0-macos-arm64.tar.gz.sha256",
     "decoy-1.0.0-macos-arm64.tar.gz.sig",
     "decoy-1.0.0-macos-arm64.tar.gz.sshsig",
-    "decoy-1.0.0-sbom.cdx.json",
-    "decoy-1.0.0-sbom.cdx.json.sha256",
-    "decoy-1.0.0-sbom.cdx.json.sig",
-    "decoy-1.0.0-sbom.cdx.json.sshsig",
     "install.sh",
     "install.sh.sha256",
     "install.sh.sig",
@@ -99,7 +107,7 @@ def doc_cell(fx: SetFixture, **edits: object) -> None:
 
 # ---------------------------------------------------------------------------------- (a) the set
 def test_a_full_set_passes_and_names_are_the_literal_list(fx):
-    assert len(NAMES) == 28
+    assert len(NAMES) == 36
     assert sorted(verify(fx)) == NAMES
     expected = cand.expected_release_set("1.0.0", cand.release_targets())
     assert sorted(expected) == NAMES
@@ -111,7 +119,7 @@ def test_expected_release_set_opens_no_file(monkeypatch):
 
     monkeypatch.setattr("builtins.open", refuse)
     monkeypatch.setattr(os, "scandir", refuse)
-    assert len(cand.expected_release_set("1.0.0", cand.release_targets())) == 28
+    assert len(cand.expected_release_set("1.0.0", cand.release_targets())) == 36
 
 
 # ------------------------------------------------------------------------------ (b) missing files
@@ -272,7 +280,7 @@ def test_e_a_set_on_the_registered_github_base_passes_until_the_exception_is_wit
     tmp_path, release_pins, monkeypatch
 ):
     fx = make_set(tmp_path, release_pins, base=release_identity.ARTIFACT_BASE)
-    assert len(cand.verify_release_set(fx.dist, expected=fx.expected)) == 28
+    assert len(cand.verify_release_set(fx.dist, expected=fx.expected)) == 36
     reads: list[Path] = []
     real = cand.read_candidate
     monkeypatch.setattr(cand, "read_candidate", lambda p: reads.append(p) or real(p))
@@ -344,7 +352,7 @@ def test_f_the_valid_bytes_are_canonical_and_yanked_with_a_message_passes(tmp_pa
     fx = make_set(tmp_path, release_pins, yanked=("0.9.0",), message="old build pulled")
     data = fx.path("version.json").read_bytes()
     assert data == vd.canonical_document_bytes(vd.parse_document(data))
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
 
 
 # -------------------------------------------------------------------------------------- (g) no tool
@@ -725,7 +733,7 @@ def test_n_a_kind_without_a_check_does_not_pass(fx, monkeypatch):
 
 # ------------------------------------------------------------------------------------ SBOM and kinds
 def test_an_sbom_that_is_not_cyclonedx(fx):
-    fx.replace(fx.sbom, json.dumps({"bomFormat": "SPDX"}))
+    fx.replace(fx.sbom_of(fx.targets[0]), json.dumps({"bomFormat": "SPDX"}))
     refuses(fx, "candidate_sbom_invalid")
 
 

@@ -1,7 +1,7 @@
 """What a release set must be, stated before the set exists.
 
 `ReleaseExpectations` holds every value a verifier compares a set with: the version, the commits,
-the document policy, the bytes of each stage manifest and of the SBOM. The caller resolves them from
+the document policy, the bytes of each stage manifest and of each stage SBOM. The caller resolves them from
 the checkout, the committed pins and the run inputs, never from the directory under check, so a file
 cannot vouch for itself. The class has no constructor that reads a directory.
 
@@ -94,10 +94,11 @@ def document_policy(run_created: _dt.datetime, prior: PriorChannel) -> DocumentP
 @dataclass(frozen=True)
 class ReleaseExpectations:
     """Everything a set is compared with. ``stage_manifests`` maps each release target to the bytes
-    of that stage's ``manifest.json``; ``sbom`` is the bytes of the validated SBOM."""
+    of that stage's ``manifest.json``; ``sboms`` maps each target to the bytes of the SBOM its bundle
+    carries."""
 
     version: str
     identity: SetIdentity
     policy: DocumentPolicy
     stage_manifests: Mapping[str, bytes]
-    sbom: bytes
+    sboms: Mapping[str, bytes]

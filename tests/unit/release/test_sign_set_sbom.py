@@ -1,20 +1,26 @@
-"""AT-SB1: `sign_set` makes the SBOM itself, through the one subprocess boundary.
+"""AT-R1 to AT-R3 and AT-R6: the SBOM of a release set is the one inside each bundle.
 
-The `sbom.sh` here is a stub in the temp checkout that records its argv and environment.
+`sign_set` makes no SBOM. For each opened stage it reads `sbom.cdx.json`, checks its root and its
+inventory against the stage's own `dist-info` records, and copies the checked bytes. Every refusal
+comes before the key is loaded. The `sbom.sh` here is a stub that records any call.
 """
 
 from __future__ import annotations
 
 import json
 import shutil
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from packaging_tools import candidate
 from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins
-from tests.unit.release._set_fixture import sbom_document
-from tests.unit.release._sign_fixture import Run, build_run, rel_inputs
+from tests.unit.release._set_fixture import TARGETS, target_dependency
+from tests.unit.release._sign_fixture import SITE, Run, build_run, rel_inputs
+
+TARGET = TARGETS[0]
+SBOM = "sbom.cdx.json"
 
 
 @pytest.fixture
@@ -22,62 +28,147 @@ def run(tmp_path: Path, release_pins: ReleasePins, monkeypatch: pytest.MonkeyPat
     return build_run(tmp_path, release_pins, monkeypatch)
 
 
-def test_the_two_calls_and_their_environment(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DECOY_SEED_SECRET", "seeded-secret")
-    out = run.sign()
-    bash, script = shutil.which("bash"), str(run.root / "scripts" / "release" / "sbom.sh")
-    work = out.with_name("out.work")
-    made = str(work / "decoy-1.0.0-sbom.cdx.json")
-    (gen, gen_env), (val, val_env) = run.sbom_calls()
-    assert gen == [str(run.root / "requirements-certified.txt"), made]
-    assert val == ["--validate", made]
-    uv_dir = str(Path(shutil.which("uv") or "").parent)
-    for env in (gen_env, val_env):
-        assert env["PATH"] == f"{uv_dir}:/usr/bin:/bin"
-        assert env["LC_ALL"] == env["LANG"] == "C.UTF-8"
-        assert "DECOY_SEED_SECRET" not in env
-        assert (
-            Path(env["HOME"]).resolve()
-            == Path((run.ctl / "call.0.cwd").read_text().strip()).resolve()
-        )
-    assert bash and script
+def _edit_sbom(change: Callable[[dict], object]) -> Callable[[Path], None]:
+    """A stage edit that rewrites the SBOM document. The manifest is made after it, so the stage
+    stays manifest-consistent and only the inventory is wrong."""
+
+    def edit(stage: Path) -> None:
+        document = json.loads((stage / SBOM).read_bytes())
+        change(document)
+        (stage / SBOM).write_bytes(json.dumps(document).encode("utf-8"))
+
+    return edit
 
 
-def test_the_set_holds_the_sbom_with_its_sidecars(run: Run) -> None:
+def _refuses_before_the_key(run: Run, code: str, mutate: Callable[[Path], None]) -> None:
+    tars = [run.make_stage(TARGET, mutate=mutate), *run.tars[1:3]]
+    run.refused(code, stage_tars=tars)
+    assert run.key_calls == []
+    assert not (run.out / candidate.CANDIDATE_NAME).exists()
+
+
+def test_the_set_holds_one_sbom_per_target_copied_from_its_bundle(run: Run) -> None:
     out = run.sign()
-    name = "decoy-1.0.0-sbom.cdx.json"
-    assert (out / name).read_bytes() == run.expected().sbom
     listing = candidate.parse_sums((out / "SHA256SUMS").read_text())
-    assert {name, name + ".sig", name + ".sshsig", name + ".sha256"} <= set(listing)
+    names = set()
+    for target in TARGETS:
+        name = candidate.sbom_name(run.version, target)
+        names.add(name)
+        assert (out / name).read_bytes() == run.sboms[target]
+        assert {name, name + ".sig", name + ".sshsig", name + ".sha256"} <= set(listing)
+    assert len(names) == len(TARGETS)
+    assert not (out / f"decoy-{run.version}-sbom.cdx.json").exists()
+
+
+def test_the_signer_runs_no_sbom_tool(run: Run) -> None:
+    run.sign()
+    assert run.sbom_calls() == []
 
 
 @pytest.mark.parametrize(
-    ("flag", "code"),
+    "mutate",
     [
-        ("gen_fail", "release_tool_failed"),
-        ("no_output", "candidate_sbom_invalid"),
-        ("validate_fail", "candidate_sbom_invalid"),
+        lambda stage: (stage / SBOM).unlink(),
+        _edit_sbom(lambda d: d["metadata"]["component"].update(name="other-project")),
+        _edit_sbom(lambda d: d["metadata"]["component"].update(version="0.9.0")),
+        lambda stage: (stage / SBOM).write_bytes(b"not json"),
+        lambda stage: (stage / SBOM).unlink() or (stage / SBOM).symlink_to("payload.txt"),
+    ],
+    ids=["missing", "wrong-root-name", "wrong-root-version", "not-json", "symlink"],
+)
+def test_a_stage_without_a_valid_sbom_is_refused_before_the_key(
+    run: Run, mutate: Callable[[Path], None]
+) -> None:
+    _refuses_before_the_key(run, "candidate_sbom_invalid", mutate)
+
+
+def _dependency_version(document: dict) -> None:
+    document["components"][0]["version"] = "2.0"
+
+
+def _drop_dependency(document: dict) -> None:
+    document["components"] = []
+
+
+def _extra_dependency(document: dict) -> None:
+    document["components"].append({"type": "library", "name": "extra", "version": "1.0"})
+
+
+def _duplicate_dependency(document: dict) -> None:
+    document["components"].append(dict(document["components"][0]))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        _dependency_version,
+        _drop_dependency,
+        _extra_dependency,
+        _duplicate_dependency,
+        lambda d: d.update(components="not a list"),
+        lambda d: d["components"].append("not an object"),
+        lambda d: d["components"][0].update(version=7),
+        lambda d: d["components"][0].pop("name"),
+    ],
+    ids=[
+        "version",
+        "missing",
+        "extra",
+        "duplicate",
+        "not-list",
+        "not-object",
+        "int-version",
+        "no-name",
     ],
 )
-def test_a_failing_tool_stops_before_the_key(run: Run, flag: str, code: str) -> None:
-    (run.ctl / flag).write_text("")
-    run.refused(code)
+def test_an_sbom_that_differs_from_the_stage_inventory_is_refused(
+    run: Run, change: Callable[[dict], object]
+) -> None:
+    # The root is right and the manifest matches the changed file: only the inventory is wrong.
+    _refuses_before_the_key(run, "candidate_sbom_invalid", _edit_sbom(change))
+
+
+def test_the_dependency_name_is_compared_after_normalization(run: Run) -> None:
+    name, _ = target_dependency(TARGET)
+    rename = _edit_sbom(lambda d: d["components"][0].update(name=name.upper().replace("-", "_")))
+    tars = [run.make_stage(TARGET, mutate=rename), *run.tars[1:3]]
+    assert run.sign(stage_tars=tars).is_dir()
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda stage: (stage / "LICENSE.md").unlink(),
+        lambda stage: (stage / "NOTICE").unlink(),
+        lambda stage: (stage / "NOTICE").write_bytes(b"another notice\n"),
+        lambda stage: (
+            (stage / "LICENSE.md").unlink() or (stage / "LICENSE.md").symlink_to("NOTICE")
+        ),
+    ],
+    ids=["no-licence", "no-notice", "changed-notice", "licence-symlink"],
+)
+def test_a_stage_without_the_checkout_legal_files_is_refused_before_the_key(
+    run: Run, mutate: Callable[[Path], None]
+) -> None:
+    _refuses_before_the_key(run, "candidate_bundle_identity", mutate)
+
+
+def test_a_fault_in_the_last_stage_still_stops_before_the_key(
+    run: Run,
+) -> None:
+    bad = run.make_stage("macos-arm64", mutate=_edit_sbom(_dependency_version))
+    run.refused("candidate_sbom_invalid", stage_tars=[*run.tars[:2], bad])
     assert run.key_calls == []
 
 
-def test_the_root_component_must_be_the_tag_version(run: Run) -> None:
-    (run.ctl / "sbom.json").write_text(json.dumps(sbom_document("0.1.0")))
-    run.refused("candidate_sbom_invalid")
-    assert run.key_calls == []
+def test_a_dependency_installed_but_not_listed_is_refused(run: Run) -> None:
+    # A dependency installed in the stage but absent from its SBOM is the same fault as a missing one.
+    def install_extra(stage: Path) -> None:
+        record = stage / SITE / "extra-1.0.dist-info"
+        record.mkdir()
+        (record / "METADATA").write_text("Metadata-Version: 2.1\nName: extra\nVersion: 1.0\n")
 
-
-def test_no_uv_is_a_tool_failure_before_the_key(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
-    real = shutil.which
-    monkeypatch.setattr(
-        shutil, "which", lambda name, *a, **k: None if name == "uv" else real(name, *a, **k)
-    )
-    run.refused("release_tool_failed")
-    assert run.key_calls == [] and run.sbom_calls() == []
+    _refuses_before_the_key(run, "candidate_sbom_invalid", install_extra)
 
 
 def test_other_shapes_are_refused(run: Run, tmp_path: Path) -> None:

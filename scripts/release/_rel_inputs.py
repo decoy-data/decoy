@@ -199,7 +199,7 @@ def make_sbom(pins: Path, version: str, work: Path) -> bytes:
     if bash is None or uv is None:
         raise StepFailed("release_tool_failed")
     script = str(sbom_script())
-    made = work / candidate.sbom_name(version)
+    made = work / build_bundle.SBOM_NAME
     with tempfile.TemporaryDirectory(prefix="decoy-sbom-") as cwd:
         if _run_tool([bash, script, str(pins), str(made)], cwd=Path(cwd)).returncode != 0:
             raise StepFailed("release_tool_failed")

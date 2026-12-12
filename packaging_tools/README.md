@@ -46,8 +46,10 @@ The detached signature is over the exact on-disk file bytes, so three verifiers 
 
 - **Signing pass:** `scripts/release/_rel_signset.py` (`sign_set`) turns the packed stages of
   the three release targets into one signed set. Every check that needs no key runs first: the
-  clean checkout, the version chain, the pins, the strict stage rules and the SBOM. It then loads
-  the key once through `_rel_key.release_key()`, signs, and ends in `candidate.verify_release_set`
+  clean checkout, the version chain, the pins, the strict stage rules, the legal files and the
+  SBOM of each stage (its root and its components against the stage's installed distributions).
+  The set holds one SBOM per target, copied from its bundle, and `verify_release_set` checks each
+  against the bundle's manifest entry. It then loads the key once through `_rel_key.release_key()`, signs, and ends in `candidate.verify_release_set`
   with the expectations it signed from. A refused run leaves no `candidate.json`. It has no
   command line yet.
 - **Bundle contents:** `build_bundle.assemble_stage` copies `LICENSE.md` and `NOTICE` to the

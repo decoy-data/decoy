@@ -58,11 +58,11 @@ def rebuild(fx: SetFixture, **pins: object) -> None:
 
 
 def test_the_matching_set_passes_without_a_statement(fx):
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
 
 
 def test_the_matching_set_passes_with_a_statement(rotated):
-    assert len(verify(rotated)) == 28
+    assert len(verify(rotated)) == 36
 
 
 # ------------------------------------------------------------------------------ the statement

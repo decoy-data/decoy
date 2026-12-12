@@ -2,9 +2,10 @@
 
 **Status:** generator implemented (release readiness R1-c). Each release bundle built by the
 release pipeline carries its own `sbom.cdx.json` at its root, listed in the bundle's signed
-manifest. The release set still signs a separate SBOM made from the certified pin list; the
-release set will carry the bundle's SBOM instead (row 88 S2). Publishing is the release
-workflow's job.
+manifest. The release set holds one SBOM per target, `decoy-<version>-<target>-sbom.cdx.json`,
+and its bytes equal the SBOM inside that target's bundle. The signing pass checks each bundle's
+SBOM against the distributions installed in that bundle and copies it; it runs no SBOM tool.
+Publishing is the release workflow's job.
 
 `scripts/release/sbom.sh` writes a CycloneDX 1.6 JSON SBOM for the pin list it is given.
 The pin list is required; there is no default.
@@ -37,8 +38,8 @@ bundled CPython's own standard library is not a component.
 `requirements-certified.txt` is the only runtime-profile pin list in this repo: the exact
 67-package third-party closure of the certified DP runtime (CPython 3.10), with no dev
 tooling. It is not the bundle's inventory: the bundle installs from its own target lock on
-CPython 3.12 and has a different set of pins and versions. The release set's separate SBOM
-still comes from this list until row 88 S2. `requirements-dev.lock` is the dev profile: the
+CPython 3.12 and has a different set of pins and versions. The release set does not use this
+list. `requirements-dev.lock` is the dev profile: the
 script refuses it by the `#    scripts/dev/lock.sh` header that `scripts/dev/lock.sh` writes
 into it, whatever the file is called.
 

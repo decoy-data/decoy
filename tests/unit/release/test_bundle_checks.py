@@ -136,7 +136,7 @@ def test_the_valid_set_runs_both_stage_checks_once_per_bundle(fx, monkeypatch):
 
     monkeypatch.setattr(build_bundle, "stage_tree_clean", spy_clean)
     monkeypatch.setattr(build_bundle, "check_stage_identity", spy_identity)
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
     assert clean == [True, True, True]
     assert len(identity) == 3
 
@@ -167,7 +167,7 @@ def test_a_stage_manifest_for_another_target_is_not_accepted(fx):
         TARGET: fx.expected.stage_manifests["macos-arm64"],
     }
     expected = type(fx.expected)(
-        fx.expected.version, fx.expected.identity, fx.expected.policy, swapped, fx.expected.sbom
+        fx.expected.version, fx.expected.identity, fx.expected.policy, swapped, fx.expected.sboms
     )
     with pytest.raises(ValueError, match=r"^candidate_bundle_identity$"):
         cand.verify_release_set(fx.dist, expected=expected, artifact_base=fx.base)
@@ -182,3 +182,73 @@ def test_a_signed_bundle_with_a_repeated_payload_member(fx):
     top = fx.top(TARGET)
     fx.edit_bundle(TARGET, lambda members: edit(top, members))
     refuses(fx, "candidate_bundle_identity")
+
+
+# ---------------------------------------------------------------------------- AT-R4: the SBOM binding
+OTHER = "macos-arm64"
+
+
+def _bumped(fx: SetFixture, target: str) -> bytes:
+    """A valid SBOM for ``target`` that lists another dependency version than its bundle does."""
+    document = json.loads(fx.sbom_bytes[target])
+    document["components"][0]["version"] = "2.0"
+    return json.dumps(document).encode()
+
+
+def test_two_targets_with_their_sboms_swapped_are_refused(fx):
+    first, second = fx.sbom_of(TARGET), fx.sbom_of(OTHER)
+    one, two = fx.path(first).read_bytes(), fx.path(second).read_bytes()
+    assert one != two
+    fx.path(first).write_bytes(two)
+    fx.path(second).write_bytes(one)
+    fx.refresh("sidecars")
+    refuses(fx, "candidate_sbom_invalid")
+
+
+def test_an_sbom_that_differs_from_the_expected_bytes_is_refused(fx):
+    fx.replace(fx.sbom_of(TARGET), _bumped(fx, TARGET))
+    refuses(fx, "candidate_sbom_invalid")
+
+
+def test_an_sbom_that_differs_from_the_bundle_manifest_entry_is_refused(fx):
+    # The caller's expectation, the file, its sidecars and signatures all agree on the new bytes.
+    # The bundle and its expected manifest are untouched, so only the digest binding can refuse.
+    other = _bumped(fx, TARGET)
+    fx.replace(fx.sbom_of(TARGET), other)
+    aligned = type(fx.expected)(
+        fx.expected.version,
+        fx.expected.identity,
+        fx.expected.policy,
+        fx.expected.stage_manifests,
+        {**fx.expected.sboms, TARGET: other},
+    )
+    with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
+        cand.verify_release_set(fx.dist, expected=aligned, artifact_base=fx.base)
+
+
+def test_the_old_single_sbom_name_is_not_in_the_set(fx):
+    fx.path(f"decoy-{VERSION}-sbom.cdx.json").write_bytes(fx.sbom_bytes[TARGET])
+    fx.refresh("sidecars")
+    refuses(fx, "candidate_set_mismatch")
+
+
+def test_a_missing_target_sbom_is_refused(fx):
+    fx.path(fx.sbom_of(OTHER)).unlink()
+    refuses(fx, "candidate_set_mismatch")
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        {
+            "bomFormat": "CycloneDX",
+            "metadata": {"component": {"name": "other", "version": VERSION}},
+        },
+        {"bomFormat": "CycloneDX", "metadata": {"component": {"version": VERSION}}},
+        {"bomFormat": "CycloneDX", "metadata": {"component": {"name": 7, "version": VERSION}}},
+    ],
+    ids=["other-name", "no-name", "name-not-text"],
+)
+def test_check_sbom_bytes_names_the_cli_root(document):
+    with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
+        cand.check_sbom_bytes(json.dumps(document).encode(), VERSION)

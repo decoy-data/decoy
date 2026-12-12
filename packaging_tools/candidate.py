@@ -31,6 +31,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from packaging.utils import canonicalize_name
+
 from decoy.distribution import installer, release_identity, release_key, signing, verify_extracted
 from decoy.distribution import key_rotation as key_rotation_mod
 from decoy.distribution import targets as targets_mod
@@ -66,11 +68,13 @@ _PATTERNS = {
     "engine_commit": re.compile(r"[0-9a-f]{40}"),
     "sha256sums_sha256": re.compile(r"[0-9a-f]{64}"),
 }
+# The root project of every SBOM.
+CLI_ROOT = "decoy-cli"
 _SUMS_LINE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._+-]*)")
 
 
-def sbom_name(version: str) -> str:
-    return f"decoy-{version}-sbom.cdx.json"
+def sbom_name(version: str, target: str) -> str:
+    return f"decoy-{version}-{target}-sbom.cdx.json"
 
 
 def release_targets() -> frozenset[str]:
@@ -227,7 +231,8 @@ def expected_release_set(version: str, targets: frozenset[str]) -> dict[str, Rul
     primaries = {targets_mod.bundle_name(version, t): Rule(Kind.BUNDLE, target=t) for t in targets}
     primaries[VERSION_DOCUMENT] = Rule(Kind.DOCUMENT)
     primaries[INSTALLERS[0]] = Rule(Kind.INSTALLER)
-    primaries[sbom_name(version)] = Rule(Kind.SBOM)
+    for t in targets:
+        primaries[sbom_name(version, t)] = Rule(Kind.SBOM, target=t)
     files = dict(primaries)
     for name in primaries:
         for suffix, kind in _SIDECAR_KIND.items():
@@ -436,25 +441,47 @@ def _check_installer(ctx: _Ctx, name: str, rule: Rule) -> None:
 
 def check_sbom_bytes(data: bytes, version: str) -> None:
     """The one SBOM content rule, for the sign side and the check side: strict JSON, an object, a
-    CycloneDX ``bomFormat`` and a root component whose version is ``version``. `sbom.sh` takes the
-    root component from the checkout it runs in, so this refuses an SBOM of another version."""
+    CycloneDX ``bomFormat`` and a root component that is the CLI (``CLI_ROOT``, after PEP 503) at
+    ``version``. An SBOM of another project or another version is refused."""
     try:
         document = strict_json(data)
         component = document["metadata"]["component"]
-        ok = document.get("bomFormat") == "CycloneDX" and component.get("version") == version
+        name, found = component.get("name"), component.get("version")
+        ok = (
+            document.get("bomFormat") == "CycloneDX"
+            and type(name) is str
+            and canonicalize_name(name) == CLI_ROOT
+            and type(found) is str
+            and found == version
+        )
     except (ValueError, KeyError, TypeError, AttributeError):
         ok = False
-    if not ok or type(component["version"]) is not str:
+    if not ok:
         raise ValueError("candidate_sbom_invalid")
 
 
+def _manifest_digest(manifest: bytes, path: str) -> str | None:
+    """The SHA-256 a stage manifest records for ``path``, or None when it has no such entry."""
+    try:
+        entries = strict_json(manifest)["files"]
+        return next(e["sha256"] for e in entries if e.get("path") == path and "sha256" in e)
+    except (ValueError, KeyError, TypeError, AttributeError, StopIteration):
+        return None
+
+
 def _check_sbom(ctx: _Ctx, name: str, rule: Rule) -> None:
+    """The SBOM of a target is the one its bundle carries: the bytes the caller expects, and the
+    digest the stage manifest of that target records for ``sbom.cdx.json``."""
+    from packaging_tools import build_bundle
+
     try:
         data = (ctx.dist / name).read_bytes()
     except OSError:
         raise ValueError("candidate_sbom_invalid") from None
     check_sbom_bytes(data, ctx.expected.version)
-    if data != ctx.expected.sbom:
+    stage_manifest = ctx.expected.stage_manifests.get(rule.target, b"")
+    recorded = _manifest_digest(stage_manifest, build_bundle.SBOM_NAME)
+    if data != ctx.expected.sboms.get(rule.target) or recorded != hashlib.sha256(data).hexdigest():
         raise ValueError("candidate_sbom_invalid")
 
 

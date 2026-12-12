@@ -6,7 +6,9 @@ the same expectations it signed from, and returns the directory only when that p
 the output directory holds no `candidate.json`, so a caller cannot upload a set the verifier refused.
 
 Every repository input comes from `_rel_inputs.ROOT`, read at call time: the identity, the versions,
-the SBOM and the pin lists are all of one checkout. A refusal is `StepFailed("<code>")`.
+the legal files and the project name are all of one checkout. The SBOM of each target is the one its
+bundle carries, checked against that stage's installed distributions before the key is loaded.
+A refusal is `StepFailed("<code>")`.
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from pathlib import Path
 import _rel_chain
 import _rel_inputs
 import _rel_key
+import sbom_checks
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
 from packaging_tools.release_codes import ReleaseCode
 from packaging_tools.release_expectations import (
@@ -96,9 +99,53 @@ def _resolve_identity() -> SetIdentity:
     )
 
 
-def _make_sbom(version: str, work: Path) -> bytes:
-    """The SBOM of the certified pin list of the checkout. S2 replaces it with the bundle's own."""
-    return _rel_inputs.make_sbom(_rel_inputs.ROOT / "requirements-certified.txt", version, work)
+def _regular_copy_of_checkout(stage: Path, name: str) -> bool:
+    """True when ``name`` in the stage is a regular file with the bytes the checkout has."""
+    path = stage / name
+    try:
+        return (
+            not path.is_symlink()
+            and path.is_file()
+            and path.read_bytes() == (_rel_inputs.ROOT / name).read_bytes()
+        )
+    except OSError:
+        return False
+
+
+def _check_components(document: dict[str, object]) -> None:
+    """``components`` is a list of objects, each with a text name and a text version."""
+    found = document.get("components", [])
+    if not isinstance(found, list):
+        raise ValueError("candidate_sbom_invalid")
+    for component in found:
+        if not isinstance(component, dict) or not all(
+            isinstance(component.get(key), str) for key in ("name", "version")
+        ):
+            raise ValueError("candidate_sbom_invalid")
+
+
+def _stage_sbom(stage: Path, version: str) -> bytes:
+    """The SBOM a stage carries, once it is shown to describe that stage: the licence and notice
+    equal the checkout's, the root is the CLI at ``version``, and the components are the
+    distributions installed in the stage (the same multiset of normalized name and version, read
+    again here from the stage's own records). Returns the checked bytes. The signer copies those
+    bytes, so it needs no SBOM tool."""
+    if not all(_regular_copy_of_checkout(stage, name) for name in build_bundle.LEGAL_FILES):
+        raise StepFailed("candidate_bundle_identity")
+    path = stage / build_bundle.SBOM_NAME
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("candidate_sbom_invalid")
+        data = path.read_bytes()
+        candidate.check_sbom_bytes(data, version)
+        document = candidate.strict_json(data)
+        _check_components(document)
+    except (OSError, ValueError):
+        raise StepFailed("candidate_sbom_invalid") from None
+    installed = build_bundle.stage_pins(stage, root=_rel_inputs.ROOT)
+    if sbom_checks.completeness_violations(installed, document):
+        raise StepFailed("candidate_sbom_invalid")
+    return data
 
 
 def _open_stages(
@@ -183,10 +230,12 @@ def sign_set(
         for stage, target in stages.items():
             if not build_bundle.stage_tree_clean(stage, version=version, target=target):
                 raise StepFailed("candidate_bundle_identity")
-        sbom = _make_sbom(version, work)
+        sboms = {target: _stage_sbom(stage, version) for stage, target in stages.items()}
         manifests = {t: (s / manifest_mod.MANIFEST_NAME).read_bytes() for s, t in stages.items()}
-        expected = ReleaseExpectations(version, who, policy, manifests, sbom)
-        (out / candidate.sbom_name(version)).write_bytes(sbom)
+        expected = ReleaseExpectations(version, who, policy, manifests, sboms)
+        sbom_names = {t: candidate.sbom_name(version, t) for t in sboms}
+        for target, data in sboms.items():
+            (out / sbom_names[target]).write_bytes(data)
         try:
             template = sign_release.INSTALLER_TEMPLATE.read_text(encoding="utf-8")
             installer = sign_release.render_installer(template, pins.main_pem)
@@ -205,7 +254,7 @@ def sign_set(
         (out / "install.sh").write_bytes(installer.encode("utf-8"))
         for target in sorted(candidate.release_targets()):
             _sign(out / targets_mod.bundle_name(version, target), key, raw=False)
-        for name in ("version.json", "install.sh", candidate.sbom_name(version)):
+        for name in ("version.json", "install.sh", *sbom_names.values()):
             _sign(out / name, key)
             digest = manifest_mod.sha256_file(out / name)
             (out / f"{name}.sha256").write_bytes(manifest_mod.checksum_line(digest, name))
