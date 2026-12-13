@@ -113,15 +113,19 @@ def _no_input_text() -> "SafeText":
 
 
 def _prompt_exit(exc: BaseException) -> int | None:
-    """The exit code for Ctrl-C or end of input, else None.
+    """The exit code for Ctrl-C or end of input at a prompt, else None.
 
     Click's prompt raises `Abort` for both and keeps the real cause in `__context__`. A bare
     `Abort` is a "no" answer and keeps Click's own exit. Never raises.
     """
-    cause = exc.__context__ if isinstance(exc, typer.Abort) else exc
-    if isinstance(cause, KeyboardInterrupt):
+    if isinstance(exc, KeyboardInterrupt):
         return _EXIT_INTERRUPTED
-    if isinstance(cause, EOFError):
+    if not isinstance(exc, typer.Abort):
+        return None
+    # A bare EOFError is not a prompt (a truncated gzip raises one), so only Click's Abort counts.
+    if isinstance(exc.__context__, KeyboardInterrupt):
+        return _EXIT_INTERRUPTED
+    if isinstance(exc.__context__, EOFError):
         return EXIT_INPUT
     return None
 
@@ -216,7 +220,7 @@ class _GuardedGroup(TyperGroup):
         debug = safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
         try:
             return super().invoke(ctx)
-        except (KeyboardInterrupt, EOFError, typer.Abort) as exc:
+        except (KeyboardInterrupt, typer.Abort) as exc:
             prompt_exit = _prompt_exit(exc)
             if prompt_exit is None:
                 raise

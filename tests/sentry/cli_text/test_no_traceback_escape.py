@@ -161,8 +161,8 @@ _NO_INPUT = "no input at the prompt"
 
 @pytest.mark.parametrize(
     "exc",
-    [EOFError(), _abort_from(EOFError())],
-    ids=["bare-eof", "abort-from-eof"],
+    [_abort_from(EOFError())],
+    ids=["abort-from-eof"],
 )
 def test_eof_at_a_prompt_is_an_input_error(exc: BaseException) -> None:
     result = _run(exc)
@@ -170,6 +170,14 @@ def test_eof_at_a_prompt_is_an_input_error(exc: BaseException) -> None:
     assert _NO_INPUT in result.output
     assert "Aborted" not in result.output
     assert "internal error" not in result.output
+
+
+def test_a_bare_eof_error_is_a_crash_not_a_prompt() -> None:
+    # No prompt ran (a truncated .csv.gz can raise this): it is an internal error, exit 3.
+    result = _run(EOFError())
+    assert result.exit_code == 3
+    assert _NO_INPUT not in result.output
+    assert "internal error (EOFError)" in result.output
 
 
 @pytest.mark.parametrize(
