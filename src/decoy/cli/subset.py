@@ -533,13 +533,13 @@ def _text_no_subset_block() -> SafeText:
     )
 
 
-def _text_unexpected(exc: BaseException) -> SafeText:
+def _text_unexpected(error: BaseException) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "subset failed unexpectedly: {label}.", texts={"label": label_of(exc)}
+            "subset failed unexpectedly: {label}.", texts={"label": label_of(error)}
         ),
     )
 
