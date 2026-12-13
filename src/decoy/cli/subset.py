@@ -39,7 +39,7 @@ from decoy._config_file import ConfigFileError, config_refusal, load_config_mapp
 from decoy._safe_messages import failure_text, label_of
 from decoy.cli._sources import resolved_source_config
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
-from decoy.cli.gate._problem_text import config_failure_text
+from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, print_traceback, setup_output
 from decoy.ui.table import make_table
