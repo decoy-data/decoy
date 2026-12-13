@@ -2,8 +2,8 @@
 
 `parse_pipeline_token` is the Typer callback every pipeline parameter uses (the sentry in
 `tests/sentry/io_policy/test_pipeline_argument.py` walks the app and holds the line). It only
-classifies the token, so a path-shaped token that does not exist still fails as a Click usage
-error (exit 2) as before. `resolve_pipeline` runs first in each command body, after output
+classifies the token, so a path-shaped token that does not exist still fails as an input error
+(exit 1). `resolve_pipeline` runs first in each command body, after output
 setup, so a refusal exits 1 inside the command's own `--json` envelope. It never reads the YAML:
 the command does that as it always has.
 
@@ -117,7 +117,13 @@ def looks_like_path(raw: str) -> bool:
 
 
 def _require_readable_file(raw: str) -> None:
-    """Click's `exists`, `dir_okay=False` and `readable` checks, kept for every path token."""
+    """Click's `exists`, `dir_okay=False` and `readable` checks, kept for every path token.
+
+    A pipeline path that is absent, a folder or unreadable is an input problem: the command
+    line is well formed and what it points at is wrong, so it exits `EXIT_INPUT` (1). Click's
+    `BadParameter` would exit 2, which is reserved for a wrong command line (`EXIT_USAGE`).
+    The file name is user-written structure and may appear in the message.
+    """
     path = Path(raw)
     if not path.exists():
         reason = "does not exist"
@@ -127,7 +133,8 @@ def _require_readable_file(raw: str) -> None:
         reason = "is not readable"
     else:
         return
-    raise typer.BadParameter(f"File '{raw}' {reason}.")
+    typer.echo(f"error: File '{raw}' {reason}.", err=True)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def parse_pipeline_token(ctx: typer.Context, value: str | None) -> PipelineToken | None:

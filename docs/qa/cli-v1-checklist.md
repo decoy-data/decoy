@@ -78,9 +78,9 @@ it, and the rows no check covers.
   separated by commas. It reads `none` when the cell runs no `decoy` command, and `tbd` on a check
   marked **Not built.** The sentry `tests/sentry/release/test_qa_checklist_shape.py` checks the
   column against `decoy.cli.exit_codes`.
-- "Exit N" means the process exit integer. `decoy.cli.exit_codes` names them: 0 OK, 1 usage,
-  2 warnings (also a Click usage error), 3 runtime, 4 findings, 5 capacity, 6 partial delivery
-  (reserved until row 61), and 130 for Ctrl-C.
+- "Exit N" means the process exit integer. The names and meanings are in `decoy explain exit-codes`
+  and the README "Exit codes" table (the registry is `decoy.cli.exit_codes`); this page repeats an
+  integer only where a row must expect that one code, and a sentry checks each against the registry.
 - "Refused" means the command stops before it reads source rows or writes an output, prints an
   `error:` line on stderr, and with `--json` prints one error object on stdout.
 - "Value-free" means stdout, stderr, `--json`, evidence, records, notifications and OTel spans name
@@ -200,7 +200,7 @@ What it covers: projects (`decoy project`), `decoy init` and its wizard, where a
 | PROJ-07 | `decoy run mask-basic --mask-secret env:QA_SECRET`, then `ls -l out/mask-basic` | 0 | Output under `out/mask-basic/<run-id>/` with mode 0700; `LATEST` holds the run id; `current` links to it; the summary and `--json` name the folder | 24t | |
 | PROJ-08 | Make `decoy run mask-basic --mask-secret env:QA_SECRET` fail (for example remove `data/t1.csv`), then read `LATEST` | 1 | `LATEST` and `current` still name the previous clean run | 24t | |
 | PROJ-09 | `decoy run` in a project with one pipeline; `decoy run` with two; `decoy run` outside a project | 0, 1, 2 | Runs the one pipeline; with two, it lists both and refuses; outside a project, the argument is missing | 24t | |
-| PROJ-10 | `decoy run --all`, with one pipeline broken; then `decoy run --all mask-basic` and `decoy run --all --vault v.bin` | 1, 1, 1 | Each pipeline runs in its own process and the run goes on after a failure; the exit is the first of 5, 3, 1, 6, 4, 2, 0 any child produced (the `decoy ci` order, `PRECEDENCE` in `src/decoy/cli/exit_codes.py`, since CLI #270); the last two are refused with exit 1 | 24t | |
+| PROJ-10 | `decoy run --all`, with one pipeline broken; then `decoy run --all mask-basic` and `decoy run --all --vault v.bin` | 1, 1, 1 | Each pipeline runs in its own process and the run goes on after a failure; the exit is the first of `PRECEDENCE` (see `decoy explain exit-codes`) that any child produced, the same order `decoy ci` uses; the last two are refused with exit 1 | 24t | |
 | PROJ-11 | `decoy run mask-basic --mask-secret env:QA_SECRET --out-dir build` | 0 | Outputs in `build/`, made owner-only if new; no run id, `LATEST` or `current` | 24t | |
 | PROJ-12 | `decoy run mask-basic --mask-secret env:QA_SECRET` with a relative target that climbs out of its folder (`../../escape.csv`); then `decoy run mask-basic --mask-secret env:QA_SECRET` with an absolute target | 1, 0 | The first is refused with `layout.output_path_escapes`; the second is written as given | 24t | |
 | PROJ-13 | From another folder: `decoy --project qa-proj run mask-basic --mask-secret env:QA_SECRET`, and `decoy run mask-basic --mask-secret env:QA_SECRET` with `DECOY_PROJECT=qa-proj` | 0, 0 | Both run the project's pipeline and write under its `out/` | 24t | |
@@ -324,7 +324,7 @@ Today the CLI runs with `delivery_mode="in_place"` (`src/decoy/cli/exit_codes.py
 Open points:
 
 - Exit 6 is 1.x (row 61b, owner 2026-11-22), so DLV-03 runs in 1.x QA: no child exits 6 in V1. CLI #270 already ranks it
-  (`5, 3, 1, 6, 4, 2, 0`) and keeps it in the `run --all` summary.
+  in `PRECEDENCE` and keeps it in the `run --all` summary.
 
 ## 7. Keys and secrets
 
@@ -417,7 +417,7 @@ the frozen surfaces REL-GATE snapshots.
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
 | EXIT-01 | **RC.** `decoy explain exit-codes`; README "Exit codes"; `decoy.cli.exit_codes`; the crash handler | 0 | All agree: 0 to 7 as named, 130 for Ctrl-C, and the crash exit EXIT-03 observes. Since CLI #270 both docs list 130 and name 1 for an internal error, and `tests/sentry/cli_text/test_exit_code_docs.py` pins them to `decoy.cli.exit_codes` | 93 | |
-| EXIT-02 | One trigger per code: `decoy run mask-basic` (clean), `decoy validate mask-basic` on a bad config, `decoy validate mask-abs --fail-on-warning`, `decoy run mask-basic` with an unwritable output mid-run, `decoy report integrity <copy>` with a finding, `decoy run mask-big` refused for capacity, Ctrl-C during `decoy run mask-big` | 0, 1, 7, 3, 4, 5, 130 | Each exits with its code. Exit 6 stays reserved in the freeze; its trigger (a best-effort partial delivery of mask-fk, row 61b) is 1.x QA | 61, 62 | |
+| EXIT-02 | One trigger per code: `decoy run mask-basic` (clean), `decoy validate mask-basic` on a bad config, `decoy run mask-basic --no-such-flag` (an unknown flag), `decoy validate mask-abs --fail-on-warning`, `decoy run mask-basic` with an unwritable output mid-run, `decoy report integrity <copy>` with a finding, `decoy run mask-big` refused for capacity, Ctrl-C during `decoy run mask-big` | 0, 1, 2, 7, 3, 4, 5, 130 | Each exits with its code; the unknown flag prints Click's usage form. Exit 6 stays reserved in the freeze; its trigger (a best-effort partial delivery of mask-fk, row 61b) is 1.x QA | 61, 62 | |
 | EXIT-03 | `decoy validate mask-basic` with an uncaught exception forced (an engine module that raises on import, in a scratch runtime) | 1 | `error: internal error (<Type>)` and the `--verbose` hint; no traceback, as `tests/sentry/cli_text/test_no_traceback_escape.py` pins | 24zf | |
 | EXIT-04 | Every leaf command with `--json`, on success and on a refusal. Exempt: the `ci check` command (no `--json`; its `--format json` report is checked in CI-03) | none | stdout is exactly one JSON object; refusals use the one error shape; progress only on stderr | 24zf | |
 | EXIT-05 | Every leaf command with `--quiet`. Exempt: `ci check -o -`, which still writes its report to stdout | none | stdout empty; the exit code still carries the result | 24zf | |
