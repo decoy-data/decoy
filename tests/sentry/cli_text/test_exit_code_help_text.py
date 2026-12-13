@@ -167,4 +167,5 @@ def test_checklist_rows_that_trip_the_warnings_gate_expect_its_code() -> None:
     for row in gated:
         codes = [int(c) for c in re.findall(r"\d+", row[2])]
         assert exit_codes.EXIT_WARNINGS in codes, row[0]
-        assert exit_codes.EXIT_USAGE not in codes, row[0]
+        if "--no-such-flag" not in row[1]:  # a trigger row may also hold the usage code
+            assert exit_codes.EXIT_USAGE not in codes, row[0]
