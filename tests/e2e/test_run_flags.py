@@ -9,9 +9,9 @@ render from `ExecutionResult.quality_metrics`:
                              --explain` gives pre-run).
   --fidelity              -> quality_metrics["fidelity_reports"] (quick inline
                              marginal check; never fails the run).
-  --post-validate         -> quality_metrics["failed_checks"] + ["quality_summary"]
+  --check-output          -> quality_metrics["failed_checks"] + ["quality_summary"]
                              (validator results; warn-only, exit 0).
-  --post-validate-enforce -> same, but a non-empty failed_checks exits
+  --check-output-enforce  -> same, but a non-empty failed_checks exits
                              EXIT_FINDINGS(4). The engine never fails the job
                              (plan P1-2); the CLI does the mapping after the
                              outputs are written.
@@ -30,7 +30,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_USAGE
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -205,20 +205,20 @@ def test_fidelity_json_carries_fidelity_reports(clean_config: Path):
 
 
 # --------------------------------------------------------------------------
-# --post-validate: validator results, warn-only (exit 0)
+# --check-output: validator results, warn-only (exit 0)
 # --------------------------------------------------------------------------
 
 
-def test_post_validate_renders_findings_and_exits_zero(leaky_config: Path, tmp_path: Path):
-    result = runner.invoke(app, ["run", str(leaky_config), "--post-validate"])
+def test_check_output_renders_findings_and_exits_zero(leaky_config: Path, tmp_path: Path):
+    result = runner.invoke(app, ["run", str(leaky_config), "--check-output"])
     assert result.exit_code == 0, result.output
     assert "Post-validation" in result.stdout
     # Output still written.
     assert (tmp_path / "lout.csv").exists()
 
 
-def test_post_validate_json_carries_validator_results(leaky_config: Path):
-    result = runner.invoke(app, ["run", str(leaky_config), "--json", "--post-validate"])
+def test_check_output_json_carries_validator_results(leaky_config: Path):
+    result = runner.invoke(app, ["run", str(leaky_config), "--json", "--check-output"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     report = payload["report"]
@@ -226,8 +226,8 @@ def test_post_validate_json_carries_validator_results(leaky_config: Path):
     assert report["quality_summary"] is not None
 
 
-def test_post_validate_clean_reports_all_passed(clean_config: Path):
-    result = runner.invoke(app, ["run", str(clean_config), "--json", "--post-validate"])
+def test_check_output_clean_reports_all_passed(clean_config: Path):
+    result = runner.invoke(app, ["run", str(clean_config), "--json", "--check-output"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     assert payload["report"]["failed_checks"] == []
@@ -307,13 +307,13 @@ def collision_config(tmp_path: Path) -> Path:
     return p
 
 
-def test_post_validate_prints_the_collision_line_without_a_source_value(
+def test_check_output_prints_the_collision_line_without_a_source_value(
     collision_config: Path, mask_secret: str
 ) -> None:
     """AT-Z8: a merged deterministic `faker` column is named with table.column and counts."""
     result = runner.invoke(
         app,
-        ["run", str(collision_config), "--post-validate", "--mask-secret", mask_secret],
+        ["run", str(collision_config), "--check-output", "--mask-secret", mask_secret],
         env={"COLUMNS": "10000"},
     )
     assert result.exit_code == 0, result.output
@@ -321,10 +321,10 @@ def test_post_validate_prints_the_collision_line_without_a_source_value(
     assert "zqmark" not in result.stdout
 
 
-def test_post_validate_json_holds_the_collision_code(
+def test_check_output_json_holds_the_collision_code(
     collision_config: Path, mask_secret: str
 ) -> None:
-    args = ["run", str(collision_config), "--json", "--post-validate", "--mask-secret", mask_secret]
+    args = ["run", str(collision_config), "--json", "--check-output", "--mask-secret", mask_secret]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
@@ -335,10 +335,10 @@ def test_post_validate_json_holds_the_collision_code(
     assert "zqmark" not in result.stdout
 
 
-def test_post_validate_json_serialises_date_samples(dated_config: Path, mask_secret: str) -> None:
+def test_check_output_json_serialises_date_samples(dated_config: Path, mask_secret: str) -> None:
     """A date column's sampled outputs are `datetime.date`; `--json` writes them, not an
     internal error."""
-    args = ["run", str(dated_config), "--json", "--post-validate", "--mask-secret", mask_secret]
+    args = ["run", str(dated_config), "--json", "--check-output", "--mask-secret", mask_secret]
     result = runner.invoke(app, args)
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
@@ -347,37 +347,37 @@ def test_post_validate_json_serialises_date_samples(dated_config: Path, mask_sec
     assert all(isinstance(v, str) and len(v) == 10 for v in sampled)
 
 
-def test_post_validate_clean_run_prints_no_collision_line(clean_config: Path) -> None:
-    result = runner.invoke(app, ["run", str(clean_config), "--post-validate"])
+def test_check_output_clean_run_prints_no_collision_line(clean_config: Path) -> None:
+    result = runner.invoke(app, ["run", str(clean_config), "--check-output"])
     assert result.exit_code == 0, result.output
     assert "distinct source values" not in result.stdout
 
 
 # --------------------------------------------------------------------------
-# --post-validate-enforce: EXIT_FINDINGS iff failed_checks is non-empty
+# --check-output-enforce: EXIT_FINDINGS iff failed_checks is non-empty
 # --------------------------------------------------------------------------
 
 
-def test_post_validate_enforce_exits_findings_on_failure(leaky_config: Path, tmp_path: Path):
-    result = runner.invoke(app, ["run", str(leaky_config), "--post-validate-enforce"])
+def test_check_output_enforce_exits_findings_on_failure(leaky_config: Path, tmp_path: Path):
+    result = runner.invoke(app, ["run", str(leaky_config), "--check-output-enforce"])
     assert result.exit_code == EXIT_FINDINGS, result.output
     # Outputs stay written -- the mask succeeded; enforce only changes the code.
     assert (tmp_path / "lout.csv").exists()
 
 
-def test_post_validate_enforce_exits_zero_when_all_pass(clean_config: Path, tmp_path: Path):
-    result = runner.invoke(app, ["run", str(clean_config), "--post-validate-enforce"])
+def test_check_output_enforce_exits_zero_when_all_pass(clean_config: Path, tmp_path: Path):
+    result = runner.invoke(app, ["run", str(clean_config), "--check-output-enforce"])
     assert result.exit_code == 0, result.output
     assert (tmp_path / "out.csv").exists()
 
 
-def test_post_validate_enforce_json_envelope_on_findings(leaky_config: Path):
-    result = runner.invoke(app, ["run", str(leaky_config), "--json", "--post-validate-enforce"])
+def test_check_output_enforce_json_envelope_on_findings(leaky_config: Path):
+    result = runner.invoke(app, ["run", str(leaky_config), "--json", "--check-output-enforce"])
     assert result.exit_code == EXIT_FINDINGS, result.output
     # The success envelope + report still emit before the findings exit.
     payload = _json.loads(result.stdout)
     assert payload["status"] == "ok"
-    assert payload["report"]["post_validation_enforce"] is True
+    assert payload["report"]["check_output_enforce"] is True
     assert [c["code"] for c in payload["report"]["failed_checks"]] == ["leakage"]
 
 
@@ -389,7 +389,7 @@ def test_post_validate_enforce_json_envelope_on_findings(leaky_config: Path):
 
 @pytest.mark.parametrize(
     "flag",
-    ["--fidelity", "--post-validate", "--post-validate-enforce"],
+    ["--fidelity", "--check-output", "--check-output-enforce"],
 )
 def test_chunked_plus_report_flag_rejected_usage(clean_config: Path, flag: str, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--chunked", flag])
@@ -428,3 +428,24 @@ def test_default_run_human_unchanged(clean_config: Path):
     assert "Execution route" not in result.stdout
     assert "Fidelity" not in result.stdout
     assert "Post-validation" not in result.stdout
+
+
+# --------------------------------------------------------------------------
+# The flag spelling (pre-freeze F1): no alias for the old names, one new report key
+# --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("old_flag", ["--post-validate", "--post-validate-enforce"])
+def test_old_post_validate_spellings_are_unknown_options(leaky_config: Path, old_flag: str):
+    """AT-F1b: the retired spellings exit as a usage error and never run the checks."""
+    result = runner.invoke(app, ["run", str(leaky_config), old_flag])
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert "No such option" in result.output
+
+
+def test_check_output_enforce_json_key_replaces_the_old_report_key(leaky_config: Path):
+    """AT-F1e: the report names `check_output_enforce` and no longer `post_validation_enforce`."""
+    result = runner.invoke(app, ["run", str(leaky_config), "--json", "--check-output-enforce"])
+    report = _json.loads(result.stdout)["report"]
+    assert report["check_output_enforce"] is True
+    assert "post_validation_enforce" not in report

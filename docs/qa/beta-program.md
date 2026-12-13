@@ -165,7 +165,7 @@ Mask matrix:
 | threads | default, `--threads 1`, `--threads 4` |
 | memory budget | default, `--max-memory` at a quarter of the item size |
 | subset | config subset on, `--no-subset`, no subset block |
-| post-scan | off, `--post-validate`, `--post-validate-enforce` |
+| post-scan | off, `--check-output`, `--check-output-enforce` |
 | evidence | off, `--evidence-out` |
 | vault | off, `--vault` |
 | output | default run folder, `--out-dir` |
@@ -195,7 +195,7 @@ Each constraint cites the doc line that sets it. There are three kinds:
 
 - **Refused.** The run must exit with the documented code and a value-free reason. Examples:
   `--chunked` with `--vault`, with a subset block (even with `--no-subset`), with a fixed-width target,
-  with `--post-validate`, or with a strategy that is not value-keyed; `--duckdb-source` with
+  with `--check-output`, or with a strategy that is not value-keyed; `--duckdb-source` with
   `--evidence-out`; `--native` on a generate config; an unkeyed `date_shift`; `--rows` with any
   flag on its refusal list.
 - **Ignored.** The run must succeed, and its outputs must equal the run without the ignored flag
@@ -268,7 +268,7 @@ I6 classifies every exit the CLI can give. The registry is `src/decoy/cli/exit_c
 | 2 | the docs describe the usage refusal (a wrong command line) and stderr shows Click's usage form | anything else |
 | 7 | a documented warning code is present and the run used `--fail-on-warning` | anything else |
 | 3 | only in a named read-only, disk-full or quota-fault cell, and no partial output became current | anywhere else |
-| 4 | a documented findings exit: `run --post-validate-enforce`, `scan diff --strict`, `ci check`, a `report` check, `library fsck`, or an incomplete `library prune` or `clean`; the output names the findings | anywhere else |
+| 4 | a documented findings exit: `run --check-output-enforce`, `scan diff --strict`, `ci check`, a `report` check, `library fsck`, or an incomplete `library prune` or `clean`; the output names the findings | anywhere else |
 | 5 | only in a named memory-capacity cell | disk and quota faults, and anywhere else |
 | 6 | never: it is reserved and no V1 path reaches it | always |
 | 130 | after a Ctrl-C in a P5 cell | anywhere else |

@@ -34,7 +34,7 @@ native = ["default", "--native", "--no-native"]
 threads = ["default", "--threads 1", "--threads 4"]
 memory_budget = ["default", "--max-memory quarter of item"]
 subset = ["config subset on", "--no-subset", "no subset block"]
-post_scan = ["off", "--post-validate", "--post-validate-enforce"]
+post_scan = ["off", "--check-output", "--check-output-enforce"]
 evidence = ["off", "--evidence-out"]
 vault = ["off", "--vault"]
 output = ["default run folder", "--out-dir"]
@@ -66,12 +66,12 @@ cites = ["fixed_width", "--chunked", "csv or parquet"]
 expect = "exit 1 before any write, a reason that names the fixed_width target; a fixed-width source streams"
 
 [[matrix.constraints]]
-id = "mask-chunked-post-validate"
+id = "mask-chunked-check-output"
 kind = "refused"
-when = { chunked = "--chunked", post_scan = ["--post-validate", "--post-validate-enforce"] }
+when = { chunked = "--chunked", post_scan = ["--check-output", "--check-output-enforce"] }
 doc = "docs/cli-reference.md:130"
-cites = ["--post-validate", "--chunked"]
-expect = "exit 1, a reason that names --post-validate"
+cites = ["--check-output", "--chunked"]
+expect = "exit 1, a reason that names --check-output"
 
 [[matrix.constraints]]
 id = "mask-duckdb-evidence"

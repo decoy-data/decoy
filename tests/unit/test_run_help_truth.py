@@ -33,7 +33,7 @@ def test_chunked_help_limits_identity_claim_to_csv_bytes() -> None:
 
 
 def test_enforce_help_states_the_withhold_rule() -> None:
-    text = _option_help("--post-validate-enforce")
+    text = _option_help("--check-output-enforce")
     assert "project run folder" in text and "withheld" in text
     assert "fixed output folder it is still written" in text
     assert "output is still written" not in text

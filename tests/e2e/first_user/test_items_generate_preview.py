@@ -183,8 +183,8 @@ def test_rows_failure_on_a_per_parent_bound_hints_at_raising_rows(tmp_path: Path
         ["--notify", "webhook:https://hooks.example.com/x"],
         ["--vault", "v.bin"],
         ["--fidelity"],
-        ["--post-validate"],
-        ["--post-validate-enforce"],
+        ["--check-output"],
+        ["--check-output-enforce"],
     ],
 )
 def test_rows_refuses_a_conflicting_flag_before_any_work(tmp_path: Path, extra: list[str]) -> None:

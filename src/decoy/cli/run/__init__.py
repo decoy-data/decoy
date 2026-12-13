@@ -108,15 +108,15 @@ Examples:
     A low grade never fails the run. For the fuller post-hoc grade, run
     `decoy report fidelity`.
 
-  decoy run pipeline.yaml --post-validate
+  decoy run pipeline.yaml --check-output
     After the run, run the post-execution validator suite over the masked
     output and show the findings. Warn-only: the run still exits 0.
 
-  decoy run pipeline.yaml --post-validate-enforce
-    Like --post-validate, but exit 4 (findings) when any hard check fails.
+  decoy run pipeline.yaml --check-output-enforce
+    Like --check-output, but exit 4 (findings) when any hard check fails.
     In a project run folder the masked output is withheld after a hard
-    failure; with a fixed output folder it is still written. (--fidelity, --post-validate and
-    --post-validate-enforce are refused with --chunked; --explain-plan is allowed.)
+    failure; with a fixed output folder it is still written. (--fidelity, --check-output and
+    --check-output-enforce are refused with --chunked; --explain-plan is allowed.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
 """
@@ -365,25 +365,25 @@ def run(
             "off; report-only. Not supported with --chunked."
         ),
     ),
-    post_validate: bool = typer.Option(
+    check_output: bool = typer.Option(
         False,
-        "--post-validate",
+        "--check-output",
         help=(
             "After the run, run the post-execution validator suite over the "
             "masked output and show its results (findings + quality summary), "
             "from the result's quality metrics. Warn-only: findings are "
-            "reported but the run still exits 0. Use --post-validate-enforce to "
+            "reported but the run still exits 0. Use --check-output-enforce to "
             "exit with findings. Default off. Not supported with --chunked."
         ),
     ),
-    post_validate_enforce: bool = typer.Option(
+    check_output_enforce: bool = typer.Option(
         False,
-        "--post-validate-enforce",
+        "--check-output-enforce",
         help=(
-            "Like --post-validate, but exit EXIT_FINDINGS (4) when the "
+            "Like --check-output, but exit EXIT_FINDINGS (4) when the "
             "validator reports any hard-failed check. In a project run folder the "
             "masked output is withheld after a hard failure; with a fixed output "
-            "folder it is still written. Implies --post-validate. Default off. Not supported with "
+            "folder it is still written. Implies --check-output. Default off. Not supported with "
             "--chunked."
         ),
     ),
@@ -421,7 +421,7 @@ def run(
             "write nothing. N is 1 to 1000 rows for the largest table; every other table is "
             "scaled by the same ratio, so parent and child sizes keep their proportions. "
             "Refused with a mask table, --chunked, --chunk-size, --evidence-out, --notify, "
-            "--vault, --fidelity, --explain-plan, --post-validate, --post-validate-enforce, "
+            "--vault, --fidelity, --explain-plan, --check-output, --check-output-enforce, "
             "--native, --duckdb-source and --out-dir."
         ),
     ),
@@ -497,8 +497,8 @@ def run(
             no_native=no_native,
             explain_plan=explain_plan,
             fidelity=fidelity,
-            post_validate=post_validate,
-            post_validate_enforce=post_validate_enforce,
+            check_output=check_output,
+            check_output_enforce=check_output_enforce,
             duckdb_source=duckdb_source,
             no_subset=no_subset,
             otel_endpoint=otel_endpoint,

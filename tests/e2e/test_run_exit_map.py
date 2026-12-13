@@ -104,7 +104,7 @@ def test_exits_read_the_map(tmp_path: Path, exc: BaseException, expected: int, k
 @pytest.mark.parametrize("flags", [[], ["--json"], ["--quiet"]], ids=["human", "json", "quiet"])
 def test_findings_read_the_map(tmp_path: Path, flags: list[str]) -> None:
     leaky = _config(tmp_path, leaky=True)
-    args = ["run", str(leaky), "--post-validate-enforce", *flags]
+    args = ["run", str(leaky), "--check-output-enforce", *flags]
     assert runner.invoke(app, args).exit_code == 4
     with _patched_cell(("findings", None), 9):
         assert runner.invoke(app, args).exit_code == 9

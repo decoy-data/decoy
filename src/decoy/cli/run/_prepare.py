@@ -156,8 +156,8 @@ def refuse_preview(ctx: RunContext) -> None:
             ("--vault", ctx.vault is not None),
             ("--fidelity", ctx.fidelity),
             ("--explain-plan", ctx.explain_plan),
-            ("--post-validate", ctx.post_validate),
-            ("--post-validate-enforce", ctx.post_validate_enforce),
+            ("--check-output", ctx.check_output),
+            ("--check-output-enforce", ctx.check_output_enforce),
             ("--native", ctx.native),
             ("--duckdb-source", bool(ctx.duckdb_source)),
             ("--out-dir", ctx.out_dir is not None),
@@ -457,8 +457,8 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
             name
             for name, on in (
                 ("--fidelity", ctx.fidelity),
-                ("--post-validate", ctx.post_validate),
-                ("--post-validate-enforce", ctx.post_validate_enforce),
+                ("--check-output", ctx.check_output),
+                ("--check-output-enforce", ctx.check_output_enforce),
             )
             if on
         ]

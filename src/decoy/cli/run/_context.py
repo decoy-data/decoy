@@ -181,8 +181,8 @@ class RunContext:
     no_native: bool
     explain_plan: bool
     fidelity: bool
-    post_validate: bool
-    post_validate_enforce: bool
+    check_output: bool
+    check_output_enforce: bool
     duckdb_source: list[str]
     no_subset: bool
     otel_endpoint: str
@@ -205,7 +205,7 @@ class RunContext:
     yaml_mode: str = field(init=False)
     resolver: Any = field(init=False)
     # S5 report flags. `post_validation` is on when EITHER post-validate flag
-    # is set (--post-validate-enforce implies --post-validate); it feeds the
+    # is set (--check-output-enforce implies --check-output); it feeds the
     # engine kwarg. `_report_flags` gates the --chunked rejection below. The
     # non-chunked branch stamps `_report_quality_metrics` so the tail can
     # render the requested sections and apply the enforce -> EXIT_FINDINGS map.

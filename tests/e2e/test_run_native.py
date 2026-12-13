@@ -780,7 +780,7 @@ def test_run_passes_report_keywords_with_requested_values(
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(
         app,
-        ["run", str(config), "--explain-plan", "--fidelity", "--post-validate-enforce"],
+        ["run", str(config), "--explain-plan", "--fidelity", "--check-output-enforce"],
     )
     assert result.exit_code in (0, 4), result.output
     assert seen["explain_plan"] is True

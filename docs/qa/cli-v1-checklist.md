@@ -293,7 +293,7 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 | RUN-13 | `decoy validate <config>` and `decoy run <config>` on two tables whose targets resolve to one file; and Python `decoy.mask()` | 1, 1 | Refused before any read, naming both tables | 24zh | |
 | RUN-14 | `date_shift` with no mask secret: `decoy run`, `decoy run --chunked`, and Python `decoy.mask()` | 1, 1 | Each refused with `keyed_strategy_requires_secret` before reading a source | 24zb | |
 | RUN-15 | `decoy run mask-basic --duckdb-source t1=data/t1.duckdb`; add: `decoy run mask-basic --duckdb-source t1=data/t1.duckdb --evidence-out ev.json` | 0, 1 | Unchanged after the run split: reads the relation read-only (the database file's hash is unchanged); the second is refused | 95 | |
-| RUN-16 | `decoy run mask-basic --post-validate-enforce` on a run whose validator hard-fails a check | 4 | The masked output is still written | 62 | |
+| RUN-16 | `decoy run mask-basic --check-output-enforce` on a run whose validator hard-fails a check | 4 | The masked output is still written | 62 | |
 | RUN-17 | `decoy run mask-basic --fidelity --explain-plan` on a run | 0 | Unchanged after the run split: report only, the exit stays 0 whatever the grade | 95 | |
 | RUN-18 | Ctrl-C during `decoy run mask-big` | 130 | No partial target; scratch removed | 62 | |
 | RUN-19 | For each CLI item marked fixed in `docs/records/2026-11-12-duplication-census/REMEDIATION.md`, its repro | none | Each copy now agrees with the other | 24zd | |
