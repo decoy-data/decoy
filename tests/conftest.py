@@ -174,6 +174,11 @@ def release_pins(tmp_path, monkeypatch) -> ReleasePins:
         from decoy.distribution import key_rotation
 
         monkeypatch.setattr(key_rotation, "_STATEMENT_FILE", statement_file)
+    if importlib.util.find_spec("packaging_tools.sign_release") is not None:
+        from packaging_tools import sign_release
+
+        # The release tool takes its pair directory from its own file; the fixture moves it too.
+        monkeypatch.setattr(sign_release, "_PAIR_DIR", pins)
     return ReleasePins(*keys, main_file, backup_file, statement_file)
 
 
