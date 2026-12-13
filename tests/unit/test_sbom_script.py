@@ -27,7 +27,7 @@ _REPO_ROOT = Path(__file__).parents[2]
 _SCRIPT = _REPO_ROOT / "scripts" / "release" / "sbom.sh"
 _FIXTURE = _REPO_ROOT / "tests" / "fixtures" / "sbom_runtime"
 _FIXTURE_PINS = _FIXTURE / "requirements-runtime.txt"
-_RELEASE_PINS = _REPO_ROOT / "requirements-certified.txt"
+_RELEASE_PINS = _REPO_ROOT / "packaging_tools" / "locks" / "runtime-linux-x86_64.lock"
 _DEV_LOCK = _REPO_ROOT / "requirements-dev.lock"
 
 _PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)")
@@ -53,7 +53,8 @@ def _script_copy(tmp_path: Path) -> Path:
     """A throwaway copy of scripts/release (+ the files the default input needs)."""
     root = tmp_path / "repo-copy"
     shutil.copytree(_SCRIPT.parent, root / "scripts" / "release")
-    for name in ("requirements-certified.txt", "pyproject.toml"):
+    for name in ("packaging_tools/locks/runtime-linux-x86_64.lock", "pyproject.toml"):
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(_REPO_ROOT / name, root / name)
     return root / "scripts" / "release" / "sbom.sh"
 
@@ -298,7 +299,7 @@ def test_dev_profile_lock_is_refused(tmp_path):
 
 
 def test_no_arguments_is_a_usage_error_and_writes_nothing(tmp_path):
-    """There is no default pin list: a bare call must not pick the certified profile."""
+    """There is no default pin list: a bare call must not pick a runtime lock."""
     _require_uv()
     r = subprocess.run(
         ["bash", str(_SCRIPT)], capture_output=True, text=True, cwd=tmp_path, check=False
@@ -308,7 +309,7 @@ def test_no_arguments_is_a_usage_error_and_writes_nothing(tmp_path):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_the_certified_pin_list_is_passed_by_name_and_written_to_the_default_output(tmp_path):
+def test_the_runtime_lock_is_passed_by_name_and_written_to_the_default_output(tmp_path):
     _require_uv()
     r = subprocess.run(
         ["bash", str(_SCRIPT), str(_RELEASE_PINS)],

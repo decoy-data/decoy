@@ -149,9 +149,7 @@ def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | Non
     elif exact_pair:
         gate = "drift-canary"
     elif engines:
-        found.append(
-            "engine spec outside the exact engine-plus-wheel canary install"
-        )
+        found.append("engine spec outside the exact engine-plus-wheel canary install")
     elif cons == [dev] and not reqs:
         gate = "constrained-wheel" if wheels else None
     else:

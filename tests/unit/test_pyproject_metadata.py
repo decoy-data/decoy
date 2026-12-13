@@ -6,9 +6,9 @@ Three cells:
   1. ``test_distribution_name_is_decoy_cli`` -- Q-OSS-1 RESOLVED 2026-06-01
      locks the dist name to `decoy-cli` (the import package + console
      script stay `decoy`).
-  2. ``test_classifiers_cover_python_3_10_3_11_3_12`` -- the release-smoke
-     gate runs against exactly those three versions; the classifiers must
-     advertise the same matrix.
+  2. ``test_classifiers_cover_python_3_12_only`` -- the release-smoke
+     gate runs against Python 3.12 only (floor raised 2026-12-13); the
+     classifiers and ``requires-python`` must advertise the same range.
   3. ``test_project_urls_present`` -- the PyPI sidebar surfaces these;
      a missing URL is a quiet drop in the listing's discoverability.
 """
@@ -19,6 +19,9 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+from packaging.specifiers import SpecifierSet
+from packaging.version import Version
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -51,19 +54,24 @@ def test_console_script_name_is_decoy() -> None:
     assert scripts["decoy"] == "decoy.__main__:app"
 
 
-def test_classifiers_cover_python_3_10_3_11_3_12() -> None:
-    """Release-smoke matrix is Python 3.10/3.11/3.12; classifiers must
-    advertise the same versions. A drift here means PyPI's filter shows
-    the wrong support tier."""
+def test_classifiers_cover_python_3_12_only() -> None:
+    """Release-smoke runs Python 3.12 only; the classifiers must advertise
+    exactly that. A drift here means PyPI's filter shows the wrong tier."""
     data = _load()
-    classifiers = set(data["project"]["classifiers"])
-    for version in ("3.10", "3.11", "3.12"):
-        cls = f"Programming Language :: Python :: {version}"
-        assert cls in classifiers, (
-            f"Missing Trove classifier {cls!r}; "
-            f"release-smoke.yml tests this Python version, the PyPI "
-            f"listing must advertise it."
-        )
+    versions = {
+        c.rsplit("::", 1)[1].strip()
+        for c in data["project"]["classifiers"]
+        if re.fullmatch(r"Programming Language :: Python :: 3\.\d+", c)
+    }
+    assert versions == {"3.12"}, f"Python classifiers drifted from 3.12 only: {sorted(versions)}"
+
+
+def test_requires_python_refuses_everything_but_3_12() -> None:
+    """AT-PY1: pip reads this field, so 3.11 and 3.13 installs refuse with the CLI's own range."""
+    spec = SpecifierSet(_load()["project"]["requires-python"])
+    assert Version("3.12.0") in spec and Version("3.12.16") in spec
+    for refused in ("3.10.20", "3.11.9", "3.13.0"):
+        assert Version(refused) not in spec, refused
 
 
 def test_classifiers_marks_development_status_beta() -> None:

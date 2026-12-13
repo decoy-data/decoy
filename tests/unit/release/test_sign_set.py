@@ -203,7 +203,7 @@ def test_a_pretty_printed_bundle_info_is_refused_before_the_key(run: Run) -> Non
 
 
 def test_an_uncommitted_change_is_refused(run: Run) -> None:
-    for name in ("requirements-certified.txt", "pyproject.toml"):
+    for name in ("requirements-dev.lock", "pyproject.toml"):
         path = run.root / name
         before = path.read_bytes()
         path.write_bytes(before + b"\n# edited\n")

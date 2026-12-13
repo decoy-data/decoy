@@ -201,7 +201,6 @@ def build_run(
     (root / "requirements-dev.lock").write_text(
         f"decoy-engine @ git+https://github.com/{release_identity.ENGINE_REPO}@{ENGINE_COMMIT}\n"
     )
-    (root / "requirements-certified.txt").write_text("alpha==1.0\n")
     for name, text in LEGAL.items():
         (root / name).write_bytes(text)
     (root / "scripts" / "release" / "sbom.sh").write_text(SBOM_STUB.format(ctl=ctl))

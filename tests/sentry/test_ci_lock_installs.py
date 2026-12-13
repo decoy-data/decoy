@@ -546,6 +546,21 @@ def test_supported_minors_match_pyproject_and_the_matrices() -> None:
     assert rs["jobs"]["fresh-install"]["strategy"]["matrix"]["python"] == supported
 
 
+def _locked_version(lock: str, name: str) -> str | None:
+    m = re.search(rf"(?m)^{name}==(\S+)", _read(lock))
+    return m.group(1) if m else None
+
+
+def test_dev_lock_and_runtime_locks_agree_on_the_data_stack() -> None:
+    """AT-PY3: the dev lock resolves on the same CPython minor as the bundle locks, so the data
+    stack the tests run on is the one the bundle ships."""
+    runtime = [v for k, v in POLICY["locks"].items() if k.startswith("release_linux")]
+    for name in ("numpy", "pyarrow", "pandas"):
+        dev = _locked_version(POLICY["locks"]["dev"], name)
+        assert dev is not None, name
+        assert {_locked_version(lock, name) for lock in runtime} == {dev}, name
+
+
 @needs_bash
 def test_bootstrap_rejects_an_unsupported_minor_and_verifies_once() -> None:
     bad = _sh("scripts/dev/bootstrap.sh", "--check", env={**os.environ, "DECOY_PYTHON": "3.11"})
