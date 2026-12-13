@@ -224,6 +224,7 @@ def test_check_output_json_carries_validator_results(leaky_config: Path):
     report = payload["report"]
     assert [c["code"] for c in report["failed_checks"]] == ["leakage"]
     assert report["quality_summary"] is not None
+    assert report["check_output_enforce"] is False
 
 
 def test_check_output_clean_reports_all_passed(clean_config: Path):
