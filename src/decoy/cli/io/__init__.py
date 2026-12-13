@@ -146,8 +146,10 @@ from decoy.cli.io._pipelines import (
     pipeline_label,
     pipeline_option,
     resolve_pipeline,
+    resolve_token,
     run_history,
     run_reference,
+    token_kind,
 )
 from decoy.cli.io._placement import (
     RESULT_PREFIX,
@@ -390,6 +392,7 @@ __all__ = [
     "resolve_path",
     "resolve_pipeline",
     "resolve_target_format",
+    "resolve_token",
     "resolved_output_collisions",
     "resolved_source_config",
     "result_not_replaceable",
@@ -412,6 +415,7 @@ __all__ = [
     "table_records",
     "target_format_issues",
     "target_parent_writable",
+    "token_kind",
     "write_chunked_output",
     "write_claim",
     "write_decoy_gitignore",

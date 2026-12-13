@@ -435,7 +435,7 @@ def _init(
         refuse(state, init_text.snapshot_is_yaml())
     # What the user types next: the pipeline's name in a project, else the file.
     next_ref = (
-        run_reference(destination.root, destination.name, destination.yaml)
+        run_reference(destination.yaml, destination.name)
         if destination.is_member and destination.name
         else str(out)
     )

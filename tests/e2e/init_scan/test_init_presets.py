@@ -21,6 +21,7 @@ from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
 from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.io import PipelineToken, resolve_token, token_kind
 from decoy.templates import get_template, template_names
 from tests.keyed_secret import TEST_MASK_SECRET
 
@@ -229,6 +230,77 @@ def test_the_run_line_reaches_a_member_whose_name_ends_in_a_pipeline_suffix(
     assert _printed_run_argv(text)[1] == str(members[0])
     _run_printed(text, monkeypatch)
     _assert_masked(_masked_outputs(project))
+
+
+def _assert_printed_token_resolves_to(written: Path, text: str) -> None:
+    """The printed token, read by the resolver `run` uses, reaches exactly the written file."""
+    token = _printed_run_argv(text)[1]
+    ref = resolve_token(PipelineToken(token, token_kind(token)))  # the file exists: no `planned`
+    assert ref.yaml.resolve() == written.resolve()
+
+
+def _projects(workdir: Path, *names: str) -> list[Path]:
+    folders = [workdir / n for n in names]
+    for folder in folders:
+        assert runner.invoke(app, ["project", "new", str(folder)]).exit_code == 0
+    return folders
+
+
+_PCI = ("--preset", "pci", "--quiet", "--source")
+# case id -> (token is the short name, where the masked output lands, where it must not)
+_RUN_LINE_CASES = {
+    "other-project-flag": (False, "b", ["a"]),
+    "member-named-with-suffix": (False, "a", []),
+    "nested-project": (False, "a/pipelines/orders", ["a/out"]),
+    "plain-member-from-root": (True, "a", []),
+    "plain-member-from-subfolder": (True, "a", []),
+    "env-project-from-another": (True, "b", ["a"]),
+    "file-named-like-member": (False, "a", []),
+    "output-file": (False, "a", []),
+}
+
+
+@pytest.mark.parametrize("case", list(_RUN_LINE_CASES))
+def test_the_printed_run_line_selects_the_written_file_and_runs_unchanged(
+    case: str, workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """RDOC-B4: the token comes from the run resolver, so it runs unchanged from the caller's folder."""
+    is_name, lands, elsewhere = _RUN_LINE_CASES[case]
+    a, b = _projects(workdir, "a", "b")
+    _transactions(workdir)
+    source = str(workdir / "transactions.csv")
+    monkeypatch.chdir(a)
+    argv = ["init", "orders", *_PCI, source]
+    written = a / "pipelines" / "orders" / "pipeline.decoy"
+    if case == "other-project-flag":
+        argv = ["--project", str(b), *argv]
+        written = b / "pipelines" / "orders" / "pipeline.decoy"
+    elif case == "member-named-with-suffix":
+        argv[1] = "orders.yaml"
+        written = a / "pipelines" / "orders.yaml" / "pipeline.decoy"
+    elif case == "nested-project":
+        assert runner.invoke(app, ["project", "new", "pipelines/orders"]).exit_code == 0
+    elif case == "plain-member-from-subfolder":
+        (a / "sub").mkdir()
+        monkeypatch.chdir(a / "sub")
+    elif case == "env-project-from-another":
+        monkeypatch.setenv("DECOY_PROJECT", str(b))
+        written = b / "pipelines" / "orders" / "pipeline.decoy"
+    elif case == "file-named-like-member":
+        (a / "orders").write_text("not a pipeline\n", encoding="utf-8")
+    elif case == "output-file":
+        argv = ["init", "-o", "p.decoy", *_PCI, source]
+        written = a / "p.decoy"
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 0, result.output
+    text = written.read_text(encoding="utf-8")
+    printed = _printed_run_argv(text)[1]
+    assert (printed == "orders") is is_name, printed
+    _assert_printed_token_resolves_to(written, text)
+    _run_printed(text, monkeypatch)
+    _assert_masked(_masked_outputs(workdir / lands))
+    for other in elsewhere:
+        assert _masked_outputs(workdir / other) == [], other
 
 
 def test_the_yaml_flag_writes_the_yaml_member_byte_for_byte(project: Path) -> None:
