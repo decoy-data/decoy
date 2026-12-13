@@ -17,7 +17,7 @@ Run (from the decoy repo root), e.g.:
     python -m packaging_tools.smoke_install \
         --python /path/to/standalone-cpython \
         --wheels /path/to/wheels-with-full-closure \
-        --work /tmp/decoy-smoke
+        --work /tmp    # optional: the parent of the run folder
 
 ``--wheels`` must hold the decoy-cli / decoy-engine / decoy-engine-native wheels AND
 their full dependency closure (the release pipeline populates this; see README). A
@@ -27,8 +27,9 @@ Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The 
 checks pin it through DECOY_RELEASE_PUBKEY_FILE, but the installed bundle's own installer and
 `decoy upgrade` ignore that override once the pin holds a real key. So the harness builds every
 decoy-cli wheel with the ephemeral key and its signer line as the pinned pair. It builds them from
-a disposable copy of the tree into a private copy of --wheels, both under --work, so neither the
-checkout nor the caller's wheels directory is ever written.
+a copy of the tree's files (git ls-files, ignored data left out) into a private copy of --wheels,
+both inside a run folder this harness makes (owner-only, under --work or the system temp dir).
+Neither the checkout, the caller's wheels directory nor --work itself is written or deleted.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -105,23 +106,24 @@ def _gen_key(work: Path) -> tuple[Path, Path]:
     return priv, pub
 
 
-_COPY_SKIP_ANYWHERE = shutil.ignore_patterns(".git", ".venv*", "__pycache__", ".*_cache", "node_modules")
-_COPY_SKIP_TOP = {"dist", "build", "out"}
-
-
-def _copy_skip(directory: str, names: list[str]) -> set[str]:
-    skipped = set(_COPY_SKIP_ANYWHERE(directory, names))
-    if Path(directory).resolve() == REPO_ROOT:
-        skipped |= _COPY_SKIP_TOP & set(names)
-    return skipped
-
-
-def _stage_source(work: Path) -> Path:
-    """A disposable copy of this checkout under ``work``. Every edit the smoke makes to build its
-    wheels (version literals, the ephemeral pin pair) goes into this copy, so the real checkout
-    is never written and there is nothing to restore after a failure."""
-    copy = work / "source"
-    shutil.copytree(REPO_ROOT, copy, ignore=_copy_skip)
+def _stage_source(root: Path) -> Path:
+    """A disposable copy of this checkout's files under ``root``: every tracked file and every
+    untracked file git does not ignore, copied one by one. Ignored data (keys, datasets, venvs)
+    is never copied. Every edit the smoke makes to build its wheels (version literals, the
+    ephemeral pin pair) goes into this copy, so the real checkout is never written."""
+    listing = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        capture_output=True, check=False,
+    )  # fmt: skip
+    if listing.returncode != 0:
+        raise SystemExit("smoke: cannot list the checkout's files with git ls-files")
+    copy = root / "source"
+    for rel in sorted(set(listing.stdout.decode("utf-8").split("\0")) - {""}):
+        src = REPO_ROOT / rel
+        if not src.is_file():  # deleted since the index was written, or a submodule entry
+            continue
+        (copy / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, copy / rel)
     return copy
 
 
@@ -137,10 +139,14 @@ def _pair_paths(source: Path) -> tuple[Path, Path]:
     return Path(pem), Path(signers)
 
 
-def _stage_wheels(wheels: Path, work: Path) -> Path:
-    """A private copy of the caller's wheel closure. The caller's directory is only read."""
-    private = work / "wheels"
-    shutil.copytree(wheels, private)
+def _stage_wheels(wheels: Path, root: Path) -> Path:
+    """A private copy of the caller's wheel closure, file by file. The caller's directory is
+    only read."""
+    private = root / "wheels"
+    private.mkdir()
+    for item in sorted(wheels.iterdir()):
+        if item.is_file():
+            shutil.copyfile(item, private / item.name)
     return private
 
 
@@ -230,24 +236,28 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="smoke_install")
     ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
     ap.add_argument("--wheels", required=True, help="wheels dir (3 decoy wheels + full closure)")
-    ap.add_argument("--work", required=True, help="scratch dir for the smoke")
-    ap.add_argument("--keep", action="store_true", help="keep the work dir on success")
+    ap.add_argument("--work", help="parent folder for the run folder (default: the system temp dir)")
+    ap.add_argument("--keep", action="store_true", help="keep the run folder on success")
     args = ap.parse_args(argv)
 
-    work = Path(args.work)
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
-    python_src = Path(args.python)
+    # Resolve every caller path once. The run folder is made here (owner-only) inside the optional
+    # parent; the harness never deletes or writes anything it did not create.
+    python_src = Path(args.python).resolve()
+    caller_wheels = Path(args.wheels).resolve()
+    parent = Path(args.work).resolve() if args.work else None
+    if parent is not None:
+        parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=parent)).resolve()
+    _log(f"run folder {root}")
     install_sh = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
 
-    priv, pub = _gen_key(work)
+    priv, pub = _gen_key(root)
     failures: list[str] = []
     # The bundles must pin the ephemeral key (see the module docstring), so the smoke builds its
     # own cli wheels from a disposable source copy into a private copy of the closure. Neither
     # the checkout nor the caller's --wheels directory is written.
-    source = _stage_source(work)
-    wheels = _stage_wheels(Path(args.wheels), work)
+    source = _stage_source(root)
+    wheels = _stage_wheels(caller_wheels, root)
     _build_cli_wheel("0.1.0", wheels, source, pub)
 
     def check(name: str, cond: bool, detail: str = "") -> None:
@@ -257,10 +267,10 @@ def main(argv: list[str] | None = None) -> int:
             failures.append(name)
 
     # --- build + serve the 0.1.0 bundle -------------------------------------
-    dist = work / "dist"
+    dist = root / "dist"
     _log("building 0.1.0 bundle ...")
     _run_build_bundle(python_src, wheels, dist, "0.1.0", priv)
-    serve = work / "serve"
+    serve = root / "serve"
     (serve / "cli").mkdir(parents=True)
     v1dir = serve / "v0.1.0"
     v1dir.mkdir()
@@ -272,15 +282,15 @@ def main(argv: list[str] | None = None) -> int:
         vurl = f"{base}/cli/version.json"
 
         # CASE 1: clean install + --version + run
-        home = work / "home"
-        bindir = work / "bin"
+        home = root / "home"
+        bindir = root / "bin"
         r = _install(install_sh, home=home, bindir=bindir, version_url=vurl, pub=pub)
         check("case1.install", r.returncode == 0, r.stderr.strip().splitlines()[-1] if r.returncode else "")
         launcher = bindir / "decoy"
         if launcher.exists():
             ver = subprocess.run([str(launcher), "--version"], env=_bundle_env(), capture_output=True, text=True)
             check("case1.version", ver.returncode == 0 and "0.1.0" in ver.stdout, ver.stdout.strip())
-            rundir = work / "run"
+            rundir = root / "run"
             rundir.mkdir()
             shutil.copy(REPO_ROOT / "examples" / "generate_example.yaml", rundir / "gen.yaml")
             run = subprocess.run([str(launcher), "run", "gen.yaml", "--json"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
@@ -296,7 +306,7 @@ def main(argv: list[str] | None = None) -> int:
         tarball = v1dir / "decoy-0.1.0-linux-x86_64.tar.gz"
         orig = tarball.read_bytes()
         tarball.write_bytes(orig[:5_000_000] + bytes([orig[5_000_000] ^ 0xFF]) + orig[5_000_001:])
-        r = _install(install_sh, home=work / "h2", bindir=work / "b2", version_url=vurl, pub=pub)
+        r = _install(install_sh, home=root / "h2", bindir=root / "b2", version_url=vurl, pub=pub)
         check("case2.checksum_refusal", r.returncode != 0 and "checksum MISMATCH" in r.stderr, "")
         tarball.write_bytes(orig)
 
@@ -306,22 +316,22 @@ def main(argv: list[str] | None = None) -> int:
         import base64
         key = serialization.load_pem_private_key(priv.read_bytes(), password=None)
         sig.write_text(base64.b64encode(key.sign(b"wrong")).decode())
-        r = _install(install_sh, home=work / "h3", bindir=work / "b3", version_url=vurl, pub=pub)
+        r = _install(install_sh, home=root / "h3", bindir=root / "b3", version_url=vurl, pub=pub)
         check("case3.signature_refusal", r.returncode != 0 and "signature INVALID" in r.stderr, "")
         sig.write_text(orig_sig)
 
         # CASE 4: companion removed -> loud native self-check refusal, nothing laid down
         _log("building no-native bundle ...")
-        nonat = _make_no_native_bundle(work, dist, priv)
-        nn_serve = work / "serve_nn"
+        nonat = _make_no_native_bundle(root, dist, priv)
+        nn_serve = root / "serve_nn"
         (nn_serve / "cli").mkdir(parents=True)
         (nn_serve / "v0.1.0").mkdir()
         for f in nonat.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
             shutil.copy(f, nn_serve / "v0.1.0" / f.name)
         with _serve(nn_serve) as nnbase:
             _make_version_doc(nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv)
-            h4 = work / "h4"
-            r = _install(install_sh, home=h4, bindir=work / "b4",
+            h4 = root / "h4"
+            r = _install(install_sh, home=h4, bindir=root / "b4",
                          version_url=f"{nnbase}/cli/version.json", pub=pub)
             laid_down = (h4 / "current").exists()
             check("case4.native_refusal",
@@ -331,7 +341,7 @@ def main(argv: list[str] | None = None) -> int:
         # CASE 5: real decoy upgrade 0.1.0 -> 0.2.0, then injected-failure rollback
         _log("building 0.2.0 bundle for upgrade ...")
         _build_cli_wheel("0.2.0", wheels, source, pub)
-        dist2 = work / "dist2"
+        dist2 = root / "dist2"
         _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
         v2dir = serve / "v0.2.0"
         v2dir.mkdir()
@@ -347,7 +357,7 @@ def main(argv: list[str] | None = None) -> int:
 
     _log(f"RESULT: {'ALL PASS' if not failures else 'FAILURES: ' + ', '.join(failures)}")
     if not failures and not args.keep:
-        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
     return 0 if not failures else 1
 
 
