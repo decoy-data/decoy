@@ -26,8 +26,9 @@ their full dependency closure (the release pipeline populates this; see README).
 Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The install.sh
 checks pin it through DECOY_RELEASE_PUBKEY_FILE, but the installed bundle's own installer and
 `decoy upgrade` ignore that override once the pin holds a real key. So the harness builds every
-decoy-cli wheel with the ephemeral key and its signer line as the pinned pair, and the committed
-pins are put back when each build ends.
+decoy-cli wheel with the ephemeral key and its signer line as the pinned pair. It builds them from
+a disposable copy of the tree into a private copy of --wheels, both under --work, so neither the
+checkout nor the caller's wheels directory is ever written.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -104,45 +105,74 @@ def _gen_key(work: Path) -> tuple[Path, Path]:
     return priv, pub
 
 
-def _build_cli_wheel(version: str, wheels: Path, pub: Path | None = None) -> None:
-    """Build a decoy-cli wheel at ``version`` into ``wheels`` (used for the 0.2.0 leg).
+_COPY_SKIP_ANYWHERE = shutil.ignore_patterns(".git", ".venv*", "__pycache__", ".*_cache", "node_modules")
+_COPY_SKIP_TOP = {"dist", "build", "out"}
+
+
+def _copy_skip(directory: str, names: list[str]) -> set[str]:
+    skipped = set(_COPY_SKIP_ANYWHERE(directory, names))
+    if Path(directory).resolve() == REPO_ROOT:
+        skipped |= _COPY_SKIP_TOP & set(names)
+    return skipped
+
+
+def _stage_source(work: Path) -> Path:
+    """A disposable copy of this checkout under ``work``. Every edit the smoke makes to build its
+    wheels (version literals, the ephemeral pin pair) goes into this copy, so the real checkout
+    is never written and there is nothing to restore after a failure."""
+    copy = work / "source"
+    shutil.copytree(REPO_ROOT, copy, ignore=_copy_skip)
+    return copy
+
+
+def _pair_paths(source: Path) -> tuple[Path, Path]:
+    """The pin pair (PEM, signer file) of ``source``, from that copy's own `pair_paths`."""
+    probe = subprocess.run(
+        [sys.executable, "-c",
+         "from packaging_tools.sign_release import pair_paths; print(*pair_paths(), sep='\\n')"],
+        cwd=source, env=dict(os.environ, PYTHONPATH=str(source / "src") + os.pathsep + str(source)),
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    pem, signers = probe.stdout.splitlines()
+    return Path(pem), Path(signers)
+
+
+def _stage_wheels(wheels: Path, work: Path) -> Path:
+    """A private copy of the caller's wheel closure. The caller's directory is only read."""
+    private = work / "wheels"
+    shutil.copytree(wheels, private)
+    return private
+
+
+def _build_cli_wheel(version: str, wheels: Path, source: Path, pub: Path) -> None:
+    """Build a decoy-cli wheel at ``version`` into ``wheels`` from the disposable ``source``.
 
     Bumps BOTH version sources the CLI carries today: the pyproject dist version and
     the ``__version__`` literal in src/decoy/_version.py (what ``decoy --version`` and
     the update check read). A real release bumps both; this mirrors that.
 
-    With ``pub`` the wheel also carries that public key and its signer line as its pinned pair,
-    so a bundle built from it trusts the smoke's ephemeral key even where the checkout commits a
-    real one. Without it the committed pins ship."""
+    The wheel also carries ``pub`` and its signer line as its pinned pair, so a bundle built
+    from it trusts the smoke's ephemeral key even where the checkout commits a real one."""
 
-    import tomllib
-
-    pyproject = REPO_ROOT / "pyproject.toml"
-    init_py = REPO_ROOT / "src" / "decoy" / "_version.py"
-    pp_orig = pyproject.read_text(encoding="utf-8")
-    init_orig = init_py.read_text(encoding="utf-8")
-    cur = tomllib.loads(pp_orig)["project"]["version"]
-    pins = [REPO_ROOT / "src" / "decoy" / "distribution" / name
-            for name in ("release_key.pub.pem", "release_key.allowed_signers")]  # fmt: skip
-    pins_orig = [path.read_bytes() for path in pins]
-    try:
-        if pub is not None:
-            pem = pub.read_text(encoding="utf-8")
-            pins[0].write_text(pem, encoding="utf-8")
-            pins[1].write_text(_allowed_signers_line(pem), encoding="utf-8")
-        pyproject.write_text(pp_orig.replace(f'version = "{cur}"', f'version = "{version}"', 1), encoding="utf-8")
-        init_py.write_text(
-            re.sub(r'^__version__\s*=\s*"[^"]*"', f'__version__ = "{version}"', init_orig, count=1, flags=re.M),
-            encoding="utf-8",
-        )
-        for old in wheels.glob("decoy_cli-*.whl"):
-            old.unlink()
-        subprocess.run(["uv", "build", "--wheel", "-o", str(wheels)], cwd=REPO_ROOT, check=True)
-    finally:
-        pyproject.write_text(pp_orig, encoding="utf-8")
-        init_py.write_text(init_orig, encoding="utf-8")
-        for path, original in zip(pins, pins_orig):
-            path.write_bytes(original)
+    pyproject = source / "pyproject.toml"
+    init_py = source / "src" / "decoy" / "_version.py"
+    pp_text = pyproject.read_text(encoding="utf-8")
+    # The first top-level `version = "..."` is [project].version (it sits above every table).
+    pyproject.write_text(
+        re.sub(r'^version\s*=\s*"[^"]*"', f'version = "{version}"', pp_text, count=1, flags=re.M),
+        encoding="utf-8",
+    )
+    init_py.write_text(
+        re.sub(r'^__version__\s*=\s*"[^"]*"', f'__version__ = "{version}"', init_py.read_text(encoding="utf-8"), count=1, flags=re.M),
+        encoding="utf-8",
+    )
+    pem_path, signers_path = _pair_paths(source)
+    pem = pub.read_text(encoding="utf-8")
+    pem_path.write_text(pem, encoding="utf-8")
+    signers_path.write_text(_allowed_signers_line(pem), encoding="utf-8")
+    for old in wheels.glob("decoy_cli-*.whl"):
+        old.unlink()
+    subprocess.run(["uv", "build", "--wheel", "-o", str(wheels)], cwd=source, check=True)
 
 
 def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path) -> None:
@@ -208,15 +238,17 @@ def main(argv: list[str] | None = None) -> int:
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
-    wheels = Path(args.wheels)
     python_src = Path(args.python)
     install_sh = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
 
     priv, pub = _gen_key(work)
     failures: list[str] = []
-    # The 0.1.0 bundle must pin the ephemeral key (see the module docstring); the caller's wheel
-    # closure holds a cli wheel with the committed pins, so build the smoke's own first.
-    _build_cli_wheel("0.1.0", wheels, pub)
+    # The bundles must pin the ephemeral key (see the module docstring), so the smoke builds its
+    # own cli wheels from a disposable source copy into a private copy of the closure. Neither
+    # the checkout nor the caller's --wheels directory is written.
+    source = _stage_source(work)
+    wheels = _stage_wheels(Path(args.wheels), work)
+    _build_cli_wheel("0.1.0", wheels, source, pub)
 
     def check(name: str, cond: bool, detail: str = "") -> None:
         status = "PASS" if cond else "FAIL"
@@ -298,23 +330,20 @@ def main(argv: list[str] | None = None) -> int:
 
         # CASE 5: real decoy upgrade 0.1.0 -> 0.2.0, then injected-failure rollback
         _log("building 0.2.0 bundle for upgrade ...")
-        _build_cli_wheel("0.2.0", wheels, pub)
-        try:
-            dist2 = work / "dist2"
-            _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
-            v2dir = serve / "v0.2.0"
-            v2dir.mkdir()
-            for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
-                shutil.copy(f, v2dir / f.name)
-            # Drive `decoy upgrade` over file:// -- urllib-native, so the leg does not
-            # depend on an HTTP proxy's loopback handling (install.sh/curl handled the
-            # earlier HTTP cases). It exercises the identical verify + swap + rollback
-            # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
-            up_doc = serve / "cli" / "version-upgrade.json"
-            _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv)
-            _run_upgrade_cases(bindir, f"file://{up_doc}", check)
-        finally:
-            _build_cli_wheel("0.1.0", wheels)  # restore the wheels dir
+        _build_cli_wheel("0.2.0", wheels, source, pub)
+        dist2 = work / "dist2"
+        _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
+        v2dir = serve / "v0.2.0"
+        v2dir.mkdir()
+        for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
+            shutil.copy(f, v2dir / f.name)
+        # Drive `decoy upgrade` over file:// -- urllib-native, so the leg does not
+        # depend on an HTTP proxy's loopback handling (install.sh/curl handled the
+        # earlier HTTP cases). It exercises the identical verify + swap + rollback
+        # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
+        up_doc = serve / "cli" / "version-upgrade.json"
+        _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv)
+        _run_upgrade_cases(bindir, f"file://{up_doc}", check)
 
     _log(f"RESULT: {'ALL PASS' if not failures else 'FAILURES: ' + ', '.join(failures)}")
     if not failures and not args.keep:
