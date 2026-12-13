@@ -26,6 +26,18 @@ from tests.conftest import public_pem
 PIN_NAMES = ("release_key.pub.pem", "release_key.allowed_signers")
 
 
+def _raw_read(path: Path) -> bytes:
+    """Read bytes below the patched `open` hooks, so the test's own reads are not recorded."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        chunks = []
+        while chunk := os.read(fd, 1 << 16):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    finally:
+        os.close(fd)
+
+
 class _Calls:
     """Every subprocess call the smoke makes, with the `uv build` and bundle build faked."""
 
@@ -44,7 +56,7 @@ def calls(monkeypatch):
     def fake_run(argv, *args, **kwargs):
         seen.runs.append((list(argv), kwargs))
         if argv[0] == "uv":  # the wheel build: record the checkout pins, write a stand-in wheel
-            seen.pins_at_build.append([path.read_bytes() for path in pins])
+            seen.pins_at_build.append([_raw_read(path) for path in pins])
             out = Path(argv[argv.index("-o") + 1])
             (out / "decoy_cli-0.1.0-py3-none-any.whl").write_bytes(b"a smoke wheel")
             return subprocess.CompletedProcess(argv, 0)
@@ -349,8 +361,7 @@ def test_the_pin_pair_is_written_only_inside_the_staged_source(tmp_path, calls):
     pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
     before = [path.read_bytes() for path in pins]
     source = tmp_path / "source"
-    for name in ("pyproject.toml", "src/decoy/_version.py"):
-        (source / name).parent.mkdir(parents=True, exist_ok=True)
+    (source / "src" / "decoy" / "distribution").mkdir(parents=True)
     (source / "pyproject.toml").write_text('[project]\nversion = "0.0.0"\n')
     (source / "src" / "decoy" / "_version.py").write_text('__version__ = "0.0.0"\n')
     pub = tmp_path / "pub.pem"
