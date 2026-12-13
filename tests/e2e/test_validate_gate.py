@@ -27,6 +27,7 @@ compile suites (`test_preflight_command.py`, `test_preflight_capacity.py`,
 from __future__ import annotations
 
 import json as _json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -598,7 +599,7 @@ def _both(config_path: Path, *extra: str) -> tuple[dict[str, Any], dict[str, Any
     ids=["schema-error", "warning-only", "warning-fail-on-warning", "clean"],
 )
 def test_vj1_both_commands_print_one_document_shape(
-    tmp_path: Path, make: Any, extra: tuple[str, ...], status: str
+    tmp_path: Path, make: Callable[[Path], Path], extra: tuple[str, ...], status: str
 ) -> None:
     """AT-VJ1. Mutation: put back the top-level `error` key or drop `checks_run` on one path."""
     gate, single = _both(make(tmp_path), *extra)
