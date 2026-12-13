@@ -32,6 +32,8 @@ These are NOT stable and may change across MINOR boundaries:
 3. `decoy explain <topic>` body text.
 4. Internal modules under `decoy.cli._*`, `decoy.ui.*`, `decoy.templates.*`, and every other module (see "Stability tiers").
 5. The default Faker / Mimesis adoption matrix.
+6. The `--max-memory` limit. A 1.x release may refuse more jobs than before.
+7. The route names `decoy run --explain-plan` shows and the per-route metrics. They follow the engine compatibility contract notice.
 
 ## Stability tiers
 
