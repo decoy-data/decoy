@@ -14,8 +14,8 @@
 [[vendored]]
 engine_path = ".github/actions/setup-uv/action.yml"
 local_path = ".github/actions/setup-uv/action.yml"
-blob_sha256 = "91b5aa05410a96702c57818a966cf29c45ef1c2b204d929ffc36694b84de86ec"
-commit = "096ecfeae3476fc451024481d173011145287a32"
+blob_sha256 = "f6671fea54462db0a669496469a15cc5e2a4a91726fa04ece5fbf88d65612ff3"
+commit = "9dca3760f86dfeca98c695fb6a1b8fdf85907df0"
 
 # The shared sentry package tests/sentry/ci_scan: the shell-parsing core, the cross-repository
 # identity helper, and its tests. It originated here; the engine holds the same bytes at `commit`
@@ -81,8 +81,8 @@ commit = "096ecfeae3476fc451024481d173011145287a32"
 [[mirror]]
 engine_path = "scripts/dev/lock_version.sh"
 local_path = "scripts/dev/lock_version.sh"
-blob_sha256 = "8f0f32ec3efbfff7a499537ecdf2ed32ea472d9c8211bc13ac16b22529e5efd8"
-commit = "096ecfeae3476fc451024481d173011145287a32"
+blob_sha256 = "fb755f19c21f78ef47871467d5590d3bbd0fc5b2a30ac251a50ce6633af882fa"
+commit = "9dca3760f86dfeca98c695fb6a1b8fdf85907df0"
 
 [[mirror]]
 engine_path = "tests/sentry/_ci_lock_scan.py"

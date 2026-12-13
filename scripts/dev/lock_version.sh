@@ -12,8 +12,8 @@
 # any difference. Plain awk and stdlib Python: it runs before any dependency exists.
 set -euo pipefail
 
-PROFILE_PYTHON_MINOR=3.10
-SUPPORTED_MINORS="3.10 3.11 3.12"
+PROFILE_PYTHON_MINOR=3.12
+SUPPORTED_MINORS="3.12"
 ENGINE_SPEC="git+https://github.com/decoy-data/decoy-engine@v0.28.15"
 RUFF_PIN=0.15.14
 KEY_DEPS="duckdb pyarrow polars pandas pydantic pydantic-core typer ruff"

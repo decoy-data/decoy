@@ -8,7 +8,7 @@
 #              pyproject.toml and packaging_tools/release_inputs.toml for the release locks)
 #   --release  write only the release locks
 # Inputs: pyproject [dev,otel], and the engine git ref (locked to its commit) and ruff pin that
-# scripts/dev/lock_version.sh owns. Profile: CPython 3.10 on x86_64 Linux, with hashes.
+# scripts/dev/lock_version.sh owns. Profile: CPython (lock_version.sh --python-minor) on x86_64 Linux, with hashes.
 # Stale means a re-resolve that prefers the current pins (pip-compile style) changes
 # the file. pyproject.toml is never edited here.
 set -uo pipefail
@@ -21,16 +21,17 @@ TOOLS_LOCK=ci/ci-tools.lock
 PROFILE=scripts/dev/lock_version.sh
 ENGINE_SPEC=$(bash "$PROFILE" --engine-spec)
 RUFF_PIN=$(bash "$PROFILE" --ruff-pin)
+PROFILE_MINOR=$(bash "$PROFILE" --python-minor)
 INPUTS=packaging_tools/release_inputs.toml
 BUILD_REQS='build==1.2.2\nhatchling>=1.29.0\n'   # build is the version CI installs; hatchling is pyproject's build-system floor
 fail() { echo "LOCK FAIL: $1" >&2; echo "  fix: $2" >&2; exit 1; }
-[ -n "$ENGINE_SPEC" ] && [ -n "$RUFF_PIN" ] || fail "cannot read the engine spec or ruff pin from $PROFILE" "report it"
+[ -n "$ENGINE_SPEC" ] && [ -n "$RUFF_PIN" ] && [ -n "$PROFILE_MINOR" ] || fail "cannot read the engine spec, ruff pin or python minor from $PROFILE" "report it"
 command -v uv >/dev/null || fail "uv not on PATH" "install uv, https://docs.astral.sh/uv/"
 
 compile() {  # $1 output file (its pins are kept where still valid), rest: extra uv flags
   local out=$1; shift
   printf 'decoy-engine @ %s\nruff==%s\n' "$ENGINE_SPEC" "$RUFF_PIN" |
-    uv pip compile -q pyproject.toml - --extra dev --extra otel --python-version 3.10 \
+    uv pip compile -q pyproject.toml - --extra dev --extra otel --python-version "$PROFILE_MINOR" \
       --python-platform x86_64-unknown-linux-gnu --generate-hashes \
       --custom-compile-command scripts/dev/lock.sh "$@" -o "$out"
 }

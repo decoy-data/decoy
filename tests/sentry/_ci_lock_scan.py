@@ -12,6 +12,9 @@ deliberate, and every rule the CLI drops is listed with its reason:
 - Dropped, stricter in the CLI: the wheel-variable rule (`pip install "$WHEEL"` is a finding here),
   pinned-tool allowance (uvx, `uv tool` and pipx fetches are all findings), `uv lock --check` and
   `uv sync --frozen` (every uv sync or lock is a finding; bootstrap.sh owns the install).
+- Dropped, retired (2026-12-13): the certified-profile install gates (certified-engine-wheel,
+  certified-closure) and the `certified` engine site, with requirements-certified.txt. The DP
+  bundle check replaces that job.
 - Dropped, no such job in the CLI: pip-audit matrix rules, pyarrow parity-smoke, the Mac gate
   exemption, and the CodSpeed `with.run` step text.
 - Replaced: the inline-lock-parsing target (`requirements-dev.lock` and the other registered lock
@@ -71,7 +74,6 @@ _RUFF = re.compile(r"\bruff(\[[^\]]*\])?==|\buvx?\b[^\n]*\bruff\b")
 # Lock key in the policy -> the install gate `-r <that file>` provides. Every release_* lock
 # (the build tools and each bundle target) provides release-locks; see requirement_gates.
 REQ_GATES = {
-    "certified": "certified-closure",
     "ci_tools": "ci-tools",
 }
 # The release locks under [locks]: one per bundle target, plus the build tools.
@@ -84,7 +86,7 @@ RELEASE_PLATFORM = {
 # `pip download` options that take a value and name no package.
 _DOWNLOAD_VALUE = {"-d", "--dest", "--platform", "--python-version", "--implementation", "--abi"}
 OWN_PACKAGES = {"decoy-engine", "decoy-cli", "decoy-engine-native"}
-CERT_KINDS = {"certified-engine-wheel": "certified", "drift-canary": "drift-canary"}
+CERT_KINDS = {"drift-canary": "drift-canary"}
 
 
 def load_policy(path: Path = POLICY_FILE) -> dict[str, Any]:
@@ -107,8 +109,8 @@ def requirement_gates(locks: dict[str, str]) -> dict[str, str]:
 
 
 def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | None, list[str]]:
-    """The gate one pip install provides (constrained-wheel, drift-canary, certified-engine-wheel,
-    certified-closure, ci-tools, or None for a constrained tool install) and its findings."""
+    """The gate one pip install provides (constrained-wheel, drift-canary, ci-tools,
+    release-locks, or None for a constrained tool install) and its findings."""
     locks = policy["locks"]
     dev = locks["dev"]
     parsed = parse_install_args(args)
@@ -145,17 +147,17 @@ def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | Non
         if gate == "release-locks":
             found += _release_flag_findings(parsed)
     elif exact_pair:
-        gate = "certified-engine-wheel" if nodeps else "drift-canary"
+        gate = "drift-canary"
     elif engines:
         found.append(
-            "engine spec outside the exact engine-plus-wheel certified and canary installs"
+            "engine spec outside the exact engine-plus-wheel canary install"
         )
     elif cons == [dev] and not reqs:
         gate = "constrained-wheel" if wheels else None
     else:
         found.append(f"install without -c {dev}")
-    if nodeps and gate not in {"certified-engine-wheel", "release-locks"}:
-        found.append("--no-deps outside the certified engine-plus-wheel install")
+    if nodeps and gate != "release-locks":
+        found.append("--no-deps outside a release-lock install")
     return gate, found
 
 

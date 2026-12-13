@@ -45,7 +45,6 @@ DEV = "-c requirements-dev.lock"
 ENGINE = "git+https://github.com/decoy-data/decoy-engine@v0.18.0"
 LE = {"uses": LOCK_ENV_USES}
 WHEEL = f"uv pip install --python .smoke/bin/python {DEV} dist/*.whl"
-SMOKE_CERT = ".venv-certified/bin/python scripts/cert_smoke.py"
 needs_bash = pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 
 
@@ -250,8 +249,6 @@ def test_every_consumer_follows_its_jobs_route() -> None:
     for cmd in (".smoke/bin/decoy --version", "../.smoke/bin/decoy run x.yaml", "decoy demo"):
         found = _scan("fresh-install-smoke", LE, cmd, WHEEL)
         assert _has(found, "before constrained-wheel"), cmd
-    cert = _scan("certified-profile", LE, ".venv-certified/bin/python scripts/cert_smoke.py")
-    assert _has(cert, "before certified-engine-wheel") and _has(cert, "before certified-closure")
     assert _has(_scan("mystery", LE, "pytest"), "no install route")
     for text in ("pytest || true", "set +e\npytest", "pytest\nexit 0"):
         assert _has(_scan("pytest", LE, text), "hide a consumer failure"), text
@@ -310,7 +307,7 @@ def test_tool_installs_are_pinned_and_constrained() -> None:
 
 
 def test_policy_ratchets_reasons_and_canary() -> None:
-    assert sorted(s["kind"] for s in POLICY["engine_site"]) == ["certified", "drift-canary"]
+    assert sorted(s["kind"] for s in POLICY["engine_site"]) == ["drift-canary"]
     assert len(POLICY["write_scope"]) == 1, "write-scope allowlist is a ratchet at 1"
     assert policy_findings(POLICY) == []
     stripped = copy.deepcopy(POLICY)
@@ -323,25 +320,17 @@ def test_policy_ratchets_reasons_and_canary() -> None:
     )
 
 
-def test_certified_halves_are_each_required() -> None:
-    site = next(s for s in POLICY["engine_site"] if s["kind"] == "certified")
+def test_the_retired_certified_install_stays_refused() -> None:
+    """The certified-profile job is retired (2026-12-13): its --no-deps engine install and its
+    pinned closure are findings again, not registered gates."""
     eng = {
-        "name": site["step"],
+        "name": "Install engine and CLI wheel without dependencies",
         "run": f'uv pip install --python p --no-deps "{ENGINE}" dist/*.whl',
     }
     closure = "uv pip install --python p -r requirements-certified.txt"
-    extra = {**eng, "run": eng["run"] + " pydantic-core==2.50.4"}
-    for bad in (
-        extra,
-        {**eng, "run": eng["run"] + " other.whl"},
-        {**eng, "run": eng["run"] + f' "{ENGINE}"'},
-    ):
-        assert _scan("certified-profile", LE, bad, closure, SMOKE_CERT), bad["run"]
-    smoke = SMOKE_CERT
-    assert _scan("certified-profile", LE, eng, closure, smoke) == []
-    no_nodeps = {**eng, "run": eng["run"].replace("--no-deps ", "")}
-    assert _scan("certified-profile", LE, no_nodeps, closure, smoke)
-    assert _has(_scan("certified-profile", LE, eng, smoke), "before certified-closure")
+    assert _has(_scan("certified-profile", LE, eng), "--no-deps outside")
+    assert _has(_scan("certified-profile", LE, closure), "unregistered requirements file")
+    assert "certified" not in POLICY["locks"]
 
 
 def test_canary_is_exact_and_conditions_come_from_the_policy() -> None:
@@ -372,9 +361,11 @@ def test_canary_is_exact_and_conditions_come_from_the_policy() -> None:
         mutated = copy.deepcopy(POLICY)
         next(s for s in mutated["engine_site"] if s["kind"] == "drift-canary")[field] = ""
         assert policy_findings(mutated), field
-    cert = copy.deepcopy(POLICY)
-    next(s for s in cert["engine_site"] if s["kind"] == "certified")["event"] = "schedule"
-    assert policy_findings(cert), "only the canary names an event"
+    retired = copy.deepcopy(POLICY)
+    retired["engine_site"].append(
+        {"kind": "certified", "workflow": "ci.yml", "job": "x", "step": "y", "reason": "z"}
+    )
+    assert policy_findings(retired), "the retired certified kind is unknown"
 
 
 TOOLS = f"pip install --require-hashes --only-binary :all: -r {POLICY['locks']['ci_tools']}"
@@ -546,10 +537,9 @@ def test_shared_shell_core_is_repo_neutral() -> None:
 def test_supported_minors_match_pyproject_and_the_matrices() -> None:
     supported = _sh("scripts/dev/lock_version.sh", "--supported-minors").stdout.split()
     spec = SpecifierSet(tomli.loads(_read("pyproject.toml"))["project"]["requires-python"])
-    assert supported == ["3.10", "3.11", "3.12"] and all(
-        Version(f"{m}.0") in spec for m in supported
-    )
-    assert Version("3.9.0") not in spec, "the minor below the supported set is excluded"
+    assert supported == ["3.12"] and all(Version(f"{m}.0") in spec for m in supported)
+    assert Version("3.11.9") not in spec, "the minor below the supported set is excluded"
+    assert Version("3.13.0") not in spec, "the minor above the supported set is excluded"
     ci = yaml.safe_load(_read(".github/workflows/ci.yml"))
     rs = yaml.safe_load(_read(".github/workflows/release-smoke.yml"))
     assert ci["jobs"]["pytest"]["strategy"]["matrix"]["python"] == supported
@@ -558,8 +548,8 @@ def test_supported_minors_match_pyproject_and_the_matrices() -> None:
 
 @needs_bash
 def test_bootstrap_rejects_an_unsupported_minor_and_verifies_once() -> None:
-    bad = _sh("scripts/dev/bootstrap.sh", "--check", env={**os.environ, "DECOY_PYTHON": "3.9"})
-    assert bad.returncode != 0 and "3.10 3.11 3.12" in bad.stderr, bad.stderr
+    bad = _sh("scripts/dev/bootstrap.sh", "--check", env={**os.environ, "DECOY_PYTHON": "3.11"})
+    assert bad.returncode != 0 and "(supported: 3.12)" in bad.stderr, bad.stderr
     assert _read("scripts/dev/bootstrap.sh").count('"$PROFILE" --check') == 1
     action = _read(".github/actions/lock-env/action.yml").split("runs:")[1]
     assert "lock_version.sh" not in action, "lock-env leaves verification to bootstrap"

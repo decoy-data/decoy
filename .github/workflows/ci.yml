@@ -8,7 +8,7 @@
 #   pytest             -- unit + sentry + e2e suites in the environment
 #                         requirements-dev.lock pins (the lock-env action; the
 #                         engine is locked to the commit of its pinned tag), on
-#                         Python 3.10, 3.11 and 3.12. The ruff job uses the same
+#                         Python 3.12. The ruff job uses the same
 #                         environment, so its pin is the lock's.
 #   layers-gate        -- the import-layer contract (.importlinter, LAYOUT C3), run through
 #                         scripts/dev/gates.sh --steps layers, the same isolated
@@ -28,34 +28,21 @@
 #                         is that gate, and it runs on every PR/push
 #                         instead of only at release-tag time (unlike
 #                         release-smoke.yml, which is release/schedule
-#                         gated and gets the full 3.10/3.11/3.12 matrix).
+#                         gated and runs on the built wheel).
 #                         Kept as its own job (not folded into pytest) so
 #                         it runs in parallel and does not slow the ruff /
-#                         pytest fast lanes; single Python version (3.11,
-#                         the middle of the pinned range) to keep this
-#                         lane itself fast -- the full version matrix on
-#                         a built artifact is release-smoke.yml's job.
+#                         pytest fast lanes; the one supported Python (3.12);
+#                         the built-artifact check on that version is also
+#                         release-smoke.yml's job.
 #   ci-template-lint   -- F43: actionlint (pinned) on the shipped GitHub Actions
 #                         template and the vendored GitLab CI JSON schema (via
 #                         check-jsonschema, pinned) on the shipped GitLab
 #                         template. Static platform-syntax gate only; the
 #                         templates are exercised end to end by tests/unit/
 #                         test_ci_templates.py. No live GitHub/GitLab run.
-#   certified-profile  -- rebuilds the pristine DP runtime profile from
-#                         requirements-certified.txt on the exact CPython
-#                         patch it was certified on and runs
-#                         scripts/cert_smoke.py. The fingerprint covers every
-#                         installed distribution, the engine's version string
-#                         included, so an engine bump (or any pin edit here)
-#                         silently decertifies the CLI profile unless
-#                         something re-derives it. This job is that check. It
-#                         fails closed: a mismatch or a dropped manifest row is
-#                         red CI, never a pass.
-#
 # Triggers: every push to main, every pull request targeting main, and a
-# daily schedule. The schedule exists for certified-profile: an engine-side or
-# index-side change can decertify the CLI profile with no CLI commit to trigger
-# a run.
+# daily schedule, so an index-side change turns main red within a day with no
+# CLI commit to trigger a run.
 # The gate must be green before a PR can merge.
 
 name: ci
@@ -107,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ['3.10', '3.11', '3.12']
+        python: ['3.12']
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -160,7 +147,7 @@ jobs:
       - name: Lock environment
         uses: ./.github/actions/lock-env
         with:
-          python: '3.11'
+          python: '3.12'
 
       - name: Install the build frontend (pinned, constrained by the lock)
         run: uv pip install --python "$DECOY_VENV/bin/python" -c requirements-dev.lock "build==1.2.2"
@@ -289,46 +276,3 @@ jobs:
       - name: Baselines only shrink
         if: github.event_name == 'pull_request'
         run: python scripts/dev/ratchet_check.py --base ${{ github.event.pull_request.base.sha }}
-
-  # ---------------------------------------------------------------------------
-  # certified-profile: requirements-certified.txt still reproduces a
-  # certified DP row
-  # ---------------------------------------------------------------------------
-  certified-profile:
-    name: certified-profile (cpython 3.10.20)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Lock environment (builds the wheel)
-        uses: ./.github/actions/lock-env
-
-      - name: Install the build frontend (pinned, constrained by the lock)
-        run: uv pip install --python "$DECOY_VENV/bin/python" -c requirements-dev.lock "build==1.2.2"
-
-      - name: Build wheel
-        run: $DECOY_VENV/bin/python -m build --wheel
-
-      - name: Pin the exact CPython patch
-        # The certified row is keyed on the full patch (3.10.20.final), not
-        # a floating 3.10, matching the engine's dps-dependency-matrix job.
-        run: uv python install 3.10.20
-
-      - name: Create the runtime-only venv
-        # uv venv seeds no pip/setuptools: every distribution in the venv is
-        # part of the hashed set, so the venv must hold exactly the certified
-        # profile and nothing else.
-        run: uv venv --python 3.10.20 .venv-certified
-
-      - name: Install engine and CLI wheel without dependencies
-        # Only the two named artifacts: --no-deps stops the resolver, and the
-        # next step installs the complete fingerprinted closure.
-        run: uv pip install --python .venv-certified/bin/python --no-deps "git+https://github.com/decoy-data/decoy-engine@v0.28.15" dist/*.whl
-
-      - name: Install the pinned closure
-        run: uv pip install --python .venv-certified/bin/python -r requirements-certified.txt
-
-      - name: Certification smoke (fingerprint + manifest row + real DP fit)
-        run: .venv-certified/bin/python scripts/cert_smoke.py
