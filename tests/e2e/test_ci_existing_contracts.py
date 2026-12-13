@@ -35,7 +35,10 @@ def test_validate_gate_json_shape_is_unchanged(tmp_path: Path) -> None:
     proc = run_decoy(["validate", "pipeline.yaml", "--json"], repo)
     assert proc.returncode == EXIT_OK, proc.stderr
     payload = json.loads(proc.stdout)
-    assert list(payload) == ["command", "status", "config", "messages"]
+    # VJ: `checks_run` joined the document so `validate config` and `validate` print one shape.
+    assert list(payload) == ["command", "status", "config", "messages", "checks_run"]
+    checks_run = payload.pop("checks_run")
+    assert checks_run and all(isinstance(name, str) for name in checks_run)
     assert payload == {
         "command": "validate",
         "status": "ok",

@@ -41,7 +41,6 @@ BAD_INPUT: dict[str, list[str]] = {
     "show": ["show", "nonsense"],
     "subset": ["subset", BAD_YAML],
     "scan": ["scan", BAD_CSV],
-    "validate config": ["validate", "config", BAD_YAML],
     "validate compile": ["validate", "compile", BAD_YAML],
     "project new": ["project", "new", GOOD_CSV],
     "project show": ["project", "show"],
@@ -81,6 +80,9 @@ EXEMPT: dict[str, str] = {
     "demo": "its only inputs are range-checked by the parser",
     "validate preflight": "reports a failed check as status fail, a result not an error",
     "validate": "reports config errors in its frozen validation-result document, not the envelope",
+    "validate config": (
+        "reports config errors in its frozen validation-result document, not the envelope"
+    ),
 }
 
 
