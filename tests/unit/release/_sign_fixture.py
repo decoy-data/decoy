@@ -28,7 +28,8 @@ from packaging_tools.release_expectations import (
 from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins
 from tests.unit.release._rel_loader import load_rel
-from tests.unit.release._set_fixture import PIN_DIR, TARGETS, sbom_document
+from tests.unit.release._set_fixture import PIN_DIR, TARGETS, sbom_document, target_dependency
+from tests.unit.release._stage_fixture import write_dist_info
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
@@ -37,17 +38,25 @@ from decoy.distribution.signing import canonical_bytes
 rel_inputs = load_rel("_rel_inputs")
 rel_key = load_rel("_rel_key")
 load_rel("_rel_chain")  # `_rel_signset` imports its siblings by name
+load_rel("sbom_checks")
 signset = load_rel("_rel_signset")
 
 ENGINE_TAG = "v0.28.14"
 ENGINE_COMMIT = "b" * 40
+SITE = "python/lib/python3.12/site-packages"
+LEGAL = {"LICENSE.md": b"licence text\n", "NOTICE": b"notice text\n"}
 SBOM_STUB = """#!/usr/bin/env bash
 CTL="{ctl}"
 n=$(ls "$CTL" | grep -c '\\.argv$')
 printf '%s\\n' "$@" > "$CTL/call.$n.argv"
 env | sort > "$CTL/call.$n.env"
 pwd > "$CTL/call.$n.cwd"
-if [ "$1" = "--validate" ]; then [ -f "$CTL/validate_fail" ] && exit 1; exit 0; fi
+if [ "$1" = "--validate" ]; then
+  [ -f "$CTL/validate_fail" ] && exit 1
+  # Stands in for the schema check: the real one is run in test_sign_set_sbom_schema.py.
+  grep -q '"specVersion": "1.6"' "$2" || exit 1
+  exit 0
+fi
 [ -f "$CTL/gen_fail" ] && exit 1
 [ -f "$CTL/no_output" ] && exit 0
 cp "$CTL/sbom.json" "$2"
@@ -87,6 +96,7 @@ class Run:
     prior: PriorChannel
     tars: list[Path] = field(default_factory=list)
     manifests: dict[str, bytes] = field(default_factory=dict)
+    sboms: dict[str, bytes] = field(default_factory=dict)
     key_calls: list[int] = field(default_factory=list)
 
     def kwargs(self) -> dict:
@@ -111,8 +121,9 @@ class Run:
     def expected(self) -> ReleaseExpectations:
         """Built from the fixture inputs, never from the set under check."""
         policy = document_policy(self.run_created, self.prior)
-        sbom = (self.ctl / "sbom.json").read_bytes()
-        return ReleaseExpectations(self.version, self.ids, policy, dict(self.manifests), sbom)
+        return ReleaseExpectations(
+            self.version, self.ids, policy, dict(self.manifests), dict(self.sboms)
+        )
 
     def sbom_calls(self) -> list[tuple[list[str], dict[str, str]]]:
         """Each call the stub `sbom.sh` saw: its argv and the environment it ran in."""
@@ -132,7 +143,9 @@ class Run:
         main_pin: bytes | None = None,
         backup_pin: bytes | None = None,
     ) -> Path:
-        """One packed stage. The pin files are the committed ones unless a cell passes others."""
+        """One packed stage: the pin files (the committed ones unless a cell passes others), the
+        legal files of the checkout, one dependency, and an SBOM that lists exactly that
+        dependency. ``mutate`` runs before the manifest, so a cell's change is manifest-consistent."""
         stage = self.work / f"src-{target}-{len(self.tars)}"
         pin_dir = stage / PIN_DIR
         pin_dir.mkdir(parents=True)
@@ -147,6 +160,15 @@ class Run:
         backup = backup_pin or self.pins.backup_file.read_bytes()
         (pin_dir / "release_key.pub.pem").write_bytes(main)
         (pin_dir / "release_backup_key.pub.pem").write_bytes(backup)
+        for name, text in LEGAL.items():
+            (stage / name).write_bytes(text)
+        dependency = target_dependency(target)
+        write_dist_info(stage / SITE, "decoy-cli", self.version)
+        write_dist_info(stage / SITE, *dependency)
+        document = sbom_document(self.version, (dependency,))
+        sbom = json.dumps(document).encode("utf-8")
+        (stage / build_bundle.SBOM_NAME).write_bytes(sbom)
+        self.sboms[target] = sbom
         if mutate is not None:
             mutate(stage)
         manifest = manifest_mod.compute_manifest(stage, version=self.version, target=target)
@@ -180,7 +202,10 @@ def build_run(
         f"decoy-engine @ git+https://github.com/{release_identity.ENGINE_REPO}@{ENGINE_COMMIT}\n"
     )
     (root / "requirements-certified.txt").write_text("alpha==1.0\n")
+    for name, text in LEGAL.items():
+        (root / name).write_bytes(text)
     (root / "scripts" / "release" / "sbom.sh").write_text(SBOM_STUB.format(ctl=ctl))
+    # `sign_set` generates no SBOM; it runs the validator only. Every call shows in `sbom_calls`.
     (ctl / "sbom.json").write_text(json.dumps(sbom_document(version)), encoding="utf-8")
     git(root, "init", "-q", "-b", "main")
     git(root, "add", "-A")

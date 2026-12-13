@@ -400,6 +400,24 @@ def test_every_component_has_a_pypi_purl_matching_its_name_and_version(tmp_path)
         assert c["purl"] == f"pkg:pypi/{_norm(c['name'])}@{c['version']}"
 
 
+def test_the_generator_percent_encodes_epoch_and_local_versions_as_expected_purl_says(tmp_path):
+    """The signer compares each purl with `expected_purl`; the real tool must agree with it."""
+    checks = _load_checks()
+    pins = tmp_path / "p.txt"
+    pins.write_text("widget==1!2.0\ngadget==2.1.0+cpu\n")
+    out = tmp_path / "sbom.cdx.json"
+    r = _run(pins, out)
+    assert r.returncode == 0, r.stderr
+    components = json.loads(out.read_text())["components"]
+    assert {c["version"] for c in components} == {"1!2.0", "2.1.0+cpu"}
+    for c in components:
+        assert c["purl"] == checks.expected_purl(c["name"], c["version"]), c["purl"]
+    assert {c["purl"] for c in components} == {
+        "pkg:pypi/widget@1%212.0",
+        "pkg:pypi/gadget@2.1.0%2Bcpu",
+    }
+
+
 def test_documented_commands_run(tmp_path):
     """Every shell command in docs/release/sbom.md works from a repo-shaped directory."""
     _require_uv()
