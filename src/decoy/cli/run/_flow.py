@@ -9,7 +9,7 @@ import typer
 from rich.text import Text
 
 from decoy._safe_messages import message_of
-from decoy.cli.exit_codes import EXIT_INPUT, parameter_exit
+from decoy.cli.exit_codes import parameter_is_input
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
@@ -205,7 +205,7 @@ def _phases(ctx: RunContext) -> None:
         # The parameter that failed decides: a bad `DECOY_MASTER_KEY` is the environment's fault
         # (exit 1, raised after this block so it carries no `__context__`); a bad or missing flag
         # on argv is a wrong command line (exit 2, Click prints it and the envelope carries 2).
-        if parameter_exit(ctx.cli.get_parameter_source(exc.param)) == EXIT_INPUT:
+        if parameter_is_input(ctx.cli.get_parameter_source(exc.param)):
             from_environment_text = message_of(exc) or parameter_fallback_text()
         else:
             _errors.bad_parameter(ctx, exc)

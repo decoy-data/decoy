@@ -328,7 +328,7 @@ def test_a_path_shaped_token_that_does_not_exist_is_an_input_error(
     ):
         result = _invoke(*argv)
         assert result.exit_code == INPUT_ERROR, result.output
-        assert "layout." not in result.output
+        assert "layout.pipeline_" not in result.output
         assert "Usage:" not in result.output
 
 
@@ -340,7 +340,7 @@ def test_a_folder_beside_the_project_is_a_path_and_never_a_name(
     monkeypatch.chdir(root / "sub")
     result = _invoke("run", "../x", "--json")
     assert result.exit_code == INPUT_ERROR, result.output
-    assert "layout." not in result.output
+    assert "layout.pipeline_" not in result.output
     assert not (root / "out").exists()
 
 

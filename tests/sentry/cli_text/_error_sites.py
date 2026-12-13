@@ -159,4 +159,6 @@ def error_literals(source: str) -> list[ast.Dict | ast.Call]:
 
 
 def _is_err_print_site(node: ast.AST) -> bool:
-    return isinstance(node, ast.Call) and _is_err_print(node)
+    """A call that is a site but builds no error object: the human `err_console.print` line and
+    the raw `typer.echo(err=True)` line."""
+    return isinstance(node, ast.Call) and (_is_err_print(node) or _is_raw_stderr_echo(node))

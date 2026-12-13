@@ -22,6 +22,7 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, overload
@@ -149,14 +150,15 @@ def path_problem(
     failure is an input problem (exit 1), not Click's usage error (exit 2). Pure: it never
     prints or exits. The caller raises it after parsing, and the crash guard renders it once.
     """
-    path = Path(raw)
-    if not path.exists():
+    try:
+        is_dir = stat.S_ISDIR(os.stat(raw).st_mode)
+    except OSError:  # absent, or a name the system cannot look up (too long): as Click treats it
         return InputPathRefusal(INPUT_MISSING.error(path=_operand(raw))) if exists else None
-    if path.is_dir() and not dir_okay:
+    if is_dir and not dir_okay:
         return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=False))
-    if not path.is_dir() and not file_okay:
+    if not is_dir and not file_okay:
         return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=True))
-    if readable and not os.access(path, os.R_OK):
+    if readable and not os.access(raw, os.R_OK):
         return InputPathRefusal(INPUT_UNREADABLE.error(path=_operand(raw)))
     return None
 

@@ -152,6 +152,11 @@ RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
 )
 
 
+def parameter_is_input(source: object) -> bool:
+    """Whether a parameter's value came from the environment, not from argv (an input problem)."""
+    return getattr(source, "name", None) == "ENVIRONMENT"
+
+
 def parameter_exit(source: object) -> int:
     """The exit of a refused parameter value, decided by where the failed parameter came from.
 
@@ -160,7 +165,7 @@ def parameter_exit(source: object) -> int:
     (`EXIT_USAGE`). Compared by the public name `ENVIRONMENT`, so a second Click install's enum
     cannot break the check. A `None` source (a parameter Click never saw) counts as argv.
     """
-    return EXIT_INPUT if getattr(source, "name", None) == "ENVIRONMENT" else EXIT_USAGE
+    return EXIT_INPUT if parameter_is_input(source) else EXIT_USAGE
 
 
 def run_exit_code(category: str | None = None, *, blocking_failed: bool = False) -> int:

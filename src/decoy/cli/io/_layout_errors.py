@@ -278,10 +278,18 @@ def _input_wrong_kind(*, path: Place, want_folder: bool) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     if want_folder:
-        template = "{path} is a file, but a directory is needed."
-    else:
-        template = "{path} is a directory, but a file is needed."
-    return cast("SafeText", SafeText.literal_template(template, texts={"path": _where(path)}))
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{path} is a file, but a directory is needed.", texts={"path": _where(path)}
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{path} is a directory, but a file is needed.", texts={"path": _where(path)}
+        ),
+    )
 
 
 def _input_unreadable(*, path: Place) -> SafeText:

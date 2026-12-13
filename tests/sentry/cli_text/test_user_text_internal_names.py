@@ -73,11 +73,11 @@ def _rendered_help_texts() -> list[tuple[str, str]]:
 
 def _usage_texts(tmp_path: Path) -> list[tuple[str, str]]:
     out = []
-    # A missing pipeline file is an input error (exit 1, no usage line); an unknown flag is the
+    # A missing pipeline file is an input error (exit 1, no usage line); a missing argument is the
     # usage error that prints one.
     for group, args in (
-        ("scan", [str(tmp_path / "nofile.csv")]),
-        ("validate", ["--no-such-flag"]),
+        ("scan", ["--json"]),
+        ("validate", ["--json"]),
     ):
         result = runner.invoke(app, [group, *args])
         assert "Usage:" in result.output, f"decoy {group} printed no usage line"

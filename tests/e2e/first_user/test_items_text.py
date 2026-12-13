@@ -45,8 +45,8 @@ def _topic(name: str) -> dict:
 def test_usage_error_names_the_group_not_the_hidden_command(
     tmp_path: Path, group: str, argument: str
 ) -> None:
-    # An unknown flag is a wrong command line (exit 2); a missing file is an input error (exit 1).
-    result = runner.invoke(app, [group, "--no-such-flag"])
+    # A missing argument is a wrong command line (exit 2); a missing file is an input error (1).
+    result = runner.invoke(app, [group, "--json"])
 
     assert result.exit_code == 2
     lines = _lines(result.output)
