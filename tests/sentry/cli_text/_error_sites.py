@@ -1,11 +1,14 @@
 """Scanner for the D7 error-site inventory: every place the CLI builds a user-facing error.
 
-Three construction shapes count as one error site each:
+Four construction shapes count as one error site each:
 
 - a call to ``*.err_console.print`` (or a bare ``err_console.print``) with a ``error(...)``
   styling call among its arguments, which is the human error line;
 - a dict literal holding ``"status": "error"``, which is a hand-built ``--json`` error object;
-- ``dict(status="error", ...)``, the same object spelled as a call.
+- ``dict(status="error", ...)``, the same object spelled as a call;
+- ``typer.echo(..., err=True)``, a raw stderr line that bypasses the emitter (no ``--json``
+  object, no safe-text rule). The sites that existed when this shape was added are the baseline
+  and only shrink.
 
 A site is keyed ``path::function::fingerprint`` where ``path`` is relative to ``src/decoy``,
 ``function`` is the dotted enclosing scope (``<module>`` at module level) and ``fingerprint``
@@ -59,6 +62,17 @@ def _is_err_print(node: ast.Call) -> bool:
     return isinstance(recv, ast.Attribute) and recv.attr == CONSOLE_NAME
 
 
+def _is_raw_stderr_echo(node: ast.Call) -> bool:
+    func = node.func
+    is_echo = (isinstance(func, ast.Attribute) and func.attr == "echo") or (
+        isinstance(func, ast.Name) and func.id == "echo"
+    )
+    return is_echo and any(
+        kw.arg == "err" and isinstance(kw.value, ast.Constant) and kw.value.value is True
+        for kw in node.keywords
+    )
+
+
 def _is_status_error(key: ast.expr | None, value: ast.expr) -> bool:
     return (
         isinstance(key, ast.Constant)
@@ -71,6 +85,8 @@ def _is_status_error(key: ast.expr | None, value: ast.expr) -> bool:
 def _is_site(node: ast.AST) -> bool:
     if isinstance(node, ast.Call):
         if _is_err_print(node) and any(_is_style_call(a) for a in node.args):
+            return True
+        if _is_raw_stderr_echo(node):
             return True
         is_dict_call = isinstance(node.func, ast.Name) and node.func.id == "dict"
         return is_dict_call and any(
