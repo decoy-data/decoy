@@ -11,6 +11,111 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-12 (merge catch-up)
+
+Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+
+- Engine #1068 (`4a53a09d`, 2026-12-12): Test: below-gate chunked tests state their undeclared-column policy.
+- Engine #1065 (`45fbc833`, 2026-12-12): Leak scans read the source from before any quarantine.
+- Engine #1066 (`2d999f41`, 2026-12-12): Test: native B tests share one undeclared-column opt-in.
+- Engine #1063 (`c42f375a`, 2026-12-12): Split declines when a token vault writer is present.
+- Engine #1064 (`ea95fe52`, 2026-12-12): Test: seed-plan callers state their undeclared-column policy.
+- Engine #1059 (`285ef1f2`, 2026-12-12): Post-validation compares each masked cell with its own source cell.
+- CLI #628 (`4c8b3515`, 2026-12-12): The offline bundle carries its SBOM and legal files.
+- Engine #1062 (`d2b138ce`, 2026-12-12): Test: `when` write tests state the undeclared-column policy.
+- CLI #626 (`1cdfb2ef`, 2026-12-12): QA-BETA: results sheets, the findings store and triage actions.
+- CLI #627 (`e0be6407`, 2026-12-12): Test: random ids are cut before the file-mode check.
+- CLI #622 (`169fd3d3`, 2026-12-12): Typed, value-free refusals for scan, init, upgrade and setup (F31).
+- Engine #1061 (`e6cfb35b`, 2026-12-12): Derive targets and the stored index are accepted at GA.
+- CLI #625 (`9c3a2b1b`, 2026-12-12): Typed refusals for config, secret, fit and resource errors (F31).
+- CLI #620 (`b09dedec`, 2026-12-12): Typed, value-free refusals for vault, tokenize, report and fit (F31).
+- CLI #624 (`2f002187`, 2026-12-12): Install guide: every step runs as written.
+- CLI #623 (`bd7b8340`, 2026-12-12): Record: the standard run record for the site.
+- CLI #621 (`54900147`, 2026-12-12): QA-BETA: Dell proxy and sandbox probes for the tester session.
+- CLI #619 (`320e5bfd`, 2026-12-12): Typed, value-free text for library, models, show and demo refusals (F31).
+- Engine #1060 (`03004604`, 2026-12-12): Test: real corpus artifacts captured and the fixture policy pinned.
+
+## 2026-12-11 (merge catch-up)
+
+Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+
+- CLI #618 (`958a73f3`, 2026-12-11): Test: the CLI ratchet follows moved keys.
+- CLI #613 (`f78014ff`, 2026-12-11): Typed refusals for layout, target, scan-set and DuckDB-source errors (F31).
+- CLI #617 (`0e0d3006`, 2026-12-11): QA-BETA: pass setup and the checklist group mapping.
+- CLI #615 (`473a9f50`, 2026-12-11): Pins decoy-engine 0.28.15.
+- CLI #611 (`3fa5fe53`, 2026-12-11): Release: signs as `decoy-release@trydecoy.com`, and the install docs follow.
+- CLI #610 (`7ae5dd12`, 2026-12-11): `decoy run --json --post-validate` writes typed report cells.
+- CLI #616 (`e5d2d73b`, 2026-12-11): Roadmap: places backlog items into 1.x releases.
+- CLI #612 (`5731aae4`, 2026-12-11): Release: signs the staged bundles into one release set.
+- CLI #609 (`64c2b436`, 2026-12-11): Roadmap: adds rows for the run audit and routing gaps.
+- CLI #608 (`7f8afabe`, 2026-12-11): Roadmap: splits the corrective backlog into one file per area.
+- Engine #1055 (`cff935f5`, 2026-12-11): Test: the sentry move helper is typed and its except is narrowed.
+- Engine #1034 (`ce18dbc1`, 2026-12-11): Release 0.28.15.
+- CLI #606 (`680a9e61`, 2026-12-11): Roadmap: adds the feature and corrective backlogs.
+- CLI #607 (`fb2dddfe`, 2026-12-11): Release check: a release set against caller-held expectations.
+- CLI #605 (`681dae04`, 2026-12-11): Release check: version chain and signing key.
+- Engine #1056 (`5f125f01`, 2026-12-11): Test: pins the position-mode digests before the KEY-ONE flip.
+- CLI #604 (`dfa04272`, 2026-12-11): Roadmap: closes UPGRADE-KEY and EXPR-ENGINE.
+- CLI #603 (`3a38531c`, 2026-12-11): Test: the pre-scan year canary matches only a whole number.
+- CLI #602 (`192e0bc1`, 2026-12-11): Compile, gate and preflight findings print typed, value-free text (F31 AC1c, AC1d).
+- CLI #357 (`c4dde721`, 2026-12-11): QA-BETA S2: tester briefs and the launcher.
+- CLI #601 (`5348505c`, 2026-12-11): The cockpit reads engine registries through public accessors.
+- Engine #1052 (`760a2b65`, 2026-12-11): Vault segments are read without reader threads.
+
+## 2026-12-10 (merge catch-up)
+
+Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+
+- Engine #1047 (`b862d3de`, 2026-12-10): Run evidence carries the compiled pipeline fingerprint.
+- CLI #600 (`0b2e9659`, 2026-12-10): Plan: release hygiene.
+- Engine #1048 (`5309f84d`, 2026-12-10): Test: `global_settings.behavior_version` is refused.
+- CLI #599 (`5a52229e`, 2026-12-10): Test: F31 canary cells for the remaining commands.
+- CLI #598 (`4635d7f1`, 2026-12-10): Roadmap: adds rows for in-progress work that had none.
+- Engine #1046 (`0ea6a1cd`, 2026-12-10): Nested `keep_bin` is found through the strategy-site walker.
+- CLI #596 (`2832a7ea`, 2026-12-10): Roadmap: closes row 41 with the chunked progress witness.
+- CLI #595 (`bf0c296a`, 2026-12-10): `decoy scan --save` saves scan records to the library.
+- CLI #594 (`cb4f17d4`, 2026-12-10): `durable_copy` and a public folder lock for resume.
+- Engine #1043 (`adf0c1c5`, 2026-12-10): Several rules can run on one nested column.
+- CLI #592 (`728bc3fd`, 2026-12-10): Plan: the 1.2a secret stores and run parameters.
+- CLI #591 (`125ee58b`, 2026-12-10): Plans: the four 1.1 plans with the owner answers.
+- Engine #1041 (`9e43a411`, 2026-12-10): Ports card BIN keeping to FPE.
+- Engine #1037 (`cc64002e`, 2026-12-10): The job seed is optional and defaults to 0.
+- CLI #590 (`b329cafd`, 2026-12-10): Roadmap: adds the generation speed program rows.
+- Engine #1038 (`913bc735`, 2026-12-10): Ports the generalization hierarchies to the anonymize module.
+- CLI #589 (`58165330`, 2026-12-10): Test: F31 canary leak harness for the data commands.
+- Engine #1036 (`6e5ff0e8`, 2026-12-10): Plan: generate speed catalog and build order.
+- Engine #1035 (`611da73d`, 2026-12-10): Plan: routing 1.x native speed.
+- CLI #587 (`4a9b789c`, 2026-12-10): Run-path refusals print typed text (F31 AC1b, AC1e).
+
+## 2026-12-09 (merge catch-up)
+
+Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+
+- CLI #588 (`fb039ea3`, 2026-12-09): Roadmap: states the limits of Rust date parsing.
+- CLI #586 (`c9ac5021`, 2026-12-09): Sentry: the BD-C1 allow lists are pinned inside their guards.
+- CLI #585 (`7cbcfc82`, 2026-12-09): Roadmap: cuts 1.x into four sections.
+- CLI #584 (`a204725f`, 2026-12-09): Record: enterprise readiness reconciliation.
+- CLI #583 (`c893f958`, 2026-12-09): Roadmap: places the TNR rows across 1.x.
+- CLI #582 (`769b0d77`, 2026-12-09): Roadmap: closes the finished 1.0 rows.
+- CLI #580 (`5d5679d4`, 2026-12-09): CLI error text goes through one safe-text check.
+- Engine #1033 (`696a0b5c`, 2026-12-09): Starter review keeps join claims true.
+- CLI #579 (`e9879c8f`, 2026-12-09): Sentry ratchet on CLI copies of exception text.
+- CLI #577 (`bc907cb2`, 2026-12-09): Plan for pipeline parameters in 1.x.
+- CLI #576 (`ba0c6feb`, 2026-12-09): The CLI pins the offline backup release key (UPGRADE-KEY).
+- CLI #575 (`5df8ed8f`, 2026-12-09): One validated entry point for compile and config load.
+- Engine #1032 (`34c43b94`, 2026-12-09): Release 0.28.14.
+- Engine #1031 (`e38382bb`, 2026-12-09): One resolver for value-keyed mask draws.
+- CLI #572 (`96d0d23d`, 2026-12-09): `decoy mask` example reads `DECOY_MASK_SECRET`.
+- CLI #573 (`b71f20bf`, 2026-12-09): Roadmap: closes the merged 1.0 rows.
+- Engine #1028 (`994dec8e`, 2026-12-09): Literal error messages are wrapped as safe text (F31 AE1c2).
+- CLI #569 (`2cb242bc`, 2026-12-09): Adds the CLI feature-gap rows to the roadmap.
+
+## 2026-12-08 (merge catch-up)
+
+Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+
+- CLI #568 (`3a98188e`, 2026-12-08): Adds the KEY-ONE and multi-client refresh rows to the roadmap.
+
 ## 2026-12-10 (row closes): 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK, 63a RUN-STREAM, 41 L5a-cli
 
 Rows closed in this pass: 24zc CERT-PIN-CVES, NATIVE-THREADS-DEFAULT, ORACLE-SINK-LEAK, 63a RUN-STREAM and 41 L5a-cli. Each PR was checked as merged on GitHub. PR numbers are engine unless marked CLI.
