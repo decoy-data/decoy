@@ -26,7 +26,8 @@ TIED = {
     re.compile(r"\bfindings?\b"): exit_codes.EXIT_FINDINGS,
 }
 CHAIN = re.compile(r"\b\d(?:\s*>\s*\d)+\b")
-RANGE = re.compile(r"\b0 to (\d+)\b")
+# Only a range of exit integers: "0 to 7 as named" or "0 to 7 and 130", not any "0 to 1".
+RANGE = re.compile(r"\b0 to (\d+)(?= (?:as named|and 130))")
 PUBLIC_MAX = max(getattr(exit_codes, n) for n in exit_codes.__all__ if n.startswith("EXIT_"))
 PRECEDENCE_TEXT = " > ".join(str(c) for c in exit_codes.PRECEDENCE)
 
@@ -79,7 +80,7 @@ def test_every_exit_codes_help_line_matches_the_registry() -> None:
 def test_the_scan_catches_a_stale_line() -> None:
     assert _problems("0 clean; 2 blocking warnings; 5 capacity refusal")
     assert _problems("exits with the first of 5 > 3 > 1 > 6 > 4 > 2 > 0")
-    assert _problems("Exit codes 0 to 6")
+    assert _problems("Exit codes 0 to 6 and 130")
     assert not _problems("0 clean; 7 blocking warnings; 2 usage error; 4 findings")
 
 

@@ -416,7 +416,7 @@ the frozen surfaces REL-GATE snapshots.
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| EXIT-01 | **RC.** `decoy explain exit-codes`; README "Exit codes"; `decoy.cli.exit_codes`; the crash handler | 0 | All agree: 0 to 6 as named, 130 for Ctrl-C, and the crash exit EXIT-03 observes. Since CLI #270 both docs list 130 and name 1 for an internal error, and `tests/sentry/cli_text/test_exit_code_docs.py` pins them to `decoy.cli.exit_codes` | 93 | |
+| EXIT-01 | **RC.** `decoy explain exit-codes`; README "Exit codes"; `decoy.cli.exit_codes`; the crash handler | 0 | All agree: 0 to 7 as named, 130 for Ctrl-C, and the crash exit EXIT-03 observes. Since CLI #270 both docs list 130 and name 1 for an internal error, and `tests/sentry/cli_text/test_exit_code_docs.py` pins them to `decoy.cli.exit_codes` | 93 | |
 | EXIT-02 | One trigger per code: `decoy run mask-basic` (clean), `decoy validate mask-basic` on a bad config, `decoy validate mask-abs --fail-on-warning`, `decoy run mask-basic` with an unwritable output mid-run, `decoy report integrity <copy>` with a finding, `decoy run mask-big` refused for capacity, Ctrl-C during `decoy run mask-big` | 0, 1, 7, 3, 4, 5, 130 | Each exits with its code. Exit 6 stays reserved in the freeze; its trigger (a best-effort partial delivery of mask-fk, row 61b) is 1.x QA | 61, 62 | |
 | EXIT-03 | `decoy validate mask-basic` with an uncaught exception forced (an engine module that raises on import, in a scratch runtime) | 1 | `error: internal error (<Type>)` and the `--verbose` hint; no traceback, as `tests/sentry/cli_text/test_no_traceback_escape.py` pins | 24zf | |
 | EXIT-04 | Every leaf command with `--json`, on success and on a refusal. Exempt: the `ci check` command (no `--json`; its `--format json` report is checked in CI-03) | none | stdout is exactly one JSON object; refusals use the one error shape; progress only on stderr | 24zf | |
@@ -459,10 +459,10 @@ What it covers: `decoy ci check` and the `decoy-ci/v1` manifest. Contract: `docs
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
 | CI-01 | `decoy ci check` with no `.decoy-ci.yaml` | 1 | A message naming the expected file | 24e | |
-| CI-02 | `decoy ci check` on a manifest whose pipeline fails validation; `decoy ci check` on one with only warnings and `fail_on_warning: true` | 1, 2 | Status `findings`; then the warnings gate | 20b | |
+| CI-02 | `decoy ci check` on a manifest whose pipeline fails validation; `decoy ci check` on one with only warnings and `fail_on_warning: true` | 1, 7 | Status `findings`; then the warnings gate | 20b | |
 | CI-03 | `decoy ci check --format sarif -o report.sarif`; `decoy ci check --format markdown -o -`; `decoy ci check --format json -o r.json` | 0, 0, 0 | SARIF 2.1.0; Markdown on stdout; `decoy-ci-report/v1`; sweep clean | 20b | |
 | CI-04 | `decoy ci check --context pre-commit` with a staged file holding a made-up secret-shaped literal | 4 | The repo-relative path and the pattern id are reported; the literal and the line never are | 20b | |
-| CI-05 | `decoy ci check` on a manifest whose checks produce 5, 3, 1, 4 and 2 | 5 | The exit follows 5 > 3 > 1 > 6 > 4 > 2 > 0; never 6 | 62 | |
+| CI-05 | `decoy ci check` on a manifest whose checks produce 5, 3, 1, 4 and 7 | 5 | The exit follows 5 > 3 > 2 > 1 > 6 > 4 > 7 > 0; never 6 | 62 | |
 | CI-06 | `decoy ci check` on a manifest pipeline with a format and suffix contradiction | 1 | Reported as a finding | 20b | |
 
 ## 14. Settings, notifications and telemetry
