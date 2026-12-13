@@ -41,7 +41,7 @@ TOKENIZE = "tokenize_requires_vault"
 NO_VAULT_COLUMN = "no column declares vault: true"
 
 
-def _column(name: str, strategy: str, **extra: Any) -> dict[str, Any]:
+def _column(name: str, strategy: str, **extra: str | bool) -> dict[str, Any]:
     return {"name": name, "strategy": strategy, **extra}
 
 
@@ -72,7 +72,7 @@ def _pipeline(
     return path
 
 
-def _hash(**extra: Any) -> dict[str, Any]:
+def _hash(**extra: str | bool) -> dict[str, Any]:
     return _column("email", "hash", namespace="email_ns", **extra)
 
 
@@ -119,6 +119,25 @@ def test_native_with_a_live_vault_writer_is_refused_before_execution(tmp_path: P
     assert payload["code"] == VAULT_ACTIVE, payload
     _no_output(tmp_path)
     assert not vault.exists()
+
+
+def test_native_with_a_vault_column_and_no_companion_is_refused_before_execution(
+    tmp_path: Path, force_absent_companion: None
+) -> None:
+    path = _pipeline(tmp_path, email=_hash(vault=True))
+    result, payload = _run(path, "--native")
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert payload["code"] == "native_require_absent", payload
+    _no_output(tmp_path)
+
+
+def test_vault_flag_without_a_vault_column_wins_over_the_native_gate(tmp_path: Path) -> None:
+    path = _pipeline(tmp_path, email=_hash())
+    result, payload = _run(path, "--native", "--vault", str(tmp_path / "vault.bin"))
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert NO_VAULT_COLUMN in payload["error"], payload["error"]
+    assert "code" not in payload and "reason" not in payload, payload
+    _no_output(tmp_path)
 
 
 @pytest.mark.skipif(not _COMPANION, reason="needs a real compiled decoy-engine-native companion")
@@ -186,11 +205,16 @@ def test_reference_says_vault_needs_a_vault_column_and_gives_its_exit_code() -> 
     assert "exit 1" in text
 
 
-def test_reference_pairs_each_native_vault_condition_with_its_code_and_timing() -> None:
+def test_reference_pairs_each_native_condition_with_its_code_timing_and_exit() -> None:
     text = _option_text("--native")
-    assert f"{VAULT_ACTIVE} before the run" in text
-    assert f"{NO_EVIDENCE} after the run" in text
-    assert "no output is written" in text
+    for clause in (
+        f"With --vault and a vault: true column it is refused before the run: {VAULT_ACTIVE} (exit 1)",
+        "(With --vault and no vault: true column the run is refused first, exit 1, no reason code.)",
+        "with no companion it is refused before the run with native_require_absent (exit 1)",
+        f"with a healthy companion it is refused after the run with {NO_EVIDENCE} (exit 1)",
+    ):
+        assert clause in text, clause
+    assert "No output is written" in text
 
 
 def test_reference_points_tokenize_users_to_the_tokenize_command() -> None:
@@ -200,3 +224,43 @@ def test_reference_points_tokenize_users_to_the_tokenize_command() -> None:
     assert TOKENIZE in text
     assert "decoy tokenize" in text
     assert "exit 3" in text
+
+
+# ---- the install guide's run commands against the shipped example --------------------------
+
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "mask_example.yaml"
+_EXAMPLE_COLUMNS = (
+    "first_name,last_name,email,phone,ssn,account_number,account_status\n"
+    "Ada,Lovelace,ada@x.test,555-0100,123-45-6789,AC1001,open\n"
+)
+
+
+def _example_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    (tmp_path / "pipeline.yaml").write_text(EXAMPLE.read_text(encoding="utf-8"), encoding="utf-8")
+    (tmp_path / "input.csv").write_text(_EXAMPLE_COLUMNS, encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    return tmp_path / "pipeline.yaml"
+
+
+def test_guide_command_for_a_pipeline_with_a_secret_reference_runs_without_mask_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    guide = (Path(__file__).resolve().parents[3] / "docs" / "install.md").read_text("utf-8")
+    assert "decoy run examples/mask_example.yaml --no-native\n" in guide
+    path = _example_in(tmp_path, monkeypatch)
+    monkeypatch.setenv("DECOY_MASK_SECRET", "ab" * 32)
+    result = runner.invoke(app, ["run", str(path), "--no-native", "--json"])
+    assert result.exit_code == 0, result.output
+    assert [f for f in tmp_path.rglob("*.csv") if f.name != "input.csv"], "no output written"
+
+
+def test_passing_mask_secret_beside_a_configured_reference_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = _example_in(tmp_path, monkeypatch)
+    monkeypatch.setenv("DECOY_MASK_SECRET", "ab" * 32)
+    result = runner.invoke(
+        app, ["run", str(path), "--no-native", "--mask-secret", "env:DECOY_MASK_SECRET", "--json"]
+    )
+    assert result.exit_code == EXIT_USAGE, result.output
+    assert not [f for f in tmp_path.rglob("*.csv") if f.name != "input.csv"]

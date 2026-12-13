@@ -167,7 +167,7 @@ def test_docs_honesty_row_checks_only_facts_true_before_publication():
     assert "no longer carry" not in criterion
     assert "serves the install script" not in criterion
     assert "still carry" in criterion
-    assert "row 94" in criterion
+    assert "after publication in row 94" in criterion
     assert "RDOC-D5C" in criterion
 
 

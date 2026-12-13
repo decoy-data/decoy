@@ -378,7 +378,9 @@ def _command_parts(text: str) -> list[str]:
         for line in re.sub(r"\\\n\s*", " ", block).splitlines():
             line = line.strip().removeprefix("$ ")
             try:
-                words = shlex.split(line, comments=True)
+                lexer = shlex.shlex(line, posix=True, punctuation_chars=True)
+                lexer.whitespace_split = True
+                words = list(lexer)
             except ValueError:
                 words = line.split()
             current: list[str] = []
@@ -439,6 +441,7 @@ _FIXTURE = """
 $ decoy upgrade --check --version 0.2.0 && decoy --version
 decoy scan data.csv --no-header --json
 decoy validate pipeline.yaml --fail-on-warning
+echo ready; decoy info
 decoy run pipeline.yaml \\
   --no-native --mask-secret env:DECOY_MASK_SECRET   # keyed columns
 git -C ./decoy checkout "v1" --frobnicate
@@ -452,6 +455,7 @@ def test_doc_command_check_accepts_real_commands_and_resolves_hidden_defaults() 
         "decoy --version",
         "decoy scan data.csv --no-header --json",
         "decoy validate pipeline.yaml --fail-on-warning",
+        "decoy info",
         "decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET",
     ]
     assert _doc_command_problems(_FIXTURE) == []
@@ -465,6 +469,8 @@ def test_doc_command_check_accepts_real_commands_and_resolves_hidden_defaults() 
         "decoy scan data.csv --not-a-flag",
         "decoy --not-a-root-flag",
         "decoy frobnicate data.csv",
+        "echo ready; decoy frobnicate",
+        "decoy info&&decoy run p.yaml --frobnicate",
     ],
 )
 def test_doc_command_check_rejects_a_phantom_command_or_flag(line: str) -> None:

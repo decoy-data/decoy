@@ -72,14 +72,16 @@ upgrade steps.
 To work on the CLI itself, install from a clone. See [CONTRIBUTING.md](CONTRIBUTING.md):
 
 ```sh
-git clone https://github.com/decoy-data/decoy && cd decoy
-pip install -e ".[dev]"
+git clone https://github.com/decoy-data/decoy
+git clone https://github.com/decoy-data/decoy-engine
+# In ./decoy, read the pinned engine version, then check out that tag in ./decoy-engine.
+python -m pip install -e './decoy-engine' -e './decoy[dev]'
 ```
 
-To run Decoy from source, use the pinned steps in
-[Install from source](docs/install.md#install-from-source). They check out the engine tag that
-your CLI version pins. A source install has no native companion, so a default `decoy run`
-refuses with `native_required_absent`. Add `--no-native` to run on the Python path.
+The engine is not published on PyPI, so install both checkouts together. The full pinned steps
+are in [Install from source](docs/install.md#install-from-source). A source install has no native
+companion, so a default `decoy run` refuses with `native_required_absent`. Add `--no-native` to
+run on the Python path.
 
 The source package has optional extras: `cloud` (S3 and GCS SDKs), `ner` (spaCy detection for
 `text_mask` and `text_redact`; install it with `decoy models install ner`, which also installs the
@@ -101,11 +103,11 @@ as for `decoy scan`. Read the comments and edit the file before you run it:
 ```sh
 decoy init customers.csv --has-header --output pipeline.yaml
 decoy validate pipeline.yaml
-decoy run pipeline.yaml
 ```
 
-On a source install, run the pipeline with `--no-native`. If `decoy init` reports keyed columns
-(`hash`, `fpe` or `date_shift`), set a mask secret first:
+Then run the pipeline. With the signed bundle, use `decoy run pipeline.yaml`. On a source
+install, which has no native companion, use `decoy run pipeline.yaml --no-native`. If `decoy init`
+reports keyed columns (`hash`, `fpe` or `date_shift`), set a mask secret first:
 
 ```sh
 export DECOY_MASK_SECRET=$(openssl rand -hex 32)
