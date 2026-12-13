@@ -3,7 +3,8 @@
 It builds decoy-cli wheels that pin its own ephemeral key. That must never reach the checkout's
 shipped pin pair and the caller's --wheels directory are only read. The run folder is always
 made under the system temp dir, which must not sit inside any of them. The source copy is the
-tracked file set only. A failed first bundle build is the case that used to leave things behind.
+staged index only, read from git's object store. A failed first bundle build is the case that
+used to leave things behind.
 """
 
 from __future__ import annotations
@@ -133,7 +134,7 @@ needs_git = pytest.mark.skipif(not shutil.which("git"), reason="git not installe
 
 
 @needs_git
-def test_the_source_copy_is_the_tracked_set_only(tmp_path, monkeypatch):
+def test_the_source_copy_holds_indexed_files_only(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     git = _git_repo(repo)
     (repo / ".gitignore").write_text("data/\n*.key\n")
@@ -154,7 +155,46 @@ def test_the_source_copy_is_the_tracked_set_only(tmp_path, monkeypatch):
 
 
 @needs_git
-def test_a_tracked_symlink_is_refused(tmp_path, monkeypatch):
+def test_a_symlinked_parent_directory_does_not_reach_the_source_copy(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    (repo / "templates").mkdir()
+    (repo / "templates" / "a.txt").write_text("indexed")
+    git("add", "templates")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "a.txt").write_text("outside bytes")
+    (outside / "extra.txt").write_text("not in the index")
+    shutil.rmtree(repo / "templates")
+    (repo / "templates").symlink_to(outside, target_is_directory=True)
+    monkeypatch.setattr(smoke, "REPO_ROOT", repo)
+
+    copy = smoke._stage_source(tmp_path / "run")
+
+    assert (copy / "templates" / "a.txt").read_text() == "indexed"
+    assert not (copy / "templates" / "extra.txt").exists()
+
+
+@needs_git
+def test_staged_changes_are_built_and_unstaged_ones_are_not(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    (repo / "staged.txt").write_text("v1")
+    (repo / "unstaged.txt").write_text("v1")
+    git("add", ".")
+    (repo / "staged.txt").write_text("v2 staged")
+    git("add", "staged.txt")
+    (repo / "unstaged.txt").write_text("v2 not staged")
+    monkeypatch.setattr(smoke, "REPO_ROOT", repo)
+
+    copy = smoke._stage_source(tmp_path / "run")
+
+    assert (copy / "staged.txt").read_text() == "v2 staged"
+    assert (copy / "unstaged.txt").read_text() == "v1"
+
+
+@needs_git
+def test_a_tracked_symlink_entry_is_refused(tmp_path, monkeypatch):
     repo = tmp_path / "repo"
     git = _git_repo(repo)
     (repo / "real.txt").write_text("real")
@@ -164,6 +204,7 @@ def test_a_tracked_symlink_is_refused(tmp_path, monkeypatch):
 
     with pytest.raises(SystemExit, match="symlink"):
         smoke._stage_source(tmp_path / "run")
+    assert not (tmp_path / "run").exists()
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")

@@ -26,7 +26,8 @@ Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The 
 checks pin it through DECOY_RELEASE_PUBKEY_FILE, but the installed bundle's own installer and
 `decoy upgrade` ignore that override once the pin holds a real key. So the harness builds every
 decoy-cli wheel with the ephemeral key and its signer line as the pinned pair. It builds them from
-a copy of the tree's tracked files (git ls-files; untracked and ignored data is left out) into a
+what is staged in the git index (exported with `git checkout-index`; unstaged edits, untracked and
+ignored files are not built) into a
 private copy of --wheels, both inside a run folder this harness makes (owner-only, under the
 system temp dir; set TMPDIR to move it). The checkout and the caller's wheels directory are only
 read. The smoke refuses to start if the temp dir is inside the checkout, --python or --wheels.
@@ -107,23 +108,29 @@ def _gen_key(work: Path) -> tuple[Path, Path]:
 
 
 def _stage_source(root: Path) -> Path:
-    """A disposable copy of this checkout's tracked files under ``root``, copied one by one. The
-    tracked set is the allowlist: untracked and ignored data (keys, datasets, venvs) is never
-    copied, and a tracked path that is a symlink or not a regular file is refused. Every edit the smoke makes to build its wheels (version literals, the
+    """A disposable copy of what is staged in this checkout's git index, under ``root``.
+
+    The bytes come from git's object store (`checkout-index`), never from the working tree, so a
+    symlinked directory or an untracked file cannot put outside bytes into the build. Unstaged
+    edits are therefore not built. An index entry that is a symlink (mode 120000) or a submodule
+    (160000) stops the run. Every edit the smoke makes to build its wheels (version literals, the
     ephemeral pin pair) goes into this copy, so the real checkout is never written."""
     listing = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--cached"],
-        capture_output=True, check=False,
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-s", "-z"], capture_output=True, check=False
     )  # fmt: skip
     if listing.returncode != 0:
-        raise SystemExit("smoke: cannot list the checkout's files with git ls-files")
+        raise SystemExit("smoke: cannot read the git index of the checkout")
+    for entry in listing.stdout.split(b"\0"):
+        if entry.split(b" ", 1)[0] in (b"120000", b"160000"):
+            raise SystemExit("smoke: the index holds a symlink or submodule entry; refusing to build")
     copy = root / "source"
-    for rel in sorted(set(listing.stdout.decode("utf-8").split("\0")) - {""}):
-        src = REPO_ROOT / rel
-        if src.is_symlink() or not src.is_file():
-            raise SystemExit("smoke: a tracked path is a symlink or not a regular file; refusing to copy")
-        (copy / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(src, copy / rel)
+    export = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "checkout-index", "-a", "-f", f"--prefix={copy}/"],
+        capture_output=True, check=False,
+    )  # fmt: skip
+    if export.returncode != 0:
+        raise SystemExit("smoke: cannot export the git index of the checkout")
+    _log("built from the files staged in the git index; unstaged edits are not included")
     return copy
 
 
@@ -417,8 +424,8 @@ def _usage_problem(args: argparse.Namespace, host: str | None) -> str | None:
         return "--keep is refused in candidate mode: the temp root holds the throwaway secret"
     if "DECOY_RELEASE_PUBKEY_FILE" in os.environ:
         return "DECOY_RELEASE_PUBKEY_FILE is set; candidate mode trusts only the pinned keys"
-    if args.python or args.wheels or args.work:
-        return "--python, --wheels and --work belong to the build smoke, not candidate mode"
+    if args.python or args.wheels:
+        return "--python and --wheels belong to the build smoke, not candidate mode"
     if not (args.from_dist and args.candidate and args.pubkey and args.target):
         return "candidate mode needs --from-dist, --candidate, --pubkey and --target"
     from packaging_tools.candidate import GATED_TARGETS
@@ -569,7 +576,7 @@ def candidate_main(argv: list[str]) -> int:
     ap.add_argument("--pubkey", help="the release public key PEM")
     ap.add_argument("--target", help="this host's platform tag")
     ap.add_argument("--keep", action="store_true", help=argparse.SUPPRESS)
-    for flag in ("--python", "--wheels", "--work"):
+    for flag in ("--python", "--wheels"):
         ap.add_argument(flag, help=argparse.SUPPRESS)
     try:
         args = ap.parse_args(argv)

@@ -120,8 +120,9 @@ signature refusal on a corrupted signature; a loud native self-check refusal whe
 companion is removed; and a real `decoy upgrade` 0.1.0 -> 0.2.0. The harness makes its own
 owner-only run folder (`decoy-smoke-*`) under the system temp dir (set `TMPDIR` to move it; it
 refuses to start if that is inside the checkout, `--python` or `--wheels`). The run folder holds a
-copy of the checkout's tracked files (`git ls-files`; untracked and ignored files are left out and
-a tracked symlink is refused) and a copy of `--wheels`. It builds each decoy-cli wheel there with
+copy of what is staged in the checkout's git index (exported with `git checkout-index`, so the
+smoke builds the staged files, not unstaged edits, and untracked or ignored files are left out; an
+index entry that is a symlink or submodule stops the run) and a copy of `--wheels`. It builds each decoy-cli wheel there with
 its ephemeral key and signer line as the pinned pair, because the installed bundle ignores
 `DECOY_RELEASE_PUBKEY_FILE` once a real key is committed. The checkout and the `--wheels` directory
 are only read. The run folder is removed on success (`--keep` keeps it) and logged on failure.
