@@ -144,3 +144,54 @@ def test_a_url_credential_in_the_ci_manifest_argument_is_not_echoed() -> None:
     result = runner.invoke(app, ["ci", "check", url])
     assert "MARKER_CI_SECRET_7" not in result.output
     assert "MARKER_CI_SECRET_7" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        "https://svc:MARKER_PW_3@host.invalid/x.yaml",
+        "./https://svc:MARKER_PW_3@host.invalid/x.yaml",
+    ],
+)
+def test_the_ci_manifest_hint_never_shows_a_credential(operand: str) -> None:
+    result = runner.invoke(app, ["ci", "check", operand])
+    assert "MARKER_PW_3" not in result.output
+    assert "MARKER_PW_3" not in result.stdout
+
+
+def test_the_ci_manifest_hint_shows_a_drive_path_unchanged() -> None:
+    result = runner.invoke(app, ["ci", "check", "C:/data.csv"])
+    assert "C:/data.csv" in result.output
+
+
+@pytest.mark.parametrize("command", ["path", "fsck"])
+def test_a_library_root_url_never_shows_its_credential(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    result = runner.invoke(
+        app, ["library", command, "--library", "https://svc:MARKER_PW_4@host.invalid/absent"]
+    )
+    assert "MARKER_PW_4" not in result.output
+    assert "MARKER_PW_4" not in result.stdout
+
+
+@pytest.mark.parametrize("key", ["", "zz"], ids=["empty", "bad hex"])
+def test_run_all_refuses_a_bad_master_key_before_any_child(
+    key: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DECOY_MASTER_KEY", raising=False)
+    project = tmp_path / "proj"
+    cfg, out = _generation_pipeline(tmp_path)
+    (project / "pipelines" / "one").mkdir(parents=True)
+    (project / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    (project / "pipelines" / "one" / "pipeline.yaml").write_text(
+        cfg.read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    result = runner.invoke(
+        app,
+        ["--project", str(project), "run", "--all", "--master-key", key, "--key-label", "k"],
+    )
+    assert result.exit_code == 2, result.output
+    assert not out.exists(), "no child may generate"
