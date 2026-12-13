@@ -1,9 +1,9 @@
 """The build smoke writes only inside a run folder it makes itself.
 
 It builds decoy-cli wheels that pin its own ephemeral key. That must never reach the checkout's
-shipped pin pair, the caller's --wheels directory is only read, and --work is only a parent
-folder: the harness never deletes it or writes into it. A failed first bundle build is the case
-that used to leave things behind.
+shipped pin pair and the caller's --wheels directory are only read. The run folder is always
+made under the system temp dir, which must not sit inside any of them. The source copy is the
+tracked file set only. A failed first bundle build is the case that used to leave things behind.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import os
 import shutil
 import stat
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -56,38 +57,45 @@ def _caller_wheels(path: Path) -> dict[str, bytes]:
     return {item.name: item.read_bytes() for item in path.iterdir()}
 
 
-def _smoke(python: Path | str, wheels: Path | str, work: Path | str | None) -> None:
-    argv = ["--python", str(python), "--wheels", str(wheels)]
+def _smoke(python: Path | str, wheels: Path | str, temp: Path | str, monkeypatch) -> None:
+    """Run the smoke with the system temp dir set to ``temp``; the first bundle build fails."""
+    Path(temp).mkdir(exist_ok=True)
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
     with pytest.raises(subprocess.CalledProcessError):
-        smoke.main(argv + (["--work", str(work)] if work is not None else []))
+        smoke.main(["--python", str(python), "--wheels", str(wheels)])
 
 
 def test_a_failed_first_bundle_build_leaves_the_checkout_and_the_callers_wheels_alone(
-    tmp_path, calls
+    tmp_path, calls, monkeypatch
 ):
     pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
     pins_before = [path.read_bytes() for path in pins]
     wheels = tmp_path / "caller_wheels"
     wheels_before = _caller_wheels(wheels)
 
-    _smoke(tmp_path / "py", wheels, tmp_path / "w")
+    _smoke(tmp_path / "py", wheels, tmp_path / "w", monkeypatch)
 
     assert calls.pins_at_build == [pins_before]  # never edited, even while the wheel is built
     assert [path.read_bytes() for path in pins] == pins_before
     assert {item.name: item.read_bytes() for item in wheels.iterdir()} == wheels_before
 
 
-def test_work_is_only_a_parent_and_may_be_the_callers_wheel_directory(tmp_path, calls):
+def test_work_flag_is_gone_and_a_temp_dir_inside_the_checkout_or_wheels_is_refused(
+    tmp_path, calls, monkeypatch
+):
     wheels = tmp_path / "wheels"
     before = _caller_wheels(wheels)
-    (wheels / "sentinel.txt").write_text("keep me")
-    before["sentinel.txt"] = b"keep me"
 
-    _smoke(tmp_path / "py", wheels, wheels)  # --work is the same folder as --wheels
-
-    assert {item.name: item.read_bytes() for item in wheels.iterdir() if item.is_file()} == before
-    assert not list(wheels.glob("release-key*"))  # no key at its top level
-    assert len(list(wheels.glob("decoy-smoke-*"))) == 1  # the run folder is inside it
+    with pytest.raises(SystemExit):  # argparse: unrecognized argument
+        smoke.main(["--python", "py", "--wheels", str(wheels), "--work", str(tmp_path)])
+    for inside in (smoke.REPO_ROOT / "tmp-smoke-probe", wheels / "tmp", tmp_path / "py" / "tmp"):
+        monkeypatch.setattr(tempfile, "tempdir", str(inside))
+        with pytest.raises(SystemExit, match="TMPDIR"):
+            smoke.main(["--python", str(tmp_path / "py"), "--wheels", str(wheels)])
+    assert not (smoke.REPO_ROOT / "tmp-smoke-probe").exists()
+    assert not list(wheels.glob("decoy-smoke-*"))
+    assert {item.name: item.read_bytes() for item in wheels.iterdir()} == before
+    assert not calls.runs  # refused before anything ran
 
 
 def test_relative_paths_become_absolute_before_any_child_process_sees_them(
@@ -96,7 +104,7 @@ def test_relative_paths_become_absolute_before_any_child_process_sees_them(
     monkeypatch.chdir(tmp_path)
     _caller_wheels(tmp_path / "wheels")
 
-    _smoke("py", "wheels", "parent")
+    _smoke("py", "wheels", "parent", monkeypatch)
 
     assert calls.runs
     for argv, kwargs in calls.runs:
@@ -111,50 +119,70 @@ def test_relative_paths_become_absolute_before_any_child_process_sees_them(
         assert all(Path(part).is_absolute() for part in env_path.split(os.pathsep) if part)
 
 
-@pytest.mark.skipif(not shutil.which("git"), reason="git not installed")
-def test_the_source_copy_holds_tracked_and_unignored_files_only(tmp_path, monkeypatch):
-    repo = tmp_path / "repo"
-    repo.mkdir()
+def _git_repo(path: Path):
+    path.mkdir()
 
     def git(*args: str) -> None:
-        subprocess.run(["git", "-C", str(repo), *args], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(path), *args], check=True, capture_output=True)
 
     git("init", "-q")
+    return git
+
+
+needs_git = pytest.mark.skipif(not shutil.which("git"), reason="git not installed")
+
+
+@needs_git
+def test_the_source_copy_is_the_tracked_set_only(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
     (repo / ".gitignore").write_text("data/\n*.key\n")
-    (repo / "tracked.txt").write_text("tracked")
+    (repo / "src" / "decoy").mkdir(parents=True)
+    (repo / "src" / "decoy" / "tracked.py").write_text("tracked")
     (repo / "data").mkdir()
     (repo / "data" / "big.bin").write_bytes(b"ignored dataset")
-    (repo / "secret.key").write_text("ignored key")
-    git("add", ".gitignore", "tracked.txt")
-    (repo / "untracked.txt").write_text("new, not ignored")
+    git("add", ".gitignore", "src")
+    (repo / "src" / "decoy" / "generated.key").write_text("untracked, not ignored by name")
+    (repo / "src" / "decoy" / "scratch.txt").write_text("untracked and not ignored")
     monkeypatch.setattr(smoke, "REPO_ROOT", repo)
 
     copy = smoke._stage_source(tmp_path / "run")
 
-    assert (copy / "tracked.txt").read_text() == "tracked"
-    assert (copy / "untracked.txt").read_text() == "new, not ignored"
-    assert not (copy / "data").exists() and not (copy / "secret.key").exists()
+    assert (copy / "src" / "decoy" / "tracked.py").read_text() == "tracked"
+    assert sorted(path.name for path in (copy / "src" / "decoy").iterdir()) == ["tracked.py"]
+    assert not (copy / "data").exists()
+
+
+@needs_git
+def test_a_tracked_symlink_is_refused(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    (repo / "real.txt").write_text("real")
+    (repo / "link.txt").symlink_to("real.txt")
+    git("add", "real.txt", "link.txt")
+    monkeypatch.setattr(smoke, "REPO_ROOT", repo)
+
+    with pytest.raises(SystemExit, match="symlink"):
+        smoke._stage_source(tmp_path / "run")
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root ignores directory modes")
-def test_a_read_only_wheel_directory_is_copied_without_being_written(tmp_path, calls):
+def test_a_read_only_wheel_directory_is_copied_without_being_written(tmp_path, calls, monkeypatch):
     wheels = tmp_path / "wheels"
     before = _caller_wheels(wheels)
     wheels.chmod(0o555)
     try:
-        _smoke(
-            tmp_path / "py", wheels, tmp_path / "w"
-        )  # fails at the fake bundle build, not on copy
+        _smoke(tmp_path / "py", wheels, tmp_path / "w", monkeypatch)  # fails at the fake build
     finally:
         wheels.chmod(0o755)
     assert {item.name: item.read_bytes() for item in wheels.iterdir()} == before
 
 
-def test_the_run_folder_is_owner_only(tmp_path, calls):
+def test_the_run_folder_is_owner_only(tmp_path, calls, monkeypatch):
     wheels = tmp_path / "wheels"
     _caller_wheels(wheels)
 
-    _smoke(tmp_path / "py", wheels, tmp_path / "parent")
+    _smoke(tmp_path / "py", wheels, tmp_path / "parent", monkeypatch)
 
     (run_folder,) = (tmp_path / "parent").glob("decoy-smoke-*")
     assert stat.S_IMODE(run_folder.stat().st_mode) == 0o700

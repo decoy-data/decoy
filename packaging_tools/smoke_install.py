@@ -16,8 +16,7 @@ Run (from the decoy repo root), e.g.:
 
     python -m packaging_tools.smoke_install \
         --python /path/to/standalone-cpython \
-        --wheels /path/to/wheels-with-full-closure \
-        --work /tmp    # optional: the parent of the run folder
+        --wheels /path/to/wheels-with-full-closure
 
 ``--wheels`` must hold the decoy-cli / decoy-engine / decoy-engine-native wheels AND
 their full dependency closure (the release pipeline populates this; see README). A
@@ -27,9 +26,10 @@ Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The 
 checks pin it through DECOY_RELEASE_PUBKEY_FILE, but the installed bundle's own installer and
 `decoy upgrade` ignore that override once the pin holds a real key. So the harness builds every
 decoy-cli wheel with the ephemeral key and its signer line as the pinned pair. It builds them from
-a copy of the tree's files (git ls-files, ignored data left out) into a private copy of --wheels,
-both inside a run folder this harness makes (owner-only, under --work or the system temp dir).
-Neither the checkout, the caller's wheels directory nor --work itself is written or deleted.
+a copy of the tree's tracked files (git ls-files; untracked and ignored data is left out) into a
+private copy of --wheels, both inside a run folder this harness makes (owner-only, under the
+system temp dir; set TMPDIR to move it). The checkout and the caller's wheels directory are only
+read. The smoke refuses to start if the temp dir is inside the checkout, --python or --wheels.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -107,12 +107,12 @@ def _gen_key(work: Path) -> tuple[Path, Path]:
 
 
 def _stage_source(root: Path) -> Path:
-    """A disposable copy of this checkout's files under ``root``: every tracked file and every
-    untracked file git does not ignore, copied one by one. Ignored data (keys, datasets, venvs)
-    is never copied. Every edit the smoke makes to build its wheels (version literals, the
+    """A disposable copy of this checkout's tracked files under ``root``, copied one by one. The
+    tracked set is the allowlist: untracked and ignored data (keys, datasets, venvs) is never
+    copied, and a tracked path that is a symlink or not a regular file is refused. Every edit the smoke makes to build its wheels (version literals, the
     ephemeral pin pair) goes into this copy, so the real checkout is never written."""
     listing = subprocess.run(
-        ["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-z", "--cached"],
         capture_output=True, check=False,
     )  # fmt: skip
     if listing.returncode != 0:
@@ -120,8 +120,8 @@ def _stage_source(root: Path) -> Path:
     copy = root / "source"
     for rel in sorted(set(listing.stdout.decode("utf-8").split("\0")) - {""}):
         src = REPO_ROOT / rel
-        if not src.is_file():  # deleted since the index was written, or a submodule entry
-            continue
+        if src.is_symlink() or not src.is_file():
+            raise SystemExit("smoke: a tracked path is a symlink or not a regular file; refusing to copy")
         (copy / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, copy / rel)
     return copy
@@ -236,18 +236,17 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="smoke_install")
     ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
     ap.add_argument("--wheels", required=True, help="wheels dir (3 decoy wheels + full closure)")
-    ap.add_argument("--work", help="parent folder for the run folder (default: the system temp dir)")
     ap.add_argument("--keep", action="store_true", help="keep the run folder on success")
     args = ap.parse_args(argv)
 
-    # Resolve every caller path once. The run folder is made here (owner-only) inside the optional
-    # parent; the harness never deletes or writes anything it did not create.
+    # Resolve every caller path once. The run folder is always made here (owner-only) under the
+    # system temp dir; the harness never deletes or writes anything it did not create.
     python_src = Path(args.python).resolve()
     caller_wheels = Path(args.wheels).resolve()
-    parent = Path(args.work).resolve() if args.work else None
-    if parent is not None:
-        parent.mkdir(parents=True, exist_ok=True)
-    root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=parent)).resolve()
+    temp_dir = Path(tempfile.gettempdir()).resolve()
+    if any(temp_dir.is_relative_to(path) for path in (REPO_ROOT, python_src, caller_wheels)):
+        raise SystemExit("smoke: the temp dir (TMPDIR) is inside the checkout, --python or --wheels; set TMPDIR elsewhere")
+    root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=temp_dir)).resolve()
     _log(f"run folder {root}")
     install_sh = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
 

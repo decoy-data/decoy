@@ -111,20 +111,21 @@ The native wheel matrix is already green and durable-signed by the engine repo's
 
 ```sh
 python -m packaging_tools.smoke_install \
-    --python <standalone-cpython-dir> --wheels <wheels-with-closure> [--work <parent-folder>]
+    --python <standalone-cpython-dir> --wheels <wheels-with-closure>
 ```
 
 Builds a real signed bundle, serves it locally (bound to 127.0.0.1, loopback only), and asserts:
 clean install + `decoy --version` + `decoy run`; checksum refusal on a tampered byte;
 signature refusal on a corrupted signature; a loud native self-check refusal when the
 companion is removed; and a real `decoy upgrade` 0.1.0 -> 0.2.0. The harness makes its own
-owner-only run folder (`decoy-smoke-*`) inside `--work`, or the system temp dir when `--work` is
-not given. `--work` is only a parent: the harness never deletes or writes it. The run folder holds
-a copy of the checkout's files (tracked, plus untracked files git does not ignore) and a copy of
-`--wheels`. It builds each decoy-cli wheel there with its ephemeral key and signer line as the
-pinned pair, because the installed bundle ignores `DECOY_RELEASE_PUBKEY_FILE` once a real key is
-committed. The checkout and the `--wheels` directory are only read. The run folder is removed on
-success (`--keep` keeps it) and logged on failure. The rollback-on-injected-failure path
+owner-only run folder (`decoy-smoke-*`) under the system temp dir (set `TMPDIR` to move it; it
+refuses to start if that is inside the checkout, `--python` or `--wheels`). The run folder holds a
+copy of the checkout's tracked files (`git ls-files`; untracked and ignored files are left out and
+a tracked symlink is refused) and a copy of `--wheels`. It builds each decoy-cli wheel there with
+its ephemeral key and signer line as the pinned pair, because the installed bundle ignores
+`DECOY_RELEASE_PUBKEY_FILE` once a real key is committed. The checkout and the `--wheels` directory
+are only read. The run folder is removed on success (`--keep` keeps it) and logged on failure.
+The rollback-on-injected-failure path
 is asserted by the installer unit test.
 
 ## Open lane decisions (flag to Cam)
