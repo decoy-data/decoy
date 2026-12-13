@@ -241,6 +241,23 @@ def test_fit_and_scan_outputs_are_private(tmp_path: Path) -> None:
     assert _mode(scan_out) == 0o600
 
 
+def _named_for(stdout: str, kind: str, name: str) -> str:
+    """The stdout scaffold with its formatter-built command lines renamed for `-o name`.
+
+    The file header names the file it was written to; stdout names the default. Any other byte
+    difference still fails the comparison.
+    """
+    from decoy import _mask_secret_guidance as g
+
+    default = f"pipeline.{kind}"
+    stdout = stdout.replace(g.validate_command(default), g.validate_command(name))
+    for keyed in (True, False):
+        stdout = stdout.replace(
+            g.run_command(default, keyed=keyed), g.run_command(name, keyed=keyed)
+        )
+    return stdout
+
+
 def test_init_scaffold_is_private(tmp_path: Path) -> None:
     """AT-C3g: a successful scan scaffold is written owner-only, with the rendered bytes."""
     src = tmp_path / "people.csv"
@@ -249,7 +266,7 @@ def test_init_scaffold_is_private(tmp_path: Path) -> None:
     _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.yaml")
     stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-", "--yaml").stdout
     assert _mode(out) == 0o600
-    assert out.read_text(encoding="utf-8") == stdout
+    assert out.read_text(encoding="utf-8") == _named_for(stdout, "yaml", "scaffold.yaml")
 
 
 def test_init_decoy_scaffold_is_private(tmp_path: Path) -> None:
@@ -260,7 +277,7 @@ def test_init_decoy_scaffold_is_private(tmp_path: Path) -> None:
     _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.decoy")
     stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-").stdout
     assert _mode(out) == 0o600
-    assert out.read_text(encoding="utf-8") == stdout
+    assert out.read_text(encoding="utf-8") == _named_for(stdout, "decoy", "scaffold.decoy")
 
 
 def test_report_writers_are_private(tmp_path: Path) -> None:
