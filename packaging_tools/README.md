@@ -117,9 +117,10 @@ python -m packaging_tools.smoke_install \
 Builds a real signed bundle, serves it locally (bound to 127.0.0.1, loopback only), and asserts:
 clean install + `decoy --version` + `decoy run`; checksum refusal on a tampered byte;
 signature refusal on a corrupted signature; a loud native self-check refusal when the
-companion is removed; and a real `decoy upgrade` 0.1.0 -> 0.2.0. Case 5 pins the smoke's
-ephemeral key (PEM and signer line) inside the scratch 0.1.0 install before the upgrade, because
-a committed real key wins over `DECOY_RELEASE_PUBKEY_FILE`. The rollback-on-injected-failure path
+companion is removed; and a real `decoy upgrade` 0.1.0 -> 0.2.0. The harness builds each
+decoy-cli wheel with its ephemeral key and signer line as the pinned pair, because the installed
+bundle ignores `DECOY_RELEASE_PUBKEY_FILE` once a real key is committed. The committed pins are put
+back after each build. The rollback-on-injected-failure path
 is asserted by the installer unit test.
 
 ## Open lane decisions (flag to Cam)

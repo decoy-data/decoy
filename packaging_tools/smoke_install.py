@@ -23,11 +23,11 @@ Run (from the decoy repo root), e.g.:
 their full dependency closure (the release pipeline populates this; see README). A
 0.2.0 decoy-cli wheel is built from the current tree for the upgrade leg.
 
-Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The installer
-checks (cases 1 to 4) pin it through DECOY_RELEASE_PUBKEY_FILE. Case 5 runs the installed 0.1.0
-bundle's own `decoy upgrade`, where a committed real pin wins over that override, so the harness
-writes the key and its signer line into the scratch 0.1.0 install as its pinned pair first.
-The repo's committed pins are never touched.
+Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The install.sh
+checks pin it through DECOY_RELEASE_PUBKEY_FILE, but the installed bundle's own installer and
+`decoy upgrade` ignore that override once the pin holds a real key. So the harness builds every
+decoy-cli wheel with the ephemeral key and its signer line as the pinned pair, and the committed
+pins are put back when each build ends.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -104,12 +104,16 @@ def _gen_key(work: Path) -> tuple[Path, Path]:
     return priv, pub
 
 
-def _build_cli_wheel(version: str, wheels: Path) -> None:
+def _build_cli_wheel(version: str, wheels: Path, pub: Path | None = None) -> None:
     """Build a decoy-cli wheel at ``version`` into ``wheels`` (used for the 0.2.0 leg).
 
     Bumps BOTH version sources the CLI carries today: the pyproject dist version and
     the ``__version__`` literal in src/decoy/_version.py (what ``decoy --version`` and
-    the update check read). A real release bumps both; this mirrors that."""
+    the update check read). A real release bumps both; this mirrors that.
+
+    With ``pub`` the wheel also carries that public key and its signer line as its pinned pair,
+    so a bundle built from it trusts the smoke's ephemeral key even where the checkout commits a
+    real one. Without it the committed pins ship."""
 
     import tomllib
 
@@ -118,7 +122,14 @@ def _build_cli_wheel(version: str, wheels: Path) -> None:
     pp_orig = pyproject.read_text(encoding="utf-8")
     init_orig = init_py.read_text(encoding="utf-8")
     cur = tomllib.loads(pp_orig)["project"]["version"]
+    pins = [REPO_ROOT / "src" / "decoy" / "distribution" / name
+            for name in ("release_key.pub.pem", "release_key.allowed_signers")]  # fmt: skip
+    pins_orig = [path.read_bytes() for path in pins]
     try:
+        if pub is not None:
+            pem = pub.read_text(encoding="utf-8")
+            pins[0].write_text(pem, encoding="utf-8")
+            pins[1].write_text(_allowed_signers_line(pem), encoding="utf-8")
         pyproject.write_text(pp_orig.replace(f'version = "{cur}"', f'version = "{version}"', 1), encoding="utf-8")
         init_py.write_text(
             re.sub(r'^__version__\s*=\s*"[^"]*"', f'__version__ = "{version}"', init_orig, count=1, flags=re.M),
@@ -130,6 +141,8 @@ def _build_cli_wheel(version: str, wheels: Path) -> None:
     finally:
         pyproject.write_text(pp_orig, encoding="utf-8")
         init_py.write_text(init_orig, encoding="utf-8")
+        for path, original in zip(pins, pins_orig):
+            path.write_bytes(original)
 
 
 def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path) -> None:
@@ -201,6 +214,9 @@ def main(argv: list[str] | None = None) -> int:
 
     priv, pub = _gen_key(work)
     failures: list[str] = []
+    # The 0.1.0 bundle must pin the ephemeral key (see the module docstring); the caller's wheel
+    # closure holds a cli wheel with the committed pins, so build the smoke's own first.
+    _build_cli_wheel("0.1.0", wheels, pub)
 
     def check(name: str, cond: bool, detail: str = "") -> None:
         status = "PASS" if cond else "FAIL"
@@ -280,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
 
         # CASE 5: real decoy upgrade 0.1.0 -> 0.2.0, then injected-failure rollback
         _log("building 0.2.0 bundle for upgrade ...")
-        _build_cli_wheel("0.2.0", wheels)
+        _build_cli_wheel("0.2.0", wheels, pub)
         try:
             dist2 = work / "dist2"
             _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
@@ -294,7 +310,6 @@ def main(argv: list[str] | None = None) -> int:
             # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
             up_doc = serve / "cli" / "version-upgrade.json"
             _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv)
-            _pin_scratch_key(home, pub)
             _run_upgrade_cases(bindir, f"file://{up_doc}", check)
         finally:
             _build_cli_wheel("0.1.0", wheels)  # restore the wheels dir
@@ -336,26 +351,6 @@ def _make_no_native_bundle(work: Path, dist: Path, key_path: Path) -> Path:
     (tarball.with_name(tarball.name + ".sha256")).write_bytes(m.checksum_line(m.sha256_file(tarball), tarball.name))
     sign_file(tarball, k)
     return out
-
-
-def _pin_scratch_key(home: Path, pub: Path) -> None:
-    """Make ``pub`` the pinned main key of the disposable 0.1.0 install at ``home``.
-
-    The installed bundle ignores DECOY_RELEASE_PUBKEY_FILE once its pin holds a real key, so
-    case 5 would refuse on a release checkout. The bundle's own interpreter says where its pair
-    lives (`main_key_file`, `signers_file`); the harness writes the PEM and its signer line
-    there. Only this scratch install gets the pair."""
-    py = home / "current" / "python" / "bin" / "python3"
-    probe = subprocess.run(
-        [str(py), "-I", "-c",
-         "from decoy.distribution import release_key as k; print(k.main_key_file()); print(k.signers_file())"],
-        env=_bundle_env(), capture_output=True, text=True, check=True,
-    )  # fmt: skip
-    pem_path, signers_path = (Path(line) for line in probe.stdout.splitlines()[:2])
-    text = pub.read_text(encoding="utf-8")
-    pem_path.write_text(text, encoding="utf-8")
-    signers_path.write_text(_allowed_signers_line(text), encoding="utf-8")
-    _log("pinned the scratch key in the disposable 0.1.0 install")
 
 
 def _run_upgrade_cases(bindir: Path, doc_url: str, check) -> None:
