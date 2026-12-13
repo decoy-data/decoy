@@ -9,6 +9,7 @@ here is a stub that records each call.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
@@ -17,8 +18,10 @@ import pytest
 from packaging_tools import candidate
 from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins
+from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._set_fixture import TARGETS, target_dependency
 from tests.unit.release._sign_fixture import SITE, Run, build_run, rel_inputs
+from tests.unit.release._stage_fixture import write_dist_info
 
 TARGET = TARGETS[0]
 SBOM = "sbom.cdx.json"
@@ -278,3 +281,43 @@ def test_a_git_read_never_takes_the_index_lock(run: Run, monkeypatch: pytest.Mon
     run.refused("candidate_set_incomplete", stage_tars=run.tars[:2])
     reads = [e for e in envs if "GIT_OPTIONAL_LOCKS" in e]
     assert len(reads) == 2 and all(e["GIT_OPTIONAL_LOCKS"] == "0" for e in reads)
+
+
+@pytest.mark.parametrize(
+    ("version", "encoded"),
+    [("1!2.0", "1%212.0"), ("2.1.0+cpu", "2.1.0%2Bcpu"), ("1.0", "1.0")],
+    ids=["epoch", "local", "plain"],
+)
+def test_the_expected_purl_percent_encodes_the_version(version: str, encoded: str) -> None:
+    # The pinned generator (packageurl-python) quotes the version; "!" and "+" are not kept.
+    expected = load_rel("sbom_checks").expected_purl("Widget_X", version)
+    assert expected == f"pkg:pypi/widget-x@{encoded}"
+
+
+def _epoch_pin(document: dict) -> None:
+    component = document["components"][0]
+    component["version"] = "1!2.0"
+    name = re.sub(r"[-_.]+", "-", target_dependency(TARGET)[0]).lower()
+    component["purl"] = f"pkg:pypi/{name}@1%212.0"
+
+
+def _epoch_dist_info(stage: Path) -> None:
+    name, version = target_dependency(TARGET)
+    shutil.rmtree(stage / SITE / f"{name.replace('-', '_')}-{version}.dist-info")
+    write_dist_info(stage / SITE, name, "1!2.0")
+    _edit_sbom(_epoch_pin)(stage)
+
+
+def test_an_sbom_with_the_encoded_purl_of_an_epoch_pin_is_signed(run: Run) -> None:
+    tars = [run.make_stage(TARGET, mutate=_epoch_dist_info), *run.tars[1:3]]
+    assert run.sign(stage_tars=tars).is_dir()
+
+
+def test_an_sbom_with_the_raw_purl_of_an_epoch_pin_is_refused(run: Run) -> None:
+    def raw(stage: Path) -> None:
+        _epoch_dist_info(stage)
+        _edit_sbom(
+            lambda d: d["components"][0].update(purl=d["components"][0]["purl"].replace("%21", "!"))
+        )(stage)
+
+    _refuses_before_the_key(run, "candidate_sbom_invalid", raw)

@@ -27,6 +27,7 @@ import json
 import re
 import sys
 from collections import Counter
+from urllib.parse import quote
 
 # PEP 440 Appendix B, canonical public version, plus a canonical (lowercase, dot) local part.
 _VERSION = (
@@ -59,8 +60,13 @@ def canonical_name(name: str) -> str:
 
 
 def expected_purl(name: str, version: str) -> str:
-    """The package URL the generator writes for a PyPI component: PEP 503 name, version as listed."""
-    return f"pkg:pypi/{canonical_name(name)}@{version}"
+    """The package URL the generator writes for a PyPI component: PEP 503 name, percent-encoded version.
+
+    packageurl-python (the pinned generator's encoder) quotes the version, so ``1!2.0`` is
+    ``1%212.0`` and ``2.1.0+cpu`` is ``2.1.0%2Bcpu``. Versions here already match the PEP 440
+    grammar above, so ``!`` and ``+`` are the only characters that change.
+    """
+    return f"pkg:pypi/{canonical_name(name)}@{quote(version, safe='')}"
 
 
 def _lines(text: str) -> list[str]:

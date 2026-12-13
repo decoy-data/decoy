@@ -19,6 +19,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -74,7 +75,7 @@ def sbom_document(version: str, components: tuple[tuple[str, str], ...] = ()) ->
                 "type": "library",
                 "name": name,
                 "version": v,
-                "purl": f"pkg:pypi/{_canonical(name)}@{v}",
+                "purl": f"pkg:pypi/{_canonical(name)}@{quote(v, safe='')}",
             }
             for name, v in components
         ]
