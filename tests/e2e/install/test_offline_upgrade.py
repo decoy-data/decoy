@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-import shutil
+import stat
 import subprocess
 import sys
 from collections.abc import Callable
@@ -26,12 +26,15 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from decoy.distribution import trust_state
 from tests.conftest import ReleasePins, public_pem
-from tests.e2e.install.test_install_guide_fixture import (
-    _guide_commands,
-    _install_env,
-    _launcher_version,
-    _need,
-    _render_installer,
+from tests.e2e.install._offline_release import (
+    guide_install_command,
+    guide_section,
+    install_env,
+    launcher_version,
+    require_install_host,
+    require_netns,
+    run_offline,
+    stage_four_files,
 )
 from tests.e2e.test_install_replace import HOST, REPO_ROOT, Channel, _b64
 from tests.unit.distribution._channel import fp
@@ -63,11 +66,8 @@ app()
 
 @pytest.fixture(autouse=True)
 def _prerequisites() -> None:
-    _need(HOST is not None, "this host is not a supported install target")
-    _need(sys.platform.startswith("linux"), "needs Linux")
-    _need(bool(shutil.which("openssl") and shutil.which("curl")), "needs openssl and curl")
-    probe = subprocess.run(["unshare", "-rn", "true"], capture_output=True, check=False)
-    _need(probe.returncode == 0, "needs `unshare -rn` (an unprivileged network namespace)")
+    require_install_host()
+    require_netns()
 
 
 @dataclass
@@ -88,38 +88,27 @@ class Host:
         folder = self.home / "versions"
         return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
 
-    def state(self) -> tuple[str | None, list[str], bytes]:
-        """The pointer, the slots and the settings: what a refused upgrade must leave alone."""
-        return self.current(), self.versions(), (self.home / "settings.json").read_bytes()
+    def launcher(self) -> tuple[bytes, int, bool]:
+        path = Path(self.env["DECOY_BIN_DIR"]) / "decoy"
+        return path.read_bytes(), stat.S_IMODE(path.stat().st_mode), path.is_symlink()
+
+    def state(self) -> tuple[object, ...]:
+        """What a refused upgrade must leave alone: the pointer, the slots, the settings, the trust
+        state file and the launcher (bytes, mode and whether it is a symlink)."""
+        return (
+            self.current(),
+            self.versions(),
+            (self.home / "settings.json").read_bytes(),
+            (self.home / trust_state.TRUST_STATE_FILE).read_bytes(),
+            self.launcher(),
+        )
 
     def revoked(self) -> frozenset[str]:
         return trust_state.read_trust_state(self.home).revoked
 
 
-def _four_files(host: Host, version: str, where: Path) -> Path:
-    """The four release files for `version` in a new directory, as the guide says to collect."""
-    where.mkdir()
-    bundle = f"decoy-{version}-{HOST}.tar.gz"
-    _render_installer(host.ch, where / "install.sh")
-    for name in (bundle, f"{bundle}.sig"):
-        shutil.copy(host.ch.tmp / name, where / name)
-    digest = hashlib.sha256((where / bundle).read_bytes()).hexdigest()
-    (where / f"{bundle}.sha256").write_text(f"{digest}  {bundle}\n")
-    return where
-
-
-def _guide_command(heading: str, version: str) -> str:
-    (command,) = [c for c in _guide_commands(heading) if "install.sh" in c]
-    return command.replace("<version>", version).replace("<target>", HOST)
-
-
 def _run(argv: list[str], cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
     return subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, check=False)
-
-
-def _offline(command: str, cwd: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    """One guide command in a namespace with no network interface."""
-    return _run(["unshare", "-rn", "sh", "-c", command], cwd, env)
 
 
 def _snapshot(folder: Path) -> dict[str, bytes]:
@@ -134,7 +123,7 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     ch = Channel(tmp_path, release_pins)
     ch.publish(release_pins.k1, version=OLD)
     ch.publish(release_pins.k1, version=NEW)
-    env = _install_env(ch)
+    env = install_env(ch)
     env["TEST_STATEMENT"] = str(release_pins.statement_file)
     project = tmp_path / "project"
     (project / "data").mkdir(parents=True)
@@ -143,8 +132,8 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     (project / "settings.json").write_text('{"project":true}\n')
     host = Host(ch, env, project)
 
-    first = _four_files(host, OLD, tmp_path / "first")
-    done = _offline(_guide_command(OFFLINE_HEADING, OLD), first, env)
+    first = stage_four_files(ch, OLD, tmp_path / "first")
+    done = run_offline(guide_install_command(OFFLINE_HEADING, OLD), first, env)
     assert done.returncode == 0, done.stderr
     (ch.home / "settings.json").write_bytes(SETTINGS)
     unrelated = trust_state.Decision(
@@ -154,8 +143,12 @@ def host(tmp_path: Path, release_pins: ReleasePins) -> Host:
     return host
 
 
+def _four_release(host: Host, folder: str) -> Path:
+    return stage_four_files(host.ch, NEW, host.ch.tmp / folder)
+
+
 def _next_release(host: Host) -> Path:
-    return _four_files(host, NEW, host.ch.tmp / "second")
+    return _four_release(host, "second")
 
 
 # ------------------------------------------------------------------ AT-O1
@@ -164,14 +157,14 @@ def test_the_guide_upgrade_command_moves_current_and_keeps_the_old_version(host:
     assert revoked
     assert host.current() == OLD
 
-    done = _offline(_guide_command(UPGRADE_HEADING, NEW), _next_release(host), host.env)
+    done = run_offline(guide_install_command(UPGRADE_HEADING, NEW), _next_release(host), host.env)
 
     assert done.returncode == 0, done.stderr
     assert host.current() == NEW
     assert OLD in host.versions() and NEW in host.versions()
     assert (host.home / "settings.json").read_bytes() == SETTINGS
     assert host.revoked() == revoked
-    assert NEW in _launcher_version(host.env)
+    assert NEW in launcher_version(host.env)
 
 
 # ------------------------------------------------------------------ AT-O2
@@ -200,7 +193,7 @@ def test_a_flipped_byte_is_refused_and_nothing_changes(
     tamper(where / f"decoy-{NEW}-{HOST}.tar.gz")
     before = host.state()
 
-    done = _offline(_guide_command(UPGRADE_HEADING, NEW), where, host.env)
+    done = run_offline(guide_install_command(UPGRADE_HEADING, NEW), where, host.env)
 
     assert done.returncode != 0
     assert refusal in done.stderr
@@ -215,7 +208,7 @@ def test_a_missing_sidecar_is_refused_and_nothing_changes(host: Host, suffix: st
     (where / f"decoy-{NEW}-{HOST}.tar.gz{suffix}").unlink()
     before = host.state()
 
-    done = _offline(_guide_command(UPGRADE_HEADING, NEW), where, host.env)
+    done = run_offline(guide_install_command(UPGRADE_HEADING, NEW), where, host.env)
 
     assert done.returncode != 0
     assert "sidecars" in done.stderr
@@ -231,7 +224,7 @@ def test_a_bundle_signed_by_another_key_is_refused_before_placement(host: Host) 
     bundle.with_name(bundle.name + ".sig").write_text(_b64(other.sign(bundle.read_bytes())))
     before = host.state()
 
-    done = _offline(_guide_command(UPGRADE_HEADING, NEW), where, host.env)
+    done = run_offline(guide_install_command(UPGRADE_HEADING, NEW), where, host.env)
 
     assert done.returncode != 0
     assert "signature INVALID" in done.stderr
@@ -246,28 +239,77 @@ def _rollback(host: Host, version: str) -> subprocess.CompletedProcess[str]:
     return _run(argv, REPO_ROOT, host.env)
 
 
-def test_a_rollback_with_no_network_activates_the_retained_version(host: Host) -> None:
+def _upgrade_then_roll_back(host: Host, env: dict[str, str]) -> None:
+    """The AT-O5 claim: project files are byte-identical after the upgrade and after the rollback.
+    `env` is what the installer runs with, so a test can plant a write inside it."""
     project = _snapshot(host.project)
-    upgraded = _offline(_guide_command(UPGRADE_HEADING, NEW), _next_release(host), host.env)
+    upgraded = run_offline(guide_install_command(UPGRADE_HEADING, NEW), _next_release(host), env)
     assert upgraded.returncode == 0, upgraded.stderr
     assert host.current() == NEW
-    assert _snapshot(host.project) == project
+    assert _snapshot(host.project) == project, "project files changed after the upgrade"
 
     done = _rollback(host, OLD)
 
     assert done.returncode == 0, done.stdout + done.stderr
     assert host.current() == OLD
     assert NEW in host.versions()
-    assert OLD in _launcher_version(host.env)
+    assert OLD in launcher_version(host.env)
     assert (host.home / "settings.json").read_bytes() == SETTINGS
-    assert _snapshot(host.project) == project
+    assert _snapshot(host.project) == project, "project files changed after the rollback"
 
 
-def test_the_project_snapshot_sees_a_write_made_while_a_command_runs(host: Host) -> None:
-    """Non-vacuity for AT-O5: a write into the project during a command changes the snapshot."""
-    before = _snapshot(host.project)
+def test_a_rollback_with_no_network_activates_the_retained_version(host: Host) -> None:
+    _upgrade_then_roll_back(host, host.env)
 
-    done = _offline(f'echo x >> "{host.project / "data" / "people.csv"}"', host.project, host.env)
 
-    assert done.returncode == 0
-    assert _snapshot(host.project) != before
+def test_a_write_into_the_project_during_the_installer_fails_the_rollback_test(
+    host: Host, tmp_path: Path
+) -> None:
+    """Non-vacuity for AT-O5. A `sha256sum` that the real installer calls appends to a project
+    file, and the first comparison after the upgrade must catch it."""
+    real = next(
+        Path(d) / "sha256sum"
+        for d in os.environ["PATH"].split(os.pathsep)
+        if (Path(d) / "sha256sum").exists()
+    )
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    shim = stubs / "sha256sum"
+    csv = host.project / "data" / "people.csv"
+    shim.write_text(f'#!/bin/sh\necho x >> "{csv}"\nexec "{real}" "$@"\n')
+    shim.chmod(0o755)
+    env = dict(host.env, PATH=f"{stubs}{os.pathsep}{host.env['PATH']}")
+
+    with pytest.raises(AssertionError, match="changed after the upgrade"):
+        _upgrade_then_roll_back(host, env)
+
+
+# ------------------------------------------------------------------ target home (guide, custom location)
+def test_the_guide_tells_a_custom_location_to_name_both_directories() -> None:
+    text = guide_section(UPGRADE_HEADING)
+    assert "DECOY_HOME" in text and "DECOY_BIN_DIR" in text
+    assert "absolute" in text
+
+
+def test_a_custom_home_is_upgraded_when_both_variables_are_on_the_command_line(
+    host: Host, tmp_path: Path
+) -> None:
+    """The guide's command runs from a new folder, so a custom location is named on the same line.
+    The default home (under a fake HOME) must stay untouched."""
+    fake_home = tmp_path / "fake-home"
+    fake_home.mkdir()
+    env = {k: v for k, v in host.env.items() if k not in ("DECOY_HOME", "DECOY_BIN_DIR")}
+    env["HOME"] = str(fake_home)
+    command = guide_install_command(UPGRADE_HEADING, NEW)
+    named = f'DECOY_HOME="{host.home}" DECOY_BIN_DIR="{host.env["DECOY_BIN_DIR"]}" {command}'
+
+    unnamed = run_offline(command, _next_release(host), env)
+    assert unnamed.returncode != 0
+    assert "replace_no_existing_install" in unnamed.stderr
+    assert host.current() == OLD
+
+    done = run_offline(named, _four_release(host, "third"), env)
+
+    assert done.returncode == 0, done.stderr
+    assert host.current() == NEW
+    assert not (fake_home / ".decoy").exists()

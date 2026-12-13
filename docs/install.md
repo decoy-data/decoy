@@ -157,14 +157,16 @@ a killed process leaves either the old or the new runtime live. Power-loss durab
 
 ### What upgrade and rollback change on disk
 
+These are the managed writes that stay on disk after the command.
+
 | Operation | Written |
 |---|---|
-| `decoy upgrade` to a new version | A new folder under `versions/`, the `current` pointer, `trust_state.json` when the version document records a new serial or key, and the launcher |
-| `decoy upgrade --version <retained>` (rollback) | The `current` pointer and the launcher |
-| `install.sh --replace` | A new folder under `versions/`, the `current` pointer, `trust_state.json` when a version document is read, and the launcher |
+| `decoy upgrade` to a new version | A new folder under `versions/` and the `current` pointer. `trust_state.json` is written when the version document is accepted, even if its serial and key are unchanged. The launcher is written when it is missing, is a symlink, is not executable or has different content |
+| `decoy upgrade --version <retained>` (rollback) | The `current` pointer. The launcher is written under the same conditions |
+| `install.sh --replace` | A new folder under `versions/` and the `current` pointer. `trust_state.json` is written when a version document is read, which an offline install does not do. The launcher is written under the same conditions |
 
 The launcher is the `decoy` file in `DECOY_BIN_DIR`, normally `~/.local/bin`. It is the one
-file written outside the Decoy home, and it is rewritten only when its content changes.
+file written outside the Decoy home. Temporary files and the install lock are not listed.
 
 None of these operations writes to a project folder, to `settings.json` or to any config
 or output file of yours. No migration runs, forward or back. A file that a newer Decoy wrote
@@ -243,6 +245,14 @@ and `<target>` with the real values, for example `0.2.0` and `linux-x86_64`:
 DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --version "<version>" --replace
 ```
 
+This upgrades the default install in `~/.decoy`. If you installed with `DECOY_HOME` or
+`DECOY_BIN_DIR`, name the same two places again. Write each as an absolute path, on the same
+command line as the command above, in front of `DECOY_LOCAL_BUNDLE`. For example, start the
+line with `DECOY_HOME="/opt/decoy" DECOY_BIN_DIR="/opt/decoy-bin"`. You run the command from a
+new directory, so a relative path would point somewhere else. A setting you made for one earlier
+command does not carry over. Without it the command works on the default home, and refuses
+if there is no install there.
+
 The new runtime lands beside the old ones and `current` moves to it. Nothing is deleted. The
 previous version stays on disk.
 
@@ -257,8 +267,11 @@ What the command checks:
 - That the pinned key is not one your home has revoked.
 
 What it does not check: there is no version document offline, so it does not check yank
-status, the minimum supported version or the freshness of a document. It does not compare
-versions either. A bundle that is older than the one you run installs as a downgrade.
+status, the minimum supported version or the freshness of a document. The installer does check
+that the version you ask for with `--version` is the version the signed bundle declares for
+this host. It does not compare that version with the one you run, so a bundle that is older
+than the installed one installs as a downgrade. The one exception is a bundle from before
+`--replace` existed: its installer helper cannot replace an install, and the command refuses.
 
 To go back, run `decoy upgrade --version "<previous-version>"`. While that version is
 retained, this needs no network (see Offline-rollback policy above).
