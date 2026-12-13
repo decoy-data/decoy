@@ -582,7 +582,10 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
 # scan JSON gained `basis`, `scanned_rows` and `row_count_exact` (PROFILE-SAMPLE-LABELS C1).
 # Re-recorded for INIT-SCAN-SCAFFOLD C3a: init scans through the engine starter, so the table is
 # named after the file and the notes, header and quoting are the new renderer's.
-_INIT_YAML_SHA256 = "48021b2cc3f570f029a3817a43e8fd9f54d77b83026523e16532246fe52cd985"
+# Re-recorded for RDOC-B3: the only change is two header lines (the validate hint and the keyed run
+# line now name the `-o` file and add `--no-native`); the old digest reproduced on fac51cb4 and the
+# text diff is those two lines only.
+_INIT_YAML_SHA256 = "df1413ca917fd44a7ca8b35311a0cc72bf96e39f5951cd88a24feb964aafb3a8"
 # The scan digest moved once more when the scan JSON gained `model_hit_count` (SCAN-ML C2b); dropping
 # that one `"model_hit_count": 0, ` member gives the old 04acddad digest back.
 _SCAN_JSON_SHA256 = "2128a039cb3af9f91827db54f809de7058e50b5eb287bea3c32aa6cdd64f343e"
