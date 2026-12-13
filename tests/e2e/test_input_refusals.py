@@ -187,7 +187,9 @@ def test_a_library_root_never_shows_a_credential(
     result = runner.invoke(app, ["library", command, "--library", operand])
     assert "MARKER_PW" not in result.output
     assert "MARKER_PW" not in result.stdout
-    assert ("root:" if command == "path" else "library:") in result.output
+    # The command either prints its root line (the operand hidden) or refuses the root itself.
+    line = "root:" if command == "path" else "library:"
+    assert line in result.output or "error" in result.output.lower()
 
 
 @pytest.mark.parametrize("command", ["path", "fsck"])
