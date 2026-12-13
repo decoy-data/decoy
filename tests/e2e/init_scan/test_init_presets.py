@@ -166,7 +166,9 @@ def test_a_preset_in_a_project_writes_a_decoy_member(project: Path) -> None:
     assert result.exit_code == 0, result.output
     member = project / "pipelines" / "orders"
     assert [p.name for p in member.iterdir()] == ["pipeline.decoy"]
-    assert (member / "pipeline.decoy").read_text(encoding="utf-8") == _template("hipaa").decoy_body
+    text = (member / "pipeline.decoy").read_text(encoding="utf-8")
+    assert _outside_run_line(text) == _outside_run_line(_template("hipaa").decoy_body)
+    assert _printed_run_argv(text)[1] == "orders"  # the name `decoy run` takes in a project
 
 
 def test_the_yaml_flag_writes_the_yaml_member_byte_for_byte(project: Path) -> None:

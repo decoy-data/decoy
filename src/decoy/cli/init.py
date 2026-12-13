@@ -500,7 +500,7 @@ def _init(
     if state.mode is OutputMode.json:
         # Non-interactive: produce a scaffold with the chosen (or default) preset.
         chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind, str(out))
+        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref)
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
@@ -519,7 +519,7 @@ def _init(
 
     if state.mode is OutputMode.quiet:
         chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind, str(out))
+        rendered = _render_preset(state, chosen, given_in, given_out, kind, next_ref)
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
@@ -569,11 +569,11 @@ def _init(
             # then reads it from its own folder, so that is the file to protect.
             kept = input_file is None and typed_in == template_in
             input_path = typed_in if kept else source_text(Path(typed_in), destination)
-            rendered = _render_preset(state, chosen, input_path, output_path, kind, str(out))
+            rendered = _render_preset(state, chosen, input_path, output_path, kind, next_ref)
             typed = [] if kept else [Path(typed_in)]
             inputs = protected_inputs(out, [*sources, *typed], layout, _yaml_sources(rendered.yaml))
         else:
-            rendered = _render_preset(state, chosen, None, None, kind, str(out))
+            rendered = _render_preset(state, chosen, None, None, kind, next_ref)
             inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
     except ValueError as exc:
         emit_error(state, "init", text_of(exc))
