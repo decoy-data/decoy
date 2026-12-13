@@ -156,8 +156,6 @@ def install_command(
     from_: Path | None = typer.Option(
         None,
         "--from",
-        exists=True,
-        readable=True,
         help="A model .whl, or a directory of .whl files (offline; trusted input).",
     ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Install without asking."),

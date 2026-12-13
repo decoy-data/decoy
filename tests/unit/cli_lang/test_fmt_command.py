@@ -156,9 +156,9 @@ def test_a_file_that_is_not_utf8_is_refused_by_code(tmp_path: Path) -> None:
     assert MARKER not in out + err
 
 
-def test_a_missing_file_is_a_runtime_failure_that_names_no_path(tmp_path: Path) -> None:
+def test_a_missing_file_is_an_input_failure_that_names_no_path(tmp_path: Path) -> None:
     code, out, err = _fmt(str(tmp_path / f"{MARKER}.decoy"))
-    assert code == 3
+    assert code == 1
     assert MARKER not in out + err
 
 

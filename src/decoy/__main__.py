@@ -208,7 +208,11 @@ def _command_name(ctx) -> str:
     (`scan _scan`, `validate _gate`) are left out.
     """
     seen = ctx.meta.get(_SEEN_CTXS, [])
-    words = [c.info_name for c in seen[1:] if c.info_name and not c.info_name.startswith("_")]
+    words = [
+        c.info_name
+        for c in seen
+        if c.parent is not None and c.info_name and not c.info_name.startswith("_")
+    ]
     return " ".join(words) or "decoy"
 
 

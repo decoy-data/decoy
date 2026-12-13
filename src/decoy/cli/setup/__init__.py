@@ -111,8 +111,6 @@ def setup_command(
     ner_from: Path | None = typer.Option(
         None,
         "--ner-from",
-        exists=True,
-        readable=True,
         help="Install NER from this model .whl or directory of .whl files (offline; trusted).",
     ),
 ) -> None:

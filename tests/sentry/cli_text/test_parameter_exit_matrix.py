@@ -52,6 +52,11 @@ OUTPUT_PATHS: dict[tuple[str, str], str] = {
     ("run", "out_dir"): "output: the folder the run writes into",
     ("unmask", "output"): "output: the recovered file is written here",
     ("tokenize", "vault"): "output: the token vault is written here",
+    ("detokenize", "vault"): "read by detokenize itself, which refuses a missing vault "
+    "(vault_not_found, exit 1) and fails closed",
+    ("models install", "from_"): "checked by the install source rule (models.source_invalid, "
+    "exit 1) after the managed-runtime refusal",
+    ("setup", "ner_from"): "handed to the same install source rule as `models install --from`",
     ("tokenize", "out_dir"): "output: the folder tokenize writes into",
     ("detokenize", "output"): "output: the recovered file is written here",
     ("fit", "output"): "output: the fitted profile is written here",

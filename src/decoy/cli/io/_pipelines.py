@@ -137,9 +137,10 @@ def is_url_operand(raw: str | Path) -> bool:
 def _operand(raw: str | Path) -> Phrase | RawPath:
     """What a refusal names: the fixed word `a URL` for URL text (never its credentials), else
     the path as given."""
-    if is_url_operand(raw):
+    text = str(raw)
+    if is_url_operand(text):
         return Phrase.URL
-    return RawPath(str(raw))
+    return RawPath(text)
 
 
 def path_problem(

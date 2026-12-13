@@ -490,9 +490,6 @@ def detokenize(
     vault: Path = typer.Option(
         ...,
         "--vault",
-        exists=True,
-        dir_okay=False,
-        readable=True,
         help=(
             "The local token vault `decoy tokenize` wrote. Required: detokenize "
             "fails closed without it."
