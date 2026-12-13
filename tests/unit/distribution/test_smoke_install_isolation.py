@@ -10,6 +10,7 @@ used to leave things behind.
 from __future__ import annotations
 
 import builtins
+import hashlib
 import io
 import os
 import shutil
@@ -24,6 +25,10 @@ from packaging_tools import smoke_install as smoke
 from tests.conftest import public_pem
 
 PIN_NAMES = ("release_key.pub.pem", "release_key.allowed_signers")
+REAL_ROOT = Path(__file__).resolve().parents[3]
+REAL_PINS = [REAL_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
+# Hashed at import (collection), before any test runs; compared by the last test in this file.
+REAL_PIN_HASHES = [hashlib.sha256(path.read_bytes()).hexdigest() for path in REAL_PINS]
 
 
 def _raw_read(path: Path) -> bytes:
@@ -39,31 +44,54 @@ def _raw_read(path: Path) -> bytes:
 
 
 class _Calls:
-    """Every subprocess call the smoke makes, with the `uv build` and bundle build faked."""
+    """Every subprocess call the smoke makes, with the `uv build` and bundle build faked, and the
+    disposable checkout the smoke sees as its "live" one."""
 
-    def __init__(self) -> None:
+    def __init__(self, live: Path) -> None:
+        self.live = live
+        self.pins = [live / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
         self.runs: list[tuple[list[str], dict]] = []
         self.pins_at_build: list[list[bytes]] = []
 
 
 @pytest.fixture
-def calls(monkeypatch):
-    seen = _Calls()
+def calls(tmp_path_factory, monkeypatch):
+    """Run the smoke against a disposable checkout, never the real one.
+
+    A tmp git repo holds the pin pair; `smoke.REPO_ROOT` and `sign_release`'s checkout root and
+    pair directory point at it. No test reads or writes the real pin files, so there is nothing
+    to restore."""
+    from packaging_tools import sign_release
+
+    live = tmp_path_factory.mktemp("live_checkout")
+    dist = live / "src" / "decoy" / "distribution"
+    dist.mkdir(parents=True)
+    (live / "pyproject.toml").write_text('[project]\nversion = "0.1.0"\n')
+    (live / "src" / "decoy" / "_version.py").write_text('__version__ = "0.1.0"\n')
+    (dist / PIN_NAMES[0]).write_text(
+        "-----BEGIN PUBLIC KEY-----\nlive pin\n-----END PUBLIC KEY-----\n"
+    )
+    (dist / PIN_NAMES[1]).write_text("live signer\n")
+    for git_args in (["init", "-q"], ["add", "."]):
+        subprocess.run(["git", "-C", str(live), *git_args], check=True, capture_output=True)
+    monkeypatch.setattr(smoke, "REPO_ROOT", live)
+    monkeypatch.setattr(sign_release, "_CHECKOUT_ROOT", live)
+    monkeypatch.setattr(sign_release, "_PAIR_DIR", dist)
+
+    seen = _Calls(live)
     real_run = subprocess.run
-    pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
-    saved = [path.read_bytes() for path in pins]
 
     def fake_run(argv, *args, **kwargs):
         seen.runs.append((list(argv), kwargs))
-        if argv[0] == "uv":  # the wheel build: record the checkout pins, write a stand-in wheel
-            seen.pins_at_build.append([_raw_read(path) for path in pins])
+        if argv[0] == "uv":  # the wheel build: record the live pins, write a stand-in wheel
+            seen.pins_at_build.append([_raw_read(path) for path in seen.pins])
             out = Path(argv[argv.index("-o") + 1])
             (out / "decoy_cli-0.1.0-py3-none-any.whl").write_bytes(b"a smoke wheel")
             return subprocess.CompletedProcess(argv, 0)
         if argv[1:2] == ["-c"] and "pair_paths" in argv[2]:
             # A child that resolves its pin pair in the LIVE checkout (as it did on CI, where the
             # editable install won the import). The smoke must not depend on such a probe.
-            return subprocess.CompletedProcess(argv, 0, "\n".join(map(str, pins)) + "\n", "")
+            return subprocess.CompletedProcess(argv, 0, "\n".join(map(str, seen.pins)) + "\n", "")
         if "packaging_tools.build_bundle" in argv:
             raise subprocess.CalledProcessError(1, argv)
         if "packaging_tools.make_version_document" in argv:
@@ -71,9 +99,7 @@ def calls(monkeypatch):
         return real_run(argv, *args, **kwargs)
 
     monkeypatch.setattr(smoke.subprocess, "run", fake_run)
-    yield seen
-    for path, original in zip(pins, saved):  # a red run on an old head must not leave the key
-        path.write_bytes(original)
+    return seen
 
 
 def _caller_wheels(path: Path) -> dict[str, bytes]:
@@ -94,7 +120,7 @@ def _smoke(python: Path | str, wheels: Path | str, temp: Path | str, monkeypatch
 def test_a_failed_first_bundle_build_leaves_the_checkout_and_the_callers_wheels_alone(
     tmp_path, calls, monkeypatch
 ):
-    pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
+    pins = calls.pins
     pins_before = [path.read_bytes() for path in pins]
     wheels = tmp_path / "caller_wheels"
     wheels_before = _caller_wheels(wheels)
@@ -358,7 +384,7 @@ def test_the_smoke_never_uses_a_tree_copy():
 
 
 def test_the_pin_pair_is_written_only_inside_the_staged_source(tmp_path, calls):
-    pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
+    pins = calls.pins
     before = [path.read_bytes() for path in pins]
     source = tmp_path / "source"
     (source / "src" / "decoy" / "distribution").mkdir(parents=True)
@@ -373,3 +399,16 @@ def test_the_pin_pair_is_written_only_inside_the_staged_source(tmp_path, calls):
 
     assert [path.read_bytes() for path in pins] == before
     assert (source / "src" / "decoy" / "distribution" / PIN_NAMES[0]).read_text() == pub.read_text()
+
+
+def test_the_fixtures_live_checkout_is_not_the_real_one(calls):
+    from packaging_tools import sign_release
+
+    assert smoke.REPO_ROOT.resolve() != REAL_ROOT
+    assert not smoke.REPO_ROOT.resolve().is_relative_to(REAL_ROOT)
+    assert sign_release._CHECKOUT_ROOT.resolve() == smoke.REPO_ROOT.resolve()
+
+
+def test_zz_the_real_pin_files_are_byte_identical_after_this_file_ran():
+    now = [hashlib.sha256(path.read_bytes()).hexdigest() for path in REAL_PINS]
+    assert now == REAL_PIN_HASHES
