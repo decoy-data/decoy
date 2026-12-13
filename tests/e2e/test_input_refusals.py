@@ -146,35 +146,60 @@ def test_a_url_credential_in_the_ci_manifest_argument_is_not_echoed() -> None:
     assert "MARKER_CI_SECRET_7" not in result.stdout
 
 
-@pytest.mark.parametrize(
-    "operand",
-    [
-        "https://svc:MARKER_PW_3@host.invalid/x.yaml",
-        "./https://svc:MARKER_PW_3@host.invalid/x.yaml",
-    ],
-)
+# Every spelling of a locator with a credential that Codex found, one per round, plus the plain
+# forms. The echo rule is an allowlist (`decoy.safe_url.echoable_operand`), so none of these may
+# show; the marker is the password.
+HOSTILE = [
+    "https://svc:MARKER_PW@host.invalid/x.yaml",
+    "./https://svc:MARKER_PW@host.invalid/x.yaml",
+    "./ //svc:MARKER_PW@host.invalid/x",
+    "https://svc:\nMARKER_PW@host.invalid/x",
+    "//svc:MARKER_PW@host.invalid/x",
+]
+
+
+@pytest.mark.parametrize("operand", HOSTILE)
 def test_the_ci_manifest_hint_never_shows_a_credential(operand: str) -> None:
     result = runner.invoke(app, ["ci", "check", operand])
-    assert "MARKER_PW_3" not in result.output
-    assert "MARKER_PW_3" not in result.stdout
+    assert "MARKER_PW" not in result.output
+    assert "MARKER_PW" not in result.stdout
+    assert "could not read the CI manifest" in result.output
 
 
-def test_the_ci_manifest_hint_shows_a_drive_path_unchanged() -> None:
-    result = runner.invoke(app, ["ci", "check", "C:/data.csv"])
-    assert "C:/data.csv" in result.output
+@pytest.mark.parametrize("operand", ["C:/data.csv", "plain/dir/ci.yaml", "ci.yaml"])
+def test_the_ci_manifest_hint_shows_an_ordinary_path_unchanged(operand: str) -> None:
+    result = runner.invoke(app, ["ci", "check", operand])
+    assert operand in result.output
 
 
 @pytest.mark.parametrize("command", ["path", "fsck"])
-def test_a_library_root_url_never_shows_its_credential(
-    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("operand", HOSTILE)
+def test_a_library_root_never_shows_a_credential(
+    command: str, operand: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("DECOY_LIBRARY", raising=False)
-    result = runner.invoke(
-        app, ["library", command, "--library", "https://svc:MARKER_PW_4@host.invalid/absent"]
-    )
-    assert "MARKER_PW_4" not in result.output
-    assert "MARKER_PW_4" not in result.stdout
+    result = runner.invoke(app, ["library", command, "--library", operand])
+    assert "MARKER_PW" not in result.output
+    assert "MARKER_PW" not in result.stdout
+    assert ("root:" if command == "path" else "library:") in result.output
+
+
+@pytest.mark.parametrize("command", ["path", "fsck"])
+def test_a_library_root_shows_an_ordinary_path_unchanged(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    lib = tmp_path / "lib"
+    result = runner.invoke(app, ["library", command, "--library", str(lib)])
+    assert str(lib) in result.output
+
+
+@pytest.mark.parametrize("operand", HOSTILE)
+def test_an_input_refusal_never_shows_a_credential(operand: str, tmp_path: Path) -> None:
+    result = runner.invoke(app, ["fit", operand, "--json"])
+    assert "MARKER_PW" not in result.output
+    assert json.loads(result.stdout)["status"] == "error"
 
 
 @pytest.mark.parametrize("key", ["", "zz"], ids=["empty", "bad hex"])
