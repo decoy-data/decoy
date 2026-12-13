@@ -16,6 +16,7 @@ from decoy.cli.library._cli import SOURCE, library_option, start
 from decoy.cli.library._destructive import clean_command, prune_command
 from decoy.cli.library._export import export_command
 from decoy.cli.library._read import diff_command, list_command, ref_command, show_command
+from decoy.safe_url import display_location
 from decoy.ui.theme import error, hint, success, warn
 
 __all__ = ["library_app"]
@@ -35,7 +36,7 @@ def path_command(library: Path | None = library_option()) -> None:
     root = cmd.root(library)
     opened = cmd.library(root.path)
     # Never read a path as Rich markup; the console keeps the line whole off a terminal.
-    state.console.print("root:", str(root.path), markup=False, highlight=False)
+    state.console.print("root:", display_location(str(root.path)), markup=False, highlight=False)
     state.console.print("from:", SOURCE[root.source])
     state.console.print("records:", "on" if root.records else "off (DECOY_LIBRARY=off)")
     if opened.degraded is None:
@@ -81,7 +82,7 @@ def fsck_command(
         caught = exc
     if caught is not None:
         cmd.fail_library(caught)
-    state.console.print("library:", str(root.path))
+    state.console.print("library:", display_location(str(root.path)))
     for action in actions:
         state.console.print(success("repaired"), action.code, action.target)
     for item in report.items:

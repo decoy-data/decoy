@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import difflib
 import os
-import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -33,7 +32,6 @@ from decoy._config_file import PIPELINE_SUFFIXES
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import (
-    is_uri,
     is_valid_name,
     pipeline_folder,
     project_out_folder,
@@ -59,6 +57,7 @@ from decoy.cli.io._member_file import PIPELINES_DIR, member_file
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
+from decoy.safe_url import display_location
 from decoy.ui.output import OutputMode, OutputState, emit_json
 from decoy.ui.theme import error
 
@@ -123,23 +122,14 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
-_COLLAPSED_URL = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):/(?!/)")
 INPUT_REFUSALS_META = "decoy.input.refusals"
 
 
-def is_url_operand(raw: str | Path) -> bool:
-    """Whether a command-line operand is URL text. `Path` folds `https://u:p@h/x` into
-    `https:/u:p@h/x`, so that form is read back too."""
-    text = str(raw)
-    return is_uri(text) or is_uri(_COLLAPSED_URL.sub(r"\1://", text))
-
-
-def _operand(raw: str | Path) -> Phrase | RawPath:
-    """What a refusal names: the fixed word `a URL` for URL text (never its credentials), else
-    the path as given."""
-    text = str(raw)
-    if is_url_operand(text):
-        return Phrase.URL
+def _operand(raw: str | Path) -> RawPath:
+    """What a refusal names: the operand through the shared display rule (`display_location`),
+    which shows a URL, a collapsed `https:/` form or a `//` reference as its host only and
+    leaves a local path, `C:/data.csv` included, as typed."""
+    text = display_location(str(raw))
     return RawPath(text)
 
 
