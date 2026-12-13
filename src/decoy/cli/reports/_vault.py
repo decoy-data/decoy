@@ -15,7 +15,7 @@ import typer
 from decoy import _mask_secret
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy.cli.exit_codes import EXIT_INPUT, exit_code_for
-from decoy.cli.io import pipeline_option, resolve_pipeline
+from decoy.cli.io import existing_file, pipeline_option, resolve_pipeline
 from decoy.cli.reports._refusal import vault_failure_text, vault_hint
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success
@@ -55,9 +55,7 @@ See also: decoy run --vault, decoy unmask --vault.
 def vault_command(
     vault: Path = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        callback=existing_file,
         help="The vault file written by `decoy run --vault`.",
     ),
     config: str = pipeline_option(

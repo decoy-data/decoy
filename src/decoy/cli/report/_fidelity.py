@@ -20,7 +20,7 @@ from decoy.cli._sources import (
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
-from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
+from decoy.cli.io import existing_file, pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
 from decoy.ui.output import (
     OutputMode,
@@ -116,16 +116,12 @@ def _build_strategy_map(config_dict: dict[str, Any]) -> dict[str, str]:
 def _fidelity(
     source: Path = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        callback=existing_file,
         help="Pre-mask / pre-generate source CSV (ground truth).",
     ),
     output: Path = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        callback=existing_file,
         help="Post-mask / post-generate output CSV to check.",
     ),
     joint: list[str] = typer.Option(
@@ -154,9 +150,7 @@ def _fidelity(
     policy: Path | None = typer.Option(
         None,
         "--policy",
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        callback=existing_file,
         help=(
             "A quality-policy config (YAML or JSON: mode / thresholds / "
             "strategy_expectations) overriding --mode / --min-grade / --min-score."

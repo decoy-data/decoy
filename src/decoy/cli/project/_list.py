@@ -12,6 +12,7 @@ from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
     Project,
+    existing_folder,
     find_project,
     list_pipelines,
 )
@@ -29,7 +30,7 @@ Examples:
 
     The projects under ~/clients, as JSON.
 
-Exit codes: 0 listed (nothing found is not an error); 2 DIR does not exist. A folder with an
+Exit codes: 0 listed (nothing found is not an error); 1 DIR does not exist. A folder with an
 unusable decoy.yaml is skipped and reported as a warning.
 """
 
@@ -68,10 +69,7 @@ def list_command(
     directory: Path = typer.Argument(
         Path("."),
         metavar="[DIR]",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-        readable=True,
+        callback=existing_folder,
         help="Folder to look in (default: the current folder).",
     ),
     json_: bool = typer.Option(False, "--json", help="Emit a JSON record instead of a table."),

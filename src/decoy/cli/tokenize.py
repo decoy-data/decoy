@@ -46,6 +46,7 @@ from decoy.cli.io import (
     TargetFormatError,
     TargetTableMissingError,
     check_output_path,
+    existing_file,
     format_for_path,
     input_format,
     mint_invocation_id,
@@ -482,9 +483,7 @@ def detokenize(
     ),
     tokenized: Path = typer.Argument(
         ...,
-        exists=True,
-        dir_okay=False,
-        readable=True,
+        callback=existing_file,
         help="The tokenized file produced by `decoy tokenize` for one table (read by the target's declared format, else by extension).",
     ),
     vault: Path = typer.Option(

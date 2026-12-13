@@ -116,32 +116,55 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
-def _require_readable_file(raw: str) -> None:
-    """Click's `exists`, `dir_okay=False` and `readable` checks, kept for every path token.
+def _require_readable(raw: str | Path, *, folder: bool = False) -> None:
+    """The one existence check for a file or folder the command line names.
 
-    A pipeline path that is absent, a folder or unreadable is an input problem: the command
-    line is well formed and what it points at is wrong, so it exits `EXIT_INPUT` (1). Click's
-    `BadParameter` would exit 2, which is reserved for a wrong command line (`EXIT_USAGE`).
-    The file name is user-written structure and may appear in the message.
+    A path that is absent, the wrong kind or unreadable is an input problem: the command line
+    is well formed and what it points at is wrong, so it exits `EXIT_INPUT` (1). Click's own
+    `exists=True` would exit 2, which is reserved for a wrong command line (`EXIT_USAGE`); the
+    sentry `tests/sentry/cli_text/test_no_click_exists_check.py` bans it under `src/decoy`.
+    The path is user-written structure and may appear in the message.
     """
     path = Path(raw)
+    noun = "Directory" if folder else "File"
     if not path.exists():
         reason = "does not exist"
-    elif path.is_dir():
+    elif folder and not path.is_dir():
+        reason = "is not a directory"
+    elif not folder and path.is_dir():
         reason = "is a directory"
     elif not os.access(path, os.R_OK):
         reason = "is not readable"
     else:
         return
-    typer.echo(f"error: File '{raw}' {reason}.", err=True)
+    typer.echo(f"error: {noun} '{raw}' {reason}.", err=True)
     raise typer.Exit(code=EXIT_INPUT)
+
+
+def _require_readable_file(raw: str) -> None:
+    """A pipeline path token: see `_require_readable`."""
+    _require_readable(raw)
+
+
+def existing_file(value: Path | None) -> Path | None:
+    """Typer callback for a file option or argument that must exist (exit 1, never Click's 2)."""
+    if value is not None:
+        _require_readable(value)
+    return value
+
+
+def existing_folder(value: Path | None) -> Path | None:
+    """Typer callback for a folder argument that must exist (exit 1, never Click's 2)."""
+    if value is not None:
+        _require_readable(value, folder=True)
+    return value
 
 
 def parse_pipeline_token(ctx: typer.Context, value: str | None) -> PipelineToken | None:
     """Classify a pipeline argument. The declared parameter type stays `str`.
 
     An existing file is a path, even one named like a pipeline. A token with a separator or a
-    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist (exit 2). Anything else is a name.
+    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist (exit 1). Anything else is a name.
     """
     if value is None:
         return None
