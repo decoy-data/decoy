@@ -9,8 +9,10 @@ change that must turn that test red.
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 
+import pandas as pd
 import pytest
 import yaml
 from typer.testing import CliRunner
@@ -20,6 +22,7 @@ from decoy.__main__ import app
 from decoy._config_file import load_pipeline
 from decoy.cli.exit_codes import EXIT_USAGE
 from decoy.templates import get_template, template_names
+from tests.keyed_secret import TEST_MASK_SECRET
 
 runner = CliRunner()
 KEYED = ("gdpr", "hipaa", "pci")
@@ -39,6 +42,42 @@ def _template(name: str):
     template = get_template(name)
     assert template is not None
     return template
+
+
+def _outside_run_line(text: str) -> str:
+    """The text with its printed `decoy run` line dropped: the one line a file name changes."""
+    return "".join(
+        ln for ln in text.splitlines(keepends=True) if not ln.startswith("#   decoy run ")
+    )
+
+
+def _printed_run_argv(text: str) -> list[str]:
+    """The one `decoy run` line of a keyed header, as argv without the leading `decoy`."""
+    lines = [ln[1:].strip() for ln in text.splitlines() if ln.startswith("#   decoy run ")]
+    assert len(lines) == 1, text
+    argv = shlex.split(lines[0])
+    assert argv[0] == "decoy", lines
+    return argv[1:]
+
+
+_CARDS = ["4111111111111111", "5500005555555559", "340000000000009"] * 4
+
+
+def _transactions(folder: Path) -> None:
+    """A synthetic input with the PCI columns and valid test card numbers."""
+    n = len(_CARDS)
+    pd.DataFrame(
+        {
+            "cardholder_name": [f"Person {i}" for i in range(n)],
+            "card_number": _CARDS,
+            "card_expiry": ["12/30"] * n,
+            "cvv": ["123"] * n,
+            "billing_zip": ["55401"] * n,
+            "email": [f"p{i}@example.com" for i in range(n)],
+            "transaction_id": [f"t{i}" for i in range(n)],
+            "transaction_date": ["2026-01-15"] * n,
+        }
+    ).to_csv(folder / "transactions.csv", index=False)
 
 
 def _config(path: Path) -> dict:
@@ -138,18 +177,43 @@ def test_the_yaml_flag_writes_the_yaml_member_byte_for_byte(project: Path) -> No
     assert (member / "pipeline.yaml").read_text(encoding="utf-8") == _template("minimal").body
 
 
+@pytest.mark.companion_requirement
 @pytest.mark.parametrize(
     ("output", "kind"),
     [("p.decoy", "decoy"), ("p.yaml", "yaml"), ("p.yml", "yaml"), ("P.YAML", "yaml")],
 )
-def test_the_output_name_picks_the_kind_of_a_preset(workdir: Path, output: str, kind: str) -> None:
-    """M-S6d: the kind ignores the `-o` name."""
+def test_the_output_name_picks_the_kind_of_a_preset(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch, output: str, kind: str
+) -> None:
+    """M-S6d: the kind ignores the `-o` name. AT-B8: the header's run line names the written
+    file, and it runs as printed on a node with no companion (M-B8a: a default file name in the
+    line; M-B8b: no `--no-native`)."""
+    _transactions(workdir)
     result = _init("--preset", "pci", "-o", output, "--quiet")
     assert result.exit_code == 0, result.output
     template = _template("pci")
-    assert (workdir / output).read_text(encoding="utf-8") == (
-        template.decoy_body if kind == "decoy" else template.body
-    )
+    text = (workdir / output).read_text(encoding="utf-8")
+    bundled = template.decoy_body if kind == "decoy" else template.body
+    assert _outside_run_line(text) == _outside_run_line(bundled)
+    argv = _printed_run_argv(text)
+    assert argv[0] == "run" and argv[1] == output, argv
+    assert "--no-native" in argv, argv
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    ran = runner.invoke(app, argv)
+    assert ran.exit_code == 0, ran.output
+    written = list(workdir.rglob("transactions_masked.csv"))
+    assert len(written) == 1, sorted(str(p) for p in workdir.rglob("*"))
+    masked = pd.read_csv(written[0], dtype=str)
+    assert len(masked) == len(_CARDS)
+    assert not set(masked["card_number"]) & set(_CARDS)
+
+
+@pytest.mark.parametrize("kind", ["decoy", "yaml"])
+def test_the_stdout_preset_keeps_the_packaged_run_line(workdir: Path, kind: str) -> None:
+    flags = ["--yaml"] if kind == "yaml" else []
+    result = _init("--preset", "pci", "-o", "-", *flags)
+    assert result.exit_code == 0, result.output
+    assert _printed_run_argv(result.stdout)[1] == f"pipeline.{kind}"
 
 
 @pytest.mark.parametrize("flags", [[], ["--json"]])
@@ -188,7 +252,9 @@ def test_accepting_the_default_paths_keeps_the_bundled_text(workdir: Path) -> No
     out = workdir / "p.decoy"
     result = _init("--preset", "hipaa", "-o", str(out), input="\n\n")
     assert result.exit_code == 0, result.output
-    assert out.read_text(encoding="utf-8") == _template("hipaa").decoy_body
+    text = out.read_text(encoding="utf-8")
+    assert _outside_run_line(text) == _outside_run_line(_template("hipaa").decoy_body)
+    assert _printed_run_argv(text)[1] == str(out)
 
 
 # --- init --preset: adjusted paths --------------------------------------------------------------
@@ -209,6 +275,9 @@ def test_adjusted_paths_compile_from_the_adjusted_mapping(
     assert adjusted != yaml.safe_load(_template(preset).body)
     # The bundled `.decoy` text is not kept: it holds the bundled paths.
     assert as_decoy.read_text(encoding="utf-8") != _template(preset).decoy_body
+    if preset in KEYED:  # the printed run line names each written file, after the path edits too
+        assert _printed_run_argv(as_yaml.read_text(encoding="utf-8"))[1] == str(as_yaml)
+        assert _printed_run_argv(as_decoy.read_text(encoding="utf-8"))[1] == str(as_decoy)
 
 
 @pytest.mark.parametrize("preset", PATHED)
@@ -219,7 +288,7 @@ def test_an_adjusted_decoy_keeps_the_keyed_guidance_exactly_when_keyed(
     result = _init("--preset", preset, "--source", str(data), "-o", str(out), "--quiet")
     assert result.exit_code == 0, result.output
     text = out.read_text(encoding="utf-8")
-    assert (_mask_secret_guidance.DECOY_COMMENT in text) == (preset in KEYED)
+    assert (_mask_secret_guidance.decoy_comment(str(out)) in text) == (preset in KEYED)
     assert text.count("Keyed:") == (1 if preset in KEYED else 0)
 
 

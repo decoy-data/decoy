@@ -139,6 +139,7 @@ def _render_preset(
     input_path: str | None,
     output_path: str | None,
     kind: ScaffoldKind,
+    filename: str | None = None,
 ) -> _Rendered:
     """The preset as `kind`, with the wizard's paths when it was given them.
 
@@ -146,17 +147,22 @@ def _render_preset(
     did not change anything. A path-adjusted preset renders the YAML first, reads that CLI-written
     text back, and compiles the mapping through `decoy_scaffold`, so the bundled comments are not
     kept (they describe the bundled paths).
+
+    `filename` is the file being written: a keyed header prints its run line for that name. None
+    (stdout) keeps the packaged default name.
     """
     body = _render(preset, input_path, output_path)
     config = _print_keyed_hint(state, body, say=False)
     keyed = _mask_secret_guidance.config_is_keyed(config)
+    name = filename or f"pipeline.{kind}"
     if kind == "yaml":
-        return _Rendered(body, body, keyed)
+        return _Rendered(body, _mask_secret_guidance.preset_with_filename(body, kind, name), keyed)
     template = get_template(preset)
     assert template is not None  # `_render` raised for an unknown preset
     if not _paths_changed(template.body, preset, input_path, output_path):
-        return _Rendered(body, template.decoy_body, keyed)
-    return _Rendered(body, _decoy_from_mapping(state, preset, config, keyed), keyed)
+        text = _mask_secret_guidance.preset_with_filename(template.decoy_body, kind, name)
+        return _Rendered(body, text, keyed)
+    return _Rendered(body, _decoy_from_mapping(state, preset, config, keyed, name), keyed)
 
 
 def _paths_changed(
@@ -176,7 +182,7 @@ def _paths_changed(
 
 
 def _decoy_from_mapping(
-    state: OutputState, preset: str, config: dict[str, Any], keyed: bool
+    state: OutputState, preset: str, config: dict[str, Any], keyed: bool, filename: str
 ) -> str:
     """`.decoy` text for a path-adjusted preset, or a fixed-text exit 3 when it cannot be written."""
     header = [
@@ -185,7 +191,7 @@ def _decoy_from_mapping(
         f"# `decoy show template {preset}` prints the full text.",
     ]
     if keyed:
-        header += ["#", *_mask_secret_guidance.DECOY_COMMENT.splitlines()]
+        header += ["#", *_mask_secret_guidance.decoy_comment(filename).splitlines()]
     failed: ScaffoldError | None = None
     text = ""
     try:
@@ -494,7 +500,7 @@ def _init(
     if state.mode is OutputMode.json:
         # Non-interactive: produce a scaffold with the chosen (or default) preset.
         chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind)
+        rendered = _render_preset(state, chosen, given_in, given_out, kind, str(out))
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
@@ -513,7 +519,7 @@ def _init(
 
     if state.mode is OutputMode.quiet:
         chosen = preset or "minimal"
-        rendered = _render_preset(state, chosen, given_in, given_out, kind)
+        rendered = _render_preset(state, chosen, given_in, given_out, kind, str(out))
         inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
         prepare(state, destination)
         _write_yaml(state, out, rendered.text, inputs, replace=replace)
@@ -563,11 +569,11 @@ def _init(
             # then reads it from its own folder, so that is the file to protect.
             kept = input_file is None and typed_in == template_in
             input_path = typed_in if kept else source_text(Path(typed_in), destination)
-            rendered = _render_preset(state, chosen, input_path, output_path, kind)
+            rendered = _render_preset(state, chosen, input_path, output_path, kind, str(out))
             typed = [] if kept else [Path(typed_in)]
             inputs = protected_inputs(out, [*sources, *typed], layout, _yaml_sources(rendered.yaml))
         else:
-            rendered = _render_preset(state, chosen, None, None, kind)
+            rendered = _render_preset(state, chosen, None, None, kind, str(out))
             inputs = protected_inputs(out, sources, layout, _yaml_sources(rendered.yaml))
     except ValueError as exc:
         emit_error(state, "init", text_of(exc))
