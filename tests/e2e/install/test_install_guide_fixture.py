@@ -16,12 +16,9 @@ Set `AT_V1_STRICT=1` on the test node so a missing prerequisite fails instead of
 
 from __future__ import annotations
 
-import hashlib
 import os
-import re
 import shutil
 import subprocess
-import sys
 import threading
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -29,124 +26,44 @@ from pathlib import Path
 
 import pytest
 
-import decoy
-from tests.e2e.test_install_replace import HOST, INSTALL_SH, REPO_ROOT, Channel
-from tests.unit.distribution._helpers import write_key
+from tests.e2e.install._offline_release import (
+    guide_commands,
+    guide_install_command,
+    install_env,
+    launcher_version,
+    render_installer,
+    require_install_host,
+    require_netns,
+    run_offline,
+    stage_four_files,
+)
+from tests.e2e.test_install_replace import HOST, Channel
 
-GUIDE = REPO_ROOT / "docs" / "install.md"
 VERSION = "0.2.0"
 PUBLIC_ORIGIN = "https://trydecoy.com"
-STRICT = os.environ.get("AT_V1_STRICT") == "1"
-
-
-def _need(ok: bool, why: str) -> None:
-    """A missing prerequisite skips, except under AT_V1_STRICT=1 where it fails."""
-    if not ok:
-        (pytest.fail if STRICT else pytest.skip)(why)
 
 
 @pytest.fixture(autouse=True)
 def _prerequisites() -> None:
-    _need(HOST is not None, "this host is not a supported install target")
-    _need(sys.platform.startswith("linux"), "needs Linux")
-    _need(bool(shutil.which("openssl") and shutil.which("curl")), "needs openssl and curl")
-
-
-def _guide_commands(heading: str) -> list[str]:
-    """The shell lines of the fenced `sh` blocks under one `##` heading of the guide."""
-    text = GUIDE.read_text(encoding="utf-8")
-    match = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## )", text, re.M | re.S)
-    assert match, f"guide section {heading!r} not found"
-    blocks = re.findall(r"```sh\n(.*?)```", match.group(1), re.S)
-    return [line for block in blocks for line in block.splitlines() if line.strip()]
-
-
-def _render_installer(ch: Channel, out: Path) -> None:
-    """The release installer with the fixture key pinned in both forms."""
-    key_file = write_key(ch.tmp / "release_key.pem", ch.pins.k1)
-    done = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "packaging_tools.sign_release",
-            "inject-keys",
-            "--key",
-            str(key_file),
-            "--in",
-            str(INSTALL_SH),
-            "--out",
-            str(out),
-        ],
-        cwd=REPO_ROOT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-
-
-def _install_env(ch: Channel) -> dict[str, str]:
-    """The disposable install home and the seams the fixture bundle's interpreter wrapper reads."""
-    env = dict(
-        os.environ,
-        DECOY_HOME=str(ch.tmp / "home"),
-        DECOY_BIN_DIR=str(ch.tmp / "bin"),
-        TEST_DECOY_SRC=str(Path(decoy.__file__).resolve().parent.parent),
-        TEST_MAIN_PIN=str(ch.pins.main_file),
-        TEST_BACKUP_PIN=str(ch.pins.backup_file),
-    )
-    for name in ("DECOY_LOCAL_BUNDLE", "DECOY_VERSION_URL", "DECOY_BUNDLE_BASE"):
-        env.pop(name, None)
-    return env
-
-
-def _launcher_version(env: dict[str, str]) -> str:
-    done = subprocess.run(
-        [str(Path(env["DECOY_BIN_DIR"]) / "decoy"), "--version"],
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stderr
-    return done.stdout.strip()
+    require_install_host()
 
 
 def test_the_offline_install_command_installs_the_fixture_with_no_network(tmp_path, release_pins):
-    no_netns = subprocess.run(["unshare", "-rn", "true"], capture_output=True, check=False)
-    _need(no_netns.returncode == 0, "needs `unshare -rn` (an unprivileged network namespace)")
+    require_netns()
     ch = Channel(tmp_path, release_pins)
     ch.publish(release_pins.k1, version=VERSION)
-    four = tmp_path / "four-files"
-    four.mkdir()
-    bundle = f"decoy-{VERSION}-{HOST}.tar.gz"
-    _render_installer(ch, four / "install.sh")
-    for name in (bundle, f"{bundle}.sig"):
-        shutil.copy(tmp_path / name, four / name)
-    digest = hashlib.sha256((four / bundle).read_bytes()).hexdigest()
-    (four / f"{bundle}.sha256").write_text(f"{digest}  {bundle}\n")
-    assert sorted(p.name for p in four.iterdir()) == sorted(
-        ["install.sh", bundle, f"{bundle}.sig", f"{bundle}.sha256"]
-    )
+    four = stage_four_files(ch, VERSION, tmp_path / "four-files")
 
-    (command,) = [c for c in _guide_commands("Offline / air-gapped install") if "install.sh" in c]
-    command = command.replace("<version>", VERSION).replace("<target>", HOST)
-    env = _install_env(ch)
-    done = subprocess.run(
-        ["unshare", "-rn", "sh", "-c", command],
-        cwd=four,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    command = guide_install_command("Offline / air-gapped install", VERSION)
+    env = install_env(ch)
+    done = run_offline(command, four, env)
 
     assert done.returncode == 0, done.stderr
-    assert VERSION in _launcher_version(env)
+    assert VERSION in launcher_version(env)
 
 
 def _uninstall_command() -> str:
-    (command,) = _guide_commands("Uninstall")
+    (command,) = guide_commands("Uninstall")
     return command
 
 
@@ -167,7 +84,7 @@ def _run_in(
 
 
 def _quick_install_command() -> str:
-    (quick,) = [c for c in _guide_commands("Quick install") if c.startswith("curl ")]
+    (quick,) = [c for c in guide_commands("Quick install") if c.startswith("curl ")]
     return quick
 
 
@@ -187,20 +104,20 @@ def loopback_release(tmp_path, release_pins):
         shutil.copy(tmp_path / name, web / "cli" / name)
     for name in ("version.json", "version.json.sig"):
         shutil.copy(ch.serve / name, web / "cli" / name)
-    _render_installer(ch, web / "cli" / "install.sh")
+    render_installer(ch, web / "cli" / "install.sh")
     yield ch, origin
     server.shutdown()
 
 
 def test_the_quick_install_and_uninstall_commands_work_against_loopback(loopback_release):
     ch, origin = loopback_release
-    env = _install_env(ch)
+    env = install_env(ch)
     env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
     work = ch.tmp / "empty"
     work.mkdir()
 
     _run_in(work, env, origin, _quick_install_command())
-    assert VERSION in _launcher_version(env)
+    assert VERSION in launcher_version(env)
 
     _run_in(work, env, origin, _uninstall_command())
 
@@ -212,7 +129,7 @@ def test_the_quick_install_and_uninstall_commands_work_against_loopback(loopback
 
 def test_the_uninstall_command_leaves_an_existing_install_sh_untouched(loopback_release):
     ch, origin = loopback_release
-    env = _install_env(ch)
+    env = install_env(ch)
     env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
     work = ch.tmp / "reader"
     work.mkdir()
@@ -229,7 +146,7 @@ def test_the_uninstall_command_leaves_an_existing_install_sh_untouched(loopback_
 
 def test_the_uninstall_command_honours_relative_install_settings(loopback_release):
     ch, origin = loopback_release
-    env = _install_env(ch)
+    env = install_env(ch)
     env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
     env["DECOY_HOME"] = "./home"
     env["DECOY_BIN_DIR"] = "./bin"
@@ -247,7 +164,7 @@ def test_the_uninstall_command_honours_relative_install_settings(loopback_releas
 
 def test_a_failed_download_keeps_its_status_cleans_up_and_leaves_the_install(loopback_release):
     ch, origin = loopback_release
-    env = _install_env(ch)
+    env = install_env(ch)
     env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
     work = ch.tmp / "failing"
     work.mkdir()
@@ -267,5 +184,5 @@ def test_a_failed_download_keeps_its_status_cleans_up_and_leaves_the_install(loo
     (target,) = log.read_text().split()
     assert target.endswith("/install.sh")
     assert not Path(target).parent.exists()
-    assert VERSION in _launcher_version(env)
+    assert VERSION in launcher_version(env)
     assert (Path(env["DECOY_HOME"]) / "current").exists()
