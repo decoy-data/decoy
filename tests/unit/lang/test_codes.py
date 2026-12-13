@@ -209,6 +209,7 @@ def test_every_message_renders_with_exactly_the_slots_its_callers_pass() -> None
             with strict_checks():
                 text = code.build(SafeText, slots)
             assert type(text) is SafeText, name
+            assert str(text), name
             assert "<withheld>" not in str(text), name
 
 
