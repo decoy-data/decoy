@@ -155,6 +155,10 @@ HOSTILE = [
     "./ //svc:MARKER_PW@host.invalid/x",
     "https://svc:\nMARKER_PW@host.invalid/x",
     "//svc:MARKER_PW@host.invalid/x",
+    "https://hooks.invalid/services/T/B/MARKER_PW",
+    "https:/hooks.invalid/services/T/B/MARKER_PW",
+    "s3:MARKER_PW/x",
+    "\\\\host\\share\\MARKER_PW",
 ]
 
 

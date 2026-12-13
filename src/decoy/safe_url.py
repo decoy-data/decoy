@@ -214,20 +214,26 @@ def display_location(value: str) -> str:
 
 NOT_SHOWN = "(a location, not shown)"
 _ECHO_EXTRA = frozenset(" ._-/\\:~+,=")
+# A scheme of two or more characters before a colon, anywhere (`https:/h/x`, the form `Path` makes
+# of `https://h/x`, `s3:bucket/x`). A single letter is a Windows drive and passes.
+_ECHO_SCHEME = re.compile(rf"(?<!{_RUN})[A-Za-z]{_RUN}+:")
 
 
 def echoable_operand(raw: str) -> str:
     """A command-line operand as it may be echoed in a message: unchanged, or `NOT_SHOWN`.
 
-    An allowlist, not a scanner: the text is shown only when every character is a letter, a digit
-    or one of ` ._-/\\:~+,=`, it has no `@` and no `//` after its first character. That keeps an
-    ordinary path (`C:/data.csv`, `data/in.csv`, `/srv/x`) and drops every spelling of a URL with
-    a credential, whatever the parser would make of it, since a credential needs `@` or `//`.
+    An allowlist, not a scanner. The text is shown only when every character is a letter, a digit
+    or one of ` ._-/\\:~+,=`, and it has no `@`, no `//` after its first character, no leading
+    `//` or `\\\\` (a UNC path), and no scheme of two or more characters before a `:`. That keeps
+    an ordinary path (`C:/data.csv`, `data/in.csv`, `/srv/x`) and drops every spelling of a URL
+    with a credential or a secret path, whatever a parser would make of it.
     """
     if (
         raw
+        and not raw.startswith(("//", "\\\\"))
         and "@" not in raw
         and "//" not in raw[1:]
+        and _ECHO_SCHEME.search(raw) is None
         and all(ch.isalnum() or ch in _ECHO_EXTRA for ch in raw)
     ):
         return raw

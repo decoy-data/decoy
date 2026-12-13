@@ -416,3 +416,34 @@ def _deep_strings(value: object) -> list[str]:
 def test_display_safe_reaches_every_key_and_leaf() -> None:
     raw = {f"https://u:{_PW}@h/k": [{"x": f"see https://h/hook/{_TOK}"}]}
     assert not any(_PW in s or _TOK in s for s in _deep_strings(display_safe(raw)))
+
+
+@pytest.mark.parametrize(
+    "operand",
+    ["C:/data.csv", "C:\\data.csv", "data/in.csv", "/srv/x y/z.csv", "./rel/p", "my-file.v2.csv"],
+)
+def test_echoable_operand_keeps_an_ordinary_path(operand: str) -> None:
+    from decoy.safe_url import echoable_operand
+
+    assert echoable_operand(operand) == operand
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        "",
+        "https://u:pw@h/x",
+        "./https://u:pw@h/x",
+        "./ //u:pw@h/x",
+        "https://u:\npw@h/x",
+        "https:/hooks.example.com/services/T/B/SECRET",
+        "s3:bucket/x",
+        "\\\\host\\share\\x",
+        "//host/share/x",
+        "a\tb",
+    ],
+)
+def test_echoable_operand_hides_everything_else(operand: str) -> None:
+    from decoy.safe_url import NOT_SHOWN, echoable_operand
+
+    assert echoable_operand(operand) == NOT_SHOWN
