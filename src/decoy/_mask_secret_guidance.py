@@ -122,6 +122,18 @@ def decoy_comment(filename: str) -> str:
 YAML_COMMENT = yaml_comment("pipeline.yaml")
 DECOY_COMMENT = decoy_comment("pipeline.decoy")
 
+
+def preset_with_filename(body: str, kind: str, filename: str) -> str:
+    """A bundled preset text with its header run line naming `filename` instead of the default.
+
+    Only the one known default line (`pipeline.<kind>`) is replaced, so the secret setup, the rest
+    of the header and the preset body stay as they are. An unkeyed preset has no such line and is
+    returned unchanged.
+    """
+    known = f"#   {run_command(f'pipeline.{kind}')}\n"
+    return body.replace(known, f"#   {run_command(filename)}\n", 1)
+
+
 # The comment block of the bundled example that declares the reference. On the current engine pin
 # its faker rules draw from the seed, but its `hash` column is keyed and a declared reference is
 # always read first, so the run needs the variable set.
