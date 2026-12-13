@@ -185,30 +185,40 @@ def coded(code: str, text: SafeText) -> SafeText:
     )
 
 
-def _folded(parts: Sequence[SafeText], template: str) -> SafeText:
-    """`parts` folded left to right with `template`, which holds `{head}` and `{tail}`."""
+def _folded(parts: Sequence[SafeText], pair: Callable[[SafeText, SafeText], SafeText]) -> SafeText:
+    """`parts` folded left to right with `pair`, which holds the one literal template."""
     from decoy_engine.safe_output import SafeText
 
     out: SafeText | None = None
     for part in parts:
-        out = (
-            part
-            if out is None
-            else cast(
-                "SafeText", SafeText.literal_template(template, texts={"head": out, "tail": part})
-            )
-        )
+        out = part if out is None else pair(out, part)
     return out if out is not None else cast("SafeText", SafeText.const(""))
 
 
 def joined(parts: Sequence[SafeText]) -> SafeText:
     """`parts` joined with `, `. Every part is already typed text."""
-    return _folded(parts, "{head}, {tail}")
+    from decoy_engine.safe_output import SafeText
+
+    return _folded(
+        parts,
+        lambda head, tail: cast(
+            "SafeText",
+            SafeText.literal_template("{head}, {tail}", texts={"head": head, "tail": tail}),
+        ),
+    )
 
 
 def joined_semicolon(parts: Sequence[SafeText]) -> SafeText:
     """`parts` joined with `; `. Every part is already typed text."""
-    return _folded(parts, "{head}; {tail}")
+    from decoy_engine.safe_output import SafeText
+
+    return _folded(
+        parts,
+        lambda head, tail: cast(
+            "SafeText",
+            SafeText.literal_template("{head}; {tail}", texts={"head": head, "tail": tail}),
+        ),
+    )
 
 
 def _errno_reason(number: int) -> SafeText | None:

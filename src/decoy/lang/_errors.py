@@ -92,7 +92,7 @@ def _slot_text(key: str, value: object) -> SafeText:
 
     if key == "reason":
         # A reason is another diagnostic's typed text, never a plain string.
-        return checked(value, site="lang.slot.reason")
+        return checked(value, site="ConvertError.reason")
     if type(value) is SafeText:
         return value
     if type(value) is int:
