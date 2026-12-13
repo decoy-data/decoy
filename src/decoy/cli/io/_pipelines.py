@@ -57,7 +57,7 @@ from decoy.cli.io._member_file import PIPELINES_DIR, member_file
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
-from decoy.safe_url import display_location
+from decoy.safe_url import echoable_operand
 from decoy.ui.output import OutputMode, OutputState, emit_json
 from decoy.ui.theme import error
 
@@ -126,10 +126,9 @@ INPUT_REFUSALS_META = "decoy.input.refusals"
 
 
 def _operand(raw: str | Path) -> RawPath:
-    """What a refusal names: the operand through the shared display rule (`display_location`),
-    which shows a URL, a collapsed `https:/` form or a `//` reference as its host only and
-    leaves a local path, `C:/data.csv` included, as typed."""
-    text = display_location(str(raw))
+    """What a refusal names: the operand as typed when it is an ordinary path, else a fixed
+    marker (`echoable_operand`, an allowlist)."""
+    text = echoable_operand(str(raw))
     return RawPath(text)
 
 

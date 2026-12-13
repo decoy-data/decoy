@@ -29,7 +29,7 @@ from decoy.ci.runner import (
     unexpected_failure_report,
 )
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
-from decoy.safe_url import display_location
+from decoy.safe_url import echoable_operand
 from decoy.ui.output import setup_output
 
 ci_app = typer.Typer(
@@ -215,7 +215,7 @@ def check(
 
     if not quiet:
         if manifest_unreadable:
-            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=display_location(manifest)), err=True)
+            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=echoable_operand(manifest)), err=True)
         machine_on_stdout = to_stdout and format_ in (ReportFormat.json, ReportFormat.sarif)
         if PRECOMMIT_NOTE in report.notes and not machine_on_stdout:
             typer.echo(NOTE_TEXTS[PRECOMMIT_NOTE], err=True)

@@ -26,7 +26,7 @@
   "cli/ci.py::check::61fbfe08edfd": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/ci.py::check::efce699fe808": {
+  "cli/ci.py::check::392add046e42": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },
   "cli/ci.py::check::e3f0dc10bccf": {

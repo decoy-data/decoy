@@ -212,6 +212,28 @@ def display_location(value: str) -> str:
     return "".join(p if i % 2 else _location_line(p) for i, p in enumerate(parts))
 
 
+NOT_SHOWN = "(a location, not shown)"
+_ECHO_EXTRA = frozenset(" ._-/\\:~+,=")
+
+
+def echoable_operand(raw: str) -> str:
+    """A command-line operand as it may be echoed in a message: unchanged, or `NOT_SHOWN`.
+
+    An allowlist, not a scanner: the text is shown only when every character is a letter, a digit
+    or one of ` ._-/\\:~+,=`, it has no `@` and no `//` after its first character. That keeps an
+    ordinary path (`C:/data.csv`, `data/in.csv`, `/srv/x`) and drops every spelling of a URL with
+    a credential, whatever the parser would make of it, since a credential needs `@` or `//`.
+    """
+    if (
+        raw
+        and "@" not in raw
+        and "//" not in raw[1:]
+        and all(ch.isalnum() or ch in _ECHO_EXTRA for ch in raw)
+    ):
+        return raw
+    return NOT_SHOWN
+
+
 @dataclass(frozen=True)
 class Locator:
     """A scan locator that prints safely and is opened only through `.raw` or `.path`.
