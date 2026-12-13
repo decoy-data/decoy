@@ -32,7 +32,7 @@ runner = CliRunner()
 MARKER = "kind: decoy-project/v1\n"
 REAL_RUN = subprocess.run
 # The summary exit code is the first of these that any child produced.
-PRIORITY = (5, 3, 1, 6, 4, 2, 0)
+PRIORITY = (5, 3, 2, 1, 6, 4, 7, 0)
 MASTER_KEY = "ab" * 32
 FAN_OUT = Path(__file__).resolve().parents[3] / "src" / "decoy" / "cli" / "project" / "_run_all.py"
 
@@ -257,7 +257,7 @@ def test_a_failing_middle_pipeline_does_not_stop_the_third(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize(
-    ("first", "second"), list(itertools.product(range(7), range(7))), ids=lambda c: str(c)
+    ("first", "second"), list(itertools.product(range(8), range(8))), ids=lambda c: str(c)
 )
 def test_the_exit_code_follows_the_priority_order_for_each_pair(
     tmp_path, monkeypatch, first: int, second: int
@@ -267,6 +267,13 @@ def test_the_exit_code_follows_the_priority_order_for_each_pair(
     result = _run_all(root)
     expected = next(code for code in PRIORITY if code in (first, second))
     assert result.exit_code == expected, result.output
+
+
+def test_an_input_failure_outranks_a_warning_only_pipeline(tmp_path, monkeypatch) -> None:
+    """AT-XA1c: one input failure (1) and one warning-only pipeline (7) exit 1, not 7."""
+    root = _fake_project(tmp_path, ["alpha", "beta"])
+    _spy(monkeypatch, {"alpha": (7, _ok("alpha")), "beta": (1, _ok("beta"))})
+    assert _run_all(root).exit_code == 1
 
 
 def test_a_child_exiting_6_keeps_its_code(tmp_path, monkeypatch) -> None:
@@ -301,7 +308,7 @@ def test_ctrl_c_during_the_fan_out_exits_130(tmp_path, monkeypatch) -> None:
     [
         pytest.param(-9, _ok("alpha"), id="killed-by-a-signal"),
         pytest.param(-11, "", id="killed-no-output"),
-        pytest.param(9, _ok("alpha"), id="outside-0-to-6"),
+        pytest.param(8, _ok("alpha"), id="outside-0-to-7"),
         pytest.param(130, _ok("alpha"), id="interrupted-child"),
         pytest.param(0, "{not json", id="broken-json"),
         pytest.param(0, "", id="empty-output"),

@@ -514,7 +514,14 @@ def test_validate_config_reports_target_overwrite_from_the_gate(tmp_path: Path) 
             "location": "targets.customers.path",
         }
     ]
-    assert _config_cmd(cfg, "--fail-on-warning").exit_code == EXIT_WARNINGS
+    assert _config_cmd(cfg, "--fail-on-warning").exit_code == EXIT_WARNINGS == 7
+
+
+def test_validate_config_fail_on_warning_exits_seven(tmp_path: Path) -> None:
+    """AT-XA1a: one warning plus `--fail-on-warning` exits the literal 7, not Click's 2."""
+    cfg = _clean_config(tmp_path)
+    (tmp_path / "out.csv").write_text("x\n", encoding="utf-8")
+    assert _config_cmd(cfg, "--fail-on-warning").exit_code == 7
 
 
 def test_validate_config_error_envelope_keeps_its_shape(tmp_path: Path) -> None:

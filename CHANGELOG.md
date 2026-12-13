@@ -9,6 +9,10 @@ version numbers follow the [versioning policy](docs/release/versioning.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **Exit codes: warnings are 7, usage is 2, one precedence order (pre-freeze X-A1).** **Breaking:** `decoy validate --fail-on-warning`, `validate config`, `validate preflight` and `decoy ci` now exit 7 (`EXIT_WARNINGS`) when only warnings fired, where they exited 2. Exit 2 is now `EXIT_USAGE`: a wrong command line (Click usage errors and a bad `--master-key` or `--key-label` on `decoy run`, which already exited 2). Python code that imports `decoy.cli.exit_codes.EXIT_USAGE` expecting 1 must use `EXIT_INPUT` (the X-A0 rename; value 1), because `EXIT_USAGE` now means 2. The moved integers are: warnings 2 to 7 (`EXIT_WARNINGS`); the name `EXIT_USAGE` 1 to 2; the new name `EXIT_INPUT` takes the old usage value 1. Every other exit-1 path stays 1. `PRECEDENCE`, used by `decoy ci check` and `decoy run --all`, is now 5, 3, 2, 1, 6, 4, 7, 0 (was 5, 3, 1, 6, 4, 2, 0), so one input failure outranks a warning-only pipeline. `decoy run --all` keeps a child's 2 and 7. `decoy explain exit-codes`, the README table, `docs/ci-contracts.md` and the frozen-surface docs list 0 to 7 and 130.
+
 ### Added
 
 - **Contract notice: what stays unfrozen in 1.x.** `--max-memory` may refuse more jobs in 1.x. The route names `--explain-plan` shows and the per-route metrics are not frozen. They follow the engine compatibility contract notice. `docs/release/versioning.md` lists both under "What is not frozen".

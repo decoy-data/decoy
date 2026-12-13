@@ -9,14 +9,10 @@ of grepping every call site.
 
 The values below are the public exit-code contract. Their INTEGER VALUES
 are stable across releases (callers in shell scripts, CI pipelines, and Make
-recipes depend on them). The names may evolve; the integers may not. Code 2 is
-EXIT_WARNINGS: a command ran clean except for advisory warnings and
-`--fail-on-warning` was set (the warning-blocking CI gate). Previously the
-integer belonged to the `forge` deprecation shim (removed pre-GA) and S1 docs
-mislabeled it "reserved/unused"; in fact `validate`/`preflight` already
-returned 2 under `--fail-on-warning`, so S2 promotes it to this public name.
-The integer 2 is also what Click exits on a usage error; `decoy run` maps its parameter
-failures to that same integer, not the same meaning (see the `RUN_EXIT_MAP` comment).
+recipes depend on them). The names may evolve; the integers may not, except
+in the pre-freeze table rewrite: the warnings code moved from 2 to 7, and 2 now means
+EXIT_USAGE, a wrong command line (the integer Click already exits on a usage error). The old
+EXIT_USAGE (1) is EXIT_INPUT.
 
 OSS.4b (2026-06-02) added EXIT_FINDINGS=4 to support `decoy report integrity`
 (which began under an old scan group, relocated in S4b), which has
@@ -31,7 +27,7 @@ The OOM checker v1 (2026-07-24) added EXIT_CAPACITY=5: `decoy run` and
 `decoy validate preflight` both need a way to say "this job needs more memory
 than the host has" distinctly from a generic engine crash (EXIT_RUNTIME) or a
 bad config (EXIT_INPUT). The value is `5` -- 0, 1, 2, 3, and 4 are pinned and
-do not move (2 is EXIT_WARNINGS, see above).
+do not move (2 is EXIT_USAGE, see above).
 
 Reference: README "Exit codes" section + `decoy explain exit-codes`.
 """
@@ -48,20 +44,25 @@ convention. `typer.Exit()` with no argument also exits 0."""
 
 EXIT_INPUT: int = 1
 """Command failed because the user gave bad input: a config that did not pass
-validation, a path that did not exist, a flag combination that was invalid.
-The fix is in the user's request, not in the CLI itself. Also the exit of an
+validation, a path that did not exist, a missing secret or source. The command line
+itself is valid (a wrong one is EXIT_USAGE). The fix is in what the request points at,
+not in the CLI itself. Also the exit of an
 internal error that escaped a command (`error: internal error (<Type>)`, see
 `_EXIT_CRASH`) and of an aborted prompt; stderr tells them apart."""
 
-EXIT_WARNINGS: int = 2
+EXIT_USAGE: int = 2
+"""The command line is wrong: an unknown command or flag, a missing argument, a bad flag
+value, or flags that cannot go together. Click exits 2 on its own usage errors, and `decoy run`
+gives a bad `--master-key` or `--key-label` the same code. The fix is in the command line,
+not in what it points at (that is EXIT_INPUT)."""
+
+EXIT_WARNINGS: int = 7
 """The command ran clean except for advisory warnings, and `--fail-on-warning`
 was set. Returned by `decoy validate config`/`validate preflight` (and the
 `validate` aggregate) when no error or failure fired but at least one warning
 did and the caller opted to treat warnings as blocking. Without
-`--fail-on-warning` the same run exits EXIT_OK. (The integer previously
-belonged to the removed `forge` deprecation shim; it is reused here rather
-than held open, since a warning-blocking result is a genuinely distinct state
-from EXIT_OK and EXIT_INPUT.)"""
+`--fail-on-warning` the same run exits EXIT_OK. Before the pre-freeze table
+rewrite this was 2."""
 
 EXIT_RUNTIME: int = 3
 """A command caught a run-time failure and reports it: the engine raised an
@@ -118,12 +119,13 @@ _EXIT_INTERRUPTED = 130
 # shipped code and a sentry already pin it; naming it keeps docs and tests from guessing 3.
 _EXIT_CRASH = EXIT_INPUT
 
-# Highest precedence first: capacity, runtime, usage, partial, findings, warnings, ok. The one order
+# Highest precedence first: capacity, runtime, usage, input, partial, findings, warnings, ok. The one order
 # for any command that folds several outcomes into one exit (`decoy ci check` across checks,
 # `decoy run --all` across pipelines); a capacity refusal is fixed by the host, not by a rerun.
 PRECEDENCE: tuple[int, ...] = (
     EXIT_CAPACITY,
     EXIT_RUNTIME,
+    EXIT_USAGE,
     EXIT_INPUT,
     EXIT_PARTIAL,
     EXIT_FINDINGS,
@@ -134,15 +136,15 @@ PRECEDENCE: tuple[int, ...] = (
 # Where `decoy run` turns an outcome into an exit integer. The error handler and the
 # `--post-validate-enforce` exits read it now; the remaining early refusals move to it later. The
 # key is the engine's `(status, failure category)`. Read-only; a test patches the module name.
-# `(failed, parameter)` is 2 because Click exits 2 on a usage error; the value is the same
-# integer as EXIT_WARNINGS, not the same meaning. Ctrl-C is 130, the status Typer returns today.
+# `(failed, parameter)` is EXIT_USAGE: a bad `--master-key` or `--key-label` is a wrong command
+# line, the same code Click gives a usage error. Ctrl-C is 130, the status Typer returns today.
 RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
     {
         ("succeeded", None): EXIT_OK,
         ("findings", None): EXIT_FINDINGS,
         ("partially_delivered", None): EXIT_PARTIAL,
         ("failed", "usage"): EXIT_INPUT,
-        ("failed", "parameter"): EXIT_WARNINGS,
+        ("failed", "parameter"): EXIT_USAGE,
         ("failed", "runtime"): EXIT_RUNTIME,
         ("failed", "capacity"): EXIT_CAPACITY,
         ("cancelled", "cancelled"): _EXIT_INTERRUPTED,
@@ -379,6 +381,7 @@ __all__ = [
     "EXIT_OK",
     "EXIT_PARTIAL",
     "EXIT_RUNTIME",
+    "EXIT_USAGE",
     "EXIT_WARNINGS",
     "PRECEDENCE",
     "RUN_EXIT_MAP",

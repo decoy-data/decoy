@@ -133,7 +133,7 @@ def test_exit_0_and_2() -> None:
     assert i6_exit.classify(0, "", "", expect="refusal").finding
     warned = "warning: output target exists\n"
     assert not i6_exit.classify(exit_codes.EXIT_WARNINGS, warned, "", expect="warnings").finding
-    assert i6_exit.classify(2, warned, "", expect="success").finding
+    assert i6_exit.classify(7, warned, "", expect="success").finding
 
 
 @pytest.mark.parametrize(
@@ -142,8 +142,8 @@ def test_exit_0_and_2() -> None:
      ("", "error: warning: x"), ("", "Traceback (most recent call last):\nwarning: x"),
      ("the warning light is on", "")],
 )  # fmt: skip
-def test_exit_2_needs_a_documented_warning_form(out: str, err: str) -> None:
-    verdict = i6_exit.classify(2, out, err, expect="warnings")
+def test_exit_7_needs_a_documented_warning_form(out: str, err: str) -> None:
+    verdict = i6_exit.classify(7, out, err, expect="warnings")
     assert verdict.finding and verdict.reason == "no-warning-form"
 
 
@@ -153,14 +153,15 @@ def test_exit_2_needs_a_documented_warning_form(out: str, err: str) -> None:
      ("", '{"severity": "warning"}'), ("check output_exists: warn", "")],
 )  # fmt: skip
 def test_each_documented_warning_form_passes(out: str, err: str) -> None:
-    assert not i6_exit.classify(2, out, err, expect="warnings").finding
+    assert not i6_exit.classify(7, out, err, expect="warnings").finding
 
 
-def test_exit_2_as_a_usage_error_needs_the_usage_form() -> None:
+def test_exit_2_is_a_usage_error_and_needs_the_usage_form() -> None:
     assert not i6_exit.classify(
         2, "", "Usage: decoy run [OPTIONS]\nError: no", expect="usage"
     ).finding
     assert i6_exit.classify(2, "", "", expect="usage").reason == "no-usage-form"
+    assert i6_exit.classify(2, "", "Usage: decoy run", expect="success").finding
 
 
 @pytest.mark.parametrize("cell", ["readonly", "disk", "quota"])

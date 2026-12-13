@@ -136,7 +136,7 @@ def run(
         "--all",
         help=(
             "Run every pipeline of the project, one process each, in name order. The exit "
-            "code is the first of 5 > 3 > 1 > 6 > 4 > 2 > 0 that any child produced. Takes no "
+            "code is the first of 5 > 3 > 2 > 1 > 6 > 4 > 7 > 0 that any child produced. Takes no "
             "pipeline name and refuses --evidence-out, --vault, --result and --out-dir."
         ),
     ),
