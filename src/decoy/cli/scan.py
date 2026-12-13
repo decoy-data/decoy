@@ -41,7 +41,14 @@ from decoy._safe_messages import text_of
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
-from decoy.cli.io import ScanSetFormatError, explicit_project, is_uri, load_scan_set, select_table
+from decoy.cli.io import (
+    ScanSetFormatError,
+    explicit_project,
+    is_uri,
+    load_scan_set,
+    path_problem,
+    select_table,
+)
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
     SCAN_EPILOG,
@@ -308,15 +315,10 @@ def _scan(
         if raw is not None and is_uri(raw):
             emit_error(state, "scan", _scan_text.remote_not_local(code_), code=code_)
             raise typer.Exit(code=EXIT_INPUT)
-    for raw in sources:  # Click's own wording and usage line, now that no URL is left
-        if not Path(raw).exists():
-            raise typer.BadParameter(
-                f"File '{Locator(raw)}' does not exist.", param_hint="SOURCES..."
-            )
-        if Path(raw).is_dir():
-            raise typer.BadParameter(
-                f"File '{Locator(raw)}' is a directory.", param_hint="SOURCES..."
-            )
+    for raw in sources:  # no URL is left here; a missing or wrong-kind file is an input error
+        problem = path_problem(raw, dir_okay=False)
+        if problem is not None:
+            raise problem
 
     run_scan(
         state,

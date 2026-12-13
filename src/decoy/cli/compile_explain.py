@@ -54,7 +54,7 @@ from decoy._safe_messages import (
 from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
-from decoy.cli.io import existing_file, pipeline_argument, resolve_pipeline
+from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -115,7 +115,9 @@ def compile(
     profile_path: Path | None = typer.Option(
         None,
         "--profile",
-        callback=existing_file,
+        exists=True,
+        dir_okay=False,
+        readable=True,
         help=(
             "Path to a pre-computed Profile JSON file. Runs ALL plan-compile "
             "checks, including the profile-dependent ones. Without it, "

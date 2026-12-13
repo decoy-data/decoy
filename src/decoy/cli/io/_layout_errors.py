@@ -16,7 +16,14 @@ from enum import Enum
 from typing import TYPE_CHECKING, Generic, ParamSpec, Union, cast
 
 from decoy._display import Loc
-from decoy._safe_messages import joined, loc_text, name_text, record_sink_miss, store_text
+from decoy._safe_messages import (
+    joined,
+    loc_text,
+    message_of,
+    name_text,
+    record_sink_miss,
+    store_text,
+)
 from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
@@ -45,6 +52,20 @@ class LayoutError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class InputPathRefusal(LayoutError):
+    """A file or folder the command line names is missing, the wrong kind or unreadable.
+
+    The command line is well formed and what it points at is wrong, so it exits 1 (it is a
+    `LayoutError`, which `exit_code_for` maps to `EXIT_INPUT`). Built by `path_problem`, raised
+    after parsing and rendered once by the crash guard through `emit_error`, so `--json` is known.
+    """
+
+    def __init__(self, error: LayoutError) -> None:
+        text = message_of(error)
+        super().__init__(error.code, str(text))
+        store_text(self, text)
 
 
 _P = ParamSpec("_P")
@@ -241,6 +262,34 @@ def _output_dir_unusable() -> SafeText:
         SafeText.const(
             "--out-dir must name an existing directory, or a new directory whose parent exists."
         ),
+    )
+
+
+def _input_missing(*, path: Place) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template("{path} does not exist.", texts={"path": _where(path)}),
+    )
+
+
+def _input_wrong_kind(*, path: Place, want_folder: bool) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    if want_folder:
+        template = "{path} is a file, but a directory is needed."
+    else:
+        template = "{path} is a directory, but a file is needed."
+    return cast("SafeText", SafeText.literal_template(template, texts={"path": _where(path)}))
+
+
+def _input_unreadable(*, path: Place) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template("{path} is not readable.", texts={"path": _where(path)}),
     )
 
 
@@ -650,6 +699,9 @@ DELIVERY_ROOT_SPLIT = Descriptor("layout.delivery_root_split", typed=_delivery_r
 DELIVERY_MEMBER_TOO_DEEP = Descriptor(
     "layout.delivery_member_too_deep", typed=_delivery_member_too_deep
 )
+INPUT_MISSING = Descriptor("layout.input_missing", typed=_input_missing)
+INPUT_WRONG_KIND = Descriptor("layout.input_wrong_kind", typed=_input_wrong_kind)
+INPUT_UNREADABLE = Descriptor("layout.input_unreadable", typed=_input_unreadable)
 SIDE_FILE_IN_OUT = Descriptor("layout.side_file_in_out", typed=_side_file_in_out)
 CLOUD_TARGET_INVALID = Descriptor("layout.cloud_target_invalid", typed=_cloud_target_invalid)
 CLOUD_TARGET_UNSUPPORTED = Descriptor(
@@ -693,6 +745,9 @@ GATE_DESCRIPTORS: tuple[Descriptor, ...] = (
     PROJECT_ROOT_REFUSED,
     DELIVERY_ROOT_SPLIT,
     DELIVERY_MEMBER_TOO_DEEP,
+    INPUT_MISSING,
+    INPUT_WRONG_KIND,
+    INPUT_UNREADABLE,
     SIDE_FILE_IN_OUT,
     CLOUD_TARGET_INVALID,
     CLOUD_TARGET_UNSUPPORTED,

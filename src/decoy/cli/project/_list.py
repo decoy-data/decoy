@@ -12,7 +12,6 @@ from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
     Project,
-    existing_folder,
     find_project,
     list_pipelines,
 )
@@ -69,7 +68,10 @@ def list_command(
     directory: Path = typer.Argument(
         Path("."),
         metavar="[DIR]",
-        callback=existing_folder,
+        exists=True,
+        file_okay=False,
+        dir_okay=True,
+        readable=True,
         help="Folder to look in (default: the current folder).",
     ),
     json_: bool = typer.Option(False, "--json", help="Emit a JSON record instead of a table."),

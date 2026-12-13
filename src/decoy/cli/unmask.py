@@ -28,7 +28,6 @@ from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
     TargetFormatError,
     check_output_path,
-    existing_file,
     format_for_path,
     input_format,
     owning_pipeline,
@@ -83,7 +82,9 @@ def unmask(
     ),
     masked: Path = typer.Argument(
         ...,
-        callback=existing_file,
+        exists=True,
+        dir_okay=False,
+        readable=True,
         help="The masked file produced by `decoy run` for one table (read by the target's declared format, else by extension).",
     ),
     table: str | None = typer.Option(
@@ -100,7 +101,9 @@ def unmask(
     vault: Path | None = typer.Option(
         None,
         "--vault",
-        callback=existing_file,
+        exists=True,
+        dir_okay=False,
+        readable=True,
         help=(
             "Vault file the mask run wrote (decoy run --vault). Recovers "
             "one-way columns declared vault: true; decrypts under the "

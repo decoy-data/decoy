@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, overload
@@ -31,6 +32,7 @@ from decoy._config_file import PIPELINE_SUFFIXES
 from decoy.cli.completers import pipeline_names
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import (
+    is_uri,
     is_valid_name,
     pipeline_folder,
     project_out_folder,
@@ -38,11 +40,15 @@ from decoy.cli.io._layout import (
     same_path,
 )
 from decoy.cli.io._layout_errors import (
+    INPUT_MISSING,
+    INPUT_UNREADABLE,
+    INPUT_WRONG_KIND,
     LATEST_INVALID,
     PIPELINE_NAME_INVALID,
     PIPELINE_UNKNOWN,
     PROJECT_MISMATCH,
     PROJECT_NOT_FOUND,
+    InputPathRefusal,
     LayoutError,
     LayoutWarning,
     Phrase,
@@ -116,61 +122,67 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
-def _require_readable(raw: str | Path, *, folder: bool = False) -> None:
-    """The one existence check for a file or folder the command line names.
+_COLLAPSED_URL = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):/(?!/)")
+INPUT_REFUSALS_META = "decoy.input.refusals"
 
-    A path that is absent, the wrong kind or unreadable is an input problem: the command line
-    is well formed and what it points at is wrong, so it exits `EXIT_INPUT` (1). Click's own
-    `exists=True` would exit 2, which is reserved for a wrong command line (`EXIT_USAGE`); the
-    sentry `tests/sentry/cli_text/test_no_click_exists_check.py` bans it under `src/decoy`.
-    The path is user-written structure and may appear in the message.
+
+def _operand(raw: str | Path) -> Phrase | RawPath:
+    """What a refusal names: the fixed word `a URL` for URL text (never its credentials), else
+    the path as given. `Path` folds `https://u:p@h/x` into `https:/u:p@h/x`, so that is read back."""
+    text = str(raw)
+    if is_uri(text) or is_uri(_COLLAPSED_URL.sub(r"\1://", text)):
+        return Phrase.URL
+    return RawPath(text)
+
+
+def path_problem(
+    raw: str | Path,
+    *,
+    exists: bool = True,
+    file_okay: bool = True,
+    dir_okay: bool = True,
+    readable: bool = True,
+) -> InputPathRefusal | None:
+    """The one check of a file or folder the command line names: the refusal, or None.
+
+    The same rules as Click's `Path` type (`exists`, `file_okay`, `dir_okay`, `readable`), but a
+    failure is an input problem (exit 1), not Click's usage error (exit 2). Pure: it never
+    prints or exits. The caller raises it after parsing, and the crash guard renders it once.
     """
     path = Path(raw)
-    noun = "Directory" if folder else "File"
     if not path.exists():
-        reason = "does not exist"
-    elif folder and not path.is_dir():
-        reason = "is not a directory"
-    elif not folder and path.is_dir():
-        reason = "is a directory"
-    elif not os.access(path, os.R_OK):
-        reason = "is not readable"
-    else:
-        return
-    typer.echo(f"error: {noun} '{raw}' {reason}.", err=True)
-    raise typer.Exit(code=EXIT_INPUT)
+        return InputPathRefusal(INPUT_MISSING.error(path=_operand(raw))) if exists else None
+    if path.is_dir() and not dir_okay:
+        return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=False))
+    if not path.is_dir() and not file_okay:
+        return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=True))
+    if readable and not os.access(path, os.R_OK):
+        return InputPathRefusal(INPUT_UNREADABLE.error(path=_operand(raw)))
+    return None
 
 
-def _require_readable_file(raw: str) -> None:
-    """A pipeline path token: see `_require_readable`."""
-    _require_readable(raw)
+def _note_input_problem(ctx: typer.Context, raw: str) -> None:
+    """Keep a missing pipeline file for the check after parsing (`__main__._record_contexts`).
 
-
-def existing_file(value: Path | None) -> Path | None:
-    """Typer callback for a file option or argument that must exist (exit 1, never Click's 2)."""
-    if value is not None:
-        _require_readable(value)
-    return value
-
-
-def existing_folder(value: Path | None) -> Path | None:
-    """Typer callback for a folder argument that must exist (exit 1, never Click's 2)."""
-    if value is not None:
-        _require_readable(value, folder=True)
-    return value
+    A parameter callback runs before `--json` is parsed, so it cannot print the error itself.
+    """
+    problem = path_problem(raw, dir_okay=False)
+    if problem is not None:
+        ctx.meta.setdefault(INPUT_REFUSALS_META, []).append(problem)
 
 
 def parse_pipeline_token(ctx: typer.Context, value: str | None) -> PipelineToken | None:
     """Classify a pipeline argument. The declared parameter type stays `str`.
 
     An existing file is a path, even one named like a pipeline. A token with a separator or a
-    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist (exit 1). Anything else is a name.
+    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist
+    (exit 1, checked after parsing). Anything else is a name.
     """
     if value is None:
         return None
     flag = project_flag(ctx)
     if looks_like_path(value) or os.path.isfile(value):
-        _require_readable_file(value)
+        _note_input_problem(ctx, value)
         return PipelineToken(value, "path", flag)
     return PipelineToken(value, "name", flag)
 

@@ -28,7 +28,7 @@ from decoy.cli.gen import (
     read_fit_csv,
     strict_csv,
 )
-from decoy.cli.io import existing_file, side_file_default
+from decoy.cli.io import side_file_default
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, hint, success, warn
 
@@ -100,7 +100,9 @@ See also: decoy run, decoy validate, decoy explain differential-privacy.
 def fit(
     source: Path = typer.Argument(
         ...,
-        callback=existing_file,
+        exists=True,
+        dir_okay=False,
+        readable=True,
         help="Source CSV to fit the distribution snapshot from.",
     ),
     output: Path | None = typer.Option(

@@ -266,7 +266,7 @@ I6 classifies every exit the CLI can give. The registry is `src/decoy/cli/exit_c
 | 0 | the docs expect success | the docs expect a refusal or an error |
 | 1 | a documented `error:` reason is given (a refusal) | the `error: internal error (<ClassName>)` form, with or without verbose output; a traceback; no reason |
 | 2 | the docs describe the usage refusal (a wrong command line) and stderr shows Click's usage form | anything else |
-| 7 | a documented warning code is present and the run used `--fail-on-warning` | anything else |
+| 7 | a documented warning code is present and the warning gate is on (`--fail-on-warning`, or `fail_on_warning: true` in the CI manifest; see CI-02) | anything else |
 | 3 | only in a named read-only, disk-full or quota-fault cell, and no partial output became current | anywhere else |
 | 4 | a documented findings exit: `run --post-validate-enforce`, `scan diff --strict`, `ci check`, a `report` check, `library fsck`, or an incomplete `library prune` or `clean`; the output names the findings | anywhere else |
 | 5 | only in a named memory-capacity cell | disk and quota faults, and anywhere else |

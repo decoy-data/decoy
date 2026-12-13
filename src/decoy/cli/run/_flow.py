@@ -9,6 +9,7 @@ import typer
 from rich.text import Text
 
 from decoy._safe_messages import message_of
+from decoy.cli.exit_codes import EXIT_INPUT, parameter_exit
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
@@ -33,6 +34,7 @@ from decoy.cli.run import (
 from decoy.cli.run._context import (
     DeliveryRefusal,
     IntegrityWriteRefusal,
+    ParameterRefusal,
     RunContext,
     RunRefusal,
     UsageRefusal,
@@ -132,13 +134,6 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     )
 
 
-def _key_from_environment(ctx: RunContext) -> bool:
-    """True when `--master-key` took its value from `DECOY_MASTER_KEY`, not from argv."""
-    source = ctx.cli.get_parameter_source("master_key")
-    # Compared by the public name, so a second Click install's enum cannot break the check.
-    return source is not None and source.name == "ENVIRONMENT"
-
-
 def _bind_pipeline(ctx: RunContext) -> None:
     """Settle which YAML this process runs (given, or the project's only one)."""
     ref = ctx.pipeline if ctx.pipeline is not None else only_pipeline(ctx.state, ctx.cli)
@@ -206,14 +201,13 @@ def _phases(ctx: RunContext) -> None:
     from_environment_text = None
     try:
         ctx.resolver = _build_resolver(ctx.master_key, ctx.key_label, ctx.raw_cfg, ctx.state)
-    except typer.BadParameter as exc:
-        if _key_from_environment(ctx):
-            # A bad `DECOY_MASTER_KEY` is the environment's fault, not the command line's: it is
-            # an input refusal (exit 1). Raised after this block so it carries no `__context__`.
+    except ParameterRefusal as exc:
+        # The parameter that failed decides: a bad `DECOY_MASTER_KEY` is the environment's fault
+        # (exit 1, raised after this block so it carries no `__context__`); a bad or missing flag
+        # on argv is a wrong command line (exit 2, Click prints it and the envelope carries 2).
+        if parameter_exit(ctx.cli.get_parameter_source(exc.param)) == EXIT_INPUT:
             from_environment_text = message_of(exc) or parameter_fallback_text()
         else:
-            # An explicit flag on argv: Click prints its own message and exits 2 (EXIT_USAGE);
-            # the envelope carries the same 2.
             _errors.bad_parameter(ctx, exc)
             raise
     if from_environment_text is not None:

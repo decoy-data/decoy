@@ -18,7 +18,7 @@ from decoy.cli._sources import (
 )
 from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
-from decoy.cli.io import existing_file, pipeline_option, report_dest, resolve_pipeline
+from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
 from decoy.ui.output import (
     OutputMode,
@@ -82,13 +82,17 @@ def source_mismatch_text(source: str, declared: str) -> SafeText:
 def _integrity(
     masked: Path = typer.Argument(
         ...,
-        callback=existing_file,
+        exists=True,
+        dir_okay=False,
+        readable=True,
         help="Path to the masked CSV to verify.",
     ),
     source: Path = typer.Option(
         ...,
         "--source",
-        callback=existing_file,
+        exists=True,
+        dir_okay=False,
+        readable=True,
         help="Pre-mask source CSV (ground truth for the integrity check).",
     ),
     config: str | None = pipeline_option(

@@ -21,7 +21,6 @@ import re
 import stat
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 from tests.command_tree import commands, json_leaf_commands
@@ -40,11 +39,11 @@ CAN_CHMOD = not ROOT_USER and sys.platform != "win32"
 OVERRIDES: dict[tuple[str, str], tuple[str, str]] = {}
 
 
-def _is_path_param(param: Any) -> bool:
+def _is_path_param(param) -> bool:
     return hasattr(param.type, "dir_okay") or param.callback is parse_pipeline_token
 
 
-def _intent(param: Any) -> dict[str, bool]:
+def _intent(param) -> dict[str, bool]:
     if param.callback is parse_pipeline_token:
         return {"exists": True, "file_okay": True, "dir_okay": False, "readable": True}
     saved = getattr(param.type, _PATH_INTENT, None)
@@ -59,7 +58,7 @@ def _intent(param: Any) -> dict[str, bool]:
     }
 
 
-def _filler(param: Any, base: Path) -> str:
+def _filler(param, base: Path) -> str:
     """A value for a required parameter that the matrix is not testing."""
     if _is_path_param(param):
         intent = _intent(param)
@@ -94,7 +93,7 @@ def _case_value(kind: str, base: Path) -> str:
     return str(locked)
 
 
-def _kinds(param: Any) -> list[tuple[str, str]]:
+def _kinds(param) -> list[tuple[str, str]]:
     intent = _intent(param)
     out = []
     if intent["exists"]:
@@ -108,7 +107,7 @@ def _kinds(param: Any) -> list[tuple[str, str]]:
     return out
 
 
-def _leaf_cases() -> list[Any]:
+def _leaf_cases() -> list:
     cases = []
     for cmd in commands():
         if not cmd.path or cmd.is_group:

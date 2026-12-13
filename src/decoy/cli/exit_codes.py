@@ -152,6 +152,17 @@ RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
 )
 
 
+def parameter_exit(source: object) -> int:
+    """The exit of a refused parameter value, decided by where the failed parameter came from.
+
+    A value from the environment (`DECOY_MASTER_KEY`) is not on the command line, so it is an
+    input problem (`EXIT_INPUT`); a value or a missing flag on argv is a wrong command line
+    (`EXIT_USAGE`). Compared by the public name `ENVIRONMENT`, so a second Click install's enum
+    cannot break the check. A `None` source (a parameter Click never saw) counts as argv.
+    """
+    return EXIT_INPUT if getattr(source, "name", None) == "ENVIRONMENT" else EXIT_USAGE
+
+
 def run_exit_code(category: str | None = None, *, blocking_failed: bool = False) -> int:
     """The exit integer of a `decoy run` outcome, read through the engine's `derive_outcome`."""
     # Imported here so the engine stays off the `--help` path.

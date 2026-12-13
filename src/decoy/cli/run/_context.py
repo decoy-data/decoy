@@ -88,10 +88,14 @@ def parameter_fallback_text() -> "SafeText":
 
 
 class ParameterRefusal(typer.BadParameter):
-    """A `--master-key` or `--key-label` refusal (exit 2). Click prints its message; the run
-    result document carries the same typed text, which names a flag and a rule, never a value."""
+    """A `--master-key` or `--key-label` refusal. Exit 2 when the failed parameter was on argv,
+    exit 1 when it came from `DECOY_MASTER_KEY`. The run result document carries the typed text,
+    which names a flag and a rule, never a value."""
 
-    def __init__(self, text: object) -> None:
+    def __init__(self, text: object, *, param: str) -> None:
+        # `param` names the parameter that failed (`master_key` or `key_label`); `_flow` reads
+        # where that parameter came from to pick the exit (`exit_codes.parameter_exit`).
+        self.param = param
         store_text(self, text)
         kept = message_of(self)
         super().__init__(str(kept or parameter_fallback_text()))
