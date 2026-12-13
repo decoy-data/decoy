@@ -23,8 +23,11 @@ Run (from the decoy repo root), e.g.:
 their full dependency closure (the release pipeline populates this; see README). A
 0.2.0 decoy-cli wheel is built from the current tree for the upgrade leg.
 
-Exit 0 iff every case passed. Signing uses an ephemeral key generated here; the
-installer/upgrade pin it via DECOY_RELEASE_PUBKEY_FILE (no committed key needed).
+Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The installer
+checks (cases 1 to 4) pin it through DECOY_RELEASE_PUBKEY_FILE. Case 5 runs the installed 0.1.0
+bundle's own `decoy upgrade`, where a committed real pin wins over that override, so the harness
+writes the key and its signer line into the scratch 0.1.0 install as its pinned pair first.
+The repo's committed pins are never touched.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -70,6 +73,7 @@ from packaging_tools._verified_install import (
 from packaging_tools._verified_install import (
     err as _err,
 )
+from packaging_tools.sign_release import allowed_signers_line as _allowed_signers_line
 from packaging_tools.sign_release import pem_body as _pem_body
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -290,7 +294,8 @@ def main(argv: list[str] | None = None) -> int:
             # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
             up_doc = serve / "cli" / "version-upgrade.json"
             _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv)
-            _run_upgrade_cases(bindir, f"file://{up_doc}", pub, check)
+            _pin_scratch_key(home, pub)
+            _run_upgrade_cases(bindir, f"file://{up_doc}", check)
         finally:
             _build_cli_wheel("0.1.0", wheels)  # restore the wheels dir
 
@@ -333,9 +338,29 @@ def _make_no_native_bundle(work: Path, dist: Path, key_path: Path) -> Path:
     return out
 
 
-def _run_upgrade_cases(bindir: Path, doc_url: str, pub: Path, check) -> None:
+def _pin_scratch_key(home: Path, pub: Path) -> None:
+    """Make ``pub`` the pinned main key of the disposable 0.1.0 install at ``home``.
+
+    The installed bundle ignores DECOY_RELEASE_PUBKEY_FILE once its pin holds a real key, so
+    case 5 would refuse on a release checkout. The bundle's own interpreter says where its pair
+    lives (`main_key_file`, `signers_file`); the harness writes the PEM and its signer line
+    there. Only this scratch install gets the pair."""
+    py = home / "current" / "python" / "bin" / "python3"
+    probe = subprocess.run(
+        [str(py), "-I", "-c",
+         "from decoy.distribution import release_key as k; print(k.main_key_file()); print(k.signers_file())"],
+        env=_bundle_env(), capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    pem_path, signers_path = (Path(line) for line in probe.stdout.splitlines()[:2])
+    text = pub.read_text(encoding="utf-8")
+    pem_path.write_text(text, encoding="utf-8")
+    signers_path.write_text(_allowed_signers_line(text), encoding="utf-8")
+    _log("pinned the scratch key in the disposable 0.1.0 install")
+
+
+def _run_upgrade_cases(bindir: Path, doc_url: str, check) -> None:
     launcher = bindir / "decoy"
-    env = _bundle_env(DECOY_RELEASE_PUBKEY_FILE=str(pub), DECOY_BIN_DIR=str(bindir))
+    env = _bundle_env(DECOY_BIN_DIR=str(bindir))
     # real upgrade 0.1.0 -> 0.2.0 (doc fetched over file://, --url overrides the endpoint)
     up = subprocess.run([str(launcher), "upgrade", "--url", doc_url], env=env, capture_output=True, text=True)
     ver = subprocess.run([str(launcher), "--version"], env=env, capture_output=True, text=True)
