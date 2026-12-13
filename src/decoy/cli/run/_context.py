@@ -95,10 +95,12 @@ class ParameterRefusal(typer.BadParameter):
     def __init__(self, text: object, *, param: str) -> None:
         # `param` names the parameter that failed (`master_key` or `key_label`); `_flow` reads
         # where that parameter came from to pick the exit (`exit_codes.parameter_exit`).
-        self.param = param
         store_text(self, text)
         kept = message_of(self)
         super().__init__(str(kept or parameter_fallback_text()))
+        # After `super().__init__`: Click's own `param` attribute is set there, so this has its
+        # own name.
+        self.failed_param = param
 
 
 class UsageRefusal(RunRefusal):
