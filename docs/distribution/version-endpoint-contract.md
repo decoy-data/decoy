@@ -27,6 +27,48 @@ https://github.com/decoy-data/decoy/releases/download/v<version>/decoy-<version>
 https://github.com/decoy-data/decoy/releases/download/v<version>/decoy-<version>-<target>.tar.gz.sshsig
 ```
 
+## Files on the site
+
+The site serves eight files under `https://trydecoy.com/cli/`, and no others. They are the version
+document and the installer, each with its `.sig`, `.sshsig` and `.sha256` sidecars:
+
+| File | What it is |
+|---|---|
+| `version.json` | The signed version document. |
+| `version.json.sig` | Detached Ed25519 signature (base64) over the document bytes. |
+| `version.json.sshsig` | The same key's signature in SSHSIG format. |
+| `version.json.sha256` | The SHA-256 of the document. |
+| `install.sh` | The rendered installer, with the release key pinned. |
+| `install.sh.sig` | Detached Ed25519 signature (base64) over the installer bytes. |
+| `install.sh.sshsig` | The same key's signature in SSHSIG format. |
+| `install.sh.sha256` | The SHA-256 of the installer. |
+
+No key file is on the site. The release key is kept in the CLI repository
+(`https://github.com/decoy-data/decoy`): `src/decoy/distribution/release_key.pub.pem` is the PEM
+form, and `src/decoy/distribution/release_key.allowed_signers` is the SSH form that
+`ssh-keygen -Y verify` reads. The signer file is generated from the PEM file by
+`python -m packaging_tools.sign_release write-allowed-signers`, and a CI check and `check-keys`
+refuse a pair that does not match. A user checks the installer against that GitHub copy, as
+`docs/install.md` ("Check the installer before you run it") describes.
+
+## Privacy contract
+
+The update check is a client request for `version.json`. These rules bind it. The sentries and
+tests behind them are named in the docstring of `src/decoy/_update_check.py`.
+
+- P1: The request is `GET <path>` with no query string and no body. It carries exactly the headers
+  `Host`, `User-Agent: decoy-update-check`, `Accept-Encoding: identity` and `Connection: close`. A
+  proxy the user configured still applies.
+- P2: No redirect is followed. Any 3xx ends the check with no notice.
+- P3: At most one request per 24 hours per user cache. None under CI, when stdout or stderr is not
+  a TTY, with `--no-update-check` or `DECOY_NO_UPDATE_CHECK`, or when the caller suppresses it.
+- P4: The cache file holds exactly `checked_at` and `latest`. Nothing reads or creates an
+  identifier.
+- P5: The body is read up to 64 KiB. `latest` is kept and shown only in canonical PEP 440 form. Any
+  failure caches `latest: null`, so one request per 24 hours still holds.
+- P6: The endpoint is a static file on the site host. That host sees the request address, as any
+  web host does. Bundle downloads go to GitHub, not to the site host.
+
 ## SSHSIG sidecars
 
 Every file that has a `.sig` also has a `.sshsig`: an armored `-----BEGIN SSH SIGNATURE-----`
@@ -83,6 +125,7 @@ refuses at target detection rather than installing an unrunnable path.
 | `yanked`        | Versions pulled post-release; never offered as an upgrade.              |
 | `message`       | Optional advisory shown on upgrade / notice.                            |
 | `generated`     | UTC timestamp the document was produced.                                |
+| `artifacts`     | One `{url, sha256, sig}` per supported target.                          |
 | `key_rotation`  | Optional. An opaque base64 string, never a nested object. See below.    |
 
 
@@ -121,7 +164,6 @@ Rules for later versions (D12):
   nests a key named `serial`. `install.sh` reads the first `"serial":` in the file.
 
 The owner steps are in [key-rotation.md](key-rotation.md).
-| `artifacts`     | One `{url, sha256, sig}` per supported target.                          |
 
 Version ordering is PEP 440 (`packaging.version`).
 

@@ -27,6 +27,9 @@ PLACEHOLDER_MARKER = "__DECOY_RELEASE_PUBLIC_KEY__"
 BACKUP_PLACEHOLDER_MARKER = "__DECOY_RELEASE_BACKUP_PUBLIC_KEY__"
 _KEY_FILE = Path(__file__).resolve().parent / "release_key.pub.pem"
 _BACKUP_KEY_FILE = Path(__file__).resolve().parent / "release_backup_key.pub.pem"
+# The SSH form of the main key, committed beside the PEM for `ssh-keygen -Y verify`. Repository
+# data downloaded from GitHub; the build tooling generates it from the PEM and never reads it back.
+SIGNERS_FILE_NAME = "release_key.allowed_signers"
 
 
 class NoPinnedKeyError(RuntimeError):
@@ -123,3 +126,13 @@ def committed_main_pem() -> str:
 def committed_backup_pem() -> str:
     """The committed backup pin only, with the same rules as ``committed_main_pem``."""
     return _committed(_BACKUP_KEY_FILE, BACKUP_PLACEHOLDER_MARKER, "backup")
+
+
+def main_key_file() -> Path:
+    """The committed main pin file, for the release tooling that writes or compares the file beside it."""
+    return _KEY_FILE
+
+
+def signers_file() -> Path:
+    """The committed SSH signer file: the sibling of the main pin, so one fixture moves both."""
+    return _KEY_FILE.with_name(SIGNERS_FILE_NAME)

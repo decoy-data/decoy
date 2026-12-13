@@ -17,6 +17,15 @@ new main key, counts an epoch and revokes the old keys. An install that sees the
 version document records the new key in its `trust_state.json` and refuses the old key from then
 on. The format rules are in [version-endpoint-contract.md](version-endpoint-contract.md).
 
+The main key has a second committed form, `src/decoy/distribution/release_key.allowed_signers`. It
+is the file a user feeds to `ssh-keygen -Y verify` to check `install.sh` against a key that does
+not come from the site. Never edit it by hand. `write-allowed-signers` writes it from the main PEM
+file beside it, and takes no key argument. `check-keys` and a CI test refuse a pair that does not
+match. A key change goes in two publishes: merge the CLI commit that holds the new pair first, then
+publish the signed site installer and its sidecars in the same window, after the ceremony checks.
+A user who checks in between sees a failure. The install guide tells that user to fetch fresh
+copies later and check again.
+
 Names used below:
 
 - K1 is the current main key. K2 is the new one. K3 is a new main key in a recovery release.
@@ -32,7 +41,7 @@ Names used below:
 ## What is built today
 
 The signer commands in this runbook exist and are tested: `keygen`, `backup-check`, `rotation`,
-`inject-keys` and `check-keys` in `packaging_tools/sign_release.py`. The install side
+`inject-keys`, `write-allowed-signers` and `check-keys` in `packaging_tools/sign_release.py`. The install side
 (`decoy upgrade`, `install.sh --replace`) is built.
 
 The release workflow of the CLI-REL row (S0) is not merged. The job names `sign`, `sign-doc` and
@@ -40,6 +49,20 @@ The release workflow of the CLI-REL row (S0) is not merged. The job names `sign`
 11, 13 and 14 are what that workflow must provide. The first rotation cannot run until it
 exists. Until then, read those lines as the contract for it. Where a step says "CLI-REL", do
 what that workflow does once it is merged.
+
+## First provisioning
+
+Until the owner commits the real keys, `release_key.pub.pem`, `release_backup_key.pub.pem` and
+`release_key.allowed_signers` all hold their placeholders. To commit the first keys, put the main
+public key in `release_key.pub.pem` and the backup public key in `release_backup_key.pub.pem`.
+Then generate the signer file:
+
+```
+python -m packaging_tools.sign_release write-allowed-signers
+```
+
+Stage exactly the main PEM, the backup PEM and the signer file by name, in one commit. Never use
+`git add -A`. The release check refuses a commit that changes one of the pair without the other.
 
 ## Ceremony
 
@@ -128,11 +151,14 @@ python -m packaging_tools.sign_release rotation --backup-key-file ~/decoy-ceremo
 After step 8 the ceremony only goes forward.
 
 7. On the release workstation, in the editable checkout, make one CLI commit on a branch with
-   exactly two paths: `key_rotation.json` and the new `release_key.pub.pem` (the K2 public
-   key). Add them with `git add` by name. Never use `git add -A`. `git status --short` must
-   then show no other file. Build an installer and check it:
+   exactly three paths: `key_rotation.json`, the new `release_key.pub.pem` (the K2 public
+   key) and the generated `release_key.allowed_signers`. Place the K2 public key, then generate
+   the signer file. Add the three paths with `git add` by name. Never use `git add -A`.
+   `git status --short` must then show no other file. Build an installer and check it:
 
 ```
+cp ~/decoy-ceremony/K2.pub src/decoy/distribution/release_key.pub.pem
+python -m packaging_tools.sign_release write-allowed-signers
 python -m packaging_tools.sign_release inject-keys --key ~/decoy-ceremony/K2.key --in packaging_tools/install/install.sh --out ~/decoy-ceremony/install.sh
 python -m packaging_tools.sign_release check-keys ~/decoy-ceremony/install.sh
 ```
@@ -269,8 +295,9 @@ python -m packaging_tools.sign_release rotation --backup-key-file ~/decoy-ceremo
 
    The example writes epoch 3. Use E plus 1. Leave out `--previous-backup-pub` when no
    statement is committed. The statement revokes every earlier main key.
-5. Commit the backup pin, the main pin and the statement in one commit. Add the three paths by
-   name, as in Ceremony step 7. Then follow Ceremony steps 7 to 12 with K3 in place of K2.
+5. Commit the backup pin, the main pin, the generated signer file and the statement in one
+   commit. Add the four paths by name, as in Ceremony step 7, and run `write-allowed-signers`
+   after the main pin is in place. Then follow Ceremony steps 7 to 12 with K3 in place of K2.
 6. Before you publish, run the recovery by hand on a scratch home at the newest earlier epoch.
    The candidate installer with `--replace` must end at the new epoch with settings unchanged.
 7. Publish. Say on the download page and in the release notes that every existing install must

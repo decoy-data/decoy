@@ -77,6 +77,7 @@ def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path, r
     # A real committed main pin that matches the injected key, so the passes below also hold once
     # the owner commits the release key. The pin is patched in-process; a subprocess cannot be.
     release_pins.main_file.write_text(public_pem(a), encoding="utf-8")
+    assert sign_release.main(["write-allowed-signers"]) == 0
     good = _installer_with(a, a)
     cases = {
         "two different keys": _installer_with(a, b),
