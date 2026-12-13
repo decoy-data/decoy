@@ -631,7 +631,7 @@ def convert_config(
         )
     except LangError as error:
         # A diagnostic names words, strategies, tables and columns, never a value.
-        reason = error.diagnostics[0].message
+        reason = error.diagnostics[0].text
         failure = ConvertError(CONVERT_LANGUAGE, "", reason=reason)
     except ConvertError:
         raise
