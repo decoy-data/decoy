@@ -122,9 +122,14 @@ def render(text: SafeText | str) -> str:
 
 def name_text(name: str) -> SafeText:
     """One table or column name as typed text (`<withheld>` when the name rule refuses it)."""
-    from decoy_engine.safe_output import SafeText
+    from decoy_engine.safe_output import WITHHELD, SafeText
 
-    return cast("SafeText", SafeText.literal_template("{name}", names={"name": name_slot(name)}))
+    slot = name_slot(name)
+    if slot is WITHHELD:
+        # A literal template refuses a withheld slot under strict checks; the refusal is the
+        # display rule working, so it shows as fixed text (the same word `_target_text` uses).
+        return cast("SafeText", SafeText.const("<withheld>"))
+    return cast("SafeText", SafeText.literal_template("{name}", names={"name": slot}))
 
 
 def token_text(token: str) -> SafeText:
@@ -180,8 +185,8 @@ def coded(code: str, text: SafeText) -> SafeText:
     )
 
 
-def joined(parts: Sequence[SafeText]) -> SafeText:
-    """`parts` joined with `, `. Every part is already typed text."""
+def _folded(parts: Sequence[SafeText], template: str) -> SafeText:
+    """`parts` folded left to right with `template`, which holds `{head}` and `{tail}`."""
     from decoy_engine.safe_output import SafeText
 
     out: SafeText | None = None
@@ -190,11 +195,20 @@ def joined(parts: Sequence[SafeText]) -> SafeText:
             part
             if out is None
             else cast(
-                "SafeText",
-                SafeText.literal_template("{head}, {tail}", texts={"head": out, "tail": part}),
+                "SafeText", SafeText.literal_template(template, texts={"head": out, "tail": part})
             )
         )
     return out if out is not None else cast("SafeText", SafeText.const(""))
+
+
+def joined(parts: Sequence[SafeText]) -> SafeText:
+    """`parts` joined with `, `. Every part is already typed text."""
+    return _folded(parts, "{head}, {tail}")
+
+
+def joined_semicolon(parts: Sequence[SafeText]) -> SafeText:
+    """`parts` joined with `; `. Every part is already typed text."""
+    return _folded(parts, "{head}; {tail}")
 
 
 def _errno_reason(number: int) -> SafeText | None:

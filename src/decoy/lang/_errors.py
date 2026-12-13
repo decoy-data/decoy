@@ -6,13 +6,16 @@ language, strategies, tables and columns, never a value the config holds.
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, cast
 
 from decoy._display import Loc
 from decoy._safe_messages import (
     SafeMessageError,
+    checked,
+    joined,
+    joined_semicolon,
     loc_text,
     name_text,
     token_text,
@@ -47,26 +50,15 @@ class Diagnostic:
     # The engine's own code when the engine refused the compiled pipeline (`lang.config`); the
     # message never carries the engine's prose.
     engine_code: str | None = None
-    # The message as typed text; `message` is its plain view. `None` only for a diagnostic built
-    # by hand, which a sink then refuses.
+    # The message as typed text. `message` is always its plain view, set at construction: text
+    # that is not exact `SafeText` is a sink miss (strict raises, production keeps the fixed
+    # label), so no path reads the string a hand-built diagnostic was given.
     text: SafeText | None = field(default=None, compare=False, repr=False)
 
-
-def _semicolons(texts: Sequence[SafeText]) -> SafeText:
-    """`texts` joined with `; `. Every part is already typed text."""
-    from decoy_engine.safe_output import SafeText
-
-    out: SafeText | None = None
-    for part in texts:
-        out = (
-            part
-            if out is None
-            else cast(
-                "SafeText",
-                SafeText.literal_template("{head}; {tail}", texts={"head": out, "tail": part}),
-            )
-        )
-    return cast("SafeText", out)
+    def __post_init__(self) -> None:
+        text = checked(self.text, site="lang.Diagnostic")
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "message", str(text))
 
 
 class LangError(SafeMessageError):
@@ -77,11 +69,8 @@ class LangError(SafeMessageError):
 
     def __init__(self, diagnostics: list[Diagnostic]) -> None:
         self.diagnostics = tuple(diagnostics)
-        typed = [d.text for d in diagnostics]
-        if diagnostics and all(t is not None for t in typed):
-            super().__init__(_semicolons(cast("list[SafeText]", typed)), site="lang.LangError")
-        else:
-            super().__init__("; ".join(d.message for d in diagnostics), site="lang.LangError")
+        texts = [cast("SafeText", d.text) for d in diagnostics]
+        super().__init__(joined_semicolon(texts), site="lang.LangError")
 
 
 # The slots that echo a word the program wrote. The others hold fixed words, a count, or the
@@ -101,6 +90,9 @@ def _slot_text(key: str, value: object) -> SafeText:
     role) and goes through the closed-word rule."""
     from decoy_engine.safe_output import SafeText
 
+    if key == "reason":
+        # A reason is another diagnostic's typed text, never a plain string.
+        return checked(value, site="lang.slot.reason")
     if type(value) is SafeText:
         return value
     if type(value) is int:
@@ -108,18 +100,7 @@ def _slot_text(key: str, value: object) -> SafeText:
     if isinstance(value, str):
         return name_text(value) if key in _TOKEN_SLOTS else token_text(value)
     if key in _TOKEN_SLOTS and isinstance(value, (list, tuple)):
-        out: SafeText | None = None
-        for item in value:
-            part = name_text(item)
-            out = (
-                part
-                if out is None
-                else cast(
-                    "SafeText",
-                    SafeText.literal_template("{head}, {tail}", texts={"head": out, "tail": part}),
-                )
-            )
-        return out if out is not None else cast("SafeText", SafeText.const(""))
+        return joined([name_text(item) for item in value])
     raise TypeError(f"slot {key} holds no typed text")
 
 

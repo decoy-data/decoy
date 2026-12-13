@@ -20,6 +20,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 import decoy.lang as public
 from decoy.lang import _codes as registry
 
@@ -176,22 +178,58 @@ def test_every_descriptor_is_used() -> None:
     assert unused == []
 
 
-class _AnySlots(dict):
-    """Any slot a message asks for, as a fixed word of typed text."""
+def _fields_at_call_sites() -> dict[str, list[frozenset[str]]]:
+    """For each descriptor name, the slot names each call passes (`fail`, `diagnostic`,
+    `ConvertError`), so a message is built with the fields its callers really give it."""
+    names = {n for n, v in vars(registry).items() if isinstance(v, registry.Code)}
+    found: dict[str, list[frozenset[str]]] = {n: [] for n in names}
+    for path in LANG.glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            if not (isinstance(node, ast.Call) and node.args):
+                continue
+            first = node.args[0]
+            if isinstance(first, ast.Name) and first.id in names:
+                keys = {k.arg for k in node.keywords if k.arg and k.arg not in ("span", "hint")}
+                found[first.id].append(frozenset(keys))
+    return found
 
-    def __missing__(self, key: str):
-        from decoy_engine.safe_output import SafeText
 
-        return SafeText.const("x")
+class _StrictSlots(dict):
+    """Exactly the slots a call passes: a name the message reads that the call lacks is an error."""
 
 
-def test_every_message_builds_typed_text_from_its_own_slots() -> None:
+def test_every_message_renders_with_exactly_the_slots_its_callers_pass() -> None:
+    from decoy_engine.safe_output import SafeText, strict_checks
+
+    sites = _fields_at_call_sites()
+    for name, fieldsets in sites.items():
+        code = getattr(registry, name)
+        for keys in fieldsets or [frozenset()]:
+            slots = _StrictSlots({key: SafeText.const("x") for key in keys})
+            with strict_checks():
+                text = code.build(SafeText, slots)
+            assert type(text) is SafeText, name
+            assert "<withheld>" not in str(text), name
+
+
+def test_a_message_that_reads_a_slot_its_callers_do_not_pass_is_seen() -> None:
+    from decoy_engine.safe_output import SafeText, strict_checks
+
+    misspelled = registry.Code(
+        "lang.syntax", lambda t, s: t.literal_template("unexpected {fund}", texts=s)
+    )
+    with strict_checks(), pytest.raises((KeyError, TypeError)):
+        misspelled.build(SafeText, _StrictSlots({"found": SafeText.const("x")}))
+
+
+def test_a_few_messages_render_exactly() -> None:
     from decoy_engine.safe_output import SafeText
 
-    for code in registry.DESCRIPTORS:
-        text = code.build(SafeText, _AnySlots())
-        assert type(text) is SafeText
-        assert str(text)
+    slots = _StrictSlots({"found": SafeText.const("seed")})
+    assert str(registry.SYNTAX_UNEXPECTED.build(SafeText, slots)) == "unexpected seed"
+    assert str(registry.SYNTAX_MAP_IN_EXPRESSION.build(SafeText, _StrictSlots())) == (
+        "an expression cannot hold a `{...}` map"
+    )
 
 
 def test_the_registry_is_public() -> None:
