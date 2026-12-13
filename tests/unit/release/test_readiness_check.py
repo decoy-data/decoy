@@ -159,6 +159,18 @@ def test_template_rows_are_complete():
         assert r["result"] == "" and r["evidence"] == "", r["id"]
 
 
+def test_docs_honesty_row_checks_only_facts_true_before_publication():
+    """Row 13 is a G7 row. The notice removal and the live installer need row 94 to publish
+    first, so G7 must not ask for them (RDOC-B1)."""
+    rows = {r["id"]: r for r in rc.parse_rows(TEMPLATE.read_text(encoding="utf-8"))}
+    criterion = " ".join(rows["13"]["criterion"].split())
+    assert "no longer carry" not in criterion
+    assert "serves the install script" not in criterion
+    assert "still carry" in criterion
+    assert "row 94" in criterion
+    assert "RDOC-D5C" in criterion
+
+
 def test_a_filled_template_passes_structure_and_release(capsys, env):
     code, out = _run(capsys, env[0], _fill(rows=_known_limit_rows()))
     assert code == 0, out

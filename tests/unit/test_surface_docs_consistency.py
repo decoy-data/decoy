@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import inspect
 import re
+import shlex
 from pathlib import Path
 
 import pytest
-from tests.command_tree import registry
+from tests.command_tree import PUBLIC_DEFAULT_COMMANDS, options, registry
 from tests.sentry._ratchet import load_allowlist
 
 from decoy.__main__ import _ROOT_HELP, app
@@ -31,6 +32,7 @@ from decoy.__main__ import _ROOT_HELP, app
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SRC_ROOT = REPO_ROOT / "src" / "decoy"
 README = REPO_ROOT / "README.md"
+INSTALL_GUIDE = REPO_ROOT / "docs" / "install.md"
 
 # ---------------------------------------------------------------------------
 # Deliberate omissions. These are the registered top-level commands that are
@@ -344,3 +346,126 @@ def test_extractor_captures_every_option_spelling(decls, expected) -> None:
     def _cb(flag: bool = typer.Option(False, *decls)) -> None: ...
 
     assert _handler_surface(_cb) == [expected]
+
+
+# ---------------------------------------------------------------------------
+# Shell examples in the two first-contact docs (RDOC-B1, AT-B4).
+#
+# `README.md` and `docs/install.md` are the pages a new user copies commands from. Every
+# `decoy ...` command in their shell blocks must name a real command and only real long flags.
+# The flags come from the live Click tree (`tests.command_tree.options`), so the check cannot go
+# stale. Bare `decoy scan` and `decoy validate` run hidden handlers, resolved with the one
+# `PUBLIC_DEFAULT_COMMANDS` map. The web docs check the same thing over the vendored reference.
+# ---------------------------------------------------------------------------
+
+_SHELL_FENCE = re.compile(r"^```(?:sh|bash|console)\s*$\n(.*?)^```\s*$", re.M | re.S)
+_SEPARATORS = {"&&", "||", "|", ";"}
+_HIDDEN_FOR = {public: hidden for hidden, public in PUBLIC_DEFAULT_COMMANDS.items()}
+_ROOT_PATH: tuple[str, ...] = ()
+# Both docs held 22 commands when this was written; a lower count means the extractor broke.
+_MIN_DOC_COMMANDS = 20
+
+
+def _command_parts(text: str) -> list[str]:
+    """Each command in the shell blocks of `text` that starts with `decoy`, as one string.
+
+    A prompt is stripped, a trailing backslash joins the next line, a `#` comment is dropped and
+    the line is split at `&&`, `||`, `|` and `;`. A part counts only when its first word is `decoy`,
+    so `git -C ./decoy checkout` is not a command.
+    """
+    parts: list[str] = []
+    for block in _SHELL_FENCE.findall(text):
+        for line in re.sub(r"\\\n\s*", " ", block).splitlines():
+            line = line.strip().removeprefix("$ ")
+            try:
+                words = shlex.split(line, comments=True)
+            except ValueError:
+                words = line.split()
+            current: list[str] = []
+            for word in [*words, ";"]:
+                if word in _SEPARATORS:
+                    if current[:1] == ["decoy"]:
+                        parts.append(" ".join(current))
+                    current = []
+                else:
+                    current.append(word)
+    return parts
+
+
+def _accepted_flags(path: tuple[str, ...]) -> set[str]:
+    flags = {"--help"}
+    for opt in options():
+        if opt.cmd.path == path:
+            flags.update(name for name in opt.spellings if name.startswith("--"))
+    return flags
+
+
+def _unknown_in_command(command: str) -> list[str]:
+    """What is wrong with one `decoy ...` command: a phantom command or an undefined long flag."""
+    after = command.removeprefix("decoy").strip()
+    named = _extract_path(after)
+    if named is not None and named not in VALID_TARGETS:
+        return [f"{command!r}: no such command {named!r}"]
+    path = tuple(named.split()) if named else _ROOT_PATH
+    path = _HIDDEN_FOR.get(path, path)
+    accepted = _accepted_flags(path)
+    problems = []
+    for word in after.split():
+        flag = word.split("=", 1)[0]
+        if flag.startswith("--") and flag not in accepted:
+            problems.append(f"{command!r}: {flag} is not an option of `decoy {named or ''}`")
+    return problems
+
+
+def _doc_command_problems(text: str) -> list[str]:
+    return [p for command in _command_parts(text) for p in _unknown_in_command(command)]
+
+
+def test_shell_examples_in_readme_and_install_guide_use_real_commands_and_flags() -> None:
+    problems: list[str] = []
+    checked = 0
+    for doc in (README, INSTALL_GUIDE):
+        text = doc.read_text(encoding="utf-8")
+        checked += len(_command_parts(text))
+        problems += [f"{doc.name}: {p}" for p in _doc_command_problems(text)]
+    assert not problems, "\n".join(problems)
+    assert checked >= _MIN_DOC_COMMANDS, (
+        f"only {checked} commands read; the extractor stopped matching"
+    )
+
+
+_FIXTURE = """
+```sh
+$ decoy upgrade --check --version 0.2.0 && decoy --version
+decoy scan data.csv --no-header --json
+decoy validate pipeline.yaml --fail-on-warning
+decoy run pipeline.yaml \\
+  --no-native --mask-secret env:DECOY_MASK_SECRET   # keyed columns
+git -C ./decoy checkout "v1" --frobnicate
+```
+"""
+
+
+def test_doc_command_check_accepts_real_commands_and_resolves_hidden_defaults() -> None:
+    assert _command_parts(_FIXTURE) == [
+        "decoy upgrade --check --version 0.2.0",
+        "decoy --version",
+        "decoy scan data.csv --no-header --json",
+        "decoy validate pipeline.yaml --fail-on-warning",
+        "decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET",
+    ]
+    assert _doc_command_problems(_FIXTURE) == []
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "decoy upgrade --frobnicate",
+        "decoy run pipeline.yaml --no-nativ",
+        "decoy scan data.csv --not-a-flag",
+        "decoy --not-a-root-flag",
+        "decoy frobnicate data.csv",
+    ],
+)
+def test_doc_command_check_rejects_a_phantom_command_or_flag(line: str) -> None:
+    assert _doc_command_problems(f"```sh\n{line}\n```\n"), line

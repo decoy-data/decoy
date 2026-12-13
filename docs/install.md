@@ -30,11 +30,11 @@ line, you can go on. Then check the install:
 
 ```sh
 decoy --version
-decoy doctor
+decoy info
 ```
 
-`decoy doctor` confirms the bundled Python, the engine, and a **present, healthy** native
-companion.
+`decoy info` prints `native: present, healthy` when the native companion works. Use
+`decoy doctor` for runtime diagnostics.
 
 ## Supported platforms
 
@@ -109,7 +109,9 @@ checked there (no network by design); the pinned-key signature is still enforced
 invocation of a *managed* runtime, not only at install: if it is removed or becomes
 ABI-mismatched afterwards, every command except `decoy upgrade` (the repair path) and
 `--version`/`--help` refuses loudly with exit code 3 and points at `decoy upgrade --force`.
-A pip/dev install is never guarded; it keeps the engine's optional-accelerator contract.
+This guard covers a managed runtime only. It does not apply to a pip or dev install. A default
+`decoy run` on such an install still refuses when the companion is absent; see
+[Install from source](#install-from-source).
 
 ## Upgrading
 
@@ -380,9 +382,11 @@ neither counts nor removes them. Remove one only when no Decoy process of your u
 ## Install from source
 
 Use this path to read, test or change Decoy. It is not the supported way to run Decoy.
-A source install does not carry the signed bundle: it has no bundled Python and no
-verified native companion, so the engine keeps its optional-accelerator behavior and runs
-can be slower. Use the bundle above for real work.
+A source install does not carry the signed bundle: it has no bundled Python and no native
+companion. A default `decoy run` then refuses before it reads any row, with the reason code
+`native_required_absent`. Add `--no-native` to run on the Python path, which can be slower.
+Or install a companion built from the pinned engine tag (see "Optional native companion"
+below). Use the bundle above for real work.
 
 You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
 refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
@@ -416,6 +420,32 @@ From the parent directory, install both checkouts in editable mode:
 python -m pip install -e './decoy-engine' -e './decoy'
 decoy --version
 ```
+
+Run a pipeline from this install with the Python path:
+
+```sh
+decoy run pipeline.yaml --no-native
+```
+
+If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`), also pass a mask secret:
+
+```sh
+export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+```
+
+## Optional native companion
+
+To run without `--no-native`, build the companion from the same engine checkout. Install the
+Rust toolchain that the file `decoy-engine/decoy-engine-native/rust-toolchain.toml` pins, then
+run this from the parent directory with the virtual environment active:
+
+```sh
+python -m pip install ./decoy-engine/decoy-engine-native
+decoy info
+```
+
+`decoy info` prints `native: present, healthy` when the build worked.
 
 ## Optional tracing extra
 
