@@ -116,6 +116,29 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
+def run_reference(root: Path | None, name: str | None, yaml: Path | None) -> str:
+    """What to type after `decoy run` to reach the member file `init` writes at `yaml`.
+
+    The short member `name` only when `run`, started from the current folder, resolves that token
+    to this project's member: it is not read as a path (`parse_pipeline_token`'s rule), and the
+    project `run` finds (`DECOY_PROJECT`, else the walk from here) is the one holding the member.
+    Otherwise the member file's path, which `run` reads as a path from anywhere.
+    """
+    path_text = "-" if yaml is None else str(yaml)
+    if root is None or name is None or yaml is None:
+        return path_text
+    if looks_like_path(name) or os.path.isfile(name):
+        return path_text
+    failure: LayoutError | None = None
+    same = False
+    try:
+        found = find_project(None, _env_project())
+        same = not found.implicit and same_path(found.root, root)
+    except LayoutError as exc:
+        failure = exc
+    return path_text if failure is not None or not same else name
+
+
 def _require_readable_file(raw: str) -> None:
     """Click's `exists`, `dir_okay=False` and `readable` checks, kept for every path token."""
     path = Path(raw)

@@ -171,6 +171,66 @@ def test_a_preset_in_a_project_writes_a_decoy_member(project: Path) -> None:
     assert _printed_run_argv(text)[1] == "orders"  # the name `decoy run` takes in a project
 
 
+def _run_printed(text: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Execute the header's run line unchanged from the current folder, as a user would."""
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    ran = runner.invoke(app, _printed_run_argv(text))
+    assert ran.exit_code == 0, ran.output
+
+
+def _masked_outputs(root: Path) -> list[Path]:
+    return [p for p in root.rglob("*.csv") if p.name != "transactions.csv"]
+
+
+def _assert_masked(outputs: list[Path]) -> None:
+    assert len(outputs) == 1, outputs
+    masked = pd.read_csv(outputs[0], dtype=str)
+    assert len(masked) == len(_CARDS)
+    assert not set(masked["card_number"]) & set(_CARDS)
+
+
+def test_the_run_line_reaches_the_member_of_an_explicitly_selected_project(
+    workdir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M-B8c: print the short name though `run` would pick the current folder's project."""
+    here, there = workdir / "a", workdir / "b"
+    for folder in (here, there):
+        assert runner.invoke(app, ["project", "new", str(folder)]).exit_code == 0
+    _transactions(workdir)
+    monkeypatch.chdir(here)
+    result = runner.invoke(
+        app,
+        [
+            *("--project", str(there), "init", "orders", "--preset", "pci", "--quiet"),
+            *("--source", str(workdir / "transactions.csv")),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    written = there / "pipelines" / "orders" / "pipeline.decoy"
+    text = written.read_text(encoding="utf-8")
+    assert _printed_run_argv(text)[1] == str(written)  # not `orders`: `run` would read project a
+    _run_printed(text, monkeypatch)
+    _assert_masked(_masked_outputs(there))
+    assert _masked_outputs(here) == []
+
+
+def test_the_run_line_reaches_a_member_whose_name_ends_in_a_pipeline_suffix(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M-B8c: print `orders.yaml`, which `run` reads as a file path, not a member name."""
+    _transactions(project)
+    result = _init(
+        "orders.yaml", "--preset", "pci", "--quiet", "--source", str(project / "transactions.csv")
+    )
+    assert result.exit_code == 0, result.output
+    members = [p for p in (project / "pipelines").rglob("pipeline.*")]
+    assert len(members) == 1, members
+    text = members[0].read_text(encoding="utf-8")
+    assert _printed_run_argv(text)[1] == str(members[0])
+    _run_printed(text, monkeypatch)
+    _assert_masked(_masked_outputs(project))
+
+
 def test_the_yaml_flag_writes_the_yaml_member_byte_for_byte(project: Path) -> None:
     result = _init("orders", "--preset", "minimal", "--yaml", "--quiet")
     assert result.exit_code == 0, result.output

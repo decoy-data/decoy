@@ -147,6 +147,7 @@ from decoy.cli.io._pipelines import (
     pipeline_option,
     resolve_pipeline,
     run_history,
+    run_reference,
 )
 from decoy.cli.io._placement import (
     RESULT_PREFIX,
@@ -395,6 +396,7 @@ __all__ = [
     "run_history",
     "run_id_folder",
     "run_outputs",
+    "run_reference",
     "run_report",
     "sample_target_format",
     "scan_gate_refusals",

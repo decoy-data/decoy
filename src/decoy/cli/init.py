@@ -32,7 +32,7 @@ from decoy._safe_messages import text_of
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
-from decoy.cli.io import explicit_project, shown_path
+from decoy.cli.io import explicit_project, run_reference, shown_path
 from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (
     OUTPUT_EXISTS,
@@ -434,7 +434,11 @@ def _init(
     ):
         refuse(state, init_text.snapshot_is_yaml())
     # What the user types next: the pipeline's name in a project, else the file.
-    next_ref = destination.name if destination.is_member and destination.name else str(out)
+    next_ref = (
+        run_reference(destination.root, destination.name, destination.yaml)
+        if destination.is_member and destination.name
+        else str(out)
+    )
     shown = shown_path(out) if destination.yaml is not None else "-"
 
     # A CSV with the generate preset fits a snapshot and writes it with the config.
