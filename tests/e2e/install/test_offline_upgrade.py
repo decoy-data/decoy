@@ -82,7 +82,7 @@ class Host:
 
     def current(self) -> str | None:
         link = self.home / "current"
-        return os.readlink(link).rsplit("/", 1)[-1] if link.is_symlink() else None
+        return link.readlink().name if link.is_symlink() else None
 
     def versions(self) -> list[str]:
         folder = self.home / "versions"
@@ -285,31 +285,36 @@ def test_a_write_into_the_project_during_the_installer_fails_the_rollback_test(
 
 
 # ------------------------------------------------------------------ target home (guide, custom location)
-def test_the_guide_tells_a_custom_location_to_name_both_directories() -> None:
+def test_the_guide_sets_a_custom_location_before_the_install_command() -> None:
     text = guide_section(UPGRADE_HEADING)
-    assert "DECOY_HOME" in text and "DECOY_BIN_DIR" in text
-    assert "absolute" in text
+    step = text.index("export DECOY_HOME=")
+    assert text.index("export DECOY_BIN_DIR=") > step
+    assert step < text.index("install.sh --version")
+    assert "absolute" in text[:step]
+    assert 'DECOY_HOME="' not in text  # no per-command prefix
 
 
-def test_a_custom_home_is_upgraded_when_both_variables_are_on_the_command_line(
+def test_a_custom_location_exported_once_covers_the_upgrade_and_the_rollback(
     host: Host, tmp_path: Path
 ) -> None:
-    """The guide's command runs from a new folder, so a custom location is named on the same line.
-    The default home (under a fake HOME) must stay untouched."""
+    """The guide has the reader export both variables, so every later command inherits them. The
+    default launcher under a fake HOME must never be created, and the custom launcher serves each version."""
     fake_home = tmp_path / "fake-home"
     fake_home.mkdir()
-    env = {k: v for k, v in host.env.items() if k not in ("DECOY_HOME", "DECOY_BIN_DIR")}
-    env["HOME"] = str(fake_home)
-    command = guide_install_command(UPGRADE_HEADING, NEW)
-    named = f'DECOY_HOME="{host.home}" DECOY_BIN_DIR="{host.env["DECOY_BIN_DIR"]}" {command}'
+    default_launcher = fake_home / ".local" / "bin" / "decoy"
+    env = dict(host.env, HOME=str(fake_home))  # DECOY_HOME and DECOY_BIN_DIR stay exported
 
-    unnamed = run_offline(command, _next_release(host), env)
-    assert unnamed.returncode != 0
-    assert "replace_no_existing_install" in unnamed.stderr
-    assert host.current() == OLD
-
-    done = run_offline(named, _four_release(host, "third"), env)
-
-    assert done.returncode == 0, done.stderr
+    upgraded = run_offline(guide_install_command(UPGRADE_HEADING, NEW), _next_release(host), env)
+    assert upgraded.returncode == 0, upgraded.stderr
     assert host.current() == NEW
+    assert NEW in launcher_version(env)
+
+    rolled = _run(
+        ["unshare", "-rn", sys.executable, "-I", "-B", "-c", _ROLLBACK, OLD], REPO_ROOT, env
+    )
+    assert rolled.returncode == 0, rolled.stdout + rolled.stderr
+
+    assert host.current() == OLD
+    assert not default_launcher.exists() and not default_launcher.is_symlink()
     assert not (fake_home / ".decoy").exists()
+    assert launcher_version(env).endswith(OLD)

@@ -234,7 +234,21 @@ silently with no network.
 ## Offline / air-gapped upgrade
 
 Use this to move a host that has Decoy and no network to a newer version, or to a bundle you
-carried in. Collect the same four files as for the offline install, for the version you want:
+carried in.
+
+If you installed Decoy with a custom location, set both locations in this shell first. Both must
+match the install, and both must be absolute paths. Every later command in this section reads
+them, including the rollback.
+
+```sh
+export DECOY_HOME=/absolute/path
+export DECOY_BIN_DIR=/absolute/path
+```
+
+With nothing set, the commands work on the default install in `~/.decoy` and `~/.local/bin`.
+You run the upgrade from a new directory, so a relative path would point somewhere else.
+
+Collect the same four files as for the offline install, for the version you want:
 the rendered installer `install.sh`, the bundle `decoy-<version>-<target>.tar.gz`, and its
 two sidecars `.sha256` and `.sig`. Copy all four into one new, empty directory on the host.
 Use the installer that was rendered for this release, because it has the release key pinned.
@@ -244,14 +258,6 @@ and `<target>` with the real values, for example `0.2.0` and `linux-x86_64`:
 ```sh
 DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --version "<version>" --replace
 ```
-
-This upgrades the default install in `~/.decoy`. If you installed with `DECOY_HOME` or
-`DECOY_BIN_DIR`, name the same two places again. Write each as an absolute path, on the same
-command line as the command above, in front of `DECOY_LOCAL_BUNDLE`. For example, start the
-line with `DECOY_HOME="/opt/decoy" DECOY_BIN_DIR="/opt/decoy-bin"`. You run the command from a
-new directory, so a relative path would point somewhere else. A setting you made for one earlier
-command does not carry over. Without it the command works on the default home, and refuses
-if there is no install there.
 
 The new runtime lands beside the old ones and `current` moves to it. Nothing is deleted. The
 previous version stays on disk.
@@ -273,8 +279,9 @@ this host. It does not compare that version with the one you run, so a bundle th
 than the installed one installs as a downgrade. The one exception is a bundle from before
 `--replace` existed: its installer helper cannot replace an install, and the command refuses.
 
-To go back, run `decoy upgrade --version "<previous-version>"`. While that version is
-retained, this needs no network (see Offline-rollback policy above).
+To go back, run `decoy upgrade --version "<previous-version>"` in the same shell. It reads
+`DECOY_HOME` and `DECOY_BIN_DIR` too, so it rewrites the launcher you set, not another one. While
+that version is retained, this needs no network (see Offline-rollback policy above).
 
 ## Uninstall
 
