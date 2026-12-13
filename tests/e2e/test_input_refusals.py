@@ -158,6 +158,7 @@ HOSTILE = [
     "https://hooks.invalid/services/T/B/MARKER_PW",
     "https:/hooks.invalid/services/T/B/MARKER_PW",
     "s3:MARKER_PW/x",
+    "\\/MARKER_PW/x",
     "\\\\host\\share\\MARKER_PW",
 ]
 

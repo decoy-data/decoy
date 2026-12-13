@@ -440,6 +440,9 @@ def test_echoable_operand_keeps_an_ordinary_path(operand: str) -> None:
         "s3:bucket/x",
         "\\\\host\\share\\x",
         "//host/share/x",
+        "\\/host/x",
+        "/\\host/x",
+        "a/\\b",
         "a\tb",
     ],
 )

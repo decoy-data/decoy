@@ -224,15 +224,16 @@ def echoable_operand(raw: str) -> str:
 
     An allowlist, not a scanner. The text is shown only when every character is a letter, a digit
     or one of ` ._-/\\:~+,=`, and it has no `@`, no `//` after its first character, no leading
-    `//` or `\\\\` (a UNC path), and no scheme of two or more characters before a `:`. That keeps
-    an ordinary path (`C:/data.csv`, `data/in.csv`, `/srv/x`) and drops every spelling of a URL
+    `//` (a UNC path; a backslash counts as `/`), and no scheme of two or more characters before
+    a `:`. That keeps an ordinary path (`C:/data.csv`, `data/in.csv`, `/srv/x`) and drops every spelling of a URL
     with a credential or a secret path, whatever a parser would make of it.
     """
+    norm = raw.replace("\\", "/")  # a backslash is a separator too: `\/h`, `/\h`, `a/\b`
     if (
         raw
-        and not raw.startswith(("//", "\\\\"))
+        and not norm.startswith("//")
         and "@" not in raw
-        and "//" not in raw[1:]
+        and "//" not in norm[1:]
         and _ECHO_SCHEME.search(raw) is None
         and all(ch.isalnum() or ch in _ECHO_EXTRA for ch in raw)
     ):
