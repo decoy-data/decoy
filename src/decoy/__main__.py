@@ -19,7 +19,7 @@ from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
-from decoy.cli.exit_codes import _EXIT_CRASH, exit_code_for
+from decoy.cli.exit_codes import _EXIT_CRASH, _EXIT_INTERRUPTED, EXIT_INPUT, exit_code_for
 from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
 from decoy.cli.fit import FIT_EPILOG
@@ -96,7 +96,34 @@ Run `decoy --install-completion` to enable shell tab completion.
 _USAGE_ERROR = typer.BadParameter.__base__
 
 # Exceptions Click and Typer already turn into a clean exit. The guard must not touch them.
-_PASS_THROUGH = (typer.Exit, typer.Abort, _USAGE_ERROR, EOFError)
+# Ctrl-C and end of input are not here: `_prompt_exit` handles them first.
+_PASS_THROUGH = (typer.Exit, typer.Abort, _USAGE_ERROR)
+
+
+def _no_input_text() -> "SafeText":
+    """The one fixed line for end of input at a prompt (no data, no names)."""
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "no input at the prompt; pass the value as a flag or run in a terminal", names={}
+        ),
+    )
+
+
+def _prompt_exit(exc: BaseException) -> int | None:
+    """The exit code for Ctrl-C or end of input, else None.
+
+    Click's prompt raises `Abort` for both and keeps the real cause in `__context__`. A bare
+    `Abort` is a "no" answer and keeps Click's own exit. Never raises.
+    """
+    cause = exc.__context__ if isinstance(exc, typer.Abort) else exc
+    if isinstance(cause, KeyboardInterrupt):
+        return _EXIT_INTERRUPTED
+    if isinstance(cause, EOFError):
+        return EXIT_INPUT
+    return None
 
 
 _SEEN_CTXS = "decoy.guard.contexts"
@@ -173,9 +200,10 @@ class _GuardedGroup(TyperGroup):
     """Root group that keeps a Python traceback from reaching the user.
 
     An unexpected `Exception` from any command prints `error: internal error (<ClassName>)`
-    and exits 1. `--verbose` adds the traceback; `DECOY_DEBUG=1` re-raises untouched (the
-    test suite sets it). `KeyboardInterrupt` and `SystemExit` are not `Exception`s and go to
-    Click as before. A closed pipe (EPIPE) also goes to Click; every other `OSError` is a crash.
+    and exits 3. `--verbose` adds the traceback; `DECOY_DEBUG=1` re-raises untouched (the
+    test suite sets it). Ctrl-C exits 130; end of input at a prompt exits 1 with a one-line
+    message. `SystemExit` goes to Click as before. A closed pipe (EPIPE) also goes to Click;
+    every other `OSError` is a crash.
     """
 
     def resolve_command(self, ctx: Any, args: list[str]) -> Any:
@@ -188,6 +216,14 @@ class _GuardedGroup(TyperGroup):
         debug = safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
         try:
             return super().invoke(ctx)
+        except (KeyboardInterrupt, EOFError, typer.Abort) as exc:
+            prompt_exit = _prompt_exit(exc)
+            if prompt_exit is None:
+                raise
+            exit_code = prompt_exit
+            state = setup_output(json_=False, quiet=False, verbose=False)
+            if exit_code == EXIT_INPUT:
+                emit_error(state, ctx.invoked_subcommand or "decoy", _no_input_text())
         except _PASS_THROUGH:
             raise
         except Exception as exc:

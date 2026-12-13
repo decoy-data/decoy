@@ -46,9 +46,8 @@ EXIT_INPUT: int = 1
 """Command failed because the user gave bad input: a config that did not pass
 validation, a path that did not exist, a missing secret or source. The command line
 itself is valid (a wrong one is EXIT_USAGE). The fix is in what the request points at,
-not in the CLI itself. Also the exit of an
-internal error that escaped a command (`error: internal error (<Type>)`, see
-`_EXIT_CRASH`) and of an aborted prompt; stderr tells them apart."""
+not in the CLI itself. Also the exit of a prompt that got no input (end of input), which
+stderr names."""
 
 EXIT_USAGE: int = 2
 """The command line is wrong: an unknown command or flag, a missing argument, a bad flag
@@ -67,8 +66,8 @@ rewrite this was 2."""
 EXIT_RUNTIME: int = 3
 """A command caught a run-time failure and reports it: the engine raised an
 unexpected error, an output write failed, a temp file vanished mid-run. The fix
-is in the CLI or engine, not in the user's request. Limited to errors a command
-handles itself; an exception that escapes every command exits EXIT_INPUT (see
+is in the CLI or engine, not in the user's request. Also the exit of an
+internal error that escaped every command (`error: internal error (<Type>)`, see
 `_EXIT_CRASH`). Distinct from EXIT_INPUT so CI pipelines can route a handled
 runtime failure to a different alert."""
 
@@ -115,9 +114,8 @@ script can tell a partial delivery from a crash. Ranks between EXIT_INPUT and EX
 # would join the `decoy ci` taxonomy, and 130 must not.
 _EXIT_INTERRUPTED = 130
 
-# What the top-level crash handler exits with for an exception no command caught. It stays 1 because
-# shipped code and a sentry already pin it; naming it keeps docs and tests from guessing 3.
-_EXIT_CRASH = EXIT_INPUT
+# What the top-level crash handler exits with for an exception no command caught.
+_EXIT_CRASH = EXIT_RUNTIME
 
 # Highest precedence first: capacity, runtime, usage, input, partial, findings, warnings, ok. The one order
 # for any command that folds several outcomes into one exit (`decoy ci check` across checks,

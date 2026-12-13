@@ -115,7 +115,13 @@ def kind(code: int, err: str = "", out: str = "", **kw) -> str:
     return i6_exit.classify(code, out, err, **kw).kind
 
 
-@pytest.mark.parametrize("err", [CRASH_ERR, CRASH_VERBOSE, "", "Traceback (most recent call last)"])
+@pytest.mark.parametrize("err", [CRASH_ERR, CRASH_VERBOSE])
+def test_exit_3_crash_forms_are_findings_even_in_a_fault_cell(err: str) -> None:
+    verdict = i6_exit.classify(exit_codes.EXIT_RUNTIME, "", err, cell="disk", atomic_ok=True)
+    assert (verdict.kind, verdict.finding) == ("crash", True)
+
+
+@pytest.mark.parametrize("err", ["", "Traceback (most recent call last)"])
 def test_exit_1_crash_forms_are_always_findings(err: str) -> None:
     for expect in ("refusal", "success"):
         verdict = i6_exit.classify(exit_codes.EXIT_INPUT, "", err, expect=expect)

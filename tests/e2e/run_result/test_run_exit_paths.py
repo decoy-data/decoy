@@ -199,7 +199,7 @@ def test_post_try_crash_is_a_named_limit(tmp_path: Path, monkeypatch) -> None:
     argv = ["run", cfg, "--json", "--evidence-out", str(tmp_path / "e.json")]
     with boom:
         result = runner.invoke(app, argv)
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "internal error (OSError)" in result.stderr
     assert result.stdout == ""
     assert "zz_marker_exc" not in result.output

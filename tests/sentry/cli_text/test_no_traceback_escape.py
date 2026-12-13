@@ -1,9 +1,10 @@
 """AT-S1: no Python traceback reaches a user, whatever a command raises.
 
 `decoy.__main__._GuardedGroup.invoke` is the one choke point. It turns an unexpected
-`Exception` into `error: internal error (<ClassName>)` with exit 1, re-raises under
+`Exception` into `error: internal error (<ClassName>)` with exit 3, re-raises under
 `DECOY_DEBUG=1`, and lets the control-flow exceptions Click and Typer already handle
-(`typer.Exit`, `typer.Abort`, usage errors, `EOFError`, EPIPE) through untouched.
+(`typer.Exit`, a bare `typer.Abort`, usage errors, EPIPE) through untouched. Ctrl-C exits 130
+and end of input at a prompt exits 1, whether Click wrapped them in `Abort` or not.
 
 The cells build a fresh `Typer(cls=_GuardedGroup)` with a callback and two commands (a
 one-command app ignores `cls`), then run the real root app for the usage-error exits.
@@ -60,9 +61,9 @@ def _run(exc: BaseException, *args: str):
     return runner.invoke(_guarded(exc), ["boom", *args])
 
 
-def test_crash_is_one_line_with_class_name_and_exit_1() -> None:
+def test_crash_is_one_line_with_class_name_and_exit_3() -> None:
     result = _run(RuntimeError(CANARY))
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "Traceback" not in result.output
     assert CANARY not in result.output
     assert "RuntimeError" in result.output
@@ -72,7 +73,7 @@ def test_crash_is_one_line_with_class_name_and_exit_1() -> None:
 
 def test_verbose_shows_traceback_and_row_data_note() -> None:
     result = _run(RuntimeError(CANARY), "--verbose")
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "Traceback" in result.output
     assert "may contain row data" in result.output
 
@@ -81,7 +82,7 @@ def test_verbose_shows_traceback_and_row_data_note() -> None:
 def test_verbose_text_after_double_dash_is_not_the_flag(args: tuple[str, ...]) -> None:
     # After `--` the token is a positional value; it must not turn on traceback output.
     result = _run(RuntimeError(CANARY), *args)
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "Traceback" not in result.output
     assert CANARY not in result.output
     assert "internal error" in result.output
@@ -104,7 +105,7 @@ def test_safe_exit_carries_no_original_exception() -> None:
     with pytest.raises(typer.Exit) as caught:
         with group.make_context("decoy", ["boom"]) as ctx:
             group.invoke(ctx)
-    assert caught.value.exit_code == 1
+    assert caught.value.exit_code == 3
     assert caught.value.__cause__ is None
     assert caught.value.__context__ is None
 
@@ -115,10 +116,9 @@ def test_safe_exit_carries_no_original_exception() -> None:
         (typer.Exit(4), 4),
         (typer.Abort(), 1),
         (typer.BadParameter("x"), 2),
-        (KeyboardInterrupt(), 130),
         (SystemExit(7), 7),
     ],
-    ids=["exit-4", "abort", "bad-parameter", "keyboard-interrupt", "system-exit-7"],
+    ids=["exit-4", "abort", "bad-parameter", "system-exit-7"],
 )
 def test_control_flow_exits_pass_through(exc: BaseException, code: int) -> None:
     result = _run(exc)
@@ -131,9 +131,9 @@ def test_control_flow_exits_pass_through(exc: BaseException, code: int) -> None:
     [OSError(errno.ENOSPC, "x"), FileNotFoundError("gone")],
     ids=["enospc", "file-not-found"],
 )
-def test_non_epipe_oserror_is_a_crash_exit_1(exc: OSError) -> None:
+def test_non_epipe_oserror_is_a_crash_exit_3(exc: OSError) -> None:
     result = _run(exc)
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "internal error" in result.output
     assert "Traceback" not in result.output
 
@@ -144,11 +144,61 @@ def test_broken_pipe_is_not_reported_as_internal_error() -> None:
     assert "internal error" not in result.output
 
 
-def test_eof_error_is_aborted() -> None:
-    result = _run(EOFError())
+def _abort_from(cause: BaseException) -> typer.Abort:
+    """The `Abort` Click's prompt raises: `raise Abort() from None` inside `except cause`."""
+    try:
+        try:
+            raise cause
+        except (KeyboardInterrupt, EOFError):
+            raise typer.Abort() from None
+    except typer.Abort as abort:
+        return abort
+    raise AssertionError("unreachable")
+
+
+_NO_INPUT = "no input at the prompt"
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [EOFError(), _abort_from(EOFError())],
+    ids=["bare-eof", "abort-from-eof"],
+)
+def test_eof_at_a_prompt_is_an_input_error(exc: BaseException) -> None:
+    result = _run(exc)
     assert result.exit_code == 1
-    assert "Aborted" in result.output
+    assert _NO_INPUT in result.output
+    assert "Aborted" not in result.output
     assert "internal error" not in result.output
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [KeyboardInterrupt(), _abort_from(KeyboardInterrupt())],
+    ids=["bare-ctrl-c", "abort-from-ctrl-c"],
+)
+def test_ctrl_c_exits_130(exc: BaseException) -> None:
+    result = _run(exc)
+    assert result.exit_code == 130
+    assert _NO_INPUT not in result.output
+    assert "internal error" not in result.output
+
+
+def test_a_declined_prompt_keeps_its_abort_exit() -> None:
+    # A "no" answer raises a bare Abort (no cause); it is not Ctrl-C and not end of input.
+    result = _run(typer.Abort())
+    assert result.exit_code == 1
+    assert _NO_INPUT not in result.output
+
+
+def test_prompt_exits_carry_no_original_exception() -> None:
+    group = typer.main.get_command(_guarded(_abort_from(EOFError())))
+    with pytest.raises(typer.Exit) as caught:
+        with group.make_context("decoy", ["boom"]) as ctx:
+            group.invoke(ctx)
+    assert caught.value.exit_code == 1
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
 
 
 def test_real_app_usage_errors_exit_2() -> None:
@@ -187,7 +237,7 @@ def test_console_script_crash_is_guarded_in_a_subprocess() -> None:
     )
     assert "InfoCrash" in done.stderr
     assert "Traceback" not in done.stderr
-    assert done.returncode == 1
+    assert done.returncode == 3
 
 
 def test_conftest_enables_decoy_debug() -> None:
@@ -230,7 +280,7 @@ def test_real_app_verbose_shows_traceback(cell: str, monkeypatch, tmp_path) -> N
     module, template = _REAL_CELLS[cell]
     _crash_in(monkeypatch, module)
     result = runner.invoke(app, [*_real_argv(template, tmp_path), "--verbose"])
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "Traceback" in result.output
     assert "may contain row data" in result.output
 
@@ -252,7 +302,7 @@ def test_real_app_verbose_text_as_option_value_is_not_the_flag(
     module, template = _REAL_CELLS[cell]
     _crash_in(monkeypatch, module)
     result = runner.invoke(app, [*_real_argv(template, tmp_path), *_VERBOSE_AS_VALUE[cell]])
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "Traceback" not in result.output
     assert CANARY not in result.output
     assert "internal error (RuntimeError)" in result.output
@@ -263,7 +313,7 @@ def test_real_app_crash_without_flag_is_one_line(cell: str, monkeypatch, tmp_pat
     module, template = _REAL_CELLS[cell]
     _crash_in(monkeypatch, module)
     result = runner.invoke(app, _real_argv(template, tmp_path))
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "Traceback" not in result.output
     assert "internal error (RuntimeError)" in result.output
 

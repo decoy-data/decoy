@@ -37,6 +37,8 @@ def test_named_constants_have_pinned_integer_values() -> None:
     assert exit_codes.EXIT_CAPACITY == 5
     assert exit_codes.EXIT_PARTIAL == 6
     assert exit_codes.EXIT_WARNINGS == 7
+    assert exit_codes._EXIT_CRASH == 3
+    assert exit_codes._EXIT_INTERRUPTED == 130
     # __all__ covers exactly the public names; any rename of an
     # existing constant or addition of a new public symbol must update
     # __all__ deliberately rather than slip through.
