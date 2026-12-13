@@ -251,9 +251,11 @@ def main(argv: list[str] | None = None) -> int:
             rundir = work / "run"
             rundir.mkdir()
             shutil.copy(REPO_ROOT / "examples" / "generate_example.yaml", rundir / "gen.yaml")
-            run = subprocess.run([str(launcher), "run", "gen.yaml"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
-            produced = (rundir / "customers.csv").exists()
-            check("case1.run", run.returncode == 0 and produced, "customers.csv produced" if produced else run.stderr[-200:])
+            run = subprocess.run([str(launcher), "run", "gen.yaml", "--json"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
+            # A run writes into out/<pipeline>/<run id>/; the payload names the files it wrote.
+            outputs = run_outputs(run.stdout, rundir) if run.returncode == 0 else None
+            produced = any(path.name == "customers.csv" for path in outputs or [])
+            check("case1.run", produced, "customers.csv produced" if produced else run.stderr[-200:])
         else:
             check("case1.version", False, "no launcher")
             check("case1.run", False, "no launcher")
