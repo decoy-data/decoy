@@ -215,19 +215,19 @@ def test_reference_lists_every_native_code_the_refusal_tests_assert() -> None:
     ):
         assert code in text, code
     assert "writes no output" in text
-    assert "every refusal exits 1" in text
+    assert "A refusal from the native checks before or after the run exits 1" in text
 
 
 def test_reference_points_tokenize_users_to_the_tokenize_command() -> None:
     text = " ".join(
         (_option_text("--vault"), _option_text("--mask-secret"), _option_text("--native"))
     )
-    # ---- the shipped example: a configured secret reference and --mask-secret ----------------
+    assert TOKENIZE in text
     assert "decoy tokenize" in text
     assert "exit 3" in text
 
 
-# ---- the install guide's run commands against the shipped example --------------------------
+# ---- the shipped example: a configured secret reference and --mask-secret ------------------
 
 EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "mask_example.yaml"
 _EXAMPLE_COLUMNS = (
