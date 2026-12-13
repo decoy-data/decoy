@@ -236,6 +236,15 @@ def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
     assert "runs on pandas and prints the fallback notice" not in native
     assert "install the companion and eligible jobs speed up automatically" not in native
     assert "Native-on-when-present" not in native
+    assert "On a source install, rerun with --no-native to use Python" in native
+    assert "repair it with `decoy upgrade --force`" in native
+    assert "No install path exists yet" not in native
+    assert "The signed Decoy bundle includes the matching native companion" in native
+    assert 'follow "Optional native companion" in docs/install.md' in native
+    assert "decoy run CONFIG --no-native" in native
+    assert "the Arrow lane ran without executing a compiled kernel" in native
+    assert "`chunked stream (pandas)` if no table ran a compiled kernel" in native
+    assert "`chunked stream (mixed)` if another table did" in native
 
 
 def test_chunked_text_matches_the_strict_stream_surface():
