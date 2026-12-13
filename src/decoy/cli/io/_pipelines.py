@@ -151,7 +151,7 @@ def path_problem(
     prints or exits. The caller raises it after parsing, and the crash guard renders it once.
     """
     try:
-        is_dir = stat.S_ISDIR(os.stat(raw).st_mode)
+        is_dir = stat.S_ISDIR(Path(raw).stat().st_mode)
     except OSError:  # absent, or a name the system cannot look up (too long): as Click treats it
         return InputPathRefusal(INPUT_MISSING.error(path=_operand(raw))) if exists else None
     if is_dir and not dir_okay:
