@@ -366,6 +366,11 @@ def test_builder_arguments_parse_without_a_toml_reader(monkeypatch):
     import importlib
     import sys
 
+    import packaging_tools
+
+    # The fresh import also rebinds the package attribute; restore it so later tests that patch
+    # `build_bundle` patch the module the release code imports.
+    monkeypatch.setattr(packaging_tools, "build_bundle", build_bundle)
     monkeypatch.setitem(sys.modules, "tomllib", None)
     monkeypatch.setitem(sys.modules, "tomli", None)
     monkeypatch.delitem(sys.modules, "packaging_tools.build_bundle", raising=False)
