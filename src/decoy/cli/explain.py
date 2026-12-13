@@ -332,7 +332,7 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "native": _Topic(
         name="native",
-        summary="Native-on-when-present: a compiled kernel speeds up masking when installed.",
+        summary="A default run needs the native companion; --no-native is the Python opt-out.",
         body=(
             "A plain, non-chunked, mask-only `decoy run` (or `decoy.mask()`) on a\n"
             "single non-FK table whose declared source format is csv, parquet or\n"
@@ -348,8 +348,8 @@ _TOPICS: dict[str, _Topic] = {
             "                                      so a table masked only with them\n"
             "                                      lands here at best.\n"
             "  pandas (legacy adapter)             the job did not qualify for either.\n\n"
-            "No flag is needed for the first two -- install the companion and\n"
-            "eligible jobs speed up automatically.\n\n"
+            "A default run needs a healthy companion and refuses without one (see\n"
+            "below). With one, eligible jobs take the first two routes with no flag.\n\n"
             "  --native      Require that a compiled kernel actually ran. Refuses\n"
             "                up front on --chunked, a generate/mixed config, or an\n"
             "                absent/broken companion; refuses AFTER the run, before\n"
@@ -358,13 +358,13 @@ _TOPICS: dict[str, _Topic] = {
             "                or a table masked only with passthrough/redact/truncate:\n"
             "                those get the unified-slice speedup by default but can\n"
             "                never satisfy --native on their own).\n"
-            "  --no-native   Force the legacy pandas adapter, bypassing the native\n"
-            "                lane entirely -- the rollback if something looks wrong.\n\n"
-            "A present-but-broken companion (a bad build, a mismatched ABI) does not\n"
-            "refuse a default run: it runs on pandas and prints the fallback notice.\n"
-            "`--native` still refuses it, and `--no-native` runs the legacy adapter with\n"
-            "a warning. The same holds for `--chunked`: each table whose kernel fails to\n"
-            "load runs on pandas and the Route line says `chunked stream (pandas)`.\n\n"
+            "  --no-native   The explicit Python opt-out: run on the legacy pandas\n"
+            "                adapter, bypassing the native lane entirely.\n\n"
+            "A default run refuses an absent or an unusable companion (a bad build, a\n"
+            "mismatched ABI) before it reads rows, and the message says to rerun with\n"
+            "--no-native. `--native` refuses the same states. With a healthy companion,\n"
+            "a --chunked table whose kernel fails to load still runs on pandas and the\n"
+            "Route line says `chunked stream (pandas)`.\n\n"
             "No install path exists yet: decoy-engine-native has no PyPI release, so\n"
             "there is no `decoy-cli[native]` extra and no published wheel to point at\n"
             "(the engine repo's native-companion.yml CI workflow builds one per\n"

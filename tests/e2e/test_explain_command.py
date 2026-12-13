@@ -225,6 +225,19 @@ def test_chunked_text_says_chunked_can_run_compiled_kernels():
     assert "--no-native forces pandas on both" in substrate
 
 
+def test_native_topic_gives_default_refusal_and_opt_out_for_both_states():
+    """RDOC-B2: a default run refuses an absent or an unusable companion before it reads rows;
+    `--no-native` is the explicit Python opt-out. The topic must not say it falls back."""
+    native = _flat("explain", "native")
+    assert "A default run refuses an absent or an unusable companion" in native
+    assert "before it reads rows" in native
+    assert "rerun with --no-native" in native
+    assert "does not refuse a default run" not in native
+    assert "runs on pandas and prints the fallback notice" not in native
+    assert "install the companion and eligible jobs speed up automatically" not in native
+    assert "Native-on-when-present" not in native
+
+
 def test_chunked_text_matches_the_strict_stream_surface():
     """RUN-STREAM S2b: `--chunked` is the strict stream of the one pipeline call. A fixed_width
     SOURCE streams; a fixed_width TARGET and CSV inside a zip or tar archive are still refused."""

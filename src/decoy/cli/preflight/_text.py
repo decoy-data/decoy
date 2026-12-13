@@ -193,7 +193,8 @@ def native_unusable(reason: object, expected: object, actual: object) -> SafeTex
     return _typed(
         SafeText.literal_template(
             "native companion present but not usable ({reason}) -- expected ABI {expected}, got "
-            "'{actual}'. A default run falls back to Python; --native refuses.",
+            "'{actual}'. A default run refuses before reading rows; rerun with --no-native to run on "
+            "Python.",
             names={
                 "reason": token_slot(str(reason)),
                 "expected": token_slot(str(expected)),
@@ -207,7 +208,10 @@ def native_absent() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.const("native companion not installed; masking runs on the Python fallback.")
+        SafeText.const(
+            "native companion not installed. A default run refuses before reading rows; "
+            "rerun with --no-native to run on Python."
+        )
     )
 
 
