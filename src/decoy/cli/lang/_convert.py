@@ -106,7 +106,12 @@ def _warn_if_ambiguous(state: OutputState, output: Path) -> None:
 
 def convert_command(
     file: Path = typer.Argument(
-        ..., help="A YAML pipeline, or a .decoy pipeline.", show_default=False
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="A YAML pipeline, or a .decoy pipeline.",
+        show_default=False,
     ),
     output: Path | None = typer.Option(
         None, "--output", "-o", help="Write the result to this file instead of stdout."

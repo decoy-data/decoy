@@ -127,13 +127,19 @@ _COLLAPSED_URL = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*):/(?!/)")
 INPUT_REFUSALS_META = "decoy.input.refusals"
 
 
+def is_url_operand(raw: str | Path) -> bool:
+    """Whether a command-line operand is URL text. `Path` folds `https://u:p@h/x` into
+    `https:/u:p@h/x`, so that form is read back too."""
+    text = str(raw)
+    return is_uri(text) or is_uri(_COLLAPSED_URL.sub(r"\1://", text))
+
+
 def _operand(raw: str | Path) -> Phrase | RawPath:
     """What a refusal names: the fixed word `a URL` for URL text (never its credentials), else
-    the path as given. `Path` folds `https://u:p@h/x` into `https:/u:p@h/x`, so that is read back."""
-    text = str(raw)
-    if is_uri(text) or is_uri(_COLLAPSED_URL.sub(r"\1://", text)):
+    the path as given."""
+    if is_url_operand(raw):
         return Phrase.URL
-    return RawPath(text)
+    return RawPath(str(raw))
 
 
 def path_problem(

@@ -203,12 +203,13 @@ def _parsed_json(ctx) -> bool:
 def _command_name(ctx) -> str:
     """The user-facing command path of the leaf that failed: `report vault`, `scan`, `fit`.
 
-    Hidden default commands (`scan _scan`, `validate _gate`) are named as the user typed them.
+    Built from the parsed descendant contexts, never from `command_path`: under `python -m decoy`
+    the root's program name is several words. The root and the hidden default commands
+    (`scan _scan`, `validate _gate`) are left out.
     """
     seen = ctx.meta.get(_SEEN_CTXS, [])
-    leaf = seen[-1] if seen else ctx
-    words = leaf.command_path.split()[1:]
-    return " ".join(w for w in words if not w.startswith("_")) or "decoy"
+    words = [c.info_name for c in seen[1:] if c.info_name and not c.info_name.startswith("_")]
+    return " ".join(words) or "decoy"
 
 
 def _env_flag_text(variable: str) -> "SafeText":

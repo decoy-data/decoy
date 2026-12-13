@@ -112,7 +112,7 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
     misleading; it is removed. ``--key-label`` is the only live source
     (doc/config mismatch fix, see `decoy explain keys`).
     """
-    if not master_key_hex:
+    if master_key_hex is None:
         return None
 
     raw = master_key_hex.strip()

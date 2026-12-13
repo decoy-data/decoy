@@ -47,7 +47,8 @@ See also: decoy report render, decoy report verify.
 def _show(
     evidence_file: Path = typer.Argument(
         ...,
-        exists=False,
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to an evidence manifest JSON (from `decoy run --evidence-out`).",
     ),
