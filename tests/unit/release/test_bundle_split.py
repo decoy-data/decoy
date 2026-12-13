@@ -18,9 +18,11 @@ VERSION = "1.0.0"
 TARGET = "linux-x86_64"
 TOP = f"decoy-{VERSION}-{TARGET}"
 # Member order of the archive the one-step `build_bundle` wrote before the split, recorded by
-# running that code on this fixture. It does not depend on the new code.
+# running that code on this fixture, plus the two legal files the bundle now carries at its root.
 NAMES_SIGNED: list[str] = [
     f"{TOP}/BUNDLE_INFO.json",
+    f"{TOP}/LICENSE.md",
+    f"{TOP}/NOTICE",
     f"{TOP}/decoy",
     f"{TOP}/manifest.json",
     f"{TOP}/manifest.json.sig",
@@ -37,6 +39,8 @@ NAMES_SIGNED: list[str] = [
 ]
 NAMES_UNSIGNED: list[str] = [
     f"{TOP}/BUNDLE_INFO.json",
+    f"{TOP}/LICENSE.md",
+    f"{TOP}/NOTICE",
     f"{TOP}/decoy",
     f"{TOP}/manifest.json",
     f"{TOP}/python",

@@ -13,11 +13,13 @@ import gzip
 import hashlib
 import io
 import json
+import re
 import tarfile
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -53,10 +55,37 @@ def installer_text(key: Ed25519PrivateKey, ssh_key: Ed25519PrivateKey | None = N
     )
 
 
-def sbom_document(version: str) -> dict:
-    """A minimal CycloneDX SBOM whose root component is the release."""
-    component = {"type": "application", "name": "decoy-cli", "version": version}
-    return {"bomFormat": "CycloneDX", "specVersion": "1.5", "metadata": {"component": component}}
+def _canonical(name: str) -> str:
+    """PEP 503 normalized name."""
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def sbom_document(version: str, components: tuple[tuple[str, str], ...] = ()) -> dict:
+    """A minimal CycloneDX 1.6 SBOM whose root component is the release, with ``components`` listed.
+    Each component's ``purl`` is the one the generator writes."""
+    root = {"type": "application", "name": "decoy-cli", "version": version}
+    document: dict = {
+        "bomFormat": "CycloneDX",
+        "specVersion": "1.6",
+        "metadata": {"component": root},
+    }
+    if components:
+        document["components"] = [
+            {
+                "type": "library",
+                "name": name,
+                "version": v,
+                "purl": f"pkg:pypi/{_canonical(name)}@{quote(v, safe='')}",
+            }
+            for name, v in components
+        ]
+    return document
+
+
+def target_dependency(target: str) -> tuple[str, str]:
+    """The one dependency a fixture bundle of ``target`` holds, so the targets differ. The name has a
+    "k" because U+212A (KELVIN SIGN) lowercases to it."""
+    return (f"dep-k-{target}", "1.0")
 
 
 def read_tar(path: Path) -> list[Member]:
@@ -100,21 +129,24 @@ class SetFixture:
     # The manifest bytes each `make_bundle` call wrote, and the expectations `make_set` builds once
     # from them. A cell never refreshes `expected`: the fixture must not vouch for its own change.
     manifests: dict[str, bytes] = field(default_factory=dict)
+    sbom_bytes: dict[str, bytes] = field(default_factory=dict)
     expected: ReleaseExpectations | None = None
 
     # ---- names
     def bundle(self, target: str) -> str:
         return f"decoy-{self.version}-{target}.tar.gz"
 
-    @property
-    def sbom(self) -> str:
-        return f"decoy-{self.version}-sbom.cdx.json"
+    def sbom_of(self, target: str) -> str:
+        return candidate.sbom_name(self.version, target)
+
+    def sboms(self) -> list[str]:
+        return [self.sbom_of(t) for t in self.targets]
 
     def bundles(self) -> list[str]:
         return [self.bundle(t) for t in self.targets]
 
     def primaries(self) -> list[str]:
-        return [*self.bundles(), "version.json", "install.sh", self.sbom]
+        return [*self.bundles(), "version.json", "install.sh", *self.sboms()]
 
     def path(self, name: str) -> Path:
         return self.dist / name
@@ -160,6 +192,11 @@ class SetFixture:
             )
         if statement is not None:
             (pin_dir / "key_rotation.json").write_bytes(statement)
+        # The bundle carries its own SBOM and the set file is a copy of it.
+        document = sbom_document(self.version, (target_dependency(target),))
+        self.sbom_bytes[target] = json.dumps(document).encode("utf-8")
+        (stage / build_bundle.SBOM_NAME).write_bytes(self.sbom_bytes[target])
+        self.path(self.sbom_of(target)).write_bytes(self.sbom_bytes[target])
         if mutate is not None:
             mutate(stage)
         manifest = manifest_mod.compute_manifest(stage, version=version, target=tgt)
@@ -226,7 +263,7 @@ class SetFixture:
         ``sidecars``: the sidecars of every primary and above. ``candidate``: the listing, the
         record and its signatures. ``sigs``: only the two candidate signatures."""
         if layer == "primaries":
-            for name in (*self.bundles(), "install.sh", self.sbom):
+            for name in (*self.bundles(), "install.sh", *self.sboms()):
                 self.sidecars(name)
             self.write_document()
             self.sidecars("version.json")
@@ -314,8 +351,7 @@ def make_set(
     for target in targets:
         fx.make_bundle(target)
     fx.path("install.sh").write_text(installer_text(key), encoding="utf-8")
-    fx.path(fx.sbom).write_text(json.dumps(sbom_document(version)), encoding="utf-8")
-    for name in (*fx.bundles(), "install.sh", fx.sbom):
+    for name in (*fx.bundles(), "install.sh", *fx.sboms()):
         fx.sidecars(name)
     fx.write_document()
     fx.sidecars("version.json")
@@ -326,6 +362,6 @@ def make_set(
         identity=SetIdentity(SHA, ENGINE_TAG, ENGINE_COMMIT),
         policy=DocumentPolicy(fx.serial, fx.generated, yanked, message),
         stage_manifests=dict(fx.manifests),
-        sbom=fx.path(fx.sbom).read_bytes(),
+        sboms=dict(fx.sbom_bytes),
     )
     return fx

@@ -297,10 +297,21 @@ def test_dev_profile_lock_is_refused(tmp_path):
     assert not out.exists()
 
 
-def test_no_arguments_sboms_the_certified_runtime_pin_list(tmp_path):
+def test_no_arguments_is_a_usage_error_and_writes_nothing(tmp_path):
+    """There is no default pin list: a bare call must not pick the certified profile."""
     _require_uv()
     r = subprocess.run(
-        ["bash", str(_SCRIPT)],
+        ["bash", str(_SCRIPT)], capture_output=True, text=True, cwd=tmp_path, check=False
+    )
+    assert r.returncode == 2
+    assert "usage:" in r.stderr
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_certified_pin_list_is_passed_by_name_and_written_to_the_default_output(tmp_path):
+    _require_uv()
+    r = subprocess.run(
+        ["bash", str(_SCRIPT), str(_RELEASE_PINS)],
         capture_output=True,
         text=True,
         cwd=tmp_path,
@@ -316,6 +327,13 @@ def test_no_arguments_sboms_the_certified_runtime_pin_list(tmp_path):
     assert sbom["metadata"]["component"]["name"] == "decoy-cli"
     # No dev tooling in the runtime SBOM.
     assert not {"pytest", "ruff", "mypy"} & {c["name"] for c in sbom["components"]}
+    checked = subprocess.run(
+        ["bash", str(_SCRIPT), "--validate", str(tmp_path / "sbom.cdx.json")],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert checked.returncode == 0, checked.stderr
 
 
 # --- hashed tool environment ------------------------------------------------
@@ -380,6 +398,24 @@ def test_every_component_has_a_pypi_purl_matching_its_name_and_version(tmp_path)
     assert sbom["components"]
     for c in sbom["components"]:
         assert c["purl"] == f"pkg:pypi/{_norm(c['name'])}@{c['version']}"
+
+
+def test_the_generator_percent_encodes_epoch_and_local_versions_as_expected_purl_says(tmp_path):
+    """The signer compares each purl with `expected_purl`; the real tool must agree with it."""
+    checks = _load_checks()
+    pins = tmp_path / "p.txt"
+    pins.write_text("widget==1!2.0\ngadget==2.1.0+cpu\n")
+    out = tmp_path / "sbom.cdx.json"
+    r = _run(pins, out)
+    assert r.returncode == 0, r.stderr
+    components = json.loads(out.read_text())["components"]
+    assert {c["version"] for c in components} == {"1!2.0", "2.1.0+cpu"}
+    for c in components:
+        assert c["purl"] == checks.expected_purl(c["name"], c["version"]), c["purl"]
+    assert {c["purl"] for c in components} == {
+        "pkg:pypi/widget@1%212.0",
+        "pkg:pypi/gadget@2.1.0%2Bcpu",
+    }
 
 
 def test_documented_commands_run(tmp_path):
