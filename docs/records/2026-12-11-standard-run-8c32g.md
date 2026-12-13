@@ -146,3 +146,117 @@ codes and amounts did not.
 The raw driver output (per-run timings, load averages, route probes) stays private. The driver
 and fixture generator are in the engine repository, branch `bench/standard-run-2026-12-11`,
 `scripts/bench-standard-run/`, commit `24cb62d229a5b5407170e8ac9752dafe0d06a60a`.
+
+## 9. Machine-readable copy
+
+The file `2026-12-11-standard-run-8c32g.json` in this folder is a public extract of the raw driver output. A `jq` filter builds each object from an allowed list of keys. Load averages, the cgroup path, the lock block, stderr tails, per-table and phase timings and other machine fields are left out. The extract adds a `schema` tag (`standard-run-record/v1`) and a `source` block. Nobody types a number into it. All six runs are kept: the warmup (label `warmup`) and the five measured runs.
+
+Source of the raw file:
+
+| Item | Value |
+|---|---|
+| Repository | `decoy-data/decoy-engine` |
+| Tag | `archive/bench/standard-run-2026-12-11` |
+| Commit | `24cb62d229a5b5407170e8ac9752dafe0d06a60a` |
+| Path | `scripts/bench-standard-run/results/2026-12-11-dell-8c32g.json` |
+| SHA-256 of the raw file | `1c36595295b88f4a05bac6d8b165990c89ce62ddd79d7f2d946e86eb96807422` |
+| `jq --version` | `jq-1.6` |
+
+The raw file stays in the engine repository. It is not copied here.
+
+Filter (save it as `filter.jq`):
+
+    {
+      schema: "standard-run-record/v1",
+      source: {
+        repository: "decoy-data/decoy-engine",
+        commit: $commit,
+        path: $path,
+        sha256: $sha
+      },
+      spec: {
+        tables: {
+          customers: .spec.tables.customers,
+          orders: .spec.tables.orders,
+          order_items: .spec.tables.order_items
+        },
+        total_rows: .spec.total_rows,
+        columns_per_table: .spec.columns_per_table,
+        input_format: .spec.input_format,
+        output_format: .spec.output_format,
+        config: .spec.config,
+        runs_measured: .spec.runs_measured,
+        runs_warmup: .spec.runs_warmup
+      },
+      date_cst: .date_cst,
+      engine: {
+        git_sha: .engine.git_sha,
+        cli_git_sha: .engine.cli_git_sha,
+        versions: {
+          "decoy-engine": .engine.versions["decoy-engine"],
+          "decoy-engine-native": .engine.versions["decoy-engine-native"],
+          decoy: .engine.versions.decoy,
+          pyarrow: .engine.versions.pyarrow,
+          pandas: .engine.versions.pandas,
+          python: .engine.versions.python
+        }
+      },
+      hardware: {
+        cpu_model: .hardware.cpu_model,
+        os: .hardware.os,
+        kernel: .hardware.kernel,
+        host_threads: .hardware.host_threads,
+        host_mem_gib: .hardware.host_mem_gib
+      },
+      cap: {
+        requested: {
+          cpus: .cap.requested.cpus,
+          memory_max: .cap.requested.memory_max,
+          swap_max: .cap.requested.swap_max
+        },
+        applied_probe: {
+          nproc: .cap.applied_probe.nproc,
+          sched_getaffinity: .cap.applied_probe.sched_getaffinity,
+          "memory.max": .cap.applied_probe["memory.max"]
+        }
+      },
+      all_correct: .all_correct,
+      summary: {
+        wall_s_median: .summary.wall_s_median,
+        wall_s_max: .summary.wall_s_max,
+        wall_s_min: .summary.wall_s_min,
+        rows_per_s_median: .summary.rows_per_s_median,
+        rows_per_s_at_max_wall: .summary.rows_per_s_at_max_wall,
+        peak_rss_bytes_median: .summary.peak_rss_bytes_median,
+        peak_rss_bytes_max: .summary.peak_rss_bytes_max
+      },
+      runs: [ .runs[] | {
+        label: .label,
+        exit_code: .exit_code,
+        correct: .correct,
+        wall_s: .wall_s,
+        rows_per_s: .rows_per_s,
+        peak_rss_bytes: .peak_rss_bytes,
+        route: {
+          execution_mode: .route.execution_mode,
+          route_reason: .route.route_reason
+        },
+        resources: {
+          max_memory_bytes: .resources.max_memory_bytes,
+          max_memory_source: .resources.max_memory_source,
+          threads: .resources.threads,
+          threads_source: .resources.threads_source
+        }
+      } ]
+    }
+
+Command, run from a CLI checkout with an engine checkout at `<engine checkout>`:
+
+    C=24cb62d229a5b5407170e8ac9752dafe0d06a60a
+    P=scripts/bench-standard-run/results/2026-12-11-dell-8c32g.json
+    git -C <engine checkout> show $C:$P \
+      | jq -S --indent 2 -f filter.jq --arg commit $C --arg path $P \
+          --arg sha 1c36595295b88f4a05bac6d8b165990c89ce62ddd79d7f2d946e86eb96807422 \
+      > docs/records/2026-12-11-standard-run-8c32g.json
+
+The output must match the committed file byte for byte. `jq` on it gives `summary.wall_s_median` 174.42624519695528 and `summary.rows_per_s_median` 57330.821911051244, the values in section 1.
