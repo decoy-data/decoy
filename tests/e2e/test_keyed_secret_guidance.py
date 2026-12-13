@@ -11,6 +11,8 @@ closed-set: no value, path or exception prose can ride along.
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from pathlib import Path
 
 import pandas as pd
@@ -209,16 +211,26 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 
+def _printed_run_command(body: str) -> list[str]:
+    """The one `decoy run` line a scaffold header prints, as argv without the leading `decoy`."""
+    lines = [ln[1:].strip() for ln in body.splitlines() if ln.startswith("#   decoy run ")]
+    assert len(lines) == 1, body
+    argv = shlex.split(lines[0])
+    assert argv[0] == "decoy", lines
+    return argv[1:]
+
+
+@pytest.mark.companion_requirement
 @pytest.mark.parametrize("kind", ["decoy", "yaml"])
 def test_init_scaffold_of_a_keyed_file_names_the_secret(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
 ) -> None:
-    """The default `.decoy` scaffold and its `--yaml` twin both name the secret."""
+    """The default `.decoy` scaffold and its `--yaml` twin both name the secret, and the run
+    command each header prints works as printed on a node with no companion (AT-B7)."""
     monkeypatch.chdir(tmp_path)
-    pd.DataFrame(
-        {"card_number": ["4111111111111111", "5500005555555559", "340000000000009"] * 10}
-    ).to_csv(tmp_path / "cards.csv", index=False)
-    name = f"pipeline.{kind}"
+    cards = ["4111111111111111", "5500005555555559", "340000000000009"] * 10
+    pd.DataFrame({"card_number": cards}).to_csv(tmp_path / "cards.csv", index=False)
+    name = f"cards.{kind}"
     flags = ["--yaml"] if kind == "yaml" else []
     result = runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", *flags, "-o", name])
     assert result.exit_code == 0, result.output
@@ -230,6 +242,40 @@ def test_init_scaffold_of_a_keyed_file_names_the_secret(
     assert secret_requirements_for_config(load_pipeline(Path(name), text=body).config), body
     assert "a mask secret is REQUIRED" in body
     assert "--mask-secret env:DECOY_MASK_SECRET" in result.output, result.output
+
+    argv = _printed_run_command(body)
+    assert argv[0] == "run" and argv[1] == name, argv
+    assert "--no-native" in argv, argv
+    if kind == "decoy":  # the header's review step: remove the `?` after each checked line
+        reviewed = re.sub(r"[ \t]*\?$", "", body, flags=re.MULTILINE)
+        (tmp_path / name).write_text(reviewed, encoding="utf-8")
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    assert not list(tmp_path.rglob("*.masked.csv"))
+    ran = runner.invoke(app, argv)
+    assert ran.exit_code == 0, ran.output
+    # `run` puts the target in the pipeline's run folder, so look below the working folder.
+    written = list(tmp_path.rglob("*.masked.csv"))
+    assert len(written) == 1, sorted(str(p) for p in tmp_path.rglob("*"))
+    masked = pd.read_csv(written[0], dtype=str)
+    assert len(masked) == len(cards)
+    assert not set(masked["card_number"]) & set(cards)
+
+
+def test_a_scaffold_run_line_quotes_the_chosen_filename(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A name with a space is one shell word in the printed command, not two."""
+    monkeypatch.chdir(tmp_path)
+    pd.DataFrame({"card_number": ["4111111111111111", "5500005555555559"] * 15}).to_csv(
+        tmp_path / "cards.csv", index=False
+    )
+    result = runner.invoke(
+        app, ["init", "cards.csv", "--has-header", "-y", "--yaml", "-o", "my cards.yaml"]
+    )
+    assert result.exit_code == 0, result.output
+    body = (tmp_path / "my cards.yaml").read_text(encoding="utf-8")
+    assert _printed_run_command(body)[1] == "my cards.yaml"
+    assert "validate config 'my cards.yaml'" in body
 
 
 # ---- decoy explain keys -----------------------------------------------------------------
