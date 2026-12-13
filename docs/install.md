@@ -30,11 +30,11 @@ line, you can go on. Then check the install:
 
 ```sh
 decoy --version
-decoy doctor
+decoy info
 ```
 
-`decoy doctor` confirms the bundled Python, the engine, and a **present, healthy** native
-companion.
+`decoy info` prints `native: present, healthy` when the native companion works. Use
+`decoy doctor` for runtime diagnostics.
 
 ## Supported platforms
 
@@ -109,7 +109,9 @@ checked there (no network by design); the pinned-key signature is still enforced
 invocation of a *managed* runtime, not only at install: if it is removed or becomes
 ABI-mismatched afterwards, every command except `decoy upgrade` (the repair path) and
 `--version`/`--help` refuses loudly with exit code 3 and points at `decoy upgrade --force`.
-A pip/dev install is never guarded; it keeps the engine's optional-accelerator contract.
+This guard covers a managed runtime only. It does not apply to a pip or dev install. A default
+`decoy run` on such an install still refuses when the companion is absent; see
+[Install from source](#install-from-source).
 
 ## Upgrading
 
@@ -154,6 +156,24 @@ and re-verify instead.
 systems: a fresh directory is staged and `current` is flipped with one atomic rename, so
 a killed process leaves either the old or the new runtime live. Power-loss durability
 (fsync ordering of the flip) is **not** claimed.
+
+### What upgrade and rollback change on disk
+
+These are the managed writes that stay on disk after the command.
+
+| Operation | Written |
+|---|---|
+| `decoy upgrade` to a new version | A new folder under `versions/` and the `current` pointer. `trust_state.json` is written when the version document is accepted, even if its serial and key are unchanged. The launcher is written when it is missing, is a symlink, is not executable or has different content |
+| `decoy upgrade --version <retained>` (rollback) | The `current` pointer. The launcher is written under the same conditions |
+| `install.sh --replace` | A new folder under `versions/` and the `current` pointer. `trust_state.json` is written when a version document is read, which an offline install does not do. The launcher is written under the same conditions |
+
+The launcher is the `decoy` file in `DECOY_BIN_DIR`, normally `~/.local/bin`. It is the one
+file written outside the Decoy home. Temporary files and the install lock are not listed.
+
+None of these operations writes to a project folder, to `settings.json` or to any config
+or output file of yours. No migration runs, forward or back. A file that a newer Decoy wrote
+may be refused by an older one after a rollback, so keep a copy of your project files when
+you roll back across versions.
 
 ### Recovery after a key change: `--replace`
 
@@ -259,8 +279,62 @@ DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --vers
 ```
 
 The installer verifies the checksum and signature from the local sidecars exactly as it
-would for a download. This is a first install only (like the online bootstrap, it refuses
-to replace an existing runtime). The update check degrades silently with no network.
+would for a download. This command is for a host with no Decoy install: without `--replace`
+it refuses to replace an existing runtime. To upgrade a host that already has Decoy, use
+[Offline / air-gapped upgrade](#offline--air-gapped-upgrade). The update check degrades
+silently with no network.
+
+## Offline / air-gapped upgrade
+
+Use this to move a host that has Decoy and no network to a newer version, or to a bundle you
+carried in.
+
+If you installed Decoy with a custom location, set both locations in this shell first. Both must
+match the install, and both must be absolute paths. Every later command in this section reads
+them, including the rollback.
+
+```sh
+export DECOY_HOME=/absolute/path
+export DECOY_BIN_DIR=/absolute/path
+```
+
+With nothing set, the commands work on the default install in `~/.decoy` and `~/.local/bin`.
+You run the upgrade from a new directory, so a relative path would point somewhere else.
+
+Collect the same four files as for the offline install, for the version you want:
+the rendered installer `install.sh`, the bundle `decoy-<version>-<target>.tar.gz`, and its
+two sidecars `.sha256` and `.sig`. Copy all four into one new, empty directory on the host.
+Use the installer that was rendered for this release, because it has the release key pinned.
+From that directory run the offline install command with `--replace`. Replace `<version>`
+and `<target>` with the real values, for example `0.2.0` and `linux-x86_64`:
+
+```sh
+DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --version "<version>" --replace
+```
+
+The new runtime lands beside the old ones and `current` moves to it. Nothing is deleted. The
+previous version stays on disk.
+
+What the command checks:
+
+- The bundle signature, against the release key pinned in the installer. This is what
+  authenticates the bundle.
+- The checksum. The installer needs the `.sha256` file and refuses without it. It compares
+  the first field of that file with the bundle digest. If that field is empty, the installer
+  skips the comparison and the signature check still runs. The `.sha256` file is not signed.
+- The bundle manifest, and the native self-check, as for any install.
+- That the pinned key is not one your home has revoked.
+
+What it does not check: there is no version document offline, so it does not check yank
+status, the minimum supported version or the freshness of a document. The installer does check
+that the version you ask for with `--version` is the version the signed bundle declares for
+this host. It does not compare that version with the one you run, so a bundle that is older
+than the installed one installs as a downgrade. The one exception is a bundle from before
+`--replace` existed: its installer helper cannot replace an install, and the command refuses.
+
+To go back, run `decoy upgrade --version "<previous-version>"` in the same shell. It reads
+`DECOY_HOME` and `DECOY_BIN_DIR` too, so it rewrites the launcher you set, not another one. While
+that version is retained, this needs no network (see Offline-rollback policy above).
 
 ## Uninstall
 
@@ -308,9 +382,11 @@ neither counts nor removes them. Remove one only when no Decoy process of your u
 ## Install from source
 
 Use this path to read, test or change Decoy. It is not the supported way to run Decoy.
-A source install does not carry the signed bundle: it has no bundled Python and no
-verified native companion, so the engine keeps its optional-accelerator behavior and runs
-can be slower. Use the bundle above for real work.
+A source install does not carry the signed bundle: it has no bundled Python and no native
+companion. A default `decoy run` then refuses before it reads any row, with the reason code
+`native_required_absent`. Add `--no-native` to run on the Python path, which can be slower.
+Or install a companion built from the pinned engine tag (see "Optional native companion"
+below). Use the bundle above for real work.
 
 You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
 refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
@@ -344,6 +420,36 @@ From the parent directory, install both checkouts in editable mode:
 python -m pip install -e './decoy-engine' -e './decoy'
 decoy --version
 ```
+
+Run a pipeline from this install with the Python path:
+
+```sh
+decoy run pipeline.yaml --no-native
+```
+
+If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`) and sets no
+`global_settings.mask_secret_ref` (a scaffold from `decoy init` does not), pass a mask secret:
+
+```sh
+export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+```
+
+If the pipeline already sets `global_settings.mask_secret_ref`, do not pass `--mask-secret`: the
+run refuses a second reference.
+
+## Optional native companion
+
+To run without `--no-native`, build the companion from the same engine checkout. Install the
+Rust toolchain that the file `decoy-engine/decoy-engine-native/rust-toolchain.toml` pins, then
+run this from the parent directory with the virtual environment active:
+
+```sh
+python -m pip install ./decoy-engine/decoy-engine-native
+decoy info
+```
+
+`decoy info` prints `native: present, healthy` when the build worked.
 
 ## Optional tracing extra
 

@@ -60,7 +60,7 @@ Run that line, or add it to your shell profile and restart your shell. Then chec
 
 ```sh
 decoy --version
-decoy doctor
+decoy info
 ```
 
 Supported targets are `linux-x86_64`, `linux-aarch64` and `macos-arm64`. Windows and Intel Macs are
@@ -69,12 +69,10 @@ Ed25519 signature of the bundle before it changes anything. Upgrade and rollback
 `decoy upgrade`. [docs/install.md](docs/install.md) has the offline install, uninstall and
 upgrade steps.
 
-To work on the CLI itself, install from a clone. See [CONTRIBUTING.md](CONTRIBUTING.md):
-
-```sh
-git clone https://github.com/decoy-data/decoy && cd decoy
-pip install -e ".[dev]"
-```
+To work on the CLI itself, follow [Install from source](docs/install.md#install-from-source),
+then add the dev extra: `python -m pip install -e './decoy[dev]'`. A source install has no native
+companion, so a default `decoy run` refuses with `native_required_absent`. Add `--no-native` to
+run on the Python path.
 
 The source package has optional extras: `cloud` (S3 and GCS SDKs), `ner` (spaCy detection for
 `text_mask` and `text_redact`; install it with `decoy models install ner`, which also installs the
@@ -96,8 +94,18 @@ as for `decoy scan`. Read the comments and edit the file before you run it:
 ```sh
 decoy init customers.csv --has-header --output pipeline.yaml
 decoy validate pipeline.yaml
-decoy run pipeline.yaml
 ```
+
+Then run the pipeline. With the signed bundle, use `decoy run pipeline.yaml`. On a source
+install, which has no native companion, use `decoy run pipeline.yaml --no-native`. If `decoy init`
+reports keyed columns (`hash`, `fpe` or `date_shift`), set a mask secret first:
+
+```sh
+export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+```
+
+For a scaffold without keyed columns, use `decoy run pipeline.yaml --no-native`.
 
 `decoy validate` runs the full pre-run gate (config schema, plan compile and source preflight) and
 gives one report and one exit code. `decoy run` writes the masked output to the path under

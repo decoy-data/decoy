@@ -24,6 +24,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from tests.unit.test_distribution import (
     REPO_ROOT,
     _file_download,
+    _pin_placeholder,
     _serve_bundle,
     _sign_b64,
 )
@@ -382,6 +383,7 @@ def test_upgrade_stays_runnable_on_a_broken_managed_runtime(monkeypatch, tmp_pat
     EXIT_RUNTIME, proving the command body was reached."""
     monkeypatch.setattr(layout, "managed_home", lambda: tmp_path)
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
+    _pin_placeholder(tmp_path, monkeypatch)
     _fake_probe(monkeypatch, _Status(False, False, "absent"))
     assert runtime_guard.enforce("upgrade") is None
     res = _invoke("upgrade", "--check")
@@ -391,11 +393,13 @@ def test_upgrade_stays_runnable_on_a_broken_managed_runtime(monkeypatch, tmp_pat
 
 
 def test_placeholder_key_hard_refuses_upgrade_before_any_network(monkeypatch, tmp_path):
-    """The shipped placeholder (`__DECOY_RELEASE_PUBLIC_KEY__`) refuses `decoy upgrade`
-    before the version endpoint is touched, even inside a managed home."""
+    """A placeholder pin (`__DECOY_RELEASE_PUBLIC_KEY__`) refuses `decoy upgrade` before the
+    version endpoint is touched, even inside a managed home. The pin is a temporary pair, so
+    the check holds for a build that ships a real key too."""
     from decoy.cli import upgrade as upg
     from decoy.distribution import release_key
 
+    _pin_placeholder(tmp_path, monkeypatch)
     assert release_key.PLACEHOLDER_MARKER in release_key._KEY_FILE.read_text(encoding="utf-8")
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
     monkeypatch.setattr(upg, "_managed_home", lambda: tmp_path)
@@ -529,6 +533,7 @@ def test_placeholder_key_refuses_through_root_callback_with_update_check_enabled
 
     touched = _enable_interactive_update_check(monkeypatch, tmp_path)
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
+    _pin_placeholder(tmp_path, monkeypatch)
     monkeypatch.setattr(upg, "_managed_home", lambda: tmp_path)
     monkeypatch.setattr(
         upg, "_fetch", lambda url: touched.append(url) or (_ for _ in ()).throw(AssertionError(url))
@@ -573,6 +578,7 @@ def test_local_rollback_through_root_callback_touches_no_network_first(monkeypat
 def test_startup_notice_suppressed_when_pinned_key_is_placeholder(monkeypatch, tmp_path):
     touched = _enable_interactive_update_check(monkeypatch, tmp_path)
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
+    _pin_placeholder(tmp_path, monkeypatch)
     monkeypatch.setattr(layout, "managed_home", lambda: None)
     assert _invoke_with_update_check("info").exit_code == 0
     assert touched == []
