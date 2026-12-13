@@ -63,12 +63,13 @@ SCANNED = (
     "src/decoy/distribution/version_document.py",
     "packaging_tools/release_inputs.toml",
     ".github/workflows/release.yml",
-    # Existing consumers of the engine repo URL: the dev lock profile and two workflow installs.
-    "scripts/dev/lock_version.sh",
+    # ci.yml names no engine URL since the certified-profile job was retired; it stays scanned.
     ".github/workflows/ci.yml",
+    # Existing consumers of the engine repo URL: the dev lock profile and the drift-canary install.
+    "scripts/dev/lock_version.sh",
     ".github/workflows/release-smoke.yml",
 )
-CONSUMERS = SCANNED[-3:]
+CONSUMERS = SCANNED[-2:]
 PENDING = {
     ".github/workflows/release.yml": "S0a4",
 }

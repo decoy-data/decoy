@@ -16,11 +16,11 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import tomllib
 from pathlib import Path
 from typing import Any
 
 import pytest
-import tomli
 import yaml
 from packaging.specifiers import SpecifierSet
 from packaging.version import Version
@@ -233,9 +233,9 @@ def test_clean_commands_that_look_like_package_commands_stay_clean() -> None:
 def test_validators_are_anchored_with_fullmatch() -> None:
     newline = "build==1.2.2\n"
     assert _has(classify_install([newline], POLICY)[1], "not an exact")
-    pinned = {"uses": f"astral-sh/setup-uv@{SHA}\n", "with": {"version": "0.11.19"}}
+    pinned = {"uses": f"astral-sh/setup-uv@{SHA}\n", "with": {"version": "0.13.14"}}
     assert _has(_scan("setup-uv", pinned, role="setup-uv"), "commit SHA")
-    newer = {"uses": f"astral-sh/setup-uv@{SHA}", "with": {"version": "0.11.19\n"}}
+    newer = {"uses": f"astral-sh/setup-uv@{SHA}", "with": {"version": "0.13.14\n"}}
     assert _has(_scan("setup-uv", newer, role="setup-uv"), "exact x.y.z")
     assert normalise(["pip", "install", "-rx\ny"]) == ["pip", "install", "-r", "x\ny"]
     for source in ("_ci_lock_scan.py", "ci_scan/_shell_tokens.py", "ci_scan/_identity.py"):
@@ -262,10 +262,10 @@ def test_setup_uv_is_pinned_and_used_once() -> None:
     assert len(uv) == 1, (
         f"astral-sh/setup-uv appears {len(uv)} times; want only the setup-uv action"
     )
-    assert uv[0]["uses"].endswith(f"@{SHA}") and uv[0]["with"]["version"] == "0.11.19"
-    raw = {"uses": "astral-sh/setup-uv@v5", "with": {"version": "0.11.19"}}
+    assert uv[0]["uses"].endswith(f"@{SHA}") and uv[0]["with"]["version"] == "0.13.14"
+    raw = {"uses": "astral-sh/setup-uv@v5", "with": {"version": "0.13.14"}}
     assert _has(_scan("pytest", raw), "raw setup-uv")
-    for ref, version in (("v5", "0.11.19"), (SHA[:7], "0.11.19"), (SHA, "latest")):
+    for ref, version in (("v5", "0.13.14"), (SHA[:7], "0.13.14"), (SHA, "latest")):
         step = {"uses": f"astral-sh/setup-uv@{ref}", "with": {"version": version}}
         found = _scan("setup-uv", step, role="setup-uv")
         assert _has(found, "commit SHA") or _has(found, "exact x.y.z"), ref
@@ -296,7 +296,7 @@ def test_tool_installs_are_pinned_and_constrained() -> None:
         for s in j["steps"]
     ]
     builds = [r for r in runs if "build==1.2.2" in r]
-    assert len(builds) == 3 and all(DEV in r for r in builds), builds
+    assert len(builds) == 2 and all(DEV in r for r in builds), builds
     regen = [r for r in runs if "pydeps" in r]
     assert (
         len(regen) == 1
@@ -477,7 +477,7 @@ def _vendor_findings(ledger: dict[str, Any], root: Path = ROOT) -> list[str]:
 
 
 def _ledger() -> dict[str, Any]:
-    return tomli.loads(_read("ci/vendored.toml"))
+    return tomllib.loads(_read("ci/vendored.toml"))
 
 
 def test_vendor_ledger_matches_the_copies(tmp_path: Path) -> None:
@@ -536,7 +536,7 @@ def test_shared_shell_core_is_repo_neutral() -> None:
 @needs_bash
 def test_supported_minors_match_pyproject_and_the_matrices() -> None:
     supported = _sh("scripts/dev/lock_version.sh", "--supported-minors").stdout.split()
-    spec = SpecifierSet(tomli.loads(_read("pyproject.toml"))["project"]["requires-python"])
+    spec = SpecifierSet(tomllib.loads(_read("pyproject.toml"))["project"]["requires-python"])
     assert supported == ["3.12"] and all(Version(f"{m}.0") in spec for m in supported)
     assert Version("3.11.9") not in spec, "the minor below the supported set is excluded"
     assert Version("3.13.0") not in spec, "the minor above the supported set is excluded"

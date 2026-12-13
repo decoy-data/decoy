@@ -51,14 +51,14 @@ def test_release_smoke_workflow_file_exists() -> None:
     )
 
 
-def test_release_smoke_workflow_pins_three_python_versions() -> None:
-    """OSS.1 commits to a Python 3.10 + 3.11 + 3.12 matrix. Adding a
-    version requires a deliberate edit to this test."""
+def test_release_smoke_workflow_pins_python_3_12() -> None:
+    """The CLI floor is Python 3.12 (decided 2026-12-13), so the matrix is 3.12 only.
+    Adding a version requires a deliberate edit to this test."""
     data = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
     job = data["jobs"]["fresh-install"]
     python_versions = set(job["strategy"]["matrix"]["python"])
-    assert python_versions == {"3.10", "3.11", "3.12"}, (
-        f"release-smoke Python matrix drifted from {{3.10, 3.11, 3.12}}: "
+    assert python_versions == {"3.12"}, (
+        f"release-smoke Python matrix drifted from {{3.12}}: "
         f"now {python_versions}. If this is intentional, update both "
         f"the matrix and this assertion in the same commit."
     )
