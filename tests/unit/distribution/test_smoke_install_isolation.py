@@ -270,7 +270,8 @@ def test_no_build_step_touches_the_live_checkout_after_the_export(tmp_path, call
             continue
         values = [str(arg) for arg in argv[1:]] + [str(kwargs.get("cwd", ""))]
         values += kwargs.get("env", {}).get("PYTHONPATH", "").split(os.pathsep)
-        assert not [v for v in values if os.path.isabs(v) and _inside(v, live)], (argv[:3], values)
+        inside = [v for v in values if Path(v).is_absolute() and _inside(v, live)]
+        assert not inside, (argv[:3], values)
 
 
 @needs_git
