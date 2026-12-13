@@ -62,7 +62,7 @@ FLAG_HELP = (
 
 
 class MaskSecretFlagError(SafeMessageError):
-    """A usage error from `apply_mask_secret` (exits EXIT_USAGE). It takes one of this module's
+    """A usage error from `apply_mask_secret` (exits EXIT_INPUT). It takes one of this module's
     three fixed texts (`BOTH_SET`, `INVALID`, `UNKNOWN_PROVIDER`; any other is a `KeyError`). The
     typed form is built when shown; without the engine the same fixed text shows as plain text."""
 

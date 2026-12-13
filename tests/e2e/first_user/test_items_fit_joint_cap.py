@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -120,7 +120,7 @@ def test_at9_raised_cap_keeps_every_cell_and_warns_nothing(tmp_path: Path) -> No
 
 def _refused(tmp_path: Path, code: str, *args: str) -> None:
     result, out = _fit(tmp_path, *args, "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = json.loads(result.stdout)
     assert payload["status"] == "error" and payload["code"] == code, payload
     assert not out.exists()
@@ -165,7 +165,7 @@ def test_at10_joint_with_epsilon_keeps_its_refusal(tmp_path: Path) -> None:
 
 def test_at10_human_error_names_the_code(tmp_path: Path) -> None:
     result, _ = _fit(tmp_path, "--joint", "parent,kid", "--joint-max-cells", "0")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "contingency_top_k_invalid" in _flat(_stderr(result))
     assert "Traceback" not in result.output
 
@@ -191,7 +191,7 @@ def _numeric_fit(folder: Path, *extra: str) -> tuple[Result, Path]:
 
 def test_at10_raised_cap_on_a_numeric_column_is_refused_in_json(tmp_path: Path) -> None:
     result, out = _numeric_fit(tmp_path, "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = json.loads(result.stdout)
     assert payload["status"] == "error" and payload["code"] == "contingency_top_k_kind_unsupported"
     assert not out.exists()
@@ -199,7 +199,7 @@ def test_at10_raised_cap_on_a_numeric_column_is_refused_in_json(tmp_path: Path) 
 
 def test_at10_raised_cap_on_a_numeric_column_names_the_code_in_human_mode(tmp_path: Path) -> None:
     result, out = _numeric_fit(tmp_path)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "contingency_top_k_kind_unsupported" in _flat(_stderr(result))
     assert "Traceback" not in result.output
     assert not out.exists()

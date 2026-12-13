@@ -31,7 +31,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, load_pipeline, read_config_bytes
 from decoy._safe_messages import atomic_write_text, label_of
 from decoy._safe_slots import name_slot, path_slot, token_slot
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import RunLayout, shown_path
 from decoy.cli.io._run_outputs import implicit_report_path
 from decoy.ui.output import OutputMode, OutputState, emit_error
@@ -361,7 +361,7 @@ def report_detectors(
             hint=hint(refused),
             context=context,
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     return detectors
 
 

@@ -34,7 +34,7 @@ from decoy._config_file import ConfigFileError, config_refusal, load_config_mapp
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file, refusal_message, resolved_source_config
 from decoy.cli._token_vault import LocalTokenVault, TokenVaultError, iter_tokenize_columns
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text, secret_slot_problem
 from decoy.cli.gate import PreRunCheckError, layout_findings, schema_refusal_text
 from decoy.cli.io import (
@@ -215,7 +215,7 @@ def tokenize(
     _slot_problem = secret_slot_problem(raw)
     if _slot_problem is not None:
         _emit_error(_slot_problem)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # --mask-secret injects the same global_settings.mask_secret_ref slot the
     # YAML can set; one secret source per run, chosen explicitly. Keyed on
@@ -225,7 +225,7 @@ def tokenize(
         _flag_problem = _mask_secret.mask_secret_ref_problem(mask_secret)
         if _flag_problem is not None:
             _emit_error(_flag_problem)
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         gs = raw.get("global_settings")
         if isinstance(gs, dict) and gs.get("mask_secret_ref") is not None:
             _emit_error(
@@ -233,7 +233,7 @@ def tokenize(
                 "global_settings.mask_secret_ref. Set the masking secret in "
                 "exactly one place."
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import __version__ as engine_version
     from decoy_engine import parse_pipeline_config, run_pipeline
@@ -246,7 +246,7 @@ def tokenize(
         config_dict = parse_pipeline_config(raw).model_dump()
     except PipelineConfigError as exc:
         _emit_error(schema_refusal_text(exc, raw))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if mask_secret is not None:
         config_dict.setdefault("global_settings", {})["mask_secret_ref"] = mask_secret
@@ -266,7 +266,7 @@ def tokenize(
             "has nothing to write to the vault.",
             hint_text="add `strategy: tokenize` (with a `namespace:`) to a column.",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # Every tokenize column needs an explicit namespace -- the token is keyed on
     # it and detokenize reverses by it. Report it here (before opening the
@@ -277,7 +277,7 @@ def tokenize(
             "these tokenize columns have no `namespace:` (the token is keyed on "
             f"it, so it is required): {', '.join(missing_ns)}."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # BLOCKER (B-1): tokenize is ALWAYS keyed. The engine (>=0.17.0) also rejects a
     # keyed run with no secret, but this check keeps the CLI's own coded error; with
@@ -298,7 +298,7 @@ def tokenize(
             "global_settings.mask_secret_ref in the config.",
             hint_text="decoy tokenize pipeline.yaml --vault tokens.db --mask-secret env:DECOY_MASK_SECRET",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     # Binds MaskSecretError for the run_pipeline failure handler below, which maps a well-shaped
     # but unresolvable secret (missing env var, unreadable/short file) to a clean coded usage
     # error instead of the catch-all.
@@ -385,18 +385,18 @@ def tokenize(
             ok = True
     except TokenVaultError as exc:
         _emit_error(coded_failure(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except MaskSecretError as exc:
         # A fixable operator problem; dispatched on the code before the classes below.
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.TOKENIZE, config_dict))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except PipelineValidationError as exc:
         # A declared-source refusal: the one emitter, code once, before the broader family.
         _emit_error(refusal_message(exc), code=exc.code)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except (PlanCompileError, ExecutionError, ConfigError, TargetFormatError, LayoutError) as exc:
         _emit_error(refusal_text(exc, config_dict))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except AtomicWriteError as exc:
         _emit_error(f"could not write the output: {describe(exc)}")
         raise typer.Exit(code=EXIT_RUNTIME)
@@ -559,7 +559,7 @@ def detokenize(
     _slot_problem = secret_slot_problem(raw)
     if _slot_problem is not None:
         _emit_error(_slot_problem)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import parse_pipeline_config
     from decoy_engine.config import PipelineConfigError
@@ -570,10 +570,10 @@ def detokenize(
         config_dict = parse_pipeline_config(raw).model_dump()
     except PipelineConfigError as exc:
         _emit_error(schema_refusal_text(exc, raw))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except (PlanCompileError, ConfigError) as exc:
         _emit_error(refusal_text(exc, raw))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     # No declared source is opened here: detokenize reads the file the caller named, so the
     # config is validated above and the declared sources stay untouched.
 
@@ -590,14 +590,14 @@ def detokenize(
     ]
     if not tok_tables:
         _emit_error("no column declares `strategy: tokenize` in this config; nothing to reverse.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     if table is not None:
         if table not in tok_tables:
             _emit_error(
                 f"table {table!r} has no tokenize column in this config "
                 f"(tokenize tables: {', '.join(tok_tables)})."
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         target_table = table
     elif len(tok_tables) == 1:
         target_table = tok_tables[0]
@@ -607,7 +607,7 @@ def detokenize(
             f"the one this file belongs to ({', '.join(tok_tables)}).",
             hint_text="decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db --table <name>",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         in_format, in_layout = input_format(
@@ -619,7 +619,7 @@ def detokenize(
         )
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     out_path = (
         output
         if output is not None
@@ -629,7 +629,7 @@ def detokenize(
         check_output_path(out_path)
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     # Only the DEFAULT name is guarded: it is derived, so two inputs differing
     # only in final extension (a.csv / a.tsv) or a re-run would silently clobber
     # recovered PII. An explicit --output is the operator's deliberate choice.
@@ -638,7 +638,7 @@ def detokenize(
             f"detokenize_output_exists: {out_path} already exists; refusing to "
             "overwrite it. Move it aside or pass --output.",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     columns = list(iter_tokenize_columns(config_dict, target_table))
     missing_ns = [c for (c, ns) in columns if not ns]
@@ -647,7 +647,7 @@ def detokenize(
             "these tokenize columns have no `namespace:` (required to reverse): "
             f"{', '.join(missing_ns)}."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     import pandas as pd
 
@@ -667,7 +667,7 @@ def detokenize(
             "tokenize wrote it (the target's declared format, otherwise by extension: "
             ".parquet or .pq, else CSV)."
         )
-        raise typer.Exit(code=EXIT_USAGE) from exc
+        raise typer.Exit(code=EXIT_INPUT) from exc
 
     # A declared tokenize column absent from the file would be left unreversed
     # while the run reports success; fail closed like a token miss instead.
@@ -678,13 +678,13 @@ def detokenize(
             f"tokenize columns: {', '.join(absent)}; no output written. Check that "
             "the file and --table match the tokenize run."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         token_vault = LocalTokenVault(vault, create=False)
     except TokenVaultError as exc:
         _emit_error(coded_failure(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     entries: list[dict] = []
     # Reverse everything first; write nothing until every requested token
@@ -730,7 +730,7 @@ def detokenize(
             f"({'; '.join(misses)}); no output written. Check that --vault and the "
             "config namespaces match the tokenize run.",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     for col, values in recovered.items():
         df[col] = values

@@ -46,12 +46,12 @@ def test_scan_fields_non_utf8_scan_prints_clean_error(tmp_path: Path):
     produce a clean usage error, not an unhandled UnicodeDecodeError traceback
     (which would also corrupt --json output). UnicodeDecodeError is a
     ValueError, not an OSError, so it is normalised inside _load_scan_dict."""
-    from decoy.cli.exit_codes import EXIT_USAGE
+    from decoy.cli.exit_codes import EXIT_INPUT
 
     bad = tmp_path / "bad_scan.json"
     bad.write_bytes(b"\x80\x81\x82 not valid utf-8")
     result = runner.invoke(app, ["scan", "fields", str(bad)])
-    assert result.exit_code == EXIT_USAGE, (result.stdout, result.exception)
+    assert result.exit_code == EXIT_INPUT, (result.stdout, result.exception)
     assert not isinstance(result.exception, UnicodeDecodeError)
 
 

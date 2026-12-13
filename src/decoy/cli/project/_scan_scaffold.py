@@ -24,7 +24,7 @@ import typer
 from decoy import _mask_secret_guidance
 from decoy._safe_messages import text_of
 from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_refusal_fields
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.io import is_uri
 from decoy.cli.project import _init_text
 from decoy.cli.project._columns import (
@@ -157,7 +157,7 @@ def refuse(
     *,
     code: str | None = None,
     hint: SafeText | None = None,
-    exit_code: int = EXIT_USAGE,
+    exit_code: int = EXIT_INPUT,
 ) -> NoReturn:
     """Print a fixed-text refusal and exit. Nothing here is built from a cell value."""
     emit_error(state, "init", message, code=code, hint=hint)
@@ -481,10 +481,10 @@ def _starter(
         except PipelineConfigError as exc:
             codes = {str(p.code) for p in exc.problems}
             if str(reasons.config.STARTER_HEADER_SUSPECT) in codes:
-                problem = (_init_text.header_suspect(), HEADER_SUSPECT_CODE, EXIT_USAGE)
+                problem = (_init_text.header_suspect(), HEADER_SUSPECT_CODE, EXIT_INPUT)
             else:
                 message, code = scan_refusal_fields(exc)
-                problem = (message, code, EXIT_USAGE)
+                problem = (message, code, EXIT_INPUT)
     if starting.error is not None:
         problem = (_init_text.starter_failed(starting.error), None, EXIT_RUNTIME)
     return built, problem

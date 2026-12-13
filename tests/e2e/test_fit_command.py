@@ -31,7 +31,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.fit._args import _build_typed_frame, _map_flag_token
 from tests.dp_env import expected_dp_refusal_code_required, foreign_platform
 
@@ -131,7 +131,7 @@ class TestFit:
                 "only_one",
             ],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
 
     def test_default_output_path(self, tmp_path: Path) -> None:
         src = _source_csv(tmp_path)
@@ -149,32 +149,32 @@ class TestFitDpModeSelectionFailClosed:
     def test_delta_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--delta", "1e-6"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_not_selected" in result.output
         assert "--delta" in result.output
 
     def test_dp_number_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-number", "amount:0:200"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_flag_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-flag", "is_active"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_text_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-text", "state"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_not_selected" in result.output
 
     def test_allow_omit_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-allow-omit"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_not_selected" in result.output
         assert "--dp-allow-omit" in result.output
 
@@ -183,13 +183,13 @@ class TestFitDpModeSelectionFailClosed:
         result = runner.invoke(
             app, ["fit", str(src), "--epsilon", "1.0", "--dp-number", "amount:0:200"]
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_delta_required" in result.output
 
     def test_epsilon_without_carriers_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--epsilon", "1.0", "--delta", "1e-6"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_no_carriers" in result.output
 
     def test_epsilon_with_joint_exits_usage_before_csv_read(self, tmp_path: Path) -> None:
@@ -212,7 +212,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state,is_active",
             ],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_joint_unsupported" in result.output
         assert not out.exists()
 
@@ -236,7 +236,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state",
             ],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_mode_parse_dates_unsupported" in result.output
         assert not out.exists()
 
@@ -256,37 +256,37 @@ class TestFitDpDeclarationValidation:
     def test_dp_number_missing_parts_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = self._invoke(src, "--dp-number", "amount:0")
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_number_spec_invalid" in result.output
 
     def test_dp_number_non_numeric_bound_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = self._invoke(src, "--dp-number", "amount:zero:200")
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_number_spec_invalid" in result.output
 
     def test_dp_number_reversed_domain_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = self._invoke(src, "--dp-number", "amount:200:0")
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_numeric_domain_invalid" in result.output
 
     def test_dp_number_non_finite_domain_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = self._invoke(src, "--dp-number", "amount:0:inf")
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_numeric_domain_invalid" in result.output
 
     def test_duplicate_dp_number_declaration_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = self._invoke(src, "--dp-number", "amount:0:200", "--dp-number", "amount:0:50")
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_schema_duplicate_column" in result.output
 
     def test_conflicting_carrier_declaration_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = self._invoke(src, "--dp-number", "state:0:200", "--dp-text", "state")
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_schema_duplicate_column" in result.output
 
 
@@ -515,7 +515,7 @@ class TestFitDpOmission:
                 # "notes" is left undeclared.
             ],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_columns_omitted" in result.output
         assert "notes" not in result.output  # counted, never named
         assert "1 source column(s) not declared" in result.output
@@ -562,7 +562,7 @@ class TestFitDpNoArtifactOnFailure:
         src = _dp_source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "--output", str(out), "--delta", "1e-6"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert not out.exists()
 
     def test_existing_output_not_overwritten_on_engine_failure(self, tmp_path: Path) -> None:
@@ -624,7 +624,7 @@ class TestFitDpErrorFamilies:
         # families (see the module docstring).
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, self._dp_args(src, epsilon="0"), catch_exceptions=False)
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_epsilon_invalid" in result.output
 
     def test_dp_error_bad_epsilon_json_has_separate_code_and_message(self, tmp_path: Path) -> None:
@@ -632,7 +632,7 @@ class TestFitDpErrorFamilies:
         result = runner.invoke(
             app, [*self._dp_args(src, epsilon="0"), "--json"], catch_exceptions=False
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_epsilon_invalid"
         assert "message" not in payload
@@ -642,7 +642,7 @@ class TestFitDpErrorFamilies:
     def test_dp_error_bad_delta_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, self._dp_args(src, delta="1.5"))
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_delta_invalid" in result.output
 
     def test_provenance_error_exits_runtime_with_dedicated_hint(self, tmp_path: Path) -> None:
@@ -672,7 +672,7 @@ class TestFitDpErrorFamilies:
         monkeypatch.setattr("decoy_engine.quality.dp.fit_dp_snapshot", _raise)
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, [*self._dp_args(src), "--json"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_carrier_bounds_order"
         # The engine's catalog summary of the code, never the raised message.
@@ -690,7 +690,7 @@ class TestFitDpErrorFamilies:
         monkeypatch.setattr("decoy_engine.quality.dp.fit_dp_snapshot", _raise)
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, [*self._dp_args(src), "--json"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_budget_infeasible"
 
@@ -722,7 +722,7 @@ class TestFitDpErrorFamilies:
         monkeypatch.setattr("decoy_engine.quality.dp.fit_dp_snapshot", _raise)
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, [*self._dp_args(src), "--json"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_numeric_domain_invalid"
 
@@ -855,7 +855,7 @@ class TestFitGenerateLoop:
         cfg_path = tmp_path / "gen.yaml"
         cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
         result = runner.invoke(app, ["validate", "config", str(cfg_path)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "statistical_snapshot_unreadable" in result.output
 
 
@@ -954,7 +954,7 @@ class TestFitDpDeclaredColumnMissing:
             ],
             catch_exceptions=False,
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_schema_column_missing"
         assert "active" in payload["error"]
@@ -994,7 +994,7 @@ class TestFitDpDeclaredColumnMissing:
             "dp_stack_uncertified" not in result.output
             and "dp_platform_uncertified" not in result.output
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "dp_schema_column_missing" in result.output
         assert "amt" in result.output
 
@@ -1100,7 +1100,7 @@ class TestFitDpGate:
         spy = _ReadSpy(monkeypatch)
         result = runner.invoke(app, ["fit", str(src), *extra, "--json"], catch_exceptions=False)
         assert spy.calls, "the read_csv spy was never reached"
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert json.loads(result.stdout)["code"] == code
         assert [c.get("nrows") for c in spy.calls] == [0]
 
@@ -1165,7 +1165,7 @@ class TestFitDpGate:
         spy = _ReadSpy(monkeypatch, replace=_swap)
         result = runner.invoke(app, ["fit", str(src), *_DP_ARGS, "--json"], catch_exceptions=False)
         assert len(spy.calls) == 2
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.stdout)
         assert payload["code"] == "dp_source_changed"
         assert payload["status"] == "error"
@@ -1188,7 +1188,7 @@ class TestFitDpGate:
         for flag in ([], ["--json"]):
             result = runner.invoke(app, [*args, *flag], catch_exceptions=False)
             assert spy.calls, "the read_csv spy was never reached"
-            assert result.exit_code == EXIT_USAGE
+            assert result.exit_code == EXIT_INPUT
             assert "RAW-CELL-CANARY" not in result.stdout + result.stderr
             assert "could not read" in _flat(result.stdout + result.stderr)
 

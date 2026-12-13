@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_INPUT, EXIT_WARNINGS
 from tests.ci_support import (
     CLEAN_PIPELINE,
     make_evidence,
@@ -48,7 +48,7 @@ def test_validate_gate_config_error_keeps_null_location_and_exit(tmp_path: Path)
     repo = _repo(tmp_path)
     write(repo, "bad.yaml", CLEAN_PIPELINE.replace("person_email", "not_a_real_provider"))
     proc = run_decoy(["validate", "bad.yaml", "--json"], repo)
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     (msg,) = json.loads(proc.stdout)["messages"]
     assert list(msg) == ["layer", "severity", "code", "message", "location"]
     assert (msg["layer"], msg["severity"], msg["code"]) == ("config", "error", "unknown_provider")

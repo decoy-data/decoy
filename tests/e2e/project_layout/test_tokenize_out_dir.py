@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 from tests.e2e.test_tokenize_cli import _TOKENIZE_COLS
 from tests.e2e.test_tokenize_cli import _pipeline as _tokenize_pipeline
 
@@ -109,7 +109,7 @@ def test_a_vault_that_aliases_a_target_is_refused_before_any_folder(
     _no_source_read(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "b/tok.csv")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "layout.output_path_collision" in result.output
     assert _files(root) == before
 
@@ -121,7 +121,7 @@ def test_a_target_escaping_dir_is_refused_before_any_folder(
     _no_source_read(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "v.db")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "layout.output_path_escapes" in result.output
     assert _files(root) == before
 
@@ -136,7 +136,7 @@ def test_a_dir_that_is_a_file_is_refused_with_the_exact_envelope(
     _no_source_read(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "v.db", "--json")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     doc = json.loads(result.stdout)
     assert doc["status"] == "error"
     assert doc["code"] == "layout.output_dir_unusable"
@@ -165,7 +165,7 @@ def test_a_refusal_carries_its_code_and_every_finding_in_json(
 
     root = _project(tmp_path)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "b/tok.csv", "--json")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     doc = json.loads(result.stdout)
     assert doc["code"] == "layout.output_path_collision"
     assert doc["error_kind"] == "validation"
@@ -195,7 +195,7 @@ def _engine_must_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _refused(result: Any, root: Path, before: set[str]) -> None:
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "layout.output_path_collision" in result.output
     assert _files(root) == before
 
@@ -211,7 +211,7 @@ def test_project_route_refuses_two_targets_on_one_path(
     _engine_must_not_run(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--vault", "v.db")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "target_shared_destination" in result.output
     assert "targets.people.path" in result.output and "targets.people_b.path" in result.output
     assert "layout.output_path_collision" not in result.output
@@ -280,7 +280,7 @@ def test_equal_targets_no_table_writes_are_refused(
     before = _files(root)
     args = ("--out-dir", "b") if out_dir else ()
     result = _tokenize(root, monkeypatch, *args, "--vault", str(tmp_path / "vault.db"))
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "target_table_unknown" in result.output
     assert _files(root) == before
 

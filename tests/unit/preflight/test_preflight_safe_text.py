@@ -19,7 +19,7 @@ from tests.csv_sources import csv_source
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT
 from decoy.cli.gate import GateFinding, GateRoute, capacity_codes
 from decoy.cli.gate._layers import _run_preflight_layer
 from decoy.cli.preflight import _text
@@ -124,7 +124,7 @@ def test_p1_a_pipeline_validation_error_shows_its_label(
 
     monkeypatch.setattr(gate, "validated_dump", boom)
     as_json, human = _both(_config(tmp_path))
-    assert as_json.exit_code == human.exit_code == EXIT_USAGE
+    assert as_json.exit_code == human.exit_code == EXIT_INPUT
     row = _check(as_json, "schema.validation_error")
     assert (row["message"], row["location"]) == ("PipelineValidationError", "tables.customers")
     assert "fail: PipelineValidationError" in _flat(human)
@@ -135,7 +135,7 @@ def test_p1_a_pipeline_validation_error_shows_its_label(
 
 def test_p2_a_missing_source_shows_its_path_in_the_spelling_given(tmp_path: Path) -> None:
     as_json, human = _both(_config(tmp_path, "./data//missing.csv"))
-    assert as_json.exit_code == EXIT_USAGE
+    assert as_json.exit_code == EXIT_INPUT
     row = _check(as_json, "source.customers.exists")
     assert row["message"] == "Source file not found: ./data//missing.csv"
     assert "Source file not found: ./data//missing.csv" in _flat(human)
@@ -160,7 +160,7 @@ def test_p3_an_unreadable_source_shows_the_path_and_the_label(
 
     monkeypatch.setattr(Path, "open", guarded)
     as_json, human = _both(config)
-    assert as_json.exit_code == EXIT_USAGE
+    assert as_json.exit_code == EXIT_INPUT
     row = _check(as_json, "source.customers.readable")
     assert row["message"] == f"Source file not readable: {tmp_path / 'in.csv'}: PermissionError"
     assert "PermissionError" in _flat(human)
@@ -196,7 +196,7 @@ def test_p4_a_declared_column_error_shows_no_message(
         ),
     )
     as_json, human = _both(_config(tmp_path))
-    assert as_json.exit_code == EXIT_USAGE
+    assert as_json.exit_code == EXIT_INPUT
     row = _check(as_json, "source.declared_columns")
     assert row["code"] == "source_file.column_missing"
     # The line `decoy run` prints: the engine code, the declared source, then the type label. The engine's own
@@ -379,7 +379,7 @@ def test_p8_an_unreadable_config_still_fails_with_its_text(tmp_path: Path) -> No
     config = tmp_path / "pipeline.yaml"
     config.write_text("a: [unclosed", encoding="utf-8")
     as_json, _ = _both(config)
-    assert as_json.exit_code == EXIT_USAGE
+    assert as_json.exit_code == EXIT_INPUT
     doc = json.loads(as_json.output)
     assert doc["status"] == "fail"
     [row] = doc["checks"]

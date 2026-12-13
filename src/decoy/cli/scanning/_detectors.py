@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from decoy._safe_messages import SafeMessageError
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import load_detector_set
 from decoy.cli.scanning import _scan_text
 from decoy.ui.output import OutputState, emit_error
@@ -112,7 +112,7 @@ def preflight(
         hint=hint(refused),
         context=where,
     )
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def detector_members(core: Mapping[str, Any]) -> list[dict[str, Any]]:

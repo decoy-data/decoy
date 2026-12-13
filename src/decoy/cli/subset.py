@@ -38,7 +38,7 @@ import typer
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._safe_messages import failure_text, label_of
 from decoy.cli._sources import resolved_source_config
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, print_traceback, setup_output
@@ -147,7 +147,7 @@ def subset(
             code_="subset_cli_missing_out",
             message=_text_needs_output(),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if dry_run and out is not None and state.mode is not OutputMode.quiet:
         state.err_console.print(
@@ -179,7 +179,7 @@ def subset(
             code_=first.code if first else "validation_error",
             message=config_failure_text(exc, raw) if first else failure_text(exc),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if validated.subset is None:
         _fail_usage(
@@ -188,7 +188,7 @@ def subset(
             code_="subset_config_missing",
             message=_text_no_subset_block(),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     config_dict = validated.model_dump()
 
@@ -201,7 +201,7 @@ def subset(
         _fail_usage(
             state, config_str, code_=exc.code or "validation_error", message=failure_text(exc)
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine.plan import PlanCompileError, job_seed_for_config
     from decoy_engine.subset import (
@@ -221,13 +221,13 @@ def subset(
         job_seed = job_seed_for_config(config_dict)
     except SubsetConfigError as exc:
         _fail_usage(state, config_str, code_=exc.code, message=failure_text(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields
 
         err_code, typed = plan_compile_error_fields(exc, config_dict)
         _fail_usage(state, config_str, code_=err_code, message=typed)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         if dry_run:
@@ -255,13 +255,13 @@ def subset(
         _emit_real_run(state, config_str, result, out)
     except SubsetPreflightError as exc:
         _emit_preflight_failure(state, config_str, exc)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except SubsetBudgetExceededError as exc:
         _emit_budget_failure(state, config_str, exc)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except SubsetConfigError as exc:
         _fail_usage(state, config_str, code_=exc.code, message=failure_text(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except SubsetInternalError as exc:
         # An engine-side invariant violation, not a user input problem.
         _fail_runtime(state, config_str, code_=exc.code, message=failure_text(exc))

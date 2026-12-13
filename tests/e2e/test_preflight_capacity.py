@@ -4,7 +4,7 @@
 T7 ("Revised acceptance tests"): the four capacity states (fit / insufficient
 / unknown / not-applicable) each render their own line and exit
 0 / EXIT_CAPACITY / 0 / 0 -- INSUFFICIENT must exit EXIT_CAPACITY, never
-preflight's generic has_failures -> EXIT_USAGE path. Also covers a relative
+preflight's generic has_failures -> EXIT_INPUT path. Also covers a relative
 source-path case and the out-of-core size-threshold boundary.
 
 `decide_execution_route`'s `out_of_core_threshold_rows` default is

@@ -24,7 +24,7 @@ from decoy._config_file import ConfigFileError, load_config_mapping
 from decoy._display import Loc
 from decoy._private_file import PrivateFileError
 from decoy._safe_messages import message_of
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import _pointer
 from decoy.cli.io._cloud import cloud_root_issues, has_cloud_targets
 from decoy.cli.io._layout import (
@@ -736,7 +736,7 @@ class ReportTarget:
     implicit: bool
     warning: LayoutWarning | None = None
     error: str | None = None
-    exit_code: int = EXIT_USAGE
+    exit_code: int = EXIT_INPUT
 
     @property
     def paths(self) -> tuple[Path, ...]:

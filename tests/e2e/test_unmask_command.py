@@ -19,7 +19,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF, with_mask_secret
 
@@ -221,7 +221,7 @@ class TestUnmaskErrors:
         masked = tmp_path / "masked.csv"
         masked.write_text("a\n1\n", encoding="utf-8")
         result = runner.invoke(app, ["unmask", str(bad), str(masked)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
 
     def test_ambiguous_table_requires_flag(self, tmp_path: Path) -> None:
         cfg_path = _run_mask(tmp_path)
@@ -248,7 +248,7 @@ class TestUnmaskErrors:
         two_tables = tmp_path / "two.yaml"
         two_tables.write_text(yaml.safe_dump(cfg), encoding="utf-8")
         result = runner.invoke(app, ["unmask", str(two_tables), str(tmp_path / "masked.csv")])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "--table" in result.output
 
     def test_explicit_table_flag_resolves_ambiguity(self, tmp_path: Path) -> None:
@@ -274,11 +274,11 @@ class TestUnmaskErrors:
             app,
             ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "--table", "nope"],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
 
 
 class TestUnmaskVaultError:
-    """The CLI must map typed VaultError to EXIT_USAGE, not EXIT_RUNTIME."""
+    """The CLI must map typed VaultError to EXIT_INPUT, not EXIT_RUNTIME."""
 
     def _minimal_setup(self, tmp_path: Path) -> tuple[Path, Path, Path]:
         """Return (cfg_path, masked_path, vault_path) with minimum valid inputs."""
@@ -344,8 +344,8 @@ class TestUnmaskVaultError:
                 ],
             )
 
-        assert result.exit_code == EXIT_USAGE, (
-            f"Expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"Expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         combined = (result.output or "") + (result.stderr if hasattr(result, "stderr") else "")
         assert "version" in combined.lower() or "mismatch" in combined.lower(), (
@@ -379,8 +379,8 @@ class TestUnmaskVaultError:
                 ],
             )
 
-        assert result.exit_code == EXIT_USAGE, (
-            f"Expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"Expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         payload = json.loads(result.output)
         assert payload["status"] == "error"
@@ -408,7 +408,7 @@ class TestUnmaskVaultError:
         result = runner.invoke(
             app, ["unmask", str(cfg_path), str(masked), "--vault", str(vault_path)]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         flat = _flatten(result.output)
         assert "vault_crypto_not_installed" in flat, flat
         assert "decoy-engine[vault]" in flat, flat
@@ -436,8 +436,8 @@ class TestUnmaskVaultError:
                 ],
             )
 
-        assert result.exit_code == EXIT_USAGE, (
-            f"Expected EXIT_USAGE ({EXIT_USAGE}) for vault_decrypt_failed, "
+        assert result.exit_code == EXIT_INPUT, (
+            f"Expected EXIT_INPUT ({EXIT_INPUT}) for vault_decrypt_failed, "
             f"got {result.exit_code}. output={result.output!r}"
         )
 
@@ -534,7 +534,7 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
             == 0
         )
         run_result = runner.invoke(app, ["run", str(out_cfg)])
-        assert run_result.exit_code == EXIT_USAGE, run_result.output
+        assert run_result.exit_code == EXIT_INPUT, run_result.output
         assert "keyed_strategy_requires_secret" in run_result.output
         assert not list(tmp_path.rglob("accounts.masked.csv"))
 

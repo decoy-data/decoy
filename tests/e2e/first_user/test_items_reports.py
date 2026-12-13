@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from tests.ci_support import make_repo, run_decoy
 from tests.csv_sources import csv_source
 from tests.scan_docs import scan_set_doc
@@ -221,7 +221,7 @@ def test_missing_manifest_prints_a_hint_on_stderr_only(tmp_path: Path) -> None:
 
     proc = run_decoy(["ci", "check"], repo)
 
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert json.loads(proc.stdout)["checks"][0]["reason_code"] == "ci.manifest_unreadable"
     assert proc.stdout == _MISSING_MANIFEST_STDOUT
     assert ".decoy-ci.yaml" in proc.stderr
@@ -234,7 +234,7 @@ def test_missing_manifest_names_the_path_as_given(tmp_path: Path) -> None:
 
     proc = run_decoy(["ci", "check", "ci/missing.yaml"], repo)
 
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert "ci/missing.yaml" in proc.stderr
     assert str(tmp_path) not in proc.stdout + proc.stderr
 
@@ -244,7 +244,7 @@ def test_missing_manifest_echoes_a_non_normalized_path_exactly(tmp_path: Path) -
 
     proc = run_decoy(["ci", "check", "./ci//missing.yaml"], repo)
 
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert "./ci//missing.yaml" in proc.stderr
 
 
@@ -253,7 +253,7 @@ def test_missing_manifest_quiet_prints_nothing_on_stderr(tmp_path: Path) -> None
 
     proc = run_decoy(["ci", "check", "--quiet"], repo)
 
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert proc.stderr == ""
 
 

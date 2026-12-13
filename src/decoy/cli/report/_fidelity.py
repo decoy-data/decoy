@@ -17,7 +17,7 @@ from decoy.cli._sources import (
     gate_report_source,
     read_report_source,
 )
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.gen import parse_joint_pairs
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
@@ -70,7 +70,7 @@ Examples:
 
 Exit codes: 0 pass (or warn without --fail-on-warning); 4 EXIT_FINDINGS
 when the policy verdict is fail, or warn with --fail-on-warning set;
-1 EXIT_USAGE for bad input (missing columns, unreadable CSV, bad flags).
+1 EXIT_INPUT for bad input (missing columns, unreadable CSV, bad flags).
 
 See also: decoy report integrity, decoy fit, decoy run.
 """
@@ -250,19 +250,19 @@ def _fidelity(
     joint_pairs = parse_joint_pairs(joint)
     if joint_pairs is None:
         _emit_error(SafeText.const("--joint expects 'colA,colB'."))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if min_grade is not None and min_score is not None:
         _emit_error("specify only one of --min-grade / --min-score, not both.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if min_grade is not None and min_grade.upper() not in _GRADE_MIN_SCORE:
         _emit_error(f"--min-grade must be one of A, B, C, D; got {min_grade!r}.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if mode not in ("report", "warn", "fail"):
         _emit_error(f"--mode must be one of report, warn, fail; got {mode!r}.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     config_dict: dict[str, Any] = {}
     if pipeline_path is not None:
@@ -277,7 +277,7 @@ def _fidelity(
             config_dict = parse_pipeline_config(raw_cfg).model_dump()
         except Exception as exc:
             _emit_error(_config_parse_text(str(pipeline_config), exc, raw_cfg))
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
     strategy_map = _build_strategy_map(config_dict)
 
     if policy is not None:
@@ -285,15 +285,15 @@ def _fidelity(
             policy_config = _yaml.safe_load(policy.read_text(encoding="utf-8")) or {}
         except OSError:
             _emit_error(f"could not read --policy {policy}.")
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         except Exception as exc:
             # A tag constructor (`!!int x`) raises ValueError, not YAMLError, and its text
             # quotes the scalar. sanitize_yaml_error reads only the error mark.
             _emit_error(sanitize_yaml_error(exc))
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         if not isinstance(policy_config, dict):
             _emit_error(f"--policy {policy} must be a YAML/JSON mapping.")
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
     else:
         thresholds: dict[str, Any] = {}
         if min_score is not None:
@@ -310,15 +310,15 @@ def _fidelity(
         src_df = read_report_source(source, config_dict, config_dir, table)
     except ReportSourceError as exc:
         _emit_error(own_text(exc), code=exc.code)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:
         _emit_error(f"could not read {source}: {type(exc).__name__}.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     try:
         out_df = read_report_source(output, {}, config_dir)
     except Exception as exc:
         _emit_error(f"could not read {output}: {type(exc).__name__}.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     report = compute_quality_report(
         src_df,

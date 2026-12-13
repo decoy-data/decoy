@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.ci.rule_codes import validation_codes
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 from decoy.cli.io import (
     LayoutError,
     PipelineName,
@@ -118,7 +118,7 @@ def test_validate_refuses_an_escaping_target_before_a_source_read(
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, target))
     result = runner.invoke(app, [*command, str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
     assert read_spy == []
 
@@ -130,7 +130,7 @@ def test_run_refuses_an_escaping_target_before_a_source_read(
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, target))
     result = runner.invoke(app, ["run", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
     assert read_spy == []
     assert not (tmp_path / "x.csv").exists()
@@ -145,7 +145,7 @@ def test_an_escaping_quarantine_path_is_refused_before_a_source_read(
     cfg_dict = _config(root, **_quarantine("../../q.jsonl"))
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     result = runner.invoke(app, [*command, str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
     assert read_spy == []
 
@@ -162,7 +162,7 @@ def test_ci_check_refuses_an_escaping_output_path(tmp_path: Path, target: str) -
     commit_all(repo)
     proc = ci_check(repo, "--format", "json")
     report = parse_stdout(proc)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert f"validate.{ESCAPES}" in [f["rule_id"] for f in report["findings"]]
 
 
@@ -181,7 +181,7 @@ def test_a_file_target_url_is_refused_without_echoing_it(tmp_path: Path, target:
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, target))
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
     assert target not in result.output
 
@@ -191,7 +191,7 @@ def test_url_like_text_after_an_escape_is_not_a_url(tmp_path: Path) -> None:
     target = "../../a://b.csv"
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, target))
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
 
 
@@ -203,7 +203,7 @@ def test_an_out_link_leaving_the_project_is_refused(tmp_path: Path) -> None:
     (root / "out").symlink_to(outside, target_is_directory=True)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     result = runner.invoke(app, ["run", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in result.output
     assert list(outside.iterdir()) == []
 
@@ -218,7 +218,7 @@ def test_a_symlink_ancestor_cannot_leave_a_typed_out_dir(tmp_path: Path, monkeyp
     (build / "esc").symlink_to(outside, target_is_directory=True)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, "esc/x.csv"))
     result = runner.invoke(app, ["run", str(cfg), "--out-dir", str(build), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
     assert list(outside.iterdir()) == []
 
@@ -229,7 +229,7 @@ def test_chunked_with_quarantine_refuses_before_a_source_read(
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, **_quarantine("q.jsonl")))
     result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "read_source" not in read_spy
     assert "lazy_sources" not in read_spy
 
@@ -259,7 +259,7 @@ def test_the_gate_refuses_an_invalid_declared_name(tmp_path: Path, read_spy: lis
     root = _project(tmp_path)
     cfg = _write(root, "jobs/orders.yaml", _config(root, name="bad name"))
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     # The engine schema owns the name rule, so its code comes first; nothing is read.
     assert any(c.endswith("pipeline_name_invalid") for c in _codes(result.output))
     assert read_spy == []
@@ -269,7 +269,7 @@ def test_the_gate_refuses_a_name_that_differs_from_its_folder(tmp_path: Path) ->
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, name="sales"))
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.pipeline_name_mismatch" in _codes(result.output)
 
 
@@ -281,7 +281,7 @@ def test_the_gate_reads_a_claim_without_writing_one(tmp_path: Path) -> None:
     cfg = _write(root, "jobs/second.yaml", _config(root, name="orders"))
     before = sorted(p.relative_to(root) for p in root.rglob("*"))
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.pipeline_name_collision" in _codes(result.output)
     assert sorted(p.relative_to(root) for p in root.rglob("*")) == before
 
@@ -291,7 +291,7 @@ def test_the_gate_refuses_an_invalid_marker(tmp_path: Path) -> None:
     (root / "decoy.yaml").write_text("kind: other\n", encoding="utf-8")
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.project_marker_invalid" in _codes(result.output)
 
 
@@ -309,7 +309,7 @@ def test_the_gate_checks_the_windows_path_budget(tmp_path: Path, monkeypatch) ->
     assert runner.invoke(app, ["validate", str(cfg)]).exit_code == EXIT_OK
     monkeypatch.setattr("decoy.cli.io._layout._on_windows", lambda: True)
     result = runner.invoke(app, ["validate", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.path_too_long" in _codes(result.output)
 
 
@@ -356,7 +356,7 @@ def test_no_source_row_value_reaches_an_escape_refusal(tmp_path: Path) -> None:
     root = _project(tmp_path)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, "../../x.csv"))
     result = runner.invoke(app, ["run", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "a@example.com" not in result.output
     assert os.fspath(tmp_path / "x.csv") not in result.output
 
@@ -408,7 +408,7 @@ def test_layout_gate_matrix_preflight_keeps_project_checks(
     _break_marker(root)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root))
     result = runner.invoke(app, ["validate", "preflight", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.project_marker_invalid" in _codes(result.output)
     assert read_spy == []
 
@@ -442,7 +442,7 @@ def test_layout_gate_matrix_out_dir_budget_runs_against_the_directory(
     build.mkdir()
     monkeypatch.setattr("decoy.cli.io._layout._on_windows", lambda: True)
     result = runner.invoke(app, ["run", str(cfg), "--out-dir", str(build), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.path_too_long" in _codes(result.output)
     assert read_spy == []
 
@@ -480,7 +480,7 @@ def test_layout_gate_matrix_unusable_out_dir_refuses_value_free(
     elif kind == "dangling":
         build.symlink_to(tmp_path / "nowhere")
     result = runner.invoke(app, ["run", str(cfg), "--out-dir", str(build), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert UNUSABLE in result.output
     assert str(build) not in result.output
     assert read_spy == []
@@ -500,7 +500,7 @@ def test_layout_gate_matrix_refused_out_dir_run_creates_no_directory(tmp_path: P
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _config(root, "../../x.csv"))
     build = tmp_path / "build"
     result = runner.invoke(app, ["run", str(cfg), "--out-dir", str(build)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not build.exists()
 
 
@@ -516,7 +516,7 @@ def _two_tables(root: Path, first: str, second: str, **extra: object) -> dict:
 
 
 def _assert_collision(result, first: str, second: str, spy: list[str]) -> None:
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in result.output
     assert first in result.output and second in result.output
     assert read_spy_empty(spy)
@@ -534,7 +534,7 @@ def _assert_shared(result, spy: list[str], *, preflight: bool = False) -> None:
 
     `validate preflight` reports a schema failure as `schema.field` with no code (OQ-5, row 24zf).
     """
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ("schema.field" if preflight else SHARED) in result.output
     assert COLLISION not in result.output
     assert "targets.a.path" in result.output and "targets.b.path" in result.output
@@ -731,7 +731,7 @@ def test_resolved_output_collisions_typed_files(
     if other != "target":
         args += [other, str(typed)]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in result.output
     assert (flag if other == "target" else other) in result.output
     assert read_spy == []
@@ -766,7 +766,7 @@ def test_a_dangling_symlink_collides_with_its_target_for_two_tables(
     first, second = (alias, real) if order == "alias_first" else (real, alias)
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _two_tables(root, str(first), str(second)))
     result = runner.invoke(app, [*command, str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert read_spy == []
     assert not real.exists()
@@ -782,7 +782,7 @@ def test_a_dangling_symlink_collides_with_a_quarantine_file(
     cfg_dict = _config(root, str(real), **_quarantine(str(alias)))
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     result = runner.invoke(app, [*command, str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert read_spy == []
     assert not real.exists()
@@ -800,7 +800,7 @@ def test_a_dangling_symlink_uses_the_typed_writer_final_entry(
     if flag == "--vault":  # the vault writer replaces the link itself, so nothing is shared
         assert COLLISION not in _codes(result.output)
         return
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert read_spy == []
     assert not real.exists()
@@ -819,7 +819,7 @@ def test_a_nul_in_an_absolute_destination_is_refused_before_a_source_read(
     cfg_dict = _config(root, bad) if where == "target" else _config(root, **_quarantine(bad))
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     result = runner.invoke(app, [*command, str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ESCAPES in _codes(result.output)
     assert read_spy == []
     assert "a\\u0000b" not in result.output

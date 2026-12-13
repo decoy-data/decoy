@@ -22,7 +22,7 @@ from decoy_engine import records
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
 from tests.e2e.library._records import run_result, sample, scan_set, table
@@ -143,7 +143,7 @@ def test_kind_and_since_select_records(root: Path, tmp_path: Path) -> None:
         == EXIT_OK
     )
     assert [x.record.id for x in _read(out)[1]] == [b]
-    assert _export(root, out, "--since", "yesterday").exit_code == EXIT_USAGE
+    assert _export(root, out, "--since", "yesterday").exit_code == EXIT_INPUT
     assert a  # non-vacuous: an older sample existed and was filtered out
 
 
@@ -277,7 +277,7 @@ def test_export_refuses_an_unknown_ref(root: Path, tmp_path: Path) -> None:
     _put(root, sample(1, 11))
     out = tmp_path / "x.jsonl"
     result = _export(root, out, "--ref", "scan-set/missing")
-    assert result.exit_code == EXIT_USAGE and not out.exists()
+    assert result.exit_code == EXIT_INPUT and not out.exists()
 
 
 # -- review round 3 on #219: filters choose starting records; the export is always closed -------

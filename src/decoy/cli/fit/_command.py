@@ -12,7 +12,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy._safe_messages import failure_text, own_text, render
 from decoy._safe_slots import count_slot
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
 from decoy.cli.fit._args import (
     _build_column_schema,
     _build_typed_frame,
@@ -290,13 +290,13 @@ def fit(
         _emit_error(
             SafeText.const("--joint expects 'colA,colB'."), err_code="dp_usage_joint_spec_invalid"
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     if joint_max_cells is not None and not joint_pairs:
         _emit_error(
             "--joint-max-cells sets the cell cap of a --joint pair; pass --joint 'a,b' with it.",
             err_code="fit_joint_max_cells_needs_joint",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # --- D0: DP mode is explicit and fail-closed, decided BEFORE the CSV is
     # read and before any carrier declaration is parsed for content. ---------
@@ -306,7 +306,7 @@ def fit(
             row_limit = _parse_rows(rows)
     except _FitUsageError as exc:
         _emit_error(own_text(exc), err_code=exc.code)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     fanout_names = list(dict.fromkeys(fanout))
     preserve_by_column: dict[str, list[str]] = {}
@@ -322,7 +322,7 @@ def fit(
             )
     except _FitUsageError as exc:
         _emit_error(own_text(exc), err_code=exc.code)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     has_carrier_decls = bool(dp_number or dp_flag or dp_text)
     delta_given = delta is not None
 
@@ -428,7 +428,7 @@ def fit(
                 )
     except _FitUsageError as exc:
         _emit_error(own_text(exc), err_code=exc.code)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import snapshot_joint_warnings
     from decoy_engine.quality.snapshot import (
@@ -455,13 +455,13 @@ def fit(
                 f"--joint-max-cells must be a whole number from 1 to {MAX_CONTINGENCY_TOP_K}.",
                 err_code=exc.code,
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         cell_cap = int(text)
 
     def _unreadable() -> None:
         # No str(exc): a pandas parse error can quote a source cell.
         _emit_error(f"could not read {source} as a CSV.")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # DP mode ingests every cell as its literal CSV lexeme: dtype=str disables
     # column-wide dtype inference (so one row cannot change how another is
@@ -512,7 +512,7 @@ def fit(
                     "--dp-allow-omit to release only the declared columns."
                 ),
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         if omitted_column_count and state.mode is not OutputMode.quiet:
             state.err_console.print(
                 warn("notice:"),
@@ -532,7 +532,7 @@ def fit(
                 err_code="dp_schema_column_missing",
                 hint_text="each --dp-number/--dp-flag/--dp-text column must name a column in the source CSV.",
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
 
         if numeric_bins is not None:
             dp_kwargs["numeric_bins"] = numeric_bins
@@ -593,7 +593,7 @@ def fit(
                 "the CSV changed while it was being read; run the command again.",
                 err_code="dp_source_changed",
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
 
         typed_df = _build_typed_frame(df, column_schema)
         try:

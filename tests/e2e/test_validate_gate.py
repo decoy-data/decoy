@@ -11,9 +11,9 @@ Coverage:
 G1. clean config -> exit 0, the report shows all three layers passing.
 G2. dedup -> `run_config_only_checks` is called EXACTLY ONCE for the default
     gate (not once per layer).
-G3. schema error -> EXIT_USAGE, and compile/preflight are NOT run (short-circuit).
-G4. a failed compile check -> EXIT_USAGE (aggregate, a compile-layer finding).
-G5. a missing source -> EXIT_USAGE (a preflight-layer finding).
+G3. schema error -> EXIT_INPUT, and compile/preflight are NOT run (short-circuit).
+G4. a failed compile check -> EXIT_INPUT (aggregate, a compile-layer finding).
+G5. a missing source -> EXIT_INPUT (a preflight-layer finding).
 G6. capacity fan-in -> EXIT_CAPACITY, and it OUTRANKS a co-occurring compile fail.
 G7. warnings + --fail-on-warning -> EXIT_WARNINGS; clean-but-warn without the
     flag -> 0.
@@ -40,7 +40,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_INPUT, EXIT_WARNINGS
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -270,13 +270,13 @@ def test_gate_runs_config_only_checks_exactly_once(
 
 
 # ---------------------------------------------------------------------------
-# G3: schema error -> EXIT_USAGE and compile/preflight are NOT run
+# G3: schema error -> EXIT_INPUT and compile/preflight are NOT run
 # ---------------------------------------------------------------------------
 
 
 def test_gate_schema_error_short_circuits(tmp_path: Path) -> None:
     result = _gate(_schema_error_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     squashed = "".join(result.output.split())
     # Compile / preflight layers never ran -> not reported as "passed".
     assert "Compile:passed" not in squashed
@@ -301,12 +301,12 @@ def test_gate_schema_error_does_not_run_compile_or_preflight(
     monkeypatch.setattr(validate_mod, "_run_compile_layer", _fail_compile)
     monkeypatch.setattr(validate_mod, "_run_preflight_layer", _fail_preflight)
     result = _gate(_schema_error_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert tripped == {"compile": False, "preflight": False}
 
 
 # ---------------------------------------------------------------------------
-# G4: a failed compile check -> EXIT_USAGE
+# G4: a failed compile check -> EXIT_INPUT
 # ---------------------------------------------------------------------------
 
 
@@ -315,7 +315,7 @@ def test_gate_failed_compile_check_exits_usage(
 ) -> None:
     _patch_compile_error(monkeypatch)
     result = _gate(_clean_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = _json.loads(_gate(_clean_config(tmp_path), "--json").output)
     compile_errors = [
         m for m in payload["messages"] if m["layer"] == "compile" and m["severity"] == "error"
@@ -333,18 +333,18 @@ def test_gate_unique_column_is_a_warning_not_an_error(tmp_path: Path) -> None:
     assert [(m["layer"], m["severity"]) for m in warned] == [("compile", "warning")]
     assert _gate(cfg, "--fail-on-warning").exit_code == EXIT_WARNINGS
     direct = runner.invoke(app, ["validate", "compile", str(cfg), "--no-profile"])
-    assert direct.exit_code == EXIT_USAGE, direct.output
+    assert direct.exit_code == EXIT_INPUT, direct.output
     assert "cardinality_mode:unique" in "".join(direct.output.split())
 
 
 # ---------------------------------------------------------------------------
-# G5: a missing source -> EXIT_USAGE (preflight layer)
+# G5: a missing source -> EXIT_INPUT (preflight layer)
 # ---------------------------------------------------------------------------
 
 
 def test_gate_missing_source_exits_usage(tmp_path: Path) -> None:
     result = _gate(_missing_source_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "DOES_NOT_EXIST" in "".join(result.output.split())
     payload = _json.loads(_gate(_missing_source_config(tmp_path), "--json").output)
     preflight_errors = [
@@ -519,7 +519,7 @@ def test_validate_config_reports_target_overwrite_from_the_gate(tmp_path: Path) 
 
 def test_validate_config_error_envelope_keeps_its_shape(tmp_path: Path) -> None:
     result = _config_cmd(_schema_error_config(tmp_path), "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = _json.loads(result.output)
     assert set(payload) == {"command", "status", "config", "error", "messages"}
     assert payload["status"] == "error"
@@ -549,7 +549,7 @@ def test_corrupt_source_leaves_no_reader_text(tmp_path: Path, flags: tuple[str, 
         "decoy_engine.profile.profile_source", side_effect=ValueError(f"reader says {MARKER}")
     ):
         result = _gate(cfg, *flags)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert MARKER not in result.output
     if flags:
         codes = [m["code"] for m in _json.loads(result.output)["messages"]]

@@ -22,7 +22,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -96,7 +96,7 @@ def test_run_without_notify_unaffected(tmp_path: Path):
 
 
 # ---------------------------------------------------------------------------
-# Bad --notify spec -> EXIT_USAGE, pre-run.
+# Bad --notify spec -> EXIT_INPUT, pre-run.
 # ---------------------------------------------------------------------------
 
 
@@ -105,7 +105,7 @@ def test_run_bad_notify_spec_exits_usage_before_running(tmp_path: Path):
     out_path = tmp_path / "out.csv"
 
     result = runner.invoke(app, ["run", str(cfg), "--notify", "sms:+15551234567"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not out_path.exists(), "a bad --notify spec must be caught before the run executes"
 
 
@@ -120,7 +120,7 @@ def test_a_bad_notify_spec_is_refused_without_quoting_it(tmp_path: Path):
     cfg = _write_mask_config(tmp_path)
     spec = _LONG + "[bold]tail[/bold]"
     result = runner.invoke(app, ["run", str(cfg), "--notify", spec])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "tail" not in result.stderr and _LONG not in result.stderr, result.stderr
 
 
@@ -130,7 +130,7 @@ def test_a_bad_notify_spec_is_refused_without_quoting_it(tmp_path: Path):
 def test_a_refused_notify_scheme_exits_usage_with_a_code(tmp_path: Path, spec: str):
     cfg = _write_mask_config(tmp_path)
     result = runner.invoke(app, ["run", str(cfg), "--notify", spec, "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = _json.loads(result.stdout)
     assert payload["code"] == "notify_url_scheme_refused"
     assert "SECRETTOKEN" not in result.stdout + result.stderr

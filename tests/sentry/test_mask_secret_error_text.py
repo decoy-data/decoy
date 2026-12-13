@@ -23,7 +23,7 @@ from typer.testing import CliRunner
 
 from decoy import _mask_secret_guidance as guidance
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 
 pytest.importorskip("cryptography")
 
@@ -153,7 +153,7 @@ def test_secret_refusal_prints_a_constant_remedy(
     expected = _expected(surface, code)
     for extra in ([], ["--json"], ["--quiet"]):
         result = runner.invoke(app, [*argv, *extra])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         _assert_value_free(result, tmp_path)
         if extra == ["--json"]:
             assert json.loads(result.stdout)["error"] == expected
@@ -176,7 +176,7 @@ def test_unmask_dispatches_on_the_secret_code_before_the_class(
     )
     monkeypatch.setattr(_PATCH["unmask"], _double(cls, guidance.CODE))
     result = runner.invoke(app, [*_argv("unmask", tmp_path, written), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == guidance.UNMASK
     _assert_value_free(result, tmp_path)
 
@@ -217,7 +217,7 @@ def test_unreadable_masked_csv_prints_the_type_only(
     monkeypatch.setattr(pandas, "read_csv", _parse_error)
     for extra in ([], ["--json"]):
         result = runner.invoke(app, ["unmask", str(cfg), str(masked), *extra])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         flat = " ".join(result.output.split())
         assert "could not read the masked file: ParserError" in flat
         if extra:

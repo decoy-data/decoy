@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 from tests.ci_support import (
     CLEAN_PIPELINE,
     MANIFEST_NAME,
@@ -63,7 +63,7 @@ def _only_result(doc: dict) -> dict:
 def test_real_engine_finding_maps_to_the_exact_key_and_moves_with_it(tmp_path: Path) -> None:
     repo = _repo(tmp_path, _bad_provider())
     proc, doc = _sarif(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert_valid_sarif(doc)
     res = _only_result(doc)
     assert res["ruleId"] == "validate.unknown_provider"
@@ -80,7 +80,7 @@ def test_real_engine_finding_maps_to_the_exact_key_and_moves_with_it(tmp_path: P
     # Move the offending key two lines down: the region moves, the identity does not.
     write(repo, "pipeline.yaml", _bad_provider("# moved\n# moved\n"))
     proc, doc = _sarif(repo)
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     res = _only_result(doc)
     region = res["locations"][0]["physicalLocation"]["region"]
     assert (region["startLine"], region["startColumn"]) == (17, 9)
@@ -97,7 +97,7 @@ def test_pipeline_in_a_subdirectory_uses_a_repo_relative_uri(tmp_path: Path) -> 
         ci_manifest(pipelines="  - id: primary\n    path: conf/pipeline.yaml\n"),
     )
     proc, doc = _sarif(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     uri = _only_result(doc)["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
     assert uri == "conf/pipeline.yaml"
 
@@ -106,7 +106,7 @@ def test_finding_without_a_provable_logical_path_has_no_location(tmp_path: Path)
     # A top-level list is a real engine-side `yaml.not_mapping` finding with no path.
     repo = _repo(tmp_path, "- not\n- a\n- mapping\n")
     proc, doc = _sarif(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert_valid_sarif(doc)
     res = _only_result(doc)
     assert "locations" not in res or res["locations"] == []
@@ -118,7 +118,7 @@ def test_missing_required_key_degrades_to_no_region_not_a_wrong_one(tmp_path: Pa
     # `version` is required; the leaf is absent and its parent is the document root.
     repo = _repo(tmp_path, CLEAN_PIPELINE.replace("version: 2\n", ""))
     proc, doc = _sarif(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert_valid_sarif(doc)
     for res in doc["runs"][0]["results"]:
         for loc in res.get("locations", []):
@@ -129,10 +129,10 @@ def test_same_command_json_and_markdown_describe_the_same_report(tmp_path: Path)
     repo = _repo(tmp_path, _bad_provider())
     js = ci_check(repo, "--format", "json")
     md = ci_check(repo, "--format", "markdown")
-    assert js.returncode == md.returncode == EXIT_USAGE
+    assert js.returncode == md.returncode == EXIT_INPUT
     report = parse_stdout(js)
     assert report["schema_version"] == "decoy-ci-report/v1"
-    assert report["status"] == "findings" and report["exit_code"] == EXIT_USAGE
+    assert report["status"] == "findings" and report["exit_code"] == EXIT_INPUT
     assert report["findings"][0]["rule_id"] == "validate.unknown_provider"
     assert "validate.unknown_provider" in md.stdout and "pipeline.yaml:15:9" in md.stdout
     assert "```" not in md.stdout

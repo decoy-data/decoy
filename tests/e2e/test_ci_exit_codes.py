@@ -18,7 +18,7 @@ from decoy.cli.exit_codes import (
     EXIT_FINDINGS,
     EXIT_OK,
     EXIT_RUNTIME,
-    EXIT_USAGE,
+    EXIT_INPUT,
     EXIT_WARNINGS,
 )
 from tests.ci_support import (
@@ -113,7 +113,7 @@ def test_unreadable_evidence_manifest_is_refused(tmp_path: Path) -> None:
     write(repo, "build/evidence.json", "{not json")
     write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=EVIDENCE))
     proc, report = _run(repo)
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert report["status"] == "refused"
     assert _check(report, "evidence")["reason_code"] == "ci.evidence_unreadable"
 
@@ -156,8 +156,8 @@ def test_malformed_manifest_is_refused(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     write(repo, MANIFEST_NAME, "schema_version: decoy-ci/v1\nunknown_field: 1\n")
     proc, report = _run(repo)
-    assert proc.returncode == EXIT_USAGE
-    assert (report["status"], report["exit_code"]) == ("refused", EXIT_USAGE)
+    assert proc.returncode == EXIT_INPUT
+    assert (report["status"], report["exit_code"]) == ("refused", EXIT_INPUT)
     assert report["checks"][0]["reason_code"] == "ci.manifest_invalid"
 
 
@@ -166,7 +166,7 @@ def test_missing_manifest_is_refused_not_a_crash(tmp_path: Path) -> None:
     proc, report = _run(
         repo,
     )
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert report["status"] == "refused"
     assert report["checks"][0]["reason_code"] == "ci.manifest_unreadable"
 
@@ -176,13 +176,13 @@ def test_non_empty_regression_selection_fails_closed(tmp_path: Path) -> None:
     reg = "  regression_suites:\n    - {id: golden, suite: suites/golden}\n"
     write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=reg))
     proc, report = _run(repo)
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert report["status"] == "refused"
     assert _check(report, "regression")["reason_code"] == "ci.regression_runner_unavailable"
     # alongside a completed check the same refusal is `partial`
     write(repo, MANIFEST_NAME, ci_manifest(extra_checks=reg))
     proc, report = _run(repo)
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert report["status"] == "partial"
     assert _check(report, "validation")["status"] == "ok"
 
@@ -195,8 +195,8 @@ def test_over_limit_staged_scan_is_partial_exit_usage_never_clean(tmp_path: Path
         write(repo, f"fixtures/f{i:03d}.txt", "clean\n")
     git(repo, "add", "fixtures")
     proc, report = _run(repo)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
-    assert (report["status"], report["exit_code"]) == ("partial", EXIT_USAGE)
+    assert proc.returncode == EXIT_INPUT, proc.stderr
+    assert (report["status"], report["exit_code"]) == ("partial", EXIT_INPUT)
     assert _check(report, "staged_scan")["reason_code"] == "ci.staged_scan_limit"
 
 
@@ -224,8 +224,8 @@ def test_validation_error_keeps_the_existing_validate_exit(tmp_path: Path) -> No
     write(repo, "pipeline.yaml", CLEAN_PIPELINE.replace("person_email", "not_a_real_provider"))
     write(repo, MANIFEST_NAME, ci_manifest())
     proc, report = _run(repo)
-    assert proc.returncode == EXIT_USAGE
-    assert (report["status"], report["exit_code"]) == ("findings", EXIT_USAGE)
+    assert proc.returncode == EXIT_INPUT
+    assert (report["status"], report["exit_code"]) == ("findings", EXIT_INPUT)
 
 
 def test_capacity_refusal_exits_capacity(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -273,5 +273,5 @@ def test_precommit_context_narrows_validation_and_says_so(tmp_path: Path) -> Non
     ]
     # the normal CI context really does run the full validation and fails on the missing source
     full = ci_check(repo, "--format", "json")
-    assert full.returncode == EXIT_USAGE
+    assert full.returncode == EXIT_INPUT
     assert parse_stdout(full)["notes"] == []

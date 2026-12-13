@@ -60,7 +60,7 @@ import typer
 from rich.text import Text as Text
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_USAGE, EXIT_WARNINGS, exit_code_for
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_WARNINGS, exit_code_for
 from decoy.cli.gate import capacity_codes as capacity_codes
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.cli.preflight import _text
@@ -165,7 +165,7 @@ def preflight(
     recommended size, not a refusal (`--fail-on-warning` makes it exit
     nonzero). A fan-in impossibility, and generated tables whose output
     cannot fit the machine's memory, exit EXIT_CAPACITY (see `decoy explain
-    exit-codes`), distinct from a config problem (EXIT_USAGE). Reports
+    exit-codes`), distinct from a config problem (EXIT_INPUT). Reports
     findings as pass/warn/fail with structured output available via --json.
 
     This is a LOCAL check only. It does NOT check platform server-side
@@ -218,7 +218,7 @@ def preflight(
                 code=problem.code,
             )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except (PipelineValidationError, ConfigError) as exc:
         acc.add_fail(
             name="schema.validation_error",
@@ -226,7 +226,7 @@ def preflight(
             location=config_place(getattr(exc, "path", None), raw).location,
         )
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # -- Step 3: Profile-free plan-compile checks ----------------------------
     try:
@@ -241,7 +241,7 @@ def preflight(
         code, message = plan_compile_error_fields(exc, raw)
         acc.add_fail(name=f"config.{code}", message=message)
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # -- Step 3b: Project-layout checks --------------------------------------
     from decoy.cli.io import layout_failures
@@ -250,7 +250,7 @@ def preflight(
         acc.add_fail(name=code, message=layout_text, location=location, code=code)
     if acc.has_failures:
         _emit_preflight_result(state, acc, config_str, fail_on_warning)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # -- Step 4: Source file checks ------------------------------------------
     _check_source_files(raw, config_path.parent, acc)
@@ -268,13 +268,13 @@ def preflight(
     _emit_preflight_result(state, acc, config_str, fail_on_warning)
 
     # T7: INSUFFICIENT capacity exits EXIT_CAPACITY, checked BEFORE the
-    # generic has_failures path so it is never masked as a plain EXIT_USAGE
+    # generic has_failures path so it is never masked as a plain EXIT_INPUT
     # config problem -- a distinct, machine-detectable "needs more memory"
     # result up front, before a run starts.
     if acc.capacity_insufficient:
         raise typer.Exit(code=EXIT_CAPACITY)
     if acc.has_failures:
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     if fail_on_warning and acc.has_warnings:
         raise typer.Exit(code=EXIT_WARNINGS)
 

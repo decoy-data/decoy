@@ -23,7 +23,7 @@ from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
     TargetFormatError,
@@ -157,14 +157,14 @@ def unmask(
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
         _emit_error(str(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if output is not None:
         try:
             check_output_path(output)
         except TargetFormatError as exc:
             _emit_error(coded_failure(exc))
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
 
     mask_tables = [
         t.get("name")
@@ -177,7 +177,7 @@ def unmask(
                 f"table {table!r} is not a mask table in this config "
                 f"(mask tables: {', '.join(mask_tables) or 'none'})."
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         target_table = table
     elif len(mask_tables) == 1:
         target_table = mask_tables[0]
@@ -187,7 +187,7 @@ def unmask(
             f"the one this file belongs to ({', '.join(mask_tables) or 'none'}).",
             hint_text="decoy unmask pipeline.yaml masked.csv --table <name>",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     import pyarrow as pa
     from decoy_engine import VaultError, reasons, unmask_pipeline
@@ -207,14 +207,14 @@ def unmask(
         )
     except TargetFormatError as exc:
         _emit_error(coded_failure(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         df = read_file(masked, in_format, in_layout, table=target_table)
     except Exception as exc:
         # The type only: a parse error can quote a cell, and the path is not ours to print.
         _emit_error(f"could not read the masked file: {type(exc).__name__}")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     declared = [
         c.get("name")
@@ -229,7 +229,7 @@ def unmask(
             "this table; check that the file and --table match the run and that the file "
             "is in the format the target declares."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         # Admitted the way `run` admits it (an owner-only `file:` is checked on its open
@@ -244,10 +244,10 @@ def unmask(
     except MaskSecretError as exc:
         # Before the class branches: a secret refusal gets its remedy whatever else it is.
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.UNMASK, raw))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except PlanCompileError as exc:
         _emit_error(refusal_text(exc, raw))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except (ExecutionError, ConfigError, VaultError) as exc:
         # The engine re-raises a vault's failure as an ExecutionError with the vault's own code.
         failure_code = getattr(exc, "code", None)
@@ -260,9 +260,9 @@ def unmask(
             # A vault that fails authentication is a run-time failure; the rest is the input.
             if failure_code == reasons.runtime.VAULT_TAMPERED:
                 raise typer.Exit(code=exit_code_for(exc))
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         _emit_error(coded_failure(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:  # runtime failure, not a usage problem
         # The type only: a runtime error's text can quote a source or masked cell.
         _emit_error(f"unmask failed: {type(exc).__name__}")

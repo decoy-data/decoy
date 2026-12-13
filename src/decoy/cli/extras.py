@@ -51,7 +51,7 @@ def install_line(extra: str) -> str:
 
 class MissingExtraError(Exception):
     """A pipeline step needs an optional extra that is not installed;
-    user-fixable (exits EXIT_USAGE) by running the printed install line.
+    user-fixable (exits EXIT_INPUT) by running the printed install line.
 
     `extra` is the machine-readable extra name (e.g. "cloud", "ner") so a
     caller can put it on the `--json` error envelope without

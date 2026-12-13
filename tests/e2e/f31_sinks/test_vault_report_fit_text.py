@@ -13,7 +13,7 @@ import pandas as pd
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 
 CANARY = "DECOY_CANARY_F31_G1_8K2M"
 runner = CliRunner()
@@ -55,7 +55,7 @@ def test_fidelity_config_parse_error_shows_no_exception_text(tmp_path, monkeypat
     result = runner.invoke(
         app, ["report", "fidelity", str(src), str(out), "--config", str(cfg), "--json"]
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert CANARY not in _streams(result)
     assert "could not parse --config" in json.loads(result.stdout)["error"]
 
@@ -63,7 +63,7 @@ def test_fidelity_config_parse_error_shows_no_exception_text(tmp_path, monkeypat
 def test_fit_usage_error_is_typed_text_and_names_no_operand(tmp_path) -> None:
     src = _csv(tmp_path / "s.csv")
     result = runner.invoke(app, ["fit", str(src), "--rows", CANARY, "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     body = json.loads(result.stdout)
     assert body["error"] == "--rows must be a whole number of 1 or more."
     assert body["code"] == "fit_rows_invalid"

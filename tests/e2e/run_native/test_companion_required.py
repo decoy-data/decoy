@@ -23,7 +23,7 @@ import decoy
 from decoy import _native_gate
 from decoy.__main__ import app
 from decoy._native_gate import NativeIntent
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.e2e.test_duckdb_source import _config as _duckdb_config
 from tests.e2e.test_duckdb_source import _make_duckdb
 from tests.e2e.test_run_native import _generate_only_config, _hash_eligible_config
@@ -96,7 +96,7 @@ def test_at1_default_run_absent_companion_refuses_before_any_read(
     for target in _READ_STEPS:
         calls.watch(monkeypatch, target)
     result = runner.invoke(app, ["run", str(config), "--json", "--out-dir", str(out_dir)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     doc = _doc(result)
     assert doc["code"] == "native_required_absent"
     assert doc["error_kind"] == "native"
@@ -113,7 +113,7 @@ def test_at2_broken_companion_refuses_with_reason_and_no_leak(
     _stub_probe(monkeypatch, _status(ok=False))
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     doc = _doc(result)
     assert doc["code"] == "native_required_abi_mismatch"
     assert "not usable" in doc["error"]
@@ -140,7 +140,7 @@ def test_at3_no_native_runs_on_python_when_companion_absent(
 def test_at4_native_flag_keeps_its_own_code(tmp_path: Path, force_absent_companion: None):
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _doc(result)["code"] == "native_require_absent"
 
 
@@ -155,7 +155,7 @@ def test_at12_flag_conflict_wins_over_the_companion_check(
     monkeypatch.setattr("decoy._native_gate.require_companion", _never)
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--no-native", "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _doc(result)["code"] == "native_flag_conflict"
     assert seen == []
 
@@ -209,7 +209,7 @@ def test_at6_duckdb_source_refuses_before_acquiring_a_relation(
 
     monkeypatch.setattr("tempfile.mkdtemp", _mkdtemp)
     result = runner.invoke(app, ["run", str(config), "--json", "--duckdb-source", f"people={db}"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _doc(result)["code"] == "native_required_absent"
     assert calls.names == []
     assert "decoy-duckdb-" not in prefixes
@@ -245,7 +245,7 @@ def test_at8_chunked_default_run_refuses(
     calls = _Calls()
     calls.watch(monkeypatch, "decoy.cli.run._execute.lazy_sources")
     result = runner.invoke(app, ["run", str(config), "--chunked", "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _doc(result)["code"] == "native_required_absent"
     assert calls.names == []
 
@@ -257,7 +257,7 @@ def test_at8_generate_only_default_run_refuses(
     calls = _Calls()
     calls.watch(monkeypatch, "decoy_engine.run_pipeline")
     result = runner.invoke(app, ["run", str(config), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _doc(result)["code"] == "native_required_absent"
     assert calls.names == []
     assert not (tmp_path / "gen.csv").exists()
@@ -352,4 +352,4 @@ def test_at13_run_all_without_the_flag_refuses_in_each_child(
     assert result.exit_code != 0, result.output
     assert len(spy.calls) == 2
     assert not any("--no-native" in cmd for cmd in spy.calls)
-    assert spy.codes == [EXIT_USAGE, EXIT_USAGE]
+    assert spy.codes == [EXIT_INPUT, EXIT_INPUT]

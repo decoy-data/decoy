@@ -21,7 +21,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -132,9 +132,9 @@ class TestPartANegatives:
     def test_config_error_still_exits_usage(self, tmp_path: Path) -> None:
         # A config that fails PipelineConfig schema validation (unknown
         # top-level key) never reaches run_pipeline at all -- confirms the
-        # capacity branch does not widen the EXIT_USAGE type-dispatch above it.
+        # capacity branch does not widen the EXIT_INPUT type-dispatch above it.
         bad_cfg = tmp_path / "bad.yaml"
         bad_cfg.write_text(yaml.dump({"version": 2, "not_a_real_key": True}), encoding="utf-8")
         result = runner.invoke(app, ["run", str(bad_cfg)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "capacity:" not in result.output

@@ -3,7 +3,7 @@ plan-compile checks, and optionally explain the resulting plan or write the
 frozen plan artifact.
 
 Without --explain: compile the config, run the plan-compile checks, and report
-pass/fail. Exit 0 when all checks pass; exit EXIT_USAGE on a compile error.
+pass/fail. Exit 0 when all checks pass; exit EXIT_INPUT on a compile error.
 
 With --explain: same compilation, then render per-column declared strategy and
 params, the table execution order, and the rationale for each decision.
@@ -53,7 +53,7 @@ from decoy._safe_messages import (
 )
 from decoy._safe_slots import path_slot
 from decoy.cli import gen
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -181,11 +181,11 @@ def compile(
 
     if profile_path is not None and no_profile:
         _simple_error(state, config_path, _text_profile_flags())
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if out_format not in ("yaml", "json"):
         _simple_error(state, config_path, _text_format())
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         raw = load_config_mapping(config_path)
@@ -212,7 +212,7 @@ def compile(
             code=exc.code,
             location=config_place(exc.path, raw).location,
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # `compile_plan` takes the raw mapping and never runs the schema, so without this check a
     # config that run and validate refuse would compile cleanly and could write `--output`.
@@ -221,7 +221,7 @@ def compile(
     shared = early_schema_findings(raw)
     if shared:
         _simple_error(state, config_path, _findings_text(shared), code=shared[0].code)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import __version__ as engine_version
     from decoy_engine.profile import profile_from_json
@@ -237,7 +237,7 @@ def compile(
             profile = profile_from_json(profile_path.read_text(encoding="utf-8"))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
             _simple_error(state, config_path, _text_profile_unparsed(profile_path))
-            raise typer.Exit(code=EXIT_USAGE) from exc
+            raise typer.Exit(code=EXIT_INPUT) from exc
     else:
         # H2 (reused from cli/plan.py): --no-profile cannot run the
         # pool-capacity pre-flight, so a cardinality_mode: unique column would
@@ -247,7 +247,7 @@ def compile(
             _simple_error(
                 state, config_path, _text_no_profile_unique(unique_column[0], unique_column[1])
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         profile = None
 
     # Compile: validate config, run plan-compile checks. no_profile=True in the
@@ -273,7 +273,7 @@ def compile(
         )
     except Exception as exc:
         _compile_error(state, config_path, exc, raw)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # --output: also write the frozen plan artifact (absorbs the old `plan` command).
     if out is not None:

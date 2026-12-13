@@ -28,7 +28,7 @@ from decoy.cli._sources import (
     scan_prepared_sources,
     scan_refusal_fields,
 )
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.io import OutputKind, Phrase, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors, _scan_text
 from decoy.cli.scanning._engine_call import (
@@ -644,7 +644,7 @@ def run_scan(
         prepared = scan_prepared_sources({"sources": descriptors}, base_dir=Path.cwd())
     except (ScanUsageError, _detectors.DetectorsUsageError) as exc:
         _emit_error(state, where, text_of(exc), getattr(exc, "hint_text", None))
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
     except scan_gate_refusals() as exc:
         # The engine's coded refusal names a table or key, never a value. Emitted below, after the
         # handler closes, so the exit carries no exception context. The gate opens no data file,
@@ -652,7 +652,7 @@ def run_scan(
         gate_refusal = scan_refusal_fields(exc)
     if gate_refusal is not None:
         _emit_error(state, where, gate_refusal[0], None, gate_refusal[1])
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     out_path: Path | None = out if (out is not None and not streamed) else None
     if out_path is not None:
         # The scan JSON would replace an input; same check `run` and `init` use.
@@ -663,7 +663,7 @@ def run_scan(
         protected = tuple((Phrase.INPUT_FILE, p) for p in inputs)
         if resolved_output_collisions(declared, protected=protected) is not None:
             _emit_error(state, where, _scan_text.output_is_input(), None, "scan.output_is_input")
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
     # A model that cannot run refuses here, before the first table is read.
     _detectors.preflight(state, where, pre_scan)
     # The detail folder is taken before any read or output write; a refusal exits here.

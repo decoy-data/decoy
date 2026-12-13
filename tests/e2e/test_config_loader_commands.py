@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._config_file import ConfigFileError, load_config_mapping
-from decoy.cli.exit_codes import EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, exit_code_for
 from decoy.cli.gate import gate_exit_code, run_config_gate, run_gate
 
 runner = CliRunner()
@@ -87,7 +87,7 @@ def test_a_non_utf8_config_is_one_refusal(
     result = _run(COMMANDS[name](cfg, csv, tmp_path), *extra)
     text = _everything(result)
 
-    assert result.exit_code == EXIT_USAGE, text
+    assert result.exit_code == EXIT_INPUT, text
     assert NOT_UTF8_TEXT in text, text
     if extra:  # the human gate report prints the text only; `--json` names the code
         assert "yaml.not_utf8" in text, text
@@ -115,7 +115,7 @@ def test_an_empty_or_non_mapping_config_keeps_the_gate_text(
     result = _run(COMMANDS[name](cfg, csv, tmp_path), "--json")
     text = _everything(result)
 
-    assert result.exit_code == EXIT_USAGE, text
+    assert result.exit_code == EXIT_INPUT, text
     assert code in text, text
     assert message in text, text
 
@@ -150,7 +150,7 @@ def test_run_on_a_non_utf8_config_writes_nothing(tmp_path: Path, csv: str) -> No
 
     result = _run(["run", cfg, "--evidence-out", str(evidence), "--vault", str(tmp_path / "v.db")])
 
-    assert result.exit_code == EXIT_USAGE, _everything(result)
+    assert result.exit_code == EXIT_INPUT, _everything(result)
     assert not out.exists() and not evidence.exists()
     assert {p.name for p in tmp_path.iterdir()} == before
 
@@ -175,7 +175,7 @@ def test_ci_check_reports_a_non_utf8_pipeline_with_its_own_rule(tmp_path: Path) 
 
     proc = ci_check(repo, "--format", "json")
 
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert [f["rule_id"] for f in parse_stdout(proc)["findings"]] == ["validate.yaml.not_utf8"]
     assert "yaml.not_utf8" in validation_codes()
 
@@ -226,7 +226,7 @@ def test_a_variable_token_is_refused_before_anything_is_written(
     result = _run([*argv_head, cfg], "--json")
     text = _everything(result)
 
-    assert result.exit_code == EXIT_USAGE, text
+    assert result.exit_code == EXIT_INPUT, text
     assert "config.variable_token" in text
     assert "${env" not in text and "env.RUN" not in text
     assert {p.name for p in tmp_path.iterdir()} == before
@@ -252,7 +252,7 @@ def test_ci_check_reports_a_variable_token_with_its_own_rule(tmp_path: Path) -> 
 
     proc = ci_check(repo, "--format", "json")
 
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert [f["rule_id"] for f in parse_stdout(proc)["findings"]] == [
         "validate.config.variable_token"
     ]

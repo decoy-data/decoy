@@ -22,7 +22,7 @@ from typer.testing import CliRunner
 from decoy import _resources
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 
@@ -156,7 +156,7 @@ def test_a_bad_stored_setting_is_a_usage_error(tmp_path: Path, _home: Path, stor
         json.dumps({"schema_version": "1.0", "fit": {"max_rows": stored}})
     )
     result = _fit(_small_csv(tmp_path), tmp_path / "snap.json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["code"] == "fit_rows_setting_invalid"
     assert not (tmp_path / "snap.json").exists()
 
@@ -165,7 +165,7 @@ def test_a_bad_stored_setting_is_a_usage_error(tmp_path: Path, _home: Path, stor
 def test_bad_rows_value_is_a_usage_error(tmp_path: Path, bad: str) -> None:
     out = tmp_path / "snap.json"
     result = _fit(_small_csv(tmp_path), out, "--rows", bad)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["code"] == "fit_rows_invalid"
     assert not out.exists()
 
@@ -187,7 +187,7 @@ def test_rows_with_epsilon_is_refused(tmp_path: Path) -> None:
         "state",
         "--dp-allow-omit",
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["code"] == "dp_mode_rows_unsupported"
     assert not out.exists()
 
@@ -580,7 +580,7 @@ def test_a_file_changed_between_the_two_passes_is_refused(
     monkeypatch.setattr(pd, "read_csv", growing)
     out = tmp_path / "snap.json"
     result = _fit(src, out, "--rows", "20")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["code"] == "fit_source_changed"
     assert not out.exists()
 
@@ -609,7 +609,7 @@ def test_an_unreadable_source_error_carries_no_exception_context(
     src = tmp_path / "bad.csv"
     src.write_bytes(b"a,b\n\xff\xfe\x00,2\n3,4\n")
     result = _fit(src, tmp_path / "snap.json", *extra)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "could not read" in json.loads(result.stdout)["error"]
     assert raised
     assert all(e.__context__ is None and e.__cause__ is None for e in raised)
@@ -632,7 +632,7 @@ def test_an_over_wide_record_is_refused_not_fitted(
     src = _over_wide_csv(tmp_path / "wide.csv", wide_line)
     out = tmp_path / "snap.json"
     result = _fit(src, out, *extra)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
     assert "EXTRA" not in result.output
 
@@ -641,4 +641,4 @@ def test_an_excluded_over_wide_first_record_cannot_shift_the_sample(tmp_path: Pa
     src = tmp_path / "wide.csv"
     src.write_text("a,b,c\n0,x,y,EXTRA\n1,p,q\n2,u,v\n3,m,n\n", encoding="utf-8")
     result = _fit(src, tmp_path / "snap.json", "--rows", "1")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output

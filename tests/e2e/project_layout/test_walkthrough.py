@@ -20,7 +20,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_INPUT
 from decoy.cli.io import _layout
 from decoy.cli.run import _flow
 
@@ -245,7 +245,7 @@ def test_walkthrough(home: Path, seed: _Seed, monkeypatch: pytest.MonkeyPatch) -
     # A name outside any project is refused, and nothing is written for it.
     before = _tree(home)
     refused = _decoy("run", "claims-mask")
-    assert refused.exit_code == EXIT_USAGE, refused.output
+    assert refused.exit_code == EXIT_INPUT, refused.output
     assert "No Decoy project found" in refused.output
     assert _tree(home) == before
 

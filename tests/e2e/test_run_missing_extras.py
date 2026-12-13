@@ -27,7 +27,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -121,7 +121,7 @@ class TestCloudEndpointUnsupportedByRun:
 
     Every test here also proves the refusal happens BEFORE the engine runs:
     a typed error raised after `run_pipeline`
-    had already masked the data would still exit EXIT_USAGE, so the exit
+    had already masked the data would still exit EXIT_INPUT, so the exit
     code alone cannot tell the two apart."""
 
     @pytest.fixture(autouse=True)
@@ -143,8 +143,8 @@ class TestCloudEndpointUnsupportedByRun:
     def test_s3_source_fails_closed_not_silently_skipped(self, tmp_path: Path) -> None:
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. "
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. "
             f"A cloud source must never exit 0 with the output silently dropped. "
             f"output={result.output!r}"
         )
@@ -156,8 +156,8 @@ class TestCloudEndpointUnsupportedByRun:
     def test_s3_target_fails_closed_not_silently_skipped(self, tmp_path: Path) -> None:
         cfg = _cloud_target_pipeline(tmp_path, S3_TARGET)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         collapsed = " ".join(result.output.split())
         assert "cannot run through" in collapsed, result.output
@@ -166,7 +166,7 @@ class TestCloudEndpointUnsupportedByRun:
     def test_gcs_target_is_refused_at_the_gate(self, tmp_path: Path) -> None:
         cfg = _cloud_target_pipeline(tmp_path, GCS_TARGET)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "Cloud delivery does not support type" in " ".join(result.output.split()), (
             result.output
         )
@@ -175,7 +175,7 @@ class TestCloudEndpointUnsupportedByRun:
     def test_json_mode_reports_the_same_typed_failure(self, tmp_path: Path) -> None:
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert '"status": "error"' in result.output, result.output
         assert "cannot run through" in result.output, result.output
         # Never the false-success shape this check exists to prevent.
@@ -188,7 +188,7 @@ class TestCloudEndpointUnsupportedByRun:
         # with a file target to reach that route.
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "cannot run through" in collapsed, result.output
         assert "s3" in collapsed and "accounts" in collapsed, result.output
@@ -198,7 +198,7 @@ class TestCloudEndpointUnsupportedByRun:
         # The gate prints the message text, not the code.
         cfg = _cloud_target_pipeline(tmp_path, S3_TARGET)
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "Cloud delivery does not support --chunked" in collapsed, result.output
         assert "cannot run through" not in collapsed, result.output

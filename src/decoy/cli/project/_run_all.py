@@ -32,7 +32,7 @@ import typer
 from rich.table import Table
 
 from decoy._safe_messages import text_of
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, PRECEDENCE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT, PRECEDENCE
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,
@@ -62,7 +62,7 @@ def _fail(
     hint: SafeText | None = None,
 ) -> NoReturn:
     emit_error(state, "run", message, code=code, hint=hint)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def _project_or_fail(state: OutputState, ctx: typer.Context) -> tuple[Project, list[PipelineEntry]]:

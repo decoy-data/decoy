@@ -32,7 +32,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [BV-E1, 2026-12-11] the serializer None-pop block repeats for `reference_date` and `behavior_version`; make it one key list.
 - [CC1, 2026-11-13] the CC1 plan still says a nameless pipeline outside a project is refused (stem-slug chosen; amend plan). Run-level quarantine and --chunked refusals are attributed to the first table. Unicode line/paragraph separators remain valid object-key characters. [bucket: 1.x patch]
 - [CI-L1+CI-X, 2026-11-06] Config-file index overrides not caught: `PIP_CONFIG_FILE`, `UV_CONFIG_FILE`, `uv --config-file`, `pip config set global.index-url` (-3). [bucket: 1.x patch]
-- [CLI #166 SCAN-MULTI S1c.1, 2026-11-10] Plan errata: SCAN-MULTI plan says usage errors exit 2; CLI EXIT_USAGE is 1. Plan Placement table names flat cli/ paths; fix to cli/io and sub-package. [bucket: 1.x patch]
+- [CLI #166 SCAN-MULTI S1c.1, 2026-11-10] Plan errata: SCAN-MULTI plan says usage errors exit 2; CLI EXIT_INPUT is 1. Plan Placement table names flat cli/ paths; fix to cli/io and sub-package. [bucket: 1.x patch]
 - [CLI registry, 2026-11-14] generic refusal namespace; move `layout.report_source_ambiguous` out of `layout.`. [bucket: before 1.0 freeze: Renames a reason namespace; do before CLI 1.0 freeze]
 - [CLI repin, 2026-12-03] 0.28.7: FIT-CODES-TEXT--CLI-REPIN): the CLI passes `native_threads=1` to `run_mask_chunked` to keep the old default. Honoring `--threads` in chunked runs is a separate change.
 - [CLI repin, 2026-12-07] two CLI tests import the engine-private `Disposition`. Use a public name when the engine exports one.
@@ -41,7 +41,7 @@ Themes (added 2026-12-11; the counts come from keyword matching, so read them as
 - [CX-1 input, 2026-11-13] P6 #241 adds `cli/project/_common.py`, one more command-local JSON/default/quiet error renderer. When CX-1 builds `ui/output.py::emit_error`, fold this copy into its shrink-only baseline. P6 also carries corrective backlog items: a marker-surface umask proof, plan/docs still saying `show` names the marker, and P6 placement-table drift. [bucket: 1.x patch]
 - [DECOY-LANG S5, 2026-11-29] Plan text drift: plan "Exit paths" says convert -o uses write_local_target (0600); code uses staged_local_target (umask, keeps mode). Update the plan.
 - [DECOY-LANG S5, 2026-11-29] `_convert.py:44` `_same_file` is the 4th samefile wrapper (_atomic.py:622, cli/io/_layout.py:86/97, cli/evidence.py:562). Fold into one helper.
-- [DECOY-LANG S5, 2026-11-29] `_fmt.py:96` `--check` exits via EXIT_USAGE (value right, name misleading).
+- [DECOY-LANG S5, 2026-11-29] `_fmt.py:96` `--check` exits via EXIT_INPUT (value right, name misleading).
 - [DECOY-LANG S5, 2026-11-29] `_convert.py:117-124` lowers the `.decoy` file twice (gate, then load_pipeline). Reuse the gate's pipeline.
 - [DECOY-LANG S5, 2026-11-29] Not verified: CRLF/BOM input to fmt.
 - [DECOY-LANG S5, 2026-11-29] `convert -o out.yaml` where out.yaml is a symlink to a `.decoy` file replaces the link target with YAML; check the resolved destination's kind. `convert -o /dev/stdout --json` writes the compiled YAML before the JSON object; require a regular-file destination in JSON mode.

@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._atomic import AtomicWriteError
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 from decoy.cli.io import DECOY_DIR, find_project
 from decoy.cli.io._project import DECOY_DIR_GITIGNORE
 from decoy.cli.project import create_project
@@ -137,7 +137,7 @@ def test_new_refuses_an_invalid_marker(tmp_path: Path) -> None:
 
     res = runner.invoke(app, ["project", "new", str(target), "--json"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     body = _json(res)
     assert body["status"] == "error"
     assert body["code"] == "layout.project_marker_invalid"
@@ -152,7 +152,7 @@ def test_new_refuses_a_pipeline_file_named_decoy_yaml(tmp_path: Path) -> None:
 
     res = runner.invoke(app, ["project", "new", str(target), "--json"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert _json(res)["code"] == "layout.project_marker_invalid"
 
 
@@ -163,7 +163,7 @@ def test_new_refuses_home_its_parents_and_slash(home: Path, which: str) -> None:
 
     res = runner.invoke(app, ["project", "new", str(folder), "--json"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert _json(res)["code"] == "layout.project_root_refused"
     assert sorted(p.name for p in folder.iterdir()) == before
 
@@ -199,7 +199,7 @@ def test_new_onto_a_file_exits_1_without_a_traceback(tmp_path: Path) -> None:
 
     res = runner.invoke(app, ["project", "new", str(target), "--json"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert _json(res)["status"] == "error"
 
 
@@ -278,7 +278,7 @@ def test_show_outside_a_project_exits_1(tmp_path: Path, monkeypatch: pytest.Monk
 
     res = runner.invoke(app, ["project", "show", "--json"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert _json(res)["code"] == "layout.project_not_found"
 
 

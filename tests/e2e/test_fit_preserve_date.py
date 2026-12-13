@@ -19,7 +19,7 @@ from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.gen import FIT_SAMPLE_SEED
 
 runner = CliRunner()
@@ -175,7 +175,7 @@ class TestPreserveDateRefusals:
     ) -> None:
         snap = tmp_path / "refused.json"
         result = _fit(_source(tmp_path), snap, "--preserve-date", declaration)
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert needle not in result.output
         assert not snap.exists()
         assert not list(tmp_path.glob("*.json"))
@@ -185,7 +185,7 @@ class TestPreserveDateRefusals:
         self, tmp_path: Path, declaration: str
     ) -> None:
         result = _fit(_source(tmp_path), tmp_path / "refused.json", "--preserve-date", declaration)
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "--preserve-date expects COLUMN=YYYY-MM-DD" in " ".join(result.output.split())
 
     def test_needs_include_values(self, tmp_path: Path) -> None:
@@ -197,7 +197,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "--include-values" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()
@@ -212,7 +212,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "--preserve-date" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()

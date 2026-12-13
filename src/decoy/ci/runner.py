@@ -15,7 +15,7 @@ from decoy.ci.contracts import CheckOutcome, SafeCiReport
 from decoy.ci.debug import DebugSink
 from decoy.ci.manifest import LoadedManifest, ManifestError
 from decoy.ci.staged import scan_staged
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 
 PRECOMMIT_NOTE = "ci.precommit_mode_narrowed"
 
@@ -31,7 +31,7 @@ def manifest_refusal(error: ManifestError) -> SafeCiReport:
         kind="manifest",
         status="refused",
         reason_code=error.reason_code,
-        exit_code=EXIT_USAGE,
+        exit_code=EXIT_INPUT,
     )
     return SafeCiReport.from_outcomes([outcome])
 
@@ -117,7 +117,7 @@ def run_checks(loaded: LoadedManifest, context: Context, sink: DebugSink) -> Saf
                 kind="manifest",
                 status="refused",
                 reason_code="ci.manifest_invalid",
-                exit_code=EXIT_USAGE,
+                exit_code=EXIT_INPUT,
             )
         )
     return SafeCiReport.from_outcomes(outcomes, notes=[PRECOMMIT_NOTE] if narrowed else [])

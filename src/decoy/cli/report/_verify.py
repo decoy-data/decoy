@@ -10,7 +10,7 @@ from decoy.cli.evidence import (
     ManifestError,
     verify_manifest,
 )
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from decoy.cli.report._shared import _load_manifest
 from decoy.safe_url import display_file_name, display_path
 from decoy.ui.output import (
@@ -107,7 +107,7 @@ def _verify(
             emit_json(state, {"command": "report verify", "status": "error", "error": refusal})
         else:
             state.err_console.print(error("error:"), refusal)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if state.mode is OutputMode.json:
         emit_json(

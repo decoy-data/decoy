@@ -29,7 +29,7 @@ import typer
 
 from decoy._config_file import PIPELINE_SUFFIXES
 from decoy.cli.completers import pipeline_names
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io._layout import (
     is_valid_name,
     pipeline_folder,
@@ -323,7 +323,7 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
         )
     elif state.mode is not OutputMode.quiet:
         state.err_console.print(error("error:"), failure.message, markup=False)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def pipeline_label(yaml: Path, project: Project | None = None) -> str:

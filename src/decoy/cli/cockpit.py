@@ -28,7 +28,7 @@ import sys
 import typer
 
 from decoy._safe_messages import render
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -133,7 +133,7 @@ def _strategies_inspect(
                 "list strategies with",
                 code("decoy list strategies") + ".",
             )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     summary = listing.summary
     record = {
@@ -415,7 +415,7 @@ def _providers_inspect(
                 "list providers with",
                 code("decoy list providers") + ".",
             )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     cap = registry.get_capabilities(name)
     record = {

@@ -31,7 +31,7 @@ from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.io import explicit_project, shown_path
 from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (
@@ -474,7 +474,7 @@ def _init(
             ),
             context={"preset": preset, "did_you_mean": guess[0] if guess else None},
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if destination.is_stdout:
         _template_to_stdout(state, preset, kind)
@@ -633,7 +633,7 @@ def _supported_format(state: OutputState, source: Path) -> str:
         unsupported = text_of(exc)
     if unsupported is not None:
         emit_error(state, "init", unsupported)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     return file_format
 
 
@@ -651,7 +651,7 @@ def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
     """`--json` and `--quiet` cannot ask before overwriting: refuse and name the flag."""
     message, hint_text = init_text.already_exists(out)
     emit_error(state, "init", message, hint=hint_text)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKind) -> None:
@@ -662,7 +662,7 @@ def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKi
     """
     if state.mode is OutputMode.json:
         emit_error(state, "init", init_text.stdout_with_json())
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     chosen = preset or "minimal"
     rendered = _render_preset(state, chosen, None, None, kind)
     sys.stdout.write(rendered.text)

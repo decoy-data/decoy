@@ -16,7 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_BYTES, TEST_MASK_SECRET_REF
 
@@ -188,7 +188,7 @@ def test_a_file_that_is_not_a_vault_stays_a_usage_error(
     cfg, vault = written
     vault.write_bytes(b"NOTAVAULT\n" + vault.read_bytes()[len(_MAGIC) :])
     result = _report(cfg, vault)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "vault_tampered" not in result.output
 
 
@@ -199,7 +199,7 @@ def test_run_refuses_an_existing_vault_and_leaves_it_alone(
     cfg, vault = written
     before = vault.read_bytes()
     result = runner.invoke(app, ["run", str(cfg), "--vault", str(vault)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "vault_exists" in result.output
     assert vault.read_bytes() == before
 
@@ -261,7 +261,7 @@ def test_unmask_gives_the_protocol_mismatch_hint_for_the_engines_real_error_shap
         result = runner.invoke(
             app, ["unmask", str(cfg), str(masked), "--vault", str(vault), "--json"]
         )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = json.loads(result.output.strip())
     assert payload.get("code") == "vault_protocol_version_mismatch", payload
     assert "re-mask under the current engine" in payload["hint"]

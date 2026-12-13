@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.e2e.first_user.test_items_error_envelope import SCHEMA
 
@@ -105,7 +105,7 @@ ARMS: dict[str, tuple] = {
     ),
     "missing extra": (
         _missing_extra_exc,
-        EXIT_USAGE,
+        EXIT_INPUT,
         [
             "command", "status", "error", "hint", "config", "mode", "error_kind", "extra",
             *TAIL,
@@ -234,7 +234,7 @@ def test_an_env_flag_error_in_run_exits_1(tmp_path: Path) -> None:
     # inside the error arm, and the crash exits 1 whatever the exit owner says.
     result = _run(tmp_path, cls("DECOY_SOME_FLAG"))
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert isinstance(result.exception, SystemExit), result.exception
 
 
@@ -259,7 +259,7 @@ def test_a_compile_failure_shows_the_type_not_the_text(tmp_path: Path, flags: tu
     with mock.patch("decoy_engine.plan.compile_plan", side_effect=ValueError("COMPILE-CANARY-42")):
         result = runner.invoke(app, ["run", str(cfg), *flags])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "COMPILE-CANARY-42" not in result.stdout + result.stderr
     assert "compile failed (ValueError)." in result.stdout + result.stderr
     if "--json" in flags:

@@ -25,7 +25,7 @@ from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
 from decoy._safe_messages import checked_or_legacy_str, render
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -161,14 +161,14 @@ def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
         err_console.print(
             " ", hint("hint:"), "pick one -- `-v` for debug logs, `-q` to silence stdout."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if json_ and quiet:
         err_console.print(error("error:"), "--json and --quiet are mutually exclusive.")
         err_console.print(
             " ", hint("hint:"), "use `--json` for structured stdout, `--quiet` for none."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if json_:
         mode = OutputMode.json

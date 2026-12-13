@@ -25,7 +25,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")
@@ -91,7 +91,7 @@ def _no_output(root: Path) -> None:
 def test_keyed_strategy_without_a_mask_secret_is_refused_before_output(tmp_path: Path) -> None:
     path = _pipeline(tmp_path, email=_hash(), secret=False)
     result, payload = _run(path)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert payload["error"].startswith(f"{KEYED}:"), payload["error"]
     assert payload["reason"]["code"] == KEYED
     _no_output(tmp_path)
@@ -103,7 +103,7 @@ def test_vault_flag_without_a_vault_column_is_refused_and_has_no_reason_code(
     path = _pipeline(tmp_path, email=_hash())
     vault = tmp_path / "vault.bin"
     result, payload = _run(path, "--vault", str(vault))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert NO_VAULT_COLUMN in payload["error"], payload["error"]
     assert "code" not in payload and "reason" not in payload, payload
     _no_output(tmp_path)
@@ -115,7 +115,7 @@ def test_native_with_a_live_vault_writer_is_refused_before_execution(tmp_path: P
     path = _pipeline(tmp_path, email=_hash(vault=True))
     vault = tmp_path / "vault.bin"
     result, payload = _run(path, "--native", "--vault", str(vault))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert payload["code"] == VAULT_ACTIVE, payload
     _no_output(tmp_path)
     assert not vault.exists()
@@ -126,7 +126,7 @@ def test_native_with_a_vault_column_and_no_companion_is_refused_before_execution
 ) -> None:
     path = _pipeline(tmp_path, email=_hash(vault=True))
     result, payload = _run(path, "--native")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert payload["code"] == "native_require_absent", payload
     _no_output(tmp_path)
 
@@ -134,7 +134,7 @@ def test_native_with_a_vault_column_and_no_companion_is_refused_before_execution
 def test_vault_flag_without_a_vault_column_wins_over_the_native_gate(tmp_path: Path) -> None:
     path = _pipeline(tmp_path, email=_hash())
     result, payload = _run(path, "--native", "--vault", str(tmp_path / "vault.bin"))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert NO_VAULT_COLUMN in payload["error"], payload["error"]
     assert "code" not in payload and "reason" not in payload, payload
     _no_output(tmp_path)
@@ -146,7 +146,7 @@ def test_native_with_a_vault_column_and_no_vault_flag_is_refused_after_the_run(
 ) -> None:
     path = _pipeline(tmp_path, email=_hash(vault=True))
     result, payload = _run(path, "--native")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert payload["code"] == NO_EVIDENCE, payload
     _no_output(tmp_path)
 
@@ -261,5 +261,5 @@ def test_passing_mask_secret_beside_a_configured_reference_is_refused(
     result = runner.invoke(
         app, ["run", str(path), "--no-native", "--mask-secret", "env:DECOY_MASK_SECRET", "--json"]
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not [f for f in tmp_path.rglob("*.csv") if f.name != "input.csv"]

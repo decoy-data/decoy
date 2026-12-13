@@ -25,7 +25,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
 from decoy.cli.io import find_project, list_pipelines, member_file
 from tests.csv_sources import csv_source
 
@@ -259,7 +259,7 @@ def test_an_unknown_name_is_a_layout_refusal_in_the_command_envelope(
     root, aux = world
     monkeypatch.chdir(root / "sub")
     result = _invoke(*cmd.argv("nope", aux))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     doc = _body(result)
     assert (doc["command"], doc["status"], doc["code"]) == (
         cmd.command,
@@ -283,10 +283,10 @@ def test_a_refusal_prints_one_error_line_and_quiet_prints_nothing(
     monkeypatch.chdir(root)
     argv = [a for a in cmd.argv("nope", aux) if a != "--json"]
     plain = runner.invoke(app, argv)
-    assert plain.exit_code == EXIT_USAGE
+    assert plain.exit_code == EXIT_INPUT
     assert plain.output.startswith("error: ") and "layout." not in plain.stdout
     quiet = runner.invoke(app, [*argv, "--quiet"])
-    assert quiet.exit_code == EXIT_USAGE
+    assert quiet.exit_code == EXIT_INPUT
     assert quiet.output == ""
 
 
@@ -352,7 +352,7 @@ def test_a_token_that_fails_the_name_rule_is_refused(
     (root / "pipeline.yaml").write_text(text, "utf-8")
     monkeypatch.chdir(root)
     result = _invoke("run", token, "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.pipeline_name_invalid"
     assert not (root / "out").exists()
 
@@ -374,7 +374,7 @@ def test_a_name_with_no_project_is_refused(tmp_path: Path, monkeypatch: pytest.M
     bare.mkdir()
     monkeypatch.chdir(bare)
     result = _invoke("validate", "orders", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.project_not_found"
 
 
@@ -394,7 +394,7 @@ def test_a_symlink_that_leaves_pipelines_is_unknown_and_unlisted(
     monkeypatch.chdir(root)
     for name in ("evil", "ok"):
         result = _invoke("run", name, "--json")
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert _body(result)["code"] == "layout.pipeline_unknown"
         assert "elsewhere-target" not in result.output and "x.yaml" not in result.output
     assert [e.name for e in list_pipelines(find_project(root, None))] == ["orders", "slice"]
@@ -409,10 +409,10 @@ def test_a_link_loop_under_pipelines_is_unknown_and_unlisted(
     (root / "pipelines" / "loop").symlink_to("loop")
     monkeypatch.chdir(root)
     result = _invoke("run", "loop", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.pipeline_unknown"
     other = _invoke("run", "nope", "--json")
-    assert other.exit_code == EXIT_USAGE, other.output
+    assert other.exit_code == EXIT_INPUT, other.output
     assert "Known pipelines: orders, slice." in _body(other)["error"]
     assert [e.name for e in list_pipelines(find_project(root, None))] == ["orders", "slice"]
 
@@ -424,7 +424,7 @@ def test_a_linked_member_folder_is_not_a_member(world, monkeypatch: pytest.Monke
     (root / "pipelines" / "alias").symlink_to("real", target_is_directory=True)
     monkeypatch.chdir(root)
     result = _invoke("run", "alias", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.pipeline_unknown"
     names = [e.name for e in list_pipelines(find_project(root, None))]
     assert "real" in names and "alias" not in names
@@ -439,7 +439,7 @@ def test_a_linked_member_yaml_is_not_a_member(world, monkeypatch: pytest.MonkeyP
     (root / "pipelines" / "b" / "pipeline.yaml").symlink_to("../real/pipeline.yaml")
     monkeypatch.chdir(root)
     result = _invoke("run", "b", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.pipeline_unknown"
     names = [e.name for e in list_pipelines(find_project(root, None))]
     assert "real" in names and "b" not in names
@@ -459,7 +459,7 @@ def test_an_unsearchable_member_is_unknown_without_hiding_readable_members(
     blocked.chmod(0o000)
     try:
         result = _invoke("run", "blocked", "--json")
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert _body(result)["code"] == "layout.pipeline_unknown"
         assert "Traceback" not in result.output
         assert "Known pipelines: orders, slice." in _body(result)["error"]
@@ -496,7 +496,7 @@ def test_a_linked_pipelines_folder_has_no_members(
     (root / "pipelines").symlink_to("store", target_is_directory=True)
     monkeypatch.chdir(root)
     result = _invoke("run", "orders", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.pipeline_unknown"
     assert list_pipelines(find_project(root, None)) == []
 
@@ -511,7 +511,7 @@ def test_a_declared_name_that_differs_from_the_folder_is_refused(
     _pipeline(root, name="sales")
     monkeypatch.chdir(root)
     result = _invoke("run", "orders", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "layout.pipeline_name_mismatch" in result.output
 
 
@@ -575,7 +575,7 @@ def test_project_flag_beside_a_path_from_another_project_is_a_mismatch(three, mo
     monkeypatch.chdir(outside)
     path = str(a / "pipelines" / "orders" / "pipeline.yaml")
     result = _invoke("--project", str(c), "run", path, "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.project_mismatch"
     assert not (a / "out").exists() and not (c / "out").exists()
 
@@ -600,10 +600,10 @@ def test_project_flag_on_a_folder_without_a_marker_is_refused(
     outside = three[3]
     monkeypatch.chdir(outside)
     result = _invoke("--project", str(outside), "run", "orders", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.project_not_found"
     missing = _invoke("--project", str(tmp_path / "gone"), "validate", "orders", "--json")
-    assert missing.exit_code == EXIT_USAGE
+    assert missing.exit_code == EXIT_INPUT
     assert _body(missing)["code"] == "layout.project_not_found"
 
 
@@ -612,7 +612,7 @@ def test_a_name_whose_folder_holds_a_nested_marker_is_a_mismatch(three, monkeypa
     (a / "pipelines" / "orders" / "decoy.yaml").write_text(MARKER, encoding="utf-8")
     monkeypatch.chdir(a)
     result = _invoke("run", "orders", "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _body(result)["code"] == "layout.project_mismatch"
     assert not (a / "out").exists() and not (a / "pipelines" / "orders" / "out").exists()
 

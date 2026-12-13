@@ -13,7 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.command_tree import json_leaf_commands
 
 SCHEMA_PATH = (
@@ -147,7 +147,7 @@ def test_init_json_failure_is_one_schema_valid_error_object(files: Path, name: s
     jsonschema = pytest.importorskip("jsonschema")
     result = runner.invoke(app, [*INIT_FAILURES[name], "--json"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     lines = result.stdout.strip().splitlines()
     assert len(lines) == 1, result.stdout
     payload = json.loads(lines[0])
@@ -170,7 +170,7 @@ def test_init_failure_reaches_stderr_in_every_human_mode(
 ) -> None:
     result = runner.invoke(app, [*INIT_FAILURES[name], *([flag] if flag else [])])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert result.stdout == ""
     assert "error: " in result.stderr
 
@@ -179,7 +179,7 @@ def test_setup_and_upgrade_failures_survive_quiet(files: Path) -> None:
     for argv in (["setup"], ["upgrade"]):
         result = runner.invoke(app, [*argv, "--quiet"])
 
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert result.stdout == ""
         assert "error: " in result.stderr
 
@@ -189,7 +189,7 @@ def test_fit_json_keeps_the_code_out_of_the_error_text(files: Path) -> None:
         app, ["fit", GOOD_CSV, "--joint-max-cells", "36", "--json"], catch_exceptions=False
     )
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = json.loads(result.stdout)
     assert payload["code"] == "fit_joint_max_cells_needs_joint"
     assert not payload["error"].startswith(payload["code"])
@@ -243,7 +243,7 @@ def test_a_failure_prints_to_stderr_under_quiet(files: Path, name: str) -> None:
 def test_multi_scan_prints_the_hint_under_quiet(files: Path) -> None:
     result = runner.invoke(app, [*QUIET_CASES["scan multi"], "--quiet"])
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "hint: " in result.stderr
 
 
@@ -257,7 +257,7 @@ def test_fidelity_read_failure_carries_no_input_bytes(files: Path, monkeypatch) 
     for extra in ([], ["--json"], ["--quiet"]):
         result = runner.invoke(app, ["report", "fidelity", GOOD_CSV, GOOD_CSV, *extra])
 
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert secret not in result.stdout + result.stderr
 
 
@@ -285,14 +285,14 @@ def test_scan_prints_bracketed_text_verbatim(files: Path, monkeypatch) -> None:
 
     result = runner.invoke(app, ["scan", GOOD_CSV, GOOD_CSV])
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "decoy-engine[vault]" in result.stderr
 
 
 def test_reference_prints_bracketed_text_verbatim(files: Path) -> None:
     result = runner.invoke(app, ["show", "schema", "a[vault]b"])
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "a[vault]b" in result.stderr
 
 
@@ -301,7 +301,7 @@ def test_init_names_an_unsupported_extension_with_fixed_text(files: Path) -> Non
 
     result = runner.invoke(app, ["init", "data.xlsx", "--json"])
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == (
         "unsupported file extension .xlsx; expected .csv, .tsv, or .parquet"
     )
@@ -311,5 +311,5 @@ def test_scan_errors_print_one_hint_under_quiet(files: Path) -> None:
     for name in ("scan show", "scan diff"):
         result = runner.invoke(app, [*QUIET_CASES[name], "--quiet"])
 
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert result.stderr.count("hint: ") == 1, result.stderr

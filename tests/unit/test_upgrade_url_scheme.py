@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 
 def test_a_refused_scheme_exits_1_with_no_socket_and_no_url(
@@ -23,7 +23,7 @@ def test_a_refused_scheme_exits_1_with_no_socket_and_no_url(
     monkeypatch.setattr(urllib.request.OpenerDirector, "open", trap)
     url = "ftp://user:SECRETPW@files.example.com/v.json?k=QUERYVAL"
     result = CliRunner().invoke(app, ["upgrade", "--url", url, "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = json.loads(result.stdout)
     assert payload["code"] == "url_scheme_refused"
     for part in ("SECRETPW", "QUERYVAL", "files.example.com", "v.json"):

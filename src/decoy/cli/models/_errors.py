@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from decoy._safe_messages import SafeMessageError, checked
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 
 INSTALL_FAILED = "models.install_failed"
 MODEL_UNPINNED = "models.model_unpinned"
@@ -49,4 +49,4 @@ class ModelsError(SafeMessageError):
         self.code = code
         self.hint = None if hint is None else checked(hint, site="models.error_hint")
         self.context = context or {}
-        self.exit_code = EXIT_RUNTIME if code in _RUNTIME else EXIT_USAGE
+        self.exit_code = EXIT_RUNTIME if code in _RUNTIME else EXIT_INPUT

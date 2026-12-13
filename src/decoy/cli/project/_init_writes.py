@@ -22,7 +22,7 @@ import typer
 from decoy import _atomic_batch
 from decoy._atomic import WriteMode
 from decoy._atomic_batch import LocalTarget
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import OutputKind, Phrase, RunOutput, claim_dir, resolved_output_collisions
 from decoy.cli.project import _init_text
 from decoy.cli.project._init_errors import OUTPUT_IS_INPUT, OUTPUT_SYMLINK
@@ -35,7 +35,7 @@ if TYPE_CHECKING:
 
 def _refuse(state: OutputState, message: SafeText, code: str) -> None:
     emit_error(state, "init", message, code=code)
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def guard_init_outputs(state: OutputState, outputs: Sequence[Path], inputs: Sequence[Path]) -> None:
@@ -102,7 +102,7 @@ def confirm_overwrites(
             )
             if not typer.confirm("Overwrite?", default=False):
                 state.console.print(hint("aborted."))
-                raise typer.Exit(code=EXIT_USAGE)
+                raise typer.Exit(code=EXIT_INPUT)
     return frozenset(existing)
 
 

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from decoy._safe_messages import label_of, message_of
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.models import _text
 from decoy.cli.models._errors import DP_NOTE, ModelsError
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
@@ -178,7 +178,7 @@ def install_command(
     state = setup_output(json_, quiet, verbose)
     if not yes and not interactive(state):
         emit_error(state, "models install", _text.needs_terminal())
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     failure: ModelsError | None = None
     try:
         result = install_ner(

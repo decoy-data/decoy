@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, NoReturn, TypeVar
 import typer
 
 from decoy._version import __version__
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
 from decoy.distribution import (
     install_text,
     installer,
@@ -101,7 +101,7 @@ def _refuse_scheme(state, url: str) -> None:
             install_text.scheme_refused(_outbound.allowed_schemes("upgrade_document")),
             code=refused.code,
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
 
 def upgrade(
@@ -132,7 +132,7 @@ def upgrade(
             install_text.not_managed(),
             hint=install_text.not_managed_hint(),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # A build that pins no key refuses before any network or disk work.
     _guarded(
@@ -313,7 +313,7 @@ def _fail(state, failure: BaseException, message: SafeText, code: str) -> NoRetu
     text, even when raised under the lock), or the step's generic refusal."""
     if isinstance(failure, release_key.NoPinnedKeyError):
         emit_error(state, "upgrade", install_text.no_pinned_key(), code="upgrade_no_key")
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
     if isinstance(failure, (key_rotation.TrustRefusal, UnknownFormat)):
         trust = failure.code
         if trust is TrustCode.SIGNATURE_INVALID:

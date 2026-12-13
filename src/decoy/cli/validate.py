@@ -287,12 +287,12 @@ def _gate(
 
     This is `decoy validate CONFIG` with no subcommand. It runs the shared
     config base once (YAML parse + schema + the profile-free plan-compile
-    checks); if that fails it reports the error and exits EXIT_USAGE without
+    checks); if that fails it reports the error and exits EXIT_INPUT without
     running compile/preflight. Otherwise it runs BOTH the compile layer and the
     preflight layer, aggregates every finding into one report grouped by layer,
     and exits by precedence: a capacity refusal (fan-in, out-of-core memory or generated
     output over the memory budget) -> EXIT_CAPACITY (it
-    outranks a co-occurring compile failure); any other failure -> EXIT_USAGE;
+    outranks a co-occurring compile failure); any other failure -> EXIT_INPUT;
     warnings with --fail-on-warning -> EXIT_WARNINGS; otherwise 0.
 
     The subcommands (`config`, `compile`, `preflight`) run a single layer

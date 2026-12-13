@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 import decoy
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from tests.csv_sources import file_source
 from tests.e2e.test_source_format_dispatch import (
     _COLUMNS,
@@ -133,7 +133,7 @@ def test_mismatched_suffix_is_refused_before_reading(
 ) -> None:
     config = _write_config(tmp_path, _target("parquet", tmp_path / "out2.csv"))
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (tmp_path / "out2.csv").exists()
     flat = " ".join(result.output.split())
     for word in ("people", "parquet", ".csv"):
@@ -142,7 +142,7 @@ def test_mismatched_suffix_is_refused_before_reading(
 
     _refuse_reads(monkeypatch)
     again = runner.invoke(app, ["run", str(config)])
-    assert again.exit_code == EXIT_USAGE, again.output
+    assert again.exit_code == EXIT_INPUT, again.output
 
 
 # (declared format, file name, expected result)
@@ -179,7 +179,7 @@ def test_declared_format_rule(
         _refuse_reads(monkeypatch)
     result = runner.invoke(app, ["run", str(config)])
     if expect == "refused":
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert not out.exists()
         return
     assert result.exit_code == 0, result.output
@@ -238,7 +238,7 @@ def test_chunked_refuses_fixed_width_target_before_any_write(tmp_path: Path) -> 
         },
     )
     result = runner.invoke(app, ["run", str(config), "--chunked"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (tmp_path / "a.csv").exists()
     assert not (tmp_path / "b.txt").exists()
 
@@ -251,7 +251,7 @@ def test_chunked_refuses_container_archive_before_any_read(
     config = _csv_config(tmp_path, {"a": _target("csv", out)})
     _refuse_reads(monkeypatch)
     result = runner.invoke(app, ["run", str(config), "--chunked", "--chunk-size", "2"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "--chunked" in result.output
     assert not out.exists()
 
@@ -326,7 +326,7 @@ def test_mask_api_and_tokenize_use_the_rule(
     tok.mkdir()
     cfg = _tokenize_pipeline(tok, _TOKENIZE_COLS, out_name="out.csv", out_format="parquet")
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tok / "v.db")])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (tok / "out.csv").exists()
 
 
@@ -523,7 +523,7 @@ def test_uncompressed_formats_refuse_a_compression_suffix(
     )
     _refuse_reads(monkeypatch)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
     flat = " ".join(result.output.split())
     assert "compression" in flat
@@ -538,7 +538,7 @@ def test_vault_reversal_outputs_refuse_a_compression_suffix(tmp_path: Path) -> N
     result = runner.invoke(
         app, ["unmask", str(cfg), str(unmask_dir / "masked.csv"), "-o", str(out)]
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
 
     tok = tmp_path / "tok"
@@ -549,7 +549,7 @@ def test_vault_reversal_outputs_refuse_a_compression_suffix(tmp_path: Path) -> N
     out = tok / "out.parquet.gz"
     args = ["detokenize", str(tcfg), str(tok / "tokenized.csv"), "--vault", str(vault)]
     result = runner.invoke(app, [*args, "-o", str(out)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
     assert "compression" in " ".join(result.output.split())
     assert str(tok) not in result.output

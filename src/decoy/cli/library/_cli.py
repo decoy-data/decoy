@@ -4,7 +4,7 @@ Every command (`path`, `fsck`, `list`, `show`, `diff`, `ref`) starts a `LibraryC
 finds the root (`--library`, `DECOY_LIBRARY`, the project), opens the library and reports a
 failure through `decoy.ui.output.emit_error`, the CLI's one error emitter: `error: [code] ...`
 on stderr, or one `decoy-error-v1` object on stdout under `--json`. A code in
-`USAGE_CODES` describes what the user typed and exits `EXIT_USAGE` (1); any other library code
+`USAGE_CODES` describes what the user typed and exits `EXIT_INPUT` (1); any other library code
 is the library's own state and exits `EXIT_RUNTIME` (3).
 
 Imports nothing from the record engine at import time (see `_commands`); library operations come
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 
 from decoy._safe_messages import failure_text, label_of, message_of
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.ui.output import OutputState, emit_error, setup_output
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ class LibraryCommand:
     name: str
 
     def fail(
-        self, message: SafeText, exit_code: int = EXIT_USAGE, *, code: str | None = None
+        self, message: SafeText, exit_code: int = EXIT_INPUT, *, code: str | None = None
     ) -> NoReturn:
         """Report a refusal through the one emitter and exit. `message` names the problem,
         never a path, a value or the typed text."""
@@ -58,7 +58,7 @@ class LibraryCommand:
         from decoy.cli.library import USAGE_CODES, refusal_text
 
         code = getattr(exc, "code", None)
-        exit_code = EXIT_USAGE if code in USAGE_CODES else EXIT_RUNTIME
+        exit_code = EXIT_INPUT if code in USAGE_CODES else EXIT_RUNTIME
         text = (
             refusal_text.command_failed() if exc is None else message_of(exc) or failure_text(exc)
         )
@@ -87,7 +87,7 @@ class LibraryCommand:
         assert failure is not None  # the try either returned or caught one of the two
         self.fail(
             message_of(failure) or label_of(failure),
-            EXIT_USAGE,
+            EXIT_INPUT,
             code=getattr(failure, "code", None),
         )
 

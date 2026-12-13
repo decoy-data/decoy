@@ -62,7 +62,7 @@ if TYPE_CHECKING:
 
 
 class _MaskSecretUsageError(Exception):
-    """--mask-secret AND YAML mask_secret_ref both set; user error (exits EXIT_USAGE)."""
+    """--mask-secret AND YAML mask_secret_ref both set; user error (exits EXIT_INPUT)."""
 
 
 def _load_raw_config(

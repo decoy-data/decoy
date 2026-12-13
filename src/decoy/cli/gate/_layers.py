@@ -27,7 +27,7 @@ from decoy._display import Loc, Segment
 from decoy._safe_messages import checked_or_legacy_str, label_of, message_of, render
 from decoy._safe_slots import name_slot
 from decoy._source_positions import Position
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_INPUT, EXIT_WARNINGS
 from decoy.cli.gate._place import config_place
 from decoy.cli.gate._problem_text import compile_warning_text, problem_text
 from decoy.cli.gate._validated import compile_plan, run_config_only_checks, validated_dump
@@ -760,7 +760,7 @@ def gate_exit_code(result: GateResult, fail_on_warning: bool) -> int:
         # compile failure (both appear in the report).
         return EXIT_CAPACITY
     if any(f.severity == "error" for f in result.findings):
-        return EXIT_USAGE
+        return EXIT_INPUT
     if fail_on_warning and any(f.severity == "warning" for f in result.findings):
         return EXIT_WARNINGS
     return EXIT_OK

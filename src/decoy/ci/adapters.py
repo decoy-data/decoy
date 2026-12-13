@@ -29,7 +29,7 @@ from decoy.cli.exit_codes import (
     EXIT_FINDINGS,
     EXIT_OK,
     EXIT_RUNTIME,
-    EXIT_USAGE,
+    EXIT_INPUT,
     EXIT_WARNINGS,
 )
 
@@ -60,7 +60,7 @@ def failed(check_id: str, kind: str, sink: DebugSink) -> CheckOutcome:
 
 def refused(check_id: str, kind: str, reason: str) -> CheckOutcome:
     return CheckOutcome.create(
-        id=check_id, kind=kind, status="refused", reason_code=reason, exit_code=EXIT_USAGE
+        id=check_id, kind=kind, status="refused", reason_code=reason, exit_code=EXIT_INPUT
     )
 
 
@@ -118,7 +118,7 @@ def validation_outcome(
         code = gate_exit_code(result, fail_on_warning)
         if code == EXIT_CAPACITY:
             status, reason = "refused", "ci.capacity_refused"
-        elif code in (EXIT_USAGE, EXIT_WARNINGS):
+        elif code in (EXIT_INPUT, EXIT_WARNINGS):
             status, reason = "findings", None
         else:
             status, reason = "ok", None

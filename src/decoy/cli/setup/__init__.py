@@ -14,7 +14,7 @@ import typer
 from decoy import _resources as host
 from decoy._atomic import AtomicWriteError
 from decoy._safe_messages import built_or_none
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.setup import _text
 from decoy.cli.setup._sections import SECTIONS, STEPS
 from decoy.cli.setup._step import SetupAnswers
@@ -125,10 +125,10 @@ def setup_command(
     state = setup_output(json_, quiet, verbose)
     if not yes and not sys.stdin.isatty():
         emit_error(state, "setup", _text.needs_terminal())
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     if ner is NerAnswer.skip and ner_from is not None:
         emit_error(state, "setup", _text.ner_from_needs_install())
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     answers = SetupAnswers(yes, None if ner is None else ner.value, ner_from)
     try:
         stored = host.read_settings()
@@ -168,7 +168,7 @@ def setup_command(
         # for the same failures the lazy SafeMessageError falls back on, and its fixed line shows.
         refusal = built_or_none(lambda code=exc.code: _text.settings_refused(code)) or exc.shown
         emit_error(state, "setup", refusal, code=f"setup_{exc.code}")
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
     except AtomicWriteError as exc:
         emit_error(
             state,

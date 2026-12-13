@@ -22,7 +22,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import LibraryError, open_library
 from decoy.cli.library._errors import LIBRARY_LOCK_UNAVAILABLE
@@ -65,7 +65,7 @@ def _snapshot(folder: Path) -> dict[str, bytes | None]:
 
 def test_a_ref_of_another_kind_is_refused_and_not_written(project: Path, stored: list[str]) -> None:
     result = _invoke("ref", "scan-set/main", stored[0])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "ref_kind_mismatch" in result.output
     assert not (project / DECOY_DIR / "library" / "refs" / "scan-set" / "main").exists()
     ok = _invoke("ref", "sample-run/main", stored[0])  # control: the matching kind is stored
@@ -175,7 +175,7 @@ def test_the_old_second_error_path_is_gone() -> None:
 
 def test_a_json_error_is_one_error_object(project: Path, stored: list[str]) -> None:
     result = _invoke("list", "--json", "--since", "not-a-date")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     doc = json.loads(result.stdout)
     assert doc["command"] == "library list" and doc["status"] == "error"
 

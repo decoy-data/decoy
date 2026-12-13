@@ -39,7 +39,7 @@ _IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 class DuckDBSourceError(SafeMessageError):
     """A `--duckdb-source` the operator can fix: a malformed flag value, a
     missing database file, an unknown relation, or an unreadable database.
-    `decoy run` maps it to EXIT_USAGE and never prints a traceback. The text is typed and holds
+    `decoy run` maps it to EXIT_INPUT and never prints a traceback. The text is typed and holds
     no part of the flag value."""
 
     @classmethod

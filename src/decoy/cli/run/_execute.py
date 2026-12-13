@@ -40,11 +40,11 @@ if TYPE_CHECKING:
 
 
 class _ChunkedGenerateError(Exception):
-    """--chunked with a generate-table config; user error (exits EXIT_USAGE)."""
+    """--chunked with a generate-table config; user error (exits EXIT_INPUT)."""
 
 
 class _ChunkedQuarantineError(Exception):
-    """--chunked with quarantine enabled; user error (exits EXIT_USAGE).
+    """--chunked with quarantine enabled; user error (exits EXIT_INPUT).
 
     A streamed run keeps no output resident, so the rows quarantine would hold are never
     written there. Refused before any source is read rather than run without the quarantine
@@ -53,7 +53,7 @@ class _ChunkedQuarantineError(Exception):
 
 
 class _ChunkedIntegrityError(Exception):
-    """--chunked with post-scan integrity requested; user error (exits EXIT_USAGE).
+    """--chunked with post-scan integrity requested; user error (exits EXIT_INPUT).
 
     The chunked path never runs the relationship key check, so a config that asks for it is
     refused before any source is read rather than run unchecked.
@@ -62,7 +62,7 @@ class _ChunkedIntegrityError(Exception):
 
 class _ChunkedReportFlagError(Exception):
     """--chunked combined with --fidelity or --post-validate[-enforce]; user error (exits
-    EXIT_USAGE).
+    EXIT_INPUT).
 
     Those reports read the whole masked output, which a streamed run never holds. Reject the
     combination loudly rather than silently dropping the requested report (plan P2-3)."""

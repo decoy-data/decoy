@@ -34,7 +34,7 @@ from tests.ci_support import (
     write_clean_pipeline,
 )
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -65,8 +65,8 @@ SCENARIOS = ("clean", "finding", "refused", "partial")
 # produced nothing: each cell asserts the REAL outcome before it scans bytes.
 EXPECTED = {
     "clean": ("ok", EXIT_OK),
-    "finding": ("findings", EXIT_USAGE),
-    "refused": ("refused", EXIT_USAGE),
+    "finding": ("findings", EXIT_INPUT),
+    "refused": ("refused", EXIT_INPUT),
     "partial": ("partial", EXIT_RUNTIME),
 }
 
@@ -312,8 +312,8 @@ def test_debug_log_refuses_stdout_and_the_report_path(tmp_path: Path) -> None:
         ci_check(case.repo, "--format", "json").returncode == EXIT_OK
     )  # the control: it works without the hatch
     dash = ci_check(case.repo, "--format", "json", "--unsafe-debug-log", "-")
-    assert dash.returncode == EXIT_USAGE and dash.stdout == ""
+    assert dash.returncode == EXIT_INPUT and dash.stdout == ""
     same = ci_check(
         case.repo, "--format", "json", "--output", "r.json", "--unsafe-debug-log", "r.json"
     )
-    assert same.returncode == EXIT_USAGE and not (case.repo / "r.json").exists()
+    assert same.returncode == EXIT_INPUT and not (case.repo / "r.json").exists()

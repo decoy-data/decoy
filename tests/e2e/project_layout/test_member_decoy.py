@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import LayoutError, member_destination
 from tests.csv_sources import csv_source
 
@@ -83,7 +83,7 @@ def _both(root: Path, name: str = "orders") -> tuple[Path, Path]:
 
 def _assert_ambiguous(result: object, folder: Path) -> None:
     output = result.output  # type: ignore[attr-defined]
-    assert result.exit_code == EXIT_USAGE, output  # type: ignore[attr-defined]
+    assert result.exit_code == EXIT_INPUT, output  # type: ignore[attr-defined]
     assert str(folder) in output
     assert "a@example.com" not in output and "redact" not in output
 
@@ -160,7 +160,7 @@ def test_both_files_refuse_in_json_with_the_code(
         ["validate", "config", "orders", "--json"],
     ):
         result = runner.invoke(app, argv)
-        assert result.exit_code == EXIT_USAGE, argv
+        assert result.exit_code == EXIT_INPUT, argv
         assert json.loads(result.stdout)["code"] == CODE, argv
 
 
@@ -223,7 +223,7 @@ def test_a_linked_decoy_file_is_not_a_member(
     assert result.exit_code == 0, result.output
     assert [r["name"] for r in json.loads(result.stdout)["pipelines"]] == ["real"]
     ran = runner.invoke(app, ["run", "linked"])
-    assert ran.exit_code == EXIT_USAGE
+    assert ran.exit_code == EXIT_INPUT
     assert "No pipeline named linked" in ran.output
 
 

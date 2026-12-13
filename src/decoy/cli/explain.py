@@ -20,7 +20,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from decoy.cli import gen
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info
@@ -519,7 +519,7 @@ _TOPICS: dict[str, _Topic] = {
             "Exit 2 also means a command-line usage error that Click rejects before\n"
             "the command runs, and a bad `--master-key` or `--key-label` on `decoy run`.\n\n"
             "Integer values are stable across releases.\n"
-            "The named constants (EXIT_OK / EXIT_USAGE / EXIT_WARNINGS /\n"
+            "The named constants (EXIT_OK / EXIT_INPUT / EXIT_WARNINGS /\n"
             "EXIT_RUNTIME / EXIT_FINDINGS / EXIT_CAPACITY / EXIT_PARTIAL) and the\n"
             "order `PRECEDENCE` live in `decoy.cli.exit_codes` for callers that\n"
             "import them in Python."
@@ -773,7 +773,7 @@ def explain(
                     "list every topic with",
                     code("decoy explain") + ".",
                 )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if state.mode is OutputMode.json:
         emit_json(

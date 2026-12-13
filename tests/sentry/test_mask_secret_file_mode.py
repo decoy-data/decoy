@@ -33,7 +33,7 @@ from typer.testing import CliRunner
 from decoy import _mask_secret
 from decoy.__main__ import app
 from decoy._mask_secret_guidance import SECRET_REMEDIES
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 pytest.importorskip("cryptography")
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the mode check is POSIX only")
@@ -179,7 +179,7 @@ def _no_output(root: Path) -> None:
 
 
 def _assert_refused(result, root: Path) -> None:
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert " ".join(UNSAFE_TEXT.split()) in " ".join(result.output.split())
     assert "Traceback" not in result.output
     _no_output(root)
@@ -197,7 +197,7 @@ def test_unsafe_mode_is_refused_with_no_output(
     argv = _argv(surface, root, f"{scheme}:{key}", written)
     _assert_refused(runner.invoke(app, argv), root)
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["error"] == UNSAFE_TEXT
     _no_output(root)
 
@@ -440,7 +440,7 @@ _SEEDED_ADMIT = (
 # (exit 1, constant text). On b9fd22db `report vault` already did; `unmask` reached its engine
 # entry first and printed `unmask failed: AttributeError` (exit 3). The guard keeps the CLI's
 # own file check from parsing the list (last round's crash in `_file_ref_locator`).
-_LIST_SETTINGS_EXIT = {"unmask": EXIT_USAGE, "report_vault": EXIT_USAGE}
+_LIST_SETTINGS_EXIT = {"unmask": EXIT_INPUT, "report_vault": EXIT_INPUT}
 
 
 @pytest.mark.parametrize("surface", ["unmask", "report_vault"])

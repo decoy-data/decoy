@@ -19,7 +19,7 @@ _DEFAULT_SMTP_PORT = 587
 
 
 class _OtelSettingsUsageError(Exception):
-    """A refused --otel-endpoint / DECOY_OTEL_* setting; user error (exits EXIT_USAGE)."""
+    """A refused --otel-endpoint / DECOY_OTEL_* setting; user error (exits EXIT_INPUT)."""
 
 
 def _start_telemetry(flag_endpoint: str | None, state):
@@ -102,7 +102,7 @@ def _end_trace(otel, trace, *, ok: bool, error_class: str | None = None) -> None
 
 
 def parse_channels(ctx: RunContext) -> None:
-    """Parse the `--notify` specs into `ctx.notify_channels`; a bad spec exits EXIT_USAGE."""
+    """Parse the `--notify` specs into `ctx.notify_channels`; a bad spec exits EXIT_INPUT."""
     # Parse --notify specs BEFORE the run (D3): a bad spec is a usage error
     # the user can fix, never a run failure. Notification is a side effect
     # appended after the run reaches its terminal state; it must never

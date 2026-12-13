@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli import evidence as evidence_module
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import _index, _refs, open_library
 from tests.e2e.library._records import build as _build
@@ -136,7 +136,7 @@ def test_list_shows_an_unknown_kind_and_filters_on_its_name(root: Path) -> None:
 def test_list_refuses_a_bad_since(root: Path) -> None:
     _put(root, _sample(1, 11))
     result = _cli(root, "list", "--since", "last tuesday")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 # -- L4-show -----------------------------------------------------------------------------------
@@ -164,14 +164,14 @@ def test_show_refuses_an_ambiguous_prefix(root: Path) -> None:
     prefix = rid.removeprefix("sha256:")[:12]
     assert len(open_library(root).resolve(prefix)) == 2  # non-vacuous: two names match
     result = _cli(root, "show", prefix)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "ambiguous" in result.output
 
 
 def test_show_refuses_a_short_or_unknown_id(root: Path) -> None:
     _put(root, _sample(1, 11))
-    assert _cli(root, "show", "abc").exit_code == EXIT_USAGE
-    assert _cli(root, "show", "0" * 12).exit_code == EXIT_USAGE
+    assert _cli(root, "show", "abc").exit_code == EXIT_INPUT
+    assert _cli(root, "show", "0" * 12).exit_code == EXIT_INPUT
 
 
 def test_show_an_opaque_or_newer_record_prints_the_envelope_only(root: Path) -> None:
@@ -239,13 +239,13 @@ def test_ref_sets_under_the_lock_and_prints(root: Path, monkeypatch: pytest.Monk
 def test_ref_with_a_bad_name_is_a_usage_error(root: Path, name: str) -> None:
     rid = _put(root, _sample(1, 11))[0]
     result = _cli(root, "ref", name, rid)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not (root / "library" / "refs").exists()
 
 
 def test_ref_unset_is_a_usage_error_and_degraded_set_refuses(root: Path) -> None:
     rid = _put(root, _sample(1, 11))[0]
-    assert _cli(root, "ref", "sample-run/main").exit_code == EXIT_USAGE
+    assert _cli(root, "ref", "sample-run/main").exit_code == EXIT_INPUT
     (root / "library" / "index.sqlite").unlink()
     (root / "library" / "index.sqlite").mkdir()
     result = _cli(root, "ref", "sample-run/main", rid)
@@ -319,15 +319,15 @@ def test_diff_resolves_latest_and_latest_n(root: Path) -> None:
     open_library(root).set_ref("sample-run", "base", ids[1])
     doc = _diff(root, "sample-run/base", "sample-run/latest~0")
     assert (doc["a"], doc["b"]) == (ids[1], ids[2])
-    assert _cli(root, "diff", "sample-run/latest~9", ids[0]).exit_code == EXIT_USAGE
+    assert _cli(root, "diff", "sample-run/latest~9", ids[0]).exit_code == EXIT_INPUT
 
 
 def test_diff_refuses_mismatched_kinds_and_opaque_records(root: Path) -> None:
     a, b = _put(root, _sample(1, 11), _run_result(12, "succeeded", [_table(0, "t", 1)]))
     mismatched = _cli(root, "diff", a, b)
-    assert mismatched.exit_code == EXIT_USAGE and "kind" in mismatched.output
+    assert mismatched.exit_code == EXIT_INPUT and "kind" in mismatched.output
     future = _opaque(root)
-    assert _cli(root, "diff", a, future).exit_code == EXIT_USAGE
+    assert _cli(root, "diff", a, future).exit_code == EXIT_INPUT
 
 
 def test_a_root_that_cannot_be_resolved_is_a_coded_runtime_error(

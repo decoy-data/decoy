@@ -15,7 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_INPUT
 
 runner = CliRunner()
 
@@ -83,7 +83,7 @@ def _engine_error(cls_name: str, module: str, code: str, message: str):
 def test_reference_with_too_few_parent_keys_exits_1_without_values(tmp_path: Path) -> None:
     cfg = _write(tmp_path, _two_distinct_parent_keys())
     result = runner.invoke(app, ["run", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "uniqueness_impossible" in result.output
     # The engine's own wording is not registry text, so the run shows the registry summary.
     assert "uniqueness_impossible: Uniqueness impossible." in " ".join(result.output.split())
@@ -94,7 +94,7 @@ def test_reference_with_too_few_parent_keys_exits_1_without_values(tmp_path: Pat
 def test_uniqueness_refusal_json_envelope_is_value_free(tmp_path: Path) -> None:
     cfg = _write(tmp_path, _two_distinct_parent_keys())
     result = runner.invoke(app, ["run", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _SENTINEL not in result.output
     payload = json.loads(result.stdout)
     assert payload["status"] == "error"
@@ -115,7 +115,7 @@ def test_faker_that_runs_out_exits_1(tmp_path: Path) -> None:
         ],
     )
     result = runner.invoke(app, ["run", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "uniqueness_impossible" in result.output
     assert not (tmp_path / "users.csv").exists()
 
@@ -135,7 +135,7 @@ def test_injected_uniqueness_code_exits_1(tmp_path: Path) -> None:
     err = _engine_error("GenerationError", "decoy_engine", "uniqueness_impossible", "no")
     with mock.patch("decoy_engine.run_pipeline", side_effect=err):
         result = runner.invoke(app, ["run", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
 
 
 def test_generation_budget_exceeded_exits_5_and_labels_capacity(tmp_path: Path) -> None:

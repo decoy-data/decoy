@@ -21,7 +21,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -174,7 +174,7 @@ def test_temp_parquet_is_cleaned_up(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 
 # --------------------------------------------------------------------------
-# Usage errors -> EXIT_USAGE, never a traceback
+# Usage errors -> EXIT_INPUT, never a traceback
 # --------------------------------------------------------------------------
 
 
@@ -183,7 +183,7 @@ def test_missing_database_file_is_usage_error(tmp_path: Path):
     result = runner.invoke(
         app, ["run", str(config), "--duckdb-source", f"people={tmp_path / 'absent.duckdb'}"]
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "not found" in result.output
     assert "Traceback" not in result.output
     assert not (tmp_path / "out.csv").exists()
@@ -195,7 +195,7 @@ def test_unknown_relation_is_usage_error(tmp_path: Path):
     # so the catalog lookup misses and the run refuses before masking.
     db = _make_duckdb(tmp_path / "other.duckdb", table="customers")
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", f"people={db}"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "the relation was not found in the database" in result.output
     assert "people" not in result.output
     assert not (tmp_path / "out.csv").exists()
@@ -205,7 +205,7 @@ def test_table_not_in_pipeline_is_usage_error(tmp_path: Path):
     db = _make_duckdb(tmp_path / "in.duckdb")
     config = _config(tmp_path, {})
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", f"ghost={db}"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "names a table that is not in the pipeline `tables:`" in result.output
     assert "ghost" not in result.output
     assert not (tmp_path / "out.csv").exists()
@@ -215,7 +215,7 @@ def test_table_not_in_pipeline_is_usage_error(tmp_path: Path):
 def test_malformed_flag_is_usage_error(tmp_path: Path, bad: str):
     config = _config(tmp_path, {})
     result = runner.invoke(app, ["run", str(config), "--duckdb-source", bad])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not (tmp_path / "out.csv").exists()
 
 
@@ -233,7 +233,7 @@ def test_evidence_out_combo_is_refused(tmp_path: Path):
             str(tmp_path / "ev.json"),
         ],
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "evidence-out" in result.output
     assert not (tmp_path / "ev.json").exists()
     assert not (tmp_path / "out.csv").exists()
