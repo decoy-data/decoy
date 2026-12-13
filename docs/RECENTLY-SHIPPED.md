@@ -13,7 +13,7 @@ Status: record
 
 ## 2026-12-12 (merge catch-up)
 
-Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+Merges that had no entry yet. No row closed in this pass.
 
 - Engine #1068 (`4a53a09d`, 2026-12-12): Test: below-gate chunked tests state their undeclared-column policy.
 - Engine #1065 (`45fbc833`, 2026-12-12): Leak scans read the source from before any quarantine.
@@ -26,10 +26,10 @@ Merges that had no entry yet. Each PR was checked as merged on GitHub in its own
 - CLI #626 (`1cdfb2ef`, 2026-12-12): QA-BETA: results sheets, the findings store and triage actions.
 - CLI #627 (`e0be6407`, 2026-12-12): Test: random ids are cut before the file-mode check.
 - CLI #622 (`169fd3d3`, 2026-12-12): Typed, value-free refusals for scan, init, upgrade and setup (F31).
-- Engine #1061 (`e6cfb35b`, 2026-12-12): Derive targets and the stored index are accepted at GA.
+- Engine #1061 (`e6cfb35b`, 2026-12-12): At GA, a surviving derive target counts as a declared output; the sequential route keeps a declared index level and drops an undeclared stored pandas index.
 - CLI #625 (`9c3a2b1b`, 2026-12-12): Typed refusals for config, secret, fit and resource errors (F31).
 - CLI #620 (`b09dedec`, 2026-12-12): Typed, value-free refusals for vault, tokenize, report and fit (F31).
-- CLI #624 (`2f002187`, 2026-12-12): Install guide: every step runs as written.
+- CLI #624 (`2f002187`, 2026-12-12): Install guide: every step runs as written against a signed fixture release (the public download works after publication).
 - CLI #623 (`bd7b8340`, 2026-12-12): Record: the standard run record for the site.
 - CLI #621 (`54900147`, 2026-12-12): QA-BETA: Dell proxy and sandbox probes for the tester session.
 - CLI #619 (`320e5bfd`, 2026-12-12): Typed, value-free text for library, models, show and demo refusals (F31).
@@ -37,7 +37,7 @@ Merges that had no entry yet. Each PR was checked as merged on GitHub in its own
 
 ## 2026-12-11 (merge catch-up)
 
-Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+Merges that had no entry yet. No row closed in this pass.
 
 - CLI #618 (`958a73f3`, 2026-12-11): Test: the CLI ratchet follows moved keys.
 - CLI #613 (`f78014ff`, 2026-12-11): Typed refusals for layout, target, scan-set and DuckDB-source errors (F31).
@@ -55,7 +55,7 @@ Merges that had no entry yet. Each PR was checked as merged on GitHub in its own
 - CLI #607 (`fb2dddfe`, 2026-12-11): Release check: a release set against caller-held expectations.
 - CLI #605 (`681dae04`, 2026-12-11): Release check: version chain and signing key.
 - Engine #1056 (`5f125f01`, 2026-12-11): Test: pins the position-mode digests before the KEY-ONE flip.
-- CLI #604 (`dfa04272`, 2026-12-11): Roadmap: closes UPGRADE-KEY and EXPR-ENGINE.
+- CLI #604 (`dfa04272`, 2026-12-11): Roadmap: closes UPGRADE-KEY and records that the 1.0 part of EXPR-ENGINE closed on 2026-12-08; the rest stays for 1.x.
 - CLI #603 (`3a38531c`, 2026-12-11): Test: the pre-scan year canary matches only a whole number.
 - CLI #602 (`192e0bc1`, 2026-12-11): Compile, gate and preflight findings print typed, value-free text (F31 AC1c, AC1d).
 - CLI #357 (`c4dde721`, 2026-12-11): QA-BETA S2: tester briefs and the launcher.
@@ -64,7 +64,7 @@ Merges that had no entry yet. Each PR was checked as merged on GitHub in its own
 
 ## 2026-12-10 (merge catch-up)
 
-Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+Merges that had no entry yet. No row closed in this pass.
 
 - Engine #1047 (`b862d3de`, 2026-12-10): Run evidence carries the compiled pipeline fingerprint.
 - CLI #600 (`0b2e9659`, 2026-12-10): Plan: release hygiene.
@@ -89,7 +89,7 @@ Merges that had no entry yet. Each PR was checked as merged on GitHub in its own
 
 ## 2026-12-09 (merge catch-up)
 
-Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+Merges that had no entry yet. No row closed in this pass.
 
 - CLI #588 (`fb039ea3`, 2026-12-09): Roadmap: states the limits of Rust date parsing.
 - CLI #586 (`c9ac5021`, 2026-12-09): Sentry: the BD-C1 allow lists are pinned inside their guards.
@@ -112,7 +112,7 @@ Merges that had no entry yet. Each PR was checked as merged on GitHub in its own
 
 ## 2026-12-08 (merge catch-up)
 
-Merges that had no entry yet. Each PR was checked as merged on GitHub in its own repo. No row closed in this pass.
+Merges that had no entry yet. No row closed in this pass.
 
 - CLI #568 (`3a98188e`, 2026-12-08): Adds the KEY-ONE and multi-client refresh rows to the roadmap.
 
