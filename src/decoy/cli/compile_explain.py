@@ -35,14 +35,23 @@ Reuses the engine's compile_plan path. Does NOT reimplement compilation.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import typer
 
-from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
+from decoy._atomic import AtomicWriteError, WriteMode, write_local_target
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._display import shown, shown_items
-from decoy._safe_messages import failure_text, render
+from decoy._safe_messages import (
+    atomic_write_text,
+    checked,
+    failure_text,
+    loc_text,
+    name_text,
+    render,
+    token_text,
+)
+from decoy._safe_slots import path_slot
 from decoy.cli import gen
 from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
@@ -171,13 +180,11 @@ def compile(
     config_path = resolve_pipeline(config, state, "validate compile").yaml
 
     if profile_path is not None and no_profile:
-        _simple_error(state, config_path, "--no-profile and --profile are mutually exclusive.")
+        _simple_error(state, config_path, _text_profile_flags())
         raise typer.Exit(code=EXIT_USAGE)
 
     if out_format not in ("yaml", "json"):
-        _simple_error(
-            state, config_path, f"--format must be one of yaml, json; got {out_format!r}."
-        )
+        _simple_error(state, config_path, _text_format())
         raise typer.Exit(code=EXIT_USAGE)
 
     try:
@@ -201,7 +208,7 @@ def compile(
         _simple_error(
             state,
             config_path,
-            str(exc),
+            failure_text(exc),
             code=exc.code,
             location=config_place(exc.path, raw).location,
         )
@@ -213,8 +220,7 @@ def compile(
 
     shared = early_schema_findings(raw)
     if shared:
-        lines = "\n".join(f"{f.location}: {f.text} [{f.code}]" for f in shared)
-        _simple_error(state, config_path, lines, code=shared[0].code)
+        _simple_error(state, config_path, _findings_text(shared), code=shared[0].code)
         raise typer.Exit(code=EXIT_USAGE)
 
     from decoy_engine import __version__ as engine_version
@@ -230,11 +236,7 @@ def compile(
         try:
             profile = profile_from_json(profile_path.read_text(encoding="utf-8"))
         except (ValueError, KeyError, TypeError, AttributeError, IndexError) as exc:
-            _simple_error(
-                state,
-                config_path,
-                f"--profile {profile_path} did not parse as a Profile JSON.",
-            )
+            _simple_error(state, config_path, _text_profile_unparsed(profile_path))
             raise typer.Exit(code=EXIT_USAGE) from exc
     else:
         # H2 (reused from cli/plan.py): --no-profile cannot run the
@@ -242,16 +244,8 @@ def compile(
         # ship a plan whose runtime fails unpredictably. Hard-error here.
         unique_column = find_first_unique_column(raw)
         if unique_column is not None:
-            unique_column_path = (
-                f"tables.{shown(unique_column[0])}.columns.{shown(unique_column[1])}"
-            )
             _simple_error(
-                state,
-                config_path,
-                "--no-profile is incompatible with cardinality_mode: unique "
-                f"(offending column: {unique_column_path}). The "
-                "basic_uniqueness_pre_flight check requires profile data; pass "
-                "--profile <profile.json>, or remove the unique cardinality_mode.",
+                state, config_path, _text_no_profile_unique(unique_column[0], unique_column[1])
             )
             raise typer.Exit(code=EXIT_USAGE)
         profile = None
@@ -290,7 +284,7 @@ def compile(
                 WriteMode.REPLACE,
             )
         except AtomicWriteError as exc:
-            _simple_error(state, config_path, f"could not write the plan artifact: {describe(exc)}")
+            _simple_error(state, config_path, _text_artifact_not_written(exc))
             raise typer.Exit(code=EXIT_RUNTIME)
 
     # Extract per-column info from the validated dump, so values show as the engine
@@ -633,3 +627,83 @@ def _render_warnings(state, count: int) -> None:
 
 
 COMPILE_EPILOG = _COMPILE_EPILOG
+
+
+def _text_profile_flags() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("--no-profile and --profile are mutually exclusive."))
+
+
+def _text_format() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", SafeText.const("--format must be one of yaml, json."))
+
+
+def _text_profile_unparsed(path: Path) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--profile {path} did not parse as a Profile JSON.", paths={"path": path_slot(path)}
+        ),
+    )
+
+
+def _text_no_profile_unique(table: str, column: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "--no-profile is incompatible with cardinality_mode: unique (offending column: "
+            "tables.{table}.columns.{column}). The basic_uniqueness_pre_flight check requires "
+            "profile data; pass --profile <profile.json>, or remove the unique cardinality_mode.",
+            texts={"table": name_text(table), "column": name_text(column)},
+        ),
+    )
+
+
+def _text_artifact_not_written(exc: AtomicWriteError) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "could not write the plan artifact: {reason}",
+            texts={"reason": atomic_write_text(exc.code, exc.errno)},
+        ),
+    )
+
+
+def _findings_text(findings) -> SafeText:
+    """The early schema findings as typed lines, `<place>: <text> [<code>]`, one per line."""
+    from decoy_engine.safe_output import SafeText
+
+    out: SafeText | None = None
+    for f in findings:
+        line = checked(f.message, site="cli.compile_explain")
+        if f.location is not None:
+            line = cast(
+                "SafeText",
+                SafeText.literal_template(
+                    "{place}: {text}", texts={"place": loc_text(f.location), "text": line}
+                ),
+            )
+        line = cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{text} [{code}]", texts={"text": line, "code": token_text(f.code)}
+            ),
+        )
+        out = (
+            line
+            if out is None
+            else cast(
+                "SafeText",
+                SafeText.literal_template("{head}\n{tail}", texts={"head": out, "tail": line}),
+            )
+        )
+    return cast("SafeText", out)
