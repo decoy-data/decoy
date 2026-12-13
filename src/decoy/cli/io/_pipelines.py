@@ -48,7 +48,7 @@ from decoy.cli.io._layout_errors import (
     Phrase,
     RawPath,
 )
-from decoy.cli.io._member_file import PIPELINE_FILES, PIPELINES_DIR, member_file
+from decoy.cli.io._member_file import PIPELINES_DIR, member_file, planned_member
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
@@ -283,14 +283,6 @@ def _by_path(token: PipelineToken) -> PipelineRef:
     return PipelineRef(yaml, given, None, "path")
 
 
-def _planned_member(project: Project, name: str, planned: Path | None) -> Path | None:
-    """`planned` when it is a member file `pipelines/<name>/` of this project will hold, else None."""
-    if planned is None or planned.name not in PIPELINE_FILES:
-        return None
-    folder = project.root / PIPELINES_DIR / name
-    return planned if planned.resolve().parent == folder.resolve() else None
-
-
 def _by_name(token: PipelineToken, planned: Path | None = None) -> PipelineRef:
     name = token.raw
     if not is_valid_name(name):
@@ -298,7 +290,10 @@ def _by_name(token: PipelineToken, planned: Path | None = None) -> PipelineRef:
     project = find_project(None, _select(token.project_flag))
     if project.implicit:
         raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
-    if member_file(project.root, name) is None and _planned_member(project, name, planned) is None:
+    if (
+        member_file(project.root, name) is None
+        and planned_member(project.root, name, planned) is None
+    ):
         names = [entry.name for entry in list_pipelines(project)]
         close = difflib.get_close_matches(name, names, n=1)
         raise PIPELINE_UNKNOWN.error(
@@ -323,9 +318,8 @@ def _owned(project: Project, name: str, yaml: Path) -> None:
         start = start.parent
     walked = find_project(start, None)
     if not same_path(walked.root, project.root):
-        raise PROJECT_MISMATCH.error(
-            path=yaml.relative_to(project.root), actual=walked.root, given=project.root
-        )
+        shown = yaml.relative_to(project.root) if yaml.is_relative_to(project.root) else yaml
+        raise PROJECT_MISMATCH.error(path=shown, actual=walked.root, given=project.root)
 
 
 def member_ref(project: Project, name: str, planned: Path | None = None) -> PipelineRef:
@@ -335,7 +329,7 @@ def member_ref(project: Project, name: str, planned: Path | None = None) -> Pipe
     `list_pipelines` alike. `planned` is a member file `init` is about to write; an existing
     file still wins over it.
     """
-    yaml = member_file(project.root, name) or _planned_member(project, name, planned)
+    yaml = member_file(project.root, name) or planned_member(project.root, name, planned)
     if yaml is None:
         raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known=(), close=None)
     _owned(project, name, yaml)

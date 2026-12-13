@@ -257,6 +257,7 @@ _RUN_LINE_CASES = {
     "env-project-from-another": (True, "b", ["a"]),
     "file-named-like-member": (False, "a", []),
     "output-file": (False, "a", []),
+    "linked-member-folder": (False, "b", ["a"]),
 }
 
 
@@ -288,6 +289,12 @@ def test_the_printed_run_line_selects_the_written_file_and_runs_unchanged(
         written = b / "pipelines" / "orders" / "pipeline.decoy"
     elif case == "file-named-like-member":
         (a / "orders").write_text("not a pipeline\n", encoding="utf-8")
+    elif case == "linked-member-folder":
+        (b / "pipelines" / "orders").mkdir(parents=True)
+        (a / "pipelines").mkdir(exist_ok=True)
+        (a / "pipelines" / "orders").symlink_to(b / "pipelines" / "orders")
+        argv = ["--project", str(b), *argv]
+        written = b / "pipelines" / "orders" / "pipeline.decoy"
     elif case == "output-file":
         argv = ["init", "-o", "p.decoy", *_PCI, source]
         written = a / "p.decoy"
