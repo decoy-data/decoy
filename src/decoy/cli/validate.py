@@ -186,7 +186,9 @@ def validation_body(
     this: `{command, status, config, messages, checks_run}`. `status` is `error` when any finding is
     an error, `warn` when a warning fired under `--fail-on-warning`, else `ok`. `checks_run`
     is always present (empty when the config layer failed). There is no top-level `error` key:
-    findings are a result. A refusal before the gate runs is a `decoy-error/v1` object instead.
+    findings are a result. An I/O error while the gate reads the file is a `decoy-error/v1` object instead. A missing,
+    folder or unreadable path is refused earlier, by the argument check, as stderr text with no
+    `--json` document.
     """
     if any(f.severity == "error" for f in findings):
         status = "error"

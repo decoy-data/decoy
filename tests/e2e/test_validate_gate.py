@@ -632,10 +632,11 @@ def test_vj1_a_failed_config_layer_still_lists_checks_run(tmp_path: Path) -> Non
 def test_vj2_an_unreadable_config_keeps_the_error_envelope(
     tmp_path: Path, argv: list[str], target: str, command: str
 ) -> None:
-    """AT-VJ2, a guard: a refusal before the checks run is an error object, not a result.
+    """AT-VJ2, a guard: an I/O error while the gate reads the file is an error object, not a result.
 
-    A missing path never gets this far (the argument callback refuses it with exit 2), so the
-    `OSError` arm is reached by a file that goes unreadable after that check.
+    A missing, folder or unreadable path never gets this far: the argument check refuses it as
+    stderr text with no `--json` document. The `OSError` arm is reached by a file that fails
+    after that check.
     """
     cfg = _clean_config(tmp_path)
     with mock.patch(f"decoy.cli.validate.{target}", side_effect=PermissionError("denied")):
