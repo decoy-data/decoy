@@ -15,7 +15,6 @@ from decoy._safe_messages import (
     SafeMessageError,
     loc_text,
     name_text,
-    record_sink_miss,
     token_text,
 )
 from decoy._safe_slots import count_slot
@@ -174,6 +173,19 @@ def render(diagnostic: Diagnostic, filename: str = "<input>") -> str:
     return "\n".join(lines)
 
 
+def _with_path(path: str, message: SafeText) -> SafeText:
+    """`message` led by the config location, each segment through the display rule."""
+    from decoy_engine.safe_output import SafeText
+
+    place = Loc.tokenize(path, names=("<withheld>",))
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{path}: {message}", texts={"path": loc_text(place), "message": message}
+        ),
+    )
+
+
 class ConvertError(SafeMessageError):
     """A config that cannot be written as a `.decoy` program, with the registry `Code` that says
     why. `path` names the config location and `message` holds no value from the config."""
@@ -186,16 +198,8 @@ class ConvertError(SafeMessageError):
         message = _message(code, fields)
         self.message = str(message)
         self.typed = message
-        place = Loc.tokenize(path, names=("<withheld>",)) if path else None
-        if place is not None:
-            from decoy_engine.safe_output import SafeText
-
-            self.typed = cast(
-                "SafeText",
-                SafeText.literal_template(
-                    "{path}: {message}", texts={"path": loc_text(place), "message": message}
-                ),
-            )
+        if path:
+            self.typed = _with_path(path, message)
         super().__init__(self.typed, site="lang.ConvertError")
 
     @property

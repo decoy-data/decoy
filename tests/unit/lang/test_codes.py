@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import ast
 import re
-import string
 from pathlib import Path
 
 import decoy.lang as public
@@ -177,10 +176,22 @@ def test_every_descriptor_is_used() -> None:
     assert unused == []
 
 
-def test_every_message_fills_from_its_own_fields() -> None:
+class _AnySlots(dict):
+    """Any slot a message asks for, as a fixed word of typed text."""
+
+    def __missing__(self, key: str):
+        from decoy_engine.safe_output import SafeText
+
+        return SafeText.const("x")
+
+
+def test_every_message_builds_typed_text_from_its_own_slots() -> None:
+    from decoy_engine.safe_output import SafeText
+
     for code in registry.DESCRIPTORS:
-        fields = {name for _, name, _, _ in string.Formatter().parse(code.message) if name}
-        assert code.message.format(**dict.fromkeys(fields, "x"))
+        text = code.build(SafeText, _AnySlots())
+        assert type(text) is SafeText
+        assert str(text)
 
 
 def test_the_registry_is_public() -> None:
