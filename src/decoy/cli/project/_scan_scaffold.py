@@ -13,7 +13,6 @@ is read into a message: the starter names columns from the profile, so a scan th
 
 from __future__ import annotations
 
-import shlex
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -250,13 +249,13 @@ def report_scaffold(
         state.console.print(
             hint("Next:"),
             "check each line that ends with ?, remove the ? when it is right, then",
-            code_style(f"decoy validate config {next_ref}"),
+            code_style(_mask_secret_guidance.validate_command(next_ref)),
         )
         return True
     state.console.print(
         hint("Next:"),
         "read the # REVIEW: comments, edit as needed, then",
-        code_style(f"decoy validate config {next_ref}"),
+        code_style(_mask_secret_guidance.validate_command(next_ref)),
     )
     return True
 
@@ -290,7 +289,7 @@ def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any], fi
     from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [p.path.name for p in shown]
-    check_text(detectors, filename)  # engine ids and versions; a pack file could hold anything
+    check_text(detectors)  # engine ids and versions; a pack file could hold anything
 
     lines = [
         "# Decoy pipeline scaffold (scan-driven).",
@@ -298,12 +297,14 @@ def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any], fi
         f"# Detectors that ran: {detectors}.",
         "# Read the # REVIEW: comment above each column before running.",
         "# When you are satisfied with the choices, delete the REVIEW comments",
-        f"# and run `decoy validate config {shlex.quote(filename)}`.",
+        f"# and run `{_mask_secret_guidance.validate_command(filename)}`.",
         "#",
         "# Run `decoy explain pipeline` for the V2 pipeline shape.",
     ]
     text = "\n".join(lines) + "\n"
     keyed = keyed_columns_for_config(config)
+    if not keyed:
+        text += f"# Then run `{_mask_secret_guidance.run_command(filename, keyed=False)}`.\n"
     if keyed:
         keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
         text += "#\n" + _mask_secret_guidance.yaml_comment(filename)
@@ -318,7 +319,7 @@ def _decoy_header(
     from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [p.path.name for p in shown]
-    check_text(detectors, filename)  # engine ids and versions; a pack file could hold anything
+    check_text(detectors)  # engine ids and versions; a pack file could hold anything
     lines = [
         "# Decoy pipeline scaffold (scan-driven).",
         comment_text("Written by `decoy init` from a scan of {files}.", files=", ".join(names)),

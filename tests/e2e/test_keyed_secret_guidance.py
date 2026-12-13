@@ -261,21 +261,57 @@ def test_init_scaffold_of_a_keyed_file_names_the_secret(
     assert not set(masked["card_number"]) & set(cards)
 
 
-def test_a_scaffold_run_line_quotes_the_chosen_filename(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """A name with a space is one shell word in the printed command, not two."""
+def _init_cards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str):
     monkeypatch.chdir(tmp_path)
     pd.DataFrame({"card_number": ["4111111111111111", "5500005555555559"] * 15}).to_csv(
         tmp_path / "cards.csv", index=False
     )
-    result = runner.invoke(
-        app, ["init", "cards.csv", "--has-header", "-y", "--yaml", "-o", "my cards.yaml"]
-    )
+    return runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", *flags])
+
+
+@pytest.mark.parametrize("kind", ["decoy", "yaml"])
+@pytest.mark.parametrize(
+    ("out", "printed"),
+    [
+        ("plain-cards", "plain-cards"),  # a plain name prints as typed
+        ("./-cards", "<your-file>"),  # a leading dash would be read as an option
+        ("my cards", "<your-file>"),  # a space splits the argument
+        ("nb\u00a0cards", "<your-file>"),  # a nonbreaking space is not a printable header char
+    ],
+)
+def test_scaffold_commands_print_a_plain_file_name_or_the_placeholder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, out: str, printed: str
+) -> None:
+    """One allowlist at one formatter: a name outside [A-Za-z0-9._/-] (or starting with `-`) is
+    never printed, in the header or in the terminal `Next:` line, and init still succeeds."""
+    name = f"{out}.{kind}"
+    flags = ["--yaml"] if kind == "yaml" else []
+    result = _init_cards(tmp_path, monkeypatch, *flags, "-o", name)
     assert result.exit_code == 0, result.output
-    body = (tmp_path / "my cards.yaml").read_text(encoding="utf-8")
-    assert _printed_run_command(body)[1] == "my cards.yaml"
-    assert "validate config 'my cards.yaml'" in body
+    body = (tmp_path / Path(name).name).read_text(encoding="utf-8")
+    argv = _printed_run_command(body)
+    assert argv[1] == (f"{printed}.{kind}" if printed != "<your-file>" else printed), argv
+    shown = " ".join(result.output.split())
+    assert f"decoy validate config {argv[1]}" in shown, result.output
+    if kind == "yaml":
+        assert f"decoy validate config {argv[1]}" in body
+
+
+@pytest.mark.companion_requirement
+def test_unkeyed_yaml_scaffold_prints_a_run_command_that_needs_no_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    pd.DataFrame({"note": ["alpha", "beta", "gamma"] * 10}).to_csv(tmp_path / "n.csv", index=False)
+    result = runner.invoke(app, ["init", "n.csv", "--has-header", "-y", "--yaml", "-o", "n.yaml"])
+    assert result.exit_code == 0, result.output
+    body = (tmp_path / "n.yaml").read_text(encoding="utf-8")
+    assert "REQUIRED" not in body, body
+    lines = [ln for ln in body.splitlines() if "decoy run " in ln]
+    assert len(lines) == 1, body
+    assert "`decoy run n.yaml --no-native`" in lines[0], lines
+    ran = runner.invoke(app, ["run", "n.yaml", "--no-native"])
+    assert ran.exit_code == 0, ran.output
 
 
 # ---- decoy explain keys -----------------------------------------------------------------

@@ -9,7 +9,7 @@ nothing from the pipeline, the environment or the exception can ride along.
 
 from __future__ import annotations
 
-import shlex
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
@@ -63,15 +63,33 @@ INIT_HINT = (
 )
 
 _RUN_OPTIONS = "--no-native --mask-secret env:DECOY_MASK_SECRET"
+_PLAIN_FILE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
+FILE_PLACEHOLDER = "<your-file>"
 
 
-def run_command(filename: str) -> str:
-    """The one copyable run line for a keyed scaffold, with `filename` quoted as one argument.
+def file_ref(name: str) -> str:
+    """The file name as a printed command may carry it, or the fixed placeholder.
+
+    One allowlist for every command that names a scaffold file: letters, digits, `.`, `_`, `/`
+    and `-` (not first). Anything else (a space, a leading dash, a nonbreaking space, a control
+    character) prints `<your-file>`, so no shell quoting or header check has to guess.
+    """
+    return name if _PLAIN_FILE.fullmatch(name) else FILE_PLACEHOLDER
+
+
+def validate_command(filename: str) -> str:
+    """The one `decoy validate config` line for a scaffold file."""
+    return f"decoy validate config {file_ref(filename)}"
+
+
+def run_command(filename: str, *, keyed: bool = True) -> str:
+    """The one copyable run line for a scaffold file.
 
     `--no-native` is there for a source install with no companion, where a default run refuses
-    before it reads a row; a managed install can drop it.
+    before it reads a row; a managed install can drop it. A keyed file adds the mask secret.
     """
-    return f"decoy run {shlex.quote(filename)} {_RUN_OPTIONS}"
+    options = _RUN_OPTIONS if keyed else "--no-native"
+    return f"decoy run {file_ref(filename)} {options}"
 
 
 def _keyed_comment(filename: str, declare: str) -> str:
