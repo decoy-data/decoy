@@ -324,13 +324,11 @@ def run(
             "before any output is written, if the job finished without positive "
             "compiled-kernel evidence (e.g. an FK table or a table masked only with "
             "passthrough/redact/truncate). "
-            "With --vault and a vault: true column it is refused before the run: "
-            "native_require_vault_active (exit 1). (With --vault and no vault: true "
-            "column the run is refused first, exit 1, no reason code.) A table with a "
-            "vault: true column and no --vault is left out of the compiled route: with "
-            "no companion it is refused before the run with native_require_absent "
-            "(exit 1); with a healthy companion it is refused after the run with "
-            "native_require_no_evidence (exit 1). No output is written. "
+            "It never falls back: every refusal exits 1, carries a native_require_* "
+            "reason code in --json and writes no output. Codes: "
+            "native_require_not_a_candidate, native_require_vault_active, "
+            "native_require_absent (or another companion status), "
+            "native_require_no_evidence. "
             "Mutually exclusive with --no-native. See: decoy explain native."
         ),
     ),

@@ -435,14 +435,8 @@ export DECOY_MASK_SECRET=$(openssl rand -hex 32)
 decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
 ```
 
-If the pipeline already sets `global_settings.mask_secret_ref`, as `examples/mask_example.yaml`
-does, do not pass `--mask-secret`: the run refuses a second reference. Set the secret that the
-reference names and run with `--no-native` alone:
-
-```sh
-export DECOY_MASK_SECRET=$(openssl rand -hex 32)
-decoy run examples/mask_example.yaml --no-native
-```
+If the pipeline already sets `global_settings.mask_secret_ref`, do not pass `--mask-secret`: the
+run refuses a second reference.
 
 ## Optional native companion
 

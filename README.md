@@ -69,17 +69,8 @@ Ed25519 signature of the bundle before it changes anything. Upgrade and rollback
 `decoy upgrade`. [docs/install.md](docs/install.md) has the offline install, uninstall and
 upgrade steps.
 
-To work on the CLI itself, install from a clone. See [CONTRIBUTING.md](CONTRIBUTING.md):
-
-```sh
-git clone https://github.com/decoy-data/decoy
-git clone https://github.com/decoy-data/decoy-engine
-# In ./decoy, read the pinned engine version, then check out that tag in ./decoy-engine.
-python -m pip install -e './decoy-engine' -e './decoy[dev]'
-```
-
-The engine is not published on PyPI, so install both checkouts together. The full pinned steps
-are in [Install from source](docs/install.md#install-from-source). A source install has no native
+To work on the CLI itself, follow [Install from source](docs/install.md#install-from-source),
+then add the dev extra: `python -m pip install -e './decoy[dev]'`. A source install has no native
 companion, so a default `decoy run` refuses with `native_required_absent`. Add `--no-native` to
 run on the Python path.
 

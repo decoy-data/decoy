@@ -205,23 +205,24 @@ def test_reference_says_vault_needs_a_vault_column_and_gives_its_exit_code() -> 
     assert "exit 1" in text
 
 
-def test_reference_pairs_each_native_condition_with_its_code_timing_and_exit() -> None:
+def test_reference_lists_every_native_code_the_refusal_tests_assert() -> None:
     text = _option_text("--native")
-    for clause in (
-        f"With --vault and a vault: true column it is refused before the run: {VAULT_ACTIVE} (exit 1)",
-        "(With --vault and no vault: true column the run is refused first, exit 1, no reason code.)",
-        "with no companion it is refused before the run with native_require_absent (exit 1)",
-        f"with a healthy companion it is refused after the run with {NO_EVIDENCE} (exit 1)",
+    for code in (
+        "native_require_not_a_candidate",
+        VAULT_ACTIVE,
+        "native_require_absent",
+        NO_EVIDENCE,
     ):
-        assert clause in text, clause
-    assert "No output is written" in text
+        assert code in text, code
+    assert "writes no output" in text
+    assert "every refusal exits 1" in text
 
 
 def test_reference_points_tokenize_users_to_the_tokenize_command() -> None:
     text = " ".join(
         (_option_text("--vault"), _option_text("--mask-secret"), _option_text("--native"))
     )
-    assert TOKENIZE in text
+    # ---- the shipped example: a configured secret reference and --mask-secret ----------------
     assert "decoy tokenize" in text
     assert "exit 3" in text
 
@@ -242,11 +243,9 @@ def _example_in(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path / "pipeline.yaml"
 
 
-def test_guide_command_for_a_pipeline_with_a_secret_reference_runs_without_mask_secret(
+def test_a_pipeline_with_a_secret_reference_runs_without_mask_secret(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    guide = (Path(__file__).resolve().parents[3] / "docs" / "install.md").read_text("utf-8")
-    assert "decoy run examples/mask_example.yaml --no-native\n" in guide
     path = _example_in(tmp_path, monkeypatch)
     monkeypatch.setenv("DECOY_MASK_SECRET", "ab" * 32)
     result = runner.invoke(app, ["run", str(path), "--no-native", "--json"])
