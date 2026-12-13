@@ -242,10 +242,10 @@ def test_missing_manifest_names_the_path_as_given(tmp_path: Path) -> None:
 def test_missing_manifest_echoes_a_non_normalized_path_exactly(tmp_path: Path) -> None:
     repo = make_repo(tmp_path / "repo")
 
-    proc = run_decoy(["ci", "check", "./ci//missing.yaml"], repo)
+    proc = run_decoy(["ci", "check", "./ci/./missing.yaml"], repo)
 
     assert proc.returncode == EXIT_INPUT
-    assert "./ci//missing.yaml" in proc.stderr
+    assert "./ci/./missing.yaml" in proc.stderr
 
 
 def test_missing_manifest_quiet_prints_nothing_on_stderr(tmp_path: Path) -> None:
