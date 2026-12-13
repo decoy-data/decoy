@@ -339,7 +339,7 @@ def _o(i, status, code, kind="validation", reason=None):
 
 
 def test_exit_precedence_is_capacity_runtime_usage_findings_warnings_ok() -> None:
-    order = [5, 3, 1, 4, 2, 0]
+    order = [5, 3, 1, 4, 7, 0]
     for hi in range(len(order)):
         for lo in range(hi + 1, len(order)):
             outs = [_o("a", "ok", order[lo]), _o("b", "ok", order[hi])]
@@ -394,7 +394,7 @@ def test_a_partial_or_refused_report_never_exits_zero() -> None:
 
 
 def test_exit_codes_must_be_the_public_taxonomy() -> None:
-    for bad in (7, -1, 99):
+    for bad in (8, -1, 99):
         with pytest.raises(ValueError):
             _o("a", "ok", bad)
 

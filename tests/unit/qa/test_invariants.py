@@ -210,7 +210,7 @@ def test_exit_4_needs_findings_named_in_the_output() -> None:
 def test_interrupt_unknown_and_signal_exits() -> None:
     assert not i6_exit.classify(130, "", "", expect="interrupted").finding
     assert i6_exit.classify(130, "", "", expect="success").finding
-    for code in (7, 99, -9, 137):
+    for code in (8, 99, -9, 137):
         assert (kind(code), i6_exit.classify(code, "", "").finding) == ("unknown", True)
 
 

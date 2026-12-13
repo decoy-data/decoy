@@ -168,7 +168,7 @@ def test_exit_rules_catch_each_malformed_cell() -> None:
     assert not exit_problems(check("`decoy run a`, then `decoy run b`", "0, 3"))
     assert not exit_problems(check("Read the file", "none"))
     assert not exit_problems(check("Read the file", "tbd", "**Not built.** Later"))
-    assert exit_problems(check("`decoy run a`", "7"))
+    assert exit_problems(check("`decoy run a`", "8"))
     assert exit_problems(check("`decoy run a`, then `decoy run b`", "0"))
     assert exit_problems(check("`decoy run a`", "none"))
     assert exit_problems(check("`decoy run a`", "tbd"))
