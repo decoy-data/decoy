@@ -135,15 +135,18 @@ def _stage_source(root: Path) -> Path:
 
 
 def _pair_paths(source: Path) -> tuple[Path, Path]:
-    """The pin pair (PEM, signer file) of ``source``, from that copy's own `pair_paths`."""
-    probe = subprocess.run(
-        [sys.executable, "-c",
-         "from packaging_tools.sign_release import pair_paths; print(*pair_paths(), sep='\\n')"],
-        cwd=source, env=dict(os.environ, PYTHONPATH=str(source / "src") + os.pathsep + str(source)),
-        capture_output=True, text=True, check=True,
-    )  # fmt: skip
-    pem, signers = probe.stdout.splitlines()
-    return Path(pem), Path(signers)
+    """The pin pair (PEM, signer file) inside the staged ``source``. The location is
+    `sign_release`'s own (its pair directory relative to its checkout root), re-rooted onto the
+    copy in this process, so nothing is probed from a child and no path can name the live
+    checkout. A result outside ``source`` stops the run."""
+    from packaging_tools import sign_release
+
+    relative = sign_release._PAIR_DIR.relative_to(sign_release._CHECKOUT_ROOT)
+    pem = source / relative / "release_key.pub.pem"
+    signers = source / relative / sign_release._SIGNERS_NAME
+    if not all(path.resolve().is_relative_to(source.resolve()) for path in (pem, signers)):
+        raise SystemExit("smoke: the pin pair is not inside the staged source; refusing to write it")
+    return pem, signers
 
 
 def _stage_wheels(wheels: Path, root: Path) -> Path:

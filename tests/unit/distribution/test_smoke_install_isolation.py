@@ -19,7 +19,9 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import smoke_install as smoke
+from tests.conftest import public_pem
 
 PIN_NAMES = ("release_key.pub.pem", "release_key.allowed_signers")
 
@@ -33,10 +35,11 @@ class _Calls:
 
 
 @pytest.fixture
-def calls(monkeypatch) -> _Calls:
+def calls(monkeypatch):
     seen = _Calls()
     real_run = subprocess.run
     pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
+    saved = [path.read_bytes() for path in pins]
 
     def fake_run(argv, *args, **kwargs):
         seen.runs.append((list(argv), kwargs))
@@ -45,6 +48,10 @@ def calls(monkeypatch) -> _Calls:
             out = Path(argv[argv.index("-o") + 1])
             (out / "decoy_cli-0.1.0-py3-none-any.whl").write_bytes(b"a smoke wheel")
             return subprocess.CompletedProcess(argv, 0)
+        if argv[1:2] == ["-c"] and "pair_paths" in argv[2]:
+            # A child that resolves its pin pair in the LIVE checkout (as it did on CI, where the
+            # editable install won the import). The smoke must not depend on such a probe.
+            return subprocess.CompletedProcess(argv, 0, "\n".join(map(str, pins)) + "\n", "")
         if "packaging_tools.build_bundle" in argv:
             raise subprocess.CalledProcessError(1, argv)
         if "packaging_tools.make_version_document" in argv:
@@ -52,7 +59,9 @@ def calls(monkeypatch) -> _Calls:
         return real_run(argv, *args, **kwargs)
 
     monkeypatch.setattr(smoke.subprocess, "run", fake_run)
-    return seen
+    yield seen
+    for path, original in zip(pins, saved):  # a red run on an old head must not leave the key
+        path.write_bytes(original)
 
 
 def _caller_wheels(path: Path) -> dict[str, bytes]:
@@ -255,6 +264,15 @@ def test_no_build_step_touches_the_live_checkout_after_the_export(tmp_path, call
     _caller_wheels(wheels)
     monkeypatch.setattr(builtins, "open", recording_open)
     monkeypatch.setattr(io, "open", recording_open)
+    # Python 3.10's pathlib binds io.open at import, so patch Path.open too (read_*/write_* use it).
+    real_path_open = Path.open
+
+    def recording_path_open(self, *args, **kwargs):
+        if _inside(self, live):
+            opened.append(os.fspath(self))
+        return real_path_open(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "open", recording_path_open)
     _smoke(tmp_path / "py", wheels, tmp_path / "t", monkeypatch)
     # The later steps need a running bundle, so the version document call is made directly.
     source = tmp_path / "t" / "elsewhere"
@@ -325,3 +343,22 @@ def test_the_smoke_never_uses_a_tree_copy():
     """One copy path, file by file: a tree copy follows ignored data and caller folders."""
     text = Path(smoke.__file__).read_text(encoding="utf-8")
     assert "copytree" + "(" not in text
+
+
+def test_the_pin_pair_is_written_only_inside_the_staged_source(tmp_path, calls):
+    pins = [smoke.REPO_ROOT / "src" / "decoy" / "distribution" / name for name in PIN_NAMES]
+    before = [path.read_bytes() for path in pins]
+    source = tmp_path / "source"
+    for name in ("pyproject.toml", "src/decoy/_version.py"):
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+    (source / "pyproject.toml").write_text('[project]\nversion = "0.0.0"\n')
+    (source / "src" / "decoy" / "_version.py").write_text('__version__ = "0.0.0"\n')
+    pub = tmp_path / "pub.pem"
+    pub.write_text(public_pem(Ed25519PrivateKey.generate()))
+    wheels = tmp_path / "wheels"
+    wheels.mkdir()
+
+    smoke._build_cli_wheel("0.1.0", wheels, source, pub)
+
+    assert [path.read_bytes() for path in pins] == before
+    assert (source / "src" / "decoy" / "distribution" / PIN_NAMES[0]).read_text() == pub.read_text()
