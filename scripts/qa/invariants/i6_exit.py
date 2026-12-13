@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
     EXIT_FINDINGS,
+    EXIT_INPUT,
     EXIT_OK,
     EXIT_PARTIAL,
     EXIT_RUNTIME,
-    EXIT_INPUT,
     EXIT_WARNINGS,
 )
 

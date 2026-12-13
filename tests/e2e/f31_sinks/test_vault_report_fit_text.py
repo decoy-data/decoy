@@ -13,7 +13,7 @@ import pandas as pd
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 
 CANARY = "DECOY_CANARY_F31_G1_8K2M"
 runner = CliRunner()

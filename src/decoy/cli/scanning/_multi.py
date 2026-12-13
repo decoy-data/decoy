@@ -28,7 +28,7 @@ from decoy.cli._sources import (
     scan_prepared_sources,
     scan_refusal_fields,
 )
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import OutputKind, Phrase, RunOutput, resolved_output_collisions
 from decoy.cli.scanning import _detectors, _scan_text
 from decoy.cli.scanning._engine_call import (

@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from tests.ci_support import (
     MANIFEST_NAME,
     assert_valid_sarif,

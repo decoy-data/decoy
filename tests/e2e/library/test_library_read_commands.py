@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli import evidence as evidence_module
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import _index, _refs, open_library
 from tests.e2e.library._records import build as _build

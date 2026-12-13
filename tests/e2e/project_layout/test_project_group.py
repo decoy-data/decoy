@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._atomic import AtomicWriteError
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import DECOY_DIR, find_project
 from decoy.cli.io._project import DECOY_DIR_GITIGNORE
 from decoy.cli.project import create_project

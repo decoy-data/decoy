@@ -24,7 +24,7 @@ import typer
 from decoy import _mask_secret_guidance
 from decoy._safe_messages import text_of
 from decoy.cli._sources import scan_gate_refusals, scan_prepared_sources, scan_refusal_fields
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import is_uri
 from decoy.cli.project import _init_text
 from decoy.cli.project._columns import (

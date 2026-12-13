@@ -34,7 +34,7 @@ from tests.ci_support import (
     write_clean_pipeline,
 )
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 

@@ -25,7 +25,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
 pytestmark = pytest.mark.usefixtures("mask_secret")

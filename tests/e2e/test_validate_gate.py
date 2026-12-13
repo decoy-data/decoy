@@ -40,7 +40,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_INPUT, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
 from tests.csv_sources import csv_source
 
 runner = CliRunner()

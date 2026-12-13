@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 
 runner = CliRunner()
 MARKER = "kind: decoy-project/v1\n"

@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from tests.ci_support import (
     MANIFEST_NAME,
     ci_check,

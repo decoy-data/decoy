@@ -20,7 +20,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK
 from decoy.cli.io import _layout
 from decoy.cli.run import _flow
 

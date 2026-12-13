@@ -23,7 +23,7 @@ from decoy._atomic import (
     staged_local_target,
     write_local_target,
 )
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.cli.io import OutputPlacement, Phrase, resolved_output_collisions, run_outputs
 from tests.e2e.project_layout.test_layout_gate import (
     COLLISION,

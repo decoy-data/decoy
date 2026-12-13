@@ -32,7 +32,7 @@ import typer
 from rich.table import Table
 
 from decoy._safe_messages import text_of
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT, PRECEDENCE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, PRECEDENCE
 from decoy.cli.io import (
     PROJECT_NOT_FOUND,
     LayoutError,

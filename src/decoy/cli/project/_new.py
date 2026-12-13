@@ -9,7 +9,7 @@ from pathlib import Path
 import typer
 
 from decoy._atomic import AtomicWriteError
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import (
     PIPELINES_DIR,
     PROJECT_NESTED,

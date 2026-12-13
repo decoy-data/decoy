@@ -25,7 +25,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import find_project, list_pipelines, member_file
 from tests.csv_sources import csv_source
 

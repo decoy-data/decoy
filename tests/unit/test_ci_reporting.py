@@ -20,7 +20,7 @@ from decoy.ci.contracts import (
     UnsafeFindingError,
 )
 from decoy.ci.reporting import SarifProjectionError, render_json, render_markdown, render_sarif
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_RUNTIME, EXIT_INPUT, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_WARNINGS
 
 
 def _finding(

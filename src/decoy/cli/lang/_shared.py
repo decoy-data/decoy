@@ -22,7 +22,7 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy._config_file import ConfigFileError, config_refusal
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
 
 if TYPE_CHECKING:

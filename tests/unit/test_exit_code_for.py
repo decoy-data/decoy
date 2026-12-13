@@ -21,8 +21,8 @@ from decoy._config_file import ConfigFileError
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
-    EXIT_RUNTIME,
     EXIT_INPUT,
+    EXIT_RUNTIME,
     exit_code_for,
 )
 from decoy.cli.gate import PreRunCheckError, capacity_codes

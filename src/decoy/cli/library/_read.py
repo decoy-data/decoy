@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any
 import typer
 
 from decoy._safe_messages import label_of, message_of
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import PipelineRef, pipeline_option, resolve_pipeline
 from decoy.cli.library._cli import LibraryCommand, library_option, start
 from decoy.safe_url import display_copy, display_safe, location_fields

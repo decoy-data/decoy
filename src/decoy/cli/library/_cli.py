@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import typer
 
 from decoy._safe_messages import failure_text, label_of, message_of
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.ui.output import OutputState, emit_error, setup_output
 
 if TYPE_CHECKING:

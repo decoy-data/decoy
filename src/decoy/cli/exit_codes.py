@@ -375,10 +375,10 @@ def usage_error_types() -> tuple[type, ...]:
 __all__ = [
     "EXIT_CAPACITY",
     "EXIT_FINDINGS",
+    "EXIT_INPUT",
     "EXIT_OK",
     "EXIT_PARTIAL",
     "EXIT_RUNTIME",
-    "EXIT_INPUT",
     "EXIT_WARNINGS",
     "PRECEDENCE",
     "RUN_EXIT_MAP",

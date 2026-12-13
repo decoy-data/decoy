@@ -24,7 +24,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.evidence import build_manifest, compute_manifest_hash
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import csv_source
 from tests.e2e.cli_fmt.test_target_format_dispatch import _csv_config, _target, _target_layout
 from tests.e2e.test_source_format_dispatch import _COLUMNS, _PEOPLE

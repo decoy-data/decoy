@@ -23,7 +23,7 @@ from typer.testing import CliRunner
 
 from decoy import _atomic
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import _delivery
 from tests.csv_sources import csv_source
 from tests.e2e.run_stream._support import empty_streams

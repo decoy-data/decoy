@@ -53,7 +53,7 @@ from decoy._safe_messages import (
 )
 from decoy._safe_slots import path_slot
 from decoy.cli import gen
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.io import pipeline_argument, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table

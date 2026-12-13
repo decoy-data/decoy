@@ -31,7 +31,7 @@ from decoy._atomic_batch import LocalTarget
 from decoy._safe_messages import text_of
 from decoy.cli._sources import csv_file_source
 from decoy.cli.completers import init_presets
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import explicit_project, shown_path
 from decoy.cli.lang import decoy_scaffold
 from decoy.cli.project import (

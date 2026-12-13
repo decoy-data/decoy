@@ -28,7 +28,7 @@ from decoy.ci.runner import (
     run_checks,
     unexpected_failure_report,
 )
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.ui.output import setup_output
 
 ci_app = typer.Typer(

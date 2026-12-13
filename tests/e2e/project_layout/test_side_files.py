@@ -21,7 +21,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import side_file_default
 from tests.e2e.cli_fmt.test_target_format_dispatch import _target, _target_layout
 from tests.e2e.cli_fmt.test_target_format_readers import (

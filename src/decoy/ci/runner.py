@@ -15,7 +15,7 @@ from decoy.ci.contracts import CheckOutcome, SafeCiReport
 from decoy.ci.debug import DebugSink
 from decoy.ci.manifest import LoadedManifest, ManifestError
 from decoy.ci.staged import scan_staged
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 
 PRECOMMIT_NOTE = "ci.precommit_mode_narrowed"
 

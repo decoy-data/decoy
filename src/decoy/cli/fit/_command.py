@@ -12,7 +12,7 @@ from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_tar
 from decoy._resources import ResourceError, read_fit_max_rows
 from decoy._safe_messages import failure_text, own_text, render
 from decoy._safe_slots import count_slot
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.fit._args import (
     _build_column_schema,
     _build_typed_frame,

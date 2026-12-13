@@ -19,7 +19,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.csv_sources import csv_source, file_source
 from tests.e2e.run_stream._chunked_cases import CASES
 from tests.e2e.run_stream._support import install_probe

@@ -34,7 +34,7 @@ from decoy._config_file import ConfigFileError, config_refusal, load_config_mapp
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file, refusal_message, resolved_source_config
 from decoy.cli._token_vault import LocalTokenVault, TokenVaultError, iter_tokenize_columns
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text, secret_slot_problem
 from decoy.cli.gate import PreRunCheckError, layout_findings, schema_refusal_text
 from decoy.cli.io import (

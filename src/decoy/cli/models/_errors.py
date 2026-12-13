@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from decoy._safe_messages import SafeMessageError, checked
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 
 INSTALL_FAILED = "models.install_failed"
 MODEL_UNPINNED = "models.model_unpinned"

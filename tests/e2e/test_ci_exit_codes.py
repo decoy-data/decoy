@@ -16,9 +16,9 @@ from typer.testing import CliRunner
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
     EXIT_FINDINGS,
+    EXIT_INPUT,
     EXIT_OK,
     EXIT_RUNTIME,
-    EXIT_INPUT,
     EXIT_WARNINGS,
 )
 from tests.ci_support import (

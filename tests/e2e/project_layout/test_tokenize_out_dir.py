@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.e2e.test_tokenize_cli import _TOKENIZE_COLS
 from tests.e2e.test_tokenize_cli import _pipeline as _tokenize_pipeline
 

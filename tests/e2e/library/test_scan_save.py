@@ -19,7 +19,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
 from decoy.cli.scanning import ScanUsageError, check_savable

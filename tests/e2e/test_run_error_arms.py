@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import csv_source
 from tests.e2e.first_user.test_items_error_envelope import SCHEMA
 

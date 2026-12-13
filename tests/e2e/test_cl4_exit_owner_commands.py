@@ -11,7 +11,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_FINDINGS, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME
 
 runner = CliRunner()
 

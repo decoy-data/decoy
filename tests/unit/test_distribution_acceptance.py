@@ -29,7 +29,7 @@ from tests.unit.test_distribution import (
 )
 from typer.testing import CliRunner
 
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.distribution import installer, layout, runtime_guard, selfcheck, signing
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import TrustCode, UnknownFormat

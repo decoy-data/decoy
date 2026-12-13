@@ -27,9 +27,9 @@ from decoy.ci.rule_codes import EVIDENCE_KINDS, rule_code, validation_codes
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
     EXIT_FINDINGS,
+    EXIT_INPUT,
     EXIT_OK,
     EXIT_RUNTIME,
-    EXIT_INPUT,
     EXIT_WARNINGS,
 )
 

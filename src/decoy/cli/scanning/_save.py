@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 
 import typer
 
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import LayoutError, mint_invocation_id
 from decoy.cli.scanning import _scan_text
 from decoy.cli.scanning._engine_call import ScanUsageError, core_bytes, detail_document

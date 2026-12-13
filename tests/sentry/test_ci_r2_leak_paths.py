@@ -26,7 +26,7 @@ from tests.ci_support import (
     write_clean_pipeline,
 )
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 
 CANARY_TABLE = "ENGINETABLE_e3c71b90"
 ROOT_MARK = "leakroot_r2_4f8a"

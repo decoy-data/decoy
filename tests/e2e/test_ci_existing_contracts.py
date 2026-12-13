@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_INPUT, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
 from tests.ci_support import (
     CLEAN_PIPELINE,
     make_evidence,

@@ -14,7 +14,7 @@ import typer
 from decoy import _resources as host
 from decoy._atomic import AtomicWriteError
 from decoy._safe_messages import built_or_none
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.setup import _text
 from decoy.cli.setup._sections import SECTIONS, STEPS
 from decoy.cli.setup._step import SetupAnswers

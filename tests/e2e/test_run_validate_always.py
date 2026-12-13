@@ -22,7 +22,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_RUNTIME, EXIT_INPUT, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_WARNINGS
 from decoy.cli.gate import (
     ERROR_TEXT_CAP,
     GateRoute,

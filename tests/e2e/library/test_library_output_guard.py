@@ -17,7 +17,7 @@ from unittest import mock
 import pytest
 import yaml
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.cli.io import DECOY_DIR
 from tests.e2e.library.test_run_evidence_records import (
     PIPELINE,

@@ -23,7 +23,7 @@ from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
 from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_INPUT, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
     TargetFormatError,

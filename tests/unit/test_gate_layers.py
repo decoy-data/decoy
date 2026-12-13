@@ -15,7 +15,7 @@ import pytest
 import yaml
 from tests.csv_sources import csv_source
 
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK
 from decoy.cli.gate import (
     GateFinding,
     GateResult,

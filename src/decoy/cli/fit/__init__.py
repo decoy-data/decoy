@@ -48,8 +48,8 @@ from decoy._atomic import describe as describe
 from decoy._atomic import write_local_target as write_local_target
 from decoy._resources import ResourceError as ResourceError
 from decoy._resources import read_fit_max_rows as read_fit_max_rows
-from decoy.cli.exit_codes import EXIT_RUNTIME as EXIT_RUNTIME
 from decoy.cli.exit_codes import EXIT_INPUT as EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_RUNTIME as EXIT_RUNTIME
 from decoy.cli.exit_codes import exit_code_for as exit_code_for
 from decoy.cli.fit._command import FIT_EPILOG as FIT_EPILOG
 from decoy.cli.fit._command import fit as fit
