@@ -9,6 +9,8 @@ used to leave things behind.
 
 from __future__ import annotations
 
+import builtins
+import io
 import os
 import shutil
 import stat
@@ -45,6 +47,8 @@ def calls(monkeypatch) -> _Calls:
             return subprocess.CompletedProcess(argv, 0)
         if "packaging_tools.build_bundle" in argv:
             raise subprocess.CalledProcessError(1, argv)
+        if "packaging_tools.make_version_document" in argv:
+            return subprocess.CompletedProcess(argv, 0)
         return real_run(argv, *args, **kwargs)
 
     monkeypatch.setattr(smoke.subprocess, "run", fake_run)
@@ -227,6 +231,93 @@ def test_the_run_folder_is_owner_only(tmp_path, calls, monkeypatch):
 
     (run_folder,) = (tmp_path / "parent").glob("decoy-smoke-*")
     assert stat.S_IMODE(run_folder.stat().st_mode) == 0o700
+
+
+def _inside(path: object, root: Path) -> bool:
+    try:
+        return Path(os.fspath(path)).resolve().is_relative_to(root)  # type: ignore[arg-type]
+    except (TypeError, ValueError, OSError):
+        return False
+
+
+def test_no_build_step_touches_the_live_checkout_after_the_export(tmp_path, calls, monkeypatch):
+    """Only the two git commands may point at REPO_ROOT. Everything else runs from the staged copy."""
+    live = smoke.REPO_ROOT.resolve()
+    opened: list[str] = []
+    real_open = builtins.open
+
+    def recording_open(file, *args, **kwargs):
+        if _inside(file, live):
+            opened.append(os.fspath(file))
+        return real_open(file, *args, **kwargs)
+
+    wheels = tmp_path / "wheels"
+    _caller_wheels(wheels)
+    monkeypatch.setattr(builtins, "open", recording_open)
+    monkeypatch.setattr(io, "open", recording_open)
+    _smoke(tmp_path / "py", wheels, tmp_path / "t", monkeypatch)
+    # The later steps need a running bundle, so the version document call is made directly.
+    source = tmp_path / "t" / "elsewhere"
+    source.mkdir()
+    smoke._make_version_doc(
+        tmp_path, tmp_path / "v.json", "http://x", "0.1.0", tmp_path / "k", source
+    )
+    monkeypatch.undo()
+
+    assert not opened, opened
+    for argv, kwargs in calls.runs:
+        if argv[0] == "git":
+            continue
+        values = [str(arg) for arg in argv[1:]] + [str(kwargs.get("cwd", ""))]
+        values += kwargs.get("env", {}).get("PYTHONPATH", "").split(os.pathsep)
+        assert not [v for v in values if v and _inside(v, live)], (argv[:3], values)
+
+
+@needs_git
+def test_a_working_tree_notice_that_differs_from_the_index_does_not_reach_the_bundle(
+    tmp_path, monkeypatch
+):
+    repo = tmp_path / "repo"
+    git = _git_repo(repo)
+    (repo / "packaging_tools").mkdir()
+    (repo / "packaging_tools" / "__init__.py").write_text("")
+    (repo / "packaging_tools" / "build_bundle.py").write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        "out = Path(sys.argv[sys.argv.index('--out') + 1])\n"
+        "out.mkdir(parents=True)\n"
+        "root = Path(__file__).resolve().parents[1]\n"
+        "(out / 'NOTICE').write_bytes((root / 'NOTICE').read_bytes())\n"
+    )
+    (repo / "NOTICE").write_text("indexed notice")
+    git("add", ".")
+    (repo / "NOTICE").write_text("edited in the working tree")
+    monkeypatch.setattr(smoke, "REPO_ROOT", repo)
+    source = smoke._stage_source(tmp_path / "run")
+
+    smoke._run_build_bundle(
+        tmp_path / "py", tmp_path / "wheels", tmp_path / "out", "0.1.0", tmp_path / "k", source
+    )
+
+    assert (tmp_path / "out" / "NOTICE").read_text() == "indexed notice"
+
+
+def test_the_live_checkout_is_named_only_where_the_allowlist_says():
+    """REPO_ROOT may appear in its definition, the two git commands, the temp-dir guard and the
+    candidate-mode pipeline path. Any new use in the build path fails here."""
+    allowed = (
+        "REPO_ROOT = ",
+        '"-C", str(REPO_ROOT)',
+        "(REPO_ROOT, python_src, caller_wheels)",
+        "NATIVE_PIPELINE = REPO_ROOT",
+    )
+    lines = Path(smoke.__file__).read_text(encoding="utf-8").splitlines()
+    stray = [
+        line.strip()
+        for line in lines
+        if "REPO_ROOT" in line and not any(a in line for a in allowed)
+    ]
+    assert stray == []
 
 
 def test_the_smoke_never_uses_a_tree_copy():

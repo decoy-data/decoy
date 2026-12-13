@@ -188,24 +188,29 @@ def _build_cli_wheel(version: str, wheels: Path, source: Path, pub: Path) -> Non
     subprocess.run(["uv", "build", "--wheel", "-o", str(wheels)], cwd=source, check=True)
 
 
-def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path) -> None:
-    env = dict(os.environ, DECOY_RELEASE_KEY_FILE=str(key), PYTHONPATH=str(REPO_ROOT / "src") + os.pathsep + str(REPO_ROOT))
+def _tool_env(key: Path, source: Path) -> dict[str, str]:
+    """Env for a release tool run from the staged ``source``: it imports and reads that copy as
+    its repo root, never the live checkout."""
+    return dict(os.environ, DECOY_RELEASE_KEY_FILE=str(key),
+                PYTHONPATH=str(source / "src") + os.pathsep + str(source))  # fmt: skip
+
+
+def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path, source: Path) -> None:
     subprocess.run(
         [sys.executable, "-m", "packaging_tools.build_bundle",
          "--version", version, "--target", "linux-x86_64",
          "--python", str(python_src), "--wheels", str(wheels), "--out", str(out), "--sign"],
-        cwd=REPO_ROOT, env=env, check=True,
-    )
+        cwd=source, env=_tool_env(key, source), check=True,
+    )  # fmt: skip
 
 
-def _make_version_doc(dist: Path, out: Path, base_url: str, version: str, key: Path) -> None:
-    env = dict(os.environ, DECOY_RELEASE_KEY_FILE=str(key), PYTHONPATH=str(REPO_ROOT / "src") + os.pathsep + str(REPO_ROOT))
+def _make_version_doc(dist: Path, out: Path, base_url: str, version: str, key: Path, source: Path) -> None:
     subprocess.run(
         [sys.executable, "-m", "packaging_tools.make_version_document",
          "--version", version, "--min-supported", "0.1.0",
          "--dist", str(dist), "--base-url", base_url, "--out", str(out), "--sign"],
-        cwd=REPO_ROOT, env=env, check=True,
-    )
+        cwd=source, env=_tool_env(key, source), check=True,
+    )  # fmt: skip
 
 
 @contextlib.contextmanager
@@ -255,7 +260,6 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit("smoke: the temp dir (TMPDIR) is inside the checkout, --python or --wheels; set TMPDIR elsewhere")
     root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=temp_dir)).resolve()
     _log(f"run folder {root}")
-    install_sh = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
 
     priv, pub = _gen_key(root)
     failures: list[str] = []
@@ -263,6 +267,9 @@ def main(argv: list[str] | None = None) -> int:
     # own cli wheels from a disposable source copy into a private copy of the closure. Neither
     # the checkout nor the caller's --wheels directory is written.
     source = _stage_source(root)
+    # From here every build step uses `source` as its repo root. Only the two git commands in
+    # `_stage_source` read the live checkout.
+    install_sh = source / "packaging_tools" / "install" / "install.sh"
     wheels = _stage_wheels(caller_wheels, root)
     _build_cli_wheel("0.1.0", wheels, source, pub)
 
@@ -275,7 +282,7 @@ def main(argv: list[str] | None = None) -> int:
     # --- build + serve the 0.1.0 bundle -------------------------------------
     dist = root / "dist"
     _log("building 0.1.0 bundle ...")
-    _run_build_bundle(python_src, wheels, dist, "0.1.0", priv)
+    _run_build_bundle(python_src, wheels, dist, "0.1.0", priv, source)
     serve = root / "serve"
     (serve / "cli").mkdir(parents=True)
     v1dir = serve / "v0.1.0"
@@ -284,7 +291,7 @@ def main(argv: list[str] | None = None) -> int:
         shutil.copy(f, v1dir / f.name)
 
     with _serve(serve) as base:
-        _make_version_doc(dist, serve / "cli" / "version.json", base, "0.1.0", priv)
+        _make_version_doc(dist, serve / "cli" / "version.json", base, "0.1.0", priv, source)
         vurl = f"{base}/cli/version.json"
 
         # CASE 1: clean install + --version + run
@@ -298,7 +305,7 @@ def main(argv: list[str] | None = None) -> int:
             check("case1.version", ver.returncode == 0 and "0.1.0" in ver.stdout, ver.stdout.strip())
             rundir = root / "run"
             rundir.mkdir()
-            shutil.copy(REPO_ROOT / "examples" / "generate_example.yaml", rundir / "gen.yaml")
+            shutil.copy(source / "examples" / "generate_example.yaml", rundir / "gen.yaml")
             run = subprocess.run([str(launcher), "run", "gen.yaml", "--json"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
             # A run writes into out/<pipeline>/<run id>/; the payload names the files it wrote.
             outputs = run_outputs(run.stdout, rundir) if run.returncode == 0 else None
@@ -335,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         for f in nonat.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
             shutil.copy(f, nn_serve / "v0.1.0" / f.name)
         with _serve(nn_serve) as nnbase:
-            _make_version_doc(nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv)
+            _make_version_doc(nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv, source)
             h4 = root / "h4"
             r = _install(install_sh, home=h4, bindir=root / "b4",
                          version_url=f"{nnbase}/cli/version.json", pub=pub)
@@ -348,7 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         _log("building 0.2.0 bundle for upgrade ...")
         _build_cli_wheel("0.2.0", wheels, source, pub)
         dist2 = root / "dist2"
-        _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
+        _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv, source)
         v2dir = serve / "v0.2.0"
         v2dir.mkdir()
         for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
@@ -358,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         # earlier HTTP cases). It exercises the identical verify + swap + rollback
         # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
         up_doc = serve / "cli" / "version-upgrade.json"
-        _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv)
+        _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv, source)
         _run_upgrade_cases(bindir, f"file://{up_doc}", check)
 
     _log(f"RESULT: {'ALL PASS' if not failures else 'FAILURES: ' + ', '.join(failures)}")
