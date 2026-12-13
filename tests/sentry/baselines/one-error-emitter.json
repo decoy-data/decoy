@@ -116,9 +116,6 @@
   "cli/validate.py::_emit_gate::c09578025c7d": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },
-  "cli/validate.py::_emit_result::5250a8dde2b6": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
   "cli/validate.py::_emit_result::6125f9b88cff": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   },

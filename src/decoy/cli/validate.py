@@ -172,8 +172,7 @@ def config(
         raise typer.Exit(code=code)
 
 
-def validation_document(
-    command: str,
+def validation_body(
     findings: list[GateFinding],
     config_str: str,
     checks_run: tuple[str, ...],
@@ -181,9 +180,10 @@ def validation_document(
     fail_on_warning: bool,
     config_only: bool = False,
 ) -> dict[str, Any]:
-    """The one `--json` document of `validate` and `validate config`.
+    """The members after `command` of the one `--json` document of `validate` and `validate config`.
 
-    `{command, status, config, messages, checks_run}`. `status` is `error` when any finding is
+    Each caller writes its own `command` literal (the command-name sentry reads it), then spreads
+    this: `{command, status, config, messages, checks_run}`. `status` is `error` when any finding is
     an error, `warn` when a warning fired under `--fail-on-warning`, else `ok`. `checks_run`
     is always present (empty when the config layer failed). There is no top-level `error` key:
     findings are a result. A refusal before the gate runs is a `decoy-error/v1` object instead.
@@ -195,7 +195,6 @@ def validation_document(
     else:
         status = "ok"
     return {
-        "command": command,
         "status": status,
         "config": config_str,
         "messages": [finding_message(f, config_only=config_only) for f in findings],
@@ -216,14 +215,16 @@ def _emit_result(
     if state.mode is OutputMode.json:
         emit_json(
             state,
-            validation_document(
-                "validate config",
-                findings,
-                config_str,
-                checks_run,
-                fail_on_warning=fail_on_warning,
-                config_only=True,
-            ),
+            {
+                "command": "validate config",
+                **validation_body(
+                    findings,
+                    config_str,
+                    checks_run,
+                    fail_on_warning=fail_on_warning,
+                    config_only=True,
+                ),
+            },
         )
         return
 
@@ -351,7 +352,7 @@ def _emit_gate(
     checks_run: tuple[str, ...],
 ) -> None:
     """Render the aggregate gate result: a grouped human report, or the one
-    validation-result document (`validation_document`) with `messages[]` items
+    validation-result document (`validation_body`) with `messages[]` items
     `{layer, severity, code, message, location}`.
 
     Coarser by design than `validate preflight --json`: no structured
@@ -364,9 +365,12 @@ def _emit_gate(
     if state.mode is OutputMode.json:
         emit_json(
             state,
-            validation_document(
-                "validate", findings, config_str, checks_run, fail_on_warning=fail_on_warning
-            ),
+            {
+                "command": "validate",
+                **validation_body(
+                    findings, config_str, checks_run, fail_on_warning=fail_on_warning
+                ),
+            },
         )
         return
 
