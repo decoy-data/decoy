@@ -67,7 +67,7 @@ def with_policy(fx: SetFixture, **fields: object):
 
 # ------------------------------------------------------------------------------------- AT-E1
 def test_document_fields_are_independent(fx):
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
     payload = vd.parse_document(fx.path("version.json").read_bytes())
     start = dt.datetime.strptime(payload["generated"], vd.TIME_FORMAT)
     want = (start + dt.timedelta(days=vd.DEFAULT_VALIDITY_DAYS)).strftime(vd.TIME_FORMAT)
@@ -168,7 +168,7 @@ def test_floor_and_yank_use_the_installer_predicates(
     monkeypatch.setattr(vd, "below_floor", lambda *a: calls.append("floor") or real_floor(*a))
     monkeypatch.setattr(vd, "is_yanked", lambda *a: calls.append("yank") or real_yank(*a))
     ok = make_set(tmp_path, release_pins)
-    assert len(verify(ok)) == 28
+    assert len(verify(ok)) == 36
     policy = ok.expected.policy
     calls.clear()
     mvd.release_metadata(VERSION, policy, artifact_base=ok.base)
@@ -210,7 +210,7 @@ def other_value(field: str) -> str:
 
 @pytest.mark.parametrize("field", ["cli_sha", "engine_tag", "engine_commit", "cli_version"])
 def test_identity_is_independent(fx, field):
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
     path = fx.path("candidate.json")
     record = json.loads(path.read_text(encoding="utf-8"))
     record[field] = other_value(field)
@@ -225,15 +225,16 @@ def test_installer_and_sbom_bytes(fx, tmp_path):
     fx.replace("install.sh", text + "# another line\n")
     refuses(fx, "candidate_installer_key")
     fx.replace("install.sh", text)
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
 
+    name = fx.sbom_of(fx.targets[0])
     other = {**sbom_document(VERSION), "serial": 2}
-    fx.replace(fx.sbom, json.dumps(other))
+    fx.replace(name, json.dumps(other))
     refuses(fx, "candidate_sbom_invalid")
 
     old = json.dumps(sbom_document("0.9.0")).encode()
-    fx.replace(fx.sbom, old)
-    own = dataclasses.replace(fx.expected, sbom=old)
+    fx.replace(name, old)
+    own = dataclasses.replace(fx.expected, sboms={**fx.expected.sboms, fx.targets[0]: old})
     refuses(fx, "candidate_sbom_invalid", expected=own)
 
 
@@ -251,6 +252,24 @@ def test_installer_and_sbom_bytes(fx, tmp_path):
 def test_check_sbom_bytes_refuses(document):
     with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
         cand.check_sbom_bytes(json.dumps(document).encode(), VERSION)
+
+
+@pytest.mark.parametrize(
+    "declared", ["1.5", "1.7", 1.6, None], ids=["1.5", "1.7", "number", "missing"]
+)
+def test_check_sbom_bytes_refuses_a_version_other_than_1_6(declared):
+    document = sbom_document(VERSION)
+    if declared is None:
+        del document["specVersion"]
+    else:
+        document["specVersion"] = declared
+    with pytest.raises(ValueError, match=r"^candidate_sbom_invalid$"):
+        cand.check_sbom_bytes(json.dumps(document).encode(), VERSION)
+
+
+def test_the_generator_script_holds_the_version_the_content_rule_requires():
+    script = Path(cand.__file__).resolve().parents[1] / "scripts" / "release" / "sbom.sh"
+    assert f'SPEC_VERSION="{cand.SBOM_SPEC_VERSION}"' in script.read_text(encoding="utf-8")
 
 
 def test_check_sbom_bytes_accepts_the_matching_version_and_refuses_bad_json():
@@ -321,14 +340,14 @@ def test_the_size_limit_covers_the_final_document(fx, monkeypatch):
 
 def test_the_expectations_class_reads_no_directory():
     names = {f.name for f in dataclasses.fields(ReleaseExpectations)}
-    assert names == {"version", "identity", "policy", "stage_manifests", "sbom"}
+    assert names == {"version", "identity", "policy", "stage_manifests", "sboms"}
     with pytest.raises(TypeError):
         ReleaseExpectations(Path("dist"))  # type: ignore[call-arg]
 
 
 @pytest.mark.parametrize("floor", ["1.0..0", "not-a-version", ""])
 def test_a_malformed_committed_floor_is_refused(fx, monkeypatch, tmp_path, floor):
-    assert len(verify(fx)) == 28
+    assert len(verify(fx)) == 36
     inputs = tmp_path / "release_inputs.toml"
     inputs.write_text(f'min_supported = "{floor}"\n', encoding="utf-8")
     monkeypatch.setattr(mvd, "_RELEASE_INPUTS", inputs)

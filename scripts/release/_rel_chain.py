@@ -34,7 +34,7 @@ from packaging_tools import candidate as candidate_mod
 from packaging_tools.verified_install import StepFailed
 
 _TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?)")
-_CLI_DIST = canonicalize_name("decoy-cli")
+_CLI_DIST = candidate_mod.CLI_ROOT
 _INSTALLED = re.compile(rb"decoy ([0-9][0-9A-Za-z.]*)\n")
 _STAGE_FILES = ("BUNDLE_INFO.json", "manifest.json")
 

@@ -174,7 +174,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 _CANONICAL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # PEP 508 name, ASCII only. Checked on the raw text, before canonicalize_name lowercases it:
 # lower() folds U+212A (KELVIN SIGN) to "k", so a canonical-form check alone lets it through.
-_PEP508_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", re.ASCII)
+PEP508_NAME = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", re.ASCII)
 
 
 def _load_toml(text: str) -> dict:
@@ -226,7 +226,7 @@ def _installed_pins(stage: Path, root: Path) -> str:
         names, versions = dist.metadata.get_all("Name"), dist.metadata.get_all("Version")
         if not names or not versions or len(names) != 1 or len(versions) != 1:
             raise ValueError("metadata")
-        if not _PEP508_NAME.fullmatch(names[0]):
+        if not PEP508_NAME.fullmatch(names[0]):
             raise ValueError("name")
         name = canonicalize_name(names[0])
         if not _CANONICAL_NAME.fullmatch(name):
