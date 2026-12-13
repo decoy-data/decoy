@@ -155,6 +155,22 @@ systems: a fresh directory is staged and `current` is flipped with one atomic re
 a killed process leaves either the old or the new runtime live. Power-loss durability
 (fsync ordering of the flip) is **not** claimed.
 
+### What upgrade and rollback change on disk
+
+| Operation | Written |
+|---|---|
+| `decoy upgrade` to a new version | A new folder under `versions/`, the `current` pointer, `trust_state.json` when the version document records a new serial or key, and the launcher |
+| `decoy upgrade --version <retained>` (rollback) | The `current` pointer and the launcher |
+| `install.sh --replace` | A new folder under `versions/`, the `current` pointer, `trust_state.json` when a version document is read, and the launcher |
+
+The launcher is the `decoy` file in `DECOY_BIN_DIR`, normally `~/.local/bin`. It is the one
+file written outside the Decoy home, and it is rewritten only when its content changes.
+
+None of these operations writes to a project folder, to `settings.json` or to any config
+or output file of yours. No migration runs, forward or back. A file that a newer Decoy wrote
+may be refused by an older one after a rollback, so keep a copy of your project files when
+you roll back across versions.
+
 ### Recovery after a key change: `--replace`
 
 The installer normally refuses to touch an existing install. When the release key rotates
@@ -208,8 +224,44 @@ DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --vers
 ```
 
 The installer verifies the checksum and signature from the local sidecars exactly as it
-would for a download. This is a first install only (like the online bootstrap, it refuses
-to replace an existing runtime). The update check degrades silently with no network.
+would for a download. This command is for a host with no Decoy install: without `--replace`
+it refuses to replace an existing runtime. To upgrade a host that already has Decoy, use
+[Offline / air-gapped upgrade](#offline--air-gapped-upgrade). The update check degrades
+silently with no network.
+
+## Offline / air-gapped upgrade
+
+Use this to move a host that has Decoy and no network to a newer version, or to a bundle you
+carried in. Collect the same four files as for the offline install, for the version you want:
+the rendered installer `install.sh`, the bundle `decoy-<version>-<target>.tar.gz`, and its
+two sidecars `.sha256` and `.sig`. Copy all four into one new, empty directory on the host.
+Use the installer that was rendered for this release, because it has the release key pinned.
+From that directory run the offline install command with `--replace`. Replace `<version>`
+and `<target>` with the real values, for example `0.2.0` and `linux-x86_64`:
+
+```sh
+DECOY_LOCAL_BUNDLE="$PWD/decoy-<version>-<target>.tar.gz" sh ./install.sh --version "<version>" --replace
+```
+
+The new runtime lands beside the old ones and `current` moves to it. Nothing is deleted. The
+previous version stays on disk.
+
+What the command checks:
+
+- The bundle signature, against the release key pinned in the installer. This is what
+  authenticates the bundle.
+- The checksum. The installer needs the `.sha256` file and refuses without it. It compares
+  the first field of that file with the bundle digest. If that field is empty, the installer
+  skips the comparison and the signature check still runs. The `.sha256` file is not signed.
+- The bundle manifest, and the native self-check, as for any install.
+- That the pinned key is not one your home has revoked.
+
+What it does not check: there is no version document offline, so it does not check yank
+status, the minimum supported version or the freshness of a document. It does not compare
+versions either. A bundle that is older than the one you run installs as a downgrade.
+
+To go back, run `decoy upgrade --version "<previous-version>"`. While that version is
+retained, this needs no network (see Offline-rollback policy above).
 
 ## Uninstall
 
