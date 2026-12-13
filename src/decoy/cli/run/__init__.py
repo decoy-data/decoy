@@ -195,7 +195,9 @@ def run(
             "has NO env var, because the ref it carries (e.g. "
             "'env:DECOY_MASK_SECRET') already indirects through the "
             "environment; a second env layer would absorb the raw exported "
-            "secret as this flag's value. See: decoy explain keys."
+            "secret as this flag's value. Without a secret, a keyed strategy is "
+            "refused before any output: exit 1, reason code "
+            "keyed_strategy_requires_secret. See: decoy explain keys."
         ),
     ),
     chunked: bool = typer.Option(
@@ -236,7 +238,12 @@ def run(
             "Write the token vault (encrypted source-to-masked map for "
             "vault: true columns) to this path. The vault plus the config "
             "re-identify every vaulted value: store them separately and "
-            "never alongside the masked output. Not supported with --chunked."
+            "never alongside the masked output. Not supported with --chunked. "
+            "At least one column must declare vault: true; with none, the run is "
+            "refused (exit 1, no reason code). A column with strategy: tokenize is "
+            "not run by decoy run, even with --vault and a mask secret: it is "
+            "refused with exit 3 and tokenize_requires_vault. Use decoy tokenize "
+            "for that strategy."
         ),
     ),
     key_label: str = typer.Option(
@@ -317,6 +324,12 @@ def run(
             "before any output is written, if the job finished without positive "
             "compiled-kernel evidence (e.g. an FK table or a table masked only with "
             "passthrough/redact/truncate). "
+            "It never falls back. A refusal from the native checks before or after the "
+            "run exits 1, carries a native_require_* reason code in --json and writes "
+            "no output. Codes: "
+            "native_require_not_a_candidate, native_require_vault_active, "
+            "native_require_absent (or another companion status), "
+            "native_require_no_evidence. "
             "Mutually exclusive with --no-native. See: decoy explain native."
         ),
     ),

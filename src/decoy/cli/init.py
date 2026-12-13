@@ -578,7 +578,7 @@ def _init(
 
     state.console.print()
     state.console.print(success("OK"), "wrote", code(shown), "(preset:", code(chosen) + ")")
-    state.console.print(hint("Next:"), code(f"decoy validate config {next_ref}"))
+    state.console.print(hint("Next:"), code(_mask_secret_guidance.validate_command(next_ref)))
     _say_keyed(state, rendered.keyed)
 
 

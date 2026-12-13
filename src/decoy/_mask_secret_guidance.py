@@ -9,6 +9,7 @@ nothing from the pipeline, the environment or the exception can ride along.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, cast
 
@@ -61,25 +62,65 @@ INIT_HINT = (
     "global_settings.mask_secret_ref. See `decoy explain keys`."
 )
 
-# The comment block a keyed scaffold or bundled template carries.
-YAML_COMMENT = (
-    "# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with\n"
-    f"# {CODE} (there is no seed fallback). Supply a >=32-byte secret:\n"
-    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
-    "#   decoy run pipeline.yaml --mask-secret env:DECOY_MASK_SECRET\n"
-    '# or set global_settings.mask_secret_ref: "env:DECOY_MASK_SECRET" (or "file:/PATH").\n'
-    "# See `decoy explain keys`.\n"
-)
+_RUN_OPTIONS = "--no-native --mask-secret env:DECOY_MASK_SECRET"
+_PLAIN_FILE = re.compile(r"[A-Za-z0-9._/][A-Za-z0-9._/-]*")
+FILE_PLACEHOLDER = "<your-file>"
 
-# The same block for a `.decoy` scaffold: the secret is a `secret` line of the pipeline.
-DECOY_COMMENT = (
-    "# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with\n"
-    f"# {CODE} (there is no seed fallback). Supply a >=32-byte secret:\n"
-    "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
-    "#   decoy run pipeline.decoy --mask-secret env:DECOY_MASK_SECRET\n"
-    '# or add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.\n'
-    "# See `decoy explain keys`.\n"
-)
+
+def file_ref(name: str) -> str:
+    """The file name as a printed command may carry it, or the fixed placeholder.
+
+    One allowlist for every command that names a scaffold file: letters, digits, `.`, `_`, `/`
+    and `-` (not first). Anything else (a space, a leading dash, a nonbreaking space, a control
+    character) prints `<your-file>`, so no shell quoting or header check has to guess.
+    """
+    return name if _PLAIN_FILE.fullmatch(name) else FILE_PLACEHOLDER
+
+
+def validate_command(filename: str) -> str:
+    """The one `decoy validate config` line for a scaffold file."""
+    return f"decoy validate config {file_ref(filename)}"
+
+
+def run_command(filename: str, *, keyed: bool = True) -> str:
+    """The one copyable run line for a scaffold file.
+
+    `--no-native` is there for a source install with no companion, where a default run refuses
+    before it reads a row; a managed install can drop it. A keyed file adds the mask secret.
+    """
+    options = _RUN_OPTIONS if keyed else "--no-native"
+    return f"decoy run {file_ref(filename)} {options}"
+
+
+def _keyed_comment(filename: str, declare: str) -> str:
+    return (
+        "# Keyed: a mask secret is REQUIRED. Without one `decoy run` refuses with\n"
+        f"# {CODE} (there is no seed fallback). Supply a >=32-byte secret:\n"
+        "#   export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+        f"#   {run_command(filename)}\n"
+        f"# or {declare}\n"
+        "# See `decoy explain keys`.\n"
+    )
+
+
+def yaml_comment(filename: str) -> str:
+    """The comment block a keyed YAML scaffold carries, with its run line for `filename`."""
+    return _keyed_comment(
+        filename, 'set global_settings.mask_secret_ref: "env:DECOY_MASK_SECRET" (or "file:/PATH").'
+    )
+
+
+def decoy_comment(filename: str) -> str:
+    """The same block for a `.decoy` scaffold: the secret is a `secret` line of the pipeline."""
+    return _keyed_comment(
+        filename,
+        'add `secret ref("env:DECOY_MASK_SECRET")` (or "file:/PATH") inside the pipeline block.',
+    )
+
+
+# The default-name blocks. A bundled `.decoy` template carries `DECOY_COMMENT` byte for byte.
+YAML_COMMENT = yaml_comment("pipeline.yaml")
+DECOY_COMMENT = decoy_comment("pipeline.decoy")
 
 # The comment block of the bundled example that declares the reference. On the current engine pin
 # its faker rules draw from the seed, but its `hash` column is keyed and a declared reference is
