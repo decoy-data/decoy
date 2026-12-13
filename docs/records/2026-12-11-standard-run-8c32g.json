@@ -1,0 +1,175 @@
+{
+  "all_correct": true,
+  "cap": {
+    "applied_probe": {
+      "memory.max": "34359738368",
+      "nproc": "8",
+      "sched_getaffinity": 8
+    },
+    "requested": {
+      "cpus": "0-7",
+      "memory_max": "32G",
+      "swap_max": "0"
+    }
+  },
+  "date_cst": "2026-12-11 08:50:01 CST",
+  "engine": {
+    "cli_git_sha": "0a27fdb0e4c43a0ae4e7b8633a27d4ee2ef8f4c9",
+    "git_sha": "760a2b6557cdfbebd188d4b20c79f2a39396e749",
+    "versions": {
+      "decoy": null,
+      "decoy-engine": "0.28.14",
+      "decoy-engine-native": "0.2.0",
+      "pandas": "2.3.3",
+      "pyarrow": "26.0.1",
+      "python": "3.12.16"
+    }
+  },
+  "hardware": {
+    "cpu_model": "Intel(R) Core(TM) i9-10940X CPU @ 3.30GHz",
+    "host_mem_gib": 43.1,
+    "host_threads": 26,
+    "kernel": "6.18.58.1-microsoft-standard-WSL2",
+    "os": "Ubuntu 22.04.5 LTS (WSL2)"
+  },
+  "runs": [
+    {
+      "correct": true,
+      "exit_code": 0,
+      "label": "warmup",
+      "peak_rss_bytes": 9924530176,
+      "resources": {
+        "max_memory_bytes": 8589934592,
+        "max_memory_source": "auto",
+        "threads": 8,
+        "threads_source": "auto"
+      },
+      "route": {
+        "execution_mode": "sequential",
+        "route_reason": "pure_mask_fk"
+      },
+      "rows_per_s": 52800.28195304044,
+      "wall_s": 189.39292803197168
+    },
+    {
+      "correct": true,
+      "exit_code": 0,
+      "label": "run1",
+      "peak_rss_bytes": 9869258752,
+      "resources": {
+        "max_memory_bytes": 8589934592,
+        "max_memory_source": "auto",
+        "threads": 8,
+        "threads_source": "auto"
+      },
+      "route": {
+        "execution_mode": "sequential",
+        "route_reason": "pure_mask_fk"
+      },
+      "rows_per_s": 58104.0391457627,
+      "wall_s": 172.10507474211045
+    },
+    {
+      "correct": true,
+      "exit_code": 0,
+      "label": "run2",
+      "peak_rss_bytes": 9732067328,
+      "resources": {
+        "max_memory_bytes": 8589934592,
+        "max_memory_source": "auto",
+        "threads": 8,
+        "threads_source": "auto"
+      },
+      "route": {
+        "execution_mode": "sequential",
+        "route_reason": "pure_mask_fk"
+      },
+      "rows_per_s": 57484.75782415916,
+      "wall_s": 173.9591568009928
+    },
+    {
+      "correct": true,
+      "exit_code": 0,
+      "label": "run3",
+      "peak_rss_bytes": 10016731136,
+      "resources": {
+        "max_memory_bytes": 8589934592,
+        "max_memory_source": "auto",
+        "threads": 8,
+        "threads_source": "auto"
+      },
+      "route": {
+        "execution_mode": "sequential",
+        "route_reason": "pure_mask_fk"
+      },
+      "rows_per_s": 56952.35043753627,
+      "wall_s": 175.58537835883908
+    },
+    {
+      "correct": true,
+      "exit_code": 0,
+      "label": "run4",
+      "peak_rss_bytes": 9833111552,
+      "resources": {
+        "max_memory_bytes": 8589934592,
+        "max_memory_source": "auto",
+        "threads": 8,
+        "threads_source": "auto"
+      },
+      "route": {
+        "execution_mode": "sequential",
+        "route_reason": "pure_mask_fk"
+      },
+      "rows_per_s": 55220.4271635891,
+      "wall_s": 181.09240572107956
+    },
+    {
+      "correct": true,
+      "exit_code": 0,
+      "label": "run5",
+      "peak_rss_bytes": 9804636160,
+      "resources": {
+        "max_memory_bytes": 8589934592,
+        "max_memory_source": "auto",
+        "threads": 8,
+        "threads_source": "auto"
+      },
+      "route": {
+        "execution_mode": "sequential",
+        "route_reason": "pure_mask_fk"
+      },
+      "rows_per_s": 57330.821911051244,
+      "wall_s": 174.42624519695528
+    }
+  ],
+  "schema": "standard-run-record/v1",
+  "source": {
+    "commit": "24cb62d229a5b5407170e8ac9752dafe0d06a60a",
+    "path": "scripts/bench-standard-run/results/2026-12-11-dell-8c32g.json",
+    "repository": "decoy-data/decoy-engine",
+    "sha256": "1c36595295b88f4a05bac6d8b165990c89ce62ddd79d7f2d946e86eb96807422"
+  },
+  "spec": {
+    "columns_per_table": 12,
+    "config": "standard_run.decoy",
+    "input_format": "parquet",
+    "output_format": "parquet",
+    "runs_measured": 5,
+    "runs_warmup": 1,
+    "tables": {
+      "customers": 1000000,
+      "order_items": 6000000,
+      "orders": 3000000
+    },
+    "total_rows": 10000000
+  },
+  "summary": {
+    "peak_rss_bytes_max": 10016731136,
+    "peak_rss_bytes_median": 9833111552,
+    "rows_per_s_at_max_wall": 55220.4271635891,
+    "rows_per_s_median": 57330.821911051244,
+    "wall_s_max": 181.09240572107956,
+    "wall_s_median": 174.42624519695528,
+    "wall_s_min": 172.10507474211045
+  }
+}
