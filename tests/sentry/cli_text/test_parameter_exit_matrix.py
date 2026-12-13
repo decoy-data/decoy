@@ -39,6 +39,78 @@ CAN_CHMOD = not ROOT_USER and sys.platform != "win32"
 OVERRIDES: dict[tuple[str, str], tuple[str, str]] = {}
 
 
+# Every Path-typed parameter of the whole command tree is either declared `exists=True` (then the
+# matrix above gives it missing, wrong-kind and unreadable rows, and the one shared check refuses
+# it with exit 1) or is listed here as a place the command writes or creates. A new path
+# parameter that is in neither fails `test_every_path_parameter_is_checked_or_allowlisted`.
+OUTPUT_PATHS: dict[tuple[str, str], str] = {
+    ("<root>", "project"): "resolved by the project resolver (project_not_found)",
+    ("run", "vault"): "output: the token vault is written here",
+    ("run", "evidence_out"): "output: the evidence manifest is written here",
+    ("run", "result"): "output: the run result document is written here",
+    ("run", "integrity_out"): "output: the integrity report is written here",
+    ("run", "out_dir"): "output: the folder the run writes into",
+    ("unmask", "output"): "output: the recovered file is written here",
+    ("tokenize", "vault"): "output: the token vault is written here",
+    ("tokenize", "out_dir"): "output: the folder tokenize writes into",
+    ("detokenize", "output"): "output: the recovered file is written here",
+    ("fit", "output"): "output: the fitted profile is written here",
+    ("demo", "out_dir"): "output: the folder the demo writes into",
+    ("schema", "output"): "output: the schema is written here",
+    ("show", "output"): "output: the shown file is written here",
+    ("subset", "out"): "output: the subset is written here",
+    ("convert", "output"): "output: the converted pipeline is written here",
+    ("validate compile", "out"): "output: the compiled result is written here",
+    ("project new", "directory"): "output: the folder `project new` creates",
+    ("report show", "out"): "output: the rendered report is written here",
+    ("report render", "out"): "output: the rendered report is written here",
+    ("report verify", "project"): "base folder for project-relative paths; each file under it is "
+    "checked and reported on its own",
+    ("report fidelity", "report_out"): "output: the report is written here",
+    ("report integrity", "out"): "output: the report is written here",
+    ("ci check", "unsafe_debug_log"): "output: the debug log is written here",
+    ("library path", "library"): "the library folder is created on first use",
+    ("library fsck", "library"): "the library folder is created on first use",
+    ("library list", "library"): "the library folder is created on first use",
+    ("library show", "library"): "the library folder is created on first use",
+    ("library diff", "library"): "the library folder is created on first use",
+    ("library ref", "library"): "the library folder is created on first use",
+    ("library prune", "library"): "the library folder is created on first use",
+    ("library clean", "library"): "the library folder is created on first use",
+    ("library export", "library"): "the library folder is created on first use",
+    ("library export", "out"): "output: the export is written here",
+}
+
+
+def _every_path_param() -> list[tuple[tuple[str, str], object]]:
+    found = {}
+    for cmd in commands():
+        for param in cmd.command.params:
+            if hasattr(param.type, "dir_okay"):
+                found[(" ".join(cmd.path) or "<root>", param.name)] = param
+    return sorted(found.items())
+
+
+def test_every_path_parameter_is_checked_or_allowlisted() -> None:
+    unchecked = [
+        key
+        for key, param in _every_path_param()
+        if not _intent(param)["exists"] and key not in OUTPUT_PATHS
+    ]
+    assert unchecked == [], (
+        "a path parameter that is neither exists=True nor in OUTPUT_PATHS exits by its own "
+        "code when the path is missing: declare it exists=True or list it with a reason"
+    )
+
+
+def test_the_output_allowlist_has_no_stale_row_and_no_checked_parameter() -> None:
+    params = dict(_every_path_param())
+    assert sorted(set(OUTPUT_PATHS) - set(params)) == [], "a row names no live parameter"
+    assert sorted(k for k in OUTPUT_PATHS if _intent(params[k])["exists"]) == [], (
+        "a parameter that is declared exists=True needs no allowlist row"
+    )
+
+
 def _is_path_param(param) -> bool:
     return hasattr(param.type, "dir_okay") or param.callback is parse_pipeline_token
 

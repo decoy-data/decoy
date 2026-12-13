@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -69,3 +71,76 @@ def test_an_empty_key_label_with_a_valid_env_key_is_a_usage_error(tmp_path: Path
     )
     assert result.exit_code == 2, result.output
     assert json.loads(result.stdout)["result"]["exit_code"] == 2
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+VALID_KEY = "ab" * 32
+
+
+def _generation_pipeline(tmp_path: Path) -> tuple[Path, Path]:
+    out = tmp_path / "o.csv"
+    cfg = tmp_path / "pipeline.yaml"
+    cfg.write_text(
+        "version: 2\nglobal_settings: {seed: 1}\nsources: {}\ntables:\n"
+        "  - name: t\n    row_count: 2\n    generate_columns:\n"
+        "      - {name: a, type: faker, faker_type: first_name}\n"
+        f"targets:\n  t: {{type: file, format: csv, path: {out}}}\n",
+        encoding="utf-8",
+    )
+    return cfg, out
+
+
+@pytest.mark.parametrize(
+    "env", [{}, {"DECOY_MASTER_KEY": VALID_KEY}], ids=["no env key", "env key"]
+)
+def test_an_explicitly_empty_master_key_is_refused_not_unkeyed(
+    tmp_path: Path, env: dict[str, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DECOY_MASTER_KEY", raising=False)
+    cfg, out = _generation_pipeline(tmp_path)
+    result = runner.invoke(
+        app, ["run", str(cfg), "--master-key", "", "--key-label", "k", "--json"], env=env
+    )
+    assert result.exit_code == 2, result.output
+    assert not out.exists(), "an empty key must refuse before any generation"
+
+
+def test_fit_of_a_missing_file_names_fit_under_a_module_launch(tmp_path: Path) -> None:
+    """`python -m decoy` makes Click's program name `python -m decoy`; the command stays `fit`."""
+    proc = subprocess.run(
+        [sys.executable, "-m", "decoy", "fit", str(tmp_path / "gone.csv"), "--json"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env={**os.environ, "PYTHONPATH": str(REPO_ROOT / "src")},
+        cwd=str(tmp_path),
+    )
+    assert proc.returncode == 1, proc.stderr[-300:]
+    assert json.loads(proc.stdout)["command"] == "fit"
+
+
+def test_fit_of_a_missing_file_names_fit_under_the_console_script_name(tmp_path: Path) -> None:
+    result = runner.invoke(app, ["fit", str(tmp_path / "gone.csv"), "--json"], prog_name="decoy")
+    assert json.loads(result.stdout)["command"] == "fit"
+    result = runner.invoke(
+        app, ["fit", str(tmp_path / "gone.csv"), "--json"], prog_name="python -m decoy"
+    )
+    assert json.loads(result.stdout)["command"] == "fit"
+
+
+@pytest.mark.parametrize("command", ["fmt", "convert"])
+def test_fmt_and_convert_of_a_missing_file_exit_input(tmp_path: Path, command: str) -> None:
+    argv = [command, str(tmp_path / "gone.decoy"), "--json"]
+    if command == "convert":
+        argv += ["-o", str(tmp_path / "out.yaml")]
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 1, result.output
+    doc = json.loads(result.stdout)
+    assert (doc["command"], doc["code"]) == (command, "layout.input_missing")
+
+
+def test_a_url_credential_in_the_ci_manifest_argument_is_not_echoed() -> None:
+    url = "https://user:MARKER_CI_SECRET_7@example.invalid/ci.yaml"
+    result = runner.invoke(app, ["ci", "check", url])
+    assert "MARKER_CI_SECRET_7" not in result.output
+    assert "MARKER_CI_SECRET_7" not in result.stdout
