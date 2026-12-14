@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.unit.distribution._helpers import profile_isolation
 from tests.unit.test_distribution import _pin_placeholder
 from tests.unit.test_distribution_acceptance import (
     _install,
@@ -397,6 +398,7 @@ def test_install_sh_ignores_override_when_key_is_pinned(tmp_path, keypair):
         DECOY_BIN_DIR=str(tmp_path / "b"),
         DECOY_RELEASE_PUBKEY_FILE=str(pk),
         DECOY_VERSION_URL=f"file://{_publish_doc(tmp_path, attacker, doc)}",
+        **profile_isolation(tmp_path),
     )
     r = subprocess.run(["sh", str(sh)], env=env, capture_output=True, text=True)
     assert r.returncode != 0

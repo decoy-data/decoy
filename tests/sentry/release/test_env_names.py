@@ -53,7 +53,7 @@ KNOWN = {
     "DECOY_LIBRARY",  # .get on a conditional with os.environ
     "DECOY_NOTIFY_SMTP_PORT",  # a decoy._env_flags reader
 }
-EXPECTED_COUNT = 22
+EXPECTED_COUNT = 23
 
 
 def _union(sets: Iterable[set[str]]) -> set[str]:
@@ -339,7 +339,7 @@ def test_the_scan_finds_the_known_names() -> None:
     assert KNOWN <= source_names()
 
 
-def test_the_scan_finds_all_twenty_two_names() -> None:
+def test_the_scan_finds_every_name() -> None:
     assert len(source_names()) == EXPECTED_COUNT
 
 
