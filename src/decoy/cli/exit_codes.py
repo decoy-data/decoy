@@ -30,7 +30,7 @@ here is 0 clean / 4 findings / 3 runtime failure.
 The OOM checker v1 (2026-07-24) added EXIT_CAPACITY=5: `decoy run` and
 `decoy validate preflight` both need a way to say "this job needs more memory
 than the host has" distinctly from a generic engine crash (EXIT_RUNTIME) or a
-bad config (EXIT_USAGE). The value is `5` -- 0, 1, 2, 3, and 4 are pinned and
+bad config (EXIT_INPUT). The value is `5` -- 0, 1, 2, 3, and 4 are pinned and
 do not move (2 is EXIT_WARNINGS, see above).
 
 Reference: README "Exit codes" section + `decoy explain exit-codes`.
@@ -46,7 +46,7 @@ EXIT_OK: int = 0
 """Command succeeded. The default exit code for a clean run; matches POSIX
 convention. `typer.Exit()` with no argument also exits 0."""
 
-EXIT_USAGE: int = 1
+EXIT_INPUT: int = 1
 """Command failed because the user gave bad input: a config that did not pass
 validation, a path that did not exist, a flag combination that was invalid.
 The fix is in the user's request, not in the CLI itself. Also the exit of an
@@ -61,14 +61,14 @@ did and the caller opted to treat warnings as blocking. Without
 `--fail-on-warning` the same run exits EXIT_OK. (The integer previously
 belonged to the removed `forge` deprecation shim; it is reused here rather
 than held open, since a warning-blocking result is a genuinely distinct state
-from EXIT_OK and EXIT_USAGE.)"""
+from EXIT_OK and EXIT_INPUT.)"""
 
 EXIT_RUNTIME: int = 3
 """A command caught a run-time failure and reports it: the engine raised an
 unexpected error, an output write failed, a temp file vanished mid-run. The fix
 is in the CLI or engine, not in the user's request. Limited to errors a command
-handles itself; an exception that escapes every command exits EXIT_USAGE (see
-`_EXIT_CRASH`). Distinct from EXIT_USAGE so CI pipelines can route a handled
+handles itself; an exception that escapes every command exits EXIT_INPUT (see
+`_EXIT_CRASH`). Distinct from EXIT_INPUT so CI pipelines can route a handled
 runtime failure to a different alert."""
 
 EXIT_FINDINGS: int = 4
@@ -77,14 +77,14 @@ integrity verbs (`decoy report integrity` is the first; future verbs that
 audit data rather than execute it will reuse this code). The fix is in the
 data being checked, not in the CLI or the user's invocation. Pattern source:
 semgrep's exit-code split (0 pass, 1 findings, 2 error). Distinct from
-EXIT_USAGE (the user gave bad input) and EXIT_RUNTIME (the CLI crashed)."""
+EXIT_INPUT (the user gave bad input) and EXIT_RUNTIME (the CLI crashed)."""
 
 EXIT_CAPACITY: int = 5
 """The job needs more memory than this host (or the budget it was given) has.
 Raised by `decoy run` and `decoy demo` when the engine refuses a job for memory, and by
 `decoy validate preflight` when its capacity check predicts the same refusal before
 the run starts. The fix is a bigger host/cgroup ceiling or a smaller job -- not a
-config mistake (EXIT_USAGE) and not an engine defect (EXIT_RUNTIME).
+config mistake (EXIT_INPUT) and not an engine defect (EXIT_RUNTIME).
 
 Which refusals count is the engine's call: `decoy_engine.errors.CAPACITY_REASON_CODES`
 (read through `decoy.cli.gate.capacity_codes()`), so the CLI keeps no list of its own.
@@ -107,7 +107,7 @@ budget; see `decoy explain exit-codes`."""
 EXIT_PARTIAL: int = 6
 """The run delivered some of its tables and withheld the rest (best-effort delivery).
 Reserved: no path reaches it until best-effort delivery ships. Distinct from EXIT_RUNTIME so a
-script can tell a partial delivery from a crash. Ranks between EXIT_USAGE and EXIT_FINDINGS in
+script can tell a partial delivery from a crash. Ranks between EXIT_INPUT and EXIT_FINDINGS in
 `decoy ci` precedence."""
 
 # Status Typer returns for Ctrl-C (128 plus SIGINT). Private: a public `EXIT_` name in `__all__`
@@ -116,7 +116,7 @@ _EXIT_INTERRUPTED = 130
 
 # What the top-level crash handler exits with for an exception no command caught. It stays 1 because
 # shipped code and a sentry already pin it; naming it keeps docs and tests from guessing 3.
-_EXIT_CRASH = EXIT_USAGE
+_EXIT_CRASH = EXIT_INPUT
 
 # Highest precedence first: capacity, runtime, usage, partial, findings, warnings, ok. The one order
 # for any command that folds several outcomes into one exit (`decoy ci check` across checks,
@@ -124,7 +124,7 @@ _EXIT_CRASH = EXIT_USAGE
 PRECEDENCE: tuple[int, ...] = (
     EXIT_CAPACITY,
     EXIT_RUNTIME,
-    EXIT_USAGE,
+    EXIT_INPUT,
     EXIT_PARTIAL,
     EXIT_FINDINGS,
     EXIT_WARNINGS,
@@ -141,7 +141,7 @@ RUN_EXIT_MAP: Mapping[tuple[str, str | None], int] = MappingProxyType(
         ("succeeded", None): EXIT_OK,
         ("findings", None): EXIT_FINDINGS,
         ("partially_delivered", None): EXIT_PARTIAL,
-        ("failed", "usage"): EXIT_USAGE,
+        ("failed", "usage"): EXIT_INPUT,
         ("failed", "parameter"): EXIT_WARNINGS,
         ("failed", "runtime"): EXIT_RUNTIME,
         ("failed", "capacity"): EXIT_CAPACITY,
@@ -232,11 +232,11 @@ def exit_code_for(exc: BaseException) -> int:
     from decoy.cli.gate import PreRunCheckError, capacity_codes
 
     if isinstance(exc, PreRunCheckError):
-        if exc.exit_code in (EXIT_CAPACITY, EXIT_USAGE):
+        if exc.exit_code in (EXIT_CAPACITY, EXIT_INPUT):
             return exc.exit_code
         raise RuntimeError("pre-run check carried an exit code with no category")
     if isinstance(exc, ConfigFileError):
-        return EXIT_USAGE
+        return EXIT_INPUT
 
     from decoy.cli.io import TargetTableMissingError
 
@@ -258,9 +258,9 @@ def exit_code_for(exc: BaseException) -> int:
     if isinstance(exc, ProvenanceError):
         return EXIT_RUNTIME
     if isinstance(exc, DpBudgetError):
-        return EXIT_RUNTIME if exc.code == DP_SCHEDULE_MISMATCH else EXIT_USAGE
+        return EXIT_RUNTIME if exc.code == DP_SCHEDULE_MISMATCH else EXIT_INPUT
     if isinstance(exc, (DpError, CarrierError)):
-        return EXIT_USAGE
+        return EXIT_INPUT
 
     if is_out_of_memory(exc):
         return EXIT_CAPACITY
@@ -272,13 +272,13 @@ def exit_code_for(exc: BaseException) -> int:
     from decoy.cli.run._errors import config_caused_generation_codes
 
     if isinstance(exc, GenerationError) and exc.code in config_caused_generation_codes():
-        return EXIT_USAGE
+        return EXIT_INPUT
     # A blocking post-scan or pre-scan finding is a data result, as `--post-validate-enforce` is.
     if is_blocking_verdict(exc):
         return EXIT_FINDINGS
     # An existing vault is the caller's to resolve.
     if isinstance(exc, VaultError) and exc.code == VAULT_EXISTS:
-        return EXIT_USAGE
+        return EXIT_INPUT
     # A vault that fails its own authentication was changed or damaged after it was written:
     # a run-time failure. `unmask` meets it as an `ExecutionError` carrying the same code, so
     # the match is on the code. The other refusals of a vault the caller named (wrong secret,
@@ -286,25 +286,25 @@ def exit_code_for(exc: BaseException) -> int:
     if getattr(exc, "code", None) == reasons_runtime.VAULT_TAMPERED:
         return EXIT_RUNTIME
     if isinstance(exc, VaultError) and exc.code in _vault_input_codes():
-        return EXIT_USAGE
+        return EXIT_INPUT
     # A strict stream the job cannot take (`--chunked` with declared casting, a strategy the
     # chunked lane declines): the request is wrong, not the run, whichever layer raised it.
     if getattr(exc, "code", None) == reasons_runtime.STREAMING_UNAVAILABLE:
-        return EXIT_USAGE
+        return EXIT_INPUT
     if isinstance(exc, usage_error_types()):
-        return EXIT_USAGE
+        return EXIT_INPUT
     # `EnvFlagError` ships in engine 0.24.0; the lookup is by name so 0.23.0 just has none.
     from decoy_engine import errors as engine_errors
 
     env_flag_error = getattr(engine_errors, "EnvFlagError", None)
     if env_flag_error is not None and isinstance(exc, env_flag_error):
-        return EXIT_USAGE
+        return EXIT_INPUT
     if isinstance(exc, ImportError):
         from decoy.cli.extras import translate_missing_extra
 
         # An import failure for a known optional extra is the missing-extra usage error.
         if translate_missing_extra(exc) is not None:
-            return EXIT_USAGE
+            return EXIT_INPUT
     return EXIT_RUNTIME
 
 
@@ -375,10 +375,10 @@ def usage_error_types() -> tuple[type, ...]:
 __all__ = [
     "EXIT_CAPACITY",
     "EXIT_FINDINGS",
+    "EXIT_INPUT",
     "EXIT_OK",
     "EXIT_PARTIAL",
     "EXIT_RUNTIME",
-    "EXIT_USAGE",
     "EXIT_WARNINGS",
     "PRECEDENCE",
     "RUN_EXIT_MAP",

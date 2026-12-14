@@ -111,7 +111,7 @@ def test_precedence_line_matches_the_code() -> None:
 
 def test_crash_code_names_the_internal_error() -> None:
     crash = exit_codes._EXIT_CRASH
-    assert crash == exit_codes.EXIT_USAGE
+    assert crash == exit_codes.EXIT_INPUT
     readme_row = _readme_rows(README.read_text(encoding="utf-8"))[crash]
     explain_entry = _explain_entries(_explain_text())[crash]
     assert "internal error" in readme_row

@@ -31,7 +31,7 @@ from typer.testing import CliRunner
 import decoy
 from decoy.__main__ import app
 from decoy.api import ConfigValidationError, MaskSecretConfigError
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 
@@ -515,7 +515,7 @@ def test_mask_cloud_refusal_matches_cli_run(tmp_path: Path, no_cloud_extra: None
     config_path = tmp_path / "pipeline.yaml"
     config_path.write_text(yaml.safe_dump(config), encoding="utf-8")
     result = runner.invoke(app, ["run", str(config_path)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert " ".join(str(excinfo.value).split()) in " ".join(result.output.split())
 
 

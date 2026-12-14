@@ -7,7 +7,7 @@ from typing import NoReturn
 
 import typer
 
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import LayoutWarning
 from decoy.ui.output import OutputMode, OutputState, emit_json
 from decoy.ui.theme import error, warn
@@ -31,7 +31,7 @@ def refuse(
     message: str,
     *,
     code: str | None = None,
-    exit_code: int = EXIT_USAGE,
+    exit_code: int = EXIT_INPUT,
 ) -> NoReturn:
     """Print one refusal in the command's own mode and exit.
 

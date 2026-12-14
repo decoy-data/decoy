@@ -19,7 +19,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
 from decoy.cli.scanning import ScanUsageError, check_savable
@@ -125,7 +125,7 @@ def test_sv1_refused_before_any_read_and_nothing_written(
     src = _headerless(project / "people.csv")
     for extra in ([], ["--json"]):
         result = _scan(str(src), *flags, "--save", *extra)
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "--column-names" in result.output  # ours, or scan's own refusal of bare --no-header
         assert CANARY not in result.output
     assert no_read.calls == 0
@@ -164,7 +164,7 @@ def test_sv3_every_source_is_checked_not_only_the_first(project: Path, no_read: 
     pd.DataFrame({"pid": [1]}).to_parquet(pq)
     csv = _headerless(project / "later.csv")
     result = _scan(str(pq), str(csv), "--has-header", "--save")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert no_read.calls == 0
 
 
@@ -286,7 +286,7 @@ def test_a_record_renamed_to_another_id_is_refused(project: Path) -> None:
     renamed = obj.with_name("0" * 62 + ".json")
     shutil.copy(obj, renamed)
     result = runner.invoke(app, ["scan", "fields", str(renamed)])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "record_corrupt" in result.output
 
 
@@ -299,7 +299,7 @@ def test_a_renamed_record_is_refused_from_inside_its_fan_folder(
     shutil.copy(obj, obj.with_name("renamed.json"))
     monkeypatch.chdir(obj.parent)  # a relative path has no `objects` in its spelling
     result = runner.invoke(app, ["scan", "fields", "renamed.json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "record_corrupt" in result.output
     assert runner.invoke(app, ["scan", "fields", obj.name]).exit_code == EXIT_OK
 
@@ -311,7 +311,7 @@ def test_a_record_of_another_kind_is_refused(project: Path) -> None:
     rid = lib.put(envelope(0)).id
     path = lib.object_path(rid)
     result = runner.invoke(app, ["scan", "fields", str(path)])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 # -- scan diff: --latest, ids, refs, legacy files ---------------------------------------
@@ -346,14 +346,14 @@ def test_diff_latest_with_one_record_is_a_usage_error(project: Path) -> None:
     src = _headerless(project / "people.csv")
     assert _scan(str(src), *NAMES, "--save").exit_code == EXIT_OK
     result = runner.invoke(app, ["scan", "diff", "--latest"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 def test_diff_latest_does_not_pair_scans_of_different_tables(project: Path) -> None:
     a, b = _headerless(project / "one.csv"), _headerless(project / "two.csv")
     assert _scan(str(a), *NAMES, "--save").exit_code == EXIT_OK
     assert _scan(str(b), *NAMES, "--save").exit_code == EXIT_OK
-    assert runner.invoke(app, ["scan", "diff", "--latest"]).exit_code == EXIT_USAGE
+    assert runner.invoke(app, ["scan", "diff", "--latest"]).exit_code == EXIT_INPUT
 
 
 def test_diff_still_accepts_two_bare_output_files(project: Path) -> None:
@@ -366,7 +366,7 @@ def test_diff_still_accepts_two_bare_output_files(project: Path) -> None:
 
 def test_diff_refuses_latest_with_names(project: Path) -> None:
     result = runner.invoke(app, ["scan", "diff", "--latest", "x.json", "y.json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 # -- --output-detail --------------------------------------------------------------------
@@ -400,7 +400,7 @@ def test_output_detail_lands_in_scratch_only(project: Path) -> None:
 def test_output_detail_is_refused_when_the_library_is_off(project: Path, no_read: _NoRead) -> None:
     src = _headerless(project / "people.csv")
     result = _scan(str(src), *NAMES, "--output-detail", env={"DECOY_LIBRARY": "off"})
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert no_read.calls == 0
     assert not (project / DECOY_DIR).exists()
 
@@ -425,7 +425,7 @@ def test_a_url_in_the_library_env_is_refused_and_never_printed(project: Path) ->
     for text in (result.output, result.stderr):
         assert "ZQSECRETPW" not in text and "zquser" not in text
     detail = _scan(str(src), *NAMES, "--output-detail", env={"DECOY_LIBRARY": url})
-    assert detail.exit_code == EXIT_USAGE
+    assert detail.exit_code == EXIT_INPUT
     assert "ZQSECRETPW" not in detail.output + detail.stderr
     assert not (project / DECOY_DIR).exists()
 
@@ -439,7 +439,7 @@ def test_a_bad_detail_folder_is_refused_before_the_output_file_is_touched(
     out.write_bytes(b"previous output")
     src = _headerless(project / "people.csv")
     result = _scan(str(src), *NAMES, "--output-detail", "--library", str(blocked), "-o", str(out))
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert out.read_bytes() == b"previous output"
     assert CANARY not in result.output + result.stderr
 

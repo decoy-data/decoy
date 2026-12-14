@@ -86,7 +86,7 @@ class NotifySpecError(ValueError):
     Raised for an unknown channel kind, a missing target or a URL scheme the channel does
     not allow. The text is fixed: a spec can hold a webhook token, so it is never echoed.
     `code` is the `--json` error code. The caller (`decoy run`) catches this BEFORE the
-    pipeline runs and exits EXIT_USAGE (D3): a bad spec is a usage error, never a run
+    pipeline runs and exits EXIT_INPUT (D3): a bad spec is a usage error, never a run
     failure.
     """
 

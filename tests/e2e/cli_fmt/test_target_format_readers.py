@@ -24,7 +24,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.cli.evidence import build_manifest, compute_manifest_hash
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import csv_source
 from tests.e2e.cli_fmt.test_target_format_dispatch import _csv_config, _target, _target_layout
 from tests.e2e.test_source_format_dispatch import _COLUMNS, _PEOPLE
@@ -453,7 +453,7 @@ def test_report_diff_old_manifest_refused(
     assert len(set(raws)) == 2
 
     strict = _diff(*sides, "--require-data")
-    assert strict.exit_code == EXIT_USAGE, strict.output
+    assert strict.exit_code == EXIT_INPUT, strict.output
     assert _UNRECORDED_TEXT in json.loads(strict.stdout)["error"]
 
     soft = _diff(*sides)
@@ -474,7 +474,7 @@ def test_report_diff_old_manifest_refused(
 def test_report_diff_old_manifest_human_mode_names_the_code(tmp_path: Path) -> None:
     sides = _old_pair(tmp_path, "x.csv", "csv", _FRAME.to_csv)
     strict = runner.invoke(app, ["report", "diff", str(sides[0]), str(sides[1]), "--require-data"])
-    assert strict.exit_code == EXIT_USAGE
+    assert strict.exit_code == EXIT_INPUT
     assert "refused: " + _UNRECORDED_TEXT in _flat(strict.output)
     soft = runner.invoke(app, ["report", "diff", str(sides[0]), str(sides[1])])
     assert soft.exit_code == 0
@@ -530,10 +530,10 @@ def test_unreadable_entries_are_value_free(tmp_path: Path) -> None:
         soft_doc = json.loads(soft.stdout)
         assert soft_doc["data_level"] == "skipped", label
         strict = _diff(ev, ev, "--require-data")
-        assert strict.exit_code == EXIT_USAGE, (label, strict.output)
+        assert strict.exit_code == EXIT_INPUT, (label, strict.output)
         human_soft = runner.invoke(app, ["report", "diff", str(ev), str(ev)])
         human_strict = runner.invoke(app, ["report", "diff", str(ev), str(ev), "--require-data"])
-        assert human_soft.exit_code == 0 and human_strict.exit_code == EXIT_USAGE, label
+        assert human_soft.exit_code == 0 and human_strict.exit_code == EXIT_INPUT, label
         for output in (soft.output, strict.output, human_soft.output, human_strict.output):
             assert _CELL not in output
         texts = (
@@ -561,7 +561,7 @@ def test_a_corrupt_or_missing_output_carries_no_refusal_text(tmp_path: Path) -> 
         soft = _diff(ev, ev)
         assert "data_note" not in json.loads(soft.stdout), label
         strict = _diff(ev, ev, "--require-data")
-        assert strict.exit_code == EXIT_USAGE and "refused:" not in strict.output, label
+        assert strict.exit_code == EXIT_INPUT and "refused:" not in strict.output, label
         human = runner.invoke(app, ["report", "diff", str(ev), str(ev)])
         human_strict = runner.invoke(app, ["report", "diff", str(ev), str(ev), "--require-data"])
         assert "refused:" not in human.output + human_strict.output, label
@@ -618,7 +618,7 @@ def test_unmask_of_a_file_in_the_wrong_format_fails_closed(tmp_path: Path) -> No
     cfg, vault = _masked_vault_run(tmp_path, _target("fixed_width", tmp_path / "m.txt", layout))
     shutil.copy(tmp_path / "m.txt", tmp_path / "copy.dat")  # not the target: read as CSV
     result = _unmask(cfg, tmp_path / "copy.dat", vault, tmp_path / "rec.csv")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "unmask_columns_missing" in result.output
     assert not (tmp_path / "rec.csv").exists()
     assert "REDACTED" not in result.output
@@ -632,7 +632,7 @@ def test_unreadable_declaration_prints_its_code(
     masked.write_text("id,email,name\nr0,a,b\n", encoding="utf-8")
     cfg = _vault_config(tmp_path, {"format": "xml", "path": str(masked)})
     result = runner.invoke(app, ["unmask", str(cfg), str(masked)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "target_format_unreadable" in result.output
 
     import decoy.cli.tokenize as tokenize_module
@@ -646,5 +646,5 @@ def test_unreadable_declaration_prints_its_code(
     tcfg, vault = _tokenize(tmp_path / "tok", "tok.csv", "csv")
     monkeypatch.setattr(tokenize_module, "input_format", refuse)
     result = _detok(tcfg, tmp_path / "tok" / "tok.csv", vault)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "target_format_unreadable" in result.output

@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from decoy import __version__
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -244,7 +244,7 @@ class TestConfigOnlyPlanChecks:
             tmp_path, [{"name": "notes", "strategy": "faker", "provider": "address_full"}]
         )
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "non_poolable_provider_with_pool_backend" in result.output
 
     def test_faker_uuid_is_a_computed_draw_and_validates(self, tmp_path):
@@ -259,7 +259,7 @@ class TestConfigOnlyPlanChecks:
             tmp_path, [{"name": "x", "strategy": "faker", "provider": "no_such_provider"}]
         )
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "unknown_provider" in result.output
 
     def test_clean_config_exits_zero_and_reports_checks(self, tmp_path):

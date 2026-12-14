@@ -19,7 +19,7 @@ from click.testing import Result
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.csv_sources import csv_source, file_source
 from tests.e2e.run_stream._chunked_cases import CASES
 from tests.e2e.run_stream._support import install_probe
@@ -158,7 +158,7 @@ def test_at_s2f_a_report_flag_is_refused_before_any_data_is_read(
     probe = install_probe(monkeypatch)
     lazy = _watch(monkeypatch, "decoy.cli.run._execute.lazy_sources")
     result = _run(_build(tmp_path, "csv_fpe_hash"), flag)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert flag in result.output
     assert "--chunked" in result.output
     assert probe.batches == 0
@@ -174,7 +174,7 @@ class TestAtS2eADeclinedStrategyIsRefusedBeforeAnyRead:
         monkeypatch.setattr(_stream, "_compat_failure", lambda ctx, tables: "seeded decline")
         probe = install_probe(monkeypatch)
         result = _run(_build(tmp_path, "csv_fpe_hash"), "--json")
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "streaming_unavailable" in result.output
         assert probe.batches == 0
 
@@ -222,7 +222,7 @@ def test_at_s2g_declared_casting_is_refused_before_anything_reads_a_row(
         _watch(monkeypatch, "decoy.cli.run._prepare.run_pre_scan"),
     ]
     result = _run(_declared_casting_config(tmp_path), "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "streaming_unavailable" in result.output
     assert probe.batches == 0
     assert [call for spy in spies for call in spy] == []
@@ -241,7 +241,7 @@ class TestAtS2hASourceWithNoLazyReader:
         )
         reads = _watch(monkeypatch, "decoy.cli.run._execute.read_source")
         result = _run(_build(tmp_path, "two_tables"), "--json")
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert json.loads(result.stdout)["code"] == "chunked_source_not_lazy"
         assert reads == []
 

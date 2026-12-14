@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy.ci.rule_codes import validation_codes
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import _targets
 from tests.ci_support import ci_check, ci_manifest, commit_all, make_repo, parse_stdout, write
 from tests.csv_sources import csv_source
@@ -59,7 +59,7 @@ def _findings(output: str) -> list[dict]:
 def test_validate_reports_the_contradiction(tmp_path: Path) -> None:
     config = _config(tmp_path, "parquet", "out.csv")
     result = runner.invoke(app, ["validate", str(config), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     (finding,) = _findings(result.output)
     assert finding["layer"] == "config"
     assert finding["severity"] == "error"
@@ -81,7 +81,7 @@ def test_run_still_refuses_the_same_config(tmp_path: Path) -> None:
     config = _config(tmp_path, "parquet", "out.csv")
     gate = runner.invoke(app, ["validate", str(config), "--json"])
     run = runner.invoke(app, ["run", str(config)])
-    assert run.exit_code == EXIT_USAGE, run.output
+    assert run.exit_code == EXIT_INPUT, run.output
     (finding,) = _findings(gate.output)
     assert " ".join(finding["message"].split()) in " ".join(run.output.split())
 
@@ -96,7 +96,7 @@ def test_ci_check_renders_the_rule_id_not_the_unknown_token(tmp_path: Path) -> N
     commit_all(repo)
     proc = ci_check(repo, "--format", "json")
     report = parse_stdout(proc)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert "validate.target_format_suffix_mismatch" in [f["rule_id"] for f in report["findings"]]
 
 

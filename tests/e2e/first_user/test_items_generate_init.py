@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from decoy import _atomic
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.run_outputs import latest_output
 
 runner = CliRunner()
@@ -81,7 +81,7 @@ def test_stdout_with_json_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-", "--json"])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert not (tmp_path / "-").exists()
     assert _listing(tmp_path) == []
 
@@ -152,7 +152,7 @@ def test_csv_scaffold_to_stdout_is_refused_and_writes_no_snapshot(
 
     res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", "-"])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert _listing(tmp_path) == before
 
 
@@ -189,7 +189,7 @@ def test_failed_validation_publishes_neither_file(
 
     res = _scaffold(tmp_path)
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert _listing(tmp_path) == before
 
 
@@ -207,7 +207,7 @@ def test_failed_validation_creates_no_new_folder(
 
     res = _scaffold(tmp_path, out="new/deep/p.yaml")
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert _listing(tmp_path) == before
 
 
@@ -239,7 +239,7 @@ def test_failure_on_the_second_replace_restores_both_old_files(
 
     res = _scaffold(tmp_path, "--yes")
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert (snap.read_bytes(), snap.stat().st_mode & 0o777) == (b"old snapshot", 0o640)
     assert (cfg.read_bytes(), cfg.stat().st_mode & 0o777) == (b"old config", 0o604)
     assert _listing(tmp_path) == before
@@ -254,7 +254,7 @@ def test_failure_on_the_second_replace_removes_new_files(
 
     res = _scaffold(tmp_path)
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert _listing(tmp_path) == before
 
 
@@ -269,7 +269,7 @@ def test_an_existing_file_without_yes_is_refused_before_anything_is_staged(
     plain = _scaffold(tmp_path, "--json")
     declined = _scaffold(tmp_path, input_text="n\n")
 
-    assert plain.exit_code == EXIT_USAGE and declined.exit_code == EXIT_USAGE
+    assert plain.exit_code == EXIT_INPUT and declined.exit_code == EXIT_INPUT
     assert _listing(tmp_path) == before
     assert (tmp_path / existing).read_bytes() == b"keep me"
 
@@ -297,7 +297,7 @@ def test_a_sensitive_categorical_column_fails_validation_and_writes_nothing(tmp_
 
     res = _scaffold(tmp_path)
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     text = _flat(res.output)
     assert "does not validate" in text and "Statistical snapshot values redacted" in text
     assert "ann@example.com" not in res.output
@@ -318,7 +318,7 @@ def test_a_sync_failure_is_reported_as_written_and_removes_nothing(
 
     res = _scaffold(tmp_path, out="new/p.yaml")
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     text = _flat(res.output)
     assert "were written" in text and "Nothing was changed" not in text
     assert (tmp_path / "new" / "p.yaml").is_file()
@@ -342,7 +342,7 @@ def test_an_unremovable_new_file_is_named_and_never_called_unchanged(
 
     res = _scaffold(tmp_path, "--yes")
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     text = _flat(res.output)
     assert "Nothing was changed" not in text
     assert "people.snapshot.json" in text
@@ -369,7 +369,7 @@ def test_an_incomplete_rollback_names_the_kept_old_file(
 
     res = _scaffold(tmp_path, "--yes")
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     text = _flat(res.output)
     kept = [p.name for p in tmp_path.iterdir() if p.name.endswith(".bak")]
     assert "Nothing was changed" not in text
@@ -390,7 +390,7 @@ def test_a_control_character_in_a_path_is_refused_before_any_write(
 
     res = runner.invoke(app, ["init", str(src), "--preset", "generate", "-o", str(out)])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert "control character" in _flat(res.output)
     assert "evil" not in res.output
     assert _listing(tmp_path) == before
@@ -420,7 +420,7 @@ def test_a_categorical_column_publishes_with_a_notice_and_run_then_refuses(
 
     run = runner.invoke(app, ["run", "p.yaml"])
 
-    assert run.exit_code == EXIT_USAGE, run.output
+    assert run.exit_code == EXIT_INPUT, run.output
     assert "Statistical real categories not allowed" in run.output
 
 

@@ -20,7 +20,7 @@ def test_every_reason_code_and_note_id_is_documented() -> None:
 def test_exit_table_matches_the_public_constants() -> None:
     for name in (
         "EXIT_OK",
-        "EXIT_USAGE",
+        "EXIT_INPUT",
         "EXIT_WARNINGS",
         "EXIT_RUNTIME",
         "EXIT_FINDINGS",

@@ -17,7 +17,7 @@ from difflib import get_close_matches
 
 import typer
 
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.templates import get_template, list_templates, template_names
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
@@ -125,7 +125,7 @@ def _show(
                     "list every template with",
                     code("decoy list templates") + ".",
                 )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     body = template.body if yaml_ else template.decoy_body
     if state.mode is OutputMode.json:

@@ -16,7 +16,7 @@ from decoy.cli._sources import (
     gate_report_source,
     read_report_source,
 )
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
 from decoy.cli.io import pipeline_option, report_dest, resolve_pipeline
 from decoy.cli.report._shared import _write_out
@@ -53,7 +53,7 @@ Examples:
     Write JSON to file + render a Rich summary on stderr.
 
 Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail-severity findings); 1 EXIT_USAGE for missing files;
+or more fail-severity findings); 1 EXIT_INPUT for missing files;
 3 EXIT_RUNTIME for unexpected exceptions.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
@@ -142,7 +142,7 @@ def _integrity(
     post-mask residual-PII / FK / policy on a masked file plus --source.
 
     Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail-severity finding;
-    1 EXIT_USAGE for missing files; 3 EXIT_RUNTIME for unexpected
+    1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for unexpected
     exceptions.
     """
     from decoy.ui.table import make_table
@@ -209,7 +209,7 @@ def _integrity(
             gated = gate_report_source(config_dict, source_dir, source, table_name)
         except ReportSourceError as exc:
             emit_error(state, "report integrity", own_text(exc), code=exc.code, context=members)
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         detectors = report_detectors(state, config_dict, members)  # before either CSV is read
         source_df = read_report_source(source, config_dict, source_dir, gated)
         masked_df = read_report_source(masked, {}, Path.cwd())
@@ -282,7 +282,7 @@ def _integrity(
     except FileNotFoundError as exc:
         # The label only: the system text of a missing file names its path.
         emit_error(state, "report integrity", failure_text(exc), context=members)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:
         # The closed label, never the exception text: a read error can quote a cell.
         emit_error(

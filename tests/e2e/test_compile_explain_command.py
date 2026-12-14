@@ -3,7 +3,7 @@
 Covers:
   - compile --explain on a real recipe shows per-column strategy + params.
   - compile --explain --json has the expected structure.
-  - Exit codes: 0 on success, EXIT_USAGE on bad config / missing file.
+  - Exit codes: 0 on success, EXIT_INPUT on bad config / missing file.
   - compile without --explain still compiles (plan summary only, no per-column dump).
   - Rationale field present and is HONEST (no guarantees -- just what was declared
     in config and what the compile checks verified).
@@ -335,7 +335,7 @@ def test_compile_non_utf8_config_errors_cleanly(tmp_path: Path) -> None:
     bad.write_bytes(b"version: 2\nname: caf\xe9\n")
 
     result = runner.invoke(app, ["validate", "compile", str(bad), "--json"])
-    assert result.exit_code == 1  # EXIT_USAGE, not a crash
+    assert result.exit_code == 1  # EXIT_INPUT, not a crash
     payload = _json.loads(result.stdout)  # the --json envelope must still emit
     assert payload["status"] == "error"
     # The config loader's one refusal: its code and fixed text, no decoded byte, no traceback.

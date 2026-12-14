@@ -25,7 +25,7 @@ from decoy_engine import profile_columns
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 SENTINEL = "ZQDETAILSENTINEL"
@@ -289,7 +289,7 @@ def test_f6_include_values_with_epsilon_is_a_usage_error_before_read(
         ["fit", str(src), "--include-values", "--epsilon", "1", "--delta", "1e-6",
          "--dp-text", "state", "--json"],
     )  # fmt: skip
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["code"] == "dp_usage_include_values"
 
 
@@ -487,7 +487,7 @@ def test_plain_numeric_bins_outside_two_to_1000_is_a_usage_error(tmp_path: Path,
         app,
         ["fit", str(_bins_source_csv(tmp_path)), "--numeric-bins", bins, "-o", str(out), "--json"],
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["code"] == "fit_numeric_bins_invalid"
     assert not out.exists()
 

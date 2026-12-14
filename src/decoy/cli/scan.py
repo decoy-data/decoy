@@ -40,7 +40,7 @@ import typer
 from decoy._safe_messages import text_of
 from decoy.cli import scanning as _scanning
 from decoy.cli._default_group import make_default_group
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from decoy.cli.io import ScanSetFormatError, explicit_project, is_uri, load_scan_set, select_table
 from decoy.cli.scanning import (
     DEFAULT_SCAN_ROWS,
@@ -307,7 +307,7 @@ def _scan(
     for raw, code_ in remote:
         if raw is not None and is_uri(raw):
             emit_error(state, "scan", _scan_text.remote_not_local(code_), code=code_)
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
     for raw in sources:  # Click's own wording and usage line, now that no URL is left
         if not Path(raw).exists():
             raise typer.BadParameter(
@@ -376,7 +376,7 @@ def _fields(
         data = _read_table(loc, table)
     except _LOAD_ERRORS as exc:
         _emit_load_error(state, loc, exc, "scan fields")
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
 
     fields = data.get("fields", [])
     qi_groups = data.get("quasi_identifier_groups", [])
@@ -481,7 +481,7 @@ def _show(
         data = _read_table(loc, table)
     except _LOAD_ERRORS as exc:
         _emit_load_error(state, loc, exc, "scan show")
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
 
     fields = data.get("fields", [])
     matched = next((f for f in fields if f.get("name") == field), None)
@@ -504,7 +504,7 @@ def _show(
                 "suggestion": suggestion[0] if suggestion else None,
             },
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     qi_groups = data.get("quasi_identifier_groups", [])
     qi_member = [g for g in qi_groups if field in g]
@@ -599,7 +599,7 @@ def _diff(
             _scan_text.diff_arguments(),
             hint=_scan_text.diff_arguments_hint(),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     failure: Exception | None = None
     try:
         old, new = _scanning.resolve_pair(old, new, latest, library)
@@ -607,7 +607,7 @@ def _diff(
         failure = exc
     if failure is not None:  # outside the handler: the exit carries no exception context
         _emit_load_error(state, Locator(old or "-"), failure, "scan diff")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     old_loc, new_loc = (
         Locator(str(old)),
         Locator(str(new)),
@@ -620,18 +620,18 @@ def _diff(
             _scan_text.diff_one_stdin(),
             hint=_scan_text.diff_one_stdin_hint(),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         old_data = _read_table(old_loc, table)
     except _LOAD_ERRORS as exc:
         _emit_load_error(state, old_loc, exc, "scan diff")
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
     try:
         new_data = _read_table(new_loc, table)
     except _LOAD_ERRORS as exc:
         _emit_load_error(state, new_loc, exc, "scan diff")
-        raise typer.Exit(code=EXIT_USAGE) from None
+        raise typer.Exit(code=EXIT_INPUT) from None
 
     diff = diff_scan_sets(old_data, new_data)
     added_rows, removed_rows = diff.added_rows, diff.removed_rows

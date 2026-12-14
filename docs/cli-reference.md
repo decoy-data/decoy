@@ -1217,7 +1217,7 @@ estimate is advisory: an over-budget prediction reports a WARNING with a
 recommended size, not a refusal (`--fail-on-warning` makes it exit
 nonzero). A fan-in impossibility, and generated tables whose output
 cannot fit the machine&#x27;s memory, exit EXIT_CAPACITY (see `decoy explain
-exit-codes`), distinct from a config problem (EXIT_USAGE). Reports
+exit-codes`), distinct from a config problem (EXIT_INPUT). Reports
 findings as pass/warn/fail with structured output available via --json.
 
 This is a LOCAL check only. It does NOT check platform server-side
@@ -1882,7 +1882,7 @@ Examples:
 
 Exit codes: 0 pass (or warn without --fail-on-warning); 4 EXIT_FINDINGS
 when the policy verdict is fail, or warn with --fail-on-warning set;
-1 EXIT_USAGE for bad input (missing columns, unreadable CSV, bad flags).
+1 EXIT_INPUT for bad input (missing columns, unreadable CSV, bad flags).
 
 See also: decoy report integrity, decoy fit, decoy run.
 
@@ -1899,7 +1899,7 @@ Distinct from `report verify` (manifest fingerprint-drift): integrity is
 post-mask residual-PII / FK / policy on a masked file plus --source.
 
 Exit codes: 0 clean; 4 EXIT_FINDINGS on any fail-severity finding;
-1 EXIT_USAGE for missing files; 3 EXIT_RUNTIME for unexpected
+1 EXIT_INPUT for missing files; 3 EXIT_RUNTIME for unexpected
 exceptions.
 
 **Usage**:
@@ -1943,7 +1943,7 @@ Examples:
     Write JSON to file + render a Rich summary on stderr.
 
 Exit codes: 0 clean (no fail/error findings); 4 EXIT_FINDINGS (one
-or more fail-severity findings); 1 EXIT_USAGE for missing files;
+or more fail-severity findings); 1 EXIT_INPUT for missing files;
 3 EXIT_RUNTIME for unexpected exceptions.
 
 See also: decoy report verify, decoy report fidelity, decoy explain exit-codes.
@@ -1977,7 +1977,7 @@ $ decoy report diff [OPTIONS] EVIDENCE_FILE_A EVIDENCE_FILE_B
 
 **Options**:
 
-* `--require-data`: Hard-fail (EXIT_USAGE) when a referenced output file is missing, instead of degrading to manifest-level only.
+* `--require-data`: Hard-fail (EXIT_INPUT) when a referenced output file is missing, instead of degrading to manifest-level only.
 * `--json`: Emit structured JSON.
 * `-q, --quiet`: Suppress stdout. Errors still go to stderr.
 * `-v, --verbose`: Enable debug-level logs.

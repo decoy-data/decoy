@@ -8,7 +8,7 @@ from pathlib import Path
 import typer
 
 from decoy._config_file import ConfigFileError, is_decoy_path, read_decoy_text
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.lang._shared import lang_problems, publish_text, refuse, refuse_read
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
 
@@ -70,7 +70,7 @@ def fmt_command(
         else:
             state.console.print(_verdict(changed, write), str(file), markup=False)
     if needs_format:
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
 
 def _read_and_format(state: OutputState, file: Path) -> tuple[str, str]:

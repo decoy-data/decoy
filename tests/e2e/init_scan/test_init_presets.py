@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 from decoy import _mask_secret_guidance
 from decoy.__main__ import app
 from decoy._config_file import load_pipeline
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import PipelineToken, resolve_token, token_kind
 from decoy.templates import get_template, template_names
 from tests.keyed_secret import TEST_MASK_SECRET
@@ -135,7 +135,7 @@ def test_show_template_json_follows_the_same_choice() -> None:
 def test_yaml_is_a_usage_error_outside_show_template(kind: str) -> None:
     name = {"strategy": ["fpe"], "provider": ["person_name"], "schema": []}[kind]
     result = runner.invoke(app, ["show", kind, *name, "--yaml"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "show template" in result.output + result.stderr
 
 

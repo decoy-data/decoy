@@ -19,10 +19,10 @@ from dataclasses import dataclass
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
     EXIT_FINDINGS,
+    EXIT_INPUT,
     EXIT_OK,
     EXIT_PARTIAL,
     EXIT_RUNTIME,
-    EXIT_USAGE,
     EXIT_WARNINGS,
 )
 
@@ -105,7 +105,7 @@ def classify(
         return Verdict(
             "ok", expect != "success", "unexpected-success" if expect != "success" else ""
         )
-    if code == EXIT_USAGE:
+    if code == EXIT_INPUT:
         if _is_crash(stderr):
             return Verdict("crash", True, "crash")
         return Verdict(

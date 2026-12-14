@@ -8,7 +8,7 @@ import typer
 
 from decoy._atomic import WriteMode, write_local_target
 from decoy.cli import evidence
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.io import ReportTarget
 from decoy.cli.report._html import render_html
 from decoy.cli.report._markdown import render_markdown
@@ -91,7 +91,7 @@ def _render(
             emit_json(state, {"command": "report render", "status": "error", "error": msg})
         else:
             state.err_console.print(error("error:"), msg)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     shown = evidence.display_manifest(manifest)
     content = render_markdown(shown) if fmt in ("markdown", "md") else render_html(shown)
@@ -105,7 +105,7 @@ def _render(
             emit_json(state, {"command": "report render", "status": "error", "error": msg})
         else:
             state.err_console.print(error("error:"), msg)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     fmt_label = "Markdown" if fmt in ("markdown", "md") else "HTML"
 

@@ -30,7 +30,7 @@ from tests.unit.test_distribution import (
 )
 from typer.testing import CliRunner
 
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.distribution import installer, layout, runtime_guard, selfcheck, signing
 from decoy.distribution import version_document as vd
 from decoy.distribution.errors import TrustCode, UnknownFormat
@@ -379,7 +379,7 @@ def test_pip_dev_install_keeps_import_contract_and_is_never_guarded(monkeypatch)
 
 def test_upgrade_stays_runnable_on_a_broken_managed_runtime(monkeypatch, tmp_path):
     """`decoy upgrade` is the repair path, so the guard must not block it. With the
-    placeholder key it then hard-refuses itself (EXIT_USAGE) -- distinct from the guard's
+    placeholder key it then hard-refuses itself (EXIT_INPUT) -- distinct from the guard's
     EXIT_RUNTIME, proving the command body was reached."""
     monkeypatch.setattr(layout, "managed_home", lambda: tmp_path)
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
@@ -387,7 +387,7 @@ def test_upgrade_stays_runnable_on_a_broken_managed_runtime(monkeypatch, tmp_pat
     _fake_probe(monkeypatch, _Status(False, False, "absent"))
     assert runtime_guard.enforce("upgrade") is None
     res = _invoke("upgrade", "--check")
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert "no pinned release key" in res.output
     assert "native companion check FAILED" not in res.output
 
@@ -409,7 +409,7 @@ def test_placeholder_key_hard_refuses_upgrade_before_any_network(monkeypatch, tm
     for argv in (["upgrade"], ["upgrade", "--version", "0.1.0"], ["upgrade", "--force"]):
         _fake_probe(monkeypatch, _Status(True, True, "present-ok"))
         res = _invoke(*argv)
-        assert res.exit_code == EXIT_USAGE, argv
+        assert res.exit_code == EXIT_INPUT, argv
     assert (
         "PINNED_PUBKEY=" in INSTALL_SH.read_text()
         and "__DECOY_RELEASE_PUBLIC_KEY__" in INSTALL_SH.read_text()
@@ -540,7 +540,7 @@ def test_placeholder_key_refuses_through_root_callback_with_update_check_enabled
     )
     _fake_probe(monkeypatch, _Status(True, True, "present-ok"))
     res = _invoke_with_update_check("upgrade")
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert "no pinned release key" in res.output
     assert touched == []
 

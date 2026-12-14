@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.templates import list_templates
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
@@ -64,7 +64,7 @@ def _assert_value_free(text: str) -> None:
 def test_validate_json_refuses_with_code_hint_and_exit(tmp_path: Path, mask_secret: str) -> None:
     cfg = _config(tmp_path, {"min_days": -30, "max_days": 30})
     result = runner.invoke(app, ["validate", "config", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     doc = json.loads(result.stdout)
     assert doc["status"] == "error"
     (msg,) = doc["messages"]
@@ -78,7 +78,7 @@ def test_validate_json_refuses_with_code_hint_and_exit(tmp_path: Path, mask_secr
 def test_validate_human_output_names_code_and_hint(tmp_path: Path, mask_secret: str) -> None:
     cfg = _config(tmp_path, {"min_days": -30, "max_days": 30})
     result = runner.invoke(app, ["validate", "config", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert CODE in result.output
     hint_lines = [ln for ln in result.output.splitlines() if "hint:" in ln]
     assert hint_lines and "date_format" in " ".join(hint_lines), result.output
@@ -88,7 +88,7 @@ def test_validate_human_output_names_code_and_hint(tmp_path: Path, mask_secret: 
 def test_run_refuses_before_reading_and_writes_nothing(tmp_path: Path, mask_secret: str) -> None:
     cfg = _config(tmp_path, {"min_days": -30, "max_days": 30})
     result = runner.invoke(app, ["run", str(cfg), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     doc = json.loads(result.stdout)
     (msg,) = doc["messages"]
     assert msg["code"] == CODE

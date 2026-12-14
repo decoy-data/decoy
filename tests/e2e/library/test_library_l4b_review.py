@@ -28,7 +28,7 @@ from decoy_engine import records
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
 from tests.e2e.library._records import run_result, sample, table
@@ -193,7 +193,7 @@ def test_export_into_the_library_is_refused(root: Path) -> None:
     before = ref.read_bytes()
     for out in (ref, object_path(root, ids[0]), root / "scratch" / "x.jsonl"):
         result = _cli("export", "-o", str(out))
-        assert result.exit_code == EXIT_USAGE, (out, result.output)
+        assert result.exit_code == EXIT_INPUT, (out, result.output)
         assert "export_destination_unsafe" in result.output
     assert ref.read_bytes() == before
     assert open_library(root).get(ids[0]).id == ids[0]
@@ -207,7 +207,7 @@ def test_export_through_a_final_symlink_is_refused(root: Path, tmp_path: Path) -
     link = tmp_path / "export.jsonl"
     link.symlink_to(victim)
     result = _cli("export", "-o", str(link))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert victim.read_bytes() == b"the user's shell setup"
 
 
@@ -219,7 +219,7 @@ def test_ref_with_a_filter_is_a_usage_error(root: Path, tmp_path: Path, extra: t
     ids = _old_samples(root, 1)
     out = tmp_path / "e.jsonl"
     result = _cli("export", "-o", str(out), "--ref", ids[0], *extra)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert not out.exists()
 
 

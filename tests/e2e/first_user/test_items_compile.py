@@ -14,7 +14,7 @@ from pathlib import Path
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 
 runner = CliRunner()
 
@@ -54,7 +54,7 @@ def test_compile_reports_the_namespace_error(tmp_path: Path) -> None:
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
     result = runner.invoke(app, ["validate", "compile", str(config), "--json"])
     _clean(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = json.loads(result.stdout)
     assert payload["status"] == "error"
     assert payload["code"] == "namespace_missing"
@@ -64,7 +64,7 @@ def test_compile_human_output_names_the_error_not_no_dependencies(tmp_path: Path
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
     result = runner.invoke(app, ["validate", "compile", str(config), "--explain"])
     _clean(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "namespace_missing" in result.output
     assert _NO_FK_TEXT not in _flat(result)
 
@@ -91,7 +91,7 @@ def test_unequal_composite_is_a_compile_error(tmp_path: Path) -> None:
     config = _unequal_composite(tmp_path)
     result = runner.invoke(app, ["validate", "compile", str(config), "--json"])
     _clean(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["status"] == "error"
 
 
@@ -99,7 +99,7 @@ def test_unequal_composite_is_a_compile_error_in_the_gate(tmp_path: Path) -> Non
     config = _unequal_composite(tmp_path)
     result = runner.invoke(app, ["validate", str(config), "--json"])
     _clean(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     messages = json.loads(result.stdout)["messages"]
     assert ("compile", "error", "compile_error") in {
         (m["layer"], m["severity"], m["code"]) for m in messages

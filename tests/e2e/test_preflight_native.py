@@ -107,7 +107,7 @@ def test_preflight_absent_companion_message_gives_refusal_and_opt_out(
 def test_preflight_fail_on_warning_escalates_broken_companion(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    from decoy.cli.exit_codes import EXIT_USAGE  # noqa: F401 (imported for readability)
+    from decoy.cli.exit_codes import EXIT_INPUT  # noqa: F401 (imported for readability)
 
     _patch(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _eligible_config(tmp_path)

@@ -120,7 +120,7 @@ def test_scan_output_dash_streams_to_stdout(sample_csv: Path) -> None:
 # `--output -` conflicts with the --json and --quiet stdout contracts.
 #
 # Both modes own stdout (the JSON envelope, or nothing), so the stream cannot
-# share it. The combination is rejected up front (EXIT_USAGE) before the scan
+# share it. The combination is rejected up front (EXIT_INPUT) before the scan
 # runs. Since S1c the streamed artifact is value-free, so this is a contract
 # clash, not a leak.
 # ---------------------------------------------------------------------------
@@ -130,7 +130,7 @@ def test_scan_output_dash_with_json_is_rejected(sample_csv: Path) -> None:
     result = runner.invoke(
         app, ["scan", str(sample_csv), "--has-header", "--output", "-", "--json"]
     )
-    assert result.exit_code == 1  # EXIT_USAGE: invalid flag combination
+    assert result.exit_code == 1  # EXIT_INPUT: invalid flag combination
     payload = _json.loads(result.stdout)
     assert payload["status"] == "error"
     assert payload["command"] == "scan"
@@ -141,7 +141,7 @@ def test_scan_output_dash_with_json_is_rejected(sample_csv: Path) -> None:
 
 def test_scan_output_dash_with_quiet_is_rejected(sample_csv: Path) -> None:
     result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--output", "-", "-q"])
-    assert result.exit_code == 1  # EXIT_USAGE
+    assert result.exit_code == 1  # EXIT_INPUT
     # Quiet's contract holds: nothing on stdout (the rich profile never streamed).
     assert result.stdout == ""
 

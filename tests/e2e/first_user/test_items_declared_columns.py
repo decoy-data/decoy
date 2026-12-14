@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -56,10 +56,10 @@ def test_g5_a_declared_column_missing_from_the_source_exits_1(tmp_path: Path) ->
         [{"name": "name", "strategy": "redact"}, {"name": "email", "strategy": "redact"}],
     )
     result = _validate(config)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ("preflight", UNDECLARED) in _codes(result)
     run = runner.invoke(app, ["run", str(config), "--json"])
-    assert run.exit_code == EXIT_USAGE
+    assert run.exit_code == EXIT_INPUT
     assert UNDECLARED in run.output
 
 
@@ -72,7 +72,7 @@ def test_g5b_a_headerless_csv_with_too_few_column_names_exits_1(tmp_path: Path) 
         [{"name": "name", "strategy": "redact"}, {"name": "email", "strategy": "redact"}],
     )
     result = _validate(config)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ("preflight", UNDECLARED) in _codes(result)
 
 
@@ -83,7 +83,7 @@ def test_g5b_a_missing_source_file_stays_one_finding(tmp_path: Path) -> None:
         [{"name": "name", "strategy": "redact"}],
     )
     result = _validate(config)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     preflight = [c for layer, c in _codes(result) if layer == "preflight"]
     assert preflight == ["source.people.exists"]
 
@@ -97,7 +97,7 @@ def test_g5_validate_preflight_alone_refuses_the_same_config(tmp_path: Path) -> 
         [{"name": "name", "strategy": "redact"}, {"name": "email", "strategy": "redact"}],
     )
     result = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     codes = [c.get("code") for c in json.loads(result.stdout)["checks"]]
     assert UNDECLARED in codes
 
@@ -151,7 +151,7 @@ def test_g6_fpe_without_a_namespace_exits_1_at_validate(tmp_path: Path) -> None:
         [{"name": "ssn", "strategy": "fpe", "provider_config": {"charset": "digits"}}],
     )
     result = _validate(config)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "fpe_requires_namespace" in [c for _, c in _codes(result)]
 
 
@@ -160,7 +160,7 @@ def test_g5_an_undeclared_source_column_exits_1_with_its_own_code(tmp_path: Path
     src.write_text("name,ssn\nAda,1\n", encoding="utf-8")
     config = _write(tmp_path, {"people": csv_source(src)}, [{"name": "name", "strategy": "redact"}])
     result = _validate(config)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert ("preflight", "source_file.undeclared_column") in _codes(result)
 
 
@@ -213,11 +213,11 @@ def test_a_statistical_column_with_no_usable_labels_exits_1_at_validate_and_run(
     config = _degenerate_project(tmp_path, _DEGENERATE_LABELS[shape])
 
     checked = _validate(config)
-    assert checked.exit_code == EXIT_USAGE, checked.output
+    assert checked.exit_code == EXIT_INPUT, checked.output
     assert DEGENERATE in [c for _, c in _codes(checked)]
 
     ran = runner.invoke(app, ["run", str(config), "--json"])
-    assert ran.exit_code == EXIT_USAGE, ran.output
+    assert ran.exit_code == EXIT_INPUT, ran.output
     assert DEGENERATE in [m["code"] for m in json.loads(ran.stdout)["messages"]]
     assert not list(tmp_path.rglob("synthetic.csv")), "run wrote output for a refused config"
     assert not (tmp_path / "out").exists()

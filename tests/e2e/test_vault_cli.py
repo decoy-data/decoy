@@ -16,7 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -100,7 +100,7 @@ class TestVaultUsageErrors:
     def test_vault_without_vaulted_columns_exits_usage(self, tmp_path: Path) -> None:
         cfg = _pipeline(tmp_path, [{"name": "email", "strategy": "hash", "namespace": "n"}])
         result = runner.invoke(app, ["run", str(cfg), "--vault", str(tmp_path / "v.bin")])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "vault: true" in result.output
 
     def test_unmask_without_vault_reports_irreversible(self, tmp_path: Path) -> None:
@@ -132,7 +132,7 @@ class TestVaultUsageErrors:
                 str(vault),
             ],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "vault_key_mismatch" in result.output
 
     def test_the_seed_no_longer_keys_the_vault(self, tmp_path: Path) -> None:

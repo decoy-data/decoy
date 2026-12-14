@@ -8,7 +8,7 @@ from typing import Any
 import typer
 
 from decoy.cli.evidence import digest_preview
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.report._compare import compare_data, compare_manifests
 from decoy.cli.report._shared import _load_manifest
 from decoy.safe_url import DisplayCopy, display_path, display_safe
@@ -77,7 +77,7 @@ def _diff(
         False,
         "--require-data",
         help=(
-            "Hard-fail (EXIT_USAGE) when a referenced output file is missing, "
+            "Hard-fail (EXIT_INPUT) when a referenced output file is missing, "
             "instead of degrading to manifest-level only."
         ),
     ),
@@ -150,7 +150,7 @@ def _diff(
                 "output files may have been moved, deleted, or corrupted after "
                 "the run completed; drop --require-data for manifest-level only.",
             )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # --- JSON envelope: manifest-level fields always, data-level when ran ---
     if state.mode is OutputMode.json:

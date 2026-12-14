@@ -28,7 +28,7 @@ from decoy.ci.runner import (
     run_checks,
     unexpected_failure_report,
 )
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 from decoy.ui.output import setup_output
 
 ci_app = typer.Typer(
@@ -77,7 +77,7 @@ def _render(report: SafeCiReport, fmt: ReportFormat) -> str:
 
 def _refuse(message: str) -> typer.Exit:
     typer.echo(f"error: {message}", err=True)
-    return typer.Exit(code=EXIT_USAGE)
+    return typer.Exit(code=EXIT_INPUT)
 
 
 def _safe_target(raw: str, root: Path) -> Path:

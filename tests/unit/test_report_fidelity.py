@@ -21,7 +21,7 @@ from tests.csv_sources import csv_source
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
 from decoy.cli.report._fidelity import _GRADE_MIN_SCORE, _build_strategy_map
 
 runner = CliRunner()
@@ -112,7 +112,7 @@ def test_distribution_generate_flag_sets_expect_row_parity_false(tmp_path: Path)
 def test_distribution_joint_bad_spec_exits_usage(tmp_path: Path):
     src, out = _write_pair(tmp_path, {"a": [1], "b": [2]}, {"a": [1], "b": [2]})
     result = runner.invoke(app, ["report", "fidelity", str(src), str(out), "--joint", "onlyone"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 def test_distribution_joint_produces_pairwise_block(tmp_path: Path):
@@ -141,13 +141,13 @@ def test_distribution_joint_produces_pairwise_block(tmp_path: Path):
 def test_distribution_bad_mode_exits_usage(tmp_path: Path):
     src, out = _write_pair(tmp_path, {"a": [1]}, {"a": [1]})
     result = runner.invoke(app, ["report", "fidelity", str(src), str(out), "--mode", "bogus"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 def test_distribution_bad_min_grade_exits_usage(tmp_path: Path):
     src, out = _write_pair(tmp_path, {"a": [1]}, {"a": [1]})
     result = runner.invoke(app, ["report", "fidelity", str(src), str(out), "--min-grade", "Z"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 def test_distribution_min_grade_and_min_score_together_exits_usage(tmp_path: Path):
@@ -165,7 +165,7 @@ def test_distribution_min_grade_and_min_score_together_exits_usage(tmp_path: Pat
             "0.5",
         ],
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
 
 
 @pytest.mark.parametrize("grade,expected", sorted(_GRADE_MIN_SCORE.items()))
@@ -336,7 +336,7 @@ def test_distribution_config_prevents_intentional_loss_from_flagging(tmp_path: P
 
 
 # ---------------------------------------------------------------------------
-# CSV read errors -> EXIT_USAGE (mirrors fit.py's read/error handling).
+# CSV read errors -> EXIT_INPUT (mirrors fit.py's read/error handling).
 # ---------------------------------------------------------------------------
 
 

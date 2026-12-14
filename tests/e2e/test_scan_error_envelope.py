@@ -10,7 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.e2e.first_user.test_items_error_envelope import SCHEMA
 
 runner = CliRunner()
@@ -29,7 +29,7 @@ def scans(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 def _doc(argv: list[str]) -> dict:
     jsonschema = pytest.importorskip("jsonschema")
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     lines = result.stdout.strip().splitlines()
     assert len(lines) == 1, result.stdout
     doc = json.loads(lines[0])
@@ -93,7 +93,7 @@ def test_a_remote_scan_location_is_never_echoed(
     argv = ["scan", *[a.replace("{u}", url) for a in sub], *(["--json"] if as_json else [])]
     result = CliRunner().invoke(app, argv)
 
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "DECOY_SECRET" not in result.stdout
     assert "DECOY_SECRET" not in result.stderr
 
@@ -140,7 +140,7 @@ def _cases() -> list[tuple[str, list[str], bool, int]]:
     for form, tmpl in (("slash2", _TWO), ("slash1", _ONE)):
         loc = tmpl.format("scan.json")
         for exists in (False, True):
-            ok = 0 if exists else EXIT_USAGE
+            ok = 0 if exists else EXIT_INPUT
             out += [
                 (f"show-{form}", ["scan", "show", loc, "email"], exists, ok),
                 (f"fields-{form}", ["scan", "fields", loc], exists, ok),
@@ -148,8 +148,8 @@ def _cases() -> list[tuple[str, list[str], bool, int]]:
             ]
         src = tmpl.format("x.csv")
         scan_exit = {  # (form, exists) -> exit
-            ("slash2", False): EXIT_USAGE,
-            ("slash2", True): EXIT_USAGE,
+            ("slash2", False): EXIT_INPUT,
+            ("slash2", True): EXIT_INPUT,
             ("slash1", False): 2,
             ("slash1", True): 0,
         }
@@ -160,13 +160,13 @@ def _cases() -> list[tuple[str, list[str], bool, int]]:
     # (a) the scan source rules that name the file
     csv1 = _ONE.format("x.csv")
     out += [
-        ("scan-no-header", ["scan", csv1], True, EXIT_USAGE),
-        ("scan-no-layout", ["scan", _ONE.format("f.fwf")], True, EXIT_USAGE),
+        ("scan-no-header", ["scan", csv1], True, EXIT_INPUT),
+        ("scan-no-layout", ["scan", _ONE.format("f.fwf")], True, EXIT_INPUT),
         (
             "scan-missing-layout",
             ["scan", _ONE.format("f.fwf"), "--layout", _ONE.format("none.yaml")],
             True,
-            EXIT_USAGE,
+            EXIT_INPUT,
         ),
         (
             "scan-output",

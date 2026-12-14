@@ -22,7 +22,7 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy._config_file import ConfigFileError, config_refusal
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
 
 if TYPE_CHECKING:
@@ -66,7 +66,7 @@ def config_problems(failure: ConfigFileError) -> list[Problem]:
 
 
 def refuse(
-    state: OutputState, command: str, problems: Sequence[Problem], code: int = EXIT_USAGE
+    state: OutputState, command: str, problems: Sequence[Problem], code: int = EXIT_INPUT
 ) -> NoReturn:
     """Print every problem in the active mode and exit.
 

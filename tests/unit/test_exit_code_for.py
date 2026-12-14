@@ -21,8 +21,8 @@ from decoy._config_file import ConfigFileError
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
+    EXIT_INPUT,
     EXIT_RUNTIME,
-    EXIT_USAGE,
     exit_code_for,
 )
 from decoy.cli.gate import PreRunCheckError, capacity_codes
@@ -75,7 +75,7 @@ def _run_categories() -> dict[str, Any]:
 
     capacity = sorted(capacity_codes())[0]
     cases: dict[str, Any] = {
-        "pre-run usage": _pre_run(EXIT_USAGE),
+        "pre-run usage": _pre_run(EXIT_INPUT),
         "pre-run capacity": _pre_run(EXIT_CAPACITY),
         "execution capacity code": ExecutionError(code=capacity, message="x"),
         "engine capacity code": DecoyError.__new__(DecoyError),
@@ -164,7 +164,7 @@ def test_every_run_category_matches_the_classifier(name: str) -> None:
 
 
 def test_the_documented_exits() -> None:
-    assert exit_code_for(ConfigFileError("yaml.empty", "x")) == EXIT_USAGE
+    assert exit_code_for(ConfigFileError("yaml.empty", "x")) == EXIT_INPUT
     assert exit_code_for(MemoryError()) == EXIT_CAPACITY
     assert exit_code_for(OSError("read failed")) == EXIT_RUNTIME
     assert exit_code_for(RuntimeError("x")) == EXIT_RUNTIME
@@ -177,7 +177,7 @@ def test_an_engine_env_flag_error_is_a_usage_exit() -> None:
     if cls is None:
         pytest.skip("the pinned engine has no EnvFlagError yet")
 
-    assert exit_code_for(cls.__new__(cls)) == EXIT_USAGE
+    assert exit_code_for(cls.__new__(cls)) == EXIT_INPUT
 
 
 def test_the_demo_map_is_the_owner_map() -> None:
@@ -189,7 +189,7 @@ def test_the_demo_map_is_the_owner_map() -> None:
         PipelineValidationError("m"),
         ConfigError("m"),
     ):
-        assert exit_code_for(exc) == EXIT_USAGE
+        assert exit_code_for(exc) == EXIT_INPUT
     assert exit_code_for(RuntimeError("m")) == EXIT_RUNTIME
 
 
@@ -198,9 +198,9 @@ def test_the_demo_map_is_the_owner_map() -> None:
     [
         ("dp_provenance", "ProvenanceError", "dp_provenance_refused", EXIT_RUNTIME),
         ("dp_budget", "DpBudgetError", "dp_schedule_mismatch", EXIT_RUNTIME),
-        ("dp_budget", "DpBudgetError", "dp_budget_exceeded", EXIT_USAGE),
-        ("dp", "DpError", "dp_bad_request", EXIT_USAGE),
-        ("carriers", "CarrierError", "carrier_bad", EXIT_USAGE),
+        ("dp_budget", "DpBudgetError", "dp_budget_exceeded", EXIT_INPUT),
+        ("dp", "DpError", "dp_bad_request", EXIT_INPUT),
+        ("carriers", "CarrierError", "carrier_bad", EXIT_INPUT),
     ],
 )
 def test_the_fit_dp_arms_are_the_owner_map(
@@ -221,7 +221,7 @@ def test_a_blocking_post_scan_is_findings_and_an_existing_vault_is_usage() -> No
     from decoy.cli.exit_codes import EXIT_FINDINGS
 
     assert exit_code_for(PostScanBlockedError({})) == EXIT_FINDINGS
-    assert exit_code_for(VaultError(code="vault_exists", message="m")) == EXIT_USAGE
+    assert exit_code_for(VaultError(code="vault_exists", message="m")) == EXIT_INPUT
     assert exit_code_for(VaultError(code="vault_other", message="m")) == EXIT_RUNTIME
 
 
@@ -229,11 +229,11 @@ def test_a_blocking_post_scan_is_findings_and_an_existing_vault_is_usage() -> No
     ("code", "expected"),
     [
         ("vault_tampered", EXIT_RUNTIME),
-        ("vault_key_mismatch", EXIT_USAGE),
-        ("vault_crypto_not_installed", EXIT_USAGE),
-        ("vault_unreadable", EXIT_USAGE),
-        ("vault_format_unsupported", EXIT_USAGE),
-        ("vault_protocol_version_mismatch", EXIT_USAGE),
+        ("vault_key_mismatch", EXIT_INPUT),
+        ("vault_crypto_not_installed", EXIT_INPUT),
+        ("vault_unreadable", EXIT_INPUT),
+        ("vault_format_unsupported", EXIT_INPUT),
+        ("vault_protocol_version_mismatch", EXIT_INPUT),
     ],
 )
 def test_a_vault_that_fails_authentication_is_runtime_and_a_wrong_input_is_usage(
@@ -266,7 +266,7 @@ def test_a_config_file_error_is_usage_for_run_too() -> None:
 
     exc = ConfigFileError("yaml.empty", "x")
     assert run_category_for(exc) == "usage"
-    assert _classifier_exit(exc) == EXIT_USAGE
+    assert _classifier_exit(exc) == EXIT_INPUT
 
 
 @pytest.mark.parametrize(
@@ -291,7 +291,7 @@ def test_a_dp_request_error_is_usage_in_run() -> None:
 
     from decoy.cli.exit_codes import run_category_for
 
-    assert _classifier_exit(DpError(code="dp_bad_request", message="m")) == EXIT_USAGE
+    assert _classifier_exit(DpError(code="dp_bad_request", message="m")) == EXIT_INPUT
     assert run_category_for(DpError(code="dp_bad_request", message="m")) == "usage"
 
 
@@ -317,7 +317,7 @@ def test_fit_source_error_is_a_usage_type() -> None:
     from decoy.cli.gen._fit import FitSourceError
 
     assert FitSourceError in exit_codes.usage_error_types()
-    assert exit_code_for(FitSourceError("bad", code="fit_x")) == EXIT_USAGE
+    assert exit_code_for(FitSourceError("bad", code="fit_x")) == EXIT_INPUT
 
 
 def test_target_table_missing_exits_3() -> None:

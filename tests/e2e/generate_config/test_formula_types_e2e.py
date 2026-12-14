@@ -22,7 +22,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -76,7 +76,7 @@ def test_at_c1_2_a_failing_formula_exits_1_and_writes_nothing(
     cfg = _config(tmp_path, [_SEQ, _formula("1 / (a - 3)", "a")])
     args = ["run", str(cfg)] + (["--json"] if json_flag else [])
     result = runner.invoke(app, args, env=_WIDE)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_output(tmp_path)
     if json_flag:
         payload = json.loads(result.stdout)
@@ -93,7 +93,7 @@ def test_at_c1_2_a_failing_formula_quotes_no_cell_value(tmp_path: Path, json_fla
     cfg = _config(tmp_path, [code, _formula("int(code)", "code")])
     args = ["run", str(cfg)] + (["--json"] if json_flag else [])
     result = runner.invoke(app, args, env=_WIDE)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_output(tmp_path)
     assert _EVAL_FAILED in (result.stdout if json_flag else _stderr(result)).replace("\n", " ")
     for stream in (result.output, result.stdout, _stderr(result)):
@@ -103,7 +103,7 @@ def test_at_c1_2_a_failing_formula_quotes_no_cell_value(tmp_path: Path, json_fla
 def test_at_c1_3_validate_refuses_a_number_used_as_text(tmp_path: Path) -> None:
     cfg = _config(tmp_path, [_SEQ, _formula("'ORD-' + a", "a")])
     result = runner.invoke(app, ["validate", str(cfg), "--json"], env=_WIDE)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     codes = [m["code"] for m in json.loads(result.stdout)["messages"]]
     assert any(_TEXT_USE in c for c in codes), codes
 
@@ -113,7 +113,7 @@ def test_at_c1_3_run_refuses_a_number_used_as_text(tmp_path: Path, json_flag: bo
     cfg = _config(tmp_path, [_SEQ, _formula("'ORD-' + a", "a")])
     args = ["run", str(cfg)] + (["--json"] if json_flag else [])
     result = runner.invoke(app, args, env=_WIDE)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _no_output(tmp_path)
     if json_flag:
         assert _TEXT_USE in " ".join(result.stdout.split()), result.stdout

@@ -24,7 +24,7 @@ _PREFLIGHT_BASE_NAMES = frozenset(
         "CAPACITY_CHECK",
         "ConfigFileError",
         "EXIT_CAPACITY",
-        "EXIT_USAGE",
+        "EXIT_INPUT",
         "EXIT_WARNINGS",
         "OutputMode",
         "PLAN_UNCOMPILABLE_CHECK",

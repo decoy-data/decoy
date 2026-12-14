@@ -118,7 +118,7 @@ def kind(code: int, err: str = "", out: str = "", **kw) -> str:
 @pytest.mark.parametrize("err", [CRASH_ERR, CRASH_VERBOSE, "", "Traceback (most recent call last)"])
 def test_exit_1_crash_forms_are_always_findings(err: str) -> None:
     for expect in ("refusal", "success"):
-        verdict = i6_exit.classify(exit_codes.EXIT_USAGE, "", err, expect=expect)
+        verdict = i6_exit.classify(exit_codes.EXIT_INPUT, "", err, expect=expect)
         assert (verdict.kind, verdict.finding) == ("crash", True)
 
 

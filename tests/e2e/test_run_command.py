@@ -228,7 +228,7 @@ def test_run_rejects_v1_graph_yaml(tmp_path: Path):
     routed graph YAML to the (deleted) `run_graph` engine entry; now the V1
     vocabulary (`mode`/`nodes`/`edges`) is unknown under PipelineConfig's
     extra="forbid", so model_validate raises a Pydantic ValidationError.
-    That is malformed user config, so it exits EXIT_USAGE(1) -- not the
+    That is malformed user config, so it exits EXIT_INPUT(1) -- not the
     EXIT_RUNTIME(3) catch-all it fell through to before ValidationError was
     classified."""
     cfg = {
@@ -275,7 +275,7 @@ class TestExitCodeDispatch:
     """Audit H10 (2026-06-12): run/demo previously collapsed every
     exception into EXIT_RUNTIME(3), so callers could not distinguish a
     bad config from an engine crash. Typed engine config errors now exit
-    EXIT_USAGE(1) per the exit_codes.py contract."""
+    EXIT_INPUT(1) per the exit_codes.py contract."""
 
     def test_compile_error_exits_usage(self, tmp_path, sample_csv):
         # faker on a non-poolable provider compiles to a PlanCompileError
@@ -301,7 +301,7 @@ class TestExitCodeDispatch:
         # A structurally-invalid config (unknown key under a column, rejected
         # by ColumnConfig's extra="forbid") raises a raw Pydantic
         # ValidationError from PipelineConfig.model_validate -- the user's YAML
-        # is malformed, so it must exit EXIT_USAGE(1), not the EXIT_RUNTIME(3)
+        # is malformed, so it must exit EXIT_INPUT(1), not the EXIT_RUNTIME(3)
         # catch-all. This is the failure mode a stale `params:` block hits.
         cfg = {
             "version": 2,
@@ -325,7 +325,7 @@ class TestExitCodeDispatch:
         assert result.exit_code == 1, result.output
 
     def test_missing_source_is_refused_by_the_gate(self, tmp_path):
-        # VALIDATE-ALWAYS Q2: a missing source is a gate finding (EXIT_USAGE 1), not a
+        # VALIDATE-ALWAYS Q2: a missing source is a gate finding (EXIT_INPUT 1), not a
         # runtime error (3). The runtime-3 class is pinned by test_run_validate_always (AT-14).
         cfg = {
             "version": 2,

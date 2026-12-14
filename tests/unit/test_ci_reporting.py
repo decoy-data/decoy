@@ -20,7 +20,7 @@ from decoy.ci.contracts import (
     UnsafeFindingError,
 )
 from decoy.ci.reporting import SarifProjectionError, render_json, render_markdown, render_sarif
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_WARNINGS
 
 
 def _finding(
@@ -49,7 +49,7 @@ def _loc(line=14, col=9, uri="pipeline.yaml", end_col=17):
     )
 
 
-def _report(findings=(), *, status="findings", exit_code=EXIT_USAGE, notes=()):
+def _report(findings=(), *, status="findings", exit_code=EXIT_INPUT, notes=()):
     outcome = CheckOutcome.create(
         id="validation.primary",
         kind="validation",
@@ -359,13 +359,13 @@ def test_report_status_rules() -> None:
         S(
             [
                 _o("a", "ok", EXIT_OK),
-                _o("b", "refused", EXIT_USAGE, "regression", "ci.regression_runner_unavailable"),
+                _o("b", "refused", EXIT_INPUT, "regression", "ci.regression_runner_unavailable"),
             ]
         ).status
         == "partial"
     )
     assert (
-        S([_o("b", "refused", EXIT_USAGE, "regression", "ci.regression_runner_unavailable")]).status
+        S([_o("b", "refused", EXIT_INPUT, "regression", "ci.regression_runner_unavailable")]).status
         == "refused"
     )
     assert (
@@ -378,10 +378,10 @@ def test_report_status_rules() -> None:
         == "partial"
     )
     assert (
-        S([_o("a", "partial", EXIT_USAGE, "staged_scan", "ci.staged_scan_limit")]).status
+        S([_o("a", "partial", EXIT_INPUT, "staged_scan", "ci.staged_scan_limit")]).status
         == "partial"
     )
-    assert S([_o("a", "partial", EXIT_USAGE), _o("b", "ok", EXIT_OK)]).exit_code == EXIT_USAGE
+    assert S([_o("a", "partial", EXIT_INPUT), _o("b", "ok", EXIT_OK)]).exit_code == EXIT_INPUT
 
 
 def test_a_partial_or_refused_report_never_exits_zero() -> None:
@@ -411,6 +411,6 @@ def test_finding_count_matches_findings_and_cannot_be_forged() -> None:
         status="findings",
         reason_code=None,
         findings=(_finding(), _finding(rule="validate.other")),
-        exit_code=EXIT_USAGE,
+        exit_code=EXIT_INPUT,
     )
     assert outcome.result.finding_count == 2

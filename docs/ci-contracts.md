@@ -53,7 +53,7 @@ The process exit integer is always one of the existing public constants
 | Exit | Constant | F43 meaning |
 |---:|---|---|
 | 0 | `EXIT_OK` | all selected checks clean, or a genuine no-op |
-| 1 | `EXIT_USAGE` | invalid manifest/input, refused dependency, bounded-scan refusal, validation errors (same as `decoy validate`) |
+| 1 | `EXIT_INPUT` | invalid manifest/input, refused dependency, bounded-scan refusal, validation errors (same as `decoy validate`) |
 | 2 | `EXIT_WARNINGS` | validation warnings with `fail_on_warning: true` |
 | 3 | `EXIT_RUNTIME` | CLI/engine/Git execution failed |
 | 4 | `EXIT_FINDINGS` | evidence mismatch, blocking drift, staged-pattern hit |

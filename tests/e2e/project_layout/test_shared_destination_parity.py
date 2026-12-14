@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.e2e.project_layout.test_layout_gate import (
     COLLISION,
     SHARED,
@@ -59,7 +59,7 @@ def test_run_and_validate_report_one_first_code_for_a_shared_destination(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _two_tables(root, first, second))
     run_result, validate_result = _run_and_validate(cfg)
     for result in (run_result, validate_result):
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert _first_code(result.output) == expected
         assert "targets.a.path" in result.output and "targets.b.path" in result.output
     assert read_spy == []
@@ -77,7 +77,7 @@ def test_two_s3_targets_with_one_key_get_the_engine_code_from_both_commands(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", cfg_dict)
     run_result, validate_result = _run_and_validate(cfg)
     for result in (run_result, validate_result):
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert _first_code(result.output) == SHARED
         assert "targets.a.key" in result.output and "targets.b.key" in result.output
         assert "d/x.csv" not in result.output
@@ -114,7 +114,7 @@ def test_a_source_less_duckdb_config_keeps_its_layout_refusal_before_staging(
     db = str(tmp_path / "missing.duckdb")
     args = ["run", str(cfg), "--json", "--duckdb-source", f"a={db}", "--duckdb-source", f"b={db}"]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _first_code(result.output) == COLLISION
     assert acquire_spy == []
     assert list((tmp_path / "real").iterdir()) == []
@@ -128,7 +128,7 @@ def test_equal_targets_refuse_before_a_duckdb_relation_is_acquired(
     cfg = _write(root, "pipelines/orders/pipeline.yaml", _two_tables(root, "m.csv", "m.csv"))
     db = str(tmp_path / "missing.duckdb")
     result = runner.invoke(app, ["run", str(cfg), "--json", "--duckdb-source", f"a={db}"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert _first_code(result.output) == SHARED
     assert COLLISION not in result.output
     assert acquire_spy == []
@@ -148,7 +148,7 @@ def test_validate_compile_refuses_a_shared_destination_before_writing_its_plan(
     for out in (fresh, kept):
         args = ["validate", "compile", str(cfg), "--output", str(out)]
         result = runner.invoke(app, [*args, "--json"] if json_mode else args)
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert SHARED in result.output
         assert "targets.a.path" in result.output and "targets.b.path" in result.output
         assert "m.csv" not in result.output

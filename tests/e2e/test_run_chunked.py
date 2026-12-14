@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.chunked_fixtures import (
     FAKER_NO_POOL_COLUMNS,
     FAKER_POOL_COLUMNS,
@@ -51,7 +51,7 @@ class TestRunChunked:
     def test_unsafe_strategy_exits_usage(self, tmp_path: Path) -> None:
         cfg = csv_pipeline(tmp_path, [{"name": "ssn", "strategy": "shuffle"}])
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "strategy_not_chunk_safe: Strategy not chunk safe." in result.output
 
     def test_chunk_size_must_be_positive(self, tmp_path: Path) -> None:
@@ -100,7 +100,7 @@ class TestRunChunked:
         ]
         cfg = csv_pipeline(tmp_path, columns)
         result = runner.invoke(app, ["run", str(cfg), "--chunked", "--chunk-size", "33"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "categorical_nondeterministic_not_chunk_safe" in result.output
         assert not (tmp_path / "out.csv").exists()
 
@@ -140,7 +140,7 @@ def test_chunked_with_vault_is_refused_before_any_output(
     argv = ["run", str(cfg), "--chunked", "--vault", str(vault)]
     result = runner.invoke(app, [*argv, "--json"] if mode == "json" else argv)
 
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert calls == []
     assert not (tmp_path / "out.csv").exists()
     assert not vault.exists()

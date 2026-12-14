@@ -18,7 +18,7 @@ from decoy_engine import records
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import DECOY_DIR
 from decoy.cli.library import open_library
 from tests.unit.library._helpers import INVOCATION, PRODUCER, envelope
@@ -89,7 +89,7 @@ def test_a_path_typed_from_a_subfolder_resolves_to_the_same_pipeline(
 
 def test_an_unknown_name_is_the_shared_hook_usage_error(stored: dict[str, list[str]]) -> None:
     result = runner.invoke(app, ["library", "list", "--json", "--pipeline", "nope"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     doc: dict[str, Any] = json.loads(result.stdout)
     assert doc["command"] == "library list" and doc["code"] == "layout.pipeline_unknown"
     assert "claims" in doc["error"]  # non-vacuous: the shared hook listed the known pipelines

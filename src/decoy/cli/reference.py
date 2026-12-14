@@ -42,7 +42,7 @@ from decoy.cli.cockpit import (
     _strategies_list,
     _validators_list,
 )
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
@@ -347,7 +347,7 @@ def show(
     if yaml_ and kind in ("strategy", "provider", "schema"):
         state = setup_output(json_, quiet, verbose)
         emit_error(state, "show", _yaml_only_for_templates(kind))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if kind == "schema":
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
@@ -358,7 +358,7 @@ def show(
             shown = display_path(name)  # a URL argument must not echo its credentials
             msg = f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
             emit_error(state, "show schema", msg)
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)
         return
 
@@ -372,7 +372,7 @@ def show(
             hint=_list_them(plural),
             context={"kind": kind},
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     inspector = _SHOW_DETAIL.get(kind)
     if inspector is None:
@@ -395,7 +395,7 @@ def show(
             hint=_list_available(plural),
             context={"kind": kind},
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # Concrete bools: the inspectors' own defaults are typer.OptionInfo.
     if kind == "template":
@@ -418,7 +418,7 @@ def _reject_kind(
     quiet: bool,
     verbose: bool,
 ) -> None:
-    """Emit a clean EXIT_USAGE naming the valid kinds and raise. Never returns.
+    """Emit a clean EXIT_INPUT naming the valid kinds and raise. Never returns.
 
     Cross-suggests the right verb for a singular/plural slip: `list strategy`
     hints `list strategies`; `show strategies` hints `show strategy NAME`.
@@ -465,7 +465,7 @@ def _reject_kind(
         if suggestion is not None:
             state.err_console.print(" ", hint("hint:"), "did you mean", code(suggestion) + "?")
         state.err_console.print(" ", hint("hint:"), f"valid kinds for {verb}:", valid_str + ".")
-    raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 LIST_EPILOG = _LIST_EPILOG

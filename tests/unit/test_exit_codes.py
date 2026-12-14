@@ -30,7 +30,7 @@ def test_named_constants_have_pinned_integer_values() -> None:
     validate/preflight under --fail-on-warning, so S1's "reserved/unused" doc
     was wrong; see exit_codes module docstring."""
     assert exit_codes.EXIT_OK == 0
-    assert exit_codes.EXIT_USAGE == 1
+    assert exit_codes.EXIT_INPUT == 1
     assert exit_codes.EXIT_WARNINGS == 2
     assert exit_codes.EXIT_RUNTIME == 3
     assert exit_codes.EXIT_FINDINGS == 4
@@ -41,7 +41,7 @@ def test_named_constants_have_pinned_integer_values() -> None:
     # __all__ deliberately rather than slip through.
     assert set(exit_codes.__all__) == {
         "EXIT_OK",
-        "EXIT_USAGE",
+        "EXIT_INPUT",
         "EXIT_WARNINGS",
         "EXIT_RUNTIME",
         "EXIT_FINDINGS",

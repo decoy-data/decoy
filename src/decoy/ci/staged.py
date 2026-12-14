@@ -29,7 +29,7 @@ from decoy.ci.contracts import (
     StagedScan,
     UnsafeFindingError,
 )
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 
 __all__ = [
     "GitBudget",
@@ -275,7 +275,7 @@ def _scan(root: Path, scan: StagedScan, budget: GitBudget) -> StagedResult:
     limits = scan.limits
     changed = _changed(root, budget)
     if any(status == "U" for status, _ in changed):
-        return StagedResult("partial", "ci.staged_unmerged", EXIT_USAGE)
+        return StagedResult("partial", "ci.staged_unmerged", EXIT_INPUT)
 
     candidates: list[tuple[str, bytes]] = []
     unsupported = False
@@ -355,9 +355,9 @@ def _scan(root: Path, scan: StagedScan, budget: GitBudget) -> StagedResult:
         groups = groups[: limits.max_finding_groups]
 
     if unsupported:
-        return StagedResult("partial", "ci.staged_unsupported_entry", EXIT_USAGE, groups)
+        return StagedResult("partial", "ci.staged_unsupported_entry", EXIT_INPUT, groups)
     if limit_hit:
-        return StagedResult("partial", "ci.staged_scan_limit", EXIT_USAGE, groups)
+        return StagedResult("partial", "ci.staged_scan_limit", EXIT_INPUT, groups)
     if groups:
         return StagedResult("findings", None, EXIT_FINDINGS, groups)
     return StagedResult("ok", None, EXIT_OK)

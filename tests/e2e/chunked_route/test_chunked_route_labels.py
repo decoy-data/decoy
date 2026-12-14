@@ -16,7 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.e2e.test_run_native import _hash_eligible_config, _requires_real_companion
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -89,7 +89,7 @@ def test_native_with_chunked_says_the_chunked_text(tmp_path: Path):
     """AT-C11: the refusal keeps its code and exit; the old 'could never' text is gone."""
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--chunked", "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = _json.loads(result.stdout)
     assert payload["code"] == "native_require_not_a_candidate"
     assert "--native is not supported with --chunked" in payload["error"]

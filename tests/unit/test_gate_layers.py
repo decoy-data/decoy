@@ -15,7 +15,7 @@ import pytest
 import yaml
 from tests.csv_sources import csv_source
 
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK
 from decoy.cli.gate import (
     GateFinding,
     GateResult,
@@ -262,7 +262,7 @@ def test_chunked_route_does_not_soften_other_preflight_errors(tmp_path: Path) ->
     result = run_gate_on_config(raw, path, GateRoute.CHUNKED)
     errors = [f for f in result.findings if f.severity == "error"]
     assert [f.code for f in errors] == ["source.customers.exists"]
-    assert gate_exit_code(result, False) == EXIT_USAGE
+    assert gate_exit_code(result, False) == EXIT_INPUT
 
 
 # -- value-free unreadable-source text -----------------------------------------

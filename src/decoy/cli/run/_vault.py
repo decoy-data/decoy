@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 
 class _VaultUsageError(Exception):
-    """--vault on a config that cannot vault; user error (exits EXIT_USAGE)."""
+    """--vault on a config that cannot vault; user error (exits EXIT_INPUT)."""
 
 
 def vault_write_failed_text() -> SafeText:
@@ -37,7 +37,7 @@ class _VaultWriteError(SafeMessageError):
 
 
 class _ChunkedVaultError(Exception):
-    """--chunked with --vault; user error (exits EXIT_USAGE).
+    """--chunked with --vault; user error (exits EXIT_INPUT).
 
     A chunked stream writes each output chunk before the vault that re-identifies it
     exists, so the engine refuses a chunked entry with a vault writer

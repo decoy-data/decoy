@@ -9,7 +9,7 @@ from pathlib import Path
 import typer
 
 from decoy._atomic import AtomicWriteError
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.cli.io import (
     PIPELINES_DIR,
     PROJECT_NESTED,
@@ -134,7 +134,7 @@ def new_command(
             state,
             {"command": "project new"},
             f"{shown_path(directory)} cannot be made into a project folder.",
-            exit_code=EXIT_USAGE if not_a_folder else EXIT_RUNTIME,
+            exit_code=EXIT_INPUT if not_a_folder else EXIT_RUNTIME,
         )
     assert created is not None
     if state.mode is OutputMode.json:

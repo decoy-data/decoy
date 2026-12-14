@@ -15,7 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 runner = CliRunner()
 
@@ -100,7 +100,7 @@ class TestFitFanout:
         src = _visits_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--fanout", "nosuch"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "nosuch" in result.output
         assert not out.exists()
 
@@ -129,7 +129,7 @@ class TestFitFanout:
                 "x",
             ],
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "--fanout" in result.output
         assert "--epsilon" in result.output
 
