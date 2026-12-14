@@ -26,11 +26,13 @@ Windows is **not supported at launch** (see Supported platforms below).
 
 If the launcher directory is not on your `PATH`, the installer sets it up. It writes two small
 files, `~/.decoy/env` (POSIX shells) and `~/.decoy/env.fish`, that add the folder to `PATH` only
-when it is missing. It then appends one line to your shell startup file that loads `env`:
-`~/.zshrc` for zsh, `~/.bashrc` for bash (and `~/.bash_profile` if it exists), `~/.profile` for
-any other shell. For fish it writes `~/.config/fish/conf.d/decoy.fish`. The installer only appends
-that one line. It never rewrites a startup file, so links and file modes stay as they are, and a
-second run adds nothing. It leaves a `decoy.fish` that you wrote alone. Open a new shell to use
+when it is missing. It then appends one line to your shell startup file that loads `env`: for bash, `~/.bashrc` and
+the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists (`~/.profile` is
+created if none does); for zsh, `~/.zshrc`; for other shells, `~/.profile`. For fish it writes
+`~/.config/fish/conf.d/decoy.fish`. The installer only appends that one line. It never rewrites a
+startup file, so links and file modes stay as they are, and a second run adds nothing. It leaves
+alone a `decoy.fish` or `env` file that it did not write, and a startup file it cannot read or
+write, and prints the manual step instead. Open a new shell to use
 the launcher. To keep your startup files untouched, set `DECOY_NO_MODIFY_PATH=1`. If the
 installer cannot edit a file, it says so and prints an `export PATH=...` line for you to add
 yourself. Then check the install:
@@ -356,10 +358,10 @@ path in either setting is read from the folder you run this in:
 ```
 
 This removes `~/.decoy` and the `decoy` launcher (or the directories you named with
-`DECOY_HOME` and `DECOY_BIN_DIR`). It also removes the one line the installer added to your startup files (only a line that is
-exactly that line), and the fish file if it is the one the installer wrote. If a line is left
-behind, it does nothing: it loads `env` only when that file exists. A PATH line you added by hand
-stays; remove it yourself.
+`DECOY_HOME` and `DECOY_BIN_DIR`). The uninstall never edits your shell startup files. It prints each file that still holds the
+line the installer added, with the exact line to delete. The line does nothing once `~/.decoy` is
+gone: it loads `env` only if that file exists. It removes `decoy.fish` only if the installer
+wrote it and you did not change it. A PATH line you added by hand stays; remove it yourself.
 
 ## Leftover scratch after an interrupted run
 

@@ -150,10 +150,12 @@ json_artifact_field() {
 
 # --- PATH setup through our own env files (rustup pattern) ----------------------------
 # Install writes $DECOY_HOME/env (POSIX sh) and $DECOY_HOME/env.fish. They put the launcher dir on
-# PATH, and only when it is missing. A shell startup file gets exactly ONE appended line that
-# sources the env file; nothing in a startup file is ever rewritten, so a user's links, modes and
-# lines stay as they are. Uninstall removes only a line that equals ours. No function here calls
-# `exit`: a failure is reported and the caller prints the manual PATH line.
+# PATH, and only when it is missing. Each shell startup file gets ONE appended line that loads the
+# env file. `rc_append` is the only code that writes a startup file, and it only appends with `>>`:
+# no rename, rewrite, delete or mode change, so a user's links, modes and lines stay as they are.
+# Uninstall never writes a startup file; it names the files that hold the line. No function here
+# calls `exit`: a failure is reported and the caller prints the manual PATH line.
+NL="$(printf '\n_')"; NL="${NL%_}"
 FISH_CONF="${XDG_CONFIG_HOME:-${HOME:-}/.config}/fish/conf.d/decoy.fish"
 
 # abs_path P: P as an absolute path, without needing it to exist.
@@ -162,22 +164,18 @@ abs_path() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "${1#
 sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
 fq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/[\\\\']/\\\\&/g")"; }
 
-# profile_files all|shell: the candidate startup files, one per line. `shell` is what this user's
-# $SHELL reads (bash also gets ~/.bash_profile when it exists, as login shells on macOS read it
-# and skip ~/.bashrc); `all` is every file install could have used, for uninstall.
-profile_files() {
-  [ -n "${HOME:-}" ] || return 0
-  _zsh="${ZDOTDIR:-$HOME}/.zshrc"
-  if [ "$1" = all ]; then
-    printf '%s\n' "$_zsh" "$HOME/.bashrc" "$HOME/.bash_profile" "$HOME/.profile" "$FISH_CONF"
-    return 0
-  fi
-  case "${SHELL:-}" in
-    */zsh)  printf '%s\n' "$_zsh" ;;
-    */bash) printf '%s\n' "$HOME/.bashrc"; [ ! -f "$HOME/.bash_profile" ] || printf '%s\n' "$HOME/.bash_profile" ;;
-    */fish) printf '%s\n' "$FISH_CONF" ;;
-    *)      printf '%s\n' "$HOME/.profile" ;;
-  esac
+path_env_init() {
+  ENV_BIN="$(abs_path "$DECOY_BIN_DIR")"
+  ENV_SH="$(abs_path "$DECOY_HOME")/env"
+  ENV_FISH="$(abs_path "$DECOY_HOME")/env.fish"
+}
+
+# path_safe: 0 when every input is safe to put in a startup file or a line-based scan.
+path_safe() {
+  case "${HOME:-}" in /*) ;; *) info "HOME is empty or not absolute"; return 1 ;; esac
+  for _v in "$HOME" "${ZDOTDIR:-}" "${XDG_CONFIG_HOME:-}" "$ENV_SH" "$ENV_FISH" "$ENV_BIN"; do
+    case "$_v" in *"$NL"*) info "a path has a newline in it"; return 1 ;; esac
+  done
 }
 
 # env_text sh|fish|conf: the exact text of a file we own. sh and fish are the env files for the
@@ -192,75 +190,71 @@ env_text() {
       "$(sq "$ENV_BIN")" "$(sq "$ENV_BIN")"
   fi
 }
-# profile_line sh|fish: the one line a startup file gets.
+# profile_line sh|fish: the one line a startup file gets. It is a no-op once the env file is gone.
 profile_line() {
   if [ "$1" = fish ]; then printf 'test -f %s; and source %s' "$(fq "$ENV_FISH")" "$(fq "$ENV_FISH")"
-  else printf '[ -f %s ] && . %s' "$(sq "$ENV_SH")" "$(sq "$ENV_SH")"; fi
+  else printf "if [ -f %s ]; then . %s; fi" "$(sq "$ENV_SH")" "$(sq "$ENV_SH")"; fi
 }
-# put_env KIND FILE: write an env file atomically (the file is ours, inside $DECOY_HOME or conf.d).
-put_env() {
-  _d="$(dirname "$2")"
-  mkdir -p "$_d" 2>/dev/null || return 1
-  _t="$(mktemp "$_d/.decoy-env.XXXXXX" 2>/dev/null)" || return 1
-  { env_text "$1" > "$_t" && chmod 644 "$_t" && mv -f "$_t" "$2"; } 2>/dev/null || { rm -f "$_t"; return 1; }
-}
-# is_ours KIND FILE: the file is byte-identical to what we write.
-is_ours() { [ -f "$2" ] && [ "$(env_text "$1"; printf x)" = "$(cat "$2" 2>/dev/null; printf x)" ]; }
 
-# profile_add FILE: 0 when the file now sources our env file (added or already there), else 1
-# with a reason printed. Append only: a link or private mode on the file is kept.
-profile_add() {
-  case "$1" in
-    "$FISH_CONF")
-      if [ -e "$1" ] || [ -L "$1" ]; then
-        is_ours conf "$1" || { info "left $1 alone: it is not ours"; return 1; }
-        return 0
-      fi
-      put_env conf "$1" || { info "could not write $1"; return 1; }
-      return 0 ;;
-  esac
-  _line="$(profile_line sh)"
+# put_owned KIND FILE: make FILE hold env_text KIND. Absent: write a temp file beside it and link
+# it in (`ln` never replaces anything). Present: fine only when the bytes already match.
+# Anything else is left alone and named in $OWNED_BAD so the hint can say what to delete.
+put_owned() {
+  if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+    _d="$(dirname "$2")"
+    mkdir -p "$_d" 2>/dev/null || { OWNED_BAD="$2"; return 1; }
+    _t="$(mktemp "$_d/.decoy-own.XXXXXX" 2>/dev/null)" || { OWNED_BAD="$2"; return 1; }
+    env_text "$1" > "$_t" 2>/dev/null && chmod 644 "$_t" 2>/dev/null && ln "$_t" "$2" 2>/dev/null
+    _r=$?
+    rm -f "$_t"
+    [ "$_r" = 0 ] || [ -e "$2" ] || { OWNED_BAD="$2"; return 1; }
+  fi
+  env_text "$1" | cmp -s - "$2" 2>/dev/null || { info "left $2 alone: it is not the file we write"; OWNED_BAD="$2"; return 1; }
+}
+
+# rc_append FILE: the ONLY writer of a startup file. Present line = done. Otherwise append the
+# line (after a newline if the last byte is not one) with `>>`, creating an absent file.
+rc_append() {
+  _line="$(profile_line sh)"; _lead=""
   if [ -e "$1" ] || [ -L "$1" ]; then
     [ -f "$1" ] || { info "skipped $1: not a regular file"; return 1; }
     { [ -r "$1" ] && [ -w "$1" ]; } || { info "cannot read and write $1"; return 1; }
     if grep -qxF -- "$_line" "$1" 2>/dev/null; then return 0; fi
-    # a last line with no newline would swallow ours
-    if [ -s "$1" ] && [ -n "$(tail -c1 "$1" 2>/dev/null)" ]; then printf '\n' >> "$1" 2>/dev/null || return 1; fi
+    if [ -s "$1" ] && [ -n "$(tail -c1 "$1" 2>/dev/null)" ]; then _lead="$NL"; fi
   else
     mkdir -p "$(dirname "$1")" 2>/dev/null || { info "could not create the folder for $1"; return 1; }
   fi
-  printf '%s\n' "$_line" >> "$1" 2>/dev/null || { info "could not write $1"; return 1; }
+  printf '%s%s\n' "$_lead" "$_line" >> "$1" 2>/dev/null || { info "could not write $1"; return 1; }
 }
 
-# profile_remove FILE: drop only a line equal to ours, in place (keeps links and modes).
-profile_remove() {
+# profile_each SHELL CALLBACK: call CALLBACK with each startup file SHELL reads, one quoted
+# argument per call. The only list of candidate files.
+profile_each() {
   case "$1" in
-    "$FISH_CONF") if is_ours conf "$1"; then rm -f "$1" 2>/dev/null || { info "could not remove $1"; return 1; }; fi; return 0 ;;
+    zsh) "$2" "${ZDOTDIR:-$HOME}/.zshrc" ;;
+    bash) "$2" "$HOME/.bashrc"
+          if [ -f "$HOME/.bash_profile" ]; then "$2" "$HOME/.bash_profile"
+          elif [ -f "$HOME/.bash_login" ]; then "$2" "$HOME/.bash_login"
+          else "$2" "$HOME/.profile"; fi ;;
+    fish) "$2" "$FISH_CONF" ;;
+    *)    "$2" "$HOME/.profile" ;;
   esac
-  [ -f "$1" ] || return 0
-  _line="$(profile_line sh)"
-  grep -qxF -- "$_line" "$1" 2>/dev/null || return 0
-  { [ -r "$1" ] && [ -w "$1" ]; } || { info "cannot edit $1"; return 1; }
-  _t="$(mktemp 2>/dev/null)" || return 1
-  grep -vxF -- "$_line" "$1" > "$_t" 2>/dev/null
-  [ "$?" -le 1 ] && cat "$_t" > "$1" 2>/dev/null || { rm -f "$_t"; info "could not edit $1"; return 1; }
-  rm -f "$_t"
-  info "removed the decoy PATH line from $1"
 }
 
-# setup_path: write the env files, source them from the startup files. 0 only if every step worked.
+# install_one FILE: one startup file; a failure is recorded in $PATH_FAILED, never fatal.
+install_one() {
+  if [ "$1" = "$FISH_CONF" ]; then put_owned conf "$1" || PATH_FAILED="$PATH_FAILED $1"
+  else rc_append "$1" || PATH_FAILED="$PATH_FAILED $1"; fi
+  return 0
+}
+
+# setup_path: 0 only when the env files exist and every chosen startup file holds the line.
 setup_path() {
-  put_env sh "$ENV_SH" && put_env fish "$ENV_FISH" || { info "could not write the env files in $DECOY_HOME"; return 1; }
-  _failed=0; _seen=0
-  while IFS= read -r _f; do
-    [ -n "$_f" ] || continue
-    _seen=1
-    profile_add "$_f" || _failed=1
-  done <<EOF
-$(profile_files shell)
-EOF
-  [ "$_seen" = 1 ] || { info "no home folder, so no shell startup file to edit"; return 1; }
-  [ "$_failed" = 0 ] || return 1
+  path_safe || return 1
+  PATH_FAILED=""; OWNED_BAD=""
+  put_owned sh "$ENV_SH" && put_owned fish "$ENV_FISH" || { PATH_FAILED="$OWNED_BAD"; return 1; }
+  _sn="${SHELL:-}"; profile_each "${_sn##*/}" install_one
+  [ -z "$PATH_FAILED" ] || { info "could not set up:$PATH_FAILED"; return 1; }
   info "added $DECOY_BIN_DIR to your PATH through $ENV_SH"
   info "open a new shell to use it. DECOY_NO_MODIFY_PATH=1 skips this."
 }
@@ -272,12 +266,20 @@ print_path_hint() {
     */fish) info "  set -gx PATH $(fq "$ENV_BIN") \$PATH" ;;
     *)      info "  export PATH=$(sq "$ENV_BIN"):\"\$PATH\"" ;;
   esac
+  [ -z "${OWNED_BAD:-}" ] || info "or delete $OWNED_BAD and run the installer again."
 }
 
-path_env_init() {
-  ENV_BIN="$(abs_path "$DECOY_BIN_DIR")"
-  ENV_SH="$(abs_path "$DECOY_HOME")/env"
-  ENV_FISH="$(abs_path "$DECOY_HOME")/env.fish"
+# report_one FILE: uninstall names a startup file that still holds our line; it never edits it.
+# The fish startup file is ours only when its bytes match, and then it is removed.
+report_one() {
+  case "$_seen" in *"|$1|"*) return 0 ;; esac
+  _seen="$_seen|$1|"
+  if [ "$1" = "$FISH_CONF" ]; then
+    if [ -f "$1" ] && env_text conf | cmp -s - "$1" 2>/dev/null; then rm -f "$1" 2>/dev/null && info "removed $1"; fi
+  elif [ -f "$1" ] && grep -qxF -- "$(profile_line sh)" "$1" 2>/dev/null; then
+    printf '%s still has the decoy PATH line. It does nothing now; delete this exact line:\n  %s\n' "$1" "$(profile_line sh)"
+  fi
+  return 0
 }
 
 uninstall() {
@@ -285,12 +287,10 @@ uninstall() {
   info "removing $DECOY_HOME and $DECOY_BIN_DIR/decoy"
   rm -f "$DECOY_BIN_DIR/decoy"
   rm -rf "$DECOY_HOME"
-  while IFS= read -r _f; do
-    [ -n "$_f" ] || continue
-    profile_remove "$_f" || info "left $_f as it is; remove the decoy line from it by hand"
-  done <<EOF
-$(profile_files all)
-EOF
+  if path_safe; then
+    _seen=""
+    for _s in bash zsh fish sh; do profile_each "$_s" report_one; done
+  fi
   info "uninstalled."
   exit 0
 }
