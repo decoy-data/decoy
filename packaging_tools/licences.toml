@@ -697,7 +697,11 @@ components = []
 [[wheel]]
 filename = "dm_tree-0.1.10-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
 sha256 = "012c2b376e88d3685c73a4b5c23be41fe933e14e380dcd90172971690b0e02d2"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/tree/CMakeLists.txt", "https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/setup.py"] }
+components = [
+  { name = "abseil-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "duckdb-1.5.6-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl"
@@ -752,7 +756,15 @@ components = [
 [[wheel]]
 filename = "lightgbm-4.6.0-py3-none-manylinux_2_28_x86_64.whl"
 sha256 = "cb19b5afea55b5b61cbb2131095f50538bd608a00655f23ad5d25ae3e3bf1c8d"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils"] }
+components = [
+  { name = "LightGBM", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.so"] },
+  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "fmt", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
+  { name = "fast_double_parser", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
+  { name = "json11", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "yamc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl"
@@ -800,7 +812,17 @@ components = [
 [[wheel]]
 filename = "opendp-0.15.1-cp310-abi3-manylinux_2_28_x86_64.whl"
 sha256 = "5fcce9157b80c79be490bb24aff0c5557bb06fc90974d403c1c4c6cf7fadb737"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml"] }
+components = [
+  { name = "opendp", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
 
 [[wheel]]
 filename = "pandas-2.3.3-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
@@ -826,7 +848,18 @@ components = [
 [[wheel]]
 filename = "polars_runtime_32-1.44.2-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
 sha256 = "a1bafb441e99199a62c63bf1bbdc0ea09ee9776dbac2bf31452b5000fb1df2f7"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml"] }
+components = [
+  { name = "polars", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
 
 [[wheel]]
 filename = "preshed-3.0.16-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
@@ -836,7 +869,11 @@ components = []
 [[wheel]]
 filename = "protobuf-7.37.0-cp310-abi3-manylinux2014_x86_64.whl"
 sha256 = "b711b8fea9ed92527a2239b1fc22b6f70a05ef1d58ff602d4698e35f10b271c7"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/protocolbuffers/protobuf/tree/v37.0/python", "https://github.com/protocolbuffers/protobuf/tree/v37.0/third_party", "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.0/MODULE.bazel"] }
+components = [
+  { name = "protobuf-upb", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:protobuf-7.37.0.dist-info/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "psutil-7.2.2-cp36-abi3-manylinux2010_x86_64.manylinux_2_12_x86_64.manylinux_2_28_x86_64.whl"
@@ -963,7 +1000,13 @@ components = []
 [[wheel]]
 filename = "srsly-2.5.6-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
 sha256 = "8f5537aae73b22399b00eab00c03e62a4001343fae94bef2753f30e50ba48b43"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/srsly/tree/release-v2.5.6", "https://raw.githubusercontent.com/explosion/srsly/release-v2.5.6/setup.py", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/ujson", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/msgpack"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/ujson-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "msgpack", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "ruamel.yaml", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/ruamel-yaml-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "cloudpickle", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cloudpickle-srsly-2.5.6/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "thinc-10.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
@@ -1012,7 +1055,11 @@ components = []
 [[wheel]]
 filename = "dm_tree-0.1.10-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "b442a0c1e9d0960e0314a2e4af81fd328a87921b6d6db6dc41bfa420536884d6"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/tree/CMakeLists.txt", "https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/setup.py"] }
+components = [
+  { name = "abseil-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "duckdb-1.5.6-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
@@ -1067,7 +1114,15 @@ components = [
 [[wheel]]
 filename = "lightgbm-4.6.0-py3-none-manylinux2014_aarch64.whl"
 sha256 = "4d68712bbd2b57a0b14390cbf9376c1d5ed773fa2e71e099cac588703b590336"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils"] }
+components = [
+  { name = "LightGBM", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.so"] },
+  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "fmt", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
+  { name = "fast_double_parser", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
+  { name = "json11", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "yamc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "markupsafe-3.0.4-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
@@ -1115,7 +1170,17 @@ components = [
 [[wheel]]
 filename = "opendp-0.15.1-py3-none-manylinux_2_28_aarch64.whl"
 sha256 = "d0e3df48a6641dabd8b32c652be8c2b035debdb735b36bd08bbe36d75cc6bba5"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml"] }
+components = [
+  { name = "opendp", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = ["file:opendp/lib/libopendp.so"] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
 
 [[wheel]]
 filename = "pandas-2.3.3-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
@@ -1141,7 +1206,18 @@ components = [
 [[wheel]]
 filename = "polars_runtime_32-1.44.2-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
 sha256 = "bbf9b45040291dc1c6c588c837019c33557bde25ec536562a9cca9e1f6dfcc45"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml"] }
+components = [
+  { name = "polars", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
 
 [[wheel]]
 filename = "preshed-3.0.16-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
@@ -1151,7 +1227,11 @@ components = []
 [[wheel]]
 filename = "protobuf-7.37.0-cp310-abi3-manylinux2014_aarch64.whl"
 sha256 = "368db08a4a6eacc7e49aef867bda17fb7c41cf1e96acab55dd199647717a5a9c"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/protocolbuffers/protobuf/tree/v37.0/python", "https://github.com/protocolbuffers/protobuf/tree/v37.0/third_party", "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.0/MODULE.bazel"] }
+components = [
+  { name = "protobuf-upb", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:protobuf-7.37.0.dist-info/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "psutil-7.2.2-cp36-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
@@ -1277,7 +1357,13 @@ components = []
 [[wheel]]
 filename = "srsly-2.5.6-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
 sha256 = "1ead0bb80c2849226b896a814b68274536b730df9a53a5bac766e8092b7dcb05"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/srsly/tree/release-v2.5.6", "https://raw.githubusercontent.com/explosion/srsly/release-v2.5.6/setup.py", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/ujson", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/msgpack"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/ujson-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "msgpack", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "ruamel.yaml", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/ruamel-yaml-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "cloudpickle", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cloudpickle-srsly-2.5.6/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "thinc-10.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
@@ -1326,7 +1412,11 @@ components = []
 [[wheel]]
 filename = "dm_tree-0.1.10-cp312-cp312-macosx_10_13_universal2.whl"
 sha256 = "94af18e4fd22ce69eccae89eeed8ed498b6b4cc4957f4ed10b4160e59f620e1d"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/tree/CMakeLists.txt", "https://raw.githubusercontent.com/google-deepmind/tree/0.1.10/setup.py"] }
+components = [
+  { name = "abseil-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "duckdb-1.5.6-cp312-cp312-macosx_11_0_arm64.whl"
@@ -1380,7 +1470,15 @@ components = [
 [[wheel]]
 filename = "lightgbm-4.6.0-py3-none-macosx_12_0_arm64.whl"
 sha256 = "2dafd98d4e02b844ceb0b61450a660681076b1ea6c7adb8c566dfd66832aafad"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils"] }
+components = [
+  { name = "LightGBM", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.dylib"] },
+  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "fmt", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
+  { name = "fast_double_parser", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
+  { name = "json11", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "yamc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "markupsafe-3.0.4-cp312-cp312-macosx_11_0_arm64.whl"
@@ -1428,7 +1526,17 @@ components = [
 [[wheel]]
 filename = "opendp-0.15.1-cp310-abi3-macosx_11_0_arm64.whl"
 sha256 = "48c4038b2d946c83db0b6cf5b9f2a9331b2c09e7172a2fb00d51734563a52dd1"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml"] }
+components = [
+  { name = "opendp", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
 
 [[wheel]]
 filename = "pandas-2.3.3-cp312-cp312-macosx_11_0_arm64.whl"
@@ -1454,7 +1562,18 @@ components = [
 [[wheel]]
 filename = "polars_runtime_32-1.44.2-cp310-abi3-macosx_11_0_arm64.whl"
 sha256 = "e0fd43720c8222ae39919c8ff891636d53b352706087120e62f83544dd3ff782"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml"] }
+components = [
+  { name = "polars", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
+  { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+]
 
 [[wheel]]
 filename = "preshed-3.0.16-cp312-cp312-macosx_11_0_arm64.whl"
@@ -1464,7 +1583,11 @@ components = []
 [[wheel]]
 filename = "protobuf-7.37.0-cp310-abi3-macosx_10_9_universal2.whl"
 sha256 = "707d3e47a92fa0756dba406fef964afd19b43983dbeb95fda408c9915b78cd18"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/protocolbuffers/protobuf/tree/v37.0/python", "https://github.com/protocolbuffers/protobuf/tree/v37.0/third_party", "https://raw.githubusercontent.com/protocolbuffers/protobuf/v37.0/MODULE.bazel"] }
+components = [
+  { name = "protobuf-upb", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:protobuf-7.37.0.dist-info/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "psutil-7.2.2-cp36-abi3-macosx_11_0_arm64.whl"
@@ -1592,7 +1715,13 @@ components = []
 [[wheel]]
 filename = "srsly-2.5.6-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "f83c773e94bed633463b966b720c1f998c23959d41f34f95059ea81f9aff3b1d"
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/srsly/tree/release-v2.5.6", "https://raw.githubusercontent.com/explosion/srsly/release-v2.5.6/setup.py", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/ujson", "https://github.com/explosion/srsly/tree/release-v2.5.6/srsly/msgpack"] }
+components = [
+  { name = "ujson", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/ujson-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "msgpack", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
+  { name = "ruamel.yaml", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/ruamel-yaml-srsly-2.5.6/LICENSE", covers = [] },
+  { name = "cloudpickle", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cloudpickle-srsly-2.5.6/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "thinc-10.0.0-cp312-cp312-macosx_11_0_arm64.whl"
