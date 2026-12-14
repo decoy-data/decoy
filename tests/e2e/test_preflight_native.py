@@ -84,7 +84,24 @@ def test_preflight_warns_on_broken_companion(tmp_path: Path, monkeypatch: pytest
     payload = _json.loads(result.stdout)
     assert payload["native_companion"]["status"] == "warn"
     assert payload["native_companion"]["code"] == "kat-corrupt"
-    assert "falls back to Python" in payload["native_companion"]["message"]
+    message = payload["native_companion"]["message"]
+    assert "A default run refuses before reading rows" in message
+    assert "--no-native" in message
+    assert "falls back" not in message
+
+
+def test_preflight_absent_companion_message_gives_refusal_and_opt_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    _patch(monkeypatch, _status("absent", present=False, ok=False))
+    config = _eligible_config(tmp_path)
+    result = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
+    assert result.exit_code == 0, result.output
+    message = _json.loads(result.stdout)["native_companion"]["message"]
+    assert "not installed" in message
+    assert "A default run refuses before reading rows" in message
+    assert "--no-native" in message
+    assert "Python fallback" not in message
 
 
 def test_preflight_fail_on_warning_escalates_broken_companion(

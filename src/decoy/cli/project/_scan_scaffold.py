@@ -249,13 +249,13 @@ def report_scaffold(
         state.console.print(
             hint("Next:"),
             "check each line that ends with ?, remove the ? when it is right, then",
-            code_style(f"decoy validate config {next_ref}"),
+            code_style(_mask_secret_guidance.validate_command(next_ref)),
         )
         return True
     state.console.print(
         hint("Next:"),
         "read the # REVIEW: comments, edit as needed, then",
-        code_style(f"decoy validate config {next_ref}"),
+        code_style(_mask_secret_guidance.validate_command(next_ref)),
     )
     return True
 
@@ -285,7 +285,7 @@ def _target(descriptor: dict[str, Any], shown: Locator) -> dict[str, Any]:
     return {"type": "file", "format": file_format, "path": target_text(shown.path, file_format)}
 
 
-def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any]) -> str:
+def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any], filename: str) -> str:
     from decoy_engine.secret_providers import keyed_columns_for_config
 
     names = [p.path.name for p in shown]
@@ -297,20 +297,24 @@ def _header(shown: Sequence[Locator], detectors: str, config: dict[str, Any]) ->
         f"# Detectors that ran: {detectors}.",
         "# Read the # REVIEW: comment above each column before running.",
         "# When you are satisfied with the choices, delete the REVIEW comments",
-        "# and run `decoy validate config <this-file>` followed by `decoy run`.",
+        f"# and run `{_mask_secret_guidance.validate_command(filename)}`.",
         "#",
         "# Run `decoy explain pipeline` for the V2 pipeline shape.",
     ]
     text = "\n".join(lines) + "\n"
     keyed = keyed_columns_for_config(config)
+    if not keyed:
+        text += f"# Then run `{_mask_secret_guidance.run_command(filename, keyed=False)}`.\n"
     if keyed:
         keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
-        text += "#\n" + _mask_secret_guidance.YAML_COMMENT
+        text += "#\n" + _mask_secret_guidance.yaml_comment(filename)
         text += comment_text("Keyed columns: {names}.", names=keyed_names) + "\n"
     return text
 
 
-def _decoy_header(shown: Sequence[Locator], detectors: str, config: dict[str, Any]) -> list[str]:
+def _decoy_header(
+    shown: Sequence[Locator], detectors: str, config: dict[str, Any], filename: str
+) -> list[str]:
     """The comment lines above a `.decoy` scaffold. Every name goes through `comment_text`."""
     from decoy_engine.secret_providers import keyed_columns_for_config
 
@@ -330,7 +334,7 @@ def _decoy_header(shown: Sequence[Locator], detectors: str, config: dict[str, An
     if keyed:
         keyed_names = ", ".join(f"{k.table}.{k.column}" for k in keyed)
         lines.append("#")
-        lines += _mask_secret_guidance.DECOY_COMMENT.splitlines()
+        lines += _mask_secret_guidance.decoy_comment(filename).splitlines()
         lines.append(comment_text("Keyed columns: {names}.", names=keyed_names))
     return lines
 
@@ -382,7 +386,14 @@ def build_scaffold(
     members = detector_members(run.core)
     detectors = detectors_line(members)
     body = _render_or_refuse(
-        state, kind, config, starter.notes, list(shown.values()), detectors, decoy_text
+        state,
+        kind,
+        config,
+        starter.notes,
+        list(shown.values()),
+        detectors,
+        decoy_text,
+        _scaffold_filename(destination, kind),
     )
     _check_config(state, config)
     columns = sum(len(t["columns"]) for t in config["tables"])
@@ -405,6 +416,13 @@ def build_scaffold(
     )
 
 
+def _scaffold_filename(destination: Placement, kind: ScaffoldKind) -> str:
+    """The name the user will run: the chosen `-o` or member path, else the kind's default."""
+    if destination.yaml is not None:
+        return str(destination.yaml)
+    return f"pipeline.{kind}"
+
+
 def _render_or_refuse(
     state: OutputState,
     kind: ScaffoldKind,
@@ -413,6 +431,7 @@ def _render_or_refuse(
     shown: Sequence[Locator],
     detectors: str,
     decoy_text: DecoyText | None,
+    filename: str,
 ) -> str:
     """The scaffold text of `kind`, or a refusal that exits.
 
@@ -427,9 +446,13 @@ def _render_or_refuse(
             assert decoy_text is not None, "a .decoy scaffold needs decoy_text"
             check_names(config)
             check_text(*notes.values())
-            body = decoy_text(config, notes, header=_decoy_header(shown, detectors, config))
+            body = decoy_text(
+                config, notes, header=_decoy_header(shown, detectors, config, filename)
+            )
         else:
-            body = render_scaffold(config, notes, header=_header(shown, detectors, config))
+            body = render_scaffold(
+                config, notes, header=_header(shown, detectors, config, filename)
+            )
     except UnsafeNameError as exc:
         unsafe = exc
     except ScaffoldError as exc:

@@ -3,20 +3,48 @@
 Decoy ships as a **signed, self-contained, per-platform bundle** served from Decoy, not
 from public PyPI. One command lays down a managed runtime (a bundled Python + the matched
 engine, native companion, and CLI) and puts a `decoy` launcher on your PATH. You do not
-bring your own Python, and a fast native run is guaranteed: every bundle ships the
+bring your own Python, and a healthy native companion is guaranteed: every bundle ships the
 platform-matched Rust companion and refuses loudly if it is missing, rather than silently
 dropping to the slow path.
 
 > License: the engine and CLI ship under FSL-1.1-ALv2 (see [LICENSING.md](../LICENSING.md)).
 > Public `pip install` is not the install path today.
 
+## Install methods
+
+| Method | For | What it includes | What it needs | Details |
+| --- | --- | --- | --- | --- |
+| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine` and the platform-matched native companion. No optional packages: the bundle holds the base install only (see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 1 GB of free disk | [Quick install](#quick-install) |
+| Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
+| Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
+| From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
+
+Public `pip install` is not an install path. The website download methods need the
+installer and bundle files at the addresses in this guide. If the Quick install command
+reports that the file is not found, those files are not at that address.
+
+**What the recommended method includes, checked against the build.** The bundle builder
+installs `decoy-cli`, `decoy-engine` and `decoy-engine-native` and nothing else from the
+project (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed runtime locks are
+compiled from `pyproject.toml` with no extras
+(`scripts/dev/lock.sh`, `compile_release`). So a bundle has the native companion, and it
+does not carry the optional packages:
+
+| Package set | In the bundle | How to get it |
+| --- | --- | --- |
+| `cloud` (S3 and GCS SDKs) | No | In a source install, run `python -m pip install -e './decoy[cloud]'` from the parent directory. The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
+| `ner` (spaCy and a model, for text PII detection) | No | `decoy models install ner` refuses on a bundle install. Name detection needs a source install today: activate the source virtual environment, then run it there (offline: `--from <wheel dir>`) |
+| `otel` (trace export for `--otel-endpoint`) | No | `python -m pip install -e './decoy[otel]'` in a source install (see [Optional tracing extra](#optional-tracing-extra)) |
+| `vault` | No | Nothing to install. The set is an alias and adds nothing |
+
+The recommended path is the website download with the native companion. The bundle gives
+you the companion. It does not yet carry the optional package sets above.
+
 ## Quick install
 
-Linux / macOS: once the download is live, this command fetches the install script from
-`trydecoy.com`, checks the bundle checksum and signature, installs the bundle and puts the
-`decoy` launcher in a directory it names.
-
-The download is not published yet. The command below does not work until it is.
+Linux / macOS: this command fetches the install script from `trydecoy.com`, checks the bundle
+checksum and signature, installs the bundle and puts the `decoy` launcher in a directory it names.
+The download is not published yet. Until it is, use [Install from source](#install-from-source).
 
 ```sh
 curl -LsSf https://trydecoy.com/cli/install.sh | sh
@@ -24,17 +52,17 @@ curl -LsSf https://trydecoy.com/cli/install.sh | sh
 
 Windows is **not supported at launch** (see Supported platforms below).
 
-If the installer prints an `export PATH=...` line, the launcher directory is not on your `PATH`
-yet. Run that line, or add it to your shell profile and restart your shell. If it prints no such
+If the installer prints a line that holds `export PATH=...`, the launcher directory is not on your `PATH`
+yet. Copy only the part that starts with `export PATH=` (for the default install, `export PATH="$HOME/.local/bin:$PATH"`) and run it, or add it to your shell profile and restart your shell. If it prints no such
 line, you can go on. Then check the install:
 
 ```sh
 decoy --version
-decoy doctor
+decoy info
 ```
 
-`decoy doctor` confirms the bundled Python, the engine, and a **present, healthy** native
-companion.
+`decoy info` prints `native: present, healthy` when the native companion works. Use
+`decoy doctor` for runtime diagnostics.
 
 ## Supported platforms
 
@@ -57,14 +85,14 @@ Polars / DuckDB / PyArrow and the native companion).
 ## System prerequisites
 
 The installer is a POSIX `sh` script. It does not need Python, but it needs these tools on
-the host and stops with `required tool not found` when one is missing:
+the host and stops with `required tool not found` when `openssl`, `tar` or `mktemp` is missing. A missing `curl` stops the quick command before it fetches the script:
 
 - `openssl` 3.0 or newer, to check the signatures. The installer runs `openssl pkeyutl -verify -rawin` with Ed25519, which OpenSSL 1.1.1 cannot do. Check yours with `openssl version`;
 - `tar` and `mktemp`;
 - `sha256sum` or `shasum`, to check the checksum;
 - `curl`, to run the quick install and uninstall commands in this guide. The installer itself falls back to `wget` for its own downloads. The offline install below needs neither one.
 
-You also need about 650 MB of free disk space and write access to `~/.decoy` and
+You also need about 1 GB of free disk space (the download of about 290 MB stays while the 600-650 MB runtime is extracted; the installed runtime alone is about 650 MB) and write access to `~/.decoy` and
 `~/.local/bin`, or to the directories you name with `DECOY_HOME` and `DECOY_BIN_DIR`.
 
 ## What the installer verifies
@@ -89,7 +117,7 @@ installer and `decoy upgrade`: a correctly signed document of any schema other t
 `cli-version-document/v1` is refused, and a version the document lists as **yanked** is
 refused whether it is the latest or an explicit `--version` pin. The extracted bundle must
 declare the requested version and this host's target; a mismatch is refused before the
-bundle's interpreter is run and before any version directory is staged.
+new runtime is made current.
 
 **Where the SHA-256 checksum is (and is not) signed.** The checksum is *not* a universal
 signed sidecar:
@@ -108,8 +136,10 @@ checked there (no network by design); the pinned-key signature is still enforced
 **Run-time companion enforcement.** The native companion is re-checked on every
 invocation of a *managed* runtime, not only at install: if it is removed or becomes
 ABI-mismatched afterwards, every command except `decoy upgrade` (the repair path) and
-`--version`/`--help` refuses loudly with exit code 3 and points at `decoy upgrade --force`.
-A pip/dev install is never guarded; it keeps the engine's optional-accelerator contract.
+`--version`/`--help` refuses loudly with exit code 3. Repair it with `decoy upgrade --version "<installed-version>" --force`; read the version from `decoy --version`. Without `--version`, `decoy upgrade` picks the latest release. A guard message or the installer may name a bare `upgrade --force`; add `--version` to repair the same version. If the PATH launcher is missing, use the runtime path that the installer prints: run that executable with `--version`, then run the same executable with `upgrade --version "<installed-version>" --force`.
+This guard covers a managed runtime only. It does not apply to a pip or dev install. A default
+`decoy run` on such an install still refuses when the companion is absent; see
+[Install from source](#install-from-source).
 
 ## Upgrading
 
@@ -121,7 +151,7 @@ you here). Every upgrade and same-version repair goes through `decoy upgrade`:
 decoy upgrade          # upgrade to the latest release if one is available
 decoy upgrade --check  # report only; change nothing
 decoy upgrade --version "0.2.0"   # install a specific version (pin or downgrade)
-decoy upgrade --force  # reinstall/repair the current version from verified bits
+decoy upgrade --version "<installed-version>" --force  # reinstall/repair that version from verified bits
 ```
 
 `decoy upgrade` re-runs the same verified install against the hosted version endpoint,
@@ -147,7 +177,7 @@ network access and works with no network. It still requires a pinned release key
 with the unresolved placeholder refuses), and it re-verifies the retained runtime's signed
 manifest and native self-check before flipping. It does **not** consult the yank list (that
 needs the network): activating a retained version that was yanked after you installed it is
-allowed, and `decoy upgrade --check` online reports the yank. Add `--force` to re-download
+allowed. `decoy upgrade --check` reports only the current version, the latest version and whether a newer one exists; it does not report the yank state of a retained version. Add `--force` to re-download
 and re-verify instead.
 
 **Guarantee.** Install, upgrade and rollback are interruption-safe on supported POSIX
@@ -338,16 +368,18 @@ that version is retained, this needs no network (see Offline-rollback policy abo
 
 The quick install pipes the script to `sh` and leaves no installer on disk, so the command
 below downloads it to a temporary file, runs its `uninstall` action and deletes the file. It
-writes nothing into your current folder. If the download or the uninstall fails, the command exits with that failure's status and still deletes the temporary file. Run it from the folder where you ran the install, and
-set the same `DECOY_HOME` and `DECOY_BIN_DIR` you installed with, if you set any. A relative
-path in either setting is read from the folder you run this in:
+writes nothing into your current folder. If the download or the uninstall fails, the command exits with that failure's status and still deletes the temporary file. Before you run it, `export` the same `DECOY_HOME` and `DECOY_BIN_DIR` you installed with, if you
+set any, as absolute paths. A plain shell assignment is not enough: the installer runs in a
+child shell and falls back to `~/.decoy` and `~/.local/bin` without an `export`. A relative path
+is read from the folder you run this in, so use the absolute path of the original install:
 
 ```sh
 (tmp="$(mktemp -d)" && trap 'rm -rf "$tmp"' EXIT && curl -LsSf https://trydecoy.com/cli/install.sh -o "$tmp/install.sh" && sh "$tmp/install.sh" uninstall)
 ```
 
-This removes `~/.decoy` and the `decoy` launcher (or the directories you named with
-`DECOY_HOME` and `DECOY_BIN_DIR`). Remove the PATH line from your shell profile if you
+This removes the install home (`~/.decoy`, or `DECOY_HOME`) and the `decoy` file inside the
+launcher directory (`~/.local/bin`, or `DECOY_BIN_DIR`). The whole install home is removed recursively. A launcher directory outside the home
+survives, minus its `decoy` file. If `DECOY_BIN_DIR` is inside `DECOY_HOME`, it goes too. Remove the PATH line from your shell profile if you
 added one.
 
 ## Leftover scratch after an interrupted run
@@ -380,9 +412,11 @@ neither counts nor removes them. Remove one only when no Decoy process of your u
 ## Install from source
 
 Use this path to read, test or change Decoy. It is not the supported way to run Decoy.
-A source install does not carry the signed bundle: it has no bundled Python and no
-verified native companion, so the engine keeps its optional-accelerator behavior and runs
-can be slower. Use the bundle above for real work.
+A source install does not carry the signed bundle: it has no bundled Python and no native
+companion. A default `decoy run` then refuses before it reads any row, with the reason code
+`native_required_absent`. Add `--no-native` to run on the Python path, which can be slower.
+Or install a companion built from the pinned engine tag (see "Optional native companion"
+below). Use the bundle above for real work.
 
 You need `git` and Python 3.12 (3.10 and 3.11 also work with engine 0.28.x). The engine
 refuses Python 3.13 and newer, so do not use a newer `python3` from your `PATH`. Name the
@@ -417,6 +451,36 @@ python -m pip install -e './decoy-engine' -e './decoy'
 decoy --version
 ```
 
+Run a pipeline from this install with the Python path:
+
+```sh
+decoy run pipeline.yaml --no-native
+```
+
+If the pipeline has a keyed strategy (`hash`, `fpe` or `date_shift`) and sets no
+`global_settings.mask_secret_ref` (a scaffold from `decoy init` does not), pass a mask secret:
+
+```sh
+export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+decoy run pipeline.yaml --no-native --mask-secret env:DECOY_MASK_SECRET
+```
+
+If the pipeline already sets `global_settings.mask_secret_ref`, do not pass `--mask-secret`: the
+run refuses a second reference.
+
+## Optional native companion
+
+To run without `--no-native`, build the companion from the same engine checkout. Install the
+Rust toolchain that the file `decoy-engine/decoy-engine-native/rust-toolchain.toml` pins, then
+run this from the parent directory with the virtual environment active:
+
+```sh
+python -m pip install ./decoy-engine/decoy-engine-native
+decoy info
+```
+
+`decoy info` prints `native: present, healthy` when the build worked.
+
 ## Optional tracing extra
 
 `decoy run --otel-endpoint` exports traces. It needs the `otel` extra, which a source
@@ -431,7 +495,7 @@ python -m pip install -e './decoy[otel]'
 
 ```
 ~/.decoy/
-  versions/<version>/   one extracted bundle (python/, decoy launcher, wheels, manifest)
+  versions/<version>/   one extracted bundle (python/ with the wheels installed in it, decoy launcher, manifest)
   current -> versions/<version>   the live runtime (the atomic swap point)
   cache/                update-check cache
 ~/.local/bin/decoy      the launcher on PATH (POSIX)
