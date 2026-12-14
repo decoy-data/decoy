@@ -12,6 +12,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import build_bundle
 from packaging_tools._verified_install import StepFailed
+from packaging_tools.stage_licences import check_runtime_record
 from tests.unit.release._stage_fixture import (
     MODEL_PIN,
     load_rel_inputs,
@@ -41,6 +42,16 @@ NAMES_SIGNED: list[str] = [
     f"{TOP}/python/lib/python3.12/site-packages",
     f"{TOP}/python/lib/python3.12/site-packages/decoy",
     f"{TOP}/python/lib/python3.12/site-packages/decoy/__init__.py",
+]
+# The interpreter's reviewed licence texts, copied into every stage.
+RUNTIME_NOTICES: list[str] = [
+    f"{TOP}/THIRD_PARTY_LICENSES",
+    f"{TOP}/THIRD_PARTY_LICENSES/components",
+    *(
+        f"{TOP}/THIRD_PARTY_LICENSES/components/{text.parent.name}{tail}"
+        for text in check_runtime_record("linux-x86_64")
+        for tail in ("", f"/{text.name}")
+    ),
 ]
 NAMES_UNSIGNED: list[str] = [
     f"{TOP}/BUNDLE_INFO.json",
@@ -260,7 +271,7 @@ def test_archive_member_order_is_the_recorded_one(parts, tmp_path, signed, names
         _sealed(stage)
     done = build_bundle.finish_bundle(stage, out_dir=tmp_path / "a", private_key=key)
     with tarfile.open(done["tarball"]) as tar:
-        assert tar.getnames() == names
+        assert tar.getnames() == sorted([*names, *RUNTIME_NOTICES])
 
 
 def test_packed_stage_keeps_the_exec_bit_in_the_archive(parts, rel, tmp_path):

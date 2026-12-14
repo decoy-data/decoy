@@ -1781,3 +1781,84 @@ filename = "wrapt-2.5.2-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "e57d79e3338b3cecee1dd80d6ef8f945f8ea7b92f0d8d5591f840ffa0afc14dc"
 review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/GrahamDumpleton/wrapt/tree/2.5.2", "https://raw.githubusercontent.com/GrahamDumpleton/wrapt/2.5.2/setup.py"] }
 components = []
+
+# The bundled interpreter: one `[[runtime]]` row per target, keyed by the sha256 of the pinned
+# python-build-standalone archive (the `python-<target>` entry of `[[binary_tool]]` in
+# ci/install-policy.toml). It is a review record like a `[[wheel]]` row, for an artifact that is not a
+# wheel: `review` is the reviewer's, `components` are the third-party libraries python-build-standalone
+# 20261124 builds into the interpreter, each with its staged text. A pinned archive with no complete
+# row refuses the stage (`check_runtime_record`). Berkeley DB (Sleepycat) is linked into the `_dbm`
+# module only; the stage removes `lib-dynload/_dbm*.so`, so it has no row here. Every target lists
+# the same components: a notice for a library a target does not link is harmless, a missing one is not.
+
+[[runtime]]
+target = "linux-x86_64"
+sha256 = "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["python-build-standalone 20261124 LICENSE.* files"] }
+components = [
+  { name = "bzip2", spdx = "bzip2-1.0.6", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-bzip2-1.0.8/LICENSE", covers = [] },
+  { name = "cpython", spdx = "PSF-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-cpython-3.12.16/LICENSE", covers = [] },
+  { name = "expat", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-expat-2.11.0/LICENSE", covers = [] },
+  { name = "libX11", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libX11-1.8.14/LICENSE", covers = [] },
+  { name = "libXau", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libXau-1.0.12/LICENSE", covers = [] },
+  { name = "libedit", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libedit-20260512-3.1/LICENSE", covers = [] },
+  { name = "libffi", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libffi-3.8.1/LICENSE", covers = [] },
+  { name = "liblzma", spdx = "0BSD", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-liblzma-5.8.4/LICENSE", covers = [] },
+  { name = "libuuid", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libuuid-1.0.3/LICENSE", covers = [] },
+  { name = "libxcb", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libxcb-1.17.0/LICENSE", covers = [] },
+  { name = "mpdecimal", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-mpdecimal-4.0.0/LICENSE", covers = [] },
+  { name = "ncurses", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-ncurses-6.5/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-openssl-3-3.5.9/LICENSE", covers = [] },
+  { name = "sqlite", spdx = "LicenseRef-Public-Domain", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-sqlite-3.54.1/LICENSE", covers = [] },
+  { name = "tcl", spdx = "TCL", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-tcl-9.0.4/LICENSE", covers = [] },
+  { name = "tix", spdx = "TCL", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-tix-8.4.3.6/LICENSE", covers = [] },
+  { name = "zlib", spdx = "Zlib", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-zlib-1.4/LICENSE", covers = [] },
+]
+
+[[runtime]]
+target = "linux-aarch64"
+sha256 = "2e6b3576f96d5b8861e4c265ea6db3d19eb24027bbd6c22f044544989444b20b"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["python-build-standalone 20261124 LICENSE.* files"] }
+components = [
+  { name = "bzip2", spdx = "bzip2-1.0.6", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-bzip2-1.0.8/LICENSE", covers = [] },
+  { name = "cpython", spdx = "PSF-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-cpython-3.12.16/LICENSE", covers = [] },
+  { name = "expat", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-expat-2.11.0/LICENSE", covers = [] },
+  { name = "libX11", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libX11-1.8.14/LICENSE", covers = [] },
+  { name = "libXau", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libXau-1.0.12/LICENSE", covers = [] },
+  { name = "libedit", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libedit-20260512-3.1/LICENSE", covers = [] },
+  { name = "libffi", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libffi-3.8.1/LICENSE", covers = [] },
+  { name = "liblzma", spdx = "0BSD", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-liblzma-5.8.4/LICENSE", covers = [] },
+  { name = "libuuid", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libuuid-1.0.3/LICENSE", covers = [] },
+  { name = "libxcb", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libxcb-1.17.0/LICENSE", covers = [] },
+  { name = "mpdecimal", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-mpdecimal-4.0.0/LICENSE", covers = [] },
+  { name = "ncurses", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-ncurses-6.5/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-openssl-3-3.5.9/LICENSE", covers = [] },
+  { name = "sqlite", spdx = "LicenseRef-Public-Domain", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-sqlite-3.54.1/LICENSE", covers = [] },
+  { name = "tcl", spdx = "TCL", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-tcl-9.0.4/LICENSE", covers = [] },
+  { name = "tix", spdx = "TCL", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-tix-8.4.3.6/LICENSE", covers = [] },
+  { name = "zlib", spdx = "Zlib", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-zlib-1.4/LICENSE", covers = [] },
+]
+
+[[runtime]]
+target = "macos-arm64"
+sha256 = "431b99a9c2cdd37ad9b06e425be0e520d2dbce0552abe454257abef592fe3634"
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["python-build-standalone 20261124 LICENSE.* files"] }
+components = [
+  { name = "bzip2", spdx = "bzip2-1.0.6", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-bzip2-1.0.8/LICENSE", covers = [] },
+  { name = "cpython", spdx = "PSF-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-cpython-3.12.16/LICENSE", covers = [] },
+  { name = "expat", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-expat-2.11.0/LICENSE", covers = [] },
+  { name = "libX11", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libX11-1.8.14/LICENSE", covers = [] },
+  { name = "libXau", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libXau-1.0.12/LICENSE", covers = [] },
+  { name = "libedit", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libedit-20260512-3.1/LICENSE", covers = [] },
+  { name = "libffi", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libffi-3.8.1/LICENSE", covers = [] },
+  { name = "liblzma", spdx = "0BSD", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-liblzma-5.8.4/LICENSE", covers = [] },
+  { name = "libuuid", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libuuid-1.0.3/LICENSE", covers = [] },
+  { name = "libxcb", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-libxcb-1.17.0/LICENSE", covers = [] },
+  { name = "mpdecimal", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-mpdecimal-4.0.0/LICENSE", covers = [] },
+  { name = "ncurses", spdx = "X11", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-ncurses-6.5/LICENSE", covers = [] },
+  { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-openssl-3-3.5.9/LICENSE", covers = [] },
+  { name = "sqlite", spdx = "LicenseRef-Public-Domain", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-sqlite-3.54.1/LICENSE", covers = [] },
+  { name = "tcl", spdx = "TCL", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-tcl-9.0.4/LICENSE", covers = [] },
+  { name = "tix", spdx = "TCL", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-tix-8.4.3.6/LICENSE", covers = [] },
+  { name = "zlib", spdx = "Zlib", disposition = "approved", approval = "not_required", text = "staged:components/cpython-standalone-zlib-1.4/LICENSE", covers = [] },
+]

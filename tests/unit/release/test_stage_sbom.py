@@ -243,6 +243,7 @@ def test_the_stage_carries_the_sbom_and_the_legal_files(built, monkeypatch):
         "BUNDLE_INFO.json",
         "LICENSE.md",
         "NOTICE",
+        "THIRD_PARTY_LICENSES",
         "decoy",
         "manifest.json",
         "python",

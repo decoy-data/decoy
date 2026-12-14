@@ -44,8 +44,10 @@ from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
 from packaging_tools.stage_licences import (
+    check_runtime_record,
     check_stage_carries_wheel_notices,
     check_wheel_inventory,
+    remove_unused_runtime_modules,
     stage_component_texts,
     stage_missing_licences,
 )
@@ -372,8 +374,9 @@ def assemble_stage(
     python_dir = stage / "python"
     _copy_interpreter(python_src, python_dir)
     _clear_externally_managed(python_dir)
+    remove_unused_runtime_modules(python_dir)
     python_bin = python_dir / "bin" / "python3"
-    component_texts = check_wheel_inventory(wheels_dir)
+    component_texts = check_runtime_record(target) + check_wheel_inventory(wheels_dir)
     _install_wheels(python_bin, wheels_dir, version, native_version, ner_model=ner_model)
     check_stage_carries_wheel_notices(stage, wheels_dir)
     _normalize_bin_shebangs(python_dir / "bin", python_bin)

@@ -40,16 +40,21 @@ PERMISSIVE = frozenset(
         "Unicode-DFS-2016",
         "Unlicense",
         "Zlib",
-        "LicenseRef-Public-Domain",  # MurmurHash2-3 (murmurhash), MurmurHash3 (scikit-learn)
-        "CDLA-Permissive-2.0",  # webpki-roots (polars)
-        "bzip2-1.0.6",  # bzip2 (pyarrow)
-        "curl",  # curl (pyarrow)
-        "Qhull",  # Qhull (scipy)
-        "BSD-3-Clause-LBNL",  # xsf (scipy)
-        "TCL",  # CPython runtime (python-build-standalone)
-        "X11",  # CPython runtime (python-build-standalone)
     }
 )
+# Permissive ids the reviewer recorded on wheel and runtime components, beyond the build's own set.
+# They are not in `stage_licences.PERMISSIVE`: that set decides which SBOM components need a claim,
+# and widening it would change what the build demands of each wheel.
+REVIEWED_PERMISSIVE = PERMISSIVE | {
+    "LicenseRef-Public-Domain",  # MurmurHash2-3 (murmurhash), MurmurHash3 (scikit-learn)
+    "CDLA-Permissive-2.0",  # webpki-roots (polars)
+    "bzip2-1.0.6",  # bzip2 (pyarrow)
+    "curl",  # curl (pyarrow)
+    "Qhull",  # Qhull (scipy)
+    "BSD-3-Clause-LBNL",  # xsf (scipy)
+    "TCL",  # CPython runtime (python-build-standalone)
+    "X11",  # CPython runtime (python-build-standalone)
+}
 # Licences that ship only on a row with disposition approved_with_notice and a notice.
 NOTICE_REQUIRED = frozenset({"MPL-2.0", "LGPL-2.1-or-later"})
 # The one row that also needs a dated owner approval and an upstream source location.
@@ -138,7 +143,10 @@ def test_every_wheel_row_has_a_known_state_and_a_permissive_row_is_really_permis
             tokens = {t for t in _TOKEN.findall(c["spdx"]) if t not in ("AND", "OR", "WITH")}
             if c["disposition"] == "approved":
                 assert c["approval"] == "not_required"
-                assert tokens <= PERMISSIVE | {"BSD-3-Clause-Open-MPI", "LLVM-exception"}, c
+                assert tokens <= REVIEWED_PERMISSIVE | {
+                    "BSD-3-Clause-Open-MPI",
+                    "LLVM-exception",
+                }, c
             else:
                 assert c["disposition"] == "approved_with_notice"
                 assert c["approval"] == "pending_owner_approval" or c["approval"].startswith(
@@ -147,6 +155,15 @@ def test_every_wheel_row_has_a_known_state_and_a_permissive_row_is_really_permis
 
 
 OWNER_GCC_APPROVAL = "owner 2026-12-14 BUNDLE-LICENCES-2"
+
+
+def test_every_runtime_component_is_permissive_and_approved_without_sign_off() -> None:
+    assert len(ALLOWLIST["runtime"]) == 3
+    for row in ALLOWLIST["runtime"]:
+        for c in row["components"]:
+            tokens = {t for t in _TOKEN.findall(c["spdx"]) if t not in ("AND", "OR", "WITH")}
+            assert tokens <= REVIEWED_PERMISSIVE, c
+            assert (c["disposition"], c["approval"]) == ("approved", "not_required"), c
 
 
 def test_the_gcc_runtime_components_carry_the_owner_approval_and_eigen_is_pending() -> None:

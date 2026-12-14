@@ -43,6 +43,7 @@ else:
     import tomli as tomllib
 
 LICENCES_TOML = Path(__file__).resolve().parent / "licences.toml"
+INSTALL_POLICY = Path(__file__).resolve().parents[1] / "ci" / "install-policy.toml"
 STAGED_DIR = Path(__file__).resolve().parent / "staged_licences"
 STAGE_LICENCE_DIR = "THIRD_PARTY_LICENSES"
 _LICENCE_PREFIXES = ("LICEN", "COPYING")
@@ -175,7 +176,7 @@ def wheel_evidence(archive: zipfile.ZipFile) -> set[str]:
     return evidence
 
 
-def _review_ok(review: object) -> bool:
+def _review_ok(review: object, *, urls: bool = True) -> bool:
     if not isinstance(review, dict):
         return False
     upstream = review.get("upstream")
@@ -183,7 +184,8 @@ def _review_ok(review: object) -> bool:
         all(isinstance(review.get(k), str) and review[k].strip() for k in ("by", "date"))
         and isinstance(upstream, list)
         and bool(upstream)
-        and all(isinstance(u, str) and u.startswith("https://") for u in upstream)
+        and all(isinstance(u, str) and bool(u.strip()) for u in upstream)
+        and (not urls or all(u.startswith("https://") for u in upstream))
     )
 
 
@@ -234,6 +236,60 @@ def check_wheel_inventory(
             raise StepFailed("bundle_legal_file_missing") from None
         shipped += [t for t in texts if t is not None]
     return shipped
+
+
+def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
+    """The sha256 of the python-build-standalone archive pinned for ``target`` (the
+    `python-<target>` entry of `[[binary_tool]]` in the install policy)."""
+    entries = tomllib.loads(policy.read_text(encoding="utf-8")).get("binary_tool", [])
+    pinned = [e.get("sha256") for e in entries if e.get("name") == f"python-{target}"]
+    if len(pinned) != 1 or not isinstance(pinned[0], str):
+        raise StepFailed("bundle_legal_file_missing")
+    return pinned[0]
+
+
+def check_runtime_record(
+    target: str,
+    *,
+    allowlist: Path = LICENCES_TOML,
+    policy: Path = INSTALL_POLICY,
+    staged: Path = STAGED_DIR,
+) -> list[Path]:
+    """The interpreter archive pinned for ``target`` has one reviewed `[[runtime]]` row (keyed by
+    its sha256), and every component of that row is approved and has its non-empty staged text. The
+    row stands in for the wheel's own licence files, which an interpreter archive does not carry.
+    Returns the staged texts the bundle must ship."""
+    digest = pinned_runtime_sha256(target, policy=policy)
+    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("runtime", [])
+    matching = [r for r in rows if r.get("sha256") == digest and r.get("target") == target]
+    if len(matching) != 1 or not _review_ok(matching[0].get("review"), urls=False):
+        raise StepFailed("bundle_legal_file_missing")
+    components = matching[0].get("components", [])
+    if not components or not all(component_approved(c) for c in components):
+        raise StepFailed("bundle_legal_file_missing")
+    texts = []
+    for component in components:
+        kind, _, name = str(component.get("text", "")).partition(":")
+        path = staged / name
+        if kind != "staged" or not _has_text(path):
+            raise StepFailed("bundle_legal_file_missing")
+        texts.append(path)
+    return texts
+
+
+# Interpreter modules the stage removes. `_dbm` statically links Berkeley DB (Sleepycat licence,
+# not permissive); Decoy never imports dbm, so the module goes instead of the licence being accepted.
+UNUSED_RUNTIME_MODULES = ("_dbm*.so",)
+
+
+def remove_unused_runtime_modules(python_dir: Path) -> None:
+    """Delete `lib-dynload/<module>` for each module in UNUSED_RUNTIME_MODULES, then refuse the
+    stage if one is still there."""
+    for pattern in UNUSED_RUNTIME_MODULES:
+        for module in python_dir.glob(f"lib/python3.*/lib-dynload/{pattern}"):
+            module.unlink()
+        if any(python_dir.glob(f"lib/python3.*/lib-dynload/{pattern}")):
+            raise StepFailed("bundle_legal_file_missing")
 
 
 def worksheet(wheels_dir: Path) -> str:
