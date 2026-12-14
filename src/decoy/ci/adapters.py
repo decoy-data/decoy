@@ -212,7 +212,7 @@ def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) ->
 
 
 # ---------------------------------------------------------------------------
-# Evidence (cli-local-1 manifests) over the existing typed verifier
+# Evidence (cli-evidence/v1 manifests, cli-local-1 read) over the existing typed verifier
 # ---------------------------------------------------------------------------
 
 

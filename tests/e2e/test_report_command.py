@@ -183,7 +183,7 @@ def test_report_summarize_exits_0(tmp_path: Path) -> None:
     )
     output = result.output
     # Key fields should appear
-    assert "cli-local-1" in output or "pipeline" in output.lower() or "run" in output.lower()
+    assert "cli-evidence/v1" in output or "pipeline" in output.lower() or "run" in output.lower()
 
 
 # ---------------------------------------------------------------------------

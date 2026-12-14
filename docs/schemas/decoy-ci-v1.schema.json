@@ -79,7 +79,7 @@
     },
     "EvidenceCheck": {
       "additionalProperties": false,
-      "description": "Verify a cli-local-1 evidence manifest with the `report verify` fingerprint check.",
+      "description": "Verify a cli-evidence/v1 (or older cli-local-1) evidence manifest with the `report verify` fingerprint check.",
       "properties": {
         "id": {
           "pattern": "^[a-z][a-z0-9_.-]{0,63}$",

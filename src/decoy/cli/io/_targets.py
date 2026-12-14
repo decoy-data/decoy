@@ -574,7 +574,7 @@ def _write_table(
     with target.stage(path) as tmp:
         if isinstance(data, pd.DataFrame) and fmt == "csv":
             with open_csv_sink(tmp, named, member_mode=target.member_mode) as sink:
-                data.to_csv(sink, index=False)
+                data.to_csv(sink, index=False, lineterminator="\n")
         elif fmt == "csv":
             with (
                 open_csv_sink(tmp, named, member_mode=target.member_mode) as sink,

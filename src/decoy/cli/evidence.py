@@ -16,7 +16,8 @@ UNKEYED SHA-256 check: it catches accidental change, not a tamperer who recomput
 signing is platform R4; same limit as decoy-platform `api/evidence/hashing.py`). The manifest
 never holds row values.
 
-Evidence manifest schema version: "cli-local-1"
+Evidence manifest schema version: "cli-evidence/v1". A reader also accepts "cli-local-1", the
+tag runs wrote before the rename; no writer stamps it.
 
 Output entry format keys (additive to cli-local-1)
 --------------------------------------------------
@@ -86,7 +87,9 @@ from decoy.safe_url import (
     remote_location,
 )
 
-_SCHEMA_VERSION = "cli-local-1"
+_SCHEMA_VERSION = "cli-evidence/v1"
+# Tags a reader accepts: the one the writer stamps, and the one older runs left on disk.
+_READ_SCHEMA_VERSIONS: tuple[str, ...] = (_SCHEMA_VERSION, "cli-local-1")
 PATH_BASE_PROJECT = "project"
 
 # Fields stripped before computing manifest_hash. Mirrors the platform's
@@ -255,7 +258,7 @@ def build_manifest(
     The manifest records versions, run metadata, the pipeline fingerprint, per-table input and
     output fingerprints (sha256:<hex> and size), timings, engine quality warnings, the per-column
     strategy summary and a manifest_hash over all of it. Raw row values, secrets, key material
-    and PII samples are NEVER included (the `no_raw_values` test). Schema ``cli-local-1``,
+    and PII samples are NEVER included (the `no_raw_values` test). Schema ``cli-evidence/v1``,
     producer ``"decoy-cli"``. Only the success path calls this; a failed run leaves none.
     """
     pipeline_fingerprint = hash_file(pipeline_path)
@@ -465,8 +468,8 @@ def check_manifest(manifest: Any) -> dict[str, Any]:
             "malformed", "evidence manifest is malformed: the top level must be a JSON object."
         )
     _check_fields(manifest, _FIELDS, "")
-    if manifest["schema_version"] != _SCHEMA_VERSION:
-        raise _malformed("schema_version", f"must be {_SCHEMA_VERSION}")
+    if manifest["schema_version"] not in _READ_SCHEMA_VERSIONS:
+        raise _malformed("schema_version", f"must be {' or '.join(_READ_SCHEMA_VERSIONS)}")
     if manifest.get("path_base", PATH_BASE_PROJECT) != PATH_BASE_PROJECT:
         raise _malformed("path_base", f"must be absent or {PATH_BASE_PROJECT}")
     if "path_base" in manifest and "project_manifest" not in manifest:
