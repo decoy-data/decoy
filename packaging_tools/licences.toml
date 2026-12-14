@@ -656,8 +656,9 @@ disposition = "approved"
 # A component is approved when its disposition is "approved" (permissive licence, approval
 # "not_required") or "approved_with_notice" with an approval starting "owner ".
 # STATUS: the GCC runtime components (GPL-3.0-or-later WITH GCC-exception-3.1) and libquadmath
-# (LGPL-2.1-or-later) carry "owner 2026-12-14 BUNDLE-LICENCES-2". Eigen (MPL-2.0, in lightgbm) is
-# still "pending_owner_approval" until the owner answers BUNDLE-EIGEN-MPL.
+# (LGPL-2.1-or-later) carry "owner 2026-12-14 BUNDLE-LICENCES-2". Eigen (MPL-2.0, in lightgbm)
+# carries "owner 2026-12-14 BUNDLE-EIGEN-MPL". The Bison parser skeleton in duckdb
+# (GPL-2.0-or-later WITH Bison-exception-2.2) is "pending_owner_approval".
 # A repin changes the filename and the hash, so it needs a fresh row and a fresh review.
 # The Decoy native companion wheel is exempt by name: it is built and signed by this project.
 
@@ -713,7 +714,7 @@ components = [
 [[wheel]]
 filename = "duckdb-1.5.6-cp312-cp312-manylinux_2_26_x86_64.manylinux_2_28_x86_64.whl"
 sha256 = "bc9619ed7d4ffa117b5155d84b44794366bb6635178d78ed5e13a6024845c757"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
 components = [
   { name = "duckdb", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:duckdb-1.5.6.dist-info/licenses/LICENSE", covers = [] },
   { name = "brotli", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-brotli-1.5.6/LICENSE", covers = [] },
@@ -739,11 +740,15 @@ components = [
   { name = "snappy", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-snappy-1.5.6/LICENSE", covers = [] },
   { name = "tdigest", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-tdigest-1.5.6/LICENSE", covers = [] },
   { name = "thrift", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
-  { name = "utf8proc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
   { name = "vergesort", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-vergesort-1.5.6/LICENSE", covers = [] },
   { name = "yyjson", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-yyjson-1.5.6/LICENSE", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-zstd-1.5.6/LICENSE", covers = [] },
   { name = "icu", spdx = "Unicode-DFS-2016", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-icu-1.5.6/LICENSE", covers = [] },
+  { name = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/duckdb-bison-skeleton-1.5.6/COPYING", covers = [] },
+  { name = "nanoarrow-and-adbc-headers", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-nanoarrow-adbc-1.5.6/LICENSE", covers = [] },
+  { name = "inline-mit-code (ALP, merge sort tree, robin-hood hash)", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-inline-mit-1.5.6/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -765,14 +770,17 @@ components = [
 [[wheel]]
 filename = "lightgbm-4.6.0-py3-none-manylinux_2_28_x86_64.whl"
 sha256 = "cb19b5afea55b5b61cbb2131095f50538bd608a00655f23ad5d25ae3e3bf1c8d"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/cmake/IntegratedOpenCL.cmake", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-ICD-Loader/98ca71fb9f8484f1cd1999f55224bf9e8d18693b/LICENSE", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/1b2a1850f410aaaaeaa56cead5a179b5aea4918e/LICENSE", "https://raw.githubusercontent.com/boostorg/boost/boost-1.74.0/LICENSE_1_0.txt", "https://raw.githubusercontent.com/boostorg/compute/36350b7de849300bd3d72a05d8bf890ca405a014/LICENSE_1_0.txt"] }
 components = [
   { name = "LightGBM", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.so"] },
-  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-EIGEN-MPL", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
   { name = "fmt", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
   { name = "fast_double_parser", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
   { name = "json11", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
   { name = "yamc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-ICD-Loader", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-Headers", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "Boost (filesystem, system; Boost.Compute headers)", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1104,7 +1112,7 @@ components = [
 [[wheel]]
 filename = "duckdb-1.5.6-cp312-cp312-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "ce89a1025a5317ebe9c520876c48032b5247ac574865486648b1a004f6009875"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
 components = [
   { name = "duckdb", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:duckdb-1.5.6.dist-info/licenses/LICENSE", covers = [] },
   { name = "brotli", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-brotli-1.5.6/LICENSE", covers = [] },
@@ -1130,11 +1138,15 @@ components = [
   { name = "snappy", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-snappy-1.5.6/LICENSE", covers = [] },
   { name = "tdigest", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-tdigest-1.5.6/LICENSE", covers = [] },
   { name = "thrift", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
-  { name = "utf8proc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
   { name = "vergesort", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-vergesort-1.5.6/LICENSE", covers = [] },
   { name = "yyjson", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-yyjson-1.5.6/LICENSE", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-zstd-1.5.6/LICENSE", covers = [] },
   { name = "icu", spdx = "Unicode-DFS-2016", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-icu-1.5.6/LICENSE", covers = [] },
+  { name = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/duckdb-bison-skeleton-1.5.6/COPYING", covers = [] },
+  { name = "nanoarrow-and-adbc-headers", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-nanoarrow-adbc-1.5.6/LICENSE", covers = [] },
+  { name = "inline-mit-code (ALP, merge sort tree, robin-hood hash)", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-inline-mit-1.5.6/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1156,14 +1168,17 @@ components = [
 [[wheel]]
 filename = "lightgbm-4.6.0-py3-none-manylinux2014_aarch64.whl"
 sha256 = "4d68712bbd2b57a0b14390cbf9376c1d5ed773fa2e71e099cac588703b590336"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/cmake/IntegratedOpenCL.cmake", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-ICD-Loader/98ca71fb9f8484f1cd1999f55224bf9e8d18693b/LICENSE", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/1b2a1850f410aaaaeaa56cead5a179b5aea4918e/LICENSE", "https://raw.githubusercontent.com/boostorg/boost/boost-1.74.0/LICENSE_1_0.txt", "https://raw.githubusercontent.com/boostorg/compute/36350b7de849300bd3d72a05d8bf890ca405a014/LICENSE_1_0.txt"] }
 components = [
   { name = "LightGBM", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.so"] },
-  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-EIGEN-MPL", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
   { name = "fmt", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
   { name = "fast_double_parser", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
   { name = "json11", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
   { name = "yamc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/yamc-lightgbm-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-ICD-Loader", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "OpenCL-Headers", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
+  { name = "Boost (filesystem, system; Boost.Compute headers)", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/lightgbm-opencl-boost-4.6.0/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1493,7 +1508,7 @@ components = [
 [[wheel]]
 filename = "duckdb-1.5.6-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "dcccce20965e6986cd083fdf192c461685ad0b93cd1ccd0b2a8207f1185f078b"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/duckdb/duckdb-python/tree/v1.5.6", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/pyproject.toml", "https://raw.githubusercontent.com/duckdb/duckdb-python/v1.5.6/cmake/duckdb_loader.cmake", "https://github.com/duckdb/duckdb/tree/v1.5.6/third_party", "https://github.com/duckdb/duckdb/tree/v1.5.6/extension", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_gram.cpp", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/third_party/libpg_query/src_backend_parser_scan.cpp", "https://www.gnu.org/licenses/old-licenses/gpl-2.0.txt", "https://raw.githubusercontent.com/westes/flex/v2.6.4/COPYING", "https://raw.githubusercontent.com/martinus/robin-hood-hashing/3.11.5/LICENSE", "https://raw.githubusercontent.com/duckdb/duckdb/v1.5.6/src/include/duckdb/storage/compression/alp/algorithm/LICENSE"] }
 components = [
   { name = "duckdb", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:duckdb-1.5.6.dist-info/licenses/LICENSE", covers = [] },
   { name = "brotli", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-brotli-1.5.6/LICENSE", covers = [] },
@@ -1518,11 +1533,15 @@ components = [
   { name = "snappy", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-snappy-1.5.6/LICENSE", covers = [] },
   { name = "tdigest", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-tdigest-1.5.6/LICENSE", covers = [] },
   { name = "thrift", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/apache-2.0-standard/LICENSE", covers = [] },
-  { name = "utf8proc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-utf8proc-1.5.6/LICENSE", covers = [] },
   { name = "vergesort", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-vergesort-1.5.6/LICENSE", covers = [] },
   { name = "yyjson", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-yyjson-1.5.6/LICENSE", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-zstd-1.5.6/LICENSE", covers = [] },
   { name = "icu", spdx = "Unicode-DFS-2016", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-icu-1.5.6/LICENSE", covers = [] },
+  { name = "bison-parser-skeleton", spdx = "GPL-2.0-or-later WITH Bison-exception-2.2", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/duckdb-bison-skeleton-1.5.6/COPYING", covers = [] },
+  { name = "nanoarrow-and-adbc-headers", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-nanoarrow-adbc-1.5.6/LICENSE", covers = [] },
+  { name = "inline-mit-code (ALP, merge sort tree, robin-hood hash)", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/duckdb-inline-mit-1.5.6/LICENSE", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1544,10 +1563,10 @@ components = [
 [[wheel]]
 filename = "lightgbm-4.6.0-py3-none-macosx_12_0_arm64.whl"
 sha256 = "2dafd98d4e02b844ceb0b61450a660681076b1ea6c7adb8c566dfd66832aafad"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/microsoft/LightGBM/tree/v4.6.0", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/CMakeLists.txt", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/.gitmodules", "https://github.com/microsoft/LightGBM/tree/v4.6.0/external_libs", "https://github.com/microsoft/LightGBM/tree/v4.6.0/include/LightGBM/utils", "https://raw.githubusercontent.com/microsoft/LightGBM/v4.6.0/cmake/IntegratedOpenCL.cmake", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-ICD-Loader/98ca71fb9f8484f1cd1999f55224bf9e8d18693b/LICENSE", "https://raw.githubusercontent.com/KhronosGroup/OpenCL-Headers/1b2a1850f410aaaaeaa56cead5a179b5aea4918e/LICENSE", "https://raw.githubusercontent.com/boostorg/boost/boost-1.74.0/LICENSE_1_0.txt", "https://raw.githubusercontent.com/boostorg/compute/36350b7de849300bd3d72a05d8bf890ca405a014/LICENSE_1_0.txt"] }
 components = [
   { name = "LightGBM", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:lightgbm-4.6.0.dist-info/licenses/LICENSE", covers = ["file:lightgbm/lib/lib_lightgbm.dylib"] },
-  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "pending_owner_approval", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
+  { name = "eigen", spdx = "MPL-2.0", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-EIGEN-MPL", text = "staged:components/eigen-3147391d/COPYING.MPL2", covers = [] },
   { name = "fmt", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/fmt-8303d14/LICENSE", covers = [] },
   { name = "fast_double_parser", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/fast-double-parser-252029d/LICENSE", covers = [] },
   { name = "json11", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/json11-lightgbm-4.6.0/LICENSE", covers = [] },
