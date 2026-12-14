@@ -136,7 +136,7 @@ checked there (no network by design); the pinned-key signature is still enforced
 **Run-time companion enforcement.** The native companion is re-checked on every
 invocation of a *managed* runtime, not only at install: if it is removed or becomes
 ABI-mismatched afterwards, every command except `decoy upgrade` (the repair path) and
-`--version`/`--help` refuses loudly with exit code 3. Repair it with `decoy upgrade --version "<installed-version>" --force`; read the version from `decoy --version`. Without `--version`, `decoy upgrade` picks the latest release. A guard message or the installer may name a bare `upgrade --force`; add `--version` to repair the same version. If the PATH launcher is missing, run `"$DECOY_HOME/current/decoy" --version` (default `~/.decoy/current/decoy`), then run that same executable with `upgrade --version "<installed-version>" --force`.
+`--version`/`--help` refuses loudly with exit code 3. Repair it with `decoy upgrade --version "<installed-version>" --force`; read the version from `decoy --version`. Without `--version`, `decoy upgrade` picks the latest release. A guard message or the installer may name a bare `upgrade --force`; add `--version` to repair the same version. If the PATH launcher is missing, use the runtime path that the installer prints: run that executable with `--version`, then run the same executable with `upgrade --version "<installed-version>" --force`.
 This guard covers a managed runtime only. It does not apply to a pip or dev install. A default
 `decoy run` on such an install still refuses when the companion is absent; see
 [Install from source](#install-from-source).
