@@ -74,10 +74,12 @@ then add the dev extra: `python -m pip install -e './decoy[dev]'`. A source inst
 companion, so a default `decoy run` refuses with `native_required_absent`. Add `--no-native` to
 run on the Python path.
 
-The source package has optional extras: `cloud` (S3 and GCS SDKs), `ner` (spaCy detection for
-`text_mask` and `text_redact`; install it with `decoy models install ner`, which also installs the
-pinned model) and `otel` (trace export). If a pipeline needs an extra that is missing, `decoy`
-stops and prints the exact install line.
+The signed bundle from the website includes every optional package: `cloud` (S3 and GCS SDKs),
+`ner` (spaCy detection for `text_mask` and `text_redact`, with the pinned model), `geo` (H3 cells
+for lat/lng generalization), `mimesis` and `otel` (trace export). The source package has the same
+extras, opt-in by name; install NER there with `decoy models install ner`, which also installs the
+pinned model. If a pipeline needs an extra that is missing, `decoy` stops and prints the exact
+install line.
 
 ## First run
 

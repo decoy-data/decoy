@@ -14,7 +14,7 @@ dropping to the slow path.
 
 | Method | For | What it includes | What it needs | Details |
 | --- | --- | --- | --- | --- |
-| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine` and the platform-matched native companion. No optional packages: the bundle holds the base install only (see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 1 GB of free disk | [Quick install](#quick-install) |
+| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine`, the platform-matched native companion, and every optional package (cloud, ner with its model, geo, mimesis and otel; see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 1.2 GB of free disk | [Quick install](#quick-install) |
 | Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
 | Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
 | From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
@@ -24,18 +24,23 @@ installer and bundle files at the addresses in this guide. If the Quick install 
 reports that the file is not found, those files are not at that address.
 
 **What the recommended method includes, checked against the build.** The bundle builder
-installs `decoy-cli`, `decoy-engine` and `decoy-engine-native` and nothing else from the
-project (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed runtime locks are
-compiled from `pyproject.toml` with no extras
-(`scripts/dev/lock.sh`, `compile_release`). So a bundle has the native companion, and it
-does not carry the optional packages:
+installs `decoy-cli[all,otel]`, the `en_core_web_sm` model wheel, `decoy-engine` and
+`decoy-engine-native` (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed
+runtime locks are compiled from `pyproject.toml` with `--extra all --extra otel`
+(`scripts/dev/lock.sh`, `compile_release`). So one install gives every feature, with no
+second install step and no network call at first use:
 
-| Package set | In the bundle | How to get it |
+| Package set | In the bundle | What it is for |
 | --- | --- | --- |
-| `cloud` (S3 and GCS SDKs) | No | In a source install, run `python -m pip install -e './decoy[cloud]'` from the parent directory. The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
-| `ner` (spaCy and a model, for text PII detection) | No | `decoy models install ner` refuses on a bundle install. Name detection needs a source install today: activate the source virtual environment, then run it there (offline: `--from <wheel dir>`) |
-| `otel` (trace export for `--otel-endpoint`) | No | `python -m pip install -e './decoy[otel]'` in a source install (see [Optional tracing extra](#optional-tracing-extra)) |
-| `vault` | No | Nothing to install. The set is an alias and adds nothing |
+| `cloud` (S3 and GCS SDKs) | Yes | The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
+| `ner` (spaCy and the `en_core_web_sm` model, version 3.8.0) | Yes | Text PII detection: `text_redact`, `text_mask` and `scan --detectors ner`. `decoy models install ner` reports the model as already installed. Other models need a source install |
+| `geo` (H3) | Yes | `geo_generalize` with `type: lat_lng` |
+| `mimesis` | Yes | The `person_*` fake providers |
+| `otel` (trace export for `--otel-endpoint`) | Yes | See [Optional tracing extra](#optional-tracing-extra). Export stays off unless you name an endpoint |
+
+The bundle leaves out `hashicorp-vault` and `sftp`, because the CLI has no command that uses them.
+A pip or source install is not the supported way to get these sets; the lines in the
+[Install from source](#install-from-source) section are for contributors.
 
 The recommended path is the website download with the native companion. The bundle gives
 you the companion. It does not yet carry the optional package sets above.
@@ -88,8 +93,9 @@ lifecycle is verified end to end (see
 platform the installer refuses with a clear message rather than installing a slow or
 broken runtime.
 
-A full install is roughly 600-650 MB on disk (the bundled interpreter plus pandas /
-Polars / DuckDB / PyArrow and the native companion).
+A full install is roughly 750-800 MB on disk on Linux x86_64 (the bundled interpreter, pandas /
+Polars / DuckDB / PyArrow, spaCy with its model, the cloud SDKs and the native companion). The
+download is about 355 MB there. Linux aarch64 and macOS arm64 are somewhat smaller.
 
 ## System prerequisites
 
@@ -101,7 +107,7 @@ the host and stops with `required tool not found` when `openssl`, `tar` or `mkte
 - `sha256sum` or `shasum`, to check the checksum;
 - `curl`, to run the quick install and uninstall commands in this guide. The installer itself falls back to `wget` for its own downloads. The offline install below needs neither one.
 
-You also need about 1 GB of free disk space (the download of about 290 MB stays while the 600-650 MB runtime is extracted; the installed runtime alone is about 650 MB) and write access to `~/.decoy` and
+You also need about 1.2 GB of free disk space (the download of about 355 MB stays while the 750-800 MB runtime is extracted) and write access to `~/.decoy` and
 `~/.local/bin`, or to the directories you name with `DECOY_HOME` and `DECOY_BIN_DIR`.
 
 ## What the installer verifies
@@ -495,9 +501,9 @@ decoy info
 
 ## Optional tracing extra
 
-`decoy run --otel-endpoint` exports traces. It needs the `otel` extra, which a source
-install does not add. From the same parent directory, with the same virtual environment
-active, run:
+`decoy run --otel-endpoint` exports traces. The signed bundle already includes the `otel`
+extra. A source install does not add it. From the same parent directory, with the same virtual
+environment active, run:
 
 ```sh
 python -m pip install -e './decoy[otel]'
