@@ -20,7 +20,7 @@ import pytest
 from decoy import _resources
 from decoy.cli.setup import _resources as setup_resources
 from decoy.ui.usage_text import TypedBadParameter
-from tests.e2e.operand_echo.conftest import MARK, invoke
+from tests.e2e.operand_echo.conftest import MARK, assert_no_echo, invoke
 from tests.sentry.cli_text.test_safe_message_error_shape import ROOT, SRC, usage_raises
 
 _VAULT = "src/decoy/cli/run/_vault.py::_build_resolver"
@@ -59,8 +59,8 @@ USAGE_PROBES = [
         "Missing argument 'CONFIG'",
         False,
     ),
-    ("root-option", "parse:root", [f"--{MARK}"], "", False),
-    ("show-option", "parse:show", ["show", "--json", f"--{MARK}"], "", False),
+    ("root-option", "parse:root", [f"--{MARK}"], "No such option", False),
+    ("show-option", "parse:show", ["show", "--json", f"--{MARK}"], "No such option", False),
 ]
 # A setup prompt check is a raise site that only a prompt reaches; `test_setup_prompt_*` covers it.
 EXEMPT = {"src/decoy/cli/setup/_resources.py::_refusal": "interactive prompt only"}
@@ -126,6 +126,7 @@ def test_usage_probe_reaches_its_site(row: tuple, clean_room: Path) -> None:
     result = invoke(["--no-update-check", *argv])
     assert result.exit_code == 2, result.output
     assert healthy in result.stdout + result.stderr
+    assert_no_echo(result)  # the healthy run must not echo what was typed, option tokens included
 
 
 def test_every_usage_raise_site_has_a_probe() -> None:
@@ -139,6 +140,8 @@ def test_every_usage_raise_site_has_a_probe() -> None:
         rows[site] = rows.get(site, 0) + 1
     for site in (s for s in rows if not s.startswith("parse:")):
         assert site in found, f"a probe names a site that no longer raises: {site}"
+    for site in EXEMPT:
+        assert site in found, f"an EXEMPT entry matches no usage site: {site}"
     for site, count in found.items():
         if site not in EXEMPT:
             assert rows.get(site, 0) >= count, f"{site} raises {count} usage errors, has probes"

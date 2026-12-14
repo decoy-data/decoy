@@ -118,7 +118,7 @@ _PLAIN_USAGE = {"BadParameter", "UsageError", "BadOptionUsage", "MissingParamete
 def usage_raises(sources: dict[str, str]) -> tuple[dict[str, int], list[str]]:
     """`(raises per "file::function", findings)` for usage errors in `sources`.
 
-    A carrier raise must pass a lambda first, so no refusal text is built before the error is shown
+    Every carrier construction (a raise, or a factory `return`) must pass a lambda first, so no refusal text is built before the error is shown
     (the engine import lives inside the guarded builder). A plain Click usage class is a finding
     outside `ui/usage_text.py`."""
     found: dict[str, int] = {}
@@ -126,10 +126,7 @@ def usage_raises(sources: dict[str, str]) -> tuple[dict[str, int], list[str]]:
     for name, text in sources.items():
         tree = ast.parse(text)
         for func in (f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)):
-            for node in ast.walk(func):
-                call = node.exc if isinstance(node, ast.Raise) else None
-                if not isinstance(call, ast.Call):
-                    continue
+            for call in (n for n in ast.walk(func) if isinstance(n, ast.Call)):
                 fn = call.func
                 cls = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", "")
                 if cls in CARRIERS and not name.endswith("ui/usage_text.py"):
@@ -137,9 +134,9 @@ def usage_raises(sources: dict[str, str]) -> tuple[dict[str, int], list[str]]:
                     if cls != "NoSuchCommand" and not (
                         call.args and isinstance(call.args[0], ast.Lambda)
                     ):
-                        problems.append(f"{name}:{node.lineno}: {cls} needs a lambda first")
+                        problems.append(f"{name}:{call.lineno}: {cls} needs a lambda first")
                 elif cls in _PLAIN_USAGE and not name.endswith("ui/usage_text.py"):
-                    problems.append(f"{name}:{node.lineno}: plain {cls}")
+                    problems.append(f"{name}:{call.lineno}: plain {cls}")
     return found, problems
 
 
@@ -154,6 +151,11 @@ def test_the_usage_scan_sees_an_eager_text_and_a_plain_class() -> None:
     bad = (
         "def a():\n    raise TypedBadParameter(SafeText.const('x'))\n"
         "def b():\n    raise typer.BadParameter('x')\n"
+    )
+    factory = "def f():\n    return TypedBadParameter(SafeText.const('x'))\n"
+    assert usage_raises({"m.py": factory}) == (
+        {"m.py::f": 1},
+        ["m.py:2: TypedBadParameter needs a lambda first"],
     )
     ok = "def c():\n    raise TypedBadParameter(lambda: 1)\n"
     assert len(usage_raises({"m.py": bad})[1]) == 2

@@ -43,7 +43,7 @@ def test_bad_value_with_json_before_it_is_one_json_document() -> None:
 
 
 def test_unknown_option_after_json_is_one_json_document() -> None:
-    assert_usage_document(invoke(["show", "--json", "--BADMARK"]))
+    assert_usage_document(invoke(["show", "--json", f"--{MARK}"]))
 
 
 def test_unknown_option_before_json_is_a_human_line() -> None:
