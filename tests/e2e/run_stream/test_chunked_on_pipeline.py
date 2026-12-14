@@ -151,7 +151,7 @@ class TestAtS2dFixedWidthAndExplainPlan:
         assert "Execution route" in result.stdout
 
 
-@pytest.mark.parametrize("flag", ["--fidelity", "--post-validate", "--post-validate-enforce"])
+@pytest.mark.parametrize("flag", ["--fidelity", "--check-output", "--check-output-enforce"])
 def test_at_s2f_a_report_flag_is_refused_before_any_data_is_read(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: str
 ) -> None:

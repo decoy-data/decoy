@@ -188,7 +188,7 @@ def test_at_s1n_a_withheld_sink_run_follows_the_stage_rule(
     install_probe(monkeypatch, chunk_rows=1)
     spy = spy_sink(monkeypatch)
     with mock.patch.object(_deliver, "_enforced", lambda *a, **k: True):
-        result = _invoke(kind, yml, monkeypatch, "--post-validate-enforce")
+        result = _invoke(kind, yml, monkeypatch, "--check-output-enforce")
     _assert_streamed(spy, ["t1", "t2"], resident=True)
     assert result.exit_code == 4, result.output
     root = yml.parents[2]

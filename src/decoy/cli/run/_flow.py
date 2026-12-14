@@ -83,8 +83,8 @@ FORWARD_SWITCHES = (  # sent when on
     ("--no-native", "no_native"),
     ("--explain-plan", "explain_plan"),
     ("--fidelity", "fidelity"),
-    ("--post-validate", "post_validate"),
-    ("--post-validate-enforce", "post_validate_enforce"),
+    ("--check-output", "check_output"),
+    ("--check-output-enforce", "check_output_enforce"),
 )
 # Each names one file, so `--all` would write it once per pipeline: refused with exit 1.
 REFUSED_WITH_ALL = (
@@ -230,7 +230,7 @@ def _phases(ctx: RunContext) -> None:
     if ctx.fidelity and ctx.raw_cfg is not None and not _has_kind(ctx.raw_cfg, "columns"):
         _refuse_fidelity_without_mask(ctx.raw_cfg)
 
-    ctx.post_validation = ctx.post_validate or ctx.post_validate_enforce
+    ctx.post_validation = ctx.check_output or ctx.check_output_enforce
     ctx._report_flags = ctx.explain_plan or ctx.fidelity or ctx.post_validation
 
     finished = False

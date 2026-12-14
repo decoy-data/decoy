@@ -208,7 +208,7 @@ def test_disqualifier_fidelity_report(tmp_path: Path, monkeypatch: pytest.Monkey
 
 
 def test_disqualifier_post_validation(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    lazy, base, seen = _fallback_cell(monkeypatch, tmp_path, args=("--post-validate",))
+    lazy, base, seen = _fallback_cell(monkeypatch, tmp_path, args=("--check-output",))
     assert lazy.exit_code == 0, lazy.output
     _check_equal(lazy, base)
     _check_intact(lazy)

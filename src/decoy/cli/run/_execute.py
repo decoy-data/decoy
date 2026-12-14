@@ -61,7 +61,7 @@ class _ChunkedIntegrityError(Exception):
 
 
 class _ChunkedReportFlagError(Exception):
-    """--chunked combined with --fidelity or --post-validate[-enforce]; user error (exits
+    """--chunked combined with --fidelity or --check-output[-enforce]; user error (exits
     EXIT_INPUT).
 
     Those reports read the whole masked output, which a streamed run never holds. Reject the
@@ -365,7 +365,7 @@ def execute(ctx: RunContext) -> None:
         "explain_plan": ctx.explain_plan,
         "fidelity_report": ctx.fidelity,
         "post_validation": ctx.post_validation,
-        "post_validation_enforce": ctx.post_validate_enforce,
+        "post_validation_enforce": ctx.check_output_enforce,
     }
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
     with ExitStack():
