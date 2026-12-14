@@ -60,7 +60,7 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
-from decoy.cli.usage import check_flag_rules
+from decoy.cli.usage import RUN_REFUSAL_META, FlagRuleRefusal, check_flag_rules, handed_to_run
 from decoy.cli.validate import validate_app
 from decoy.ui.output import (
     emit_crash_document,
@@ -292,6 +292,7 @@ def _record_contexts(cmd: Any) -> Any:
         # The parser pops from the list it is given, so the tokens are saved first for the
         # `--json` probe after a failure.
         saved = list(args)
+        sub = None
         try:
             sub = original(info_name, args, parent=parent, **extra)
             if not isinstance(wrapped, TyperGroup):
@@ -300,6 +301,21 @@ def _record_contexts(cmd: Any) -> Any:
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise
+            if (
+                isinstance(exc, FlagRuleRefusal)
+                and sub is not None
+                and handed_to_run(exc, sub, _command_path(parent, wrapped))
+            ):
+                # `decoy run` ends it first thing, with its result document and `--result` file.
+                # An input that cannot be read has no pipeline to write one for: the plain refusal.
+                try:
+                    _check_inputs(sub, path_params)
+                except InputPathRefusal:
+                    pass
+                else:
+                    sub.meta[RUN_REFUSAL_META] = exc
+                    sub.meta.setdefault(_SEEN_CTXS, []).append(sub)
+                    return sub
             exit_code = _usage_refusal(
                 exc,
                 wrapped,

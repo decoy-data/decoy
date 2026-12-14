@@ -19,7 +19,16 @@ from pathlib import Path
 import typer
 
 from decoy import _resources
-from decoy.cli.io import INTEGRITY_OUT_OPTION, out_dir_option, pipeline_argument, resolve_pipeline
+from decoy.cli.io import (
+    INTEGRITY_OUT_OPTION,
+    LayoutError,
+    PipelineRef,
+    PipelineToken,
+    out_dir_option,
+    pipeline_argument,
+    resolve_pipeline,
+    resolve_token,
+)
 from decoy.cli.io import resolve_path as _resolve_path
 from decoy.cli.run import _flow
 from decoy.cli.run._context import DEFAULT_CHUNK_SIZE, Mode, NotifyOn, RunContext
@@ -27,6 +36,7 @@ from decoy.cli.run._execute import _load_sources_from_config, check_before_read
 from decoy.cli.run._pre_scan import PreScanModelRefused, check_pre_scan, finding_line
 from decoy.cli.run._prepare import _has_kind
 from decoy.cli.run._vault import vault_write_failed_text
+from decoy.cli.usage import RUN_REFUSAL_META
 from decoy.ui.output import setup_output
 
 __all__ = [
@@ -466,7 +476,15 @@ def run(
     """
     state = setup_output(json_, quiet, verbose)
     # `--all` takes no pipeline (a flag rule refuses `--all` with one before this runs).
-    ref = None if all_ else resolve_pipeline(config, state, "run")
+    handed = ctx.meta.get(RUN_REFUSAL_META)
+    if handed is None:
+        ref = None if all_ else resolve_pipeline(config, state, "run")
+    else:
+        # A flag-rule refusal for one pipeline: `_flow` ends it with the run result. With no
+        # pipeline to name it in, it is the plain usage error, as for every other command.
+        ref = _found(config)
+        if ref is None:
+            raise handed
     _flow.execute(
         RunContext(
             state=state,
@@ -506,6 +524,17 @@ def run(
             sample_root=sample_root,
         )
     )
+
+
+def _found(token: object) -> PipelineRef | None:
+    """The pipeline a token names, or None when there is none or it does not resolve. No output."""
+    if token is None:
+        return None
+    parsed = token if isinstance(token, PipelineToken) else PipelineToken(str(token), "path")
+    try:
+        return resolve_token(parsed)
+    except LayoutError:
+        return None
 
 
 # The epilog is wired by __main__ at command registration time; the

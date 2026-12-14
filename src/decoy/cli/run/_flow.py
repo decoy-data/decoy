@@ -55,6 +55,7 @@ from decoy.cli.run._prepare import (
     _refuse_fidelity_without_mask,
 )
 from decoy.cli.run._vault import _build_resolver
+from decoy.cli.usage import RUN_REFUSAL_META
 from decoy.ui.output import OutputMode, detector_log
 from decoy.ui.progress import run_progress
 from decoy.ui.theme import warn
@@ -196,6 +197,12 @@ def _phases(ctx: RunContext) -> None:
     )
     ctx.raw_cfg = ctx.raw if isinstance(ctx.raw, dict) else None
     ctx.yaml_mode = _detect_mode(ctx.raw_cfg) or ctx.mode.value
+
+    # A flag-rule refusal the usage boundary handed over: the table's text and code, and the
+    # same result document and `--result` file as any other refusal of this run.
+    handed = ctx.cli.meta.pop(RUN_REFUSAL_META, None)
+    if handed is not None:
+        _errors.flag_rule(ctx, handed)
 
     if ctx.sample is not None or ctx.sample_root is not None:
         _prepare.refuse_sample(ctx)

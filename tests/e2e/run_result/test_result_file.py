@@ -315,3 +315,30 @@ def test_refused_with_all(tmp_path: Path) -> None:
     result = runner.invoke(app, ["run", "--all", "--result", str(tmp_path / "x.json")])
     assert result.exit_code == 2, result.output
     assert "--result" in result.output
+
+
+def test_flag_rule_refusal_keeps_the_result_member_and_file(tmp_path: Path) -> None:
+    """A flag conflict on one pipeline exits 2 from the table and still writes the result."""
+    cfg = _write(tmp_path)
+    out = tmp_path / "out.json"
+    result = runner.invoke(
+        app, ["run", str(cfg), "--rows", "5", "--chunked", "--json", "--result", str(out)]
+    )
+    assert result.exit_code == 2, result.output
+    payload = json.loads(result.stdout)
+    assert payload["code"] == "usage.rows_flag"
+    assert payload["result"]["exit_code"] == 2
+    assert payload["result_status"]["file"] == "written"
+    assert _file(out) == payload["result"]
+
+
+def test_flag_rule_refusal_does_not_replace_a_target(tmp_path: Path) -> None:
+    cfg = _write(tmp_path)
+    target = tmp_path / "out" / "x.csv"
+    target.parent.mkdir()
+    target.write_text("keep", encoding="utf-8")
+    result = runner.invoke(
+        app, ["run", str(cfg), "--rows", "5", "--chunked", "--result", str(target)]
+    )
+    assert result.exit_code == 2, result.output
+    assert target.read_text(encoding="utf-8") == "keep"
