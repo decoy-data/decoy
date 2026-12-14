@@ -3,8 +3,9 @@
 A rule is a fact about the command line alone: two flags that cannot go together (`exclusive`), a
 flag that needs another (`requires`), or a flag a command needs unless another is given
 (`unless`). A refusal needs no file, config or secret, so it is a usage error (exit 2) and it
-comes before anything is read. A command never checks a flag pair itself: it adds a row here
+comes before anything is read. A new flag-pair check goes in a row here, not in a handler
 (`tests/sentry/cli_text/test_flag_rules_choke_point.py` fails on conflict wording elsewhere).
+Some older handler checks have not moved yet.
 
 An operand is the option spelling a command declares (`--native`), the name of an argument
 (`config`), or a spelling with a value (`--output=-`: given only with that value). `path` is the

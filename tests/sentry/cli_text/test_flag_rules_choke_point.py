@@ -12,7 +12,8 @@ time with `+` or `.format` on variables; a conflict spelled in other words.
 Text for people is skipped: a docstring, a `help=`, `epilog=`, `summary=` or `body=` argument
 (the `explain` topics) and a constant named `*_EPILOG` or `*_HELP`.
 
-There is no allowlist (AT-XB5): every site moved into the table.
+This test finds conflict wording only. Some argv-only refusals in handlers still exit 1 and are
+worded differently; a behaviour probe that runs every flag pair is the complete check.
 """
 
 from __future__ import annotations
