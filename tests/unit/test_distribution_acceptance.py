@@ -21,6 +21,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.unit.distribution._helpers import profile_isolation
 from tests.unit.test_distribution import (
     REPO_ROOT,
     _file_download,
@@ -140,6 +141,7 @@ def _run_install_sh(tmp_path: Path, pub: str, version_json: Path, *args: str):
         DECOY_BIN_DIR=str(tmp_path / "sh_bin"),
         DECOY_RELEASE_PUBKEY_FILE=str(pub_pem),
         DECOY_VERSION_URL=f"file://{version_json}",
+        **profile_isolation(tmp_path),
     )
     env.pop("DECOY_LOCAL_BUNDLE", None)
     r = subprocess.run(["sh", str(INSTALL_SH), *args], env=env, capture_output=True, text=True)

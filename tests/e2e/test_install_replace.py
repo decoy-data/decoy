@@ -30,6 +30,7 @@ from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import version_document as vd
 from tests.conftest import ReleasePins, public_pem
 from tests.unit.distribution._channel import fp, statement_field
+from tests.unit.distribution._helpers import profile_isolation
 from tests.unit.test_distribution import _deterministic_targz
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -202,6 +203,7 @@ class Channel:
             TEST_DECOY_SRC=str(Path(decoy.__file__).resolve().parent.parent),
             TEST_MAIN_PIN=str(python_pin),
             TEST_BACKUP_PIN=str(self.pins.backup_file),
+            **profile_isolation(self.tmp),
         )
         env.pop("DECOY_LOCAL_BUNDLE", None)
         log = self.tmp / "curl.log"

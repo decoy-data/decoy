@@ -188,104 +188,192 @@ def test_a_failed_download_keeps_its_status_cleans_up_and_leaves_the_install(loo
     assert (Path(env["DECOY_HOME"]) / "current").exists()
 
 
-BEGIN, END = "# >>> decoy >>>", "# <<< decoy <<<"
-
-
 def _profile_env(ch: Channel, origin: str, shell: str) -> dict[str, str]:
-    """Install env with a temp HOME, PATH editing on, and the launcher dir off PATH."""
+    """Install env with PATH editing on, a temp HOME, and the launcher dir off PATH."""
     env = install_env(ch)
     env.pop("DECOY_NO_MODIFY_PATH")
     env["DECOY_VERSION_URL"] = f"{origin}/cli/version.json"
     env["SHELL"] = shell
-    Path(env["HOME"]).mkdir(exist_ok=True)
     return env
 
 
-def _blocks(path: Path) -> int:
-    return path.read_text().count(BEGIN) if path.exists() else 0
+def _source_line(env: dict[str, str]) -> str:
+    env_file = Path(env["DECOY_HOME"]).resolve() / "env"
+    return f"[ -f '{env_file}' ] && . '{env_file}'"
+
+
+def _lines_of(path: Path, line: str) -> int:
+    return path.read_text().splitlines().count(line) if path.exists() else 0
+
+
+def _reinstall(work: Path, env: dict[str, str], origin: str) -> subprocess.CompletedProcess[str]:
+    """The installer refuses to overwrite a runtime, so clear it and keep the profile."""
+    shutil.rmtree(env["DECOY_HOME"], ignore_errors=True)
+    shutil.rmtree(env["DECOY_BIN_DIR"], ignore_errors=True)
+    return _run_in(work, env, origin, _quick_install_command())
+
+
+@pytest.fixture
+def work(loopback_release):
+    ch, origin = loopback_release
+    path = ch.tmp / "empty"
+    path.mkdir()
+    return ch, origin, path
 
 
 @pytest.mark.parametrize(("shell", "rc"), [("/bin/bash", ".bashrc"), ("/usr/bin/zsh", ".zshrc")])
-def test_install_adds_one_path_block_and_a_second_run_adds_none(loopback_release, shell, rc):
-    ch, origin = loopback_release
+def test_install_appends_one_line_and_a_second_run_adds_none(work, shell, rc):
+    ch, origin, cwd = work
     env = _profile_env(ch, origin, shell)
-    work = ch.tmp / "empty"
-    work.mkdir()
     profile = Path(env["HOME"]) / rc
 
-    first = _run_in(work, env, origin, _quick_install_command())
-    # the installer refuses to overwrite an install, so clear the runtime but keep the profile
-    shutil.rmtree(env["DECOY_HOME"])
-    shutil.rmtree(env["DECOY_BIN_DIR"])
-    _run_in(work, env, origin, _quick_install_command())
+    first = _run_in(cwd, env, origin, _quick_install_command())
+    _reinstall(cwd, env, origin)
 
-    assert _blocks(profile) == 1
-    text = profile.read_text()
-    assert f"export PATH='{env['DECOY_BIN_DIR']}':\"$PATH\"" in text
-    assert text.count(END) == 1
-    assert str(profile) in first.stderr
+    assert _lines_of(profile, _source_line(env)) == 1
+    assert len(profile.read_text().splitlines()) == 1
+    assert str(Path(env["DECOY_HOME"]) / "env") in first.stderr
+    text = (Path(env["DECOY_HOME"]) / "env").read_text()
+    assert str(Path(env["DECOY_BIN_DIR"])) in text and "case" in text
 
 
-def test_install_writes_the_fish_conf_file_with_fish_syntax(loopback_release):
-    ch, origin = loopback_release
+def test_the_env_file_adds_the_launcher_dir_once(work):
+    ch, origin, cwd = work
+    env = _profile_env(ch, origin, "/bin/bash")
+    _run_in(cwd, env, origin, _quick_install_command())
+    env_file, bindir = Path(env["DECOY_HOME"]) / "env", env["DECOY_BIN_DIR"]
+
+    def path_after(prefix: str) -> str:
+        done = subprocess.run(
+            ["sh", "-c", f'PATH="{prefix}"; . "{env_file}"; . "{env_file}"; echo "$PATH"'],
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return done.stdout.strip()
+
+    assert path_after("/usr/bin") == f"{bindir}:/usr/bin"
+    assert path_after(f"/usr/bin:{bindir}") == f"/usr/bin:{bindir}"
+
+
+def test_the_fish_conf_is_written_and_removed_only_when_ours(work):
+    ch, origin, cwd = work
     env = _profile_env(ch, origin, "/usr/bin/fish")
-    work = ch.tmp / "empty"
-    work.mkdir()
+    conf = Path(env["XDG_CONFIG_HOME"]) / "fish/conf.d/decoy.fish"
 
-    _run_in(work, env, origin, _quick_install_command())
-
-    conf = Path(env["HOME"]) / ".config/fish/conf.d/decoy.fish"
-    assert f"set -gx PATH '{env['DECOY_BIN_DIR']}' $PATH" in conf.read_text()
-    _run_in(work, env, origin, _uninstall_command())
+    _run_in(cwd, env, origin, _quick_install_command())
+    assert "source" in conf.read_text()
+    assert (Path(env["DECOY_HOME"]) / "env.fish").exists()
+    _run_in(cwd, env, origin, _uninstall_command())
     assert not conf.exists()
 
 
-def test_opt_out_and_a_folder_already_on_path_add_nothing(loopback_release):
-    ch, origin = loopback_release
-    work = ch.tmp / "empty"
-    work.mkdir()
+def test_a_user_decoy_fish_is_left_alone_by_install_and_uninstall(work):
+    ch, origin, cwd = work
+    env = _profile_env(ch, origin, "/usr/bin/fish")
+    conf = Path(env["XDG_CONFIG_HOME"]) / "fish/conf.d/decoy.fish"
+    conf.parent.mkdir(parents=True)
+    mine = b"set -gx MY_SETTING 1\n"
+    conf.write_bytes(mine)
+
+    done = _run_in(cwd, env, origin, _quick_install_command())
+    assert conf.read_bytes() == mine
+    assert "set -gx PATH" in done.stderr  # the manual step is printed
+    _run_in(cwd, env, origin, _uninstall_command())
+    assert conf.read_bytes() == mine
+
+
+def test_opt_out_and_a_folder_already_on_path_add_nothing(work):
+    ch, origin, cwd = work
     env = _profile_env(ch, origin, "/bin/bash")
     profile = Path(env["HOME"]) / ".bashrc"
 
-    out = dict(env, DECOY_NO_MODIFY_PATH="1")
-    done = _run_in(work, out, origin, _quick_install_command())
-    assert not profile.exists()
+    done = _run_in(cwd, dict(env, DECOY_NO_MODIFY_PATH="1"), origin, _quick_install_command())
+    assert not profile.exists() and not (Path(env["DECOY_HOME"]) / "env").exists()
     assert "export PATH=" in done.stderr
 
-    _run_in(work, env, origin, _uninstall_command())
+    _run_in(cwd, env, origin, _uninstall_command())
     onpath = dict(env, PATH=f"{env['DECOY_BIN_DIR']}{os.pathsep}{env['PATH']}")
-    _run_in(work, onpath, origin, _quick_install_command())
+    _run_in(cwd, onpath, origin, _quick_install_command())
     assert not profile.exists()
 
 
-def test_uninstall_removes_only_the_block_and_keeps_other_lines_byte_identical(loopback_release):
-    ch, origin = loopback_release
+def test_uninstall_removes_only_our_line_and_keeps_the_rest_byte_identical(work):
+    ch, origin, cwd = work
     env = _profile_env(ch, origin, "/bin/bash")
-    work = ch.tmp / "empty"
-    work.mkdir()
     profile = Path(env["HOME"]) / ".bashrc"
-    mine = b"alias ll='ls -l'\n# keep \xc3\xa9\nexport EDITOR=vi\n"
+    mine = (
+        b"alias ll='ls -l'\n# decoy is great: "
+        + _source_line(env).encode()[:10]
+        + b"\n# keep \xc3\xa9\n"
+    )
     profile.write_bytes(mine)
-    profile.chmod(0o600)
-    _run_in(work, env, origin, _quick_install_command())
-    assert _blocks(profile) == 1 and profile.read_bytes().startswith(mine)
+    _run_in(cwd, env, origin, _quick_install_command())
+    assert profile.read_bytes() == mine + _source_line(env).encode() + b"\n"
 
-    _run_in(work, env, origin, _uninstall_command())
+    _run_in(cwd, env, origin, _uninstall_command())
 
     assert profile.read_bytes() == mine
-    assert profile.stat().st_mode & 0o777 == 0o600
 
 
-def test_an_unwritable_profile_does_not_fail_the_install(loopback_release):
-    ch, origin = loopback_release
+def test_a_symlinked_private_profile_keeps_its_link_and_mode(work):
+    ch, origin, cwd = work
     env = _profile_env(ch, origin, "/bin/bash")
-    work = ch.tmp / "empty"
-    work.mkdir()
     home = Path(env["HOME"])
-    home.chmod(0o500)
-    try:
-        done = _run_in(work, env, origin, _quick_install_command())
-    finally:
-        home.chmod(0o700)
-    assert not (home / ".bashrc").exists()
-    assert "export PATH=" in done.stderr
+    target = ch.tmp / "dotfiles" / "bashrc"
+    target.parent.mkdir()
+    target.write_bytes(b"export A=1\n")
+    target.chmod(0o600)
+    (home / ".bashrc").symlink_to(target)
+
+    _run_in(cwd, env, origin, _quick_install_command())
+    assert (home / ".bashrc").is_symlink() and target.stat().st_mode & 0o777 == 0o600
+    assert _lines_of(target, _source_line(env)) == 1
+
+    _run_in(cwd, env, origin, _uninstall_command())
+    assert (home / ".bashrc").is_symlink() and target.stat().st_mode & 0o777 == 0o600
+    assert target.read_bytes() == b"export A=1\n"
+
+
+def test_a_relative_bin_dir_is_written_absolute(work):
+    ch, origin, cwd = work
+    env = _profile_env(ch, origin, "/bin/bash")
+    env["DECOY_BIN_DIR"] = "./bin"
+    env["DECOY_HOME"] = "./home"
+
+    _run_in(cwd, env, origin, _quick_install_command())
+
+    text = (cwd / "home" / "env").read_text()
+    assert f"'{cwd / 'bin'}'" in text and "'./bin'" not in text
+    assert str(cwd / "home" / "env") in (Path(env["HOME"]) / ".bashrc").read_text()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+def test_an_unreadable_profile_keeps_the_install_and_prints_the_fallback(work):
+    ch, origin, cwd = work
+    env = _profile_env(ch, origin, "/bin/bash")
+    rc = Path(env["HOME"]) / ".bashrc"
+    rc.write_text("export A=1\n")
+    rc.chmod(0)
+
+    done = _run_in(cwd, env, origin, _quick_install_command())
+
+    rc.chmod(0o600)
+    assert rc.read_text() == "export A=1\n"
+    assert "export PATH=" in done.stderr and VERSION in launcher_version(env)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+def test_one_unwritable_login_profile_reports_the_fallback_for_it(work):
+    ch, origin, cwd = work
+    env = _profile_env(ch, origin, "/bin/bash")
+    home = Path(env["HOME"])
+    bp = home / ".bash_profile"
+    bp.write_text("export B=1\n")
+    bp.chmod(0o400)
+
+    done = _run_in(cwd, env, origin, _quick_install_command())
+
+    assert _lines_of(home / ".bashrc", _source_line(env)) == 1
+    assert bp.read_text() == "export B=1\n"
+    assert str(bp) in done.stderr and "export PATH=" in done.stderr
