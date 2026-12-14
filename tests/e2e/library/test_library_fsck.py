@@ -51,6 +51,17 @@ def test_path_prints_the_root_and_where_it_came_from(root: Path, tmp_path: Path)
     assert str(other.resolve()) in result.output and "--library" in result.output
 
 
+@pytest.mark.parametrize("command", ["path", "fsck"])
+def test_a_fresh_project_prints_its_default_root_though_it_is_missing(
+    command: str, root: Path
+) -> None:
+    assert not root.exists()
+    result = runner.invoke(app, ["library", command])
+    assert result.exit_code == EXIT_OK, result.output
+    assert str(root.resolve()) in result.output
+    assert "not shown" not in result.output
+
+
 def test_path_prints_a_long_root_on_one_line(tmp_path: Path) -> None:
     # Rich wraps at the terminal width (80 under CliRunner); a long root, such as a macOS
     # temp folder, must still print whole so it can be copied or read by a script.

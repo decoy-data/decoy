@@ -34,17 +34,17 @@ library_app = typer.Typer(
 
 
 def _root_text(library: Path | None, root: LibraryRoot) -> str:
-    """The root line: the resolved root, shown only when the root as the user gave it is a local
-    path that exists. `Path.resolve` has already erased a leading `//`, so the resolved path
-    cannot be judged alone. A project root is not an operand."""
+    """The root line. A root found from the project folder is not user input and always prints.
+    A typed root (`--library`, `DECOY_LIBRARY`) prints only when the operand as given is a local
+    path that exists: `Path.resolve` has already erased a leading `//`, so the resolved path
+    cannot be judged alone."""
     from decoy.cli.library._paths import ENV_VAR
 
-    if root.source == "flag" and library is not None:
-        given = str(library)
-    elif root.source == "env":
+    if root.source == "project":
+        return str(root.path)
+    given = str(library) if root.source == "flag" and library is not None else ""
+    if root.source == "env":
         given = os.environ.get(ENV_VAR, "")
-    else:
-        given = str(root.path)
     return echoable_operand(str(root.path)) if echoable_operand(given) != NOT_SHOWN else NOT_SHOWN
 
 
