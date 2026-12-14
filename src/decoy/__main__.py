@@ -60,6 +60,7 @@ from decoy.cli.unmask import UNMASK_EPILOG
 from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
+from decoy.cli.usage import check_flag_rules
 from decoy.cli.validate import validate_app
 from decoy.ui.output import (
     emit_crash_document,
@@ -261,10 +262,12 @@ def _usage_refusal(exc: BaseException, command: object, name: str, json_: bool) 
     """Write a usage error through `emit_error` and return its exit (2).
 
     The text comes from `usage_text`, which never reads what Click built from the typed tokens.
+    A flag-rule refusal carries its own reason code (`reason_code`); every other usage error is
+    `cli.usage`.
     """
     state = setup_output(json_=json_, quiet=False, verbose=False)
     message, how_to_fix = usage_text(exc, command)
-    emit_error(state, name, message, code=USAGE_CODE, hint=how_to_fix)
+    emit_error(state, name, message, code=getattr(exc, "reason_code", USAGE_CODE), hint=how_to_fix)
     return EXIT_USAGE
 
 
@@ -291,6 +294,9 @@ def _record_contexts(cmd: Any) -> Any:
         saved = list(args)
         try:
             sub = original(info_name, args, parent=parent, **extra)
+            if not isinstance(wrapped, TyperGroup):
+                # Before any file is read: a flag rule is a fact about the command line alone.
+                check_flag_rules(sub, _command_path(parent, wrapped))
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):
                 raise

@@ -12,7 +12,6 @@ import copy
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
-from decoy._safe_messages import joined
 from decoy._safe_slots import count_slot
 
 if TYPE_CHECKING:
@@ -23,10 +22,10 @@ ROWS_MAX = 1000
 RAISE_ROWS_HINT = "raise --rows so the scaled tables can meet the per-parent bound."
 
 
-def refusal(rows: int, flags: Sequence[SafeText], has_mask_table: bool) -> SafeText | None:
+def refusal(rows: int, has_mask_table: bool) -> SafeText | None:
     """Why `--rows` cannot run here, as typed text, or None. Names flags and tables only.
 
-    `flags` are typed texts the caller wrote as literals, one per flag given.
+    A flag that writes or reports is refused earlier by the flag-rule table.
     """
     from decoy_engine.safe_output import SafeText
 
@@ -35,12 +34,6 @@ def refusal(rows: int, flags: Sequence[SafeText], has_mask_table: bool) -> SafeT
         text = SafeText.literal_template(
             "--rows must be a whole number from {low} to {high}.",
             counts={"low": count_slot(ROWS_MIN), "high": count_slot(ROWS_MAX)},
-        )
-    elif flags:
-        text = SafeText.literal_template(
-            "--rows previews generate tables and writes nothing, so it cannot be combined with "
-            "{flags}.",
-            texts={"flags": joined(flags)},
         )
     elif has_mask_table:
         text = SafeText.const(

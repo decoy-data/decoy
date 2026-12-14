@@ -330,7 +330,7 @@ def run(
             "native_require_not_a_candidate, native_require_vault_active, "
             "native_require_absent (or another companion status), "
             "native_require_no_evidence. "
-            "Mutually exclusive with --no-native. See: decoy explain native."
+            "Mutually exclusive with --no-native (exit 2). See: decoy explain native."
         ),
     ),
     no_native: bool = typer.Option(
@@ -339,7 +339,7 @@ def run(
         help=(
             "Force the legacy pandas adapter, bypassing the unified slice "
             "entirely -- the documented rollback for native-on-when-present. "
-            "Mutually exclusive with --native. See: decoy explain native."
+            "Mutually exclusive with --native (exit 2). See: decoy explain native."
         ),
     ),
     explain_plan: bool = typer.Option(
@@ -465,14 +465,13 @@ def run(
     counted on stderr and never stop it. There is no flag to skip the check.
     """
     state = setup_output(json_, quiet, verbose)
-    # `--all` takes no pipeline: its refusal comes before a lookup that could fail first.
+    # `--all` takes no pipeline (a flag rule refuses `--all` with one before this runs).
     ref = None if all_ else resolve_pipeline(config, state, "run")
     _flow.execute(
         RunContext(
             state=state,
             pipeline=ref,
             all_=all_,
-            named=config is not None,
             cli=ctx,
             mode=mode,
             json_=json_,

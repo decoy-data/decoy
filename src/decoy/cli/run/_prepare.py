@@ -11,7 +11,7 @@ from rich.text import Text
 
 from decoy import _mask_secret, _native_gate, _resources
 from decoy._config_file import read_config_bytes
-from decoy._safe_messages import joined, name_text, token_text
+from decoy._safe_messages import joined, name_text
 from decoy._safe_slots import count_slot
 from decoy.cli import gen
 from decoy.cli.gate import (
@@ -38,7 +38,6 @@ from decoy.cli.io import (
 from decoy.cli.run._context import RunContext, UsageRefusal, output_placement
 from decoy.cli.run._execute import (
     _ChunkedGenerateError,
-    _ChunkedReportFlagError,
     _load_chunked_sources,
     _load_sources_from_config,
     _note_chunked_key_check_skipped,
@@ -49,8 +48,6 @@ from decoy.cli.run._execute import (
 )
 from decoy.cli.run._pre_scan import run_pre_scan
 from decoy.cli.run._vault import (
-    _CHUNKED_VAULT_MESSAGE,
-    _ChunkedVaultError,
     _VaultUsageError,
     refuse_existing_vault,
 )
@@ -140,31 +137,13 @@ def _refuse_fidelity_without_mask(raw_cfg: dict) -> None:
 
 
 def refuse_preview(ctx: RunContext) -> None:
-    """Exit 1 before any engine call when `--rows` cannot run: a bad size, a flag that writes
-    or reports, or a mask table. Names flags only."""
+    """Exit 1 before any engine call when `--rows` cannot run: a bad size or a mask table.
+
+    A flag that writes or reports is refused earlier, by the flag-rule table. Names tables only."""
     from decoy_engine.safe_output import SafeText
 
     assert ctx.rows is not None
-    flags = [
-        token_text(name)
-        for name, given in (
-            ("--chunked", ctx.chunked),
-            ("--chunk-size", ctx.chunk_size is not None),
-            ("--evidence-out", ctx.evidence_out is not None),
-            ("--integrity-out", ctx.integrity_out is not None),
-            ("--notify", bool(ctx.notify)),
-            ("--vault", ctx.vault is not None),
-            ("--fidelity", ctx.fidelity),
-            ("--explain-plan", ctx.explain_plan),
-            ("--check-output", ctx.check_output),
-            ("--check-output-enforce", ctx.check_output_enforce),
-            ("--native", ctx.native),
-            ("--duckdb-source", bool(ctx.duckdb_source)),
-            ("--out-dir", ctx.out_dir is not None),
-        )
-        if given
-    ]
-    text = gen.refusal(ctx.rows, flags, _has_kind(ctx.raw_cfg, "columns"))
+    text = gen.refusal(ctx.rows, _has_kind(ctx.raw_cfg, "columns"))
     if text is not None:
         raise UsageRefusal(text)
     if quarantine_enabled(ctx.raw_cfg):
@@ -176,28 +155,16 @@ def refuse_preview(ctx: RunContext) -> None:
         )
 
 
-_SAMPLE_REFUSED = (
-    ("--rows", lambda c: c.rows is not None),
-    ("--chunked", lambda c: c.chunked),
-    ("--chunk-size", lambda c: c.chunk_size is not None),
-    ("--vault", lambda c: c.vault is not None),
-    ("--evidence-out", lambda c: c.evidence_out is not None),
-    ("--integrity-out", lambda c: c.integrity_out is not None),
-    ("--notify", lambda c: bool(c.notify)),
-    ("--duckdb-source", lambda c: bool(c.duckdb_source)),
-    ("--out-dir", lambda c: c.out_dir is not None),
-)
-
-
 def refuse_sample(ctx: RunContext) -> None:
     """Exit 1 before any engine call when `--sample` cannot run: a size outside the engine's
-    range, a flag that writes elsewhere, `--sample-root` without `--sample` or beside a
-    `subset:` block, or a generated parent of a masked child. Names flags and tables only."""
+    range, `--sample-root` beside a `subset:` block, or a generated parent of a masked child.
+
+    A flag that writes elsewhere, and `--sample-root` without `--sample`, are refused earlier by
+    the flag-rule table. Names flags and tables only."""
     from decoy_engine.safe_output import SafeText
     from decoy_engine.subset import SAMPLE_ROWS_MAX, SAMPLE_ROWS_MIN, sample_refusal_edge
 
-    if ctx.sample is None:
-        raise UsageRefusal(SafeText.const("--sample-root needs --sample."))
+    assert ctx.sample is not None
     if not SAMPLE_ROWS_MIN <= ctx.sample <= SAMPLE_ROWS_MAX:
         raise UsageRefusal(
             SafeText.literal_template(
@@ -205,13 +172,6 @@ def refuse_sample(ctx: RunContext) -> None:
                 counts={"low": count_slot(SAMPLE_ROWS_MIN), "high": count_slot(SAMPLE_ROWS_MAX)},
             )
         )
-    for flag, given in _SAMPLE_REFUSED:
-        if given(ctx):
-            raise UsageRefusal(
-                SafeText.literal_template(
-                    "--sample cannot run with {flag}.", texts={"flag": token_text(flag)}
-                )
-            )
     raw = ctx.raw_cfg
     if ctx.sample_root is not None and not ctx.no_subset and (raw or {}).get("subset") is not None:
         raise UsageRefusal(
@@ -337,13 +297,9 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     if ctx.vault is not None and not ctx.chunked:
         refuse_existing_vault(ctx.vault)
 
-    # The flag conflict and the companion requirement come before anything that reads rows
-    # (DuckDB staging, pre-scan, source load), so a refused run touches no data.
-    if ctx.native and ctx.no_native:
-        raise _native_gate.NativeGateError(
-            "--native and --no-native are mutually exclusive.",
-            code="native_flag_conflict",
-        )
+    # The companion requirement comes before anything that reads rows (DuckDB staging, pre-scan,
+    # source load), so a refused run touches no data. `--native` with `--no-native` never gets
+    # here: the flag-rule table refuses it at parse time.
     ctx.native_intent = "require" if ctx.native else "disable" if ctx.no_native else "default"
     _native_gate.require_companion(intent=ctx.native_intent, opt_out="--no-native")
 
@@ -355,8 +311,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
     # (connectors.postgres_snapshot): DuckDB owns the read, masking runs
     # over the staged Parquet unchanged.
     if ctx.duckdb_source:
-        if ctx.evidence_out is not None:
-            raise DuckDBSourceError.with_evidence_out()
         if not isinstance(ctx.raw, dict):
             raise DuckDBSourceError.needs_mapping_config()
         _raw_sources = ctx.raw.get("sources")
@@ -450,26 +404,6 @@ def prepare(ctx: RunContext, _scopes: contextlib.ExitStack) -> None:
             "this config includes generate tables (generate_columns:). "
             "Run without --chunked to execute a mixed or generate pipeline."
         )
-
-    # A streamed run never holds the masked output, so the two reports that read it are refused.
-    if ctx.chunked:
-        _requested = [
-            name
-            for name, on in (
-                ("--fidelity", ctx.fidelity),
-                ("--check-output", ctx.check_output),
-                ("--check-output-enforce", ctx.check_output_enforce),
-            )
-            if on
-        ]
-        if _requested:
-            raise _ChunkedReportFlagError(
-                f"--chunked cannot be combined with {', '.join(_requested)}: "
-                "these reports read the whole masked output, which a streamed run "
-                "does not keep. Run without --chunked to use them."
-            )
-    if ctx.chunked and ctx.vault is not None:
-        raise _ChunkedVaultError(_CHUNKED_VAULT_MESSAGE)
 
     # A cheap, no-secret-access check: whether --vault was passed
     # AND at least one column declares it. Computed before

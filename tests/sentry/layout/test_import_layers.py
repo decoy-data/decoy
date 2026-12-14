@@ -277,7 +277,7 @@ def test_the_pristine_scratch_copy_is_kept(scratch: Path, tmp_path: Path) -> Non
 
 def test_removing_one_ignore_line_is_red(scratch: Path, tmp_path: Path) -> None:
     tree = _tree(scratch, tmp_path)
-    _edit(tree / ".importlinter", "    decoy.ui.output -> decoy.cli.exit_codes\n", "")
+    _edit(tree / ".importlinter", "    decoy.ci.staged -> decoy.cli.exit_codes\n", "")
     assert not lint_scratch(tree)
 
 

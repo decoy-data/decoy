@@ -291,12 +291,6 @@ def fit(
             SafeText.const("--joint expects 'colA,colB'."), err_code="dp_usage_joint_spec_invalid"
         )
         raise typer.Exit(code=EXIT_INPUT)
-    if joint_max_cells is not None and not joint_pairs:
-        _emit_error(
-            "--joint-max-cells sets the cell cap of a --joint pair; pass --joint 'a,b' with it.",
-            err_code="fit_joint_max_cells_needs_joint",
-        )
-        raise typer.Exit(code=EXIT_INPUT)
 
     # --- D0: DP mode is explicit and fail-closed, decided BEFORE the CSV is
     # read and before any carrier declaration is parsed for content. ---------
@@ -338,68 +332,8 @@ def fit(
                     code="dp_mode_not_selected",
                 )
         else:
-            if row_limit is not None:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--rows with --epsilon is not supported: a DP fit uses every row "
-                        "under its own budget rules and never samples. Drop --rows or omit "
-                        "--epsilon."
-                    ),
-                    code="dp_mode_rows_unsupported",
-                )
-            if fanout_names:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--fanout with --epsilon is not supported: a DP release carries no "
-                        "per-key counts. Drop --fanout or omit --epsilon."
-                    ),
-                    code="dp_mode_fanout_unsupported",
-                )
-            if include_values:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--include-values with --epsilon is not supported: a DP release "
-                        "never holds real cell values. Drop --include-values or omit "
-                        "--epsilon."
-                    ),
-                    code="dp_usage_include_values",
-                )
-            if preserve_date:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--preserve-date with --epsilon is not supported: a DP release never "
-                        "holds an exact count. Drop --preserve-date or omit --epsilon."
-                    ),
-                    code="dp_usage_preserve_date",
-                )
-            if joint_pairs:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--epsilon with --joint is not supported: releasing marginals "
-                        "plus joint tables under one epsilon needs composition accounting "
-                        "not implemented here. Drop --joint or omit --epsilon."
-                    ),
-                    code="dp_mode_joint_unsupported",
-                )
-            if parse_dates:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--epsilon with --parse-dates is not supported: datetime handling "
-                        "for a DP fit is decided at the option level, never by inspecting "
-                        "data. Declare a date-like column with --dp-text (ordinary "
-                        "categorical text) if that is acceptable, or omit --epsilon."
-                    ),
-                    code="dp_mode_parse_dates_unsupported",
-                )
-            if not delta_given:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--epsilon requires --delta: the (epsilon, delta) budget must be "
-                        "fully specified, and there is no default delta (a silent default "
-                        "would set a privacy level you did not choose)."
-                    ),
-                    code="dp_mode_delta_required",
-                )
+            # --epsilon with --rows, --fanout, --include-values, --preserve-date, --joint or
+            # --parse-dates, and --epsilon without --delta, are rows of the flag-rule table.
             if not has_carrier_decls:
                 raise _FitUsageError(
                     SafeText.const(

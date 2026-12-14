@@ -1,0 +1,288 @@
+"""The one table of flag rules, and the check that applies it.
+
+A rule is a fact about the command line alone: two flags that cannot go together (`exclusive`), a
+flag that needs another (`requires`), or a flag a command needs unless another is given
+(`unless`). A refusal needs no file, config or secret, so it is a usage error (exit 2) and it
+comes before anything is read. A command never checks a flag pair itself: it adds a row here
+(`tests/sentry/cli_text/test_flag_rules_choke_point.py` fails on conflict wording elsewhere).
+
+An operand is the option spelling a command declares (`--native`), the name of an argument
+(`config`), or a spelling with a value (`--output=-`: given only with that value). `path` is the
+public command path (`run`, `report fidelity`); `*` means every command that declares all of the
+row's operands. A flag counts as given only when its value came from the command line and is not
+off: a default or an environment value never triggers a rule. The text names the operands and
+nothing the user typed. `code` is the reason code of the `--json` document.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Literal, Protocol
+
+import typer
+
+from decoy._safe_messages import token_text
+from decoy.ui.usage_text import TypedBadParameter
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
+Kind = Literal["exclusive", "requires", "unless"]
+
+# The reason codes this table writes. The codes without a `usage.` prefix are older than the
+# table (the run, fit and native refusals) and keep their names.
+NATIVE_FLAG_CONFLICT = "native_flag_conflict"
+QUIET_VERBOSE = "usage.quiet_verbose"
+JSON_QUIET = "usage.json_quiet"
+ALL_NAMES_ONE_FILE = "usage.all_names_one_file"
+ALL_TAKES_NO_NAME = "usage.all_takes_no_name"
+CHUNKED_REPORT = "usage.chunked_report"
+CHUNKED_VAULT = "usage.chunked_vault"
+DUCKDB_EVIDENCE_OUT = "usage.duckdb_evidence_out"
+SAMPLE_FLAG = "usage.sample_flag"
+SAMPLE_ROOT_NEEDS_SAMPLE = "usage.sample_root_needs_sample"
+ROWS_FLAG = "usage.rows_flag"
+FMT_WRITE_CHECK = "usage.fmt_write_check"
+COMPILE_PROFILE = "usage.compile_profile"
+LIBRARY_REF_FILTERS = "usage.library_ref_filters"
+FIDELITY_MIN_FLAGS = "usage.fidelity_min_flags"
+SCAN_STREAM_JSON = "usage.scan_stream_json"
+SCAN_STREAM_QUIET = "usage.scan_stream_quiet"
+SUBSET_NEEDS_OUTPUT = "subset_cli_missing_out"
+INIT_NAME_OR_FILES = "usage.init_name_or_files"
+DP_DELTA_REQUIRED = "dp_mode_delta_required"
+DP_PARSE_DATES = "dp_mode_parse_dates_unsupported"
+DP_PRESERVE_DATE = "dp_usage_preserve_date"
+DP_JOINT = "dp_mode_joint_unsupported"
+DP_ROWS = "dp_mode_rows_unsupported"
+DP_FANOUT = "dp_mode_fanout_unsupported"
+DP_INCLUDE_VALUES = "dp_usage_include_values"
+FIT_JOINT_MAX_CELLS = "fit_joint_max_cells_needs_joint"
+
+
+@dataclass(frozen=True)
+class FlagRule:
+    """One row: `flags[0]` and `flags[1]` under `kind`, in command `path`."""
+
+    path: str
+    kind: Kind
+    flags: tuple[str, str]
+    code: str
+
+
+def _exclusive(path: str, first: str, others: Iterable[str], code: str) -> list[FlagRule]:
+    return [FlagRule(path, "exclusive", (first, other), code) for other in others]
+
+
+FLAG_RULES: tuple[FlagRule, ...] = (
+    *_exclusive("*", "--quiet", ["--verbose"], QUIET_VERBOSE),
+    *_exclusive("*", "--json", ["--quiet"], JSON_QUIET),
+    *_exclusive("run", "--native", ["--no-native"], NATIVE_FLAG_CONFLICT),
+    *_exclusive(
+        "run",
+        "--all",
+        ["--evidence-out", "--integrity-out", "--vault", "--result", "--out-dir", "--sample-root"],
+        ALL_NAMES_ONE_FILE,
+    ),
+    *_exclusive("run", "--all", ["config"], ALL_TAKES_NO_NAME),
+    *_exclusive(
+        "run",
+        "--chunked",
+        ["--fidelity", "--check-output", "--check-output-enforce"],
+        CHUNKED_REPORT,
+    ),
+    *_exclusive("run", "--chunked", ["--vault"], CHUNKED_VAULT),
+    *_exclusive("run", "--duckdb-source", ["--evidence-out"], DUCKDB_EVIDENCE_OUT),
+    *_exclusive(
+        "run",
+        "--sample",
+        [
+            "--rows",
+            "--chunked",
+            "--chunk-size",
+            "--vault",
+            "--evidence-out",
+            "--integrity-out",
+            "--notify",
+            "--duckdb-source",
+            "--out-dir",
+        ],
+        SAMPLE_FLAG,
+    ),
+    FlagRule("run", "requires", ("--sample-root", "--sample"), SAMPLE_ROOT_NEEDS_SAMPLE),
+    *_exclusive(
+        "run",
+        "--rows",
+        [
+            "--chunked",
+            "--chunk-size",
+            "--evidence-out",
+            "--integrity-out",
+            "--notify",
+            "--vault",
+            "--fidelity",
+            "--explain-plan",
+            "--check-output",
+            "--check-output-enforce",
+            "--native",
+            "--duckdb-source",
+            "--out-dir",
+        ],
+        ROWS_FLAG,
+    ),
+    *_exclusive("fmt", "--write", ["--check"], FMT_WRITE_CHECK),
+    *_exclusive("validate compile", "--profile", ["--no-profile"], COMPILE_PROFILE),
+    *_exclusive("library export", "--ref", ["--kind", "--since"], LIBRARY_REF_FILTERS),
+    *_exclusive("report fidelity", "--min-grade", ["--min-score"], FIDELITY_MIN_FLAGS),
+    FlagRule("scan", "exclusive", ("--output=-", "--json"), SCAN_STREAM_JSON),
+    FlagRule("scan", "exclusive", ("--output=-", "--quiet"), SCAN_STREAM_QUIET),
+    FlagRule("subset", "unless", ("--output", "--dry-run"), SUBSET_NEEDS_OUTPUT),
+    FlagRule("fit", "requires", ("--epsilon", "--delta"), DP_DELTA_REQUIRED),
+    FlagRule("fit", "exclusive", ("--epsilon", "--parse-dates"), DP_PARSE_DATES),
+    FlagRule("fit", "exclusive", ("--epsilon", "--preserve-date"), DP_PRESERVE_DATE),
+    FlagRule("fit", "exclusive", ("--epsilon", "--joint"), DP_JOINT),
+    FlagRule("fit", "exclusive", ("--epsilon", "--rows"), DP_ROWS),
+    FlagRule("fit", "exclusive", ("--epsilon", "--fanout"), DP_FANOUT),
+    FlagRule("fit", "exclusive", ("--epsilon", "--include-values"), DP_INCLUDE_VALUES),
+    FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
+)
+
+REASON_CODES: frozenset[str] = frozenset({*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES})
+
+
+class _Param(Protocol):
+    """The part of a Click parameter this module reads (Typer bundles its own Click)."""
+
+    @property
+    def name(self) -> str | None: ...
+    @property
+    def opts(self) -> Sequence[str]: ...
+    @property
+    def secondary_opts(self) -> Sequence[str]: ...
+    @property
+    def human_readable_name(self) -> str: ...
+
+
+def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
+    """One literal template per kind, so the text is fixed and holds only operand names."""
+    from decoy_engine.safe_output import SafeText
+
+    def build(template: str, first: str, second: str) -> SafeText:
+        return SafeText.literal_template(
+            template, texts={"first": token_text(first), "second": token_text(second)}
+        )
+
+    return {
+        "exclusive": lambda a, b: build("{first} and {second} are mutually exclusive.", a, b),
+        "requires": lambda a, b: build("{first} needs {second}.", a, b),
+        "unless": lambda a, b: build("{first} is needed unless {second} is given.", a, b),
+    }
+
+
+_FALLBACKS: dict[Kind, str] = {
+    "exclusive": "{} and {} are mutually exclusive.",
+    "requires": "{} needs {}.",
+    "unless": "{} is needed unless {} is given.",
+}
+
+
+class FlagRuleRefusal(TypedBadParameter):
+    """A usage error for a flag rule. `reason_code` is the code the usage boundary writes."""
+
+    def __init__(
+        self, rule: FlagRule, names: tuple[str, str], *, ctx: typer.Context | None = None
+    ) -> None:
+        self.reason_code = rule.code
+        first, second = names
+        super().__init__(
+            lambda: _templates()[rule.kind](first, second),
+            fallback=_FALLBACKS[rule.kind].format(first, second),
+            ctx=ctx,
+        )
+
+
+class NameOrFilesRefusal(TypedBadParameter):
+    """`decoy init` was given a NAME and data files together. Whether a token is a data file
+    depends on the disk, so `init` decides it; the wording and code live here."""
+
+    def __init__(self, *, ctx: typer.Context | None = None) -> None:
+        self.reason_code = INIT_NAME_OR_FILES
+        super().__init__(
+            lambda: _name_or_files_text(),
+            fallback="Give one NAME, or only data files; not both.",
+            ctx=ctx,
+        )
+
+
+def _name_or_files_text() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.const("Give one NAME, or only data files; not both.")
+
+
+def _param(command: object, operand: str) -> _Param | None:
+    """The parameter `command` declares for `operand` (a spelling, an argument name, or either
+    with `=value`), or None."""
+    word = operand.partition("=")[0]
+    for param in getattr(command, "params", ()):
+        if word in (*param.opts, *param.secondary_opts):
+            return param  # type: ignore[no-any-return]
+        if not word.startswith("-") and param.name == word:
+            return param  # type: ignore[no-any-return]
+    return None
+
+
+def _spelling(param: _Param) -> str:
+    """How the refusal names a parameter: its longest option spelling, or its argument name."""
+    opts = [o for o in param.opts if isinstance(o, str)]
+    return max(opts, key=len) if opts else str(param.human_readable_name)
+
+
+def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
+    """Whether the user gave `operand` on the command line, and not as off or empty."""
+    name = param.name or ""
+    # Compared by the public name, so enums of different Click installations never mix.
+    if getattr(ctx.get_parameter_source(name), "name", None) != "COMMANDLINE":
+        return False
+    value = ctx.params.get(name)
+    if "=" in operand:
+        return str(value) == operand.partition("=")[2]
+    return not (value is None or value is False or (isinstance(value, (list, tuple)) and not value))
+
+
+def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = FLAG_RULES) -> None:
+    """Raise `FlagRuleRefusal` for the first row `ctx` breaks. Never reads a file.
+
+    `ctx` is a parsed leaf context and `path` its public command path. Shell completion
+    (`resilient_parsing`) is never refused. A row whose operand the command does not declare does
+    not apply (the table test fails for a named command that lost an option).
+    """
+    if ctx.resilient_parsing:
+        return
+    for rule in rules:
+        if rule.path not in ("*", path):
+            continue
+        first_param, second_param = (_param(ctx.command, o) for o in rule.flags)
+        if first_param is None or second_param is None:
+            continue
+        first, second = rule.flags
+        wanted = _given(ctx, first_param, first)
+        other = _given(ctx, second_param, second)
+        if rule.kind == "unless":
+            broken = not wanted and not other
+        elif rule.kind == "requires":
+            broken = wanted and not other
+        else:
+            broken = wanted and other
+        if broken:
+            raise FlagRuleRefusal(rule, (_spelling(first_param), _spelling(second_param)), ctx=ctx)
+
+
+def refused_with(path: str, flag: str) -> tuple[str, ...]:
+    """The operands `flag` is exclusive with in `path`, in table order (for census tests)."""
+    return tuple(
+        rule.flags[1]
+        for rule in FLAG_RULES
+        if rule.kind == "exclusive" and rule.path == path and rule.flags[0] == flag
+    )

@@ -148,12 +148,6 @@
   },
   "cli/validate.py::_emit_result::6125f9b88cff": {
    "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "ui/output.py::setup_output::1a4320c8b0e4": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
-  "ui/output.py::setup_output::7d55ca599eac": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
   }
  },
  "moved_from": {

@@ -252,10 +252,6 @@ def _fidelity(
         _emit_error(SafeText.const("--joint expects 'colA,colB'."))
         raise typer.Exit(code=EXIT_INPUT)
 
-    if min_grade is not None and min_score is not None:
-        _emit_error("specify only one of --min-grade / --min-score, not both.")
-        raise typer.Exit(code=EXIT_INPUT)
-
     if min_grade is not None and min_grade.upper() not in _GRADE_MIN_SCORE:
         _emit_error(f"--min-grade must be one of A, B, C, D; got {min_grade!r}.")
         raise typer.Exit(code=EXIT_INPUT)

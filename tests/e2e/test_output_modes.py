@@ -104,13 +104,13 @@ def test_validate_quiet_failure_still_exits_nonzero_with_empty_stdout(bad_config
 
 def test_verbose_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--verbose", "--quiet"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "mutually exclusive" in result.stderr
 
 
 def test_json_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--json", "--quiet"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "mutually exclusive" in result.stderr
 
 
