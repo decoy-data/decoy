@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -528,3 +529,66 @@ def test_installed_decoy_gets_none_of_the_callers_decoy_settings(
         settings = {k: v for k, v in env.items() if k.startswith(("DECOY_", "XDG_"))}
         assert set(settings) == {"DECOY_HOME", "DECOY_BIN_DIR", "DECOY_NO_UPDATE_CHECK"}
         assert settings["DECOY_HOME"].startswith(root)
+
+
+# --- wheel runbook (GC-0b AT-D1) ---------------------------------------------------------------
+
+RUNBOOK = WORKFLOW.parent.parent.parent / "docs" / "release" / "fresh-install-smoke.md"
+LOCK_VERSION = WORKFLOW.parent.parent.parent / "scripts" / "dev" / "lock_version.sh"
+
+
+def _runbook_cell(language: str) -> str:
+    """The fenced code block of the Linux (``bash``) or Windows (``powershell``) steps."""
+    text = RUNBOOK.read_text(encoding="utf-8")
+    blocks = [
+        b for lang, b in re.findall(r"```(\w+)\n(.*?)```", text, flags=re.S) if lang == language
+    ]
+    assert len(blocks) == 1, f"expected one {language} block in the runbook, found {len(blocks)}"
+    return blocks[0]
+
+
+def _engine_spec() -> str:
+    bash = shutil.which("bash")
+    assert bash is not None, "bash is required to read the engine spec from the lock source"
+    out = subprocess.run(
+        [bash, str(LOCK_VERSION), "--engine-spec"], capture_output=True, text=True, check=True
+    )
+    return out.stdout.strip()
+
+
+@pytest.mark.parametrize("language", ["bash", "powershell"])
+def test_runbook_engine_install_matches_lock_source(language: str) -> None:
+    """Each platform cell installs the engine spec the lock source names, character for character.
+
+    Changing the tag in one cell alone, or in the lock source alone, must fail here.
+    """
+    spec = _engine_spec()
+    cell = _runbook_cell(language)
+    installs = [line for line in cell.splitlines() if "install" in line and "git+https://" in line]
+    assert installs, f"the {language} cell has no engine install line"
+    for line in installs:
+        quoted = re.findall(r'"(git\+https://[^"]+)"', line)
+        assert quoted == [spec], f"engine argument {quoted!r} differs from lock source {spec!r}"
+
+
+def test_runbook_linux_run_cell_uses_workflow_form() -> None:
+    """The run cell opts out of the companion and reads the latest run directory, as the workflow does."""
+    cell = _runbook_cell("bash")
+    assert "decoy run --no-native pipeline.yaml" in cell
+    assert "out/pipeline/$(cat out/pipeline/LATEST)/output.csv" in cell
+    assert "test -s output.csv" not in cell, "output.csv is not written at the top level"
+    workflow_run = "\n".join(
+        s.get("run", "")
+        for s in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["fresh-install"][
+            "steps"
+        ]
+    )
+    assert "decoy run --no-native pipeline.yaml" in workflow_run
+    assert "out/pipeline/$(cat out/pipeline/LATEST)/output.csv" in workflow_run
+
+
+def test_runbook_windows_run_cell_uses_latest_run_path() -> None:
+    cell = _runbook_cell("powershell")
+    assert "run --no-native pipeline.yaml" in cell
+    assert "LATEST" in cell
+    assert "(Get-Item output.csv)" not in cell
