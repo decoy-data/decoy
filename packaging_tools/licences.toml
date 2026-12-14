@@ -899,7 +899,7 @@ components = []
 [[wheel]]
 filename = "pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl"
 sha256 = "c718bf97a92a6dea97fd1062c3b9f9e2e83cb9cc926e752289fa4ffff41738f9"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/cpp/thirdparty/versions.txt", "https://raw.githubusercontent.com/apache/arrow-nanoarrow/apache-arrow-nanoarrow-0.9.0/LICENSE.txt", "https://raw.githubusercontent.com/dvidelabs/flatcc/master/LICENSE"] }
 components = [
   { name = "apache-arrow", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = ["file:pyarrow/libarrow.so.2600", "file:pyarrow/libarrow_acero.so.2600", "file:pyarrow/libarrow_compute.so.2600", "file:pyarrow/libarrow_dataset.so.2600", "file:pyarrow/libarrow_flight.so.2600", "file:pyarrow/libarrow_python.so", "file:pyarrow/libarrow_python.so.2600", "file:pyarrow/libarrow_python.so.2600.1.0", "file:pyarrow/libarrow_python_flight.so", "file:pyarrow/libarrow_python_flight.so.2600", "file:pyarrow/libarrow_python_flight.so.2600.1.0", "file:pyarrow/libarrow_python_parquet_encryption.so", "file:pyarrow/libarrow_python_parquet_encryption.so.2600", "file:pyarrow/libarrow_python_parquet_encryption.so.2600.1.0", "file:pyarrow/libarrow_s3.so.2600", "file:pyarrow/libarrow_substrait.so.2600", "file:pyarrow/libparquet.so.2600"] },
   { name = "arrow-vendored-sources", spdx = "MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
@@ -915,8 +915,6 @@ components = [
   { name = "grpc", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "protobuf", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "re2", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "glog", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "gflags", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "c-ares", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "bzip2", spdx = "bzip2-1.0.6", disposition = "approved", approval = "not_required", text = "staged:components/bzip2/LICENSE", covers = [] },
@@ -933,10 +931,13 @@ components = [
   { name = "opentelemetry-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/opentelemetry-cpp/LICENSE", covers = [] },
   { name = "simdjson", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/simdjson/LICENSE", covers = [] },
   { name = "uriparser", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/uriparser/LICENSE", covers = [] },
-  { name = "utf8proc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8proc/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", disposition = "approved", approval = "not_required", text = "staged:components/utf8proc/LICENSE", covers = [] },
   { name = "xsimd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/xsimd/LICENSE", covers = [] },
   { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/mimalloc/LICENSE", covers = [] },
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "nanoarrow", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/nanoarrow-0.9.0/LICENSE.txt", covers = [] },
+  { name = "flatcc", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/flatcc/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -984,36 +985,47 @@ components = [
 [[wheel]]
 filename = "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
 sha256 = "f55fa87b6c612ecd6b058f167c53231b1d14e412efe361d3d6e38b3631c73218"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h"] }
 components = [
   { name = "OpenBLAS", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libscipy_openblas-5f890258.so"] },
   { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
   { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libgfortran-040039e1-0352e75f.so.5.0.0", "file:scipy.libs/libgfortran-83c28eba.so.5.0.0", "sbom:libgfortran"] },
   { name = "libquadmath", spdx = "LGPL-2.1-or-later", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libquadmath-2284e583.so.0.0.0", "file:scipy.libs/libquadmath-96973f99-934c22de.so.0.0.0", "sbom:libquadmath"] },
   { name = "scipy", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["sbom:scipy"] },
-  { name = "fast_matrix_market", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "fast_float", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ryu", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "L-BFGS-B", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "SuperLU", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ARPACK", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "Qhull", spdx = "Qhull", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ducc0", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "uarray", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "HiGHS", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "Boost-math", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "biasedurn", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "UNU.RAN", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "prima", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
+  { name = "fast_matrix_market", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_matrix_market.txt", covers = [] },
+  { name = "fast_float", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_float.txt", covers = [] },
+  { name = "ryu", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ryu.txt", covers = [] },
+  { name = "L-BFGS-B", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "SuperLU", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-superlu.txt", covers = [] },
+  { name = "ARPACK", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-arpack.txt", covers = [] },
+  { name = "Qhull", spdx = "Qhull", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-qhull.txt", covers = [] },
+  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-xsf.txt", covers = [] },
+  { name = "ducc0", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ducc0.txt", covers = [] },
+  { name = "uarray", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-uarray.txt", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+  { name = "HiGHS", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-highs.txt", covers = [] },
+  { name = "Boost-math", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-boost-math.txt", covers = [] },
+  { name = "biasedurn", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-biasedurn.txt", covers = [] },
+  { name = "UNU.RAN", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-unuran.txt", covers = [] },
+  { name = "prima", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-prima.txt", covers = [] },
+  { name = "pystreambuf", spdx = "BSD-3-Clause-LBNL", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-pystreambuf.txt", covers = [] },
+  { name = "LAPJVsp", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lapjvsp.txt", covers = [] },
+  { name = "numpy-logfactorial", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-numpy-logfactorial.txt", covers = [] },
+  { name = "cobyqa", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-cobyqa.txt", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-compat.txt", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-extra.txt", covers = [] },
+  { name = "packaging.version", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-packaging-version.txt", covers = [] },
+  { name = "Chebfun", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-chebfun.txt", covers = [] },
+  { name = "getLebedevSphere", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lebedev.txt", covers = [] },
 ]
 
 [[wheel]]
 filename = "spacy-3.8.21-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl"
 sha256 = "1720289889ed892d007f77112a64e63f1e1ab2d200a5bf4192651290cab13837"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt"] }
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt", "https://raw.githubusercontent.com/vi3k6i5/flashtext/master/LICENSE"] }
+components = [
+  { name = "FlashText (phrasematcher)", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/flashtext-spacy-3.8.21/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "srsly-2.5.6-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
@@ -1030,7 +1042,9 @@ components = [
 filename = "thinc-10.0.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
 sha256 = "144853378e9b9f2f2d4f948193fbd41f25edd986d31f16559ea95a5ac2b525d2"
 review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/thinc/tree/v10.0.0", "https://raw.githubusercontent.com/explosion/thinc/v10.0.0/setup.py"] }
-components = []
+components = [
+  { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", disposition = "approved", approval = "not_required", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "wrapt-2.5.2-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl"
@@ -1276,7 +1290,7 @@ components = []
 [[wheel]]
 filename = "pyarrow-26.0.1-cp312-cp312-manylinux_2_28_aarch64.whl"
 sha256 = "6c18167774fb599d42444b7ac558a893d49e750fb14232b538955e6f0d1d51ea"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/cpp/thirdparty/versions.txt", "https://raw.githubusercontent.com/apache/arrow-nanoarrow/apache-arrow-nanoarrow-0.9.0/LICENSE.txt", "https://raw.githubusercontent.com/dvidelabs/flatcc/master/LICENSE"] }
 components = [
   { name = "apache-arrow", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = ["file:pyarrow/libarrow.so.2600", "file:pyarrow/libarrow_acero.so.2600", "file:pyarrow/libarrow_compute.so.2600", "file:pyarrow/libarrow_dataset.so.2600", "file:pyarrow/libarrow_flight.so.2600", "file:pyarrow/libarrow_python.so", "file:pyarrow/libarrow_python.so.2600", "file:pyarrow/libarrow_python.so.2600.1.0", "file:pyarrow/libarrow_python_flight.so", "file:pyarrow/libarrow_python_flight.so.2600", "file:pyarrow/libarrow_python_flight.so.2600.1.0", "file:pyarrow/libarrow_python_parquet_encryption.so", "file:pyarrow/libarrow_python_parquet_encryption.so.2600", "file:pyarrow/libarrow_python_parquet_encryption.so.2600.1.0", "file:pyarrow/libarrow_s3.so.2600", "file:pyarrow/libarrow_substrait.so.2600", "file:pyarrow/libparquet.so.2600"] },
   { name = "arrow-vendored-sources", spdx = "MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
@@ -1292,8 +1306,6 @@ components = [
   { name = "grpc", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "protobuf", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "re2", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "glog", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "gflags", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "c-ares", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "bzip2", spdx = "bzip2-1.0.6", disposition = "approved", approval = "not_required", text = "staged:components/bzip2/LICENSE", covers = [] },
   { name = "abseil-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
@@ -1309,10 +1321,13 @@ components = [
   { name = "opentelemetry-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/opentelemetry-cpp/LICENSE", covers = [] },
   { name = "simdjson", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/simdjson/LICENSE", covers = [] },
   { name = "uriparser", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/uriparser/LICENSE", covers = [] },
-  { name = "utf8proc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8proc/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", disposition = "approved", approval = "not_required", text = "staged:components/utf8proc/LICENSE", covers = [] },
   { name = "xsimd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/xsimd/LICENSE", covers = [] },
   { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/mimalloc/LICENSE", covers = [] },
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "nanoarrow", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/nanoarrow-0.9.0/LICENSE.txt", covers = [] },
+  { name = "flatcc", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/flatcc/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1360,36 +1375,46 @@ components = [
 [[wheel]]
 filename = "scipy-1.18.1-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "3c085faa2cfa879c5141df483f836f4d691045a078224a670fa570fa01612d89"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h"] }
 components = [
   { name = "OpenBLAS", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libscipy_openblas-b7e2810b.so"] },
   { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
   { name = "libgfortran", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy.libs/libgfortran-daac5196-038a5e3c.so.5.0.0", "file:scipy.libs/libgfortran-e1b7dfc8.so.5.0.0", "sbom:libgfortran"] },
-  { name = "libquadmath", spdx = "LGPL-2.1-or-later", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
   { name = "scipy", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["sbom:scipy"] },
-  { name = "fast_matrix_market", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "fast_float", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ryu", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "L-BFGS-B", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "SuperLU", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ARPACK", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "Qhull", spdx = "Qhull", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ducc0", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "uarray", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "HiGHS", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "Boost-math", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "biasedurn", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "UNU.RAN", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "prima", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
+  { name = "fast_matrix_market", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_matrix_market.txt", covers = [] },
+  { name = "fast_float", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_float.txt", covers = [] },
+  { name = "ryu", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ryu.txt", covers = [] },
+  { name = "L-BFGS-B", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "SuperLU", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-superlu.txt", covers = [] },
+  { name = "ARPACK", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-arpack.txt", covers = [] },
+  { name = "Qhull", spdx = "Qhull", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-qhull.txt", covers = [] },
+  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-xsf.txt", covers = [] },
+  { name = "ducc0", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ducc0.txt", covers = [] },
+  { name = "uarray", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-uarray.txt", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+  { name = "HiGHS", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-highs.txt", covers = [] },
+  { name = "Boost-math", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-boost-math.txt", covers = [] },
+  { name = "biasedurn", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-biasedurn.txt", covers = [] },
+  { name = "UNU.RAN", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-unuran.txt", covers = [] },
+  { name = "prima", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-prima.txt", covers = [] },
+  { name = "pystreambuf", spdx = "BSD-3-Clause-LBNL", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-pystreambuf.txt", covers = [] },
+  { name = "LAPJVsp", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lapjvsp.txt", covers = [] },
+  { name = "numpy-logfactorial", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-numpy-logfactorial.txt", covers = [] },
+  { name = "cobyqa", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-cobyqa.txt", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-compat.txt", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-extra.txt", covers = [] },
+  { name = "packaging.version", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-packaging-version.txt", covers = [] },
+  { name = "Chebfun", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-chebfun.txt", covers = [] },
+  { name = "getLebedevSphere", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lebedev.txt", covers = [] },
 ]
 
 [[wheel]]
 filename = "spacy-3.8.21-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "29820c3f85068eb26a0781655113a62814eebdc6a7933f47e205e51b2009dc6b"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt"] }
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt", "https://raw.githubusercontent.com/vi3k6i5/flashtext/master/LICENSE"] }
+components = [
+  { name = "FlashText (phrasematcher)", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/flashtext-spacy-3.8.21/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "srsly-2.5.6-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
@@ -1406,7 +1431,9 @@ components = [
 filename = "thinc-10.0.0-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl"
 sha256 = "2fb5a41ea1515a075d6e5cdedfdefcf5339bcd447e489dec345bf18e2999d86a"
 review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/thinc/tree/v10.0.0", "https://raw.githubusercontent.com/explosion/thinc/v10.0.0/setup.py"] }
-components = []
+components = [
+  { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", disposition = "approved", approval = "not_required", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "wrapt-2.5.2-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl"
@@ -1651,7 +1678,7 @@ components = []
 [[wheel]]
 filename = "pyarrow-26.0.1-cp312-cp312-macosx_12_0_arm64.whl"
 sha256 = "217497a51fd41abb74502ba2f4900872e0944c226945c02ee8a1cb4f81df3392"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/apache/arrow/tree/apache-arrow-26.0.1", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/scripts/python_wheel_xlinux_build.sh", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/vcpkg/vcpkg.json", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/ci/docker/python-wheel-manylinux.dockerfile", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/LICENSE.txt", "https://raw.githubusercontent.com/apache/arrow/apache-arrow-26.0.1/cpp/thirdparty/versions.txt", "https://raw.githubusercontent.com/apache/arrow-nanoarrow/apache-arrow-nanoarrow-0.9.0/LICENSE.txt", "https://raw.githubusercontent.com/dvidelabs/flatcc/master/LICENSE"] }
 components = [
   { name = "apache-arrow", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = ["file:pyarrow/libarrow.2600.dylib", "file:pyarrow/libarrow_acero.2600.dylib", "file:pyarrow/libarrow_compute.2600.dylib", "file:pyarrow/libarrow_dataset.2600.dylib", "file:pyarrow/libarrow_flight.2600.dylib", "file:pyarrow/libarrow_python.2600.1.0.dylib", "file:pyarrow/libarrow_python.2600.dylib", "file:pyarrow/libarrow_python.dylib", "file:pyarrow/libarrow_python_flight.2600.1.0.dylib", "file:pyarrow/libarrow_python_flight.2600.dylib", "file:pyarrow/libarrow_python_flight.dylib", "file:pyarrow/libarrow_python_parquet_encryption.2600.1.0.dylib", "file:pyarrow/libarrow_python_parquet_encryption.2600.dylib", "file:pyarrow/libarrow_python_parquet_encryption.dylib", "file:pyarrow/libarrow_s3.2600.dylib", "file:pyarrow/libarrow_substrait.2600.dylib", "file:pyarrow/libparquet.2600.dylib"] },
   { name = "arrow-vendored-sources", spdx = "MIT AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
@@ -1667,10 +1694,7 @@ components = [
   { name = "grpc", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "protobuf", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "re2", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "glog", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "gflags", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "c-ares", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
-  { name = "jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "wheel:pyarrow-26.0.1.dist-info/licenses/LICENSE.txt", covers = [] },
   { name = "bzip2", spdx = "bzip2-1.0.6", disposition = "approved", approval = "not_required", text = "staged:components/bzip2/LICENSE", covers = [] },
   { name = "abseil-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/abseil-cpp-20260107.1/LICENSE", covers = [] },
   { name = "aws-sdk-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/aws-sdk-cpp/LICENSE", covers = [] },
@@ -1685,10 +1709,13 @@ components = [
   { name = "opentelemetry-cpp", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/opentelemetry-cpp/LICENSE", covers = [] },
   { name = "simdjson", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/simdjson/LICENSE", covers = [] },
   { name = "uriparser", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/uriparser/LICENSE", covers = [] },
-  { name = "utf8proc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8proc/LICENSE", covers = [] },
+  { name = "utf8proc", spdx = "MIT AND Unicode-DFS-2015", disposition = "approved", approval = "not_required", text = "staged:components/utf8proc/LICENSE", covers = [] },
   { name = "xsimd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/xsimd/LICENSE", covers = [] },
   { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/mimalloc/LICENSE", covers = [] },
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
+  { name = "nanoarrow", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/nanoarrow-0.9.0/LICENSE.txt", covers = [] },
+  { name = "flatcc", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/flatcc/LICENSE", covers = [] },
+  { name = "utf8_range", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/utf8-range-37.0/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1736,7 +1763,7 @@ components = [
 [[wheel]]
 filename = "scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl"
 sha256 = "e708533e8b2ae2497d65346538a7dcc92814410b25b81432eac66de0f2af8265"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/scipy/scipy/tree/v1.18.1", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/LICENSES_bundled.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_linux.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/tools/wheels/LICENSE_osx.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/meson.build", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/sparse/linalg/_dsolve/SuperLU/License.txt", "https://raw.githubusercontent.com/scipy/scipy/v1.18.1/scipy/io/_fast_matrix_market/src/pystreambuf.h"] }
 components = [
   { name = "OpenBLAS", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libscipy_openblas.dylib"] },
   { name = "LAPACK", spdx = "BSD-3-Clause-Open-MPI", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
@@ -1744,29 +1771,40 @@ components = [
   { name = "libquadmath", spdx = "LGPL-2.1-or-later", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libquadmath.0.dylib"] },
   { name = "libgcc_s", spdx = "GPL-3.0-or-later WITH GCC-exception-3.1", disposition = "approved_with_notice", approval = "owner 2026-12-14 BUNDLE-LICENCES-2", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = ["file:scipy/.dylibs/libgcc_s.1.1.dylib"] },
   { name = "scipy", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
-  { name = "fast_matrix_market", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "fast_float", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ryu", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "L-BFGS-B", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "SuperLU", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ARPACK", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "Qhull", spdx = "Qhull", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "ducc0", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "uarray", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "HiGHS", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "Boost-math", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "biasedurn", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "UNU.RAN", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
-  { name = "prima", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSES_bundled.txt", covers = [] },
+  { name = "fast_matrix_market", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_matrix_market.txt", covers = [] },
+  { name = "fast_float", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-fast_float.txt", covers = [] },
+  { name = "ryu", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ryu.txt", covers = [] },
+  { name = "L-BFGS-B", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "wheel:scipy-1.18.1.dist-info/LICENSE.txt", covers = [] },
+  { name = "SuperLU", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-superlu.txt", covers = [] },
+  { name = "ARPACK", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-arpack.txt", covers = [] },
+  { name = "Qhull", spdx = "Qhull", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-qhull.txt", covers = [] },
+  { name = "xsf", spdx = "BSD-3-Clause AND MIT AND BSD-3-Clause-LBNL AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-xsf.txt", covers = [] },
+  { name = "ducc0", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-ducc0.txt", covers = [] },
+  { name = "uarray", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-uarray.txt", covers = [] },
+  { name = "pybind11", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/pybind11-3.0.1/LICENSE", covers = [] },
+  { name = "HiGHS", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-highs.txt", covers = [] },
+  { name = "Boost-math", spdx = "BSL-1.0", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-boost-math.txt", covers = [] },
+  { name = "biasedurn", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-biasedurn.txt", covers = [] },
+  { name = "UNU.RAN", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-unuran.txt", covers = [] },
+  { name = "prima", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-prima.txt", covers = [] },
+  { name = "pystreambuf", spdx = "BSD-3-Clause-LBNL", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-pystreambuf.txt", covers = [] },
+  { name = "LAPJVsp", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lapjvsp.txt", covers = [] },
+  { name = "numpy-logfactorial", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-numpy-logfactorial.txt", covers = [] },
+  { name = "cobyqa", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-cobyqa.txt", covers = [] },
+  { name = "array-api-compat", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-compat.txt", covers = [] },
+  { name = "array-api-extra", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-array-api-extra.txt", covers = [] },
+  { name = "packaging.version", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-packaging-version.txt", covers = [] },
+  { name = "Chebfun", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-chebfun.txt", covers = [] },
+  { name = "getLebedevSphere", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/scipy-bundled-1.18.1/LICENSE-lebedev.txt", covers = [] },
 ]
 
 [[wheel]]
 filename = "spacy-3.8.21-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "11e568d2d6bd293ae05ae9539922a730e3ba5a59e136cf68e0b71c55062de3c4"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt"] }
-components = []
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/spaCy/tree/release-v3.8.21", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/setup.py", "https://raw.githubusercontent.com/explosion/spaCy/release-v3.8.21/licenses/3rd_party_licenses.txt", "https://raw.githubusercontent.com/vi3k6i5/flashtext/master/LICENSE"] }
+components = [
+  { name = "FlashText (phrasematcher)", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/flashtext-spacy-3.8.21/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "srsly-2.5.6-cp312-cp312-macosx_11_0_arm64.whl"
@@ -1783,7 +1821,9 @@ components = [
 filename = "thinc-10.0.0-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "eb15f97529d3c50303f5c58bf87a85fe59d20e892b1303616ee0a3b93aa5db0a"
 review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/explosion/thinc/tree/v10.0.0", "https://raw.githubusercontent.com/explosion/thinc/v10.0.0/setup.py"] }
-components = []
+components = [
+  { name = "MurmurHash3 (inline in sparselinear and numpy_ops)", spdx = "LicenseRef-Public-Domain", disposition = "approved", approval = "not_required", text = "staged:components/murmurhash3-public-domain/LICENSE", covers = [] },
+]
 
 [[wheel]]
 filename = "wrapt-2.5.2-cp312-cp312-macosx_11_0_arm64.whl"
