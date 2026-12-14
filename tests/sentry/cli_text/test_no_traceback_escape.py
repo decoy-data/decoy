@@ -507,7 +507,7 @@ _PLAIN_CRASH_CALLS = {
     "json_stdout_claimed",
     "contextlib.suppress",
     "emit_crash_document",
-    "_settle_stdout",
+    "_settle",
     "emit_crash_text",
 }
 

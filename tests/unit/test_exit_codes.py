@@ -273,11 +273,12 @@ _BAD_COLUMNS = (
 )
 
 
-def _run_script(script: str, env_extra: dict[str, str]):
-    env = {k: v for k, v in os.environ.items() if k != "DECOY_DEBUG"}
+def _run_script(script: str, env_extra: dict[str, str], *, buffered: bool = False):
+    env = {k: v for k, v in os.environ.items() if k not in {"DECOY_DEBUG", "PYTHONUNBUFFERED"}}
     env.update(env_extra)
+    flags = [] if buffered else ["-u"]
     return subprocess.run(
-        [sys.executable, "-u", "-c", script, "--no-update-check", "schema", "--json"],
+        [sys.executable, *flags, "-c", script, "--no-update-check", "schema", "--json"],
         capture_output=True,
         text=True,
         env=env,
@@ -291,6 +292,20 @@ def test_a_closed_stderr_keeps_the_crash_exit_and_the_document() -> None:
     document = json.loads(done.stdout)
     assert document["code"] == "internal_error"
     assert "ROW_CANARY" not in done.stdout
+
+
+def test_a_closed_stderr_keeps_the_crash_exit_with_buffered_streams() -> None:
+    # Buffered stderr keeps the failed bytes; Python's flush at exit would turn exit 3 into 120.
+    done = _run_script(_CLOSED_STDERR, {}, buffered=True)
+    assert done.returncode == 3
+    assert json.loads(done.stdout)["code"] == "internal_error"
+    assert "ROW_CANARY" not in done.stdout
+
+
+def test_a_closed_stderr_keeps_the_crash_exit_under_debug() -> None:
+    done = _run_script(_CLOSED_STDERR, {"DECOY_DEBUG": "1"}, buffered=True)
+    assert done.returncode == 3
+    assert json.loads(done.stdout)["code"] == "internal_error"
 
 
 def test_a_console_that_cannot_build_still_writes_the_document_under_debug() -> None:

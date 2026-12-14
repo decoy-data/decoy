@@ -298,20 +298,22 @@ def _debug_on() -> bool:
     return safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
 
 
-def _settle_stdout() -> None:
-    """Flush stdout now, so Python's flush at exit cannot fail.
+def _settle(name: str) -> None:
+    """Flush `sys.stdout` or `sys.stderr` now, so Python's flush at exit cannot fail.
 
-    A flush that failed (a full disk) leaves the bytes in the buffer. Python retries at exit,
-    prints the OSError and exits 120. So the failed stream is closed (its buffered bytes are
-    dropped) and a memory buffer takes its place. The process is about to exit with the crash
-    code, and the dropped bytes are the output that could not be written anyway.
+    A flush that failed (a full disk, a closed pipe) leaves the bytes in the buffer. Python
+    retries at exit, prints the OSError and exits 120. So the failed stream is closed (its
+    buffered bytes are dropped) and a memory buffer takes its place. The process is about to
+    exit with the crash code, and the dropped bytes are the output that could not be written
+    anyway.
     """
+    stream = getattr(sys, name)
     try:
-        sys.stdout.flush()
+        stream.flush()
     except OSError:
-        failed, sys.stdout = sys.stdout, io.StringIO()
+        setattr(sys, name, io.StringIO())
         with contextlib.suppress(Exception):
-            failed.close()
+            stream.close()
 
 
 def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug: bool) -> None:
@@ -324,13 +326,15 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
         with contextlib.suppress(Exception):
             emit_crash_document(command, message, code="internal_error")
     with contextlib.suppress(Exception):
-        _settle_stdout()
+        _settle("stdout")
     if debug:
         return  # the caller re-raises; the process boundary prints the traceback
     with contextlib.suppress(Exception):
         emit_crash_text(
             message, hint=_VERBOSE_HINT, traceback_note=_VERBOSE_NOTE if verbose else None
         )
+    with contextlib.suppress(Exception):
+        _settle("stderr")
 
 
 def _handle_unexpected(exc: Exception, ctx) -> int | None:
@@ -421,7 +425,10 @@ class _ProcessApp(typer.Typer):
             return super().__call__(*args, **kwargs)
         except Exception as exc:
             if _debug_on():
-                sys.excepthook(*sys.exc_info())
+                with contextlib.suppress(Exception):
+                    sys.excepthook(*sys.exc_info())
+                with contextlib.suppress(Exception):
+                    _settle("stderr")
             else:
                 _report_crash(
                     type(exc).__name__, command="decoy", json_=False, verbose=False, debug=False
