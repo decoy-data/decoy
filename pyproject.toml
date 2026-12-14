@@ -226,17 +226,15 @@ dev = [
 # not a runtime capability). There is no `ml` extra: the classifier's
 # packages are base engine dependencies (SCAN-ML M2). `decoy models install
 # ner` installs spaCy and the pinned model wheel.
-#
-# `vault` is a compatibility alias, not a real opt-in capability: the engine's own `vault` extra is `[]` because `cryptography` (FF1's
-# AES-256 backend) is a base engine dependency, not optional. Kept so an
-# existing `pip install decoy-cli[vault]` still resolves.
 cloud = ["decoy-engine[cloud]"]
 ner = ["decoy-engine[ner]"]
-vault = ["decoy-engine[vault]"]
-all = ["decoy-cli[cloud,ner,vault]"]
+geo = ["decoy-engine[geo]"]
+mimesis = ["decoy-engine[mimesis]"]
+all = ["decoy-cli[cloud,ner,geo,mimesis]"]
 # F30: opt-in OpenTelemetry trace export (`decoy run --otel-endpoint`). Kept
-# out of `all`: the engine DP gate fingerprints every installed distribution,
-# so these five would decertify DP fits (requirements-certified.txt).
+# out of `all` for pip users: the engine DP gate fingerprints every installed distribution,
+# so these five would decertify DP fits (requirements-certified.txt). The signed bundle
+# installs `all` and `otel` together (packaging_tools/build_bundle.py).
 otel = [
     "opentelemetry-sdk==1.45.2",
     "opentelemetry-semantic-conventions==0.66b2",

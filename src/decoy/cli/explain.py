@@ -577,8 +577,11 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "extras": _Topic(
         name="extras",
-        summary="Optional install extras (cloud/ner/vault) and what each adds.",
+        summary="Optional install extras (cloud/ner/geo/mimesis/otel) and what each adds.",
         body=(
+            "The signed bundle from the website already includes cloud, ner (with the\n"
+            "en_core_web_sm model), geo, mimesis and otel. The install lines below are for pip\n"
+            "and source installs.\n\n"
             "`pip install decoy-cli` (no extras) gives a working masker + generator against\n"
             "local CSV/Parquet/DuckDB. A few heavier capabilities are opt-in by name:\n\n"
             "  cloud   The S3 / GCS SDK dependencies (boto3, google-cloud-storage).\n"
@@ -587,18 +590,20 @@ _TOPICS: dict[str, _Topic] = {
             "          ner detector. Installs spaCy and the pinned model wheel:\n"
             "          decoy models install ner   (offline: --from <wheel dir>)\n"
             "          `decoy models list` shows what can run here.\n"
-            "  vault   Compatibility alias only; installs nothing extra.\n"
-            "          pip install decoy-cli[vault]\n"
-            "  all     Every extra above.\n"
+            "  geo     H3 cells for geo_generalize with type: lat_lng.\n"
+            "          pip install decoy-cli[geo]\n"
+            "  mimesis The Mimesis providers behind the person_* fake providers.\n"
+            "          pip install decoy-cli[mimesis]\n"
+            "  otel    OpenTelemetry trace export for decoy run --otel-endpoint.\n"
+            "          pip install decoy-cli[otel]\n"
+            "  all     cloud, ner, geo and mimesis. otel stays separate for pip installs.\n"
             "          pip install decoy-cli[all]\n\n"
             "You don't have to plan ahead: run a pipeline that needs one of these without it\n"
             "installed and decoy fails closed with the exact install line, not a raw traceback.\n\n"
             "decoy run does not read from or write to S3/GCS yet: cloud installs the SDK\n"
             "dependencies, but the CLI's execution path only reads/writes local files. A\n"
             "config pointing a source or target at S3/GCS fails closed with a clear error\n"
-            "instead of silently dropping the job's output. vault's reversible-token\n"
-            "support has no CLI wiring today; the extra is kept only so an existing\n"
-            "pip install decoy-cli[vault] still resolves.\n\n"
+            "instead of silently dropping the job's output.\n\n"
             "For an isolated install that never collides with your other Python environments:\n\n"
             "  uv tool install decoy-cli\n"
             "  pipx install decoy-cli"
