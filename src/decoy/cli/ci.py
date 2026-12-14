@@ -29,6 +29,7 @@ from decoy.ci.runner import (
     unexpected_failure_report,
 )
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import setup_output
 
 ci_app = typer.Typer(
@@ -55,8 +56,8 @@ Examples:
 
     What the pre-commit hook runs (config-only validation plus the staged scan).
 
-Exit codes: 0 clean; 1 invalid input or validation errors; 2 blocking warnings;
-3 runtime failure; 4 findings; 5 capacity refusal. See docs/ci-contracts.md.
+Exit codes: run `decoy explain exit-codes` for the table; docs/ci-contracts.md has the
+`decoy ci` meanings.
 Decoy never uploads or comments; uploads belong to your CI workflow.
 """
 
@@ -214,7 +215,7 @@ def check(
 
     if not quiet:
         if manifest_unreadable:
-            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=manifest), err=True)
+            typer.echo(MANIFEST_UNREADABLE_HINT.format(path=NOT_SHOWN), err=True)
         machine_on_stdout = to_stdout and format_ in (ReportFormat.json, ReportFormat.sarif)
         if PRECOMMIT_NOTE in report.notes and not machine_on_stdout:
             typer.echo(NOTE_TEXTS[PRECOMMIT_NOTE], err=True)

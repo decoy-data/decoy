@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -126,6 +127,8 @@ def test_at_c1_4_explain_exit_codes_names_the_formula_failure() -> None:
     result = runner.invoke(app, ["explain", "exit-codes"], env=_WIDE)
     assert result.exit_code == 0, result.output
     body = " ".join(result.stdout.replace("│", " ").split())
-    start = body.index("1 Usage error")
-    end = body.index("2 Warnings")
-    assert _EVAL_FAILED in body[start:end]
+    # The exit-1 row runs from its integer to the next row's integer, both read from the registry.
+    start = re.search(rf"(?<!\d){EXIT_INPUT} (?=[A-Z])", body)
+    end = re.search(rf"(?<!\d){EXIT_USAGE} (?=[A-Z])", body)
+    assert start is not None and end is not None and start.end() < end.start()
+    assert _EVAL_FAILED in body[start.end() : end.start()]

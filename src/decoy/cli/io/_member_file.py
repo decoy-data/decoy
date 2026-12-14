@@ -112,6 +112,22 @@ def member_file(root: Path, name: str) -> Path | None:
     return found[0] if found else None
 
 
+def planned_member(root: Path, name: str, planned: Path | None) -> Path | None:
+    """`planned` when it is a member file `pipelines/<name>/` of `root` will hold, else None.
+
+    For `decoy init`'s printed run line, before the file is written. It applies the link rule
+    of `member_file`, so a path that lookup would refuse as a link is never planned either.
+    """
+    if planned is None or planned.name not in PIPELINE_FILES:
+        return None
+    try:
+        if member_has_link(root, name):
+            return None
+    except OSError:
+        return None
+    return planned if planned.resolve().parent == _folder(root, name).resolve() else None
+
+
 def member_destination(root: Path, name: str, kind: MemberKind) -> Path:
     """Where a new member of `kind` goes. Raises `LayoutError` when the other kind already exists."""
     folder = _folder(root, name)

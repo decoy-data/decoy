@@ -276,6 +276,12 @@ def test_an_input_failure_outranks_a_warning_only_pipeline(tmp_path, monkeypatch
     assert _run_all(root).exit_code == 1
 
 
+def test_a_usage_child_outranks_an_input_child(tmp_path, monkeypatch) -> None:
+    root = _fake_project(tmp_path, ["alpha", "beta"])
+    _spy(monkeypatch, {"alpha": (1, _ok("alpha")), "beta": (2, _ok("beta"))})
+    assert _run_all(root).exit_code == 2
+
+
 def test_a_child_exiting_6_keeps_its_code(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["alpha", "beta"])
     _spy(monkeypatch, {"alpha": (6, _ok("alpha")), "beta": (0, _ok("beta"))})

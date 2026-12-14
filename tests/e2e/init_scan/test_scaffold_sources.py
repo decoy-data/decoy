@@ -355,7 +355,8 @@ def test_scan_refuses_a_source_url_without_printing_it(workdir, extra) -> None:
 
 def test_scan_reports_a_missing_local_source(workdir) -> None:
     result = runner.invoke(app, ["scan", "nope.csv", "--has-header"])
-    assert result.exit_code != 0 and "nope.csv" in _text(result)
+    # The operand is never echoed in a refusal, so the file name is not in the text.
+    assert result.exit_code != 0 and "nope.csv" not in _text(result)
 
 
 # --- Dennis R2 regressions ---------------------------------------------------------------------
