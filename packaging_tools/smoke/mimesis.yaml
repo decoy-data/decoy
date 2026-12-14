@@ -1,0 +1,48 @@
+# Release smoke pipeline: the five person providers the engine serves from Mimesis, keyed so two
+# runs with the same secret must write the same bytes.
+version: 2
+
+global_settings:
+  seed: 7
+
+sources:
+  people:
+    type: file
+    format: csv
+    has_header: true
+    path: ./input.csv
+
+tables:
+  - name: people
+    columns:
+      - name: name
+        strategy: faker
+        provider: person_name
+        deterministic: true
+        namespace: smoke_name
+      - name: first
+        strategy: faker
+        provider: person_first_name
+        deterministic: true
+        namespace: smoke_first
+      - name: last
+        strategy: faker
+        provider: person_last_name
+        deterministic: true
+        namespace: smoke_last
+      - name: full
+        strategy: faker
+        provider: person_full_name
+        deterministic: true
+        namespace: smoke_full
+      - name: email
+        strategy: faker
+        provider: person_email
+        deterministic: true
+        namespace: smoke_email
+
+targets:
+  people:
+    type: file
+    format: csv
+    path: ./masked.csv

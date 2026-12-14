@@ -54,7 +54,23 @@ SUMMARY_SCHEMA = "decoy-release-smoke/v1"
 # secret in it) is gone, so a run that left it can never be recorded as green.
 # The steps `verified_install` runs, in order; the smoke then runs the rest of `SMOKE_STEPS`.
 INSTALL_STEPS = ("candidate", "version_document", "installer_key", "install")
-SMOKE_STEPS = (*INSTALL_STEPS, "bundle_key", "version", "doctor", "native", "template", "cleanup")
+SMOKE_STEPS = (
+    *INSTALL_STEPS,
+    "bundle_key",
+    "version",
+    "doctor",
+    "native",
+    "template",
+    # The bundled extras, then the proof that none of them wrote into the signed slot.
+    "models",
+    "ner",
+    "geo",
+    "imports",
+    "date_shift",
+    "mimesis",
+    "slot_verify",
+    "cleanup",
+)
 # Targets the smoke refuses and the log never takes this cycle, with the reason (5.4, Q5).
 GATED_TARGETS = {
     "windows-x86_64": "Windows is gated off this cycle (decoy.distribution.targets) and "

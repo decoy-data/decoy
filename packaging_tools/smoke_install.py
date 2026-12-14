@@ -78,6 +78,7 @@ from packaging_tools._verified_install import (
 )
 from packaging_tools.sign_release import allowed_signers_line as _allowed_signers_line
 from packaging_tools.sign_release import pem_body as _pem_body
+from packaging_tools.smoke_extras import ExtraChecks, run_outputs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _CANDIDATE_FLAGS = ("--from-dist", "--candidate", "--pubkey", "--target")
@@ -463,36 +464,7 @@ def native_route_ok(stdout: str) -> bool:
     return isinstance(route, dict) and route.get("state") == "native"
 
 
-def run_outputs(stdout: str, work: Path) -> list[Path] | None:
-    """The files a green `decoy run --json` wrote, or None.
-
-    A run writes into the implicit project's run folder (`out/<pipeline>/<run id>/`), not
-    beside the pipeline, so the payload's `outputs` is the only reliable place to find them.
-    Every path must be a file under ``work``.
-    """
-    try:
-        payload = json.loads(stdout)
-    except ValueError:
-        return None
-    if not isinstance(payload, dict) or payload.get("status") != "ok":
-        return None
-    outputs = payload.get("outputs")
-    if not isinstance(outputs, list) or not outputs:
-        return None
-    base = work.resolve()
-    paths = []
-    for entry in outputs:
-        raw = entry.get("path") if isinstance(entry, dict) else None
-        if not isinstance(raw, str):
-            return None
-        path = Path(raw).resolve()
-        if not path.is_file() or not path.is_relative_to(base):
-            return None
-        paths.append(path)
-    return paths
-
-
-class _Candidate(VerifiedInstall):
+class _Candidate(VerifiedInstall, ExtraChecks):
     """One candidate-mode run: the verified install plus the steps that exercise it."""
 
     def __init__(self, args: argparse.Namespace, root: Path) -> None:

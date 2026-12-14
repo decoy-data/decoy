@@ -1,0 +1,149 @@
+"""The release smoke steps that prove the bundled extras work in the installed slot.
+
+`smoke_install._Candidate` mixes these in after the template step. Each method is one name in
+`candidate.SMOKE_STEPS`. All of them run the installed slot through `VerifiedInstall._slot_run`
+or the launcher, so the last step, `slot_verify`, can prove nothing wrote into the signed slot.
+Fixtures are synthetic. The mask secret is a fixed test value in a private file outside the slot.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+from pathlib import Path
+
+from packaging_tools._verified_install import StepFailed
+
+SMOKE_DIR = Path(__file__).resolve().parent / "smoke"
+NER_MODEL_VERSION = "3.8.0"
+NER_TEXT = "Barack Obama lives in Paris."
+NER_EXPECTED = "[REDACTED:person_name] lives in [REDACTED:location]."
+GEO_POINT = "37.775938728915946,-122.41795063018799"
+GEO_CELL = "8928308280fffff"
+# Fixed test value, not a secret: it keys the date shift and the Mimesis comparison.
+TEST_SECRET = "0123456789abcdef" * 4
+MIMESIS_PROVIDERS = (
+    "person_name",
+    "person_first_name",
+    "person_last_name",
+    "person_full_name",
+    "person_email",
+)
+_IMPORTS = "import boto3, google.cloud.storage, opentelemetry.sdk"
+_BINDING = (
+    "from decoy_engine.providers_v2 import get_default_registry\n"
+    "r = get_default_registry()\n"
+    f"names = {MIMESIS_PROVIDERS!r}\n"
+    "print(all(type(r.get_adapter(n)).__name__ == 'MimesisAdapter' for n in names))"
+)
+
+
+def run_outputs(stdout: str, work: Path) -> list[Path] | None:
+    """The files a green `decoy run --json` wrote, or None.
+
+    A run writes into the implicit project's run folder (`out/<pipeline>/<run id>/`), not
+    beside the pipeline, so the payload's `outputs` is the only reliable place to find them.
+    Every path must be a file under ``work``.
+    """
+    try:
+        payload = json.loads(stdout)
+    except ValueError:
+        return None
+    if not isinstance(payload, dict) or payload.get("status") != "ok":
+        return None
+    outputs = payload.get("outputs")
+    if not isinstance(outputs, list) or not outputs:
+        return None
+    base = work.resolve()
+    paths = []
+    for entry in outputs:
+        raw = entry.get("path") if isinstance(entry, dict) else None
+        if not isinstance(raw, str):
+            return None
+        path = Path(raw).resolve()
+        if not path.is_file() or not path.is_relative_to(base):
+            return None
+        paths.append(path)
+    return paths
+
+
+class ExtraChecks:
+    """Mixin: needs `root`, `pubkey_path`, `_decoy`, `_slot_run`, `_workdir` and `bundle_python`."""
+
+    def models(self) -> None:
+        run = self._decoy("models", "list", "--json")
+        try:
+            rows = json.loads(run.stdout)["models"]
+            ner = next(r for r in rows if r["source"] == "ner")
+        except (ValueError, KeyError, StopIteration, TypeError):
+            raise StepFailed("smoke_models_failed") from None
+        if run.returncode != 0 or ner.get("available") is not True:
+            raise StepFailed("smoke_models_failed")
+        found = self._slot_run(
+            "-c", "import importlib.metadata as m; print(m.version('en-core-web-sm'))"
+        )
+        if found.returncode != 0 or found.stdout.strip() != NER_MODEL_VERSION:
+            raise StepFailed("smoke_models_failed")
+
+    def ner(self) -> None:
+        out = self._pipeline("ner", "id,body\n" + f'1,"{NER_TEXT}"\n', "smoke_ner_failed")
+        if out != f"id,body\n1,{NER_EXPECTED}\n":
+            raise StepFailed("smoke_ner_failed")
+
+    def geo(self) -> None:
+        csv = "pos\n" + f'"{GEO_POINT}"\n' * 5
+        if self._pipeline("geo", csv, "smoke_geo_failed") != "pos\n" + f"{GEO_CELL}\n" * 5:
+            raise StepFailed("smoke_geo_failed")
+
+    def imports(self) -> None:
+        run = self._slot_run("-c", _IMPORTS)
+        if run.returncode != 0:
+            raise StepFailed("smoke_imports_failed")
+
+    def date_shift(self) -> None:
+        out = self._pipeline(
+            "date_shift", "day\n2024-02-28\n", "smoke_date_shift_failed", keyed=True
+        )
+        if out != "day\n2024-02-29\n":
+            raise StepFailed("smoke_date_shift_failed")
+
+    def mimesis(self) -> None:
+        bound = self._slot_run("-c", _BINDING)
+        if bound.returncode != 0 or bound.stdout.strip() != "True":
+            raise StepFailed("smoke_mimesis_failed")
+        header = "name,first,last,full,email"
+        rows = "\n".join(f"n{n},f{n},l{n},p{n},e{n}@example.invalid" for n in range(1, 6))
+        outputs = [
+            self._pipeline("mimesis", f"{header}\n{rows}\n", "smoke_mimesis_failed", keyed=True)
+            for _ in range(2)
+        ]
+        if outputs[0] != outputs[1] or outputs[0].count("\n") != 6:
+            raise StepFailed("smoke_mimesis_failed")
+
+    def slot_verify(self) -> None:
+        """After every import and run, the slot must still be exactly what was signed."""
+        slot = self.bundle_python().parents[2]
+        run = self._slot_run(
+            "-m", "decoy.distribution.verify_extracted", str(slot), str(self.pubkey_path)
+        )
+        if run.returncode != 0 or "OK: bundle manifest verified" not in run.stdout:
+            raise StepFailed("smoke_slot_dirty")
+
+    def _pipeline(self, name: str, csv: str, code: str, *, keyed: bool = False) -> str:
+        """Run `smoke/<name>.yaml` on ``csv`` and return the one output file's text."""
+        work = self._workdir(name)
+        shutil.copyfile(SMOKE_DIR / f"{name}.yaml", work / f"{name}.yaml")
+        (work / "input.csv").write_text(csv, encoding="utf-8")
+        args = ["run", f"{name}.yaml", "--json"]
+        if keyed:
+            secret = self.root / f"{name}-secret"
+            fd = os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(TEST_SECRET)
+            args += ["--mask-secret", f"file:{secret}"]
+        run = self._decoy(*args, cwd=work)
+        written = run_outputs(run.stdout, work) if run.returncode == 0 else None
+        if written is None or len(written) != 1:
+            raise StepFailed(code)
+        return written[0].read_text(encoding="utf-8")

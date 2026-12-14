@@ -41,6 +41,13 @@ class ReleaseCode(enum.Enum):
     smoke_doctor_failed = "smoke_doctor_failed"
     smoke_native_route = "smoke_native_route"
     smoke_template_failed = "smoke_template_failed"
+    smoke_models_failed = "smoke_models_failed"
+    smoke_ner_failed = "smoke_ner_failed"
+    smoke_geo_failed = "smoke_geo_failed"
+    smoke_imports_failed = "smoke_imports_failed"
+    smoke_date_shift_failed = "smoke_date_shift_failed"
+    smoke_mimesis_failed = "smoke_mimesis_failed"
+    smoke_slot_dirty = "smoke_slot_dirty"
     smoke_step_error = "smoke_step_error"
     smoke_temp_root_left = "smoke_temp_root_left"
     # build_bundle.py: the files a bundle carries at its root.

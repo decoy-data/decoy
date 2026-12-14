@@ -1,0 +1,28 @@
+# Release smoke pipeline: lat/lng generalization needs the bundled h3 package.
+version: 2
+
+global_settings:
+  seed: 7
+
+sources:
+  places:
+    type: file
+    format: csv
+    has_header: true
+    path: ./input.csv
+
+tables:
+  - name: places
+    columns:
+      - name: pos
+        strategy: geo_generalize
+        provider_config:
+          type: lat_lng
+          cascade: [h3_resolution_9, suppress]
+          k_threshold: 3
+
+targets:
+  places:
+    type: file
+    format: csv
+    path: ./masked.csv
