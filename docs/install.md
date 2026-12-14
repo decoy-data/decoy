@@ -10,6 +10,36 @@ dropping to the slow path.
 > License: the engine and CLI ship under FSL-1.1-ALv2 (see [LICENSING.md](../LICENSING.md)).
 > Public `pip install` is not the install path today.
 
+## Install methods
+
+| Method | For | What it includes | What it needs | Details |
+| --- | --- | --- | --- | --- |
+| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine` and the platform-matched native companion. No optional packages: the bundle holds the base install only (see below) | Linux or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 650 MB of disk | [Quick install](#quick-install) |
+| Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
+| Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
+| From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.12 (3.10 and 3.11 also work, 3.13 and newer do not), the Rust toolchain for the companion | [Install from source](#install-from-source) |
+
+Public downloads are not live yet. `https://trydecoy.com/cli/install.sh` and the bundle
+release assets are not published, so the Quick install command does not work until they
+are. Public `pip install` is not an install path either.
+
+**What the recommended method includes, checked against the build.** The bundle builder
+installs `decoy-cli`, `decoy-engine` and `decoy-engine-native` and nothing else from the
+project (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed runtime locks are
+compiled from `pyproject.toml` with no extras
+(`scripts/dev/lock.sh`, `compile_release`). So a bundle has the native companion, and it
+does not carry the optional packages:
+
+| Package set | In the bundle | How to get it |
+| --- | --- | --- |
+| `cloud` (S3 and GCS SDKs) | No | `pip install decoy-cli[cloud]` in a source or pip install. The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
+| `ner` (spaCy and a model, for text PII detection) | No | `decoy models install ner` (offline: `--from <wheel dir>`) |
+| `otel` (trace export for `--otel-endpoint`) | No | `pip install decoy-cli[otel]` in a source install (see [Optional tracing extra](#optional-tracing-extra)) |
+| `vault` | No | Nothing to install. The set is an alias and adds nothing |
+
+The recommended path is the website download with the native companion. The bundle gives
+you the companion. It does not yet carry the optional package sets above.
+
 ## Quick install
 
 Linux / macOS: once the download is live, this command fetches the install script from
