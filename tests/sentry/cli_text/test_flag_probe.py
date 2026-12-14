@@ -57,15 +57,15 @@ SKIPPED: dict[str, str] = {
 
 # (command path, the two flags, the code): a pair that exits 1 where neither flag alone does. The
 # reason says why the refusal cannot be decided from the command line. Needs owner sign-off.
-PAIR_ONLY_EXIT_1: dict[tuple[str, frozenset[str], str], str] = {
-    ("fit", frozenset({"--include-values", "--preserve-date"}), "fit_preserve_date_invalid"): (
-        "a value-shape check, not a pair conflict: the probe gives --preserve-date the value x, "
-        "which is not COLUMN=YYYY-MM-DD. Alone the flag exits 2 (it needs --include-values), so "
-        "the value check shows only with the pair."
-    ),
-}
+PAIR_ONLY_EXIT_1: dict[tuple[str, frozenset[str], str], str] = {}
 
-_SAMPLE_ROWS = "id,name,email\n1,Ada,ada@example.invalid\n2,Bo,bo@example.invalid\n"
+# A value of the right shape for an option whose text is parsed, so a case reaches the flag logic
+# and not the value check. The column is one the world-1 CSV has.
+_SHAPED_VALUES: dict[str, str] = {"preserve_date": "born=2024-01-01"}
+
+_SAMPLE_ROWS = (
+    "id,name,email,born\n1,Ada,ada@example.invalid,2024-01-01\n2,Bo,bo@example.invalid,2024-02-01\n"
+)
 _SKIP_PARAMS = frozenset({"help", "json_", "ctx", "version"})
 
 
@@ -86,6 +86,8 @@ def _value(param: Any, base: Path, world: int) -> list[str]:
     spelling = [] if param.param_type_name == "argument" else [param.opts[0]]
     if getattr(param, "is_flag", False):
         return spelling
+    if param.name in _SHAPED_VALUES:
+        return [*spelling, _SHAPED_VALUES[param.name]]
     if world == 0:
         # No file exists: a path is "x", which the shared input check calls missing.
         return [*spelling, "x" if _is_path_param(param) else _matrix_filler(param, base)]

@@ -82,6 +82,17 @@ def _sample(param: _Param, operand: str = "") -> list[str]:
     return [*spelling, "x"]
 
 
+def _clashes(flag: str, operands: tuple[str, ...], path: str) -> bool:
+    """Whether an exclusive row of `path` pairs `flag` with one of `operands`."""
+    return any(
+        r.kind == "exclusive"
+        and r.path == path
+        and flag in r.flags
+        and set(r.flags) <= {flag, *operands}
+        for r in usage.FLAG_RULES
+    )
+
+
 def _argv(words: tuple[str, ...], command: _Command, rule: usage.FlagRule) -> list[str]:
     # `a requires b` (or needs one of several) is broken by `a` alone, `a unless b` by neither;
     # `a` and `b` that are exclusive are broken by both.
@@ -102,6 +113,8 @@ def _argv(words: tuple[str, ...], command: _Command, rule: usage.FlagRule) -> li
     for other in usage.FLAG_RULES:
         if other is not rule and other.kind == "requires" and other.path == rule.path:
             if other.flags[0] in operands and other.flags[1] not in operands:
+                if _clashes(other.flags[1], operands, rule.path):
+                    continue  # the helper flag would trip another row first
                 needed = _find(other.flags[1], command)
                 assert needed is not None
                 argv += _sample(needed, other.flags[1])

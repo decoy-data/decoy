@@ -65,6 +65,7 @@ FIT_JOINT_MAX_CELLS = "fit_joint_max_cells_needs_joint"
 DP_NOT_SELECTED = "dp_mode_not_selected"
 DP_NO_CARRIERS = "dp_mode_no_carriers"
 FIT_PRESERVE_DATE = "fit_preserve_date_needs_include_values"
+FIT_PRESERVE_PARSE_DATES = "fit_preserve_date_needs_parse_dates"
 CONVERT_JSON_OUTPUT = "usage.convert_json_needs_output"
 SETUP_NER_FROM = "usage.setup_ner_from_needs_install"
 INIT_STDOUT_JSON = "usage.init_stdout_json"
@@ -166,6 +167,7 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
     # After the `--epsilon` rows above, so a DP fit reports its own conflict first.
     FlagRule("fit", "requires", ("--preserve-date", "--include-values"), FIT_PRESERVE_DATE),
+    FlagRule("fit", "requires", ("--preserve-date", "--parse-dates"), FIT_PRESERVE_PARSE_DATES),
     FlagRule("fit", "requires", ("--delta", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-number", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-flag", "--epsilon"), DP_NOT_SELECTED),
