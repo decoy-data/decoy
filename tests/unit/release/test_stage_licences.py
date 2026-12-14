@@ -384,12 +384,20 @@ def _committed() -> list[dict]:
     return sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))["wheel"]
 
 
-def test_the_committed_inventory_lists_each_platform_wheel_once_and_holds_no_review_yet():
+def test_the_committed_inventory_lists_each_platform_wheel_once_with_a_complete_review(tmp_path):
     rows = _committed()
     names = [r["filename"] for r in rows]
     assert len(names) == len(set(names)) == 90
     assert all(len(r["sha256"]) == 64 for r in rows)
-    assert not any("review" in r for r in rows)  # a reviewer writes these, never a builder
+    for row in rows:
+        review = row["review"]
+        assert review["by"].strip() and review["date"].strip(), row["filename"]
+        assert review["upstream"] and all(u.strip() for u in review["upstream"]), row["filename"]
+        assert sl._review_ok(review), row["filename"]
+    # The generator prints evidence only. A reviewer writes `review`, never the worksheet.
+    wheels = tmp_path / "wheels"
+    _wheel(wheels, SCIPY, GFORTRAN)
+    assert "review" not in sl.worksheet(wheels).replace("=", " ").split()
 
 
 def test_every_committed_component_names_its_licence_text_and_what_it_covers():
