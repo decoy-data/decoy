@@ -33,6 +33,7 @@ import pytest
 import typer
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.release_pins import PLACEHOLDER_PEM, PLACEHOLDER_SIGNER, write_pins
 
 from decoy.distribution import (
     installer,
@@ -301,15 +302,22 @@ def test_selfcheck_ok_and_refuse(monkeypatch):
 
 
 # ------------------------------------------------------------------- release_key
-def test_release_key_placeholder_refuses(monkeypatch):
+def _pin_placeholder(tmp_path, monkeypatch) -> None:
+    """Pin the placeholder pair from a temporary directory, whatever key the build ships."""
+    pem, _signers = write_pins(tmp_path / "_placeholder_pins", PLACEHOLDER_PEM, PLACEHOLDER_SIGNER)
+    monkeypatch.setattr(release_key, "_KEY_FILE", pem)
+
+
+def test_release_key_placeholder_refuses(tmp_path, monkeypatch):
     monkeypatch.delenv("DECOY_RELEASE_PUBKEY_FILE", raising=False)
-    # The committed key is a placeholder in a dev checkout.
+    _pin_placeholder(tmp_path, monkeypatch)
     with pytest.raises(release_key.NoPinnedKeyError):
         release_key.pinned_public_pem()
 
 
 def test_release_key_override(tmp_path, monkeypatch, keypair):
     _, pub = keypair
+    _pin_placeholder(tmp_path, monkeypatch)
     p = tmp_path / "k.pem"
     p.write_text(pub)
     monkeypatch.setenv("DECOY_RELEASE_PUBKEY_FILE", str(p))

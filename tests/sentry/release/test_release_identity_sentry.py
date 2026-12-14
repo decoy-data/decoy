@@ -32,6 +32,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
+from tests.release_pins import PLACEHOLDER_PEM, PLACEHOLDER_SIGNER
 
 from decoy.distribution import installer, release_identity, version_document
 
@@ -434,10 +435,6 @@ def test_documents_made_by_sign_set_name_only_identity_repos(tmp_path, release_p
 # --- RW-N: the committed signer file, the pair with the PEM, and the site file table -----------
 PEM_FILE = ROOT / "src/decoy/distribution/release_key.pub.pem"
 SIGNERS_FILE = ROOT / "src/decoy/distribution/release_key.allowed_signers"
-PLACEHOLDER_PEM = (
-    b"-----BEGIN PUBLIC KEY-----\n__DECOY_RELEASE_PUBLIC_KEY__\n-----END PUBLIC KEY-----\n"
-)
-PLACEHOLDER_SIGNER = b"__DECOY_RELEASE_SSH_PUBLIC_KEY__\n"
 
 
 def signer_pair_findings(pem: bytes | None, signers: bytes | None) -> list[str]:
