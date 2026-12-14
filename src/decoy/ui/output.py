@@ -200,6 +200,20 @@ def json_cell(value: object) -> str:
     return str(value)
 
 
+# How many `--json` documents this process has written to stdout. The crash guard reads it so
+# a late crash adds a failure document only when none was written, never a second one.
+_documents_written = 0
+
+
+def reset_documents_written() -> None:
+    global _documents_written
+    _documents_written = 0
+
+
+def documents_written() -> int:
+    return _documents_written
+
+
 def emit_json(state: OutputState, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
@@ -207,6 +221,8 @@ def emit_json(state: OutputState, payload: dict) -> None:
     want human output write through `state.console.print(...)` themselves.
     """
     if state.mode is OutputMode.json:
+        global _documents_written
+        _documents_written += 1
         sys.stdout.write(_json.dumps(payload, default=json_cell) + "\n")
         sys.stdout.flush()
 

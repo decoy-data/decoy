@@ -121,7 +121,7 @@ def test_exit_3_crash_forms_are_findings_even_in_a_fault_cell(err: str) -> None:
     assert (verdict.kind, verdict.finding) == ("crash", True)
 
 
-@pytest.mark.parametrize("err", ["", "Traceback (most recent call last)"])
+@pytest.mark.parametrize("err", [CRASH_ERR, CRASH_VERBOSE, "", "Traceback (most recent call last)"])
 def test_exit_1_crash_forms_are_always_findings(err: str) -> None:
     for expect in ("refusal", "success"):
         verdict = i6_exit.classify(exit_codes.EXIT_INPUT, "", err, expect=expect)

@@ -16,8 +16,13 @@ Reference: README "Exit codes" section, ``decoy explain exit-codes``.
 
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
+
+import pytest
 
 from decoy.cli import exit_codes
 
@@ -91,3 +96,39 @@ def test_precedence_is_one_fixed_order() -> None:
 def test_a_parameter_refusal_maps_to_usage() -> None:
     """AT-XA1b: the `decoy run` parameter failure is the usage code, not the warnings code."""
     assert exit_codes.RUN_EXIT_MAP[("failed", "parameter")] == exit_codes.EXIT_USAGE == 2
+
+
+# DECOY_DEBUG keeps the traceback, and the process boundary still exits with the crash code
+# (QA EXIT-06). Run through both ways to start the CLI.
+_CRASH_SHIM = (
+    "import decoy.cli.schema as m\n"
+    "def boom(*a, **k):\n"
+    "    raise RuntimeError('zz_marker_boom')\n"
+    "m.emit_json_document = boom\n"
+)
+_ENTRY_POINTS = {
+    "console_script": ["-c", "import sys; from decoy.__main__ import app; sys.exit(app())"],
+    "python_m": ["-m", "decoy"],
+}
+
+
+@pytest.mark.parametrize("entry", sorted(_ENTRY_POINTS))
+def test_debug_crash_keeps_the_traceback_and_exits_with_the_crash_code(
+    entry: str, tmp_path: Path
+) -> None:
+    (tmp_path / "sitecustomize.py").write_text(_CRASH_SHIM, encoding="utf-8")
+    env = {
+        **os.environ,
+        "PYTHONPATH": os.pathsep.join([str(tmp_path), os.environ.get("PYTHONPATH", "")]),
+        "DECOY_DEBUG": "1",
+    }
+    done = subprocess.run(
+        [sys.executable, *_ENTRY_POINTS[entry], "--no-update-check", "schema"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert done.returncode == exit_codes._EXIT_CRASH == 3
+    assert "Traceback (most recent call last)" in done.stderr
+    assert "zz_marker_boom" in done.stderr

@@ -201,8 +201,28 @@ def test_post_try_crash_is_a_named_limit(tmp_path: Path, monkeypatch) -> None:
         result = runner.invoke(app, argv)
     assert result.exit_code == 3
     assert "internal error (OSError)" in result.stderr
-    assert result.stdout == ""
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["command"] == "run"
+    assert document["code"] == "internal_error"
+    assert set(document) <= {"command", "status", "error", "code", "hint"}
     assert "zz_marker_exc" not in result.output
+
+
+def test_crash_after_a_document_never_writes_a_second_one(tmp_path: Path, monkeypatch) -> None:
+    from decoy.ui import output
+
+    monkeypatch.delenv("DECOY_DEBUG", raising=False)
+
+    def write_then_crash(state, payload):
+        output.emit_json(state, payload)
+        raise RuntimeError("zz_marker_late")
+
+    with mock.patch("decoy.cli.schema.emit_json", write_then_crash):
+        result = runner.invoke(app, ["--no-update-check", "schema", "--json"])
+    assert result.exit_code == 3
+    assert json.loads(result.stdout)["status"] == "ok"
+    assert "internal error (RuntimeError)" in result.stderr
 
 
 def test_no_document_limits(tmp_path: Path) -> None:

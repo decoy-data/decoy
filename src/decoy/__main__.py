@@ -7,6 +7,7 @@ through `if __name__ == "__main__":`.
 
 import copy
 import errno
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
@@ -51,7 +52,13 @@ from decoy.cli.unmask import unmask as unmask_command
 from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.validate import validate_app
-from decoy.ui.output import emit_error, print_traceback, setup_output
+from decoy.ui.output import (
+    documents_written,
+    emit_error,
+    print_traceback,
+    reset_documents_written,
+    setup_output,
+)
 from decoy.ui.theme import error, hint
 
 if TYPE_CHECKING:
@@ -278,6 +285,20 @@ def _env_flag_report(exc: Exception) -> "tuple[SafeText, str, int] | None":
         return None
 
 
+def _is_closed_pipe(exc: Exception) -> bool:
+    return isinstance(exc, OSError) and exc.errno == errno.EPIPE
+
+
+def _emit_crash_document(state: Any, ctx: Any, name: str) -> None:
+    """Write one value-free failure document when `--json` was parsed and none is out yet.
+
+    A caller that parses stdout still gets JSON after a crash. Once a document is written
+    this does nothing: never a second one.
+    """
+    if _parsed_json(ctx) and documents_written() == 0:
+        emit_error(state, _command_name(ctx), f"internal error ({name})", code="internal_error")
+
+
 class _GuardedGroup(TyperGroup):
     """Root group that keeps a Python traceback from reaching the user.
 
@@ -296,6 +317,7 @@ class _GuardedGroup(TyperGroup):
         # Read here, in the crash handler, so it cannot raise. Tracebacks can hold row data,
         # so an unknown spelling leaves debug off.
         debug = safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
+        reset_documents_written()
         try:
             return super().invoke(ctx)
         except (KeyboardInterrupt, typer.Abort) as exc:
@@ -315,26 +337,21 @@ class _GuardedGroup(TyperGroup):
             emit_error(state, _command_name(ctx), message_of(refusal), code=refusal.code)
             exit_code = exit_code_for(refusal)
         except Exception as exc:
-            if isinstance(exc, OSError) and exc.errno == errno.EPIPE:
-                raise
-            if debug:
+            if debug or _is_closed_pipe(exc):
                 raise
             verbose = _parsed_verbose(ctx)
             # An engine flag with an unknown spelling is the user's to fix, not a crash: show
             # the variable name and code. Decided before anything prints; any failure while
             # deciding falls back to the plain crash line below.
             flag = _env_flag_report(exc)
-            state = setup_output(
-                json_=_parsed_json(ctx) if flag is not None else False,
-                quiet=False,
-                verbose=verbose,
-            )
+            state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=verbose)
             if flag is not None:
                 message, code, exit_code = flag
                 emit_error(state, _command_name(ctx), message, code=code)
             else:
                 exit_code = _EXIT_CRASH
                 name = type(exc).__name__
+                _emit_crash_document(state, ctx, name)
                 state.err_console.print(error("error:"), f"internal error ({name})")
                 state.err_console.print(
                     " ", hint("hint:"), "rerun with --verbose for the full traceback."
@@ -358,7 +375,24 @@ _ROOT_EPILOG = (
 )
 
 
-app = typer.Typer(
+class _ProcessApp(typer.Typer):
+    """The app both process entry points call (`decoy` and `python -m decoy`).
+
+    Under `DECOY_DEBUG=1` the guard re-raises so the traceback survives. Left alone, Python
+    would exit 1 for it; this boundary keeps the traceback and exits with the crash code, so
+    a debug run reports the same status as a normal one. Tests that drive the command through
+    `CliRunner` do not pass here and still see the original exception.
+    """
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return super().__call__(*args, **kwargs)
+        except Exception:
+            sys.excepthook(*sys.exc_info())
+            sys.exit(_EXIT_CRASH)
+
+
+app = _ProcessApp(
     name="decoy",
     cls=_GuardedGroup,
     help=_ROOT_HELP,
