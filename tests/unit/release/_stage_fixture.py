@@ -21,7 +21,7 @@ MODEL_PIN = f"{MODEL_NAME}=={MODEL_VERSION}"
 MODEL_BYTES = b"model wheel bytes"
 
 
-def ner_model(rel: types.ModuleType) -> Any:
+def ner_model(rel: types.ModuleType) -> object:
     """A `NerModel` whose hash is the one of ``MODEL_BYTES``, for stages built on fake wheels."""
     return rel.NerModel(
         MODEL_NAME,
