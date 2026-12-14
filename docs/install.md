@@ -42,9 +42,9 @@ you the companion. It does not yet carry the optional package sets above.
 
 ## Quick install
 
-Linux / macOS: once the download is live, this command fetches the install script from
-`trydecoy.com`, checks the bundle checksum and signature, installs the bundle and puts the
-`decoy` launcher in a directory it names.
+Linux / macOS: this command fetches the install script from `trydecoy.com`, checks the bundle
+checksum and signature, installs the bundle and puts the `decoy` launcher in a directory it names.
+The download is not published yet. Until it is, use [Install from source](#install-from-source).
 
 ```sh
 curl -LsSf https://trydecoy.com/cli/install.sh | sh
