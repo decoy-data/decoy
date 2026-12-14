@@ -197,7 +197,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == EXIT_USAGE, result.output
         assert "--include-values" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()
