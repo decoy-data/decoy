@@ -50,6 +50,11 @@ def test_no_other_function_writes_a_startup_file():
         assert not FORBIDDEN.search(code), name
 
 
+def test_the_redirect_targets_stay_closed():
+    # A new target here would let the PATH code write a file other than its own temp file.
+    assert ALLOWED_TARGETS == ('"$_t"', "/dev/null", "&2")
+
+
 def test_only_temp_files_and_the_cmp_checked_fish_conf_are_ever_removed():
     for name, body in _functions(_section()).items():
         for line in _code(body).splitlines():
