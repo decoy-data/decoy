@@ -40,6 +40,14 @@ PERMISSIVE = frozenset(
         "Unicode-DFS-2016",
         "Unlicense",
         "Zlib",
+        "LicenseRef-Public-Domain",  # MurmurHash2-3 (murmurhash), MurmurHash3 (scikit-learn)
+        "CDLA-Permissive-2.0",  # webpki-roots (polars)
+        "bzip2-1.0.6",  # bzip2 (pyarrow)
+        "curl",  # curl (pyarrow)
+        "Qhull",  # Qhull (scipy)
+        "BSD-3-Clause-LBNL",  # xsf (scipy)
+        "TCL",  # CPython runtime (python-build-standalone)
+        "X11",  # CPython runtime (python-build-standalone)
     }
 )
 # Licences that ship only on a row with disposition approved_with_notice and a notice.
