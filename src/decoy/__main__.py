@@ -7,11 +7,12 @@ through `if __name__ == "__main__":`.
 
 import copy
 import errno
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import typer
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 
 from decoy import __version__
 from decoy._env_flags import safe_env_flag
@@ -160,26 +161,38 @@ def _is_help_request(exc: BaseException) -> bool:
     return "NoArgsIsHelpError" in {c.__name__ for c in type(exc).__mro__}
 
 
-def _command_path(parent: Any, command: Any) -> str:
-    """The user-facing path of a command being built: `report show`, `fit`, `decoy` for the root.
+_Command = TyperCommand | TyperGroup
+_Resolved = tuple[str | None, _Command | None, list[str]]
 
-    Words come from names the command tree declared, never from the typed arguments. Hidden
-    default commands (`scan _scan`) and the root are left out, as `_command_name` does.
+
+def _public_path(names: Iterable[object]) -> str:
+    """The user-facing command path for `names`, outermost first: `report show`, `fit`.
+
+    The one formatter for both phases. The root is the caller's to leave out (under
+    `python -m decoy` its program name is several words); hidden default commands (`scan _scan`,
+    `validate _gate`) are left out here. No words: `decoy`.
     """
-    words: list[str] = []
-    ctx = parent
-    while ctx is not None and ctx.parent is not None:
-        if ctx.info_name and not ctx.info_name.startswith("_"):
-            words.append(ctx.info_name)
-        ctx = ctx.parent
-    words.reverse()
-    name = getattr(command, "name", None)
-    if parent is not None and isinstance(name, str) and not name.startswith("_"):
-        words.append(name)
+    words = [n for n in names if isinstance(n, str) and n and not n.startswith("_")]
     return " ".join(words) or "decoy"
 
 
-def _json_requested(command: Any, args: list[str], parent: Any) -> bool:
+def _command_path(parent: typer.Context | None, command: _Command) -> str:
+    """The public path of a command being built (parsing has not finished, so no context yet).
+
+    Words come from names the command tree declared, never from the typed arguments.
+    """
+    names: list[object] = []
+    ctx = parent
+    while ctx is not None and ctx.parent is not None:
+        names.append(ctx.info_name)
+        ctx = ctx.parent
+    names.reverse()
+    if parent is not None:
+        names.append(command.name)
+    return _public_path(names)
+
+
+def _json_requested(command: _Command, args: list[str], parent: typer.Context | None) -> bool:
     """Whether `--json` came before the token that broke parsing.
 
     Click raises before any `handle_parse_result`, so `ctx.params` is empty by then. The command's
@@ -192,12 +205,12 @@ def _json_requested(command: Any, args: list[str], parent: Any) -> bool:
     try:
         scratch = command.context_class(command, parent=parent, resilient_parsing=True)
         opts, _rest, _order = command.make_parser(scratch).parse_args(list(args))
-    except Exception:
+    except _USAGE_ERROR:
         return False
     return bool(opts.get("json_"))
 
 
-def _usage_refusal(exc: BaseException, command: Any, name: str, json_: bool) -> int:
+def _usage_refusal(exc: BaseException, command: object, name: str, json_: bool) -> int:
     """Write a usage error through `emit_error` and return its exit (2).
 
     The text comes from `usage_text`, which never reads what Click built from the typed tokens.
@@ -260,7 +273,9 @@ def _record_contexts(cmd: Any) -> Any:
     return wrapped
 
 
-def _resolved(resolve: Any, ctx: Any, args: list[str]) -> Any:
+def _resolved(
+    resolve: Callable[[typer.Context, list[str]], _Resolved], ctx: typer.Context, args: list[str]
+) -> _Resolved:
     """`resolve(ctx, args)`, with a plain usage error turned into `NoSuchCommand`.
 
     A group calls this only with a word to look up, so a plain usage error here means no command
@@ -291,16 +306,11 @@ def _command_name(ctx) -> str:
     """The user-facing command path of the leaf that failed: `report vault`, `scan`, `fit`.
 
     Built from the parsed descendant contexts, never from `command_path`: under `python -m decoy`
-    the root's program name is several words. The root and the hidden default commands
-    (`scan _scan`, `validate _gate`) are left out.
+    the root's program name is several words. The root is left out; `_public_path` is the one
+    formatter, shared with the parse-time path.
     """
     seen = ctx.meta.get(_SEEN_CTXS, [])
-    words = [
-        c.info_name
-        for c in seen
-        if c.parent is not None and c.info_name and not c.info_name.startswith("_")
-    ]
-    return " ".join(words) or "decoy"
+    return _public_path(c.info_name for c in seen if c.parent is not None)
 
 
 def _env_flag_text(variable: str) -> "SafeText":
@@ -343,7 +353,13 @@ class _GuardedGroup(TyperGroup):
     Click as before. A closed pipe (EPIPE) also goes to Click; every other `OSError` is a crash.
     """
 
-    def make_context(self, info_name: Any, args: Any, parent: Any = None, **extra: Any) -> Any:
+    def make_context(
+        self,
+        info_name: str | None,
+        args: list[str],
+        parent: typer.Context | None = None,
+        **extra: object,
+    ) -> typer.Context:
         """Build the root context. A usage error here (a bad root option) is written as one."""
         saved = list(args)
         try:

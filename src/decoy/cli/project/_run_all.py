@@ -48,7 +48,7 @@ from decoy.cli.io import (
 )
 from decoy.cli.project import _init_text
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
-from decoy.ui.usage_text import TypedBadParameter
+from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -103,10 +103,8 @@ def only_pipeline(state: OutputState, ctx: typer.Context) -> PipelineRef:
     if failure is not None:
         _fail(state, text_of(failure), code=failure.code)
     if project.implicit:
-        from decoy_engine.safe_output import SafeText
-
         raise TypedBadParameter(
-            SafeText.const(
+            lambda: safe_text_class().const(
                 "Missing argument 'CONFIG'. Name a pipeline or give its path, or run inside a "
                 "project (see --project DIR) that has exactly one pipeline."
             ),

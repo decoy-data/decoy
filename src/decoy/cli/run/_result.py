@@ -553,7 +553,7 @@ def report_error(
     """Write a run that ended outside the error arm, through the one error emitter.
 
     `--json`: the `decoy-error-v1` object with `context` and the document's members added.
-    Other modes: the one stderr line (and `hint`), unless `human` is False (Click or the
+    Other modes: the one stderr line (and `hint`), unless `human` is False (the
     interrupt prints its own). `human_line` replaces the stderr text and code when they differ
     from the JSON ones. `stderr_line` keeps the stderr line under `--json` too, for a run whose
     outputs are already written. `then` runs after the error is written (the `--verbose`

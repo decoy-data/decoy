@@ -7,38 +7,72 @@ The words it prints come from three places only: a fixed sentence, a name the co
 (an option, an argument, a choice, a command), or text the CLI attached to the error itself
 (`TypedBadParameter`, `ParameterRefusal`).
 
-Rules consulted: dev-rules 00-universal, development-loop, cross-cutting-concerns, architecture,
-testing (plan xa3-plan-v3 section 3).
+The usage boundary must work when the engine cannot load, so `usage_text` falls back to one
+fixed sentence and one fixed hint, both plain strings built without the engine.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, cast
+from collections.abc import Callable
+from typing import TYPE_CHECKING, cast
 
 import typer
 
-from decoy._safe_messages import joined, message_of, store_text, token_text
+from decoy._safe_messages import (
+    engine_text_or,
+    fallback_of,
+    joined,
+    message_of,
+    store_builder,
+    store_text,
+    token_text,
+)
 
 if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
+    from decoy_engine.safe_output import SafeText
 
 USAGE_CODE = "cli.usage"
 # A list of declared words longer than this is left out: the line stays one line.
 _MAX_WORDS = 40
 _MAX_SUGGESTIONS = 3
+# Shown when the engine cannot build typed text. Plain strings: no engine is needed to write them.
+_FIXED_MESSAGE = "Invalid command line."
+_FIXED_HINT = "see --help for this command"
+
+
+def safe_text_class() -> "type[SafeText]":
+    """The engine's `SafeText`, loaded on first use. A raise site builds its text lazily with
+    `lambda: safe_text_class().const("...")`, so the error can be raised without the engine."""
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText
 
 
 class TypedBadParameter(typer.BadParameter):
     """A usage error raised by Decoy code with its own fixed, typed text.
 
-    Click builds its text from the message string, which the guard never reads. The typed text
-    is stored on the error and shown as it is. `str(exc)` keeps a fixed fallback.
+    Click builds its text from the message string, which the guard never reads. `text` is an exact
+    `SafeText` or a zero-argument builder of one; a builder runs when the text is first shown, so
+    the error can be raised on an install where the engine cannot load. The typed text is shown as
+    it is, or `fallback` when it cannot be built. `str(exc)` keeps a fixed sentence.
     """
 
-    def __init__(self, text: object, **kwargs: Any) -> None:
-        store_text(self, text, site="ui.usage_text")
-        kept = message_of(self)
-        super().__init__("invalid value" if kept is None else str(kept), **kwargs)
+    def __init__(
+        self,
+        text: object,
+        *,
+        fallback: str = _FIXED_MESSAGE,
+        ctx: typer.Context | None = None,
+        param_hint: str | None = None,
+    ) -> None:
+        if callable(text):
+            store_builder(self, text, fallback)
+            shown = fallback
+        else:
+            store_text(self, text, site="ui.usage_text")
+            kept = message_of(self)
+            shown = fallback if kept is None else str(kept)
+        super().__init__(shown, ctx=ctx, param_hint=param_hint)
 
 
 class NoSuchCommand(typer.BadParameter.__base__):  # type: ignore[misc, name-defined]
@@ -92,64 +126,104 @@ def _commands(command: object) -> "SafeText | None":
     return joined([token_text(w) for w in words[:_MAX_WORDS]]) if words else None
 
 
-def usage_text(exc: BaseException, command: object) -> "tuple[SafeText, SafeText | None]":
-    """`(message, hint)` for a usage error. `command` is the Click command that failed.
+_Builder = Callable[[BaseException, object], "tuple[SafeText, SafeText]"]
 
-    The exception's own context wins when it has one: a group that could not find a word
-    reports that group, whatever command was being built. Classes are matched by name, as
-    Typer does, so the bundled Click package is never imported.
-    """
-    from decoy_engine.safe_output import SafeText
 
-    hint = cast("SafeText", SafeText.const("see --help for this command"))
+def _hint() -> "SafeText":
+    return cast("SafeText", safe_text_class().const("see --help for this command"))
+
+
+def _no_such_command(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
+    text = safe_text_class()
+    message = cast("SafeText", text.const("No such command"))
+    names = _commands(owner)
+    if names is None:
+        return message, _hint()
+    listed = text.literal_template("commands: {names}", texts={"names": names})
+    return message, cast("SafeText", listed)
+
+
+def _no_such_option(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
+    text = safe_text_class()
+    message = cast("SafeText", text.const("No such option"))
+    near = _words(getattr(exc, "possibilities", None))[:_MAX_SUGGESTIONS]
+    if not near:
+        return message, _hint()
+    did_you_mean = text.literal_template(
+        "did you mean {names}? see --help for this command",
+        texts={"names": joined([token_text(w) for w in near])},
+    )
+    return message, cast("SafeText", did_you_mean)
+
+
+def _missing_parameter(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
+    text = safe_text_class()
+    named = _declared_name(getattr(exc, "param", None))
+    if named is None:
+        return cast("SafeText", text.const("Missing parameter")), _hint()
+    body = text.literal_template("Missing value for {name}", texts={"name": named})
+    return cast("SafeText", body), _hint()
+
+
+def _bad_parameter(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
+    text = safe_text_class()
+    param = getattr(exc, "param", None)
+    named = _declared_name(param)
+    if named is None:
+        return cast("SafeText", text.const("Invalid value")), _hint()
+    listed = _choices(param)
+    if listed is None:
+        body = text.literal_template("Invalid value for {name}", texts={"name": named})
+    else:
+        body = text.literal_template(
+            "Invalid value for {name}; choose from {choices}",
+            texts={"name": named, "choices": listed},
+        )
+    return cast("SafeText", body), _hint()
+
+
+def _bad_option_usage(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
+    return cast("SafeText", safe_text_class().const("An option is used the wrong way")), _hint()
+
+
+def _bad_argument_usage(exc: BaseException, owner: object) -> "tuple[SafeText, SafeText]":
+    return cast("SafeText", safe_text_class().const("An argument is used the wrong way")), _hint()
+
+
+# Click classes matched by name, as Typer does, so the bundled Click package is never imported.
+# Order matters: `MissingParameter` is a `BadParameter`, so it comes first.
+_BUILDERS: tuple[tuple[str, _Builder], ...] = (
+    ("NoSuchCommand", _no_such_command),
+    ("NoSuchOption", _no_such_option),
+    ("MissingParameter", _missing_parameter),
+    ("BadParameter", _bad_parameter),
+    ("BadOptionUsage", _bad_option_usage),
+    ("BadArgumentUsage", _bad_argument_usage),
+)
+
+
+def _typed_usage_text(exc: BaseException, command: object) -> "tuple[SafeText, SafeText]":
     typed = message_of(exc)
     if typed is not None:
-        return typed, hint
+        return typed, _hint()
     classes = {c.__name__ for c in type(exc).__mro__}
-    param = getattr(exc, "param", None)
+    # The exception's own context wins when it has one: a group that could not find a word
+    # reports that group, whatever command was being built.
     owner = getattr(getattr(exc, "ctx", None), "command", None) or command
-
-    if "NoSuchCommand" in classes:
-        names = _commands(owner)
-        text = cast("SafeText", SafeText.const("No such command"))
-        if names is None:
-            return text, hint
-        listed = SafeText.literal_template("commands: {names}", texts={"names": names})
-        return text, cast("SafeText", listed)
-    if "NoSuchOption" in classes:
-        text = cast("SafeText", SafeText.const("No such option"))
-        near = _words(getattr(exc, "possibilities", None))[:_MAX_SUGGESTIONS]
-        if not near:
-            return text, hint
-        did_you_mean = SafeText.literal_template(
-            "did you mean {names}? see --help for this command",
-            texts={"names": joined([token_text(w) for w in near])},
-        )
-        return text, cast("SafeText", did_you_mean)
-    if "MissingParameter" in classes or "BadParameter" in classes:
-        missing = "MissingParameter" in classes
-        named = _declared_name(param) if param is not None else None
-        if named is None:
-            fixed = (
-                SafeText.const("Missing parameter") if missing else SafeText.const("Invalid value")
-            )
-            return cast("SafeText", fixed), hint
-        if missing:
-            body = SafeText.literal_template("Missing value for {name}", texts={"name": named})
-            return cast("SafeText", body), hint
-        listed_choices = _choices(param)
-        if listed_choices is None:
-            body = SafeText.literal_template("Invalid value for {name}", texts={"name": named})
-        else:
-            body = SafeText.literal_template(
-                "Invalid value for {name}; choose from {choices}",
-                texts={"name": named, "choices": listed_choices},
-            )
-        return cast("SafeText", body), hint
-    if "BadOptionUsage" in classes:
-        return cast("SafeText", SafeText.const("An option is used the wrong way")), hint
-    if "BadArgumentUsage" in classes:
-        return cast("SafeText", SafeText.const("An argument is used the wrong way")), hint
+    for name, build in _BUILDERS:
+        if name in classes:
+            return build(exc, owner)
+    text = safe_text_class()
     if getattr(owner, "commands", None) is not None:
-        return cast("SafeText", SafeText.const("Missing command")), hint
-    return cast("SafeText", SafeText.const("Too many arguments for this command")), hint
+        return cast("SafeText", text.const("Missing command")), _hint()
+    return cast("SafeText", text.const("Too many arguments for this command")), _hint()
+
+
+def usage_text(exc: BaseException, command: object) -> "tuple[SafeText | str, SafeText | str]":
+    """`(message, hint)` for a usage error. `command` is the Click command that failed.
+
+    Without the engine the pair is one fixed sentence and one fixed hint (the error's own fixed
+    fallback when it carries one), so a usage error is still written, with exit 2.
+    """
+    fixed = (fallback_of(exc) or _FIXED_MESSAGE, _FIXED_HINT)
+    return engine_text_or(lambda: _typed_usage_text(exc, command), fixed)
