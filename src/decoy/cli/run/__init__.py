@@ -289,7 +289,8 @@ def run(
             "the same rules as --evidence-out: it may not equal an output, the quarantine "
             "file, --evidence-out or --vault, and may not sit under the project's out/ "
             "folder. An existing file is replaced. A failed write is a warning and does not "
-            "change the exit code. Not accepted with --all."
+            "change the exit code. Not accepted with --all. A flag conflict found from the "
+            "command line alone (exit 2) writes no result: the run never started."
         ),
     ),
     integrity_out: Path = INTEGRITY_OUT_OPTION,
