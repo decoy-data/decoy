@@ -25,7 +25,7 @@ import pytest
 import typer
 from typer.testing import CliRunner
 
-from decoy.__main__ import _USAGE_ERROR, _GuardedGroup, app
+from decoy.__main__ import _PASS_THROUGH, _USAGE_ERROR, _GuardedGroup, app
 
 CANARY = "CANARY-123"
 runner = CliRunner()
@@ -519,3 +519,57 @@ def test_the_crash_owner_uses_no_rich() -> None:
     assert {"emit_crash_document", "emit_crash_text"} <= called
     named = {n.id for n in ast.walk(func) if isinstance(n, ast.Name)}
     assert not named & {"setup_output", "emit_error", "print_traceback", "hint", "Console"}
+
+
+# --- usage errors: written by the guard, never by Click ------------------------------------------
+
+_SRC = Path(__file__).resolve().parents[3] / "src" / "decoy"
+# What Click builds from the typed tokens. A usage error's text is read through none of these.
+_CLICK_TEXT = {"message", "format_message", "option_name"}
+
+
+def test_usage_errors_are_not_passed_through_to_click() -> None:
+    assert _USAGE_ERROR not in _PASS_THROUGH
+
+
+@pytest.mark.parametrize("module", ["__main__.py", "ui/usage_text.py"])
+def test_usage_text_never_reads_what_click_built_from_the_typed_tokens(module: str) -> None:
+    tree = ast.parse((_SRC / module).read_text(encoding="utf-8"))
+    reads = [
+        n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and n.attr in _CLICK_TEXT
+    ]
+    # `str(exc)` or `str(error)` of a caught error is the same text by another name.
+    printed = [
+        n.args[0].id
+        for n in ast.walk(tree)
+        if isinstance(n, ast.Call)
+        and isinstance(n.func, ast.Name)
+        and n.func.id == "str"
+        and n.args
+        and isinstance(n.args[0], ast.Name)
+        and n.args[0].id in {"exc", "exception", "error"}
+    ]
+    assert reads == [] and printed == []
+
+
+def _functions_named(tree: ast.AST, name: str) -> list[ast.FunctionDef]:
+    return [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == name]
+
+
+def test_both_make_context_hooks_and_invoke_let_the_help_request_through() -> None:
+    tree = ast.parse((_SRC / "__main__.py").read_text(encoding="utf-8"))
+    sites = _functions_named(tree, "make_context") + _functions_named(tree, "invoke")
+    assert len(sites) == 3  # the per-command hook, the root override and the guard's invoke
+    for site in sites:
+        calls = {
+            n.func.id
+            for n in ast.walk(site)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        }
+        assert "_is_help_request" in calls, site.name
+
+
+def test_a_bare_group_prints_help_not_a_usage_refusal() -> None:
+    result = runner.invoke(app, ["report"])
+    assert "Usage:" in result.output
+    assert "cli.usage" not in result.output

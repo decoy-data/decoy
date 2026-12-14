@@ -452,8 +452,8 @@ SAMPLES: dict[str, list[str]] = {
     "--no-native": ["--no-native"],
     "--explain-plan": ["--explain-plan"],
     "--fidelity": ["--fidelity"],
-    "--post-validate": ["--post-validate"],
-    "--post-validate-enforce": ["--post-validate-enforce"],
+    "--check-output": ["--check-output"],
+    "--check-output-enforce": ["--check-output-enforce"],
 }
 _TABLES = (
     _flow.FORWARD_ENUMS,

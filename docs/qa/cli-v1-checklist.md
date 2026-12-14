@@ -31,6 +31,9 @@ Some rows never hold a group, although checks cite them:
 - Rows 93 (REL-GATE) and 94 (CLI-REL) come after QA and read its records. Checks that cite them are
   marked **RC**: they need the signed release candidate and run at REL-GATE G6 and G7. Until then an
   RC check is recorded as blocked, not failed, and the rest of its group runs as normal.
+- Rows 91 (REL-WEB) and 92 (REL-DOCS) release the install and docs groups once the portions the G0
+  decisions record (`docs/records/YYYY-MM-DD-g0-decisions.md`) lists as completed are merged. The
+  parts it schedules after G5 do not hold a group.
 - Row 77 (later releases and repins) is open-ended by design.
 - Rows 6 (WIN-RUNNER) and 89 (WIN-FEAS) decide only the Windows cells. A Windows cell is blocked
   until row 89 clears Windows for V1 and row 6 provides the runner; the other platforms run.
@@ -102,7 +105,8 @@ it, and the rows no check covers.
   <local document>` (`src/decoy/cli/upgrade.py:65`). The override is honored only while the committed
   key is the placeholder, and warns when used. Once REL-GATE G2 commits the owner's key, a bundle
   built from that head ignores it, so on such a head these eight checks run on the signed candidate
-  at G6 and are recorded as RC there. The throwaway private key is deleted after the pass and never
+  at G6 and are recorded as RC there. These cells carry the RC mark in their rows; the test-key pass is
+  their pre-candidate run. The throwaway private key is deleted after the pass and never
   committed.
 - The Pass/fail column stays blank in this file. A run record copies the group's table and fills it.
 
@@ -157,23 +161,23 @@ row 94 after publication.
 
 | Id | Command | Exit | Expected | Rows | Pass/fail |
 |---|---|---|---|---|---|
-| INST-01 | `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` with the bundle's `.sha256` and `.sig` sidecars beside it, on each launch platform; then `decoy --version` | 0, 0 | Installs; prints `decoy` and the bundle's version string (the version the bundle was built at; the 1.0.0 literal is checked only in INST-11) | 90 | |
+| INST-01 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` with the bundle's `.sha256` and `.sig` sidecars beside it, on each launch platform; then `decoy --version` | 0, 0 | Installs; prints `decoy` and the bundle's version string (the version the bundle was built at; the 1.0.0 literal is checked only in INST-11) | 90 | |
 | INST-02 | `sh install.sh` on macOS x86_64; `install.ps1` on Windows | 1, 1 | Refuses with a message naming the platform; nothing under `DECOY_HOME`. Windows cell per rows 6 and 89 | 89, 90 | |
-| INST-03 | Flip one byte of the bundle, then install it with `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` | 1 | Refused before extract; nothing under `DECOY_HOME` | 88, 90 | |
-| INST-04 | `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sha256` sidecar; then `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sig` sidecar | 1, 1 | Both refused | 90 | |
+| INST-03 | **RC.** Flip one byte of the bundle, then install it with `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` | 1 | Refused before extract; nothing under `DECOY_HOME` | 88, 90 | |
+| INST-04 | **RC.** `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sha256` sidecar; then `DECOY_LOCAL_BUNDLE=<bundle> sh install.sh` without the `.sig` sidecar | 1, 1 | Both refused | 90 | |
 | INST-05 | Run `sh install.sh` again on a host that already has Decoy | 1 | Refuses and points at `decoy upgrade` | 90 | |
-| INST-06 | `decoy upgrade --check` | 0 | Reports current or newer; the `current` runtime link and launcher are unchanged | 88 | |
-| INST-07 | `decoy upgrade --version <previous>`, then `decoy upgrade` | 0, 0 | Pins back, then returns to latest; each step verified | 88 | |
-| INST-08 | `decoy upgrade` against a version document whose signature does not verify | 3 | `version-document signature INVALID`; runtime unchanged | 88 | |
-| INST-09 | `decoy upgrade --version <yanked version>` | 3 | Refused; the yank is named | 88 | |
-| INST-10 | Remove the native companion from the installed runtime, then `decoy scan data/t1.csv --has-header`; then `decoy --version`, `decoy --help`, `decoy upgrade --force` | 3, 0, 0, 0 | The scan points at `decoy upgrade --force`; `--version` and `--help` still work; `upgrade --force` repairs and the scan then runs | 88, 90 | |
+| INST-06 | **RC.** `decoy upgrade --check` | 0 | Reports current or newer; the `current` runtime link and launcher are unchanged | 88 | |
+| INST-07 | **RC.** `decoy upgrade --version <previous>`, then `decoy upgrade` | 0, 0 | Pins back, then returns to latest; each step verified | 88 | |
+| INST-08 | **RC.** `decoy upgrade` against a version document whose signature does not verify | 3 | `version-document signature INVALID`; runtime unchanged | 88 | |
+| INST-09 | **RC.** With a fresh signed version document listing a yanked version above the floor and absent locally: `decoy upgrade --version <yanked version>`; then, against the separately signed control document (the same document with that version removed from the yank list), `decoy upgrade --version <yanked version>` again | 3, 0 | Yanked: refused with `upgrade_install_failed` (the current generic diagnostic, accepted (decided 2026-12-14)), runtime unchanged, zero artifact fetches after the verified document. Control: only this run reaches the artifact fetch | 88 | |
+| INST-10 | **RC.** Remove the native companion from the installed runtime, then `decoy scan data/t1.csv --has-header`; then `decoy --version`, `decoy --help`, `decoy upgrade --force` | 3, 0, 0, 0 | The scan points at `decoy upgrade --force`; `--version` and `--help` still work; `upgrade --force` repairs and the scan then runs | 88, 90 | |
 | INST-11 | **RC.** `decoy --version`; the bundle's Python with `-I` printing `decoy_engine.__version__` | 0 | CLI version is the release tag; the engine is the D-4 launch tag | 18, 76, 77, 93, 94 | |
 | INST-12 | **RC.** `decoy upgrade --check` on the installed candidate | 0 | Runs (no missing pinned key error): the release public key in the bundle is the owner's key, not the placeholder | 90, 93 | |
 | INST-13 | **RC.** Bundle contents: `NOTICE`, `LICENSE`, the SBOM | none | Present; the license is FSL-1.1-ALv2 with the licensor counsel confirmed; the SBOM lists the runtime's packages | 88, 90, 93 | |
 | INST-14 | `sh install.sh uninstall` | 0 | Removes the runtime and launcher; leaves `qa-proj` untouched | 90 | |
-| INST-15 | In an interactive terminal with a newer version on the endpoint and no check inside the cadence window: `decoy info`; then `decoy --no-update-check info` and `decoy info` with `DECOY_NO_UPDATE_CHECK=1` | 0, 0, 0 | One notice line on stderr only in the first; none in the others; the request carries no data, identifiers or telemetry | 91 | |
+| INST-15 | **RC.** In an interactive terminal with a newer version on the endpoint and no check inside the cadence window: `decoy info`; then `decoy --no-update-check info` and `decoy info` with `DECOY_NO_UPDATE_CHECK=1` | 0, 0, 0 | One notice line on stderr only in the first; none in the others; the request carries no data, identifiers or telemetry | 91 | |
 | INST-16 | Container image: `docker run <image>:1.0.0 --version` with no license variable, then with it; `id -u` inside; the `-ner` tag | tbd | **Not built.** Refuses without the license acceptance; runs with it; non-root user; the `-ner` tag carries the NER model; the image is pinned by digest | 90a | |
-| INST-17 | INST-01 to INST-06 and INST-14 on the build that carries the `installer.py` split | none | Same results as before the split | 47 | |
+| INST-17 | **RC** for the replay of the install-dependent cells (INST-01, 03, 04, 06). INST-01 to INST-06 and INST-14 on the build that carries the `installer.py` split | none | Same results as before the split | 47 | |
 | INST-18 | The CLI environment report from F10 on two hosts | tbd | **Not built.** Prints engine compatibility, seed protocol, provider and pool digests; comparing two hosts names each difference | 78 | |
 | INST-19 | `decoy doctor`, then `decoy doctor --json`, on a healthy install; then `decoy doctor` and `decoy doctor --json` again after removing the native companion | 0, 0, 3, 3 | Each requirement listed. After the removal both forms are refused by the runtime guard before `doctor` runs: exit 3, a plain-text `decoy: native companion check FAILED ...` line on stderr naming `decoy upgrade --force`, and nothing on stdout, `--json` included (`src/decoy/distribution/runtime_guard.py:23,38-42`, `src/decoy/__main__.py:252-255`). See the EXIT-04 open point | 88, 90 | |
 | INST-20 | `decoy models list`, then `decoy models install --help` | 0, 0 | The models are listed; the install help names its options; nothing is downloaded | 88 | |
@@ -293,7 +297,7 @@ sections 02, 11 and 15 own the routes. Every run below passes `--mask-secret env
 | RUN-13 | `decoy validate <config>` and `decoy run <config>` on two tables whose targets resolve to one file; and Python `decoy.mask()` | 1, 1 | Refused before any read, naming both tables | 24zh | |
 | RUN-14 | `date_shift` with no mask secret: `decoy run`, `decoy run --chunked`, and Python `decoy.mask()` | 1, 1 | Each refused with `keyed_strategy_requires_secret` before reading a source | 24zb | |
 | RUN-15 | `decoy run mask-basic --duckdb-source t1=data/t1.duckdb`; add: `decoy run mask-basic --duckdb-source t1=data/t1.duckdb --evidence-out ev.json` | 0, 1 | Unchanged after the run split: reads the relation read-only (the database file's hash is unchanged); the second is refused | 95 | |
-| RUN-16 | `decoy run mask-basic --post-validate-enforce` on a run whose validator hard-fails a check | 4 | The masked output is still written | 62 | |
+| RUN-16 | `decoy run mask-basic --check-output-enforce` on a run whose validator hard-fails a check | 4 | The run uses the project run folder (no `--out-dir`), so no new masked output is published and `LATEST` does not move. With `--out-dir` the output is still written | 62 | |
 | RUN-17 | `decoy run mask-basic --fidelity --explain-plan` on a run | 0 | Unchanged after the run split: report only, the exit stays 0 whatever the grade | 95 | |
 | RUN-18 | Ctrl-C during `decoy run mask-big` | 130 | No partial target; scratch removed | 62 | |
 | RUN-19 | For each CLI item marked fixed in `docs/records/2026-11-12-duplication-census/REMEDIATION.md`, its repro | none | Each copy now agrees with the other | 24zd | |
@@ -374,7 +378,7 @@ null shape and the generation catalog. Engine sections 12 and 13 own the generat
 | GEN-02 | `decoy fit data/t1.csv --include-values` | 0 | Values kept; a warning says the file now holds real data | 24f | |
 | GEN-03 | `decoy fit <big file>` on a file larger than `fit.max_rows`, twice; then `decoy fit <big file> --rows 0` | 0, 1 | A seeded sample from the whole file, the same both times; `--rows 0` is refused | 24x | |
 | GEN-04 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on a default install; `decoy fit --help` | 3, 0 | A plain message and a next step; the help marks DP as gated | 24g | |
-| GEN-05 | `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; the runtime's certifi, cryptography, pyasn1 and urllib3 match `requirements-certified.txt` | 24zc | |
+| GEN-05 | **RC** for the release bundle cell. `decoy fit data/t1.csv --epsilon 1 --delta 1e-6 --dp-text note --dp-allow-omit` on the release bundle's certified runtime | 0 | Admitted; the runtime's certifi, cryptography, pyasn1 and urllib3 match `requirements-certified.txt` | 24zc | |
 | GEN-06 | `decoy fit data/t1.csv --joint id,amount --joint-max-cells 100`; then `decoy fit data/t1.csv --joint <pair> --joint-max-cells 100` with a pair over the cap | 1, 0 | Refused with `contingency_top_k_kind_unsupported`; a truncated pair warns on stderr and `--json` gains `warnings` | 24w | |
 | GEN-07 | `decoy run gen-basic --mode generate` | 0 | Numeric columns are numeric; `derived` arithmetic on a `sequence` works | 24j | |
 | GEN-08 | `decoy run gen-basic --mode generate` with a `formula` of `round(a/3)` where `a` is a `sequence` | 0 | Numbers, no nulls. If it still yields nulls, the run must not exit 0 with only a warning | 24y | |
@@ -508,7 +512,7 @@ G3, and the RC checks at G6 and G7; QA records them so the CLI pass is complete.
 | BLD-03 | The file-size, fan-out and import-layer sentries | none | Pass with no new exemption | 7, 46, 53 | |
 | BLD-04 | The duplication guard sentries | none | Pass with shrink-only baselines | 24ze | |
 | BLD-05 | **RC.** The CLI's engine pin and lock | none | Exactly the D-4 engine tag in `pyproject.toml` and the lock; `scripts/dev/lock.sh --check` passes | 18, 76, 77, 93 | |
-| BLD-06 | **RC.** `docs/release/fresh-install-smoke.md`, then the REL-GATE candidate smoke | none | Every step exits as written; runs recorded in the smoke log | 93, 94 | |
+| BLD-06 | **RC.** `docs/release/fresh-install-smoke.md` built from the recorded G3 SHA in a clean checkout (its Linux cell and, where the runner exists, its Windows cell), then the REL-GATE candidate smoke | none | Every step exits as written, with `--no-native` and the `out/pipeline/<LATEST>/` output path. The installed engine commit equals the peeled D-4 tag and `decoy --version` is the release version. The wheel evidence is in the dated QA record; only the signed-candidate summary goes to the smoke log | 93, 94 | |
 | BLD-07 | **RC.** A filled release-readiness instance | none | Every row answered and signed off | 93 | |
 | BLD-08 | The suite on the Windows lane | none | Windows cell only: runs once row 89 ships Windows and row 6 provides the runner | 6, 89 | |
 

@@ -153,7 +153,7 @@ class Cmd:
 COMMANDS = [
     Cmd("run", "run", lambda t, a: ["run", t, "--json"]),
     Cmd("validate", "validate", lambda t, a: ["validate", t, "--json"]),
-    Cmd("validate config", "validate", lambda t, a: ["validate", "config", t, "--json"]),
+    Cmd("validate config", "validate config", lambda t, a: ["validate", "config", t, "--json"]),
     Cmd("validate compile", "validate compile", lambda t, a: ["validate", "compile", t, "--json"]),
     Cmd(
         "validate preflight",

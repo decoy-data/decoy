@@ -178,7 +178,7 @@ def test_every_planned_refusal_example_is_a_constraint() -> None:
         "mask-chunked-vault",
         "mask-chunked-subset",
         "mask-chunked-fixed-width",
-        "mask-chunked-post-validate",
+        "mask-chunked-check-output",
         "mask-duckdb-evidence",
         "mask-keyed-needs-secret",
         "mask-vault-flag-needs-vault-column",

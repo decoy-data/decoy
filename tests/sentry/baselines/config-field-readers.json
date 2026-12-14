@@ -26,7 +26,7 @@
    "row": "DECLARED-CASTING"
   },
   "global_settings.post_validation": {
-   "reason": "The engine takes post_validation as a run_pipeline keyword, not from config; `decoy run` sets it from --post-validate and --post-validate-enforce only, so a config value is ignored.",
+   "reason": "The engine takes post_validation as a run_pipeline keyword, not from config; `decoy run` sets it from --check-output and --check-output-enforce only, so a config value is ignored.",
    "row": "POST-VALIDATE-CONFIG"
   }
  },

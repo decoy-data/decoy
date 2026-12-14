@@ -148,7 +148,8 @@ def test_every_column_statement_ends_with_a_mark_and_has_its_note_above(
     shown = runner.invoke(app, ["validate", "config", "p.decoy", "--json"])
     assert shown.exit_code != 0
     doc = json.loads(shown.stdout)
-    assert doc["status"] == "error" and "has not been reviewed" in doc["error"]
+    assert doc["status"] == "error" and "error" not in doc
+    assert "has not been reviewed" in doc["messages"][0]["message"]
     assert len(doc["messages"]) == review_count  # one finding per mark, and nothing else
 
 

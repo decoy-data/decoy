@@ -28,6 +28,7 @@ from decoy.cli.io import LayoutError, find_project, other_member_file
 from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
 from decoy.ui.theme import success, warn
+from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 CONVERT_EPILOG = """\
 Examples:
@@ -53,15 +54,19 @@ def _check_usage(json_: bool, file: Path, output: Path | None) -> None:
     """Refuse an `-o` that would lose or mislabel a file: usage errors, exit 2."""
     if output is None:
         if json_:
-            raise typer.BadParameter(
-                "--json needs -o, so no program text goes into the JSON result."
+            raise TypedBadParameter(
+                lambda: safe_text_class().const(
+                    "--json needs -o, so no program text goes into the JSON result."
+                )
             )
         return
     if _same_file(file, output):
-        raise typer.BadParameter("-o names the input file.")
+        raise TypedBadParameter(lambda: safe_text_class().const("-o names the input file."))
     if is_decoy_path(output) == is_decoy_path(file):
-        raise typer.BadParameter(
-            "-o must name a YAML file for a .decoy input, and a .decoy file for a YAML input."
+        raise TypedBadParameter(
+            lambda: safe_text_class().const(
+                "-o must name a YAML file for a .decoy input, and a .decoy file for a YAML input."
+            )
         )
 
 

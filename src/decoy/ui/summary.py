@@ -1,6 +1,6 @@
 """Run and report summary renderers: the text `decoy run` and `decoy report fidelity` print.
 
-The three run report sections (`--explain-plan`, `--fidelity`, `--post-validate`), the
+The three run report sections (`--explain-plan`, `--fidelity`, `--check-output`), the
 `report fidelity` renderer, the per-table lines under the run card and the warning lines both
 commands share. `warning_records` builds the list the card and `run --json` both read, and
 `warning_lines` renders it, so the two surfaces cannot disagree. Warnings name codes, tables,
@@ -362,11 +362,11 @@ def _collision_lines(summary: Mapping[str, Any]) -> list[str]:
 
 
 def render_post_validation(state, qm: dict, *, enforce: bool) -> None:
-    """Render the post-execution validator results (--post-validate[-enforce]).
+    """Render the post-execution validator results (--check-output[-enforce]).
 
     Reads `quality_metrics["failed_checks"]` (a list of `{code, message}`) and
     `["quality_summary"]` (the manifest block). Warn-only by default; under
-    --post-validate-enforce a non-empty `failed_checks` maps to EXIT_FINDINGS in
+    --check-output-enforce a non-empty `failed_checks` maps to EXIT_FINDINGS in
     the caller (the engine never fails the job -- plan P1-2).
     """
     state.console.print()
@@ -397,7 +397,7 @@ def render_post_validation(state, qm: dict, *, enforce: bool) -> None:
         state.console.print(
             hint("  Note:"),
             f"{len(failed)} hard-failed check(s) reported; warn-only, the run still exits 0. Use",
-            code("--post-validate-enforce"),
+            code("--check-output-enforce"),
             "to exit with findings.",
         )
 

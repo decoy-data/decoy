@@ -22,9 +22,11 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -528,3 +530,271 @@ def test_installed_decoy_gets_none_of_the_callers_decoy_settings(
         settings = {k: v for k, v in env.items() if k.startswith(("DECOY_", "XDG_"))}
         assert set(settings) == {"DECOY_HOME", "DECOY_BIN_DIR", "DECOY_NO_UPDATE_CHECK"}
         assert settings["DECOY_HOME"].startswith(root)
+
+
+# --- wheel runbook drift guards ---------------------------------------------------------------
+
+RUNBOOK = WORKFLOW.parent.parent.parent / "docs" / "release" / "fresh-install-smoke.md"
+LOCK_VERSION = WORKFLOW.parent.parent.parent / "scripts" / "dev" / "lock_version.sh"
+_BASH_CSV = 'test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"'
+
+
+def _runbook_cell(language: str, text: str | None = None) -> str:
+    """The fenced code block of the Linux (``bash``) or Windows (``powershell``) steps."""
+    text = RUNBOOK.read_text(encoding="utf-8") if text is None else text
+    blocks = [
+        b for lang, b in re.findall(r"```(\w+)\n(.*?)```", text, flags=re.S) if lang == language
+    ]
+    assert len(blocks) == 1, f"expected one {language} block in the runbook, found {len(blocks)}"
+    return blocks[0]
+
+
+def _commands(cell: str) -> list[str]:
+    """The executable lines of a cell: blank lines and whole-line comments are dropped."""
+    return [s for s in (ln.strip() for ln in cell.splitlines()) if s and not s.startswith("#")]
+
+
+def _engine_spec() -> str:
+    bash = shutil.which("bash")
+    assert bash is not None, "bash is required to read the engine spec from the lock source"
+    out = subprocess.run(
+        [bash, str(LOCK_VERSION), "--engine-spec"], capture_output=True, text=True, check=True
+    )
+    return out.stdout.strip()
+
+
+def _first(cmds: list[str], needle: str) -> int:
+    return next((i for i, c in enumerate(cmds) if needle in c), -1)
+
+
+def _common_problems(cmds: list[str], spec: str, wheel_install: str) -> list[str]:
+    problems: list[str] = []
+    engine = [i for i, c in enumerate(cmds) if "install" in c and "git+https://" in c]
+    if not engine:
+        problems.append("no executable engine install line")
+    for i in engine:
+        quoted = re.findall(r'"(git\+https://[^"]+)"', cmds[i])
+        if quoted != [spec]:
+            problems.append(f"engine argument {quoted!r} differs from lock source {spec!r}")
+    wheel = _first(cmds, wheel_install)
+    if wheel < 0:
+        problems.append("no executable wheel install line")
+    elif engine and min(engine) > wheel:
+        problems.append("the engine is installed after the wheel")
+    return problems
+
+
+def _exact(cmds: list[str], needle: str) -> int:
+    return cmds.index(needle) if needle in cmds else -1
+
+
+def _after_install(
+    cmds: list[str], needles: tuple[str, ...], wheel: int, locate: Callable[[list[str], str], int]
+) -> list[str]:
+    """Each identity assertion must exist and run after the final wheel install."""
+    problems: list[str] = []
+    for needle in needles:
+        i = locate(cmds, needle)
+        if i < 0:
+            problems.append(f"identity assertion missing: {needle}")
+        elif i < wheel:
+            problems.append(f"identity assertion runs before the final install: {needle}")
+    return problems
+
+
+def _bash_build_and_run_problems(cmds: list[str]) -> list[str]:
+    problems: list[str] = []
+    if any(c.startswith("python -m pip") for c in cmds):
+        problems.append("pip runs in the base interpreter")
+    if "python -m venv .build" not in cmds or not any(
+        c.startswith(".build/bin/python -m build --wheel") for c in cmds
+    ):
+        problems.append("the wheel is not built in a build venv")
+    if "../.smoke/bin/decoy run --no-native pipeline.yaml" not in cmds:
+        problems.append("the run command is missing or not executable")
+    run = _first(cmds, "../.smoke/bin/decoy run --no-native pipeline.yaml")
+    if _BASH_CSV not in cmds:
+        problems.append("the non-empty output.csv assertion (LATEST read) is missing")
+    elif cmds.index(_BASH_CSV) < run:
+        problems.append("the output.csv assertion runs before the run")
+    return problems
+
+
+def _bash_problems(text: str, spec: str) -> list[str]:
+    cmds = _commands(_runbook_cell("bash", text))
+    problems = _common_problems(cmds, spec, "pip install dist/*.whl")
+    if not cmds or cmds[0] != "set -euo pipefail":
+        problems.append("the cell does not start with set -euo pipefail")
+    problems += _bash_build_and_run_problems(cmds)
+    wheel = _first(cmds, "pip install dist/*.whl")
+    head = 'test "$(git rev-parse HEAD)" = "$G3_SHA"'
+    if not any(i > wheel for i, c in enumerate(cmds) if c == head):
+        problems.append("HEAD is not compared with the G3 SHA after the final install")
+    problems += _after_install(
+        cmds,
+        (
+            'test -n "$TAG_COMMIT"',
+            'test "$TAG_COMMIT" = "$ENGINE_COMMIT"',
+            'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"',
+            'test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"',
+            'test "$CLI_INSTALLED" = "decoy $RELEASE_VERSION"',
+        ),
+        wheel,
+        _exact,
+    )
+    for var in ("INSTALLED_COMMIT=", "ENGINE_INSTALLED=", "CLI_INSTALLED="):
+        i = _first(cmds, var)
+        if i < wheel or i < 0:
+            problems.append(f"{var} is read before the final install")
+    if any(c.endswith(("|| true", "|| :")) or c.startswith("echo OK") for c in cmds):
+        problems.append("a step swallows its own failure")
+    return problems
+
+
+def _powershell_problems(text: str, spec: str) -> list[str]:
+    cmds = _commands(_runbook_cell("powershell", text))
+    problems = _common_problems(cmds, spec, "pip.exe install $wheel.FullName")
+    if '$ErrorActionPreference = "Stop"' not in cmds:
+        problems.append("cmdlet errors do not stop the cell")
+    for fn in ("function Step ", "function Capture "):
+        if not any(c.startswith(fn) and "$LASTEXITCODE -ne 0" in c and "throw" in c for c in cmds):
+            problems.append(f"{fn.strip()} does not throw on a non-zero native exit code")
+    bare = [c for c in cmds if re.match(r"\.{1,2}\\.*\.exe\b|python |git ", c)]
+    if bare:
+        problems.append(f"native commands run outside Step or Capture: {bare[:2]}")
+    if not any(
+        c.startswith("Step {") and "decoy.exe run --no-native pipeline.yaml" in c for c in cmds
+    ):
+        problems.append("the run command is missing, commented out or not exit-checked")
+    required = (
+        "$latest = (Get-Content out\\pipeline\\LATEST).Trim()",
+        '$csv = "out\\pipeline\\$latest\\output.csv"',
+        'if (-not (Test-Path $csv)) { throw "output.csv is missing" }',
+        'if ((Get-Item $csv).Length -le 0) { throw "output.csv is empty" }',
+    )
+    for needle in required:
+        if needle not in cmds:
+            problems.append(f"output assertion missing: {needle}")
+    wheel = _first(cmds, "pip.exe install $wheel.FullName")
+    problems += _after_install(
+        cmds,
+        (
+            "if ($tagCommit -ne $EngineCommit) { throw",
+            "if ($installedCommit -ne $EngineCommit) { throw",
+            "if ($engineInstalled -ne $EngineVersion) { throw",
+            'if ($cliInstalled -ne "decoy $ReleaseVersion") { throw',
+        ),
+        wheel,
+        _first,
+    )
+    if _first(cmds, "-ne $G3Sha) { throw") < 0:
+        problems.append("HEAD is not compared with the G3 SHA")
+    return problems
+
+
+_CHECKERS = {"bash": _bash_problems, "powershell": _powershell_problems}
+
+
+@pytest.mark.parametrize("language", ["bash", "powershell"])
+def test_runbook_cell_passes_its_guards(language: str) -> None:
+    """Install lines match the lock source, the run reads LATEST, and the cell fails on any failure."""
+    text = RUNBOOK.read_text(encoding="utf-8")
+    assert _CHECKERS[language](text, _engine_spec()) == []
+
+
+def _mutate(text: str, old: str, new: str) -> str:
+    assert text.count(old) == 1, f"mutation target not unique: {old!r}"
+    return text.replace(old, new)
+
+
+_ENGINE_BASH = '.smoke/bin/pip install "git+https://github.com/decoy-data/decoy-engine@v0.28.16"'
+_ENGINE_PS = (
+    "Step { .\\.smoke\\Scripts\\pip.exe install "
+    '"git+https://github.com/decoy-data/decoy-engine@v0.28.16" }'
+)
+_RUN_BASH = "../.smoke/bin/decoy run --no-native pipeline.yaml"
+_RUN_PS = "Step { ..\\.smoke\\Scripts\\decoy.exe run --no-native pipeline.yaml }"
+
+_MUTATIONS = [
+    ("bash", "engine install commented out", _ENGINE_BASH, "# " + _ENGINE_BASH),
+    ("bash", "run commented out", _RUN_BASH, "# " + _RUN_BASH),
+    ("bash", "csv assertion dropped", _BASH_CSV, "true"),
+    ("bash", "csv assertion on input", _BASH_CSV, "test -s input.csv"),
+    ("bash", "no strict mode", "set -euo pipefail\n", ""),
+    (
+        "bash",
+        "base interpreter install",
+        "python -m venv .build\n",
+        "python -m pip install build\n",
+    ),
+    ("bash", "commit check dropped", 'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"\n', ""),
+    (
+        "bash",
+        "expected commit from ls-remote",
+        'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"',
+        'test "$INSTALLED_COMMIT" = "$TAG_COMMIT"',
+    ),
+    ("bash", "recorded commit not compared", 'test "$TAG_COMMIT" = "$ENGINE_COMMIT"\n', ""),
+    ("bash", "engine version check dropped", 'test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"\n', ""),
+    ("powershell", "engine install commented out", _ENGINE_PS, "# " + _ENGINE_PS),
+    ("powershell", "run commented out", _RUN_PS, "# " + _RUN_PS),
+    (
+        "powershell",
+        "asserts the input file",
+        "(Get-Item $csv).Length",
+        "(Get-Item input.csv).Length",
+    ),
+    ("powershell", "empty csv not an error", 'throw "output.csv is empty"', 'Write-Output "empty"'),
+    ("powershell", "errors do not stop", '$ErrorActionPreference = "Stop"', ""),
+    (
+        "powershell",
+        "native exit code ignored",
+        "function Step { param([scriptblock]$Cmd) & $Cmd; if ($LASTEXITCODE -ne 0) { throw",
+        "function Step { param([scriptblock]$Cmd) & $Cmd; if ($false) { throw",
+    ),
+    (
+        "powershell",
+        "engine commit unchecked",
+        "if ($installedCommit -ne $EngineCommit) { throw",
+        "if ($false) { throw",
+    ),
+    (
+        "powershell",
+        "expected commit from ls-remote",
+        "if ($installedCommit -ne $EngineCommit) { throw",
+        "if ($installedCommit -ne $tagCommit) { throw",
+    ),
+    (
+        "powershell",
+        "recorded commit not compared",
+        "if ($tagCommit -ne $EngineCommit) { throw",
+        "if ($false) { throw",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("language", "name", "old", "new"), _MUTATIONS, ids=[f"{m[0]}-{m[1]}" for m in _MUTATIONS]
+)
+def test_runbook_guards_reject_a_broken_cell(language: str, name: str, old: str, new: str) -> None:
+    """Each mutation of the runbook is a real defect and must produce a problem."""
+    text = _mutate(RUNBOOK.read_text(encoding="utf-8"), old, new)
+    assert _CHECKERS[language](text, _engine_spec()), name
+
+
+def test_runbook_engine_spec_drift_is_rejected() -> None:
+    text = RUNBOOK.read_text(encoding="utf-8").replace("@v0.28.16", "@v0.0.0")
+    assert _bash_problems(text, _engine_spec())
+    assert _powershell_problems(text, _engine_spec())
+
+
+def test_workflow_run_form_matches_runbook() -> None:
+    """The runbook's run command and LATEST read are the ones the workflow runs."""
+    workflow_run = "\n".join(
+        s.get("run", "")
+        for s in yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["fresh-install"][
+            "steps"
+        ]
+    )
+    assert "decoy run --no-native pipeline.yaml" in workflow_run
+    assert "out/pipeline/$(cat out/pipeline/LATEST)/output.csv" in workflow_run

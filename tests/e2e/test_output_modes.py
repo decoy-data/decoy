@@ -69,7 +69,7 @@ def test_validate_json_success_emits_one_object_to_stdout(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--json"])
     assert result.exit_code == 0
     payload = _json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "ok"
     assert payload["config"] == str(good_config)
 
@@ -78,9 +78,10 @@ def test_validate_json_failure_emits_error_object_and_exits_nonzero(bad_config: 
     result = runner.invoke(app, ["validate", "config", str(bad_config), "--json"])
     assert result.exit_code == 1
     payload = _json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "error"
-    assert payload["error"]
+    assert "error" not in payload
+    assert payload["messages"]
 
 
 # --quiet ----------------------------------------------------------------

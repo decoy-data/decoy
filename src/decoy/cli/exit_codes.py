@@ -132,7 +132,7 @@ PRECEDENCE: tuple[int, ...] = (
 )
 
 # Where `decoy run` turns an outcome into an exit integer. The error handler and the
-# `--post-validate-enforce` exits read it now; the remaining early refusals move to it later. The
+# `--check-output-enforce` exits read it now; the remaining early refusals move to it later. The
 # key is the engine's `(status, failure category)`. Read-only; a test patches the module name.
 # `(failed, parameter)` is EXIT_USAGE: a bad `--master-key` or `--key-label` is a wrong command
 # line, the same code Click gives a usage error. Ctrl-C is 130, the status Typer returns today.
@@ -289,7 +289,7 @@ def exit_code_for(exc: BaseException) -> int:
 
     if isinstance(exc, GenerationError) and exc.code in config_caused_generation_codes():
         return EXIT_INPUT
-    # A blocking post-scan or pre-scan finding is a data result, as `--post-validate-enforce` is.
+    # A blocking post-scan or pre-scan finding is a data result, as `--check-output-enforce` is.
     if is_blocking_verdict(exc):
         return EXIT_FINDINGS
     # An existing vault is the caller's to resolve.

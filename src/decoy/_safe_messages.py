@@ -12,7 +12,7 @@ from __future__ import annotations
 import errno
 import logging
 from collections.abc import Callable, Sequence
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 from decoy._safe_slots import class_label, count_slot, is_decoy_class, name_slot, token_slot
 
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText as SafeText
 
 _LOG = logging.getLogger(__name__)
+_T = TypeVar("_T")
 _warned: set[tuple[str, str]] = set()
 
 
@@ -324,6 +325,30 @@ def built_or_none(build: Callable[[], object]) -> SafeText | None:
     return cast("SafeText", value) if type(value) is SafeText else None
 
 
+def store_builder(exc: BaseException, builder: Callable[[], object], fallback: str) -> None:
+    """Keep a zero-argument text builder on `exc`, run when the text is first shown.
+
+    `fallback` is the one fixed engine-free sentence shown when the builder cannot run."""
+    exc.__dict__[_BUILDER] = builder
+    exc.__dict__[_FALLBACK] = fallback
+
+
+def fallback_of(exc: BaseException) -> str | None:
+    """The fixed engine-free sentence `exc` was raised with, else `None`."""
+    value = getattr(exc, "__dict__", {}).get(_FALLBACK)
+    return value if type(value) is str else None
+
+
+def engine_text_or(build: Callable[[], _T], fixed: _T) -> _T:
+    """`build()`, or `fixed` when the engine cannot load or render (any of `_TEXT_FAILURES`).
+
+    For a sink that must still write when the engine is down, such as the usage boundary."""
+    try:
+        return build()
+    except _TEXT_FAILURES:
+        return fixed
+
+
 def message_of(exc: BaseException) -> SafeText | None:
     """The typed text `exc` was raised with, else `None`.
 
@@ -357,8 +382,7 @@ class SafeMessageError(Exception):
         self, text: object, *, site: str | None = None, fallback: str = "Operation failed."
     ) -> None:
         if callable(text):
-            self.__dict__[_BUILDER] = text
-            self.__dict__[_FALLBACK] = fallback
+            store_builder(self, text, fallback)
             super().__init__(fallback)
             return
         store_text(self, text, site=site)

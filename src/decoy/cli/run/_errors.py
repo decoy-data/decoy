@@ -542,23 +542,20 @@ def refused(ctx: RunContext, refusal: RunRefusal) -> NoReturn:
     raise AssertionError("a refusal has a non-zero exit code")  # pragma: no cover
 
 
-def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> None:
-    """Write the envelope for a `--master-key` or `--key-label` refusal (exit 2).
+def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> NoReturn:
+    """End the run for a `--master-key` or `--key-label` refusal: one document, exit 2.
 
-    Returns, and the caller re-raises the Typer error, so Typer prints its own message and
-    exits 2 as before; the document carries the same 2.
+    Click no longer prints this error, so the run result is the only output. The text is the
+    typed text the refusal was raised with (a flag and a rule, never the value given).
     """
-
     document = _result.build(ctx, category="parameter", error_class=type(exc).__name__, early=True)
-    # Click prints its own message. The result document carries the typed text the refusal was
-    # raised with (a flag and a rule, never the value given).
-    _result.report_error(
+    _result.finish_error(
         ctx,
         document,
         message_of(exc) or _typed(parameter_fallback_text()),
         context={"config": ctx.config_str},
-        human=False,
     )
+    raise AssertionError("a refused parameter has a non-zero exit code")  # pragma: no cover
 
 
 def interrupted(ctx: RunContext) -> None:

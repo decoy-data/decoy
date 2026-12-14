@@ -47,6 +47,14 @@ def write_key(path: Path, key: Ed25519PrivateKey) -> Path:
     return path
 
 
+def profile_isolation(root: Path) -> dict[str, str]:
+    """HOME, ZDOTDIR and XDG_CONFIG_HOME under `root`, so an installer run never reaches the
+    developer's real shell startup files. Every installer subprocess in the tests merges this."""
+    home = root / "userhome"
+    home.mkdir(parents=True, exist_ok=True)
+    return {"HOME": str(home), "ZDOTDIR": str(home), "XDG_CONFIG_HOME": str(home / ".config")}
+
+
 def run_signer(*args: str, key_file: Path | None = None, **env: str):
     full = dict(os.environ, **env)
     full.pop("DECOY_RELEASE_KEY_PEM", None)

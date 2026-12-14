@@ -19,7 +19,7 @@ import pytest
 
 import decoy
 from tests.e2e.test_install_replace import HOST, INSTALL_SH, REPO_ROOT, Channel
-from tests.unit.distribution._helpers import write_key
+from tests.unit.distribution._helpers import profile_isolation, write_key
 
 GUIDE = REPO_ROOT / "docs" / "install.md"
 STRICT = os.environ.get("AT_V1_STRICT") == "1"
@@ -109,6 +109,8 @@ def install_env(ch: Channel) -> dict[str, str]:
         os.environ,
         DECOY_HOME=str(ch.tmp / "home"),
         DECOY_BIN_DIR=str(ch.tmp / "bin"),
+        **profile_isolation(ch.tmp),
+        DECOY_NO_MODIFY_PATH="1",
         TEST_DECOY_SRC=str(Path(decoy.__file__).resolve().parent.parent),
         TEST_MAIN_PIN=str(ch.pins.main_file),
         TEST_BACKUP_PIN=str(ch.pins.backup_file),

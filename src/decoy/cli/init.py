@@ -73,6 +73,7 @@ from decoy.templates import get_template
 from decoy.templates import template_names as _template_names
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, hint, success
+from decoy.ui.usage_text import TypedBadParameter, safe_text_class
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -401,9 +402,11 @@ def _init(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
-    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
-        raise typer.BadParameter("Give one NAME, or only data files; not both.")
+        raise TypedBadParameter(
+            lambda: safe_text_class().const("Give one NAME, or only data files; not both.")
+        )
+    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
     many = len(given) > 1 or scanned
