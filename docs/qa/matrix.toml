@@ -96,7 +96,7 @@ expect = "exit 1 before any run"
 # mixed in" means passthrough columns beside a hash column. `decoy run` rejects `strategy:
 # tokenize` itself (exit 3, `tokenize_requires_vault`; the `decoy tokenize` verb serves it), so
 # the "redact with vault column" mix is a `vault: true` column on `redact` with a namespace. Only
-# the `--vault` flag is refused under `--chunked` (src/decoy/cli/run/_prepare.py:506), not the
+# the `--vault` flag is refused under `--chunked` (src/decoy/cli/usage/_flag_rules.py), not the
 # marker, so `--chunked` with this mix is a valid run.
 [[matrix.constraints]]
 id = "mask-keyed-needs-secret"

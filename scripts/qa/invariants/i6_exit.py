@@ -61,20 +61,25 @@ _NO_FINDINGS = re.compile(r"\b(no|0)\s+findings?\b", re.I)
 _USAGE_FORM = re.compile(r"^Usage:", re.M)
 # The flag table refuses with `error: [code] ...` on stderr, or one decoy-error JSON document on
 # stdout under `--json`. Neither prints a Click `Usage:` header.
-_CODED_USAGE_LINE = re.compile(r"^error: \[[a-z][a-z0-9_.]*\] \S", re.M)
+_CODED_USAGE_LINE = re.compile(r"^error: \[([a-z][a-z0-9_.]*)\] \S", re.M)
 
 
-def _is_coded_usage_document(stdout: str) -> bool:
+def _coded_line_matches(stderr: str, reason_code: str | None) -> bool:
+    codes = frozenset(_CODED_USAGE_LINE.findall(stderr))
+    return bool(codes) and (reason_code is None or reason_code in codes)
+
+
+def _coded_document_matches(stdout: str, reason_code: str | None) -> bool:
+    """A decoy-error/v1 document: the schema's required members, plus a reason code."""
     try:
         doc = json.loads(stdout)
     except ValueError:
         return False
-    return (
-        isinstance(doc, dict)
-        and doc.get("status") == "error"
-        and isinstance(doc.get("code"), str)
-        and bool(doc["code"])
-    )
+    if not isinstance(doc, dict) or doc.get("status") != "error":
+        return False
+    if not all(isinstance(doc.get(k), str) and doc[k] for k in ("command", "error", "code")):
+        return False
+    return reason_code is None or doc["code"] == reason_code
 
 
 FAULT_CELLS = {"readonly", "disk", "quota"}
@@ -111,8 +116,12 @@ def classify(
     atomic_ok: bool = False,
     json_text: str | None = None,
     validate: Callable[[object], bool] | None = None,
+    reason_code: str | None = None,
 ) -> Verdict:
-    """`validate` checks a parsed `--json` document against its schema, when the caller has one."""
+    """`validate` checks a parsed `--json` document against its schema, when the caller has one.
+
+    `reason_code` is the code the matrix row expects; an exit 2 with a different code is a finding.
+    """
     if json_text is not None:
         try:
             doc = json.loads(json_text)
@@ -133,10 +142,11 @@ def classify(
     if code == EXIT_USAGE:
         if expect != "usage":
             return Verdict("usage", True, "unexpected-usage")
+        # A row that names a code accepts only that code; Click's `Usage:` form carries none.
         ok = (
-            _USAGE_FORM.search(stderr) is not None
-            or _CODED_USAGE_LINE.search(stderr) is not None
-            or _is_coded_usage_document(stdout)
+            (reason_code is None and _USAGE_FORM.search(stderr) is not None)
+            or _coded_line_matches(stderr, reason_code)
+            or _coded_document_matches(stdout, reason_code)
         )
         return Verdict("usage", not ok, "" if ok else "no-usage-form")
     if code == EXIT_WARNINGS:
