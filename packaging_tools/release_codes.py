@@ -52,6 +52,8 @@ class ReleaseCode(enum.Enum):
     native_sums_mismatch = "native_sums_mismatch"
     native_wheel_unmatched = "native_wheel_unmatched"
     native_abi_mismatch = "native_abi_mismatch"
+    ner_model_mismatch = "ner_model_mismatch"
+    ner_model_missing = "ner_model_missing"
     lock_platform_mismatch = "lock_platform_mismatch"
     wheel_closure_mismatch = "wheel_closure_mismatch"
     interpreter_version_mismatch = "interpreter_version_mismatch"

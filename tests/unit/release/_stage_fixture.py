@@ -3,6 +3,7 @@ loader for `scripts/release/_rel_inputs.py` (a script directory, so it has no pa
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import subprocess
 import sys
@@ -10,8 +11,34 @@ import types
 from pathlib import Path
 from typing import Any
 
+from packaging.requirements import Requirement
+
 ROOT = Path(__file__).resolve().parents[3]
 INSTALLED = Path("lib/python3.12/site-packages/decoy/__init__.py")
+MODEL_NAME, MODEL_VERSION = "en_core_web_sm", "3.8.0"
+MODEL_ASSET = f"{MODEL_NAME}-{MODEL_VERSION}-py3-none-any.whl"
+MODEL_PIN = f"{MODEL_NAME}=={MODEL_VERSION}"
+MODEL_BYTES = b"model wheel bytes"
+
+
+def ner_model(rel: types.ModuleType) -> Any:
+    """A `NerModel` whose hash is the one of ``MODEL_BYTES``, for stages built on fake wheels."""
+    return rel.NerModel(
+        MODEL_NAME,
+        MODEL_VERSION,
+        f"{MODEL_NAME}-{MODEL_VERSION}",
+        MODEL_ASSET,
+        hashlib.sha256(MODEL_BYTES).hexdigest(),
+        ">=3.8.0,<3.9.0",
+    )
+
+
+def model_wheel(directory: Path) -> Path:
+    """The fake model wheel the stage requires among its inputs."""
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / MODEL_ASSET
+    path.write_bytes(MODEL_BYTES)
+    return path
 
 
 def load_rel_inputs() -> types.ModuleType:
@@ -77,7 +104,7 @@ def install_spy(
     calls: list[dict[str, Any]], extra_dists: tuple[tuple[str, str], ...] = ()
 ) -> types.SimpleNamespace:
     """A stand-in for the `subprocess` module of `build_bundle`: records each call and writes
-    the fake installed file, the `dist-info` of the root (the version of its `decoy-cli==` pin)
+    the fake installed file, the `dist-info` of the root (the version of its `decoy-cli[...]==` pin)
     and of each name and version in ``extra_dists``."""
 
     def run(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -86,9 +113,14 @@ def install_spy(
             {"argv": list(cmd), "links": sorted(p.name for p in links.iterdir()), **kwargs}
         )
         write_installed(cmd[0])
-        root_pin = next(arg for arg in cmd if arg.startswith("decoy-cli=="))
+        root = next(
+            req
+            for req in (Requirement(arg) for arg in cmd[cmd.index("--find-links") + 2 :])
+            if req.name == "decoy-cli"
+        )
+        (spec,) = root.specifier
         site = Path(cmd[0]).parent.parent / "lib/python3.12/site-packages"
-        write_dist_info(site, "decoy-cli", root_pin.split("==", 1)[1])
+        write_dist_info(site, "decoy-cli", spec.version)
         for name, version in extra_dists:
             write_dist_info(site, name, version)
         return subprocess.CompletedProcess(cmd, 0, "", "")

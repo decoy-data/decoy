@@ -12,7 +12,12 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import build_bundle
 from packaging_tools._verified_install import StepFailed
-from tests.unit.release._stage_fixture import load_rel_inputs, make_interpreter, write_installed
+from tests.unit.release._stage_fixture import (
+    MODEL_PIN,
+    load_rel_inputs,
+    make_interpreter,
+    write_installed,
+)
 
 VERSION = "1.0.0"
 TARGET = "linux-x86_64"
@@ -74,12 +79,14 @@ def parts(tmp_path, monkeypatch):
 
 
 def _assemble(parts, out: Path) -> Path:
-    return build_bundle.assemble_stage(version=VERSION, target=TARGET, out_dir=out, **parts)
+    return build_bundle.assemble_stage(
+        version=VERSION, target=TARGET, out_dir=out, ner_model=MODEL_PIN, **parts
+    )
 
 
 def _one_step(parts, out: Path, key) -> dict[str, Path]:
     return build_bundle.build_bundle(
-        version=VERSION, target=TARGET, out_dir=out, private_key=key, **parts
+        version=VERSION, target=TARGET, out_dir=out, private_key=key, ner_model=MODEL_PIN, **parts
     )
 
 

@@ -48,10 +48,27 @@ NATIVE_DIST = "decoy-engine-native"
 
 
 @dataclass(frozen=True)
+class NerModel:
+    """The NER model wheel the bundle carries: a pinned release asset checked by hash."""
+
+    name: str
+    version: str
+    tag: str
+    asset: str
+    sha256: str
+    spacy_range: str
+
+    @property
+    def pin(self) -> str:
+        return f"{self.name}=={self.version}"
+
+
+@dataclass(frozen=True)
 class ReleaseInputs:
     native_tag: str
     native_version: str
     python: str
+    ner_model: NerModel
 
 
 @dataclass(frozen=True)
@@ -101,7 +118,20 @@ class AssetSource(Protocol):
 
 def read_inputs(path: Path = RELEASE_INPUTS) -> ReleaseInputs:
     data = tomllib.loads(path.read_text(encoding="utf-8"))
-    return ReleaseInputs(data["native_tag"], data["native_version"], data["python"])
+    model = data["ner_model"]
+    return ReleaseInputs(
+        data["native_tag"],
+        data["native_version"],
+        data["python"],
+        NerModel(
+            model["name"],
+            model["version"],
+            model["tag"],
+            model["asset"],
+            model["sha256"],
+            model["spacy_range"],
+        ),
+    )
 
 
 def _fresh_dir(dest: Path, *, private: bool = False) -> Path:
@@ -352,6 +382,35 @@ def fetch_native_wheel(
         return out
 
 
+def _is_ner_model_wheel(path: Path, model: NerModel) -> bool:
+    try:
+        name, version, _, _ = parse_wheel_filename(path.name)
+    except InvalidWheelFilename:
+        return False
+    return name == canonicalize_name(model.name) and version == Version(model.version)
+
+
+def fetch_ner_model(source: AssetSource, *, inputs: ReleaseInputs, dest: Path) -> Path:
+    """The NER model wheel from its pinned release asset, checked against the pinned hash."""
+    model = inputs.ner_model
+    if not _is_ner_model_wheel(Path(model.asset), model):
+        raise StepFailed("ner_model_mismatch")
+    dest = _fresh_dir(dest)
+    with tempfile.TemporaryDirectory() as tmp:
+        fetched = Path(tmp) / model.asset
+        try:
+            source.fetch(release_identity.NER_MODEL_REPO, model.tag, model.asset, fetched)
+        except FileNotFoundError:
+            raise StepFailed("ner_model_missing") from None
+        # Hash and write the same bytes, so the file cannot change between the check and the copy.
+        data = fetched.read_bytes()
+        if hashlib.sha256(data).hexdigest() != model.sha256:
+            raise StepFailed("ner_model_mismatch")
+        out = dest / model.asset
+        out.write_bytes(data)
+        return out
+
+
 # ---------------------------------------------------------------- third-party wheels
 
 
@@ -508,6 +567,14 @@ def stage(
     expected = TARGET_TAGS[target].interpreter if target in SUPPORTED_TARGETS else None
     if expected is None or not re.fullmatch(expected, probe.stdout.strip()):
         raise StepFailed("interpreter_target_mismatch")
+    # The model is a required input: exactly one wheel of it, with the pinned bytes.
+    model_wheels = [w for w in wheels if _is_ner_model_wheel(w, inputs.ner_model)]
+    if not model_wheels:
+        raise StepFailed("ner_model_missing")
+    if len(model_wheels) != 1 or (
+        hashlib.sha256(model_wheels[0].read_bytes()).hexdigest() != inputs.ner_model.sha256
+    ):
+        raise StepFailed("ner_model_mismatch")
     # Only the wheels a producer returned are installable: the install sees a copy of exactly these.
     with tempfile.TemporaryDirectory() as pool:
         for wheel in wheels:
@@ -519,6 +586,7 @@ def stage(
             wheels_dir=Path(pool),
             out_dir=out_dir,
             native_version=inputs.native_version,
+            ner_model=inputs.ner_model.pin,
         )
     # The SBOM describes this stage: its pin list and the tool output live outside the stage.
     with tempfile.TemporaryDirectory(prefix="decoy-stage-sbom-") as tmp:

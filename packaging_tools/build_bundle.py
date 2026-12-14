@@ -100,13 +100,20 @@ def _clear_externally_managed(python_dir: Path) -> None:
 
 
 def _install_wheels(
-    python_bin: Path, wheels_dir: Path, version: str, native_version: str | None = None
+    python_bin: Path,
+    wheels_dir: Path,
+    version: str,
+    native_version: str | None = None,
+    *,
+    ner_model: str,
 ) -> None:
     """Install the matched wheels OFFLINE from ``wheels_dir`` (no index), so the bundle
     pins exactly the wheels handed to the build and resolves NOTHING from the network.
     ``wheels_dir`` must already hold the full dependency closure (the release pipeline
     populates it; see packaging_tools/README.md). ``native_version`` pins the companion for the
-    release path; the smoke harness leaves it unpinned."""
+    release path; the smoke harness leaves it unpinned. The bundle carries every runtime extra
+    (``all`` and ``otel``) and the NER model, so ``ner_model`` (``name==version``) is required:
+    a pool without it fails the install instead of producing a bundle that lacks NER."""
     _run(
         [
             str(python_bin),
@@ -119,7 +126,8 @@ def _install_wheels(
             "--no-compile",
             "--find-links",
             str(wheels_dir),
-            f"decoy-cli=={version}",
+            f"decoy-cli[all,otel]=={version}",
+            ner_model,
             "decoy-engine",
             "decoy-engine-native"
             if native_version is None
@@ -312,6 +320,7 @@ def assemble_stage(
     python_src: Path,
     wheels_dir: Path,
     out_dir: Path,
+    ner_model: str,
     native_version: str | None = None,
 ) -> Path:
     """Build the unsigned stage directory: interpreter, offline wheel install, launcher,
@@ -327,7 +336,7 @@ def assemble_stage(
     _copy_interpreter(python_src, python_dir)
     _clear_externally_managed(python_dir)
     python_bin = python_dir / "bin" / "python3"
-    _install_wheels(python_bin, wheels_dir, version, native_version)
+    _install_wheels(python_bin, wheels_dir, version, native_version, ner_model=ner_model)
     _normalize_bin_shebangs(python_dir / "bin", python_bin)
     _strip_pycache(stage)
     _write_launcher(stage)
@@ -429,6 +438,7 @@ def build_bundle(
     python_src: Path,
     wheels_dir: Path,
     out_dir: Path,
+    ner_model: str,
     private_key=None,
 ) -> dict[str, Path]:
     """Assemble + (optionally) sign one bundle. Returns {stage, tarball, sha256, sig?}."""
@@ -438,8 +448,21 @@ def build_bundle(
         python_src=python_src,
         wheels_dir=wheels_dir,
         out_dir=out_dir,
+        ner_model=ner_model,
     )
     return finish_bundle(stage, out_dir=out_dir, private_key=private_key)
+
+
+def _pinned_ner_model() -> str:
+    """``name==version`` of the model in ``release_inputs.toml``, the one place it is pinned."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib  # type: ignore[no-redef]
+
+    path = Path(__file__).resolve().parent / "release_inputs.toml"
+    model = tomllib.loads(path.read_text(encoding="utf-8"))["ner_model"]
+    return f"{model['name']}=={model['version']}"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -476,6 +499,7 @@ def main(argv: list[str] | None = None) -> int:
         python_src=Path(args.python),
         wheels_dir=Path(args.wheels),
         out_dir=Path(args.out),
+        ner_model=_pinned_ner_model(),
         private_key=key,
     )
     for k, v in result.items():

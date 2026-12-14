@@ -17,10 +17,13 @@ from packaging_tools import build_bundle
 from packaging_tools.verified_install import StepFailed
 from tests.unit.release._set_fixture import sbom_document
 from tests.unit.release._stage_fixture import (
+    MODEL_PIN,
     ROOT,
     install_spy,
     load_rel_inputs,
     make_interpreter,
+    model_wheel,
+    ner_model,
     write_dist_info,
     write_installed,
 )
@@ -189,14 +192,16 @@ class Built:
             install_spy(self.installs, extra_dists=(("NumPy", "2.2.6"), ("pip", "25.0"))),
         )
         self.py = make_interpreter(tmp_path / "py", tmp_path / "ctl")
-        self.inputs = self.rel.ReleaseInputs("native-v0.1.0", "0.1.0", "3.12.16")
+        self.inputs = self.rel.ReleaseInputs(
+            "native-v0.1.0", "0.1.0", "3.12.16", ner_model(self.rel)
+        )
 
     def stage(self, out: str = "out") -> Path:
         return self.rel.stage(
             version=VERSION,
             target=TARGET,
             python_src=self.py,
-            wheels=[],
+            wheels=[model_wheel(self.tmp_path / "models")],
             out_dir=self.tmp_path / out,
             inputs=self.inputs,
         )
@@ -288,7 +293,7 @@ def dev_parts(tmp_path, monkeypatch):
 
 def test_the_dev_bundle_has_the_legal_files_and_no_sbom(dev_parts, tmp_path):
     made = build_bundle.build_bundle(
-        version=VERSION, target=TARGET, out_dir=tmp_path / "out", **dev_parts
+        version=VERSION, target=TARGET, out_dir=tmp_path / "out", ner_model=MODEL_PIN, **dev_parts
     )
     stage = made["stage"]
     for name in ("LICENSE.md", "NOTICE"):
@@ -310,13 +315,14 @@ def test_a_missing_legal_file_is_a_coded_refusal(dev_parts, tmp_path, monkeypatc
         version=VERSION,
         target=TARGET,
         out_dir=tmp_path / "out",
+        ner_model=MODEL_PIN,
         **dev_parts,
     )
 
 
 def test_add_sbom_rewrites_the_manifest_from_the_stage_itself(dev_parts, tmp_path):
     stage = build_bundle.assemble_stage(
-        version=VERSION, target=TARGET, out_dir=tmp_path / "out", **dev_parts
+        version=VERSION, target=TARGET, out_dir=tmp_path / "out", ner_model=MODEL_PIN, **dev_parts
     )
     build_bundle.add_sbom(stage, b'{"a": 1}')
     assert (stage / build_bundle.SBOM_NAME).read_bytes() == b'{"a": 1}'

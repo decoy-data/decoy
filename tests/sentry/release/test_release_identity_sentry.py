@@ -46,7 +46,12 @@ IDENTITY_MODULE = "src/decoy/distribution/release_identity.py"
 OLD_ORG = "louis" + "keep"
 
 REPOS = frozenset(
-    {release_identity.CLI_REPO, release_identity.ENGINE_REPO, release_identity.WEB_REPO}
+    {
+        release_identity.CLI_REPO,
+        release_identity.ENGINE_REPO,
+        release_identity.WEB_REPO,
+        release_identity.NER_MODEL_REPO,
+    }
 )
 # Host case-insensitive, an optional trailing dot, and `/` (URL) or `:` (scp-style git) before the
 # owner. Owner and repo compare exactly against REPOS.
@@ -77,6 +82,7 @@ IDENTITY_NAMES = frozenset(
         "CLI_REPO",
         "ENGINE_REPO",
         "WEB_REPO",
+        "NER_MODEL_REPO",
         "SITE_ORIGIN",
         "SIGNING_PRINCIPAL",
         "ARTIFACT_BASE",
