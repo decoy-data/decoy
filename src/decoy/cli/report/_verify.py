@@ -56,7 +56,8 @@ See also: decoy report show, decoy run --evidence-out.
 def _verify(
     evidence_file: Path = typer.Argument(
         ...,
-        exists=False,  # checked via _load_manifest for a cleaner error
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to a local evidence manifest JSON.",
     ),

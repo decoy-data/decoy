@@ -2,8 +2,8 @@
 
 `parse_pipeline_token` is the Typer callback every pipeline parameter uses (the sentry in
 `tests/sentry/io_policy/test_pipeline_argument.py` walks the app and holds the line). It only
-classifies the token, so a path-shaped token that does not exist still fails as a Click usage
-error (exit 2) as before. `resolve_pipeline` runs first in each command body, after output
+classifies the token, so a path-shaped token that does not exist still fails as an input error
+(exit 1). `resolve_pipeline` runs first in each command body, after output
 setup, so a refusal exits 1 inside the command's own `--json` envelope. It never reads the YAML:
 the command does that as it always has.
 
@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, overload
@@ -38,11 +39,15 @@ from decoy.cli.io._layout import (
     same_path,
 )
 from decoy.cli.io._layout_errors import (
+    INPUT_MISSING,
+    INPUT_UNREADABLE,
+    INPUT_WRONG_KIND,
     LATEST_INVALID,
     PIPELINE_NAME_INVALID,
     PIPELINE_UNKNOWN,
     PROJECT_MISMATCH,
     PROJECT_NOT_FOUND,
+    InputPathRefusal,
     LayoutError,
     LayoutWarning,
     Phrase,
@@ -52,6 +57,7 @@ from decoy.cli.io._member_file import PIPELINES_DIR, member_file, planned_member
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, OutputState, emit_json
 from decoy.ui.theme import error
 
@@ -116,6 +122,53 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
+INPUT_REFUSALS_META = "decoy.input.refusals"
+
+
+def _operand(_raw: str | Path) -> RawPath:
+    """What a refusal names in place of the operand: the fixed label, always. An operand the
+    user typed is never echoed in a refusal, whether or not it exists (a character check cannot
+    tell a credential from a file name). This is the one helper every refusal site uses."""
+    return RawPath(NOT_SHOWN)
+
+
+def path_problem(
+    raw: str | Path,
+    *,
+    exists: bool = True,
+    file_okay: bool = True,
+    dir_okay: bool = True,
+    readable: bool = True,
+) -> InputPathRefusal | None:
+    """The one check of a file or folder the command line names: the refusal, or None.
+
+    The same rules as Click's `Path` type (`exists`, `file_okay`, `dir_okay`, `readable`), but a
+    failure is an input problem (exit 1), not Click's usage error (exit 2). Pure: it never
+    prints or exits. The caller raises it after parsing, and the crash guard renders it once.
+    """
+    try:
+        is_dir = stat.S_ISDIR(Path(raw).stat().st_mode)
+    except OSError:  # absent, or a name the system cannot look up (too long): as Click treats it
+        return InputPathRefusal(INPUT_MISSING.error(path=_operand(raw))) if exists else None
+    if is_dir and not dir_okay:
+        return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=False))
+    if not is_dir and not file_okay:
+        return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=True))
+    if readable and not os.access(raw, os.R_OK):
+        return InputPathRefusal(INPUT_UNREADABLE.error(path=_operand(raw)))
+    return None
+
+
+def _note_input_problem(ctx: typer.Context, raw: str) -> None:
+    """Keep a missing pipeline file for the check after parsing (`__main__._record_contexts`).
+
+    A parameter callback runs before `--json` is parsed, so it cannot print the error itself.
+    """
+    problem = path_problem(raw, dir_okay=False)
+    if problem is not None:
+        ctx.meta.setdefault(INPUT_REFUSALS_META, []).append(problem)
+
+
 def token_kind(raw: str) -> str:
     """ "path" or "name": the one predicate that classifies a pipeline token.
 
@@ -146,32 +199,19 @@ def run_reference(yaml: Path | None, name: str | None) -> str:
     return name if same else str(yaml)
 
 
-def _require_readable_file(raw: str) -> None:
-    """Click's `exists`, `dir_okay=False` and `readable` checks, kept for every path token."""
-    path = Path(raw)
-    if not path.exists():
-        reason = "does not exist"
-    elif path.is_dir():
-        reason = "is a directory"
-    elif not os.access(path, os.R_OK):
-        reason = "is not readable"
-    else:
-        return
-    raise typer.BadParameter(f"File '{raw}' {reason}.")
-
-
 def parse_pipeline_token(ctx: typer.Context, value: str | None) -> PipelineToken | None:
     """Classify a pipeline argument. The declared parameter type stays `str`.
 
     An existing file is a path, even one named like a pipeline. A token with a separator or a
-    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist (exit 2). Anything else is a name.
+    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist
+    (exit 1, checked after parsing). Anything else is a name.
     """
     if value is None:
         return None
     flag = project_flag(ctx)
     kind = token_kind(value)
     if kind == "path":
-        _require_readable_file(value)
+        _note_input_problem(ctx, value)
     return PipelineToken(value, kind, flag)
 
 
@@ -279,7 +319,7 @@ def _by_path(token: PipelineToken) -> PipelineRef:
     given = find_project(None, token.project_flag)
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, given.root):
-        raise PROJECT_MISMATCH.error(path=RawPath(token.raw), actual=walked.root, given=given.root)
+        raise PROJECT_MISMATCH.error(path=_operand(token.raw), actual=walked.root, given=given.root)
     return PipelineRef(yaml, given, None, "path")
 
 
@@ -373,7 +413,7 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
             {
                 "command": command,
                 "status": "error",
-                "config": parsed.raw,
+                "config": NOT_SHOWN,
                 "code": failure.code,
                 "error": failure.message,
             },

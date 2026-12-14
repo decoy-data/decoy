@@ -23,6 +23,7 @@ from decoy.cli.exit_codes import (
     EXIT_OK,
     EXIT_PARTIAL,
     EXIT_RUNTIME,
+    EXIT_USAGE,
     EXIT_WARNINGS,
 )
 
@@ -63,7 +64,7 @@ FAULT_CELLS = {"readonly", "disk", "quota"}
 
 @dataclass(frozen=True)
 class Verdict:
-    kind: str  # ok, refusal, crash, warning, findings, runtime, capacity, partial, interrupted, unknown
+    kind: str  # ok, refusal, crash, usage, warning, findings, runtime, capacity, partial, interrupted, unknown
     finding: bool
     reason: str
 
@@ -111,11 +112,13 @@ def classify(
         return Verdict(
             "refusal", expect != "refusal", "" if expect == "refusal" else "unexpected-refusal"
         )
+    if code == EXIT_USAGE:
+        if expect != "usage":
+            return Verdict("usage", True, "unexpected-usage")
+        ok = _USAGE_FORM.search(stderr) is not None
+        return Verdict("usage", not ok, "" if ok else "no-usage-form")
     if code == EXIT_WARNINGS:
         both = stdout + "\n" + stderr
-        if expect == "usage":  # Click's own usage error also exits 2
-            ok = _USAGE_FORM.search(stderr) is not None
-            return Verdict("warning", not ok, "" if ok else "no-usage-form")
         if expect != "warnings":
             return Verdict("warning", True, "unexpected-warning")
         ok = _has_form(both, _WARNING_FORMS) and "Traceback (most recent call last)" not in both

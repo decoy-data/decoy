@@ -6,10 +6,11 @@ logger and memory limits never carry from one pipeline to the next and each chil
 keeps its single-run meaning. `--project` goes to each child so it places outputs exactly as
 this process resolved the project. The run goes on after a failure.
 
-The summary exit code is the first of `exit_codes.PRECEDENCE` (5, 3, 1, 6, 4, 2, 0, the order
-`decoy ci check` uses across checks) that any child produced: refused for capacity, failed to
-finish, refused for usage, partly delivered, then finished with findings or warnings. A child that
-exits 6 keeps it. A child that exits outside 0 to 6 (130 included), is killed by a signal (a
+The summary exit code is the first of `exit_codes.PRECEDENCE` (5, 3, 2, 1, 6, 4, 7, 0, the
+order `decoy ci check` uses across checks) that any child produced: refused for capacity, failed
+to finish, wrong command line, refused for input, partly delivered, then finished with findings
+or warnings. A child that
+exits 6 keeps it. A child that exits outside 0 to 7 (130 included), is killed by a signal (a
 negative code), or prints `--json` output that is not one object counts as 3, so a crashed
 pipeline never reads as clean. Ctrl-C at this process is not caught: it stops the fan-out, starts
 no further child and exits 130.

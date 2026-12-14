@@ -134,7 +134,8 @@ def _plant(root: Path) -> None:
     (home / "f.fwf").write_text("abc\n", encoding="utf-8")
 
 
-# (id, argv builder, exists, expected exit). 2 is Click's usage error for a missing source.
+# (id, argv builder, exists, expected exit). A missing source is an input problem (exit 1) under
+# the 0-7 exit table; it was Click's usage error (2) before.
 def _cases() -> list[tuple[str, list[str], bool, int]]:
     out: list[tuple[str, list[str], bool, int]] = []
     for form, tmpl in (("slash2", _TWO), ("slash1", _ONE)):
@@ -150,7 +151,7 @@ def _cases() -> list[tuple[str, list[str], bool, int]]:
         scan_exit = {  # (form, exists) -> exit
             ("slash2", False): EXIT_INPUT,
             ("slash2", True): EXIT_INPUT,
-            ("slash1", False): 2,
+            ("slash1", False): EXIT_INPUT,
             ("slash1", True): 0,
         }
         for exists in (False, True):

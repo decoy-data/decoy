@@ -27,12 +27,14 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import find_project, list_pipelines, member_file
+from decoy.safe_url import NOT_SHOWN
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="symlinks need POSIX here")
 MARKER = "kind: decoy-project/v1\n"
-USAGE_ERROR = 2
+USAGE_ERROR = 2  # a wrong command line
+INPUT_ERROR = 1  # a well-formed command line that points at a missing or unreadable file
 _RUN_ID = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]+")
 _VOLATILE = re.compile(r"time|duration|elapsed|started|finished|_at$|_ms$|seconds|invocation|rss")
 
@@ -266,7 +268,8 @@ def test_an_unknown_name_is_a_layout_refusal_in_the_command_envelope(
         "error",
         "layout.pipeline_unknown",
     )
-    assert doc["config"] == "nope"
+    assert doc["config"] == NOT_SHOWN
+    assert "nope" not in doc["error"]
     assert "orders" in doc["error"]
 
 
@@ -315,7 +318,7 @@ def test_a_name_is_reported_as_given_by_name(world, monkeypatch: pytest.MonkeyPa
 
 
 @pytest.mark.parametrize("token", ["./missing.yaml", "x/y", "missing.yml", "-", "a\\b"])
-def test_a_path_shaped_token_that_does_not_exist_stays_a_usage_error(
+def test_a_path_shaped_token_that_does_not_exist_is_an_input_error(
     token: str, world, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     root, aux = world
@@ -326,8 +329,9 @@ def test_a_path_shaped_token_that_does_not_exist_stays_a_usage_error(
         ["report", "vault", aux["csv"], "--config", token],
     ):
         result = _invoke(*argv)
-        assert result.exit_code == USAGE_ERROR, result.output
-        assert "layout." not in result.output
+        assert result.exit_code == INPUT_ERROR, result.output
+        assert "layout.pipeline_" not in result.output
+        assert "Usage:" not in result.output
 
 
 def test_a_folder_beside_the_project_is_a_path_and_never_a_name(
@@ -337,8 +341,8 @@ def test_a_folder_beside_the_project_is_a_path_and_never_a_name(
     (root / "x").mkdir()
     monkeypatch.chdir(root / "sub")
     result = _invoke("run", "../x", "--json")
-    assert result.exit_code == USAGE_ERROR, result.output
-    assert "layout." not in result.output
+    assert result.exit_code == INPUT_ERROR, result.output
+    assert "layout.pipeline_" not in result.output
     assert not (root / "out").exists()
 
 

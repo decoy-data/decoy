@@ -16,7 +16,14 @@ from enum import Enum
 from typing import TYPE_CHECKING, Generic, ParamSpec, Union, cast
 
 from decoy._display import Loc
-from decoy._safe_messages import joined, loc_text, name_text, record_sink_miss, store_text
+from decoy._safe_messages import (
+    joined,
+    loc_text,
+    message_of,
+    name_text,
+    record_sink_miss,
+    store_text,
+)
 from decoy._safe_slots import count_slot, path_slot
 
 if TYPE_CHECKING:
@@ -45,6 +52,20 @@ class LayoutError(Exception):
         super().__init__(message)
         self.code = code
         self.message = message
+
+
+class InputPathRefusal(LayoutError):
+    """A file or folder the command line names is missing, the wrong kind or unreadable.
+
+    The command line is well formed and what it points at is wrong, so it exits 1 (it is a
+    `LayoutError`, which `exit_code_for` maps to `EXIT_INPUT`). Built by `path_problem`, raised
+    after parsing and rendered once by the crash guard through `emit_error`, so `--json` is known.
+    """
+
+    def __init__(self, error: LayoutError) -> None:
+        text = message_of(error)
+        super().__init__(error.code, str(text))
+        store_text(self, text)
 
 
 _P = ParamSpec("_P")
@@ -244,6 +265,42 @@ def _output_dir_unusable() -> SafeText:
     )
 
 
+def _input_missing(*, path: Place) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template("{path} does not exist.", texts={"path": _where(path)}),
+    )
+
+
+def _input_wrong_kind(*, path: Place, want_folder: bool) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    if want_folder:
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{path} is a file, but a directory is needed.", texts={"path": _where(path)}
+            ),
+        )
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{path} is a directory, but a file is needed.", texts={"path": _where(path)}
+        ),
+    )
+
+
+def _input_unreadable(*, path: Place) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template("{path} is not readable.", texts={"path": _where(path)}),
+    )
+
+
 def _project_not_found(*, where: Place) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -296,14 +353,14 @@ def _project_mismatch(*, path: Place, actual: Place, given: Place) -> SafeText:
 
 
 def _pipeline_name_invalid(*, name: object) -> SafeText:
+    """The typed `name` is not echoed: a token typed in its place is not a name to repeat."""
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
-        SafeText.literal_template(
-            "{name} is not a valid pipeline name: use 1 to 64 letters, digits, `_`, `.` or `-`, "
-            "start with a letter or digit, do not end with `.`, and avoid Windows device names.",
-            texts={"name": _declared(name)},
+        SafeText.const(
+            "That is not a valid pipeline name: use 1 to 64 letters, digits, `_`, `.` or `-`, "
+            "start with a letter or digit, do not end with `.`, and avoid Windows device names."
         ),
     )
 
@@ -604,7 +661,8 @@ def _report_source_ambiguous() -> SafeText:
 def _pipeline_unknown(
     *, name: str, root: Place, known: Sequence[str], close: str | None
 ) -> SafeText:
-    """`known` holds the listed pipeline names (none gives the word `none`); `close` the nearest."""
+    """`known` holds the listed pipeline names (none gives the word `none`); `close` the nearest.
+    The typed `name` is not echoed; `close` is a real project pipeline name."""
     from decoy_engine.safe_output import SafeText
 
     listing = joined([_name(n) for n in known]) if known else _none()
@@ -616,8 +674,8 @@ def _pipeline_unknown(
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "No pipeline named {name} in {root}. Known pipelines: {known}.{close}",
-            texts={"name": _name(name), "root": _where(root), "known": listing, "close": hint},
+            "No pipeline with that name in {root}. Known pipelines: {known}.{close}",
+            texts={"root": _where(root), "known": listing, "close": hint},
         ),
     )
 
@@ -650,6 +708,9 @@ DELIVERY_ROOT_SPLIT = Descriptor("layout.delivery_root_split", typed=_delivery_r
 DELIVERY_MEMBER_TOO_DEEP = Descriptor(
     "layout.delivery_member_too_deep", typed=_delivery_member_too_deep
 )
+INPUT_MISSING = Descriptor("layout.input_missing", typed=_input_missing)
+INPUT_WRONG_KIND = Descriptor("layout.input_wrong_kind", typed=_input_wrong_kind)
+INPUT_UNREADABLE = Descriptor("layout.input_unreadable", typed=_input_unreadable)
 SIDE_FILE_IN_OUT = Descriptor("layout.side_file_in_out", typed=_side_file_in_out)
 CLOUD_TARGET_INVALID = Descriptor("layout.cloud_target_invalid", typed=_cloud_target_invalid)
 CLOUD_TARGET_UNSUPPORTED = Descriptor(
@@ -693,6 +754,9 @@ GATE_DESCRIPTORS: tuple[Descriptor, ...] = (
     PROJECT_ROOT_REFUSED,
     DELIVERY_ROOT_SPLIT,
     DELIVERY_MEMBER_TOO_DEEP,
+    INPUT_MISSING,
+    INPUT_WRONG_KIND,
+    INPUT_UNREADABLE,
     SIDE_FILE_IN_OUT,
     CLOUD_TARGET_INVALID,
     CLOUD_TARGET_UNSUPPORTED,

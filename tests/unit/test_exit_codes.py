@@ -31,17 +31,19 @@ def test_named_constants_have_pinned_integer_values() -> None:
     was wrong; see exit_codes module docstring."""
     assert exit_codes.EXIT_OK == 0
     assert exit_codes.EXIT_INPUT == 1
-    assert exit_codes.EXIT_WARNINGS == 2
+    assert exit_codes.EXIT_USAGE == 2
     assert exit_codes.EXIT_RUNTIME == 3
     assert exit_codes.EXIT_FINDINGS == 4
     assert exit_codes.EXIT_CAPACITY == 5
     assert exit_codes.EXIT_PARTIAL == 6
+    assert exit_codes.EXIT_WARNINGS == 7
     # __all__ covers exactly the public names; any rename of an
     # existing constant or addition of a new public symbol must update
     # __all__ deliberately rather than slip through.
     assert set(exit_codes.__all__) == {
         "EXIT_OK",
         "EXIT_INPUT",
+        "EXIT_USAGE",
         "EXIT_WARNINGS",
         "EXIT_RUNTIME",
         "EXIT_FINDINGS",
@@ -76,3 +78,14 @@ def test_no_remaining_literal_typer_exits_in_cli_source() -> None:
         "Replace with the appropriate EXIT_* constant:\n  "
         + "\n  ".join(f"{p.name}:{ln}: {src}" for p, ln, src in offenders)
     )
+
+
+def test_precedence_is_one_fixed_order() -> None:
+    """AT-XA1c: capacity, runtime, usage, input, partial, findings, warnings, ok."""
+    assert exit_codes.PRECEDENCE == (5, 3, 2, 1, 6, 4, 7, 0)
+    assert sorted(exit_codes.PRECEDENCE) == list(range(8))
+
+
+def test_a_parameter_refusal_maps_to_usage() -> None:
+    """AT-XA1b: the `decoy run` parameter failure is the usage code, not the warnings code."""
+    assert exit_codes.RUN_EXIT_MAP[("failed", "parameter")] == exit_codes.EXIT_USAGE == 2

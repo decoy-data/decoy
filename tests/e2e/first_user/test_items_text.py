@@ -41,14 +41,13 @@ def _topic(name: str) -> dict:
 # --- Item 3: usage lines for the default-command groups ----------------------
 
 
-@pytest.mark.parametrize(
-    ("group", "argument", "missing"),
-    [("scan", "SOURCES...", "nofile.csv"), ("validate", "CONFIG", "nofile.yaml")],
-)
+@pytest.mark.parametrize(("group", "argument"), [("scan", "SOURCES..."), ("validate", "CONFIG")])
 def test_usage_error_names_the_group_not_the_hidden_command(
-    tmp_path: Path, group: str, argument: str, missing: str
+    tmp_path: Path, group: str, argument: str
 ) -> None:
-    result = runner.invoke(app, [group, str(tmp_path / missing)])
+    # An unknown flag is a wrong command line (exit 2); a missing file is an input error (1). The
+    # positional makes the group run its hidden default command, whose usage line is checked.
+    result = runner.invoke(app, [group, "x", "--no-such-flag"])
 
     assert result.exit_code == 2
     lines = _lines(result.output)

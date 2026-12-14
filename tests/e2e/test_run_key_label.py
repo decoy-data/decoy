@@ -25,6 +25,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli import exit_codes
 
 runner = CliRunner()
 
@@ -141,7 +142,7 @@ class TestKeyLabelFlagWorks:
         # app's EXIT_INPUT=1 (that constant covers errors the run() body
         # raises itself and routes through the try/except at the bottom of
         # run(); a parameter-callback-time BadParameter never reaches it).
-        assert result.exit_code == 2, (
+        assert result.exit_code == exit_codes.EXIT_USAGE == 2, (
             f"expected Click UsageError exit code 2, got {result.exit_code}. "
             f"output={result.output!r}"
         )

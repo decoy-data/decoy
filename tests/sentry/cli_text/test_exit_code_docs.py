@@ -23,7 +23,7 @@ from decoy.cli.run import run as run_command
 ROOT = Path(__file__).resolve().parents[3]
 README = ROOT / "README.md"
 CI_CONTRACTS = ROOT / "docs" / "ci-contracts.md"
-MIN_CODES = 8
+MIN_CODES = 9
 
 runner = CliRunner()
 
@@ -102,7 +102,7 @@ def test_a_numeric_table_outside_the_exit_codes_section_is_ignored() -> None:
 
 def test_precedence_line_matches_the_code() -> None:
     line = _precedence_line()
-    assert len(exit_codes.PRECEDENCE) == 7
+    assert len(exit_codes.PRECEDENCE) == 8
     assert line in _flat(_readme_section(README.read_text(encoding="utf-8")))
     assert line in _flat(_explain_text())
     assert line in _flat(CI_CONTRACTS.read_text(encoding="utf-8"))
@@ -138,3 +138,15 @@ def test_exit_5_docs_name_the_nonfk_capacity_refusal_and_the_max_memory_limit() 
         flat = _flat(text)
         assert NONFK_CAPACITY_CODE in flat, where
         assert "--max-memory" in flat, where
+
+
+def test_usage_and_warnings_rows_say_what_the_table_says() -> None:
+    """AT-XA1d: 2 is the usage code and 7 is the warnings code in every doc."""
+    readme = _readme_rows(README.read_text(encoding="utf-8"))
+    explain = _explain_entries(_explain_text())
+    for rows in (readme, explain):
+        usage, warnings = _flat(rows[exit_codes.EXIT_USAGE]), _flat(rows[exit_codes.EXIT_WARNINGS])
+        assert "usage" in usage.lower()
+        assert "fail-on-warning" not in usage
+        assert "--fail-on-warning" in warnings
+    assert "`EXIT_USAGE`" in readme[2] and "`EXIT_WARNINGS`" in readme[7]
