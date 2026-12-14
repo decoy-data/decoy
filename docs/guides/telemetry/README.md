@@ -61,14 +61,15 @@ as delivered.
 ## Limits
 
 - **Differential-privacy fits.** A DP fit (`decoy fit --epsilon`) checks the platform first, for
-  both the signed bundle and a source install of `decoy-cli[otel]`. On `linux-aarch64` and
-  `macos-arm64` it refuses with `dp_platform_uncertified`. On `linux-x86_64` the platform passes
-  and the stack check runs next: the `otel` extra adds five packages (the OpenTelemetry API, SDK,
-  semantic conventions, proto and OTLP common packages), the engine fingerprints every installed
-  package, and only the exact certified set passes, so the fit refuses with
-  `dp_stack_uncertified`. Run DP fits from an environment without the extra. The
-  signed bundle has no certified DP environment today, so a DP fit there refuses with or without
-  the extra.
+  both the signed bundle and a source install of `decoy-cli[otel]`. The platform is certified only
+  on Linux x86-64 with glibc and CPython. On `linux-aarch64` and `macos-arm64`, and on any other
+  host such as a musl or non-CPython source install, it refuses with `dp_platform_uncertified`. On a
+  certified platform the stack check runs next: the `otel` extra adds five packages (the
+  OpenTelemetry API, SDK, semantic conventions, proto and OTLP common packages), the engine
+  fingerprints every installed package, and only the exact certified set passes, so the fit refuses
+  with `dp_stack_uncertified`. The `linux-x86_64` bundle stops there. Run DP fits from an
+  environment without the extra. The signed bundle has no certified DP environment today, so a DP
+  fit there refuses with or without the extra.
 - **A dead collector loses spans, silently.** Export runs on a background thread with one
   attempt per batch and no retry. If the collector is down, slow or refuses the data, the
   spans are dropped, nothing is logged, and the run still passes. The exit code, the `--json`

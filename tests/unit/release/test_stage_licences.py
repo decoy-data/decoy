@@ -108,6 +108,9 @@ PERMISSIVE = {
 }
 
 
+LICENCE = "-1.dist-info/LICENSE"
+
+
 def _wheel(wheels: Path, name: str, *files: str) -> Path:
     """A wheel whose RECORD lists ``files`` beside its dist-info licence."""
     path = wheels / name
@@ -116,23 +119,27 @@ def _wheel(wheels: Path, name: str, *files: str) -> Path:
     record = "".join(f"{f},sha256=x,1\n" for f in files)
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(f"{stem}-1.dist-info/RECORD", record)
+        archive.writestr(f"{stem}{LICENCE}", "licence text")
         for f in files:
             archive.writestr(f, b"\0")
     return path
 
 
-def _toml(rows: list[tuple[Path, list[dict]]], tmp_path: Path, *, sha: str | None = None) -> Path:
+def _toml(
+    rows: list[tuple[Path, list[dict]]],
+    tmp_path: Path,
+    *,
+    sha: str | None = None,
+    extra: str = "",
+) -> Path:
     lines = []
     for wheel, components in rows:
         digest = sha or hashlib.sha256(wheel.read_bytes()).hexdigest()
-        lines += [
-            "[[wheel]]",
-            f'filename = "{wheel.name}"',
-            f'sha256 = "{digest}"',
-            "components = [",
-        ]
+        lines += ["[[wheel]]", f'filename = "{wheel.name}"', f'sha256 = "{digest}"']
+        lines += [extra, "components = ["]
         for c in components:
-            fields = ", ".join(f'{k} = "{v}"' for k, v in c.items())
+            text = c.get("text", f"wheel:{wheel.name.split('-')[0]}{LICENCE}")
+            fields = ", ".join(f'{k} = "{v}"' for k, v in {**c, "text": text}.items())
             lines.append(f"  {{ {fields} }},")
         lines.append("]")
     allowlist = tmp_path / "licences.toml"
@@ -140,13 +147,13 @@ def _toml(rows: list[tuple[Path, list[dict]]], tmp_path: Path, *, sha: str | Non
     return allowlist
 
 
-def _check(wheels: Path, allowlist: Path) -> None:
-    sl.check_wheel_inventory(wheels, allowlist=allowlist)
+def _check(wheels: Path, allowlist: Path, staged: Path | None = None) -> list[Path]:
+    return sl.check_wheel_inventory(wheels, allowlist=allowlist, staged=staged or wheels)
 
 
-def _refused(wheels: Path, allowlist: Path) -> None:
+def _refused(wheels: Path, allowlist: Path, staged: Path | None = None) -> None:
     with pytest.raises(StepFailed) as err:
-        _check(wheels, allowlist)
+        _check(wheels, allowlist, staged)
     assert err.value.code == "bundle_legal_file_missing"
 
 
@@ -211,8 +218,88 @@ def test_pure_wheels_and_the_native_companion_need_no_row(tmp_path):
     _check(wheels, _toml([], tmp_path))
 
 
+def test_an_unnamed_static_archive_outside_a_libs_folder_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    h3 = _wheel(wheels, "h3-4.5.1-cp312-cp312-manylinux_2_28_x86_64.whl", "lib64/libh3.a")
+    _refused(wheels, _toml([(h3, [])], tmp_path))
+    named = {**PERMISSIVE, "name": "h3", "file": "lib64/libh3.a"}
+    _check(wheels, _toml([(h3, [named])], tmp_path))
+
+
+def test_an_unnamed_shared_object_outside_a_libs_folder_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    lgbm = _wheel(wheels, "lightgbm-4.6.0-py3-none-manylinux_2_28_x86_64.whl", "lightgbm/lib/x.so")
+    _refused(wheels, _toml([(lgbm, [])], tmp_path))
+    _check(wheels, _toml([(lgbm, [])], tmp_path, extra='own_binaries = ["lightgbm/lib/x.so"]'))
+
+
+def test_a_tagged_extension_module_needs_its_package_listed(tmp_path):
+    wheels = tmp_path / "wheels"
+    ext = "nacl/_sodium.abi3.so"
+    nacl = _wheel(wheels, "pynacl-1.6.2-cp38-abi3-manylinux_2_28_x86_64.whl", ext)
+    _refused(wheels, _toml([(nacl, [])], tmp_path))
+    _refused(wheels, _toml([(nacl, [])], tmp_path, extra='extension_packages = ["other"]'))
+    _check(wheels, _toml([(nacl, [])], tmp_path, extra='extension_packages = ["nacl"]'))
+
+
+@pytest.mark.parametrize("text", ["", "wheel:missing/LICENSE", "staged:absent/LICENSE", "none"])
+def test_a_component_without_its_licence_text_is_refused(tmp_path, text):
+    wheels = tmp_path / "wheels"
+    numpy = _wheel(wheels, NUMPY)
+    _refused(wheels, _toml([(numpy, [{**OWNER, "text": text}])], tmp_path))
+
+
+def test_a_staged_component_text_must_be_non_empty_and_is_copied_into_the_stage(tmp_path):
+    wheels = tmp_path / "wheels"
+    crc = _wheel(
+        wheels, "google_crc32c-1.9.1-cp312-cp312-manylinux_2_28_x86_64.whl", "x.libs/c.so.1"
+    )
+    staged = tmp_path / "staged"
+    (staged / "components" / "libcrc32c-1.1.0").mkdir(parents=True)
+    text = staged / "components" / "libcrc32c-1.1.0" / "LICENSE"
+    component = {
+        **PERMISSIVE,
+        "name": "libcrc32c",
+        "file": "x.libs/c.so.1",
+        "text": "staged:components/libcrc32c-1.1.0/LICENSE",
+    }
+    allowlist = _toml([(crc, [component])], tmp_path)
+    text.write_text("", encoding="utf-8")
+    _refused(wheels, allowlist, staged)
+    text.write_text("BSD text", encoding="utf-8")
+    shipped = _check(wheels, allowlist, staged)
+    stage = tmp_path / "stage"
+    sl.stage_component_texts(stage, shipped)
+    copied = stage / sl.STAGE_LICENCE_DIR / "components" / "libcrc32c-1.1.0" / "LICENSE"
+    assert copied.read_text(encoding="utf-8") == "BSD text"
+
+
+def _committed() -> list[dict]:
+    return sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))["wheel"]
+
+
 def test_the_committed_inventory_lists_each_platform_wheel_once():
-    rows = sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))["wheel"]
+    rows = _committed()
     names = [r["filename"] for r in rows]
     assert len(names) == len(set(names)) == 90
     assert all(len(r["sha256"]) == 64 for r in rows)
+
+
+def test_every_committed_component_names_its_licence_text():
+    for row in _committed():
+        for c in row["components"]:
+            kind, _, name = c["text"].partition(":")
+            assert kind in ("wheel", "staged") and name, c
+            if kind == "staged":
+                assert sl._has_text(sl.STAGED_DIR / name), c
+
+
+def test_the_committed_rows_record_the_bundled_libraries_the_review_found():
+    by = {}
+    for row in _committed():
+        for c in row["components"]:
+            by.setdefault(c["name"], []).append(c)
+    assert {c["spdx"] for c in by["libcrc32c"]} == {"BSD-3-Clause"} and len(by["libcrc32c"]) == 3
+    assert all(c["text"].startswith("staged:") for c in by["libcrc32c"])
+    assert {c["spdx"] for c in by["libsodium"]} == {"ISC"} and len(by["libsodium"]) == 3
+    assert len(by["h3"]) == 3 and {c["spdx"] for c in by["h3"]} == {"Apache-2.0"}

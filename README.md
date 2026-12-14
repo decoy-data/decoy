@@ -79,7 +79,7 @@ The signed bundle from the website includes every optional package: `cloud` (S3 
 for lat/lng generalization), `mimesis` and `otel` (trace export). The source package has the same
 extras, opt-in by name; install NER there with `decoy models install ner`, which also installs the
 pinned model. A pipeline that needs `ner` or `geo` without it installed stops and prints the
-exact install line. Without `mimesis`, the `person_*` providers use Faker.
+exact install line. Without `mimesis`, `person_name`, `person_first_name`, `person_last_name`, `person_full_name` and `person_email` use Faker.
 
 ## First run
 

@@ -37,7 +37,7 @@ fits](#differential-privacy-fits)):
 | `cloud` (S3 and GCS SDKs) | Yes | The CLI does not read or write S3 or GCS yet, so this set has no use in a run today |
 | `ner` (spaCy and the `en_core_web_sm` model, version 3.8.0) | Yes | Text PII detection: `text_redact`, `text_mask` and `scan --detectors ner`. `decoy models install ner` reports the model as already installed. Other models need a source install |
 | `geo` (H3) | Yes | `geo_generalize` with `type: lat_lng` |
-| `mimesis` | Yes | The `person_*` fake providers |
+| `mimesis` | Yes | The five Mimesis-backed providers: `person_name`, `person_first_name`, `person_last_name`, `person_full_name` and `person_email`. `person_phone` and `person_dob` stay on Faker |
 | `otel` (trace export for `--otel-endpoint`) | Yes | See [Optional tracing extra](#optional-tracing-extra). Export stays off unless you name an endpoint |
 
 The bundle leaves out `hashicorp-vault` and `sftp`, because the CLI has no command that uses them.

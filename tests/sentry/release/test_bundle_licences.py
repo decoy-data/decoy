@@ -141,3 +141,26 @@ def test_the_gcc_runtime_components_are_recorded_and_still_pending_owner_approva
     assert {c["name"] for c in by_wheel["scikit_learn"]} & {"libgomp", "libomp"}
     pending = [c for r in ALLOWLIST["wheel"] for c in r["components"] if "GPL" in c["spdx"]]
     assert pending and all(c["approval"] == "pending_owner_approval" for c in pending)
+
+
+_NOTICE_TERMS = {
+    "MPL-2.0": "Mozilla Public License",
+    "MIT": "MIT licence",
+    "LGPL-2.1-or-later": "Lesser General Public License",
+}
+
+
+def test_notice_states_every_term_of_the_packages_it_names() -> None:
+    notice = (ROOT / "NOTICE").read_text("utf-8")
+    paragraphs = [" ".join(p.split()) for p in notice.split("\n\n")]
+    rows = {r["name"]: r for r in ALLOWLIST["package"]}
+    named = [n for n in ("certifi", "tqdm", "python-stdnum") if any(n in p for p in paragraphs)]
+    assert named == ["certifi", "tqdm", "python-stdnum"]
+    for name in named:
+        (paragraph,) = [p for p in paragraphs if p.startswith(name)]
+        tokens = {t for t in _TOKEN.findall(rows[name]["spdx"]) if t not in ("AND", "OR", "WITH")}
+        for token in tokens & _NOTICE_TERMS.keys():
+            assert _NOTICE_TERMS[token] in paragraph, (name, token)
+        assert not (_NOTICE_TERMS.keys() - tokens) & {
+            t for t in _NOTICE_TERMS if _NOTICE_TERMS[t] in paragraph
+        }, name

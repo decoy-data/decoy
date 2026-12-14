@@ -20,5 +20,8 @@ python-stdnum 2.2 is under the GNU Lesser General Public License, version 2.1 or
 later. Decoy does not modify it. Its licence text is in its dist-info folder, and
 its source is at https://github.com/arthurdejong/python-stdnum.
 
-certifi and tqdm are under the Mozilla Public License 2.0. Their sources are at
-https://github.com/certifi/python-certifi and https://github.com/tqdm/tqdm.
+certifi is under the Mozilla Public License 2.0. Its source is at
+https://github.com/certifi/python-certifi.
+
+tqdm is under the MIT licence, and the files its licence names are under the Mozilla Public
+License 2.0. Its source is at https://github.com/tqdm/tqdm.

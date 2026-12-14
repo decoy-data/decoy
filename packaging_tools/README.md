@@ -67,8 +67,13 @@ python -m packaging_tools.sign_release keygen --out release-key.pem --pub releas
 The native wheel matrix is already green and durable-signed by the engine repo's
 `native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
 
-The release workflow is the only supported way to build a bundle. It calls these functions of
-`scripts/release/_rel_inputs.py` in this order, and each one checks what it fetched:
+The release path is a set of functions in `scripts/release/_rel_inputs.py`. There is no command
+line or workflow entry point that calls them yet, so there is no supported way to build or sign a
+release bundle by hand. Do not run `python -m packaging_tools.build_bundle --sign` on a wheels
+directory for a release: it skips the SBOM and the native self-check that `stage` adds. It is
+for the acceptance smoke below.
+
+The functions run in this order, and each one checks what it fetched:
 
 1. `_rel_inputs.download_closure`: the locked third-party wheels for the target, into a fresh
    directory, with an exact-set check against the lock.
@@ -77,38 +82,14 @@ The release workflow is the only supported way to build a bundle. It calls these
    `packaging_tools/release_inputs.toml`.
 4. `_rel_inputs.fetch_engine_source`: the engine source at the commit `requirements-dev.lock` pins.
 5. `_rel_inputs.build_wheels`: the CLI and engine wheels, built from their pinned sources.
-6. `_rel_inputs.stage`: assembles the unsigned stage from the wheels and the pinned interpreter.
+6. `_rel_inputs.stage`: takes those wheels, assembles the stage with `build_bundle.assemble_stage`
+   (the wheel inventory check runs here), adds the SBOM and runs the native self-check.
 
-The steps below need the wheels these functions leave in `wheels`. Do not repeat the fetch steps by hand.
-
-1. Assemble + sign each per-target bundle:
-
-   ```sh
-   DECOY_RELEASE_KEY_FILE=release-key.pem \
-   python -m packaging_tools.build_bundle \
-       --version <ver> --target linux-x86_64 \
-       --python <standalone-cpython-dir> --wheels wheels --out dist --sign
-   ```
-
-   Produces `dist/decoy-<ver>-<target>.tar.gz` + `.sha256` + `.sig`. The archive is
-   reproducible (sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode).
-
-   `build_bundle.build_bundle` is two steps: `assemble_stage` builds the unsigned stage directory,
-   and `finish_bundle` signs and packs it, reading the version and target from the stage's own
-   `manifest.json`. The release path runs them in different jobs, with the stage carried between
-   them by `_rel_inputs.pack_stage` and `open_stage` (`scripts/release/_rel_inputs.py`).
-
-2. Assemble + sign the version document:
-
-   ```sh
-   DECOY_RELEASE_KEY_FILE=release-key.pem \
-   python -m packaging_tools.make_version_document \
-       --version <ver> --min-supported <floor> \
-       --dist dist --base-url <artifact base, no version> \
-       --out version.json --sign
-   ```
-
-3. Publish the bundles, their sidecars, and `version.json`(`.sig`) to the download host.
+Only the output of `stage` is a releasable stage. It is carried to the signing job by
+`_rel_inputs.pack_stage` and `open_stage`. That job signs it with `build_bundle.finish_bundle`
+(sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode) and
+`scripts/release/_rel_signset.py` turns the three targets into one signed set. The version
+document comes from `python -m packaging_tools.make_version_document` over the signed bundles.
 
 ## Acceptance smoke
 

@@ -39,3 +39,13 @@ def test_the_pipeline_list_names_the_six_functions_in_order() -> None:
     text = README.read_text(encoding="utf-8")
     section = text[text.index("## Build pipeline") :]
     assert _NAMED.findall(section)[: len(PIPELINE)] == list(PIPELINE)
+
+
+def test_the_readme_gives_no_manual_signing_recipe_for_a_release() -> None:
+    text = README.read_text(encoding="utf-8")
+    section = text[text.index("## Build pipeline") : text.index("## Acceptance smoke")]
+    assert "```" not in section  # no command block to copy
+    assert "no supported way to build or sign a release bundle by hand" in " ".join(section.split())
+    # `stage` is what adds the SBOM, and the README must say the same about the code.
+    assert "add_sbom" in MODULE.read_text(encoding="utf-8").split("def stage(")[1]
+    assert "SBOM" in section
