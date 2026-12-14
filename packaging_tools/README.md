@@ -68,12 +68,20 @@ The native wheel matrix is already green and durable-signed by the engine repo's
 `native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
 
 1. Populate a wheels dir with the three matched wheels (`decoy-cli`, `decoy-engine`,
-   `decoy-engine-native` for the target) **and their full dependency closure**:
+   `decoy-engine-native` for the target) **and the full closure of the `[all,otel]` extras**,
+   with the target's release lock as the constraint:
 
    ```sh
    pip download --dest wheels --find-links <signed-wheels> \
-       decoy-cli==<ver> decoy-engine decoy-engine-native
+       -c packaging_tools/locks/runtime-<target>.lock \
+       "decoy-cli[all,otel]==<ver>" decoy-engine decoy-engine-native
    ```
+
+   Then fetch the NER model wheel named by `[ner_model]` in
+   `packaging_tools/release_inputs.toml` (`asset`, from the release `tag`) into the same
+   `wheels` dir and check that its SHA-256 equals the `sha256` value in that table. The bundle
+   build installs `decoy-cli[all,otel]` and the model wheel from this dir with no index, so a
+   dir without the model fails the build.
 
 2. Fetch the pinned standalone CPython for the target (python-build-standalone; `uv python
    install <ver>` fetches exactly this).
@@ -111,7 +119,7 @@ The native wheel matrix is already green and durable-signed by the engine repo's
 
 ```sh
 python -m packaging_tools.smoke_install \
-    --python <standalone-cpython-dir> --wheels <wheels-with-closure>
+    --python <standalone-cpython-dir> --wheels <wheels-with-closure-and-ner-model>
 ```
 
 Builds a real signed bundle, serves it locally (bound to 127.0.0.1, loopback only), and asserts:

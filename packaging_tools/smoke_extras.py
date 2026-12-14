@@ -124,6 +124,13 @@ class ExtraChecks:
         ]
         if outputs[0] != outputs[1] or len(outputs[0]) != 6:
             raise StepFailed("smoke_mimesis_failed")
+        source = [row.split(",") for row in rows.split("\n")]
+        if any(
+            new == old
+            for new_row, old_row in zip(outputs[0][1:], source, strict=True)
+            for new, old in zip(new_row, old_row, strict=True)
+        ):
+            raise StepFailed("smoke_mimesis_failed")
 
     def slot_verify(self) -> None:
         """After every import and run, the slot must still be exactly what was signed."""

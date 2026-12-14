@@ -42,8 +42,7 @@ The bundle leaves out `hashicorp-vault` and `sftp`, because the CLI has no comma
 A pip or source install is not the supported way to get these sets; the lines in the
 [Install from source](#install-from-source) section are for contributors.
 
-The recommended path is the website download with the native companion. The bundle gives
-you the companion. It does not yet carry the optional package sets above.
+The recommended path is the website download. The bundle carries the native companion and every package set in the table above.
 
 ## Quick install
 
