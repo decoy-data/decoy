@@ -165,3 +165,13 @@ def test_registering_the_group_keeps_the_engine_out_of_startup() -> None:
     )
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert done.stdout.split() == ["False", "True"]  # non-vacuous: first use loads it
+
+
+def test_fsck_prints_a_root_with_brackets_as_is(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    lib = tmp_path / "review-[blue]"
+    lib.mkdir()
+    result = runner.invoke(app, ["library", "fsck", "--library", str(lib)])
+    assert "review-[blue]" in result.output.replace("\n", "")

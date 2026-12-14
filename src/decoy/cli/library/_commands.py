@@ -7,7 +7,6 @@ the engine import; each command loads the library when it runs.
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -33,18 +32,14 @@ library_app = typer.Typer(
 )
 
 
-def _root_text(library: Path | None, root: LibraryRoot) -> str:
+def _root_text(root: LibraryRoot) -> str:
     """The root line. A root found from the project folder is not user input and always prints.
     A typed root (`--library`, `DECOY_LIBRARY`) prints only when the operand as given is a local
     path that exists: `Path.resolve` has already erased a leading `//`, so the resolved path
     cannot be judged alone."""
-    from decoy.cli.library._paths import ENV_VAR
-
     if root.source == "project":
         return str(root.path)
-    given = str(library) if root.source == "flag" and library is not None else ""
-    if root.source == "env":
-        given = os.environ.get(ENV_VAR, "")
+    given = root.given
     return echoable_operand(str(root.path)) if echoable_operand(given) != NOT_SHOWN else NOT_SHOWN
 
 
@@ -56,7 +51,7 @@ def path_command(library: Path | None = library_option()) -> None:
     root = cmd.root(library)
     opened = cmd.library(root.path)
     # Never read a path as Rich markup; the console keeps the line whole off a terminal.
-    state.console.print("root:", _root_text(library, root), markup=False, highlight=False)
+    state.console.print("root:", _root_text(root), markup=False, highlight=False)
     state.console.print("from:", SOURCE[root.source])
     state.console.print("records:", "on" if root.records else "off (DECOY_LIBRARY=off)")
     if opened.degraded is None:
@@ -102,7 +97,7 @@ def fsck_command(
         caught = exc
     if caught is not None:
         cmd.fail_library(caught)
-    state.console.print("library:", _root_text(library, root))
+    state.console.print("library:", _root_text(root), markup=False, highlight=False)
     for action in actions:
         state.console.print(success("repaired"), action.code, action.target)
     for item in report.items:

@@ -57,7 +57,7 @@ from decoy.cli.io._member_file import PIPELINES_DIR, member_file
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
-from decoy.safe_url import echoable_operand
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, OutputState, emit_json
 from decoy.ui.theme import error
 
@@ -125,11 +125,11 @@ def looks_like_path(raw: str) -> bool:
 INPUT_REFUSALS_META = "decoy.input.refusals"
 
 
-def _operand(raw: str | Path) -> RawPath:
-    """What a refusal names: the operand as typed when it is an ordinary path, else a fixed
-    marker (`echoable_operand`, an allowlist)."""
-    text = echoable_operand(str(raw))
-    return RawPath(text)
+def _operand(_raw: str | Path) -> RawPath:
+    """What a refusal names in place of the operand: the fixed label, always. An operand the
+    user typed is never echoed in a refusal, whether or not it exists (a character check cannot
+    tell a credential from a file name). This is the one helper every refusal site uses."""
+    return RawPath(NOT_SHOWN)
 
 
 def path_problem(
@@ -289,7 +289,7 @@ def _by_path(token: PipelineToken) -> PipelineRef:
     given = find_project(None, token.project_flag)
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, given.root):
-        raise PROJECT_MISMATCH.error(path=RawPath(token.raw), actual=walked.root, given=given.root)
+        raise PROJECT_MISMATCH.error(path=_operand(token.raw), actual=walked.root, given=given.root)
     return PipelineRef(yaml, given, None, "path")
 
 
@@ -356,7 +356,7 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
             {
                 "command": command,
                 "status": "error",
-                "config": parsed.raw,
+                "config": NOT_SHOWN,
                 "code": failure.code,
                 "error": failure.message,
             },

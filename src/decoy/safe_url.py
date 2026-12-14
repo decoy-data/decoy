@@ -214,7 +214,7 @@ def display_location(value: str) -> str:
 
 
 NOT_SHOWN = "(a location, not shown)"
-_ECHO_EXTRA = frozenset(" ._-/\\:~+,=")
+_ECHO_EXTRA = frozenset(" ._-/\\:~+,=[]")
 # A scheme of two or more characters before a colon, anywhere (`https:/h/x`, the form `Path` makes
 # of `https://h/x`, `s3:bucket/x`). A single letter is a Windows drive and passes.
 _ECHO_SCHEME = re.compile(rf"(?<!{_RUN})[A-Za-z]{_RUN}+:")

@@ -162,6 +162,7 @@ HOSTILE = [
     "\\\\host\\share\\MARKER_PW",
     "host=db.internal user=ci password=MARKER_PW",
     "//hooks.invalid/services/T/B/MARKER_PW",
+    "ghp_MARKER_PW",
 ]
 
 
@@ -173,13 +174,13 @@ def test_the_ci_manifest_hint_never_shows_a_credential(operand: str) -> None:
     assert "could not read the CI manifest" in result.output
 
 
-def test_the_ci_manifest_hint_shows_an_existing_path_unchanged(
+def test_the_ci_manifest_hint_hides_an_existing_path_too(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
     (tmp_path / "ci.yaml").mkdir()  # exists, but cannot be read as a file
     result = runner.invoke(app, ["ci", "check", "ci.yaml"])
-    assert "could not read the CI manifest ci.yaml. Create it" in result.output
+    assert "could not read the CI manifest (a location, not shown). Create it" in result.output
 
 
 @pytest.mark.parametrize("operand", ["C:/data.csv", "plain/dir/ci.yaml", "ci.yaml"])
@@ -255,3 +256,23 @@ def test_run_all_refuses_a_bad_master_key_before_any_child(
     )
     assert result.exit_code == 2, result.output
     assert not out.exists(), "no child may generate"
+
+
+@pytest.mark.parametrize("command", ["validate", "fit"])
+def test_a_bare_credential_outside_a_project_is_not_echoed_in_json(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DECOY_PROJECT", raising=False)
+    result = runner.invoke(app, [command, "ghp_MARKER_PW", "--json"])
+    assert "MARKER_PW" not in result.output
+    assert "MARKER_PW" not in result.stdout
+    assert json.loads(result.stdout)["status"] == "error"
+
+
+def test_an_existing_input_path_is_not_echoed_in_a_refusal(tmp_path: Path) -> None:
+    folder = tmp_path / "a-folder"
+    folder.mkdir()
+    result = runner.invoke(app, ["fit", str(folder), "--json"])
+    assert str(folder) not in result.output
+    assert json.loads(result.stdout)["status"] == "error"
