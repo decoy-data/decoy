@@ -109,6 +109,9 @@ def install_env(ch: Channel) -> dict[str, str]:
         os.environ,
         DECOY_HOME=str(ch.tmp / "home"),
         DECOY_BIN_DIR=str(ch.tmp / "bin"),
+        # the installer edits the shell profile; keep it off the real one
+        HOME=str(ch.tmp / "userhome"),
+        DECOY_NO_MODIFY_PATH="1",
         TEST_DECOY_SRC=str(Path(decoy.__file__).resolve().parent.parent),
         TEST_MAIN_PIN=str(ch.pins.main_file),
         TEST_BACKUP_PIN=str(ch.pins.backup_file),

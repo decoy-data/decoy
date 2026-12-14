@@ -24,9 +24,14 @@ curl -LsSf https://trydecoy.com/cli/install.sh | sh
 
 Windows is **not supported at launch** (see Supported platforms below).
 
-If the installer prints an `export PATH=...` line, the launcher directory is not on your `PATH`
-yet. Run that line, or add it to your shell profile and restart your shell. If it prints no such
-line, you can go on. Then check the install:
+If the launcher directory is not on your `PATH`, the installer adds it for you. It appends one
+block, marked `# >>> decoy >>>` and `# <<< decoy <<<`, to your shell startup file and prints the
+file name: `~/.zshrc` for zsh, `~/.bashrc` for bash (and `~/.bash_profile` if it exists),
+`~/.config/fish/conf.d/decoy.fish` for fish, and `~/.profile` for any other shell. Open a new
+shell, or run `source <that file>`. A second run adds nothing. To keep your startup files
+untouched, set `DECOY_NO_MODIFY_PATH=1`: the installer then prints an `export PATH=...` line for
+you to add yourself. If the installer cannot write the file, it prints that line as well. Then
+check the install:
 
 ```sh
 decoy --version
@@ -349,8 +354,9 @@ path in either setting is read from the folder you run this in:
 ```
 
 This removes `~/.decoy` and the `decoy` launcher (or the directories you named with
-`DECOY_HOME` and `DECOY_BIN_DIR`). Remove the PATH line from your shell profile if you
-added one.
+`DECOY_HOME` and `DECOY_BIN_DIR`). It also removes the PATH block the installer added to your
+shell startup files, and nothing else in them. A PATH line you added by hand stays; remove it
+yourself.
 
 ## Leftover scratch after an interrupted run
 

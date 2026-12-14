@@ -32,6 +32,8 @@
 # Env overrides (also used by the test harness):
 #   DECOY_HOME            install root (default: ~/.decoy)
 #   DECOY_BIN_DIR         launcher dir on PATH (default: ~/.local/bin)
+#   DECOY_NO_MODIFY_PATH  set to 1 to leave your shell startup files alone and only print the
+#                         PATH line (default: add one marked block when the dir is not on PATH)
 #   DECOY_VERSION_URL     version document URL (default: the hosted endpoint)
 #   DECOY_BUNDLE_BASE     base for pinned (non-latest) bundles: <base>/v<version>/decoy-<version>-<target>.tar.gz
 #                         (default: the GitHub release downloads of decoy-data/decoy)
@@ -146,11 +148,77 @@ json_artifact_field() {
     | grep -o "\"$3\":\"[^\"]*\"" | head -n1 | sed 's/.*":"//;s/"$//'
 }
 
+# --- PATH profile block (uv / rustup pattern) ------------------------------------
+# One marked block in the user's shell startup file puts $DECOY_BIN_DIR on PATH. The markers make
+# it idempotent to add and exact to remove; uninstall deletes only the lines between them.
+PATH_BEGIN='# >>> decoy >>>'
+PATH_END='# <<< decoy <<<'
+FISH_CONF="${XDG_CONFIG_HOME:-${HOME:-}/.config}/fish/conf.d/decoy.fish"
+
+# Startup files this shell reads, one per line. bash also gets ~/.bash_profile when it exists
+# (login shells on macOS read it and skip ~/.bashrc), as uv does.
+profile_files() {
+  _h="${HOME:-}"; [ -n "$_h" ] || return 1
+  case "${SHELL:-}" in
+    */zsh)  printf '%s\n' "${ZDOTDIR:-$_h}/.zshrc" ;;
+    */bash) printf '%s\n' "$_h/.bashrc"; [ ! -f "$_h/.bash_profile" ] || printf '%s\n' "$_h/.bash_profile" ;;
+    */fish) printf '%s\n' "$FISH_CONF" ;;
+    *)      printf '%s\n' "$_h/.profile" ;;
+  esac
+}
+
+# Quote for a POSIX single-quoted string (' becomes '\'').
+sq() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+# Quote for a fish single-quoted string (\ and ' are escaped with a backslash).
+fq() { printf '%s' "$1" | sed "s/[\\\\']/\\\\&/g"; }
+
+# add_path_block FILE: append the block unless the marker is already there. Writes a temp file
+# in the same folder (same filesystem, so mv is atomic) and keeps the file's mode.
+add_path_block() {
+  _f="$1"
+  [ ! -f "$_f" ] || ! grep -qF "$PATH_BEGIN" "$_f" || return 0
+  _dir="$(dirname "$_f")"
+  mkdir -p "$_dir" || return 1
+  _tmp="$(mktemp "$_dir/.decoy-profile.XXXXXX")" || return 1
+  {
+    if [ -f "$_f" ]; then
+      cat "$_f" || exit 1
+      # a file with no final newline would glue the begin marker onto its last line
+      [ ! -s "$_f" ] || [ -z "$(tail -c1 "$_f")" ] || printf '\n'
+    fi
+    case "$_f" in
+      "$FISH_CONF") printf '%s\nset -gx PATH '"'%s'"' $PATH\n%s\n' "$PATH_BEGIN" "$(fq "$DECOY_BIN_DIR")" "$PATH_END" ;;
+      *) printf '%s\nexport PATH='"'%s'"':"$PATH"\n%s\n' "$PATH_BEGIN" "$(sq "$DECOY_BIN_DIR")" "$PATH_END" ;;
+    esac
+  } > "$_tmp" 2>/dev/null || { rm -f "$_tmp"; return 1; }
+  if [ -f "$_f" ]; then
+    chmod "$(stat -c %a "$_f" 2>/dev/null || stat -f %Lp "$_f")" "$_tmp" 2>/dev/null || true
+  else
+    chmod 644 "$_tmp" 2>/dev/null || true
+  fi
+  mv -f "$_tmp" "$_f" || { rm -f "$_tmp"; return 1; }
+}
+
+# remove_path_block FILE: delete the marked block (and nothing else); drop the fish file.
+remove_path_block() {
+  [ -f "$1" ] && grep -qF "$PATH_BEGIN" "$1" || return 0
+  if [ "$1" = "$FISH_CONF" ]; then rm -f "$1"; return 0; fi
+  _dir="$(dirname "$1")"
+  _tmp="$(mktemp "$_dir/.decoy-profile.XXXXXX")" || return 1
+  sed "/^$PATH_BEGIN\$/,/^$PATH_END\$/d" "$1" > "$_tmp" || { rm -f "$_tmp"; return 1; }
+  chmod "$(stat -c %a "$1" 2>/dev/null || stat -f %Lp "$1")" "$_tmp" 2>/dev/null || true
+  mv -f "$_tmp" "$1" || { rm -f "$_tmp"; return 1; }
+  info "removed the decoy PATH block from $1"
+}
+
 uninstall() {
   info "removing $DECOY_HOME and $DECOY_BIN_DIR/decoy"
   rm -f "$DECOY_BIN_DIR/decoy"
   rm -rf "$DECOY_HOME"
-  info "uninstalled. (remove the PATH line from your shell profile if you added one.)"
+  for _f in "${ZDOTDIR:-${HOME:-}}/.zshrc" "${HOME:-}/.bashrc" "${HOME:-}/.bash_profile" "${HOME:-}/.profile" "$FISH_CONF"; do
+    remove_path_block "$_f" || info "could not edit $_f; remove the decoy block from it by hand"
+  done
+  info "uninstalled."
   exit 0
 }
 
@@ -537,7 +605,23 @@ info "installed decoy $VERSION -> $DEST"
 info "launcher: $DECOY_BIN_DIR/decoy"
 case ":$PATH:" in
   *":$DECOY_BIN_DIR:"*) : ;;
-  *) info "add $DECOY_BIN_DIR to your PATH, then restart your shell:"
-     info "  export PATH=\"$DECOY_BIN_DIR:\$PATH\"" ;;
+  *) _changed=""; _first=""
+     if [ "${DECOY_NO_MODIFY_PATH:-}" != 1 ]; then
+       _ifs="$IFS"; IFS='
+'
+       for _f in $(profile_files 2>/dev/null); do
+         IFS="$_ifs"
+         add_path_block "$_f" || break
+         _changed="$_changed $_f"; _first="${_first:-$_f}"
+       done
+       IFS="$_ifs"
+     fi
+     if [ -n "$_changed" ]; then
+       info "added $DECOY_BIN_DIR to your PATH in:$_changed"
+       info "open a new shell (or run: source $_first) to use it. DECOY_NO_MODIFY_PATH=1 skips this."
+     else
+       info "add $DECOY_BIN_DIR to your PATH, then restart your shell:"
+       info "  export PATH=\"$DECOY_BIN_DIR:\$PATH\""
+     fi ;;
 esac
 info "done. run: decoy --version"
