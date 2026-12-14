@@ -640,12 +640,27 @@ def test_vj2_an_unreadable_config_keeps_the_error_envelope(
     after that check.
     """
     cfg = _clean_config(tmp_path)
+    secret = tmp_path / "ghp_SECRETTOKEN123.yaml"  # credential-shaped operand
+    cfg.rename(secret)
     with mock.patch(f"decoy.cli.validate.{target}", side_effect=PermissionError("denied")):
-        result = runner.invoke(app, [*argv, str(cfg), "--json"])
+        result = runner.invoke(app, [*argv, str(secret), "--json"])
     assert result.exit_code != EXIT_OK
+    assert "SECRETTOKEN123" not in result.stdout
+    assert "SECRETTOKEN123" not in result.output
+    assert "SECRETTOKEN123" not in (result.stderr or "")
     payload = _json.loads(result.stdout)
     assert payload["command"] == command
     assert payload["status"] == "error"
     assert "error" in payload
     assert "messages" not in payload
     assert "checks_run" not in payload
+
+
+@pytest.mark.parametrize("argv", [["validate"], ["validate", "config"]], ids=["gate", "config"])
+def test_vj2_a_missing_path_is_refused_without_echoing_it(tmp_path: Path, argv: list[str]) -> None:
+    """A real missing path (no mock): refused, exit non-zero, the operand never printed."""
+    missing = tmp_path / "ghp_SECRETTOKEN123.yaml"
+    result = runner.invoke(app, [*argv, str(missing), "--json"])
+    assert result.exit_code != EXIT_OK
+    assert "SECRETTOKEN123" not in result.output
+    assert "SECRETTOKEN123" not in (result.stderr or "")

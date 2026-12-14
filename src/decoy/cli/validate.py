@@ -51,6 +51,7 @@ from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_OK, exit_code_for
 from decoy.cli.gate import GateFinding, finding_message, gate_exit_code, run_config_gate, run_gate
 from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -159,12 +160,12 @@ def config(
     (e.g. an output file already exists and would be overwritten on run).
     """
     state = setup_output(json_, quiet, verbose)
-    config_path = resolve_pipeline(config, state, "validate").yaml
+    config_path = resolve_pipeline(config, state, "validate config").yaml
 
     try:
         result = run_config_gate(config_path)
     except OSError as exc:
-        emit_error(state, "validate config", **config_refusal(exc), context={"config": str(config)})
+        emit_error(state, "validate config", **config_refusal(exc), context={"config": NOT_SHOWN})
         raise typer.Exit(code=exit_code_for(exc))
     _emit_result(state, result.findings, str(config), result.checks_run, fail_on_warning)
     code = gate_exit_code(result, fail_on_warning)
@@ -330,7 +331,7 @@ def _gate(
     try:
         result = run_gate(config_path)
     except OSError as exc:
-        emit_error(state, "validate", **config_refusal(exc), context={"config": config_str})
+        emit_error(state, "validate", **config_refusal(exc), context={"config": NOT_SHOWN})
         raise typer.Exit(code=exit_code_for(exc))
     _emit_gate(
         state,
