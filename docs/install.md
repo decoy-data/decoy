@@ -14,14 +14,14 @@ dropping to the slow path.
 
 | Method | For | What it includes | What it needs | Details |
 | --- | --- | --- | --- | --- |
-| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine` and the platform-matched native companion. No optional packages: the bundle holds the base install only (see below) | Linux (x86_64 or aarch64) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, glibc 2.28+, about 1 GB of free disk | [Quick install](#quick-install) |
+| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine` and the platform-matched native companion. No optional packages: the bundle holds the base install only (see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 1 GB of free disk | [Quick install](#quick-install) |
 | Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
 | Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
 | From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
 
-Public downloads are not live yet. `https://trydecoy.com/cli/install.sh` and the bundle
-release assets are not published, so the Quick install command does not work until they
-are. Public `pip install` is not an install path either.
+Public `pip install` is not an install path. The website download methods need the
+published installer and bundle files; if the Quick install command reports that the file
+is not found, the release is not published yet.
 
 **What the recommended method includes, checked against the build.** The bundle builder
 installs `decoy-cli`, `decoy-engine` and `decoy-engine-native` and nothing else from the
@@ -45,8 +45,6 @@ you the companion. It does not yet carry the optional package sets above.
 Linux / macOS: once the download is live, this command fetches the install script from
 `trydecoy.com`, checks the bundle checksum and signature, installs the bundle and puts the
 `decoy` launcher in a directory it names.
-
-The download is not published yet. The command below does not work until it is.
 
 ```sh
 curl -LsSf https://trydecoy.com/cli/install.sh | sh
@@ -370,16 +368,17 @@ that version is retained, this needs no network (see Offline-rollback policy abo
 
 The quick install pipes the script to `sh` and leaves no installer on disk, so the command
 below downloads it to a temporary file, runs its `uninstall` action and deletes the file. It
-writes nothing into your current folder. If the download or the uninstall fails, the command exits with that failure's status and still deletes the temporary file. Run it from the folder where you ran the install, and
-set the same `DECOY_HOME` and `DECOY_BIN_DIR` you installed with, if you set any. A relative
-path in either setting is read from the folder you run this in:
+writes nothing into your current folder. If the download or the uninstall fails, the command exits with that failure's status and still deletes the temporary file. Before you run it, `export` the same `DECOY_HOME` and `DECOY_BIN_DIR` you installed with, if you
+set any, as absolute paths. A plain shell assignment is not enough: the installer runs in a
+child shell and falls back to `~/.decoy` and `~/.local/bin` without an `export`. A relative path
+is read from the folder you run this in, so use the absolute path of the original install:
 
 ```sh
 (tmp="$(mktemp -d)" && trap 'rm -rf "$tmp"' EXIT && curl -LsSf https://trydecoy.com/cli/install.sh -o "$tmp/install.sh" && sh "$tmp/install.sh" uninstall)
 ```
 
-This removes `~/.decoy` and the `decoy` launcher (or the directories you named with
-`DECOY_HOME` and `DECOY_BIN_DIR`). Remove the PATH line from your shell profile if you
+This removes the install home (`~/.decoy`, or `DECOY_HOME`) and the `decoy` file inside the
+launcher directory (`~/.local/bin`, or `DECOY_BIN_DIR`). It leaves the launcher directory itself. Remove the PATH line from your shell profile if you
 added one.
 
 ## Leftover scratch after an interrupted run
