@@ -138,13 +138,18 @@ def test_every_wheel_row_has_a_known_state_and_a_permissive_row_is_really_permis
                 )
 
 
-def test_the_gcc_runtime_components_are_recorded_and_still_pending_owner_approval() -> None:
+OWNER_GCC_APPROVAL = "owner 2026-12-14 BUNDLE-LICENCES-2"
+
+
+def test_the_gcc_runtime_components_carry_the_owner_approval_and_eigen_is_pending() -> None:
     by_wheel = {r["filename"].split("-")[0]: r["components"] for r in ALLOWLIST["wheel"]}
     names = {c["name"] for c in by_wheel["scipy"]} | {c["name"] for c in by_wheel["numpy"]}
     assert {"libgfortran", "libquadmath"} <= names
     assert {c["name"] for c in by_wheel["scikit_learn"]} & {"libgomp", "libomp"}
-    pending = [c for r in ALLOWLIST["wheel"] for c in r["components"] if "GPL" in c["spdx"]]
-    assert pending and all(c["approval"] == "pending_owner_approval" for c in pending)
+    copyleft = [c for r in ALLOWLIST["wheel"] for c in r["components"] if "GPL" in c["spdx"]]
+    assert copyleft and all(c["approval"] == OWNER_GCC_APPROVAL for c in copyleft)
+    eigen = [c for r in ALLOWLIST["wheel"] for c in r["components"] if c["name"] == "eigen"]
+    assert eigen and all(c["approval"] == "pending_owner_approval" for c in eigen)
 
 
 _NOTICE_TERMS = {

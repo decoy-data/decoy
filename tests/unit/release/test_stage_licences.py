@@ -411,5 +411,5 @@ def test_the_committed_rows_record_the_bundled_libraries_the_review_found():
     assert all(c["text"].startswith("staged:") for c in by["libcrc32c"])
     assert {c["spdx"] for c in by["libsodium"]} == {"ISC"} and len(by["libsodium"]) == 3
     assert len(by["h3"]) == 3 and {c["spdx"] for c in by["h3"]} == {"Apache-2.0"}
-    pending = [c for rows in by.values() for c in rows if "GPL" in c["spdx"]]
-    assert pending and all(c["approval"] == "pending_owner_approval" for c in pending)
+    copyleft = [c for rows in by.values() for c in rows if "GPL" in c["spdx"]]
+    assert copyleft and all(c["approval"] == "owner 2026-12-14 BUNDLE-LICENCES-2" for c in copyleft)
