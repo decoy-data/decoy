@@ -14,7 +14,6 @@ from pathlib import Path
 
 import pytest
 
-from decoy._safe_messages import message_of
 from decoy.ui.usage_text import TypedBadParameter
 from tests.e2e.operand_echo.conftest import MARK, invoke, one_document
 
@@ -81,19 +80,21 @@ def test_command_body_refusal_is_a_usage_document_without_the_engine(
     assert MARK not in result.stdout
 
 
-def test_typed_refusal_text_is_built_when_shown_not_when_raised() -> None:
-    built: list[int] = []
+def test_typed_refusal_message_is_real_with_the_engine_and_fixed_without() -> None:
+    from decoy_engine.safe_output import SafeText
 
-    def builder() -> object:
-        built.append(1)
-        from decoy_engine.safe_output import SafeText
+    good = TypedBadParameter(lambda: SafeText.const("fixed words"))
+    assert good.message == "fixed words"
 
-        return SafeText.const("fixed words")
+    def down() -> object:
+        raise ImportError("engine unavailable")
 
-    exc = TypedBadParameter(builder)
-    assert built == []
-    assert str(message_of(exc)) == "fixed words"
-    assert built == [1]
+    broken = TypedBadParameter(down, fallback="fixed fallback")
+    assert broken.message == "fixed fallback"
+    # Eager text is not used as text at all: the fallback shows.
+    assert TypedBadParameter(SafeText.const("x"), fallback="fixed fallback").message == (
+        "fixed fallback"
+    )
 
 
 def test_parameter_refusal_is_a_typed_bad_parameter() -> None:
@@ -112,7 +113,7 @@ def test_hidden_default_command_has_one_public_name_for_both_refusals(
     def refuse(*_a: object, **_k: object) -> None:
         from decoy_engine.safe_output import SafeText
 
-        raise TypedBadParameter(SafeText.const("a fixed refusal"))
+        raise TypedBadParameter(lambda: SafeText.const("a fixed refusal"))
 
     monkeypatch.setattr("decoy.cli.scan.setup_output", refuse)
     body = one_document(invoke(["scan", str(tmp_path / "x.csv"), "--json"]))
