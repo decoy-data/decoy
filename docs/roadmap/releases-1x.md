@@ -382,7 +382,7 @@ Landing steps:
    statement), then merge #667 as a record (decision 4). F01 (row 86) is 1.x, in Section 4 (decided 2026-12-10; it was 1.11, and 1.9
    before the reorder of 2026-11-22), with the watchdog design.
 2. WAREHOUSE.3: merge as docs whenever a platform docs merge is allowed. It is the input to the plans.
-3. WAREHOUSE.1 (release 1.5, with DB-NEXT and SNOWFLAKE): write a fresh plan for the DuckDB attach and the multi-part Parquet reader on the current
+3. WAREHOUSE.1 (release 1.5, with DB-NEXT and SNOWFLAKE): write a fresh plan for the DuckDB attach (the multi-part Parquet reader moved to SRC-PREFIX in 1.1, decided 2026-12-14) on the current
    connectors and `fileaccess`, using the branch as reference. Leave out every tokenize and vault commit.
 4. WAREHOUSE.2: the same for the platform half, when the platform restarts ([platform-parked.md](platform-parked.md)).
 
@@ -551,7 +551,7 @@ Dependencies across the sections:
 | 1.0.1 | Windows | 89 WIN-FEAS, 6 WIN-RUNNER (decided 2026-12-04) | see [release](groups/release.md) | only if a fix is in the engine |
 | 1.0.x | Fixes and byte-identical speed | Maintenance rows, patch entries of the corrective backlog; TNR-TEST-SIZE, TNR-REL-FALLBACK, TNR-API-MANIFEST as fill | 1 to 4 each | only if a fix is in the engine |
 | 1.0.x and 1.1 | The speed program | the routing 1.x plan (in review) and the generate speed catalog (planned); CHUNK-PARALLEL, RUST-DATE-TEXT, FK-CHUNKED-HASH-CHILD | not sized; set by the two plans | yes |
-| 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3, SRC-PREFIX, INIT-RULES; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus PIPE-PARAMS, SRC-PREFIX and INIT-RULES not sized | yes |
+| 1.1 | Run in production pipelines | 64, 85, BEHAVIOR-VERSION, SEAM-REASONS, PIPE-PARAMS, MASK-KEEP.1 to .3, SRC-PREFIX, INIT-RULES; scope cut: 36, then 29, 32c (opt-in model), LANG-SIDECAR; fill 82-E3b, INTL-IDS.1, TARGET-DUP-REFUSE | about 29, plus INIT-RULES about 5, plus PIPE-PARAMS and SRC-PREFIX not sized | yes |
 | end of Section 1 | Final benchmark sweep (step 6) | every mask strategy and generate provider on every route | n/a | no |
 
 Detail for each release: [section-1.md](releases-1x/section-1.md).

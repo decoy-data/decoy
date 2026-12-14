@@ -101,7 +101,7 @@ databases. It does not write to them (decided 2026-12-10).
 | 64b CLI-DB-SRC | [connect](../groups/connect.md) | not started; includes a Postgres CI lane (moved from 1.1, decided 2026-12-10) | about 5 |
 | DB-NEXT | [connect](../groups/connect.md) (candidate X-06) | one more database as a source, MySQL or SQL Server; the choice is made at the plan | not sized |
 | SNOWFLAKE | [connect](../groups/connect.md) (candidate X-06) | Snowflake as a source | not sized |
-| WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach and multi-part Parquet; it may be the route for DB-NEXT | not sized |
+| WAREHOUSE.1 | [connect](../groups/connect.md) | fresh plan for DuckDB attach; the multi-part Parquet reader is SRC-PREFIX in 1.1 (decided 2026-12-14); it may be the route for DB-NEXT | not sized |
 | WAREHOUSE.3 | platform docs | merge the DuckDB plans as docs (input to WAREHOUSE.1) | 0 (docs) |
 | Digest pins for custom providers | no row yet | opt-in: a pipeline lists each provider file with a SHA-256 digest, and a run refuses a file that does not match (finding E8) | not sized |
 
