@@ -24,7 +24,6 @@ from decoy._safe_messages import (
     joined,
     message_of,
     store_builder,
-    store_text,
     token_text,
 )
 
@@ -52,9 +51,9 @@ class TypedBadParameter(typer.BadParameter):
     """A usage error raised by Decoy code with its own fixed, typed text.
 
     Click builds its text from the message string, which the guard never reads. `text` is an exact
-    `SafeText` or a zero-argument builder of one; a builder runs when the text is first shown, so
-    the error can be raised on an install where the engine cannot load. The typed text is shown as
-    it is, or `fallback` when it cannot be built. `str(exc)` keeps a fixed sentence.
+    zero-argument builder of one `SafeText`. The builder runs in the constructor, behind
+    `message_of`, so the error can be raised where the engine cannot load. `.message` is the typed
+    text, or `fallback` when it cannot be built. Text that is not a builder is never used.
     """
 
     def __init__(
@@ -65,14 +64,13 @@ class TypedBadParameter(typer.BadParameter):
         ctx: typer.Context | None = None,
         param_hint: str | None = None,
     ) -> None:
+        # Only a builder is text. It runs here, behind `message_of`, so `.message` (which Click's
+        # prompt retry prints) is the real text with the engine and `fallback` without it.
+        kept = None
         if callable(text):
             store_builder(self, text, fallback)
-            shown = fallback
-        else:
-            store_text(self, text, site="ui.usage_text")
             kept = message_of(self)
-            shown = fallback if kept is None else str(kept)
-        super().__init__(shown, ctx=ctx, param_hint=param_hint)
+        super().__init__(fallback if kept is None else str(kept), ctx=ctx, param_hint=param_hint)
 
 
 class NoSuchCommand(typer.BadParameter.__base__):  # type: ignore[misc, name-defined]

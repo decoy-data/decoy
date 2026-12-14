@@ -10,6 +10,7 @@ from decoy._atomic import destination_entry
 from decoy._safe_messages import SafeMessageError
 from decoy._safe_slots import count_slot
 from decoy.cli.run._context import ParameterRefusal
+from decoy.ui.usage_text import safe_text_class
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -118,8 +119,6 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
     raw = master_key_hex.strip()
     if raw.lower().startswith("0x"):
         raw = raw[2:]
-    from decoy_engine.safe_output import SafeText
-
     try:
         master = bytes.fromhex(raw)
     except (ValueError, binascii.Error):
@@ -127,24 +126,25 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
         master = None
     if master is None:
         raise ParameterRefusal(
-            SafeText.const(
+            lambda: safe_text_class().const(
                 "--master-key must be valid hex. Generate one via: "
                 "python -c 'import secrets; print(secrets.token_hex(32))'"
             ),
             param="master_key",
         )
-    if len(master) != 32:
+    size = len(master)
+    if size != 32:
         raise ParameterRefusal(
-            SafeText.literal_template(
+            lambda: safe_text_class().literal_template(
                 "--master-key must decode to 32 bytes (got {size}).",
-                counts={"size": count_slot(len(master))},
+                counts={"size": count_slot(size)},
             ),
             param="master_key",
         )
 
     if not key_label:
         raise ParameterRefusal(
-            SafeText.const(
+            lambda: safe_text_class().const(
                 "--master-key requires a --key-label. Pick a stable namespace "
                 "string like 'customers_q4'."
             ),

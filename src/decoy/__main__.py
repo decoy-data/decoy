@@ -29,7 +29,7 @@ from decoy.cli.fit import fit as fit_command
 from decoy.cli.info import INFO_EPILOG
 from decoy.cli.info import info as info_command
 from decoy.cli.init import INIT_EPILOG, init_command
-from decoy.cli.io import INPUT_REFUSALS_META, InputPathRefusal, path_problem
+from decoy.cli.io import INPUT_PATHS_META, InputPathRefusal, path_problem
 from decoy.cli.lang import CONVERT_EPILOG, FMT_EPILOG, convert_command, fmt_command
 from decoy.cli.library import library_app
 from decoy.cli.models import models_app
@@ -140,12 +140,13 @@ def _defer_path_check(path_type) -> None:
 def _check_inputs(sub, path_params) -> None:
     """Raise the first file or folder problem of a parsed command line (exit 1, see `path_problem`).
 
-    A pipeline token that was missing was noted by its callback; the declared `Path` types are
+    A pipeline token was noted by its callback and is checked here; the declared `Path` types are
     checked here against the intent `_defer_path_check` saved.
     """
-    noted = sub.meta.get(INPUT_REFUSALS_META, [])
-    if noted:
-        raise noted[0]
+    for raw in sub.meta.get(INPUT_PATHS_META, []):
+        problem = path_problem(raw, dir_okay=False)
+        if problem is not None:
+            raise problem
     for param in path_params:
         value = sub.params.get(param.name)
         if value is None:

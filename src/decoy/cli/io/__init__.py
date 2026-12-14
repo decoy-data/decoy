@@ -133,7 +133,7 @@ from decoy.cli.io._member_file import (
     other_member_file,
 )
 from decoy.cli.io._pipelines import (
-    INPUT_REFUSALS_META,
+    INPUT_PATHS_META,
     PipelineEntry,
     PipelineRef,
     PipelineToken,
@@ -249,7 +249,7 @@ __all__ = [
     "DELIVERABLE_TYPES",
     "GATE_CODES",
     "GATE_DESCRIPTORS",
-    "INPUT_REFUSALS_META",
+    "INPUT_PATHS_META",
     "INTEGRITY_OUT_OPTION",
     "INTEGRITY_WRITE_FAILED",
     "OUTPUT_DIR_UNUSABLE",

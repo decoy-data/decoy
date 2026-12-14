@@ -122,7 +122,7 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
-INPUT_REFUSALS_META = "decoy.input.refusals"
+INPUT_PATHS_META = "decoy.input.refusals"
 
 
 def _operand(_raw: str | Path) -> RawPath:
@@ -160,13 +160,12 @@ def path_problem(
 
 
 def _note_input_problem(ctx: typer.Context, raw: str) -> None:
-    """Keep a missing pipeline file for the check after parsing (`__main__._record_contexts`).
+    """Keep the raw pipeline token for the check after parsing (`__main__._check_inputs`).
 
-    A parameter callback runs before `--json` is parsed, so it cannot print the error itself.
+    A parameter callback runs before `--json` is parsed and before leftover arguments are
+    refused, so it stores a plain fact and builds no diagnostic (and so loads no engine).
     """
-    problem = path_problem(raw, dir_okay=False)
-    if problem is not None:
-        ctx.meta.setdefault(INPUT_REFUSALS_META, []).append(problem)
+    ctx.meta.setdefault(INPUT_PATHS_META, []).append(raw)
 
 
 def token_kind(raw: str) -> str:

@@ -40,7 +40,7 @@ USAGE_PROBES = [
         "Give one NAME",
         True,
     ),
-    ("run-extra", "parse:run", ["run", "--json", "missing.yaml", MARK], "unexpected", True),
+    ("run-extra", "parse:run", ["run", "--json", "missing.yaml", MARK], "Too many arguments", True),
     ("fmt-suffix", _FMT, ["fmt", f"{MARK}.txt", "--json"], "fmt takes a .decoy", False),
     (
         "fmt-flags",

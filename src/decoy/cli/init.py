@@ -402,11 +402,11 @@ def _init(
         has_header, column_names, fmt.value if fmt else None, layout, rows, detectors, ner_model
     )
     scanned = classify_tokens(state, given, source, preset, options)  # before placement
-    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     if len(given) > 1 and (source is not None or not all(Path(t).is_file() for t in given)):
         raise TypedBadParameter(
             lambda: safe_text_class().const("Give one NAME, or only data files; not both.")
         )
+    kind, kind_refusal = scaffold_kind(out, yaml_)  # decided once, before any read
     # Placement is settled before anything is read, asked or written. Several files, an explicit
     # --format or a fixed-width suffix make the tokens inputs, never names; the name comes from file 1.
     many = len(given) > 1 or scanned
