@@ -68,10 +68,21 @@ The native wheel matrix is already green and durable-signed by the engine repo's
 `native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
 
 The release path is a set of functions in `scripts/release/_rel_inputs.py`. There is no command
-line or workflow entry point that calls them yet, so there is no supported way to build or sign a
-release bundle by hand. Do not run `python -m packaging_tools.build_bundle --sign` on a wheels
-directory for a release: it skips the SBOM and the native self-check that `stage` adds. It is
-for the acceptance smoke below.
+line or workflow entry point that calls them yet. `build_bundle` has no `--sign` flag and cannot
+sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, and only
+`_rel_inputs.stage` adds it. The one supported way to a signed bundle is `_rel_inputs.stage`, then
+`finish_bundle`.
+
+**What the licence check is.** `packaging_tools/licences.toml` holds a review record for each
+platform wheel: a human read the upstream build recipes for the exact bytes (filename and sha256)
+and listed the bundled code. It is a review record with drift checks, not a detector, because no
+file can show static linking. The machine checks that the row exists, carries a `review`, matches
+the sha256, claims each native file and each unlicensed SBOM component the wheel shows, and that
+the stage keeps every wheel's licence files and SBOMs byte for byte. `stage_licences.worksheet`
+prints the evidence for a reviewer.
+
+**The build refuses today.** No row has a `review`, so `assemble_stage` refuses every platform
+wheel until a separate reviewer fills the rows in.
 
 The functions run in this order, and each one checks what it fetched:
 
@@ -87,9 +98,11 @@ The functions run in this order, and each one checks what it fetched:
 
 Only the output of `stage` is a releasable stage. It is carried to the signing job by
 `_rel_inputs.pack_stage` and `open_stage`. That job signs it with `build_bundle.finish_bundle`
-(sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode) and
-`scripts/release/_rel_signset.py` turns the three targets into one signed set. The version
-document comes from `python -m packaging_tools.make_version_document` over the signed bundles.
+(sorted entries, fixed mtime/uid/gid, normalized shebangs, no bytecode), and
+`scripts/release/_rel_signset.py` turns the three targets into one signed set. For the hosted
+document, `_rel_signset` calls `make_version_document.release_document_bytes()` over the signed
+bundles and signs those bytes. `python -m packaging_tools.make_version_document` is the same
+document for the acceptance smoke.
 
 ## Acceptance smoke
 

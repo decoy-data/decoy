@@ -588,12 +588,6 @@ def stage(
             native_version=inputs.native_version,
             ner_model=inputs.ner_model.pin,
         )
-    # The SBOM describes this stage: its pin list and the tool output live outside the stage.
-    with tempfile.TemporaryDirectory(prefix="decoy-stage-sbom-") as tmp:
-        work = Path(tmp)
-        pins = work / "pins.txt"
-        pins.write_text(build_bundle.stage_pins(staged, root=ROOT), encoding="utf-8")
-        build_bundle.add_sbom(staged, make_sbom(pins, version, work))
     inside = staged / "python" / "bin" / "python3"
     # -B: the manifest is already written, so the check must not add a __pycache__ to the stage.
     check = _run_tool(
@@ -602,6 +596,12 @@ def stage(
     )
     if check.returncode != 0:
         raise StepFailed("native_abi_mismatch")
+    # The SBOM describes this stage: its pin list and the tool output live outside the stage.
+    with tempfile.TemporaryDirectory(prefix="decoy-stage-sbom-") as tmp:
+        work = Path(tmp)
+        pins = work / "pins.txt"
+        pins.write_text(build_bundle.stage_pins(staged, root=ROOT), encoding="utf-8")
+        build_bundle.add_sbom(staged, make_sbom(pins, version, work))
     return staged
 
 

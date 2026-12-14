@@ -1,18 +1,24 @@
-"""Every package in the stage carries a licence text before the bundle is signed.
+"""Licence checks for the bundle: a review record with drift checks, not a detector.
+
+No file in a wheel can show static linking, so nothing here claims to find every bundled library.
+A `[[wheel]]` row in `licences.toml` is a human review record for the exact bytes of one platform
+wheel (filename and sha256), made by a reviewer who read the upstream build recipes. The machine
+checks only that the record still matches: a row with no `review`, no row, or a different sha256
+refuses the build, and so does evidence the record does not claim. The evidence is what a wheel
+shows about itself: each native file in its RECORD that is not a tagged extension module
+(`file:<path>`), and each component of an embedded PEP 770 SBOM whose licence is absent or not
+permissive (`sbom:<name>`). Each item must be claimed by exactly one `covers` entry of one
+component, and a claim for something the wheel no longer shows is stale and refuses too. Every
+component must be approved and name its licence text.
+
+`check_stage_carries_wheel_notices` proves the stage keeps every wheel's own licence files and SBOMs
+byte for byte. `worksheet` prints the evidence for a reviewer to work from. It never writes a
+review, an approval or a component, and nothing writes `licences.toml`.
 
 Most wheels ship their licence in `dist-info`. A few do not (dp-accounting 0.6.0 ships none), so
 the reviewed text for them is kept in `packaging_tools/staged_licences/<name>-<version>/` and
 copied to `THIRD_PARTY_LICENSES/<name>-<version>/` at the stage root. `NOTICE` documents both
 places. A package with neither a `dist-info` licence nor a staged text stops the build.
-
-Platform wheels also carry native binaries: bundled libraries (SciPy's `libgfortran`, PyNaCl's
-libsodium, H3's `libh3.a`) and the package's own extension modules. `licences.toml` lists each such
-wheel as a `[[wheel]]` row keyed by its exact filename and sha256. `check_wheel_inventory` runs before
-install. Every native binary in the wheel's RECORD (`.so`, `.so.N`, `.a`, `.dylib`, `.dll`, `.pyd`,
-anywhere in the wheel) must be named by a component `file`, listed in the row's `own_binaries`, or be
-a tagged extension module (`*.cpython-312-*.so`, `*.abi3.so`, `*.pyd`) inside a package the row
-names in `extension_packages`. Each component must be approved and must name the licence text that
-ships with it (`text`). A platform wheel with no matching row stops the build.
 """
 
 from __future__ import annotations
@@ -20,6 +26,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import io
+import json
 import re
 import shutil
 import sys
@@ -43,6 +50,27 @@ _LICENCE_PREFIXES = ("LICEN", "COPYING")
 NATIVE_COMPANION = "decoy-engine-native"
 _NATIVE = re.compile(r"\.(so(\.\d+)*|a|dylib|dll|pyd)$")
 _EXTENSION = re.compile(r"\.(cpython-\d+[^/]*|abi3)\.(so|pyd)$")
+# Licences that need no review when an embedded SBOM names them.
+PERMISSIVE = frozenset(
+    {
+        "0BSD",
+        "Apache-2.0",
+        "BSD-2-Clause",
+        "BSD-3-Clause",
+        "BSL-1.0",
+        "CC0-1.0",
+        "ISC",
+        "MIT",
+        "MIT-0",
+        "PSF-2.0",
+        "Unicode-3.0",
+        "Unicode-DFS-2016",
+        "Unlicense",
+        "Zlib",
+    }
+)
+_LICENCE_TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
+_EXPRESSION_WORDS = frozenset({"AND", "OR", "WITH"})
 COMPONENT_TEXTS = "components"
 
 
@@ -104,25 +132,59 @@ def _record(archive: zipfile.ZipFile) -> list[str]:
     return [row[0] for row in rows if row]
 
 
-def _top(path: str) -> str:
-    """The first folder of a RECORD path, or the module name for a file at the wheel root."""
-    head, sep, _ = path.partition("/")
-    return head if sep else head.split(".")[0]
+def _sbom_components(document: dict) -> list[tuple[str, str]]:
+    """(name, licence expression or "") for each component of a CycloneDX or SPDX JSON SBOM."""
+    found = []
+    for item in document.get("components", []) if isinstance(document, dict) else []:
+        licences = []
+        for entry in item.get("licenses", []) if isinstance(item, dict) else []:
+            inner = entry.get("license", {}) if isinstance(entry, dict) else {}
+            licences.append(entry.get("expression") or inner.get("id") or inner.get("name") or "")
+        found.append((str(item.get("name", "")), " AND ".join(x for x in licences if x)))
+    for item in document.get("packages", []) if isinstance(document, dict) else []:
+        declared = [item.get("licenseConcluded"), item.get("licenseDeclared")]
+        usable = [x for x in declared if x and x not in ("NOASSERTION", "NONE")]
+        found.append((str(item.get("name", "")), str(usable[0]) if usable else ""))
+    return found
 
 
-def _unnamed_binaries(paths: list[str], row: dict) -> list[str]:
-    """Native binaries in ``paths`` that the row's components, `own_binaries` and
-    `extension_packages` do not account for."""
-    named = {c["file"] for c in row.get("components", []) if c.get("file")}
-    named |= set(row.get("own_binaries", []))
-    packages = set(row.get("extension_packages", []))
-    return [
-        p
-        for p in paths
-        if _NATIVE.search(p)
-        and p not in named
-        and not (_EXTENSION.search(p) and _top(p) in packages)
-    ]
+def _is_permissive(expression: str) -> bool:
+    tokens = {t for t in _LICENCE_TOKEN.findall(expression) if t not in _EXPRESSION_WORDS}
+    return bool(tokens) and tokens <= PERMISSIVE
+
+
+def wheel_evidence(archive: zipfile.ZipFile) -> set[str]:
+    """What a wheel shows about bundled code: `file:<path>` for each native file in its RECORD
+    that is not a tagged extension module, and `sbom:<name>` for each component of an embedded
+    PEP 770 SBOM (`*.dist-info/sboms/*`) whose licence is absent or not permissive."""
+    evidence = {
+        f"file:{p}" for p in _record(archive) if _NATIVE.search(p) and not _EXTENSION.search(p)
+    }
+    for name in archive.namelist():
+        if ".dist-info/sboms/" not in name or name.endswith("/"):
+            continue
+        try:
+            document = json.loads(archive.read(name))
+        except ValueError:
+            raise StepFailed("bundle_legal_file_missing") from None
+        evidence |= {
+            f"sbom:{component}"
+            for component, licence in _sbom_components(document)
+            if not _is_permissive(licence)
+        }
+    return evidence
+
+
+def _review_ok(review: object) -> bool:
+    if not isinstance(review, dict):
+        return False
+    upstream = review.get("upstream")
+    return (
+        all(isinstance(review.get(k), str) and review[k].strip() for k in ("by", "date"))
+        and isinstance(upstream, list)
+        and bool(upstream)
+        and all(isinstance(u, str) and u.startswith("https://") for u in upstream)
+    )
 
 
 def _component_text(component: dict, archive: zipfile.ZipFile, staged: Path) -> Path | None:
@@ -142,10 +204,11 @@ def _component_text(component: dict, archive: zipfile.ZipFile, staged: Path) -> 
 def check_wheel_inventory(
     wheels_dir: Path, *, allowlist: Path = LICENCES_TOML, staged: Path = STAGED_DIR
 ) -> list[Path]:
-    """Every platform wheel in ``wheels_dir`` matches one `[[wheel]]` row on filename and sha256,
-    every native binary in it is accounted for, and every component is approved and has its
-    licence text. Pure `any` wheels are covered by their `[[package]]` row instead. Returns the
-    staged component texts the bundle must ship."""
+    """Every platform wheel in ``wheels_dir`` has one reviewed `[[wheel]]` row for its exact
+    filename and sha256, each item of its evidence is claimed by exactly one `covers` entry (and no
+    claim is stale), and every component is approved and has its licence text. Pure `any` wheels
+    are covered by their `[[package]]` row instead. Returns the staged component texts the bundle
+    must ship."""
     rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("wheel", [])
     shipped: list[Path] = []
     for wheel in sorted(wheels_dir.glob("*.whl")):
@@ -155,21 +218,69 @@ def check_wheel_inventory(
         matching = [
             r for r in rows if r.get("filename") == wheel.name and r.get("sha256") == digest
         ]
-        if len(matching) != 1:
+        if len(matching) != 1 or not _review_ok(matching[0].get("review")):
             raise StepFailed("bundle_legal_file_missing")
-        row = matching[0]
-        components = row.get("components", [])
+        components = matching[0].get("components", [])
         if not all(component_approved(c) for c in components):
             raise StepFailed("bundle_legal_file_missing")
+        claims = [x for c in components for x in c.get("covers", [])]
         try:
             with zipfile.ZipFile(wheel) as archive:
-                if _unnamed_binaries(_record(archive), row):
+                evidence = wheel_evidence(archive)
+                if len(claims) != len(set(claims)) or set(claims) != evidence:
                     raise StepFailed("bundle_legal_file_missing")
                 texts = [_component_text(c, archive, staged) for c in components]
         except (OSError, zipfile.BadZipFile, UnicodeDecodeError):
             raise StepFailed("bundle_legal_file_missing") from None
         shipped += [t for t in texts if t is not None]
     return shipped
+
+
+def worksheet(wheels_dir: Path) -> str:
+    """The evidence of each platform wheel, as TOML comments under its filename and sha256, for a
+    reviewer to work from. It writes no `review`, `approval` or `components`, so used as the
+    allowlist it refuses every wheel."""
+    lines = []
+    for wheel in sorted(wheels_dir.glob("*.whl")):
+        if not _is_platform_wheel(wheel):
+            continue
+        with zipfile.ZipFile(wheel) as archive:
+            evidence = sorted(wheel_evidence(archive))
+        lines += ["[[wheel]]", f'filename = "{wheel.name}"']
+        lines.append(f'sha256 = "{hashlib.sha256(wheel.read_bytes()).hexdigest()}"')
+        lines += [f"# evidence: {item}" for item in evidence] + [""]
+    return "\n".join(lines)
+
+
+def _wheel_notices(archive: zipfile.ZipFile) -> list[str]:
+    """Paths of a wheel's own licence files (PEP 639 `licenses/`, or a top-level licence file of
+    the dist-info) and embedded SBOMs."""
+    found = []
+    for name in archive.namelist():
+        if name.endswith("/") or ".dist-info/" not in name:
+            continue
+        inside = name.split(".dist-info/", 1)[1]
+        if inside.startswith(("licenses/", "sboms/")) or (
+            "/" not in inside and inside.upper().startswith((*_LICENCE_PREFIXES, "NOTICE"))
+        ):
+            found.append(name)
+    return found
+
+
+def check_stage_carries_wheel_notices(stage: Path, wheels_dir: Path) -> None:
+    """Every wheel's licence files and SBOMs are in the stage's site-packages, byte for byte."""
+    sites = list(stage.glob("python/lib/python3.*/site-packages"))
+    if len(sites) != 1:
+        raise StepFailed("bundle_legal_file_missing")
+    for wheel in sorted(wheels_dir.glob("*.whl")):
+        try:
+            with zipfile.ZipFile(wheel) as archive:
+                for name in _wheel_notices(archive):
+                    installed = sites[0] / name
+                    if not installed.is_file() or installed.read_bytes() != archive.read(name):
+                        raise StepFailed("bundle_legal_file_missing")
+        except (OSError, zipfile.BadZipFile):
+            raise StepFailed("bundle_legal_file_missing") from None
 
 
 def stage_component_texts(stage: Path, texts: list[Path]) -> None:

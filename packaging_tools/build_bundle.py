@@ -44,6 +44,7 @@ from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
 from packaging_tools.stage_licences import (
+    check_stage_carries_wheel_notices,
     check_wheel_inventory,
     stage_component_texts,
     stage_missing_licences,
@@ -374,6 +375,7 @@ def assemble_stage(
     python_bin = python_dir / "bin" / "python3"
     component_texts = check_wheel_inventory(wheels_dir)
     _install_wheels(python_bin, wheels_dir, version, native_version, ner_model=ner_model)
+    check_stage_carries_wheel_notices(stage, wheels_dir)
     _normalize_bin_shebangs(python_dir / "bin", python_bin)
     _strip_pycache(stage)
     _write_launcher(stage)
@@ -444,6 +446,10 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
     check_stage_identity(stage)
     man_bytes = (stage / manifest_mod.MANIFEST_NAME).read_bytes()
     man = json.loads(man_bytes)
+    # A signed bundle carries its SBOM. `_rel_inputs.stage` is the one place that adds it, so a
+    # raw `assemble_stage` output cannot be signed.
+    if private_key is not None and SBOM_NAME not in {e["path"] for e in man["files"]}:
+        raise StepFailed("candidate_sbom_invalid")
     out_dir.mkdir(parents=True, exist_ok=True)
     tarball = out_dir / targets_mod.bundle_name(man["version"], man["target"])
     # The signature lives only in the archive. A stage that kept one would put it into a later
@@ -479,9 +485,9 @@ def build_bundle(
     wheels_dir: Path,
     out_dir: Path,
     ner_model: str,
-    private_key=None,
 ) -> dict[str, Path]:
-    """Assemble + (optionally) sign one bundle. Returns {stage, tarball, sha256, sig?}."""
+    """Assemble and pack one unsigned bundle. Signing goes through `_rel_inputs.stage`, which adds
+    the SBOM, then `finish_bundle`. Returns {stage, tarball, sha256}."""
     stage = assemble_stage(
         version=version,
         target=target,
@@ -490,7 +496,7 @@ def build_bundle(
         out_dir=out_dir,
         ner_model=ner_model,
     )
-    return finish_bundle(stage, out_dir=out_dir, private_key=private_key)
+    return finish_bundle(stage, out_dir=out_dir)
 
 
 def _pinned_ner_model() -> str:
@@ -512,9 +518,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
     ap.add_argument("--wheels", required=True, help="dir with the three matched wheels")
     ap.add_argument("--out", required=True, help="output dir for the bundle + archive")
-    ap.add_argument(
-        "--sign", action="store_true", help="sign manifest + tarball with the release key"
-    )
     args = ap.parse_args(argv)
 
     # Only assemble targets in the advertised matrix. Windows is gated off this cycle
@@ -527,12 +530,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
-    key = None
-    if args.sign:
-        from packaging_tools.sign_release import load_private_key
-
-        key = load_private_key()
-
     result = build_bundle(
         version=args.version,
         target=args.target,
@@ -540,7 +537,6 @@ def main(argv: list[str] | None = None) -> int:
         wheels_dir=Path(args.wheels),
         out_dir=Path(args.out),
         ner_model=_pinned_ner_model(),
-        private_key=key,
     )
     for k, v in result.items():
         sys.stderr.write(f"{k}: {v}\n")

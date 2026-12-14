@@ -44,6 +44,15 @@ cp "$CTL/sbom.json" "$2"
 """
 
 
+@pytest.fixture(autouse=True)
+def _no_wheel_notice_check(monkeypatch):
+    """These tests fake the wheels (not real zips) and the install, so there is nothing to compare.
+    `test_stage_licences.py` covers the check itself."""
+    monkeypatch.setattr(
+        build_bundle, "check_stage_carries_wheel_notices", lambda stage, wheels: None
+    )
+
+
 def _write_dist(stage: Path, name: str, version: str) -> None:
     write_dist_info(stage / SITE, name, version)
 

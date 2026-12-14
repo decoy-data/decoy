@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import zipfile
 from pathlib import Path
 
@@ -93,6 +94,8 @@ SCIPY = "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.wh
 NUMPY = "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
 GFORTRAN = "scipy.libs/libgfortran-83c28eba.so.5.0.0"
 OPENBLAS = "scipy.libs/libscipy_openblas-5f890258.so"
+LICENCE = "-1.dist-info/LICENSE"
+REVIEW = {"by": "a reviewer", "date": "2026-12-20", "upstream": ["https://example.test/recipe"]}
 PENDING = {
     "name": "libgfortran",
     "spdx": "GPL-3.0-or-later WITH GCC-exception-3.1",
@@ -108,11 +111,18 @@ PERMISSIVE = {
 }
 
 
-LICENCE = "-1.dist-info/LICENSE"
+def _sbom(*components: tuple[str, str | None]) -> dict:
+    return {
+        "bomFormat": "CycloneDX",
+        "components": [
+            {"name": n, **({"licenses": [{"license": {"id": lic}}]} if lic else {})}
+            for n, lic in components
+        ],
+    }
 
 
-def _wheel(wheels: Path, name: str, *files: str) -> Path:
-    """A wheel whose RECORD lists ``files`` beside its dist-info licence."""
+def _wheel(wheels: Path, name: str, *files: str, sbom: dict | None = None) -> Path:
+    """A wheel whose RECORD lists ``files`` beside its dist-info licence, and optionally an SBOM."""
     path = wheels / name
     wheels.mkdir(exist_ok=True)
     stem = name.split("-")[0]
@@ -120,9 +130,19 @@ def _wheel(wheels: Path, name: str, *files: str) -> Path:
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr(f"{stem}-1.dist-info/RECORD", record)
         archive.writestr(f"{stem}{LICENCE}", "licence text")
+        if sbom is not None:
+            archive.writestr(f"{stem}-1.dist-info/sboms/sbom.json", json.dumps(sbom))
         for f in files:
             archive.writestr(f, b"\0")
     return path
+
+
+def _value(v: object) -> str:
+    if isinstance(v, list):
+        return "[" + ", ".join(_value(x) for x in v) + "]"
+    if isinstance(v, dict):
+        return "{ " + ", ".join(f"{k} = {_value(x)}" for k, x in v.items()) + " }"
+    return json.dumps(v)
 
 
 def _toml(
@@ -130,17 +150,18 @@ def _toml(
     tmp_path: Path,
     *,
     sha: str | None = None,
-    extra: str = "",
+    review: dict | None = REVIEW,
 ) -> Path:
     lines = []
     for wheel, components in rows:
         digest = sha or hashlib.sha256(wheel.read_bytes()).hexdigest()
         lines += ["[[wheel]]", f'filename = "{wheel.name}"', f'sha256 = "{digest}"']
-        lines += [extra, "components = ["]
+        if review is not None:
+            lines.append(f"review = {_value(review)}")
+        lines.append("components = [")
         for c in components:
             text = c.get("text", f"wheel:{wheel.name.split('-')[0]}{LICENCE}")
-            fields = ", ".join(f'{k} = "{v}"' for k, v in {**c, "text": text}.items())
-            lines.append(f"  {{ {fields} }},")
+            lines.append(f"  {_value({**c, 'text': text, 'covers': c.get('covers', [])})},")
         lines.append("]")
     allowlist = tmp_path / "licences.toml"
     allowlist.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -157,42 +178,110 @@ def _refused(wheels: Path, allowlist: Path, staged: Path | None = None) -> None:
     assert err.value.code == "bundle_legal_file_missing"
 
 
-def test_a_listed_wheel_with_approved_components_passes(tmp_path):
+def test_a_reviewed_wheel_whose_evidence_is_all_claimed_passes(tmp_path):
     wheels = tmp_path / "wheels"
     scipy = _wheel(wheels, SCIPY, GFORTRAN, OPENBLAS)
     components = [
-        {**OWNER, "file": GFORTRAN},
-        {**PERMISSIVE, "file": OPENBLAS},
+        {**OWNER, "covers": [f"file:{GFORTRAN}"]},
+        {**PERMISSIVE, "covers": [f"file:{OPENBLAS}"]},
         {**PERMISSIVE, "name": "LAPACK"},
     ]
     _check(wheels, _toml([(scipy, components)], tmp_path))
+
+
+def test_an_unclaimed_libs_file_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    crc = _wheel(
+        wheels, "google_crc32c-1.9.1-cp312-cp312-manylinux_2_28_x86_64.whl", "x.libs/c.so.1"
+    )
+    _refused(wheels, _toml([(crc, [])], tmp_path))
+    claimed = {**PERMISSIVE, "name": "libcrc32c", "covers": ["file:x.libs/c.so.1"]}
+    _check(wheels, _toml([(crc, [claimed])], tmp_path))
+
+
+def test_an_unclaimed_static_archive_outside_a_libs_folder_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    h3 = _wheel(wheels, "h3-4.5.1-cp312-cp312-manylinux_2_28_x86_64.whl", "lib64/libh3.a")
+    _refused(wheels, _toml([(h3, [])], tmp_path))
+    claimed = {**PERMISSIVE, "name": "h3", "covers": ["file:lib64/libh3.a"]}
+    _check(wheels, _toml([(h3, [claimed])], tmp_path))
+
+
+def test_a_tagged_extension_module_with_no_review_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    nacl = _wheel(
+        wheels, "pynacl-1.6.2-cp38-abi3-manylinux_2_28_x86_64.whl", "nacl/_sodium.abi3.so"
+    )
+    _refused(wheels, _toml([(nacl, [])], tmp_path, review=None))
+    _check(wheels, _toml([(nacl, [])], tmp_path))  # a tagged module is not evidence by itself
+
+
+def test_a_claimed_library_with_no_review_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    arrow = _wheel(
+        wheels, "pyarrow-26.0.1-cp312-cp312-manylinux_2_28_x86_64.whl", "pyarrow/libarrow.so.2600"
+    )
+    claimed = {**PERMISSIVE, "name": "arrow", "covers": ["file:pyarrow/libarrow.so.2600"]}
+    _refused(wheels, _toml([(arrow, [claimed])], tmp_path, review=None))
+    _check(wheels, _toml([(arrow, [claimed])], tmp_path))
+
+
+@pytest.mark.parametrize("review", [{}, {**REVIEW, "upstream": []}, {**REVIEW, "by": ""}])
+def test_an_incomplete_review_is_refused(tmp_path, review):
+    wheels = tmp_path / "wheels"
+    numpy = _wheel(wheels, NUMPY)
+    _refused(wheels, _toml([(numpy, [])], tmp_path, review=review))
+
+
+def test_an_sbom_component_with_no_claim_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    sbom = _sbom(("openssl", None), ("zlib", "Zlib"))
+    cryptography = _wheel(
+        wheels, "cryptography-50.0.2-cp311-abi3-manylinux_2_28_x86_64.whl", sbom=sbom
+    )
+    _refused(wheels, _toml([(cryptography, [])], tmp_path))
+    claimed = {**PERMISSIVE, "name": "openssl", "covers": ["sbom:openssl"]}
+    _check(wheels, _toml([(cryptography, [claimed])], tmp_path))
+
+
+def test_a_claim_for_evidence_the_wheel_no_longer_shows_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    numpy = _wheel(wheels, NUMPY)
+    stale = {**PERMISSIVE, "covers": ["file:numpy.libs/gone.so"]}
+    _refused(wheels, _toml([(numpy, [stale])], tmp_path))
+
+
+def test_one_item_claimed_twice_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, OPENBLAS)
+    both = [
+        {**PERMISSIVE, "covers": [f"file:{OPENBLAS}"]},
+        {**PERMISSIVE, "name": "b", "covers": [f"file:{OPENBLAS}"]},
+    ]
+    _refused(wheels, _toml([(scipy, both)], tmp_path))
+
+
+def test_changed_bytes_on_a_reviewed_row_are_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, GFORTRAN)
+    allowlist = _toml([(scipy, [{**OWNER, "covers": [f"file:{GFORTRAN}"]}])], tmp_path)
+    _check(wheels, allowlist)
+    scipy.unlink()
+    _wheel(wheels, SCIPY, GFORTRAN, "scipy/extra.dylib")  # same name, different bytes
+    _refused(wheels, allowlist)
+
+
+def test_a_wheel_with_the_wrong_sha256_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY)
+    _refused(wheels, _toml([(scipy, [])], tmp_path, sha="0" * 64))
 
 
 def test_an_approved_scipy_row_does_not_cover_a_missing_numpy_row(tmp_path):
     wheels = tmp_path / "wheels"
     scipy = _wheel(wheels, SCIPY, GFORTRAN)
     _wheel(wheels, NUMPY, "numpy.libs/libscipy_openblas64_-4b78795a.so")
-    _refused(wheels, _toml([(scipy, [{**OWNER, "file": GFORTRAN}])], tmp_path))
-
-
-def test_a_wheel_with_the_wrong_sha256_is_refused(tmp_path):
-    wheels = tmp_path / "wheels"
-    scipy = _wheel(wheels, SCIPY, GFORTRAN)
-    _refused(wheels, _toml([(scipy, [{**OWNER, "file": GFORTRAN}])], tmp_path, sha="0" * 64))
-
-
-def test_a_library_file_no_component_names_is_refused(tmp_path):
-    wheels = tmp_path / "wheels"
-    scipy = _wheel(wheels, SCIPY, GFORTRAN, OPENBLAS)
-    _refused(wheels, _toml([(scipy, [{**OWNER, "file": GFORTRAN}])], tmp_path))
-
-
-def test_a_macos_dylib_folder_is_checked_too(tmp_path):
-    wheels = tmp_path / "wheels"
-    mac = _wheel(
-        wheels, "scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl", "scipy/.dylibs/libx.dylib"
-    )
-    _refused(wheels, _toml([(mac, [])], tmp_path))
+    _refused(wheels, _toml([(scipy, [{**OWNER, "covers": [f"file:{GFORTRAN}"]}])], tmp_path))
 
 
 @pytest.mark.parametrize(
@@ -201,45 +290,7 @@ def test_a_macos_dylib_folder_is_checked_too(tmp_path):
 def test_a_component_the_owner_has_not_approved_is_refused(tmp_path, component):
     wheels = tmp_path / "wheels"
     scipy = _wheel(wheels, SCIPY, GFORTRAN)
-    _refused(wheels, _toml([(scipy, [{**component, "file": GFORTRAN}])], tmp_path))
-
-
-def test_a_static_component_with_no_file_still_needs_approval(tmp_path):
-    wheels = tmp_path / "wheels"
-    numpy = _wheel(wheels, NUMPY)
-    _refused(wheels, _toml([(numpy, [PENDING])], tmp_path))
-    _check(wheels, _toml([(numpy, [OWNER])], tmp_path))
-
-
-def test_pure_wheels_and_the_native_companion_need_no_row(tmp_path):
-    wheels = tmp_path / "wheels"
-    _wheel(wheels, "six-1.17.0-py2.py3-none-any.whl")
-    _wheel(wheels, "decoy_engine_native-0.1.0-cp312-abi3-manylinux_2_28_x86_64.whl")
-    _check(wheels, _toml([], tmp_path))
-
-
-def test_an_unnamed_static_archive_outside_a_libs_folder_is_refused(tmp_path):
-    wheels = tmp_path / "wheels"
-    h3 = _wheel(wheels, "h3-4.5.1-cp312-cp312-manylinux_2_28_x86_64.whl", "lib64/libh3.a")
-    _refused(wheels, _toml([(h3, [])], tmp_path))
-    named = {**PERMISSIVE, "name": "h3", "file": "lib64/libh3.a"}
-    _check(wheels, _toml([(h3, [named])], tmp_path))
-
-
-def test_an_unnamed_shared_object_outside_a_libs_folder_is_refused(tmp_path):
-    wheels = tmp_path / "wheels"
-    lgbm = _wheel(wheels, "lightgbm-4.6.0-py3-none-manylinux_2_28_x86_64.whl", "lightgbm/lib/x.so")
-    _refused(wheels, _toml([(lgbm, [])], tmp_path))
-    _check(wheels, _toml([(lgbm, [])], tmp_path, extra='own_binaries = ["lightgbm/lib/x.so"]'))
-
-
-def test_a_tagged_extension_module_needs_its_package_listed(tmp_path):
-    wheels = tmp_path / "wheels"
-    ext = "nacl/_sodium.abi3.so"
-    nacl = _wheel(wheels, "pynacl-1.6.2-cp38-abi3-manylinux_2_28_x86_64.whl", ext)
-    _refused(wheels, _toml([(nacl, [])], tmp_path))
-    _refused(wheels, _toml([(nacl, [])], tmp_path, extra='extension_packages = ["other"]'))
-    _check(wheels, _toml([(nacl, [])], tmp_path, extra='extension_packages = ["nacl"]'))
+    _refused(wheels, _toml([(scipy, [{**component, "covers": [f"file:{GFORTRAN}"]}])], tmp_path))
 
 
 @pytest.mark.parametrize("text", ["", "wheel:missing/LICENSE", "staged:absent/LICENSE", "none"])
@@ -260,7 +311,7 @@ def test_a_staged_component_text_must_be_non_empty_and_is_copied_into_the_stage(
     component = {
         **PERMISSIVE,
         "name": "libcrc32c",
-        "file": "x.libs/c.so.1",
+        "covers": ["file:x.libs/c.so.1"],
         "text": "staged:components/libcrc32c-1.1.0/LICENSE",
     }
     allowlist = _toml([(crc, [component])], tmp_path)
@@ -274,22 +325,79 @@ def test_a_staged_component_text_must_be_non_empty_and_is_copied_into_the_stage(
     assert copied.read_text(encoding="utf-8") == "BSD text"
 
 
+def test_pure_wheels_and_the_native_companion_need_no_row(tmp_path):
+    wheels = tmp_path / "wheels"
+    _wheel(wheels, "six-1.17.0-py2.py3-none-any.whl")
+    _wheel(wheels, "decoy_engine_native-0.1.0-cp312-abi3-manylinux_2_28_x86_64.whl")
+    _check(wheels, _toml([], tmp_path))
+
+
+def test_the_worksheet_lists_evidence_and_loaded_as_the_allowlist_refuses(tmp_path):
+    wheels = tmp_path / "wheels"
+    _wheel(wheels, SCIPY, GFORTRAN)
+    _wheel(
+        wheels,
+        "cryptography-50.0.2-cp311-abi3-manylinux_2_28_x86_64.whl",
+        sbom=_sbom(("openssl", None)),
+    )
+    text = sl.worksheet(wheels)
+    assert f"# evidence: file:{GFORTRAN}" in text and "# evidence: sbom:openssl" in text
+    assert not {"review", "approval", "components"} & set(text.replace("=", " ").split())
+    sheet = tmp_path / "sheet.toml"
+    sheet.write_text(text, encoding="utf-8")
+    _refused(wheels, sheet)
+
+
+# --- the stage keeps each wheel's own notices ----------------------------------------------------
+
+
+def _notice_fixture(tmp_path: Path) -> tuple[Path, Path]:
+    wheels = tmp_path / "wheels"
+    _wheel(wheels, "six-1.17.0-py2.py3-none-any.whl", sbom=_sbom(("x", "MIT")))
+    stage = tmp_path / "stage"
+    site = stage / SITE
+    with zipfile.ZipFile(wheels / "six-1.17.0-py2.py3-none-any.whl") as archive:
+        archive.extractall(site)
+    return stage, wheels
+
+
+def test_a_stage_that_keeps_every_wheel_notice_passes(tmp_path):
+    stage, wheels = _notice_fixture(tmp_path)
+    sl.check_stage_carries_wheel_notices(stage, wheels)
+
+
+@pytest.mark.parametrize("victim", ["six-1.dist-info/LICENSE", "six-1.dist-info/sboms/sbom.json"])
+def test_a_stage_missing_or_changing_a_wheel_notice_is_refused(tmp_path, victim):
+    stage, wheels = _notice_fixture(tmp_path)
+    (stage / SITE / victim).unlink()
+    with pytest.raises(StepFailed):
+        sl.check_stage_carries_wheel_notices(stage, wheels)
+    (stage / SITE / victim).write_bytes(b"changed")
+    with pytest.raises(StepFailed):
+        sl.check_stage_carries_wheel_notices(stage, wheels)
+
+
+# --- the committed inventory -------------------------------------------------------------------
+
+
 def _committed() -> list[dict]:
     return sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))["wheel"]
 
 
-def test_the_committed_inventory_lists_each_platform_wheel_once():
+def test_the_committed_inventory_lists_each_platform_wheel_once_and_holds_no_review_yet():
     rows = _committed()
     names = [r["filename"] for r in rows]
     assert len(names) == len(set(names)) == 90
     assert all(len(r["sha256"]) == 64 for r in rows)
+    assert not any("review" in r for r in rows)  # a reviewer writes these, never a builder
 
 
-def test_every_committed_component_names_its_licence_text():
+def test_every_committed_component_names_its_licence_text_and_what_it_covers():
     for row in _committed():
         for c in row["components"]:
             kind, _, name = c["text"].partition(":")
             assert kind in ("wheel", "staged") and name, c
+            assert "file" not in c and isinstance(c["covers"], list), c
             if kind == "staged":
                 assert sl._has_text(sl.STAGED_DIR / name), c
 
@@ -303,3 +411,5 @@ def test_the_committed_rows_record_the_bundled_libraries_the_review_found():
     assert all(c["text"].startswith("staged:") for c in by["libcrc32c"])
     assert {c["spdx"] for c in by["libsodium"]} == {"ISC"} and len(by["libsodium"]) == 3
     assert len(by["h3"]) == 3 and {c["spdx"] for c in by["h3"]} == {"Apache-2.0"}
+    pending = [c for rows in by.values() for c in rows if "GPL" in c["spdx"]]
+    assert pending and all(c["approval"] == "pending_owner_approval" for c in pending)

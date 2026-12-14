@@ -84,10 +84,16 @@ def _assemble(parts, out: Path) -> Path:
     )
 
 
-def _one_step(parts, out: Path, key) -> dict[str, Path]:
+def _one_step(parts, out: Path) -> dict[str, Path]:
     return build_bundle.build_bundle(
-        version=VERSION, target=TARGET, out_dir=out, private_key=key, ner_model=MODEL_PIN, **parts
+        version=VERSION, target=TARGET, out_dir=out, ner_model=MODEL_PIN, **parts
     )
+
+
+def _sealed(stage: Path) -> Path:
+    """The stage with the SBOM `_rel_inputs.stage` adds; only such a stage can be signed."""
+    build_bundle.add_sbom(stage, b"{}")
+    return stage
 
 
 def _repack(src: Path, dest: Path, *, extra=(), edit=None, modes=None, drop=()) -> Path:
@@ -114,25 +120,42 @@ def _file(name: str, data: bytes = b"x") -> tuple[tarfile.TarInfo, bytes]:
     return info, data
 
 
-@pytest.mark.parametrize("signed", [True, False])
-def test_split_matches_one_step_archive(parts, tmp_path, signed):
-    key = Ed25519PrivateKey.generate() if signed else None
+def test_split_matches_one_step_archive(parts, tmp_path):
     stage = _assemble(parts, tmp_path / "a")
-    split = build_bundle.finish_bundle(stage, out_dir=tmp_path / "a", private_key=key)
-    one = _one_step(parts, tmp_path / "b", key)
+    split = build_bundle.finish_bundle(stage, out_dir=tmp_path / "a")
+    one = _one_step(parts, tmp_path / "b")
     assert split["tarball"].read_bytes() == one["tarball"].read_bytes()
     assert split["sha256"].read_text().split()[0] == one["sha256"].read_text().split()[0]
-    assert ("sig" in split) == signed == ("sig" in one)
+    assert "sig" not in split and "sig" not in one
 
 
-def test_packed_stage_finishes_to_the_same_bytes(parts, rel, tmp_path):
+def test_a_packed_sealed_stage_finishes_signed(parts, rel, tmp_path):
     key = Ed25519PrivateKey.generate()
-    stage = _assemble(parts, tmp_path / "a")
+    stage = _sealed(_assemble(parts, tmp_path / "a"))
     tar = rel.pack_stage(stage, tmp_path / "stage.tar")
     reopened = rel.open_stage(tar, tmp_path / "opened")
     done = build_bundle.finish_bundle(reopened, out_dir=tmp_path / "out", private_key=key)
-    one = _one_step(parts, tmp_path / "b", key)
-    assert done["tarball"].read_bytes() == one["tarball"].read_bytes()
+    assert "sig" in done
+    with tarfile.open(done["tarball"]) as archive:
+        assert f"{TOP}/sbom.cdx.json" in archive.getnames()
+
+
+def test_signing_a_raw_assemble_stage_output_is_refused(parts, tmp_path):
+    stage = _assemble(parts, tmp_path / "a")
+    with pytest.raises(StepFailed) as err:
+        build_bundle.finish_bundle(
+            stage, out_dir=tmp_path / "o", private_key=Ed25519PrivateKey.generate()
+        )
+    assert err.value.code == "candidate_sbom_invalid"
+    assert not list((tmp_path / "o").glob("*.sig"))
+
+
+def test_the_command_line_has_no_sign_flag(parts, tmp_path, capsys):
+    argv = ["--version", VERSION, "--target", TARGET, "--python", "x", "--wheels", "y"]
+    with pytest.raises(SystemExit) as err:
+        build_bundle.main([*argv, "--out", str(tmp_path), "--sign"])
+    assert err.value.code == 2
+    assert "unrecognized arguments: --sign" in capsys.readouterr().err
 
 
 def test_changed_stage_file_is_refused(parts, rel, tmp_path):
@@ -226,10 +249,15 @@ def test_reopened_stage_with_another_identity_is_refused(parts, rel, tmp_path, k
     assert err.value.code == "release_identity_mismatch"
 
 
-@pytest.mark.parametrize(("signed", "names"), [(True, NAMES_SIGNED), (False, NAMES_UNSIGNED)])
+@pytest.mark.parametrize(
+    ("signed", "names"),
+    [(True, [*NAMES_SIGNED, f"{TOP}/sbom.cdx.json"]), (False, NAMES_UNSIGNED)],
+)
 def test_archive_member_order_is_the_recorded_one(parts, tmp_path, signed, names):
     key = Ed25519PrivateKey.generate() if signed else None
     stage = _assemble(parts, tmp_path / "a")
+    if signed:
+        _sealed(stage)
     done = build_bundle.finish_bundle(stage, out_dir=tmp_path / "a", private_key=key)
     with tarfile.open(done["tarball"]) as tar:
         assert tar.getnames() == names
@@ -255,7 +283,7 @@ def test_lost_exec_bit_is_refused(parts, rel, tmp_path, name):
 
 
 def test_signed_then_unsigned_finish_carries_no_signature(parts, tmp_path):
-    stage = _assemble(parts, tmp_path / "a")
+    stage = _sealed(_assemble(parts, tmp_path / "a"))
     out = tmp_path / "out"
     signed = build_bundle.finish_bundle(
         stage, out_dir=out, private_key=Ed25519PrivateKey.generate()

@@ -30,11 +30,15 @@ PERMISSIVE = frozenset(
         "Apache-2.0",
         "BSD-2-Clause",
         "BSD-3-Clause",
+        "BSL-1.0",
         "CC0-1.0",
         "ISC",
         "MIT",
         "MIT-0",
         "PSF-2.0",
+        "Unicode-3.0",
+        "Unicode-DFS-2016",
+        "Unlicense",
         "Zlib",
     }
 )
@@ -164,3 +168,9 @@ def test_notice_states_every_term_of_the_packages_it_names() -> None:
         assert not (_NOTICE_TERMS.keys() - tokens) & {
             t for t in _NOTICE_TERMS if _NOTICE_TERMS[t] in paragraph
         }, name
+
+
+def test_the_build_and_this_sentry_share_one_permissive_set() -> None:
+    from packaging_tools.stage_licences import PERMISSIVE as BUILD_PERMISSIVE
+
+    assert BUILD_PERMISSIVE == PERMISSIVE

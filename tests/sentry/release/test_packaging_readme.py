@@ -37,15 +37,19 @@ def test_every_named_rel_inputs_function_exists() -> None:
 
 def test_the_pipeline_list_names_the_six_functions_in_order() -> None:
     text = README.read_text(encoding="utf-8")
-    section = text[text.index("## Build pipeline") :]
+    section = text[text.index("The functions run in this order") :]
     assert _NAMED.findall(section)[: len(PIPELINE)] == list(PIPELINE)
 
 
-def test_the_readme_gives_no_manual_signing_recipe_for_a_release() -> None:
+def test_the_readme_states_the_one_signing_path_and_what_the_licence_check_is() -> None:
     text = README.read_text(encoding="utf-8")
     section = text[text.index("## Build pipeline") : text.index("## Acceptance smoke")]
+    flat = " ".join(section.split())
     assert "```" not in section  # no command block to copy
-    assert "no supported way to build or sign a release bundle by hand" in " ".join(section.split())
+    assert "review record with drift checks, not a detector" in flat
+    assert "has no `--sign` flag" in flat
+    assert "`_rel_inputs.stage`, then `finish_bundle`" in flat
+    assert "The build refuses today" in flat
+    assert "`make_version_document.release_document_bytes()`" in flat
     # `stage` is what adds the SBOM, and the README must say the same about the code.
     assert "add_sbom" in MODULE.read_text(encoding="utf-8").split("def stage(")[1]
-    assert "SBOM" in section

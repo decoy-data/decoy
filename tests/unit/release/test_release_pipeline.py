@@ -37,6 +37,16 @@ from tests.unit.release._stage_fixture import (
 from decoy.distribution import release_identity
 from decoy.distribution.targets import SUPPORTED_TARGETS
 
+
+@pytest.fixture(autouse=True)
+def _no_wheel_notice_check(monkeypatch):
+    """These tests fake the wheels (not real zips) and the install, so there is nothing to compare.
+    `test_stage_licences.py` covers the check itself."""
+    monkeypatch.setattr(
+        build_bundle, "check_stage_carries_wheel_notices", lambda stage, wheels: None
+    )
+
+
 REAL_RUN = subprocess.run
 TAG = "native-v0.1.0"
 INPUTS_ARGS = (TAG, "0.1.0", "3.12.16")
