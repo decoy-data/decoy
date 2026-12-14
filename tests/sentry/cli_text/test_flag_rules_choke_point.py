@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[3]
 CLI = ROOT / "src" / "decoy" / "cli"
 OWNER = "usage/"
 WORDING = re.compile(
-    r"mutually exclusive|cannot be (used|combined) with|requires --|only with --|not both",
+    r"mutually exclusive|cannot be (used|combined) with|\bneeds? --|\brequires? --"
+    r"|only with --|not both",
     re.IGNORECASE,
 )
 _HELP_KEYWORDS = ("help", "epilog", "summary", "body")
@@ -89,8 +90,12 @@ def test_no_conflict_wording_outside_the_flag_rule_table() -> None:
         "def f():\n    raise E('--a cannot be combined with ' '--b')\n",
         "def f(a, b):\n    raise E(f'{a} requires --b: no')\n",
         "def f():\n    raise E('give one, not both')\n",
+        "def f():\n    raise E('--a needs --b.')\n",
+        "def f():\n    raise E('--a need --b first')\n",
+        "def f():\n    raise E('--a require --b')\n",
+        "def f():\n    raise E('--a requires --b')\n",
     ],
-    ids=["plain", "implicit-concat", "fstring", "not-both"],
+    ids=["plain", "implicit-concat", "fstring", "not-both", "needs", "need", "require", "requires"],
 )
 def test_the_scan_finds_a_seeded_conflict_message(source: str) -> None:
     assert conflict_sites(source, "cli/x.py")

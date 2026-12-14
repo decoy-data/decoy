@@ -7,6 +7,7 @@ from decoy.cli.usage._flag_rules import (
     FlagRuleRefusal,
     NameOrFilesRefusal,
     check_flag_rules,
+    is_stdout_output,
     refused_with,
 )
 
@@ -17,5 +18,6 @@ __all__ = [
     "FlagRuleRefusal",
     "NameOrFilesRefusal",
     "check_flag_rules",
+    "is_stdout_output",
     "refused_with",
 ]

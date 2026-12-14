@@ -126,9 +126,6 @@ def setup_command(
     if not yes and not sys.stdin.isatty():
         emit_error(state, "setup", _text.needs_terminal())
         raise typer.Exit(code=EXIT_INPUT)
-    if ner is NerAnswer.skip and ner_from is not None:
-        emit_error(state, "setup", _text.ner_from_needs_install())
-        raise typer.Exit(code=EXIT_INPUT)
     answers = SetupAnswers(yes, None if ner is None else ner.value, ner_from)
     try:
         stored = host.read_settings()

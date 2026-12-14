@@ -306,44 +306,13 @@ def fit(
     preserve_by_column: dict[str, list[str]] = {}
     try:
         preserve_by_column = _parse_preserve_dates(preserve_date)
-        if preserve_by_column and epsilon is None and not include_values:
-            raise _FitUsageError(
-                SafeText.const(
-                    "--preserve-date needs --include-values: the snapshot then holds the exact "
-                    "count of each date."
-                ),
-                code="fit_preserve_date_needs_include_values",
-            )
     except _FitUsageError as exc:
         _emit_error(own_text(exc), err_code=exc.code)
         raise typer.Exit(code=EXIT_INPUT)
-    has_carrier_decls = bool(dp_number or dp_flag or dp_text)
-    delta_given = delta is not None
 
     try:
-        if epsilon is None:
-            if delta_given or has_carrier_decls or dp_allow_omit:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--delta, --dp-number/--dp-flag/--dp-text and --dp-allow-omit require "
-                        "--epsilon (DP mode is not selected). Pass --epsilon to run the DP fit, "
-                        "or drop them to run the exact (non-DP) fit."
-                    ),
-                    code="dp_mode_not_selected",
-                )
-        else:
-            # --epsilon with --rows, --fanout, --include-values, --preserve-date, --joint or
-            # --parse-dates, and --epsilon without --delta, are rows of the flag-rule table.
-            if not has_carrier_decls:
-                raise _FitUsageError(
-                    SafeText.const(
-                        "--epsilon requires at least one carrier declaration "
-                        "(--dp-number/--dp-flag/--dp-text): an epsilon with nothing "
-                        "declared would release nothing."
-                    ),
-                    code="dp_mode_no_carriers",
-                )
-
+        # Which flags were given (`--delta`, a carrier declaration or `--dp-allow-omit` without
+        # `--epsilon`; `--epsilon` without a carrier declaration) is a row of the flag-rule table.
         column_schema = _build_column_schema(dp_number, dp_flag, dp_text)
         if epsilon is None and row_limit is None:
             setting_invalid = False

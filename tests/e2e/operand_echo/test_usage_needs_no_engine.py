@@ -28,7 +28,12 @@ _FMT = "src/decoy/cli/lang/_fmt.py::fmt_command"
 _CONVERT = "src/decoy/cli/lang/_convert.py::_check_usage"
 _HEX32 = "ab" * 32
 # A row whose refusal carries its own reason code lists it here; every other row is `cli.usage`.
-CODES = {"init-names": "usage.init_name_or_files", "fmt-flags": "usage.fmt_write_check"}
+CODES = {
+    "init-names": "usage.init_name_or_files",
+    "fmt-flags": "usage.fmt_write_check",
+    "convert-json": "usage.convert_json_needs_output",
+    "convert-json-import": "usage.convert_json_needs_output",
+}
 # (id, site, argv, text the healthy engine prints, also run under OSError). A `parse:` site is a
 # Click parse path, not a raise site. Files named in argv are made by `_work` in the empty folder.
 USAGE_PROBES = [
@@ -51,7 +56,7 @@ USAGE_PROBES = [
         "mutually exclusive",
         False,
     ),
-    ("convert-json", _CONVERT, ["convert", "x.decoy", "--json"], "--json needs -o", False),
+    ("convert-json", "parse:convert", ["convert", "x.decoy", "--json"], "--json needs", False),
     ("convert-same", _CONVERT, ["convert", "x.decoy", "-o", "x.decoy"], "names the input", False),
     ("convert-kind", _CONVERT, ["convert", "x.decoy", "-o", "y.decoy"], "must name a YAML", False),
     (

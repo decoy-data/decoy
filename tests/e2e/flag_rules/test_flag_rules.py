@@ -80,9 +80,11 @@ def _sample(param: _Param, operand: str = "") -> list[str]:
 
 
 def _argv(words: tuple[str, ...], command: _Command, rule: usage.FlagRule) -> list[str]:
-    # `a requires b` is broken by `a` alone, `a unless b` by neither; `a` and `b` that are
-    # exclusive are broken by both.
-    operands = {"requires": rule.flags[:1], "unless": ()}.get(rule.kind, rule.flags)
+    # `a requires b` (or needs one of several) is broken by `a` alone, `a unless b` by neither;
+    # `a` and `b` that are exclusive are broken by both.
+    operands = {"requires": rule.flags[:1], "requires_any": rule.flags[:1], "unless": ()}.get(
+        rule.kind, rule.flags
+    )
     given = [(o, _find(o, command)) for o in operands]
     argv = [w for w in words if not w.startswith("_")]
     named = [p for _o, p in given]

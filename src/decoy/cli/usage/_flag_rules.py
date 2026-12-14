@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, Protocol
 
 import typer
@@ -28,7 +29,7 @@ from decoy.ui.usage_text import TypedBadParameter
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
-Kind = Literal["exclusive", "requires", "unless"]
+Kind = Literal["exclusive", "requires", "unless", "requires_any"]
 
 # The reason codes this table writes. The codes without a `usage.` prefix are older than the
 # table (the run, fit and native refusals) and keep their names.
@@ -59,15 +60,23 @@ DP_ROWS = "dp_mode_rows_unsupported"
 DP_FANOUT = "dp_mode_fanout_unsupported"
 DP_INCLUDE_VALUES = "dp_usage_include_values"
 FIT_JOINT_MAX_CELLS = "fit_joint_max_cells_needs_joint"
+DP_NOT_SELECTED = "dp_mode_not_selected"
+DP_NO_CARRIERS = "dp_mode_no_carriers"
+FIT_PRESERVE_DATE = "fit_preserve_date_needs_include_values"
+CONVERT_JSON_OUTPUT = "usage.convert_json_needs_output"
+SETUP_NER_FROM = "usage.setup_ner_from_needs_install"
 
 
 @dataclass(frozen=True)
 class FlagRule:
-    """One row: `flags[0]` and `flags[1]` under `kind`, in command `path`."""
+    """One row: `flags[0]` and `flags[1]` under `kind`, in command `path`.
+
+    `requires_any` is the one kind with four operands: `flags[0]` needs at least one of the
+    other three."""
 
     path: str
     kind: Kind
-    flags: tuple[str, str]
+    flags: tuple[str, ...]
     code: str
 
 
@@ -146,6 +155,21 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("fit", "exclusive", ("--epsilon", "--fanout"), DP_FANOUT),
     FlagRule("fit", "exclusive", ("--epsilon", "--include-values"), DP_INCLUDE_VALUES),
     FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
+    # After the `--epsilon` rows above, so a DP fit reports its own conflict first.
+    FlagRule("fit", "requires", ("--preserve-date", "--include-values"), FIT_PRESERVE_DATE),
+    FlagRule("fit", "requires", ("--delta", "--epsilon"), DP_NOT_SELECTED),
+    FlagRule("fit", "requires", ("--dp-number", "--epsilon"), DP_NOT_SELECTED),
+    FlagRule("fit", "requires", ("--dp-flag", "--epsilon"), DP_NOT_SELECTED),
+    FlagRule("fit", "requires", ("--dp-text", "--epsilon"), DP_NOT_SELECTED),
+    FlagRule("fit", "requires", ("--dp-allow-omit", "--epsilon"), DP_NOT_SELECTED),
+    FlagRule(
+        "fit",
+        "requires_any",
+        ("--epsilon", "--dp-number", "--dp-flag", "--dp-text"),
+        DP_NO_CARRIERS,
+    ),
+    FlagRule("convert", "requires", ("--json", "--output"), CONVERT_JSON_OUTPUT),
+    FlagRule("setup", "exclusive", ("--ner-from", "--ner=skip"), SETUP_NER_FROM),
 )
 
 REASON_CODES: frozenset[str] = frozenset({*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES})
@@ -189,13 +213,31 @@ def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
     return {"exclusive": exclusive, "requires": requires, "unless": unless}
 
 
+def _any_text(first: str, a: str, b: str, c: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return SafeText.literal_template(
+        "{first} needs one of {a}, {b} or {c}.",
+        texts={
+            "first": token_text(first),
+            "a": token_text(a),
+            "b": token_text(b),
+            "c": token_text(c),
+        },
+    )
+
+
 class FlagRuleRefusal(TypedBadParameter):
     """A usage error for a flag rule. `reason_code` is the code the usage boundary writes."""
 
     def __init__(
-        self, rule: FlagRule, names: tuple[str, str], *, ctx: typer.Context | None = None
+        self, rule: FlagRule, names: tuple[str, ...], *, ctx: typer.Context | None = None
     ) -> None:
         self.reason_code = rule.code
+        if rule.kind == "requires_any":
+            first, a, b, c = names
+            super().__init__(lambda: _any_text(first, a, b, c), ctx=ctx)
+            return
         first, second = names
         super().__init__(
             lambda: _templates()[rule.kind](first, second),
@@ -234,13 +276,20 @@ def _param(command: object, operand: str) -> _Param | None:
 
 
 def _spelling(param: _Param, operand: str) -> str:
-    """How the refusal names a parameter: the spelling the row uses, else its longest option
-    spelling, else its argument name."""
+    """How the refusal names a parameter: the spelling the row uses (with its `=value`, because
+    `--output file` is valid where `--output=-` is not), else its longest option spelling, else
+    its argument name."""
     word = operand.partition("=")[0]
     opts = [o for o in param.opts if isinstance(o, str)]
     if word in opts:
-        return word
+        return operand
     return max(opts, key=len) if opts else str(param.human_readable_name)
+
+
+def is_stdout_output(value: object) -> bool:
+    """Whether an `--output` value names stdout. The one reading of "-": `-` and `./-` both mean
+    it, so the table row `--output=-` and the scan handler cannot disagree."""
+    return value is not None and str(Path(str(value))) == "-"
 
 
 def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
@@ -251,7 +300,10 @@ def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
         return False
     value = ctx.params.get(name)
     if "=" in operand:
-        return str(value) == operand.partition("=")[2]
+        expected = operand.partition("=")[2]
+        if expected == "-":
+            return is_stdout_output(value)
+        return str(getattr(value, "value", value)) == expected
     return not (value is None or value is False or (isinstance(value, (list, tuple)) and not value))
 
 
@@ -267,20 +319,23 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
     for rule in rules:
         if rule.path not in ("*", path):
             continue
-        first_param, second_param = (_param(ctx.command, o) for o in rule.flags)
-        if first_param is None or second_param is None:
+        params = [_param(ctx.command, o) for o in rule.flags]
+        if any(p is None for p in params):
             continue
-        first, second = rule.flags
-        wanted = _given(ctx, first_param, first)
-        other = _given(ctx, second_param, second)
+        given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
+        wanted, rest = given[0], given[1:]
         if rule.kind == "unless":
-            broken = not wanted and not other
+            broken = not wanted and not rest[0]
         elif rule.kind == "requires":
-            broken = wanted and not other
+            broken = wanted and not rest[0]
+        elif rule.kind == "requires_any":
+            broken = wanted and not any(rest)
         else:
-            broken = wanted and other
+            broken = wanted and rest[0]
         if broken:
-            names = (_spelling(first_param, first), _spelling(second_param, second))
+            names = tuple(
+                _spelling(p, o) for p, o in zip(params, rule.flags, strict=True) if p is not None
+            )
             raise FlagRuleRefusal(rule, names, ctx=ctx)
 
 

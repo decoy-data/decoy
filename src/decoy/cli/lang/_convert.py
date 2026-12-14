@@ -50,15 +50,9 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
-def _check_usage(json_: bool, file: Path, output: Path | None) -> None:
+def _check_usage(file: Path, output: Path | None) -> None:
     """Refuse an `-o` that would lose or mislabel a file: usage errors, exit 2."""
-    if output is None:
-        if json_:
-            raise TypedBadParameter(
-                lambda: safe_text_class().const(
-                    "--json needs -o, so no program text goes into the JSON result."
-                )
-            )
+    if output is None:  # `--json` without `--output` is a flag rule, refused before this runs
         return
     if _same_file(file, output):
         raise TypedBadParameter(lambda: safe_text_class().const("-o names the input file."))
@@ -138,7 +132,7 @@ def convert_command(
     the mark.
     """
     state = setup_output(json_, quiet, verbose)
-    _check_usage(json_, file, output)
+    _check_usage(file, output)
     from_decoy = is_decoy_path(file)
     converted = _converted(state, file)
 
