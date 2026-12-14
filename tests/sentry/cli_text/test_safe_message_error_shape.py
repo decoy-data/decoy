@@ -109,3 +109,54 @@ def test_the_scan_sees_both_shapes_in_a_scratch_module() -> None:
         "        super().__init__(lambda: t)\n"
     )
     assert violations({"scratch.py": clean}) == []
+
+
+CARRIERS = {"TypedBadParameter", "ParameterRefusal", "NoSuchCommand"}
+_PLAIN_USAGE = {"BadParameter", "UsageError", "BadOptionUsage", "MissingParameter"}
+
+
+def usage_raises(sources: dict[str, str]) -> tuple[dict[str, int], list[str]]:
+    """`(raises per "file::function", findings)` for usage errors in `sources`.
+
+    Every carrier construction (a raise, or a factory `return`) must pass a lambda first, so no refusal text is built before the error is shown
+    (the engine import lives inside the guarded builder). A plain Click usage class is a finding
+    outside `ui/usage_text.py`."""
+    found: dict[str, int] = {}
+    problems: list[str] = []
+    for name, text in sources.items():
+        tree = ast.parse(text)
+        for func in (f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)):
+            for call in (n for n in ast.walk(func) if isinstance(n, ast.Call)):
+                fn = call.func
+                cls = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", "")
+                if cls in CARRIERS and not name.endswith("ui/usage_text.py"):
+                    found[f"{name}::{func.name}"] = found.get(f"{name}::{func.name}", 0) + 1
+                    if cls != "NoSuchCommand" and not (
+                        call.args and isinstance(call.args[0], ast.Lambda)
+                    ):
+                        problems.append(f"{name}:{call.lineno}: {cls} needs a lambda first")
+                elif cls in _PLAIN_USAGE and not name.endswith("ui/usage_text.py"):
+                    problems.append(f"{name}:{call.lineno}: plain {cls}")
+    return found, problems
+
+
+def test_every_usage_raise_passes_a_lambda() -> None:
+    sources = {
+        p.relative_to(ROOT).as_posix(): p.read_text(encoding="utf-8") for p in SRC.rglob("*.py")
+    }
+    assert usage_raises(sources)[1] == []
+
+
+def test_the_usage_scan_sees_an_eager_text_and_a_plain_class() -> None:
+    bad = (
+        "def a():\n    raise TypedBadParameter(SafeText.const('x'))\n"
+        "def b():\n    raise typer.BadParameter('x')\n"
+    )
+    factory = "def f():\n    return TypedBadParameter(SafeText.const('x'))\n"
+    assert usage_raises({"m.py": factory}) == (
+        {"m.py::f": 1},
+        ["m.py:2: TypedBadParameter needs a lambda first"],
+    )
+    ok = "def c():\n    raise TypedBadParameter(lambda: 1)\n"
+    assert len(usage_raises({"m.py": bad})[1]) == 2
+    assert usage_raises({"m.py": ok}) == ({"m.py::c": 1}, [])

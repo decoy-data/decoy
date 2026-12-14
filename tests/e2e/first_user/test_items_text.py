@@ -41,18 +41,16 @@ def _topic(name: str) -> dict:
 # --- Item 3: usage lines for the default-command groups ----------------------
 
 
-@pytest.mark.parametrize(("group", "argument"), [("scan", "SOURCES..."), ("validate", "CONFIG")])
-def test_usage_error_names_the_group_not_the_hidden_command(
-    tmp_path: Path, group: str, argument: str
-) -> None:
+@pytest.mark.parametrize("group", ["scan", "validate"])
+def test_usage_error_names_the_group_not_the_hidden_command(tmp_path: Path, group: str) -> None:
     # An unknown flag is a wrong command line (exit 2); a missing file is an input error (1). The
-    # positional makes the group run its hidden default command, whose usage line is checked.
-    result = runner.invoke(app, [group, "x", "--no-such-flag"])
+    # positional makes the group run its hidden default command, which the error must not name.
+    # The usage error is written by the guard now: the command it names is the declared path.
+    result = runner.invoke(app, [group, "x", "--json", "--no-such-flag"])
 
     assert result.exit_code == 2
-    lines = _lines(result.output)
-    assert f"Usage: decoy {group} [OPTIONS] {argument}" in lines
-    assert f"Try 'decoy {group} --help' for help." in lines
+    payload = json.loads(result.stdout)
+    assert (payload["command"], payload["code"]) == (group, "cli.usage")
     assert "_scan" not in result.output
     assert "_gate" not in result.output
 
@@ -73,10 +71,12 @@ def test_help_after_a_positional_shows_the_default_command_help(
 
 
 def test_a_real_subcommand_keeps_its_own_usage_path() -> None:
-    result = runner.invoke(app, ["validate", "config"])
+    result = runner.invoke(app, ["validate", "config", "--json"])
 
     assert result.exit_code == 2
-    assert "Usage: decoy validate config [OPTIONS] CONFIG" in _lines(result.output)
+    payload = json.loads(result.stdout)
+    assert (payload["command"], payload["code"]) == ("validate config", "cli.usage")
+    assert "config" in payload["error"]
 
 
 # --- Item 3: ticket ids and private paths in the text this slice owns --------

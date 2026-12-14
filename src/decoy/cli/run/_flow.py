@@ -118,9 +118,10 @@ def _child_flags(ctx: RunContext) -> list[str]:
 def _refuse_bad_argv_key(ctx: RunContext) -> None:
     """Check `--master-key` and `--key-label` once, with the single-pipeline rule, before any child.
 
-    A key given on argv that fails is a wrong command line: the refusal reaches Click (exit 2) and
-    no child starts, so nothing is generated and no empty `DECOY_MASTER_KEY` is forwarded. A key
-    from the environment is left to each child, which classifies it as the environment's fault.
+    A key given on argv that fails is a wrong command line: the refusal reaches the usage boundary
+    (one error, exit 2) and no child starts, so nothing is generated and no empty
+    `DECOY_MASTER_KEY` is forwarded. A key from the environment is left to each child, which
+    classifies it as the environment's fault.
     """
     try:
         _build_resolver(ctx.master_key, ctx.key_label, None, ctx.state)
@@ -214,17 +215,20 @@ def _phases(ctx: RunContext) -> None:
         _prepare.refuse_preview(ctx)
 
     from_environment_text = None
+    argv_refusal: ParameterRefusal | None = None
     try:
         ctx.resolver = _build_resolver(ctx.master_key, ctx.key_label, ctx.raw_cfg, ctx.state)
     except ParameterRefusal as exc:
         # The parameter that failed decides: a bad `DECOY_MASTER_KEY` is the environment's fault
         # (exit 1, raised after this block so it carries no `__context__`); a bad or missing flag
-        # on argv is a wrong command line (exit 2, Click prints it and the envelope carries 2).
+        # on argv is a wrong command line (exit 2, the run result is the one document written).
         if parameter_is_input(ctx.cli.get_parameter_source(exc.failed_param)):
             from_environment_text = message_of(exc) or parameter_fallback_text()
         else:
-            _errors.bad_parameter(ctx, exc)
-            raise
+            argv_refusal = exc
+    # Acted on outside the `except` block, so the exit carries no `__context__`.
+    if argv_refusal is not None:
+        _errors.bad_parameter(ctx, argv_refusal)
     if from_environment_text is not None:
         raise UsageRefusal(from_environment_text)
     if ctx.fidelity and ctx.raw_cfg is not None and not _has_kind(ctx.raw_cfg, "columns"):

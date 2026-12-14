@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import SafeMessageError, label_of, message_of, store_text
+from decoy._safe_messages import SafeMessageError, label_of, message_of
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -30,6 +30,7 @@ from decoy.cli.io import (
 )
 from decoy.ui.output import OutputState
 from decoy.ui.theme import warn
+from decoy.ui.usage_text import TypedBadParameter
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -80,6 +81,9 @@ class RunRefusal(SafeMessageError):
         return message_of(self) or label_of(self)
 
 
+_PARAMETER_FALLBACK = "invalid command-line parameter."
+
+
 def parameter_fallback_text() -> "SafeText":
     """The one sentence shown for a parameter refusal that carries no text of its own."""
     from decoy_engine.safe_output import SafeText
@@ -87,7 +91,7 @@ def parameter_fallback_text() -> "SafeText":
     return cast("SafeText", SafeText.const("invalid command-line parameter."))
 
 
-class ParameterRefusal(typer.BadParameter):
+class ParameterRefusal(TypedBadParameter):
     """A `--master-key` or `--key-label` refusal. Exit 2 when the failed parameter was on argv,
     exit 1 when it came from `DECOY_MASTER_KEY`. The run result document carries the typed text,
     which names a flag and a rule, never a value."""
@@ -95,11 +99,7 @@ class ParameterRefusal(typer.BadParameter):
     def __init__(self, text: object, *, param: str) -> None:
         # `param` names the parameter that failed (`master_key` or `key_label`); `_flow` reads
         # where that parameter came from to pick the exit (`exit_codes.parameter_exit`).
-        store_text(self, text)
-        kept = message_of(self)
-        super().__init__(str(kept or parameter_fallback_text()))
-        # After `super().__init__`: Click's own `param` attribute is set there, so this has its
-        # own name.
+        super().__init__(text, fallback=_PARAMETER_FALLBACK)
         self.failed_param = param
 
 

@@ -7,11 +7,12 @@ through `if __name__ == "__main__":`.
 
 import copy
 import errno
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
 import typer
-from typer.core import TyperGroup
+from typer.core import TyperCommand, TyperGroup
 
 from decoy import __version__
 from decoy._env_flags import safe_env_flag
@@ -20,7 +21,7 @@ from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
 from decoy.cli.demo import _demo as demo_command
-from decoy.cli.exit_codes import _EXIT_CRASH, exit_code_for
+from decoy.cli.exit_codes import _EXIT_CRASH, EXIT_USAGE, exit_code_for
 from decoy.cli.explain import EXPLAIN_EPILOG
 from decoy.cli.explain import explain as explain_command
 from decoy.cli.fit import FIT_EPILOG
@@ -28,7 +29,7 @@ from decoy.cli.fit import fit as fit_command
 from decoy.cli.info import INFO_EPILOG
 from decoy.cli.info import info as info_command
 from decoy.cli.init import INIT_EPILOG, init_command
-from decoy.cli.io import INPUT_REFUSALS_META, InputPathRefusal, path_problem
+from decoy.cli.io import INPUT_PATHS_META, InputPathRefusal, path_problem
 from decoy.cli.lang import CONVERT_EPILOG, FMT_EPILOG, convert_command, fmt_command
 from decoy.cli.library import library_app
 from decoy.cli.models import models_app
@@ -53,6 +54,7 @@ from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.validate import validate_app
 from decoy.ui.output import emit_error, print_traceback, setup_output
 from decoy.ui.theme import error, hint
+from decoy.ui.usage_text import USAGE_CODE, as_unknown_command, usage_text
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -95,10 +97,12 @@ Run `decoy --install-completion` to enable shell tab completion.
 
 # Typer's usage-error base (bad flag, unknown command, BadParameter), taken from a public
 # export so the guard never imports Typer's bundled Click package.
-_USAGE_ERROR = typer.BadParameter.__base__
+_USAGE_ERROR: Any = typer.BadParameter.__base__
 
 # Exceptions Click and Typer already turn into a clean exit. The guard must not touch them.
-_PASS_THROUGH = (typer.Exit, typer.Abort, _USAGE_ERROR, EOFError)
+# A usage error is not here: `_usage_refusal` writes it, so Click's text (which holds what the
+# user typed) never prints.
+_PASS_THROUGH = (typer.Exit, typer.Abort, EOFError)
 
 
 _SEEN_CTXS = "decoy.guard.contexts"
@@ -136,12 +140,13 @@ def _defer_path_check(path_type) -> None:
 def _check_inputs(sub, path_params) -> None:
     """Raise the first file or folder problem of a parsed command line (exit 1, see `path_problem`).
 
-    A pipeline token that was missing was noted by its callback; the declared `Path` types are
+    A pipeline token was noted by its callback and is checked here; the declared `Path` types are
     checked here against the intent `_defer_path_check` saved.
     """
-    noted = sub.meta.get(INPUT_REFUSALS_META, [])
-    if noted:
-        raise noted[0]
+    for raw in sub.meta.get(INPUT_PATHS_META, []):
+        problem = path_problem(raw, dir_okay=False)
+        if problem is not None:
+            raise problem
     for param in path_params:
         value = sub.params.get(param.name)
         if value is None:
@@ -150,6 +155,71 @@ def _check_inputs(sub, path_params) -> None:
             problem = path_problem(item, **getattr(param.type, _PATH_INTENT))
             if problem is not None:
                 raise problem
+
+
+def _is_help_request(exc: BaseException) -> bool:
+    """Whether a usage error is Click asking for help (`no_args_is_help`), not a mistake."""
+    return "NoArgsIsHelpError" in {c.__name__ for c in type(exc).__mro__}
+
+
+_Command = TyperCommand | TyperGroup
+_Resolved = tuple[str | None, _Command | None, list[str]]
+
+
+def _public_path(names: Iterable[object]) -> str:
+    """The user-facing command path for `names`, outermost first: `report show`, `fit`.
+
+    The one formatter for both phases. The root is the caller's to leave out (under
+    `python -m decoy` its program name is several words); hidden default commands (`scan _scan`,
+    `validate _gate`) are left out here. No words: `decoy`.
+    """
+    words = [n for n in names if isinstance(n, str) and n and not n.startswith("_")]
+    return " ".join(words) or "decoy"
+
+
+def _command_path(parent: typer.Context | None, command: _Command) -> str:
+    """The public path of a command being built (parsing has not finished, so no context yet).
+
+    Words come from names the command tree declared, never from the typed arguments.
+    """
+    names: list[object] = []
+    ctx = parent
+    while ctx is not None and ctx.parent is not None:
+        names.append(ctx.info_name)
+        ctx = ctx.parent
+    names.reverse()
+    if parent is not None:
+        names.append(command.name)
+    return _public_path(names)
+
+
+def _json_requested(command: _Command, args: list[str], parent: typer.Context | None) -> bool:
+    """Whether `--json` came before the token that broke parsing.
+
+    Click raises before any `handle_parse_result`, so `ctx.params` is empty by then. The command's
+    own parser is run again in resilient mode on the saved tokens: it keeps what it read before
+    the bad token, and `--` and the values other options take are handled as in a real run. No
+    callback or type conversion runs. `--json` typed after the bad token reads as not given.
+    """
+    if not any(getattr(p, "name", None) == "json_" for p in getattr(command, "params", ())):
+        return False
+    try:
+        scratch = command.context_class(command, parent=parent, resilient_parsing=True)
+        opts, _rest, _order = command.make_parser(scratch).parse_args(list(args))
+    except _USAGE_ERROR:
+        return False
+    return bool(opts.get("json_"))
+
+
+def _usage_refusal(exc: BaseException, command: object, name: str, json_: bool) -> int:
+    """Write a usage error through `emit_error` and return its exit (2).
+
+    The text comes from `usage_text`, which never reads what Click built from the typed tokens.
+    """
+    state = setup_output(json_=json_, quiet=False, verbose=False)
+    message, how_to_fix = usage_text(exc, command)
+    emit_error(state, name, message, code=USAGE_CODE, hint=how_to_fix)
+    return EXIT_USAGE
 
 
 def _record_contexts(cmd: Any) -> Any:
@@ -170,22 +240,55 @@ def _record_contexts(cmd: Any) -> Any:
         _defer_path_check(param.type)
 
     def make_context(info_name: Any, args: Any, parent: Any = None, **extra: Any) -> Any:
-        sub = original(info_name, args, parent=parent, **extra)
-        sub.meta.setdefault(_SEEN_CTXS, []).append(sub)
-        if not sub.resilient_parsing:
-            _check_inputs(sub, path_params)
-        return sub
+        # The parser pops from the list it is given, so the tokens are saved first for the
+        # `--json` probe after a failure.
+        saved = list(args)
+        try:
+            sub = original(info_name, args, parent=parent, **extra)
+        except _USAGE_ERROR as exc:
+            if _is_help_request(exc) or extra.get("resilient_parsing"):
+                raise
+            exit_code = _usage_refusal(
+                exc,
+                wrapped,
+                _command_path(parent, wrapped),
+                _json_requested(wrapped, saved, parent),
+            )
+        else:
+            sub.meta.setdefault(_SEEN_CTXS, []).append(sub)
+            if not sub.resilient_parsing:
+                _check_inputs(sub, path_params)
+            return sub
+        # Outside the `except` block, so the exit carries no `__context__` holding Click's text.
+        raise typer.Exit(exit_code)
 
     wrapped.make_context = make_context
     if isinstance(cmd, TyperGroup):
         inner = type(cmd).resolve_command.__get__(wrapped)
 
         def resolve_command(ctx: Any, args: list[str]) -> Any:
-            name, found, rest = inner(ctx, args)
+            name, found, rest = _resolved(inner, ctx, args)
             return name, _record_contexts(found) if found is not None else found, rest
 
         wrapped.resolve_command = resolve_command
     return wrapped
+
+
+def _resolved(
+    resolve: Callable[[typer.Context, list[str]], _Resolved], ctx: typer.Context, args: list[str]
+) -> _Resolved:
+    """`resolve(ctx, args)`, with a plain usage error turned into `NoSuchCommand`.
+
+    A group calls this only with a word to look up, so a plain usage error here means no command
+    has that name (Click's own text for it holds the word).
+    """
+    try:
+        return resolve(ctx, args)
+    except _USAGE_ERROR as exc:
+        converted = as_unknown_command(exc)
+        if converted is exc:
+            raise
+    raise converted
 
 
 def _parsed_verbose(ctx: Any) -> bool:
@@ -204,16 +307,11 @@ def _command_name(ctx) -> str:
     """The user-facing command path of the leaf that failed: `report vault`, `scan`, `fit`.
 
     Built from the parsed descendant contexts, never from `command_path`: under `python -m decoy`
-    the root's program name is several words. The root and the hidden default commands
-    (`scan _scan`, `validate _gate`) are left out.
+    the root's program name is several words. The root is left out; `_public_path` is the one
+    formatter, shared with the parse-time path.
     """
     seen = ctx.meta.get(_SEEN_CTXS, [])
-    words = [
-        c.info_name
-        for c in seen
-        if c.parent is not None and c.info_name and not c.info_name.startswith("_")
-    ]
-    return " ".join(words) or "decoy"
+    return _public_path(c.info_name for c in seen if c.parent is not None)
 
 
 def _env_flag_text(variable: str) -> "SafeText":
@@ -256,8 +354,25 @@ class _GuardedGroup(TyperGroup):
     Click as before. A closed pipe (EPIPE) also goes to Click; every other `OSError` is a crash.
     """
 
+    def make_context(
+        self,
+        info_name: str | None,
+        args: list[str],
+        parent: typer.Context | None = None,
+        **extra: object,
+    ) -> typer.Context:
+        """Build the root context. A usage error here (a bad root option) is written as one."""
+        saved = list(args)
+        try:
+            return super().make_context(info_name, args, parent=parent, **extra)
+        except _USAGE_ERROR as exc:
+            if _is_help_request(exc) or extra.get("resilient_parsing"):
+                raise
+            exit_code = _usage_refusal(exc, self, "decoy", _json_requested(self, saved, parent))
+        raise typer.Exit(exit_code)
+
     def resolve_command(self, ctx: Any, args: list[str]) -> Any:
-        name, cmd, rest = super().resolve_command(ctx, args)
+        name, cmd, rest = _resolved(super().resolve_command, ctx, args)
         return name, _record_contexts(cmd) if cmd is not None else cmd, rest
 
     def invoke(self, ctx: Any) -> Any:
@@ -268,6 +383,13 @@ class _GuardedGroup(TyperGroup):
             return super().invoke(ctx)
         except _PASS_THROUGH:
             raise
+        except _USAGE_ERROR as exc:
+            # A usage error raised after parsing (an unknown command, a refusal in a command
+            # body). Parsing has finished, so `--json` is known here.
+            if _is_help_request(exc):
+                raise
+            owner = getattr(getattr(exc, "ctx", None), "command", None) or self
+            exit_code = _usage_refusal(exc, owner, _command_name(ctx), _parsed_json(ctx))
         except InputPathRefusal as refusal:
             # A file or folder the command line names that is not usable: not a crash, and shown
             # even under DECOY_DEBUG. Parsing has finished, so `--json` is known here.
