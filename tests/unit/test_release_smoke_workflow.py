@@ -607,7 +607,8 @@ def _bash_problems(text: str, spec: str) -> list[str]:
         problems.append("HEAD is not compared with the G3 SHA after the final install")
     for needle in (
         'test -n "$TAG_COMMIT"',
-        'test "$INSTALLED_COMMIT" = "$TAG_COMMIT"',
+        'test "$TAG_COMMIT" = "$ENGINE_COMMIT"',
+        'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"',
         'test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"',
         'test "$CLI_INSTALLED" = "decoy $RELEASE_VERSION"',
     ):
@@ -650,7 +651,8 @@ def _powershell_problems(text: str, spec: str) -> list[str]:
             problems.append(f"output assertion missing: {needle}")
     wheel = _first(cmds, "pip.exe install $wheel.FullName")
     for needle in (
-        "if ($installedCommit -ne $tagCommit) { throw",
+        "if ($tagCommit -ne $EngineCommit) { throw",
+        "if ($installedCommit -ne $EngineCommit) { throw",
         "if ($engineInstalled -ne $EngineVersion) { throw",
         'if ($cliInstalled -ne "decoy $ReleaseVersion") { throw',
     ):
@@ -699,7 +701,14 @@ _MUTATIONS = [
         "python -m venv .build\n",
         "python -m pip install build\n",
     ),
-    ("bash", "commit check dropped", 'test "$INSTALLED_COMMIT" = "$TAG_COMMIT"\n', ""),
+    ("bash", "commit check dropped", 'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"\n', ""),
+    (
+        "bash",
+        "expected commit from ls-remote",
+        'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"',
+        'test "$INSTALLED_COMMIT" = "$TAG_COMMIT"',
+    ),
+    ("bash", "recorded commit not compared", 'test "$TAG_COMMIT" = "$ENGINE_COMMIT"\n', ""),
     ("bash", "engine version check dropped", 'test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"\n', ""),
     ("powershell", "engine install commented out", _ENGINE_PS, "# " + _ENGINE_PS),
     ("powershell", "run commented out", _RUN_PS, "# " + _RUN_PS),
@@ -720,7 +729,19 @@ _MUTATIONS = [
     (
         "powershell",
         "engine commit unchecked",
+        "if ($installedCommit -ne $EngineCommit) { throw",
+        "if ($false) { throw",
+    ),
+    (
+        "powershell",
+        "expected commit from ls-remote",
+        "if ($installedCommit -ne $EngineCommit) { throw",
         "if ($installedCommit -ne $tagCommit) { throw",
+    ),
+    (
+        "powershell",
+        "recorded commit not compared",
+        "if ($tagCommit -ne $EngineCommit) { throw",
         "if ($false) { throw",
     ),
 ]

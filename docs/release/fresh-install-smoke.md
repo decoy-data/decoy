@@ -36,7 +36,9 @@ set -euo pipefail
 # 1. Clean checkout at the recorded G3 SHA.
 G3_SHA=<recorded G3 SHA>
 RELEASE_VERSION=<intended CLI release version>
-ENGINE_TAG=v0.28.16
+# From the readiness record (g3.engine_tag and g3.engine_commit), never from a fresh lookup.
+ENGINE_TAG=<g3.engine_tag>
+ENGINE_COMMIT=<g3.engine_commit>
 ENGINE_VERSION="${ENGINE_TAG#v}"
 git clone https://github.com/decoy-data/decoy.git
 cd decoy
@@ -66,7 +68,8 @@ test "$(git rev-parse HEAD)" = "$G3_SHA"
 TAG_COMMIT=$(git ls-remote https://github.com/decoy-data/decoy-engine "refs/tags/${ENGINE_TAG}^{}" | cut -f1)
 test -n "$TAG_COMMIT"
 INSTALLED_COMMIT=$(.smoke/bin/python -I -c 'import importlib.metadata as m, json; print(json.loads(m.distribution("decoy-engine").read_text("direct_url.json"))["vcs_info"]["commit_id"])')
-test "$INSTALLED_COMMIT" = "$TAG_COMMIT"
+test "$TAG_COMMIT" = "$ENGINE_COMMIT"
+test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"
 ENGINE_INSTALLED=$(.smoke/bin/python -I -c 'import importlib.metadata as m; print(m.version("decoy-engine"))')
 test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"
 CLI_INSTALLED=$(.smoke/bin/decoy --version)
@@ -104,7 +107,9 @@ function Capture { param([scriptblock]$Cmd) $out = & $Cmd; if ($LASTEXITCODE -ne
 # 1. Clean checkout at the recorded G3 SHA.
 $G3Sha = "<recorded G3 SHA>"
 $ReleaseVersion = "<intended CLI release version>"
-$EngineTag = "v0.28.16"
+# From the readiness record (g3.engine_tag and g3.engine_commit), never from a fresh lookup.
+$EngineTag = "<g3.engine_tag>"
+$EngineCommit = "<g3.engine_commit>"
 $EngineVersion = $EngineTag.TrimStart("v")
 Step { git clone https://github.com/decoy-data/decoy.git }
 Set-Location decoy
@@ -133,7 +138,8 @@ if ((Capture { git rev-parse HEAD }) -ne $G3Sha) { throw "HEAD is not the G3 SHA
 $tagCommit = ((Capture { git ls-remote https://github.com/decoy-data/decoy-engine "refs/tags/$EngineTag^{}" }) -split "\s+")[0]
 if (-not $tagCommit) { throw "the D-4 tag did not peel to a commit" }
 $installedCommit = Capture { .\.smoke\Scripts\python.exe -I -c "import importlib.metadata as m, json; print(json.loads(m.distribution('decoy-engine').read_text('direct_url.json'))['vcs_info']['commit_id'])" }
-if ($installedCommit -ne $tagCommit) { throw "engine commit $installedCommit is not the peeled D-4 tag $tagCommit" }
+if ($tagCommit -ne $EngineCommit) { throw "the tag now peels to $tagCommit, not the recorded $EngineCommit" }
+if ($installedCommit -ne $EngineCommit) { throw "engine commit $installedCommit is not the recorded $EngineCommit" }
 $engineInstalled = Capture { .\.smoke\Scripts\python.exe -I -c "import importlib.metadata as m; print(m.version('decoy-engine'))" }
 if ($engineInstalled -ne $EngineVersion) { throw "engine version $engineInstalled is not $EngineVersion" }
 $cliInstalled = Capture { .\.smoke\Scripts\decoy.exe --version }
