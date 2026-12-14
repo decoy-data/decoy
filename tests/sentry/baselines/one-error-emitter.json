@@ -2,9 +2,6 @@
  "sentry_id": "one-error-emitter",
  "created_in": "CL0",
  "entries": {
-  "__main__.py::_GuardedGroup.invoke::dec8095fcf36": {
-   "reason": "legacy error site recorded when the one error emitter landed; converts to emit_error and leaves this baseline, never joins it"
-  },
   "__main__.py::_root::b2f1d2b2f3a5": {
    "reason": "legacy raw typer.echo(err=True) line recorded when this shape joined the ratchet; converts to emit_error and leaves this baseline, never joins it"
   },

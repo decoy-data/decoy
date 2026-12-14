@@ -192,7 +192,7 @@ def _guarded_boom() -> typer.Typer:
 def test_unknown_debug_value_leaves_debug_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DECOY_DEBUG", "maybe")
     result = CliRunner().invoke(_guarded_boom(), ["boom"])
-    assert result.exit_code == 1
+    assert result.exit_code == 3
     assert "internal error (RuntimeError)" in result.output
     assert "CANARY-123" not in result.output
 

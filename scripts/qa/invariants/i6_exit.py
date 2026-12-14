@@ -28,7 +28,7 @@ from decoy.cli.exit_codes import (
 )
 
 INTERRUPTED = 130
-# The product's crash form, with and without `--verbose` (src/decoy/__main__.py:154 and :187).
+# The product's crash form, with and without `--verbose` (`_GuardedGroup.invoke` in src/decoy/__main__.py).
 _CRASH = re.compile(r"error: internal error \(\w+\)")
 _REFUSAL = re.compile(r"error: \S")
 # The CLI has no one printed form for exit 4 or for a blocking warning, so the documented forms are
@@ -124,6 +124,8 @@ def classify(
         ok = _has_form(both, _WARNING_FORMS) and "Traceback (most recent call last)" not in both
         return Verdict("warning", not ok, "" if ok else "no-warning-form")
     if code == EXIT_RUNTIME:
+        if _CRASH.search(stderr) or "Traceback (most recent call last)" in stderr:
+            return Verdict("crash", True, "crash")
         ok = cell in FAULT_CELLS and atomic_ok
         return Verdict("runtime", not ok, "" if ok else "runtime-outside-fault-cell")
     if code == EXIT_FINDINGS:
