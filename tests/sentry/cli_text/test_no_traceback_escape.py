@@ -12,10 +12,14 @@ one-command app ignores `cls`), then run the real root app for the usage-error e
 
 from __future__ import annotations
 
+import ast
 import errno
+import json
 import os
 import subprocess
 import sys
+from pathlib import Path
+from unittest import mock
 
 import pytest
 import typer
@@ -335,3 +339,166 @@ def test_real_app_verbose_state_does_not_leak_between_invocations(monkeypatch, t
     assert "Traceback" in loud.output
     assert "Traceback" not in quiet.output
     assert "Traceback" in loud_again.output
+
+
+# DECOY_DEBUG: one predicate, an unknown spelling is off -------------------------------------
+
+
+def test_an_unknown_debug_spelling_is_the_one_line_crash(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DECOY_DEBUG", "maybe")
+    result = _run(RuntimeError(CANARY))
+    assert result.exit_code == 3
+    assert "Traceback" not in result.output
+    assert CANARY not in result.output
+    assert "internal error (RuntimeError)" in result.output
+
+
+# Crash output: one owner, one stdout claim --------------------------------------------------
+
+_SCHEMA_JSON = ["--no-update-check", "schema", "--json"]
+
+
+def test_debug_crash_with_json_still_writes_one_failure_document(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DECOY_DEBUG", "1")
+    with mock.patch("decoy.cli.schema.emit_json", side_effect=ValueError(CANARY)):
+        result = runner.invoke(app, _SCHEMA_JSON)
+    assert isinstance(result.exception, ValueError)
+    assert str(result.exception) == CANARY
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["code"] == "internal_error"
+    assert CANARY not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "write_error",
+    [OSError(errno.ENOSPC, "x"), BrokenPipeError(errno.EPIPE, "x")],
+    ids=["enospc", "epipe"],
+)
+def test_a_failed_fallback_write_cannot_leak_the_original_error(write_error: OSError) -> None:
+    group = typer.main.get_command(app)
+    with (
+        mock.patch("decoy.cli.schema.emit_json", side_effect=ValueError(CANARY)),
+        mock.patch("decoy.ui.output.emit_json", side_effect=write_error),
+        pytest.raises(typer.Exit) as caught,
+        group.make_context("decoy", _SCHEMA_JSON) as ctx,
+    ):
+        group.invoke(ctx)
+    assert caught.value.exit_code == 3
+    assert caught.value.__cause__ is None
+    assert caught.value.__context__ is None
+
+
+@pytest.mark.parametrize(
+    "write_error",
+    [OSError(errno.ENOSPC, "x"), BrokenPipeError(errno.EPIPE, "x")],
+    ids=["enospc", "epipe"],
+)
+def test_a_failed_fallback_write_still_prints_the_one_line(write_error: OSError) -> None:
+    with (
+        mock.patch("decoy.cli.schema.emit_json", side_effect=ValueError(CANARY)),
+        mock.patch("decoy.ui.output.emit_json", side_effect=write_error),
+    ):
+        result = runner.invoke(app, _SCHEMA_JSON)
+    assert result.exit_code == 3
+    assert "internal error (ValueError)" in result.stderr
+    assert "Traceback" not in result.stderr
+    assert CANARY not in result.output
+
+
+def test_a_claimed_stdout_gets_no_second_document(capsys: pytest.CaptureFixture[str]) -> None:
+    from decoy.__main__ import _report_crash
+    from decoy.ui.output import emit_json, reset_json_stdout, setup_output
+
+    reset_json_stdout()
+    emit_json(setup_output(json_=True, quiet=False, verbose=False), {"status": "ok"})
+    try:
+        raise RuntimeError(CANARY)
+    except RuntimeError:
+        _report_crash("RuntimeError", command="x", json_=True, verbose=False, debug=False)
+    captured = capsys.readouterr()
+    assert captured.out == '{"status": "ok"}\n'
+    assert "internal error (RuntimeError)" in captured.err
+    assert CANARY not in captured.err
+
+
+# Allowlist: the only places `__main__` may print a traceback or write crash output ----------
+
+_MAIN = Path(__file__).resolve().parents[3] / "src" / "decoy" / "__main__.py"
+
+
+def _functions(tree: ast.Module) -> dict[str, ast.FunctionDef]:
+    """Module functions by name and class methods as `Class.method`."""
+    found: dict[str, ast.FunctionDef] = {}
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            found[node.name] = node
+        elif isinstance(node, ast.ClassDef):
+            for item in node.body:
+                if isinstance(item, ast.FunctionDef):
+                    found[f"{node.name}.{item.name}"] = item
+    return found
+
+
+def _callee(call: ast.Call) -> str:
+    return ast.unparse(call.func)
+
+
+def _is_suppress(node: ast.With) -> bool:
+    return all(
+        isinstance(item.context_expr, ast.Call)
+        and _callee(item.context_expr) == "contextlib.suppress"
+        for item in node.items
+    )
+
+
+def _unsuppressed_calls(node: ast.AST) -> list[str]:
+    """Callee names under `node`, skipping the body of every `contextlib.suppress` block."""
+    names: list[str] = []
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.With) and _is_suppress(child):
+            continue
+        if isinstance(child, ast.Call):
+            names.append(_callee(child))
+        names.extend(_unsuppressed_calls(child))
+    return names
+
+
+def test_only_the_crash_owner_and_the_debug_boundary_print_a_traceback() -> None:
+    tree = ast.parse(_MAIN.read_text(encoding="utf-8"))
+    printers = {"print_traceback", "sys.excepthook", "traceback.print_exc", "print_exception"}
+    owners: dict[str, set[str]] = {}
+    for name, func in _functions(tree).items():
+        for node in ast.walk(func):
+            if isinstance(node, ast.Call) and _callee(node) in printers:
+                owners.setdefault(name, set()).add(_callee(node))
+    assert owners == {
+        "_report_crash": {"print_traceback"},
+        "_ProcessApp.__call__": {"sys.excepthook"},
+    }
+
+
+def test_the_boundary_prints_a_traceback_only_behind_the_debug_predicate() -> None:
+    func = _functions(ast.parse(_MAIN.read_text(encoding="utf-8")))["_ProcessApp.__call__"]
+    guarded = [
+        node
+        for node in ast.walk(func)
+        if isinstance(node, ast.If) and ast.unparse(node.test) == "_debug_on()"
+    ]
+    assert len(guarded) == 1
+    inside = [
+        _callee(n) for stmt in guarded[0].body for n in ast.walk(stmt) if isinstance(n, ast.Call)
+    ]
+    assert "sys.excepthook" in inside
+    outside = [
+        _callee(n) for stmt in guarded[0].orelse for n in ast.walk(stmt) if isinstance(n, ast.Call)
+    ]
+    assert "sys.excepthook" not in outside
+
+
+def test_the_crash_owner_cannot_raise() -> None:
+    func = _functions(ast.parse(_MAIN.read_text(encoding="utf-8")))["_report_crash"]
+    assert not any(isinstance(n, ast.Raise) for n in ast.walk(func))
+    assert set(_unsuppressed_calls(func)) <= {"json_stdout_claimed"}

@@ -14,7 +14,14 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.ui.output import OutputMode, OutputState, emit_json_document
+from decoy.ui.output import (
+    OutputMode,
+    OutputState,
+    emit_json,
+    emit_json_document,
+    json_stdout_claimed,
+    reset_json_stdout,
+)
 
 
 def _state(mode: OutputMode) -> OutputState:
@@ -89,3 +96,50 @@ def test_streamed_scan_stdout_bytes_are_one_compact_ascii_line(tmp_path: Path) -
     assert out == json.dumps(json.loads(out)) + "\n"
     assert "\\u00e9" in out
     assert out.isascii()
+
+
+# The stdout claim the crash guard reads ---------------------------------------------------
+
+
+class _FailingStdout:
+    """A stdout whose write fails. `fileno()` raises so nothing can reach a real descriptor."""
+
+    def write(self, text: str) -> int:
+        raise OSError(28, "no space")
+
+    def flush(self) -> None:
+        raise OSError(28, "no space")
+
+    def fileno(self) -> int:
+        raise OSError("no descriptor")
+
+
+def test_an_encoder_failure_leaves_stdout_unclaimed(monkeypatch: pytest.MonkeyPatch) -> None:
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdout", out)
+    reset_json_stdout()
+    with pytest.raises(TypeError):
+        emit_json(_state(OutputMode.json), {(1, 2): 0})
+    assert out.getvalue() == ""
+    assert json_stdout_claimed() is False
+
+
+def test_a_failed_write_claims_stdout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("sys.stdout", _FailingStdout())
+    reset_json_stdout()
+    with pytest.raises(OSError):
+        emit_json(_state(OutputMode.json), {"a": 1})
+    assert json_stdout_claimed() is True
+
+
+def test_a_complete_write_claims_stdout_and_reset_clears_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdout", out)
+    reset_json_stdout()
+    emit_json(_state(OutputMode.json), {"a": 1})
+    assert out.getvalue() == '{"a": 1}\n'
+    assert json_stdout_claimed() is True
+    reset_json_stdout()
+    assert json_stdout_claimed() is False

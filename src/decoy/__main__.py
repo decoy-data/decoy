@@ -5,8 +5,10 @@ The Typer app is exported as `app` so the project script in pyproject.toml
 through `if __name__ == "__main__":`.
 """
 
+import contextlib
 import copy
 import errno
+import io
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -53,13 +55,13 @@ from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.validate import validate_app
 from decoy.ui.output import (
-    documents_written,
     emit_error,
+    json_stdout_claimed,
     print_traceback,
-    reset_documents_written,
+    reset_json_stdout,
     setup_output,
 )
-from decoy.ui.theme import error, hint
+from decoy.ui.theme import hint
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -275,28 +277,83 @@ def _env_flag_report(exc: Exception) -> "tuple[SafeText, str, int] | None":
     The engine text names the variable, never its value. The import is lazy so a normal run
     never pays for it; a failed import or classification must not replace the original failure.
     """
-    try:
+    with contextlib.suppress(Exception):
         from decoy_engine.errors import EnvFlagError
 
-        if not isinstance(exc, EnvFlagError):
-            return None
-        return _env_flag_text(exc.variable), exc.code, exit_code_for(exc)
-    except Exception:
-        return None
+        if isinstance(exc, EnvFlagError):
+            return _env_flag_text(exc.variable), exc.code, exit_code_for(exc)
+    return None
 
 
 def _is_closed_pipe(exc: Exception) -> bool:
     return isinstance(exc, OSError) and exc.errno == errno.EPIPE
 
 
-def _emit_crash_document(state: Any, ctx: Any, name: str) -> None:
-    """Write one value-free failure document when `--json` was parsed and none is out yet.
+_VERBOSE_HINT = "rerun with --verbose for the full traceback."
 
-    A caller that parses stdout still gets JSON after a crash. Once a document is written
-    this does nothing: never a second one.
+
+def _debug_on() -> bool:
+    # A traceback can hold row data, so an unknown spelling leaves debug off. Cannot raise.
+    return safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
+
+
+def _settle_stdout() -> None:
+    """Flush stdout now, so Python's flush at exit cannot fail.
+
+    A flush that failed (a full disk) leaves the bytes in the buffer. Python retries at exit,
+    prints the OSError and exits 120. So the failed stream is closed (its buffered bytes are
+    dropped) and a memory buffer takes its place. The process is about to exit with the crash
+    code, and the dropped bytes are the output that could not be written anyway.
     """
-    if _parsed_json(ctx) and documents_written() == 0:
-        emit_error(state, _command_name(ctx), f"internal error ({name})", code="internal_error")
+    try:
+        sys.stdout.flush()
+    except OSError:
+        failed, sys.stdout = sys.stdout, io.StringIO()
+        with contextlib.suppress(Exception):
+            failed.close()
+
+
+def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug: bool) -> None:
+    """Every byte a crash writes. Never raises: a failed step is dropped, not chained.
+
+    Call it inside the `except` block (the `--verbose` traceback reads the active exception).
+    """
+    message = f"internal error ({name})"
+    if json_ and not json_stdout_claimed():
+        with contextlib.suppress(Exception):
+            state = setup_output(json_=True, quiet=False, verbose=False)
+            emit_error(state, command, message, code="internal_error")
+    with contextlib.suppress(Exception):
+        _settle_stdout()
+    if debug:
+        return  # the caller re-raises; the process boundary prints the traceback
+    with contextlib.suppress(Exception):
+        state = setup_output(json_=False, quiet=False, verbose=verbose)
+        emit_error(state, command, message, hint=_VERBOSE_HINT)
+        if verbose:
+            state.err_console.print(
+                hint("(--verbose: traceback below; diagnostic output may contain row data)")
+            )
+            print_traceback(state)
+
+
+def _handle_unexpected(exc: Exception, ctx) -> int | None:
+    """Report an exception no command caught. The exit code, or None to re-raise (debug)."""
+    debug = _debug_on()
+    flag = None if debug else _env_flag_report(exc)
+    if flag is not None:
+        message, code, exit_code = flag
+        state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=_parsed_verbose(ctx))
+        emit_error(state, _command_name(ctx), message, code=code)
+        return exit_code
+    _report_crash(
+        type(exc).__name__,
+        command=_command_name(ctx),
+        json_=_parsed_json(ctx),
+        verbose=_parsed_verbose(ctx),
+        debug=debug,
+    )
+    return None if debug else _EXIT_CRASH
 
 
 class _GuardedGroup(TyperGroup):
@@ -314,10 +371,7 @@ class _GuardedGroup(TyperGroup):
         return name, _record_contexts(cmd) if cmd is not None else cmd, rest
 
     def invoke(self, ctx: Any) -> Any:
-        # Read here, in the crash handler, so it cannot raise. Tracebacks can hold row data,
-        # so an unknown spelling leaves debug off.
-        debug = safe_env_flag("DECOY_DEBUG", default=False, unknown=False)
-        reset_documents_written()
+        reset_json_stdout()
         try:
             return super().invoke(ctx)
         except (KeyboardInterrupt, typer.Abort) as exc:
@@ -337,30 +391,12 @@ class _GuardedGroup(TyperGroup):
             emit_error(state, _command_name(ctx), message_of(refusal), code=refusal.code)
             exit_code = exit_code_for(refusal)
         except Exception as exc:
-            if debug or _is_closed_pipe(exc):
+            if _is_closed_pipe(exc):
                 raise
-            verbose = _parsed_verbose(ctx)
-            # An engine flag with an unknown spelling is the user's to fix, not a crash: show
-            # the variable name and code. Decided before anything prints; any failure while
-            # deciding falls back to the plain crash line below.
-            flag = _env_flag_report(exc)
-            state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=verbose)
-            if flag is not None:
-                message, code, exit_code = flag
-                emit_error(state, _command_name(ctx), message, code=code)
-            else:
-                exit_code = _EXIT_CRASH
-                name = type(exc).__name__
-                _emit_crash_document(state, ctx, name)
-                state.err_console.print(error("error:"), f"internal error ({name})")
-                state.err_console.print(
-                    " ", hint("hint:"), "rerun with --verbose for the full traceback."
-                )
-                if verbose:
-                    state.err_console.print(
-                        hint("(--verbose: traceback below; diagnostic output may contain row data)")
-                    )
-                    print_traceback(state)
+            crash_exit = _handle_unexpected(exc, ctx)
+            if crash_exit is None:
+                raise  # DECOY_DEBUG: the document is out, the traceback is the boundary's
+            exit_code = crash_exit
         # Raised outside the `except` block so the safe exit carries neither the original
         # exception as __cause__ nor as __context__.
         raise typer.Exit(exit_code)
@@ -384,11 +420,16 @@ class _ProcessApp(typer.Typer):
     `CliRunner` do not pass here and still see the original exception.
     """
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    def __call__(self, *args: object, **kwargs: object) -> object:
         try:
             return super().__call__(*args, **kwargs)
-        except Exception:
-            sys.excepthook(*sys.exc_info())
+        except Exception as exc:
+            if _debug_on():
+                sys.excepthook(*sys.exc_info())
+            else:
+                _report_crash(
+                    type(exc).__name__, command="decoy", json_=False, verbose=False, debug=False
+                )
             sys.exit(_EXIT_CRASH)
 
 

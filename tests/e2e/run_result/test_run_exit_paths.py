@@ -357,3 +357,17 @@ def test_an_explicit_flag_wins_over_the_environment_for_the_exit(tmp_path: Path)
         env={"DECOY_MASTER_KEY": "also-bad"},
     )
     assert result.exit_code == 2, result.output
+
+
+def test_an_encoder_failure_still_leaves_one_failure_document(monkeypatch) -> None:
+    # json.dumps raises before any byte is written, so the guard's document is the only one.
+    monkeypatch.delenv("DECOY_DEBUG", raising=False)
+    from decoy_engine import PipelineConfig
+
+    with mock.patch.object(PipelineConfig, "model_json_schema", return_value={(1, 2): 0}):
+        result = runner.invoke(app, ["--no-update-check", "schema", "--json"])
+    assert result.exit_code == 3
+    document = json.loads(result.stdout)
+    assert document["status"] == "error"
+    assert document["code"] == "internal_error"
+    assert "internal error (TypeError)" in result.stderr

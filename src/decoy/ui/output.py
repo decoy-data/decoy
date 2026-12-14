@@ -200,18 +200,19 @@ def json_cell(value: object) -> str:
     return str(value)
 
 
-# How many `--json` documents this process has written to stdout. The crash guard reads it so
-# a late crash adds a failure document only when none was written, never a second one.
-_documents_written = 0
+# Whether this invocation has handed a `--json` document to stdout. Set after the payload
+# serialized and before the first byte is written. From then on bytes may be out, so the crash
+# guard writes its failure document only while this is False.
+_stdout_claimed = False
 
 
-def reset_documents_written() -> None:
-    global _documents_written
-    _documents_written = 0
+def reset_json_stdout() -> None:
+    global _stdout_claimed
+    _stdout_claimed = False
 
 
-def documents_written() -> int:
-    return _documents_written
+def json_stdout_claimed() -> bool:
+    return _stdout_claimed
 
 
 def emit_json(state: OutputState, payload: dict) -> None:
@@ -221,9 +222,10 @@ def emit_json(state: OutputState, payload: dict) -> None:
     want human output write through `state.console.print(...)` themselves.
     """
     if state.mode is OutputMode.json:
-        global _documents_written
-        _documents_written += 1
-        sys.stdout.write(_json.dumps(payload, default=json_cell) + "\n")
+        global _stdout_claimed
+        text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
+        _stdout_claimed = True
+        sys.stdout.write(text)
         sys.stdout.flush()
 
 

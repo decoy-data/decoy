@@ -16,6 +16,7 @@ Reference: README "Exit codes" section, ``decoy explain exit-codes``.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -132,3 +133,122 @@ def test_debug_crash_keeps_the_traceback_and_exits_with_the_crash_code(
     assert done.returncode == exit_codes._EXIT_CRASH == 3
     assert "Traceback (most recent call last)" in done.stderr
     assert "zz_marker_boom" in done.stderr
+
+
+_JSON_CRASH_SHIM = (
+    "import decoy.cli.schema as m\n"
+    "def boom(*a, **k):\n"
+    "    raise RuntimeError('zz_marker_boom')\n"
+    "m.emit_json = boom\n"
+)
+
+
+def _run_cli(
+    tmp_path: Path, shim: str, args: list[str], env_extra: dict[str, str], entry: list[str]
+):
+    (tmp_path / "sitecustomize.py").write_text(shim, encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "DECOY_DEBUG"}
+    env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), env.get("PYTHONPATH", "")])
+    env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, *entry, *args], capture_output=True, text=True, env=env, check=False
+    )
+
+
+@pytest.mark.parametrize("entry", sorted(_ENTRY_POINTS))
+def test_debug_json_crash_writes_one_document_then_keeps_the_traceback(
+    entry: str, tmp_path: Path
+) -> None:
+    done = _run_cli(
+        tmp_path,
+        _JSON_CRASH_SHIM,
+        ["--no-update-check", "schema", "--json"],
+        {"DECOY_DEBUG": "1"},
+        _ENTRY_POINTS[entry],
+    )
+    assert done.returncode == 3
+    document = json.loads(done.stdout)
+    assert document["code"] == "internal_error"
+    assert "Traceback (most recent call last)" in done.stderr
+    assert "zz_marker_boom" in done.stderr
+
+
+_CRASH_PLAIN_SHIM = (
+    "import decoy.cli.schema as m\n"
+    "def boom(*a, **k):\n"
+    "    raise ValueError('zz_row_canary')\n"
+    "m.emit_json = boom\n"
+)
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs /dev/full")
+@pytest.mark.parametrize("unbuffered", [False, True], ids=["buffered", "unbuffered"])
+def test_a_full_disk_on_stdout_still_exits_3_without_a_traceback(
+    unbuffered: bool, tmp_path: Path
+) -> None:
+    env = {"PYTHONUNBUFFERED": "1"} if unbuffered else {}
+    with Path("/dev/full").open("wb") as full:
+        (tmp_path / "sitecustomize.py").write_text(_CRASH_PLAIN_SHIM, encoding="utf-8")
+        run_env = {
+            k: v for k, v in os.environ.items() if k not in ("DECOY_DEBUG", "PYTHONUNBUFFERED")
+        }
+        run_env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), run_env.get("PYTHONPATH", "")])
+        run_env.update(env)
+        done = subprocess.run(
+            [sys.executable, "-m", "decoy", "--no-update-check", "schema", "--json"],
+            stdout=full,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=run_env,
+            check=False,
+        )
+    assert done.returncode == 3
+    assert "internal error (ValueError)" in done.stderr
+    for forbidden in ("Traceback", "zz_row_canary", "Errno", "Exception ignored"):
+        assert forbidden not in done.stderr
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs /dev/full")
+def test_a_full_disk_under_debug_exits_3_and_keeps_the_traceback(tmp_path: Path) -> None:
+    with Path("/dev/full").open("wb") as full:
+        (tmp_path / "sitecustomize.py").write_text(_CRASH_PLAIN_SHIM, encoding="utf-8")
+        run_env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+        run_env["PYTHONPATH"] = os.pathsep.join([str(tmp_path), run_env.get("PYTHONPATH", "")])
+        run_env["DECOY_DEBUG"] = "1"
+        done = subprocess.run(
+            [sys.executable, "-m", "decoy", "--no-update-check", "schema", "--json"],
+            stdout=full,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=run_env,
+            check=False,
+        )
+    assert done.returncode == 3
+    assert "Traceback (most recent call last)" in done.stderr
+
+
+_INVOKE_SHIM = (
+    "import decoy.__main__ as m\n"
+    "def boom(self, ctx):\n"
+    "    raise RuntimeError('zz_marker_boom')\n"
+    "m._GuardedGroup.invoke = boom\n"
+)
+
+
+@pytest.mark.parametrize("debug", [None, "maybe"], ids=["unset", "unknown"])
+def test_a_failure_outside_the_guard_prints_no_traceback_without_debug(
+    debug: str | None, tmp_path: Path
+) -> None:
+    done = _run_cli(
+        tmp_path,
+        _INVOKE_SHIM,
+        ["--no-update-check", "schema"],
+        {} if debug is None else {"DECOY_DEBUG": debug},
+        _ENTRY_POINTS[
+            "console_script"
+        ],  # `-m decoy` re-runs the module, so the patch would not hold
+    )
+    assert done.returncode == 3
+    assert "internal error (RuntimeError)" in done.stderr
+    assert "Traceback" not in done.stderr
+    assert "zz_marker_boom" not in done.stderr
