@@ -73,15 +73,15 @@ _MODELS = {
 
 
 def _ner(cwd: Path) -> str:
-    return f"id,body\n1,{se.NER_EXPECTED}\n"
+    return f'"id","body"\n"1","{se.NER_EXPECTED}"\n'
 
 
 def _geo(cwd: Path) -> str:
-    return "pos\n" + f"{se.GEO_CELL}\n" * 5
+    return '"pos"\n' + f'"{se.GEO_CELL}"\n' * 5
 
 
 def _shift(cwd: Path) -> str:
-    return "day\n2024-02-29\n"
+    return '"day"\n"2024-02-29"\n'
 
 
 def _people(cwd: Path) -> str:
@@ -159,9 +159,9 @@ def test_date_shift_and_mimesis_are_keyed_with_a_private_secret(tmp_path):
     slot.mimesis()
     keyed = [r for r in slot.runs if "--mask-secret" in r]
     assert len(keyed) == 3  # one date shift run and two Mimesis runs
-    for name in ("date_shift-secret", "mimesis-secret"):
-        mode = (tmp_path / name).stat().st_mode & 0o777
-        assert mode == 0o600
+    secret = tmp_path / "smoke-test-secret"
+    assert secret.stat().st_mode & 0o777 == 0o600
+    assert {r[r.index("--mask-secret") + 1] for r in keyed} == {f"file:{secret}"}
 
 
 def test_mimesis_fails_when_a_provider_is_not_bound_or_two_runs_differ(tmp_path):

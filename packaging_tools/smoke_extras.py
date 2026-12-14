@@ -8,6 +8,8 @@ Fixtures are synthetic. The mask secret is a fixed test value in a private file 
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import os
 import shutil
@@ -88,12 +90,12 @@ class ExtraChecks:
 
     def ner(self) -> None:
         out = self._pipeline("ner", "id,body\n" + f'1,"{NER_TEXT}"\n', "smoke_ner_failed")
-        if out != f"id,body\n1,{NER_EXPECTED}\n":
+        if out != [["id", "body"], ["1", NER_EXPECTED]]:
             raise StepFailed("smoke_ner_failed")
 
     def geo(self) -> None:
-        csv = "pos\n" + f'"{GEO_POINT}"\n' * 5
-        if self._pipeline("geo", csv, "smoke_geo_failed") != "pos\n" + f"{GEO_CELL}\n" * 5:
+        points = "pos\n" + f'"{GEO_POINT}"\n' * 5
+        if self._pipeline("geo", points, "smoke_geo_failed") != [["pos"], *[[GEO_CELL]] * 5]:
             raise StepFailed("smoke_geo_failed")
 
     def imports(self) -> None:
@@ -105,7 +107,7 @@ class ExtraChecks:
         out = self._pipeline(
             "date_shift", "day\n2024-02-28\n", "smoke_date_shift_failed", keyed=True
         )
-        if out != "day\n2024-02-29\n":
+        if out != [["day"], ["2024-02-29"]]:
             raise StepFailed("smoke_date_shift_failed")
 
     def mimesis(self) -> None:
@@ -115,10 +117,12 @@ class ExtraChecks:
         header = "name,first,last,full,email"
         rows = "\n".join(f"n{n},f{n},l{n},p{n},e{n}@example.invalid" for n in range(1, 6))
         outputs = [
-            self._pipeline("mimesis", f"{header}\n{rows}\n", "smoke_mimesis_failed", keyed=True)
-            for _ in range(2)
+            self._pipeline(
+                "mimesis", f"{header}\n{rows}\n", "smoke_mimesis_failed", keyed=True, attempt=n
+            )
+            for n in (1, 2)
         ]
-        if outputs[0] != outputs[1] or outputs[0].count("\n") != 6:
+        if outputs[0] != outputs[1] or len(outputs[0]) != 6:
             raise StepFailed("smoke_mimesis_failed")
 
     def slot_verify(self) -> None:
@@ -130,20 +134,29 @@ class ExtraChecks:
         if run.returncode != 0 or "OK: bundle manifest verified" not in run.stdout:
             raise StepFailed("smoke_slot_dirty")
 
-    def _pipeline(self, name: str, csv: str, code: str, *, keyed: bool = False) -> str:
-        """Run `smoke/<name>.yaml` on ``csv`` and return the one output file's text."""
-        work = self._workdir(name)
+    def _pipeline(
+        self, name: str, text: str, code: str, *, keyed: bool = False, attempt: int = 1
+    ) -> list[list[str]]:
+        """Run `smoke/<name>.yaml` on the CSV ``text`` and return the one output file's rows. The
+        engine quotes every cell, so rows are compared after parsing, not as bytes. Each attempt
+        gets its own folder, so a second run of the same pipeline starts clean."""
+        work = self._workdir(f"{name}-{attempt}")
         shutil.copyfile(SMOKE_DIR / f"{name}.yaml", work / f"{name}.yaml")
-        (work / "input.csv").write_text(csv, encoding="utf-8")
+        (work / "input.csv").write_text(text, encoding="utf-8")
         args = ["run", f"{name}.yaml", "--json"]
         if keyed:
-            secret = self.root / f"{name}-secret"
-            fd = os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                handle.write(TEST_SECRET)
-            args += ["--mask-secret", f"file:{secret}"]
+            args += ["--mask-secret", f"file:{self._test_secret()}"]
         run = self._decoy(*args, cwd=work)
         written = run_outputs(run.stdout, work) if run.returncode == 0 else None
         if written is None or len(written) != 1:
             raise StepFailed(code)
-        return written[0].read_text(encoding="utf-8")
+        return list(csv.reader(io.StringIO(written[0].read_text(encoding="utf-8"))))
+
+    def _test_secret(self) -> Path:
+        """The fixed test secret in a private file under the temp root, written once."""
+        secret = self.root / "smoke-test-secret"
+        if not secret.exists():
+            fd = os.open(secret, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(TEST_SECRET)
+        return secret
