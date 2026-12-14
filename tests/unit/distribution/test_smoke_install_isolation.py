@@ -92,7 +92,7 @@ def calls(tmp_path_factory, monkeypatch):
             # A child that resolves its pin pair in the LIVE checkout (as it did on CI, where the
             # editable install won the import). The smoke must not depend on such a probe.
             return subprocess.CompletedProcess(argv, 0, "\n".join(map(str, seen.pins)) + "\n", "")
-        if "packaging_tools.build_bundle" in argv:
+        if "packaging_tools.smoke_stage" in argv:
             raise subprocess.CalledProcessError(1, argv)
         if "packaging_tools.make_version_document" in argv:
             return subprocess.CompletedProcess(argv, 0)
@@ -162,7 +162,7 @@ def test_relative_paths_become_absolute_before_any_child_process_sees_them(
     for argv, kwargs in calls.runs:
         if argv[0] == "uv":
             assert Path(argv[argv.index("-o") + 1]).is_absolute()
-        if "packaging_tools.build_bundle" in argv:
+        if "packaging_tools.smoke_stage" in argv:
             for flag in ("--python", "--wheels", "--out"):
                 assert Path(argv[argv.index(flag) + 1]).is_absolute(), flag
         if kwargs.get("cwd") is not None:
@@ -338,7 +338,7 @@ def test_a_working_tree_notice_that_differs_from_the_index_does_not_reach_the_bu
     git = _git_repo(repo)
     (repo / "packaging_tools").mkdir()
     (repo / "packaging_tools" / "__init__.py").write_text("")
-    (repo / "packaging_tools" / "build_bundle.py").write_text(
+    (repo / "packaging_tools" / "smoke_stage.py").write_text(
         "import sys\n"
         "from pathlib import Path\n"
         "out = Path(sys.argv[sys.argv.index('--out') + 1])\n"

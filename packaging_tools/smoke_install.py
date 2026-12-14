@@ -19,7 +19,10 @@ Run (from the decoy repo root), e.g.:
         --wheels /path/to/wheels-with-full-closure
 
 ``--wheels`` must hold the decoy-cli / decoy-engine / decoy-engine-native wheels AND
-their full dependency closure (the release pipeline populates this; see README). A
+their full dependency closure, including the pinned NER model wheel (the release pipeline
+populates this; see README). ``--python`` must be the pinned CPython exactly, and bash and uv must
+be on PATH. Bundles are built by `packaging_tools.smoke_stage` through `_rel_inputs.stage` and
+`finish_bundle`, the one signing path, and a missing input stops the run with its name. A
 0.2.0 decoy-cli wheel is built from the current tree for the upgrade leg.
 
 Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The install.sh
@@ -200,10 +203,13 @@ def _tool_env(key: Path, source: Path) -> dict[str, str]:
 
 
 def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path, source: Path) -> None:
+    """Build and sign one bundle through `packaging_tools.smoke_stage`, which uses the one signing
+    path (`_rel_inputs.stage`, then `finish_bundle`). It runs from the staged ``source``, so the
+    bundle is built from the git index, never the working tree."""
     subprocess.run(
-        [sys.executable, "-m", "packaging_tools.build_bundle",
+        [sys.executable, "-m", "packaging_tools.smoke_stage",
          "--version", version, "--target", "linux-x86_64",
-         "--python", str(python_src), "--wheels", str(wheels), "--out", str(out), "--sign"],
+         "--python", str(python_src), "--wheels", str(wheels), "--out", str(out)],
         cwd=source, env=_tool_env(key, source), check=True,
     )  # fmt: skip
 
