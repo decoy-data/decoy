@@ -19,7 +19,7 @@ Each item ends with a rank tag, a planner's first pass (2026-12-11):
 
 Items with a release slot say "(placed)" and link to the placement table in section 5. Items with no slot are grouped for release in [releases-1x/section-5.md](releases-1x/section-5.md). The slot is information, not a ranking. The `FB-nnn` ids are stable ids that only this file uses; other ids are 1.x ids or roadmap row ids. Items where `needs` is blank have no prerequisite in this file. The prerequisites of placed items are in the placement table.
 
-Items on this page: 210 (94 of them point at an existing roadmap row).
+Items on this page: 211 (94 of them point at an existing roadmap row).
 
 Counts per area:
 
@@ -35,7 +35,7 @@ Counts per area:
 - Run behavior and reliability: 12
 - Performance and scale: 57
 - Platform and UI: 9
-- Release and distribution: 5
+- Release and distribution: 6
 
 How to add: append one line under the right area, in the form `- [ID] <name>: <one sentence of what the user gets> (sources: <file>#<row id>)`. Use the existing id (a 1.x id or a roadmap row id). Use the next free `FB-nnn` only when no id exists. If the idea is already listed, add your source to that line instead of a second line. End the line with a rank tag. Update the counts above in the same edit. When an item gets a roadmap row, replace its text with a link to the row. New items go in through a docs PR.
 
@@ -293,6 +293,7 @@ Platform V1 is parked and its rows are in [platform-parked.md](platform-parked.m
 - [90a] REL-IMAGE: see the row in [groups/release.md](groups/release.md) (planned for 1.3) {imp: H, size: M, wave: 2}
 - [PIP-NATIVE-EXTRA] Install from PyPI: see the row in [groups/release.md](groups/release.md) (planned for 1.3) {imp: H, size: L, wave: 2}
 - [PY-VERSIONS] Python 3.13 support: the CLI supports Python 3.13 (planned for 1.3) (sources: groups/release.md#PY-VERSIONS) {imp: M, size: S, wave: 2}
+- [FB-056] Add-on packages: install a smaller base download, then add or remove single features (for example `decoy add ner`), each from its own signed package that also works offline (sources: owner decision 2026-12-14; V1 ships one full download with all packages) {imp: M, size: L, wave: 2}
 
 ## Where other work went
 
