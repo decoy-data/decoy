@@ -28,20 +28,28 @@ Steps 5 + 6 + 7 exercise the engine import path; if `decoy-engine` is broken on 
 
 ## Steps (Linux + macOS)
 
+Save the block as a script and run it with `bash`. It starts with `set -euo pipefail`, so any failed step ends the run with a non-zero exit. Do not paste it into a login shell, where `set -e` would close the shell.
+
 ```bash
+set -euo pipefail
+
 # 1. Clean checkout at the recorded G3 SHA.
 G3_SHA=<recorded G3 SHA>
+RELEASE_VERSION=<intended CLI release version>
+ENGINE_TAG=v0.28.16
+ENGINE_VERSION="${ENGINE_TAG#v}"
 git clone https://github.com/decoy-data/decoy.git
 cd decoy
 git checkout "$G3_SHA"
 test "$(git rev-parse HEAD)" = "$G3_SHA"
 
-# 2. Build the wheel.
-python -m pip install --upgrade pip build
-python -m build --wheel
+# 2. Build the wheel in a build venv (a clean system Python can refuse a base install).
+python -m venv .build
+.build/bin/python -m pip install --upgrade pip build
+.build/bin/python -m build --wheel
 
-# 3. Create a clean install venv (NOT activated; we call into it
-#    directly so the shell environment is irrelevant).
+# 3. Create a clean install venv, separate from the build venv. It is NOT
+#    activated; we call into it directly so the shell environment is irrelevant.
 python -m venv .smoke
 
 # 4. Install the engine from the sibling repo (pre-publish window).
@@ -50,25 +58,25 @@ python -m venv .smoke
 .smoke/bin/pip install --upgrade pip
 .smoke/bin/pip install "git+https://github.com/decoy-data/decoy-engine@v0.28.16"
 
-# 4b. At G3 the installed engine commit must equal the peeled D-4 tag.
-ENGINE_TAG=v0.28.16
-INSTALLED_COMMIT=$(.smoke/bin/python -I -c 'import importlib.metadata as m, json; print(json.loads(m.distribution("decoy-engine").read_text("direct_url.json"))["vcs_info"]["commit_id"])')
-TAG_COMMIT=$(git ls-remote https://github.com/decoy-data/decoy-engine "refs/tags/${ENGINE_TAG}^{}" | cut -f1)
-test -n "$TAG_COMMIT" && test "$INSTALLED_COMMIT" = "$TAG_COMMIT"
-
 # 5. Install the freshly-built decoy wheel.
 .smoke/bin/pip install dist/*.whl
 
-# 6. Smoke cells (each must exit 0).
-.smoke/bin/decoy --version
+# 6. Release identity, read after the final install.
+test "$(git rev-parse HEAD)" = "$G3_SHA"
+TAG_COMMIT=$(git ls-remote https://github.com/decoy-data/decoy-engine "refs/tags/${ENGINE_TAG}^{}" | cut -f1)
+test -n "$TAG_COMMIT"
+INSTALLED_COMMIT=$(.smoke/bin/python -I -c 'import importlib.metadata as m, json; print(json.loads(m.distribution("decoy-engine").read_text("direct_url.json"))["vcs_info"]["commit_id"])')
+test "$INSTALLED_COMMIT" = "$TAG_COMMIT"
+ENGINE_INSTALLED=$(.smoke/bin/python -I -c 'import importlib.metadata as m; print(m.version("decoy-engine"))')
+test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"
+CLI_INSTALLED=$(.smoke/bin/decoy --version)
+test "$CLI_INSTALLED" = "decoy $RELEASE_VERSION"
+
+# 7. Smoke cells (each must exit 0).
 .smoke/bin/decoy demo --json
 .smoke/bin/decoy list templates --json
 
-# 6b. The CLI version is the release version and the installed engine is the pinned one.
-test "$(.smoke/bin/decoy --version)" = "decoy $(.smoke/bin/python -I -c 'import decoy; print(decoy.__version__)')"
-.smoke/bin/python -I -c 'import importlib.metadata as m; print("decoy-engine", m.version("decoy-engine"))'
-
-# 7. Canonical run cell. Use the bundled minimal template (NOT the
+# 8. Canonical run cell. Use the bundled minimal template (NOT the
 #    repo's examples/, which are repo-only and not in the wheel).
 #    A pip wheel has no native companion, so the run opts out with --no-native.
 mkdir -p smoke_run
@@ -77,7 +85,7 @@ printf 'first_name,last_name,email,ssn,account_status\nAda,Lovelace,ada@example.
 cd smoke_run
 ../.smoke/bin/decoy run --no-native pipeline.yaml
 # Run outputs land in out/pipeline/<run id>/, and LATEST names the newest run.
-test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv" && echo "OK: output.csv written"
+test -s "out/pipeline/$(cat out/pipeline/LATEST)/output.csv"
 ls "out/pipeline/$(cat out/pipeline/LATEST)/"
 cd ..
 ```
@@ -86,42 +94,65 @@ Inspect `smoke_run/out/pipeline/<LATEST>/output.csv`: the email column should be
 
 ## Steps (Windows PowerShell)
 
+Run the block as a script file. `$ErrorActionPreference` stops on any cmdlet error, `Step` and `Capture` throw on a non-zero native exit code, and the cell throws on a missing or empty `output.csv`.
+
 ```powershell
+$ErrorActionPreference = "Stop"
+function Step { param([scriptblock]$Cmd) & $Cmd; if ($LASTEXITCODE -ne 0) { throw "step failed ($LASTEXITCODE): $Cmd" } }
+function Capture { param([scriptblock]$Cmd) $out = & $Cmd; if ($LASTEXITCODE -ne 0) { throw "step failed ($LASTEXITCODE): $Cmd" }; ($out | Out-String).Trim() }
+
 # 1. Clean checkout at the recorded G3 SHA.
 $G3Sha = "<recorded G3 SHA>"
-git clone https://github.com/decoy-data/decoy.git
+$ReleaseVersion = "<intended CLI release version>"
+$EngineTag = "v0.28.16"
+$EngineVersion = $EngineTag.TrimStart("v")
+Step { git clone https://github.com/decoy-data/decoy.git }
 Set-Location decoy
-git checkout $G3Sha
+Step { git checkout $G3Sha }
+if ((Capture { git rev-parse HEAD }) -ne $G3Sha) { throw "HEAD is not the G3 SHA" }
 
-# 2. Build the wheel.
-python -m pip install --upgrade pip build
-python -m build --wheel
+# 2. Build the wheel in a build venv.
+Step { python -m venv .build }
+Step { .\.build\Scripts\python.exe -m pip install --upgrade pip build }
+Step { .\.build\Scripts\python.exe -m build --wheel }
 
-# 3. Create a clean install venv.
-python -m venv .smoke
+# 3. Create a clean install venv, separate from the build venv.
+Step { python -m venv .smoke }
 
 # 4. Install the engine from the sibling repo (pre-publish window).
-.\.smoke\Scripts\pip.exe install --upgrade pip
-.\.smoke\Scripts\pip.exe install "git+https://github.com/decoy-data/decoy-engine@v0.28.16"
+Step { .\.smoke\Scripts\pip.exe install --upgrade pip }
+Step { .\.smoke\Scripts\pip.exe install "git+https://github.com/decoy-data/decoy-engine@v0.28.16" }
 
 # 5. Install the freshly-built decoy wheel.
-Get-ChildItem dist\*.whl | ForEach-Object {
-    .\.smoke\Scripts\pip.exe install $_.FullName
-}
+$wheel = Get-ChildItem dist\*.whl | Select-Object -First 1
+if (-not $wheel) { throw "no wheel in dist" }
+Step { .\.smoke\Scripts\pip.exe install $wheel.FullName }
 
-# 6. Smoke cells.
-.\.smoke\Scripts\decoy.exe --version
-.\.smoke\Scripts\decoy.exe demo --json
-.\.smoke\Scripts\decoy.exe list templates --json
+# 6. Release identity, read after the final install.
+if ((Capture { git rev-parse HEAD }) -ne $G3Sha) { throw "HEAD is not the G3 SHA" }
+$tagCommit = ((Capture { git ls-remote https://github.com/decoy-data/decoy-engine "refs/tags/$EngineTag^{}" }) -split "\s+")[0]
+if (-not $tagCommit) { throw "the D-4 tag did not peel to a commit" }
+$installedCommit = Capture { .\.smoke\Scripts\python.exe -I -c "import importlib.metadata as m, json; print(json.loads(m.distribution('decoy-engine').read_text('direct_url.json'))['vcs_info']['commit_id'])" }
+if ($installedCommit -ne $tagCommit) { throw "engine commit $installedCommit is not the peeled D-4 tag $tagCommit" }
+$engineInstalled = Capture { .\.smoke\Scripts\python.exe -I -c "import importlib.metadata as m; print(m.version('decoy-engine'))" }
+if ($engineInstalled -ne $EngineVersion) { throw "engine version $engineInstalled is not $EngineVersion" }
+$cliInstalled = Capture { .\.smoke\Scripts\decoy.exe --version }
+if ($cliInstalled -ne "decoy $ReleaseVersion") { throw "CLI version '$cliInstalled' is not decoy $ReleaseVersion" }
 
-# 7. Canonical run cell.
+# 7. Smoke cells.
+Step { .\.smoke\Scripts\decoy.exe demo --json }
+Step { .\.smoke\Scripts\decoy.exe list templates --json }
+
+# 8. Canonical run cell.
 New-Item -ItemType Directory -Force smoke_run | Out-Null
 "first_name,last_name,email,ssn,account_status`nAda,Lovelace,ada@example.com,000-00-0000,active" | Set-Content smoke_run\input.csv -Encoding utf8
-.\.smoke\Scripts\decoy.exe show template minimal --yaml | Set-Content smoke_run\pipeline.yaml -Encoding utf8
+Step { .\.smoke\Scripts\decoy.exe show template minimal --yaml | Set-Content smoke_run\pipeline.yaml -Encoding utf8 }
 Set-Location smoke_run
-..\.smoke\Scripts\decoy.exe run --no-native pipeline.yaml
+Step { ..\.smoke\Scripts\decoy.exe run --no-native pipeline.yaml }
 $latest = (Get-Content out\pipeline\LATEST).Trim()
-if ((Get-Item "out\pipeline\$latest\output.csv").Length -gt 0) { Write-Output "OK: output.csv written" }
+$csv = "out\pipeline\$latest\output.csv"
+if (-not (Test-Path $csv)) { throw "output.csv is missing" }
+if ((Get-Item $csv).Length -le 0) { throw "output.csv is empty" }
 Get-ChildItem "out\pipeline\$latest"
 Set-Location ..
 ```
