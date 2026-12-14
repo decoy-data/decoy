@@ -68,8 +68,7 @@ ROW_TIED = {
 TABLE_ROW = re.compile(r"^\|\s*(\d{1,3})\s*\|(.*)$", re.MULTILINE)
 
 
-def _global_problems(text: str) -> list[str]:
-    """Rules that read any text: chains, the comma order, ranges, legend entries, numbered rows."""
+def _chain_problems(text: str) -> list[str]:
     out = []
     for chain in CHAIN.findall(text):
         if _flat(chain) != PRECEDENCE_TEXT:
@@ -77,31 +76,59 @@ def _global_problems(text: str) -> list[str]:
     for order in COMMA_ORDER.findall(text):
         if order != ", ".join(str(c) for c in exit_codes.PRECEDENCE):
             out.append(f"order {order} is not {PRECEDENCE_TEXT}")
-    for top in RANGE.findall(text):
-        if int(top) != PUBLIC_MAX:
-            out.append(f"range 0 to {top} is not 0 to {PUBLIC_MAX}")
-    for number, word in LEGEND.findall(text):
-        if int(number) != LEGEND_WORDS[word]:
-            out.append(f"legend {number} {word} should be {LEGEND_WORDS[word]}")
-    for number, rest in TABLE_ROW.findall(text):
-        for word, code in ROW_TIED.items():
-            if word.search(rest) and int(number) != code:
-                out.append(f"row {number} names {word.pattern}, which is {code}")
+    return out
+
+
+def _range_problems(text: str) -> list[str]:
+    return [
+        f"range 0 to {top} is not 0 to {PUBLIC_MAX}"
+        for top in RANGE.findall(text)
+        if int(top) != PUBLIC_MAX
+    ]
+
+
+def _legend_problems(text: str) -> list[str]:
+    return [
+        f"legend {number} {word} should be {LEGEND_WORDS[word]}"
+        for number, word in LEGEND.findall(text)
+        if int(number) != LEGEND_WORDS[word]
+    ]
+
+
+def _row_problems(text: str) -> list[str]:
+    return [
+        f"row {number} names {word.pattern}, which is {code}"
+        for number, rest in TABLE_ROW.findall(text)
+        for word, code in ROW_TIED.items()
+        if word.search(rest) and int(number) != code
+    ]
+
+
+def _global_problems(text: str) -> list[str]:
+    """Rules that read any text: chains, the comma order, ranges, legend entries, numbered rows."""
+    return (
+        _chain_problems(text) + _range_problems(text) + _legend_problems(text) + _row_problems(text)
+    )
+
+
+def _segment_problems(block: str) -> list[str]:
+    """The word-beside-integer rule, per `;` or sentence segment of a help block."""
+    out = []
+    plain = re.sub(r"\([^)]*\)", "", block.replace("--fail-on-warning", ""))
+    for segment in re.split(r";|\. ", plain):
+        lead = re.match(r"\s*(\d+)\b", segment)
+        if lead:
+            out += [
+                f"{lead.group(1)} next to {word.pattern}: {segment.strip()[:60]}"
+                for word, code in TIED.items()
+                if word.search(segment) and int(lead.group(1)) != code
+            ]
     return out
 
 
 def _problems(block: str) -> list[str]:
     """A help block: the global rules plus the word-beside-integer rule per segment."""
-    out = []
-    plain = re.sub(r"\([^)]*\)", "", block.replace("--fail-on-warning", ""))
-    for segment in re.split(r";|\. ", plain):
-        lead = re.match(r"\s*(\d+)\b", segment)
-        if not lead:
-            continue
-        for word, code in TIED.items():
-            if word.search(segment) and int(lead.group(1)) != code:
-                out.append(f"{lead.group(1)} next to {word.pattern}: {segment.strip()[:60]}")
-    return out + _global_problems(block)
+    return _segment_problems(block) + _global_problems(block)
 
 
 def _help_blocks() -> list[tuple[str, str]]:

@@ -248,7 +248,7 @@ def test_k1_a_layout_slot_that_is_not_a_plain_name_or_path_shows_withheld() -> N
 
     url = f"https://user:{CANARY}@host.example/x"
     assert CANARY not in PIPELINE_NAME_INVALID.error(name=url).message
-    assert "<withheld>" in PIPELINE_NAME_INVALID.error(name=url).message
+    assert "not a valid pipeline name" in PIPELINE_NAME_INVALID.error(name=url).message
     assert CANARY not in PROJECT_ROOT_REFUSED.error(path=url).message
 
 

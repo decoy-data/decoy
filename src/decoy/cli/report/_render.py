@@ -46,7 +46,8 @@ See also: decoy report show, decoy report diff, decoy report verify.
 def _render(
     evidence_file: Path = typer.Argument(
         ...,
-        exists=False,
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to a local evidence manifest JSON (produced by decoy run --evidence-out).",
     ),

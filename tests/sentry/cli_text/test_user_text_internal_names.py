@@ -76,8 +76,8 @@ def _usage_texts(tmp_path: Path) -> list[tuple[str, str]]:
     # A missing pipeline file is an input error (exit 1, no usage line); an unknown flag is the
     # usage error that prints one.
     for group, args in (
-        ("scan", [str(tmp_path / "nofile.csv")]),
-        ("validate", ["--no-such-flag"]),
+        ("scan", ["x", "--no-such-flag"]),
+        ("validate", ["x", "--no-such-flag"]),
     ):
         result = runner.invoke(app, [group, *args])
         assert "Usage:" in result.output, f"decoy {group} printed no usage line"

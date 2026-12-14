@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import difflib
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, overload
@@ -38,20 +39,25 @@ from decoy.cli.io._layout import (
     same_path,
 )
 from decoy.cli.io._layout_errors import (
+    INPUT_MISSING,
+    INPUT_UNREADABLE,
+    INPUT_WRONG_KIND,
     LATEST_INVALID,
     PIPELINE_NAME_INVALID,
     PIPELINE_UNKNOWN,
     PROJECT_MISMATCH,
     PROJECT_NOT_FOUND,
+    InputPathRefusal,
     LayoutError,
     LayoutWarning,
     Phrase,
     RawPath,
 )
-from decoy.cli.io._member_file import PIPELINES_DIR, member_file
+from decoy.cli.io._member_file import PIPELINES_DIR, member_file, planned_member
 from decoy.cli.io._pointer import read_latest
 from decoy.cli.io._project import Project, find_project
 from decoy.cli.io._run_id import is_run_id
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, OutputState, emit_json
 from decoy.ui.theme import error
 
@@ -116,40 +122,97 @@ def looks_like_path(raw: str) -> bool:
     return raw == "-" or "/" in raw or "\\" in raw or raw.lower().endswith(PIPELINE_SUFFIXES)
 
 
-def _require_readable_file(raw: str) -> None:
-    """Click's `exists`, `dir_okay=False` and `readable` checks, kept for every path token.
+INPUT_REFUSALS_META = "decoy.input.refusals"
 
-    A pipeline path that is absent, a folder or unreadable is an input problem: the command
-    line is well formed and what it points at is wrong, so it exits `EXIT_INPUT` (1). Click's
-    `BadParameter` would exit 2, which is reserved for a wrong command line (`EXIT_USAGE`).
-    The file name is user-written structure and may appear in the message.
+
+def _operand(_raw: str | Path) -> RawPath:
+    """What a refusal names in place of the operand: the fixed label, always. An operand the
+    user typed is never echoed in a refusal, whether or not it exists (a character check cannot
+    tell a credential from a file name). This is the one helper every refusal site uses."""
+    return RawPath(NOT_SHOWN)
+
+
+def path_problem(
+    raw: str | Path,
+    *,
+    exists: bool = True,
+    file_okay: bool = True,
+    dir_okay: bool = True,
+    readable: bool = True,
+) -> InputPathRefusal | None:
+    """The one check of a file or folder the command line names: the refusal, or None.
+
+    The same rules as Click's `Path` type (`exists`, `file_okay`, `dir_okay`, `readable`), but a
+    failure is an input problem (exit 1), not Click's usage error (exit 2). Pure: it never
+    prints or exits. The caller raises it after parsing, and the crash guard renders it once.
     """
-    path = Path(raw)
-    if not path.exists():
-        reason = "does not exist"
-    elif path.is_dir():
-        reason = "is a directory"
-    elif not os.access(path, os.R_OK):
-        reason = "is not readable"
-    else:
-        return
-    typer.echo(f"error: File '{raw}' {reason}.", err=True)
-    raise typer.Exit(code=EXIT_INPUT)
+    try:
+        is_dir = stat.S_ISDIR(Path(raw).stat().st_mode)
+    except OSError:  # absent, or a name the system cannot look up (too long): as Click treats it
+        return InputPathRefusal(INPUT_MISSING.error(path=_operand(raw))) if exists else None
+    if is_dir and not dir_okay:
+        return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=False))
+    if not is_dir and not file_okay:
+        return InputPathRefusal(INPUT_WRONG_KIND.error(path=_operand(raw), want_folder=True))
+    if readable and not os.access(raw, os.R_OK):
+        return InputPathRefusal(INPUT_UNREADABLE.error(path=_operand(raw)))
+    return None
+
+
+def _note_input_problem(ctx: typer.Context, raw: str) -> None:
+    """Keep a missing pipeline file for the check after parsing (`__main__._record_contexts`).
+
+    A parameter callback runs before `--json` is parsed, so it cannot print the error itself.
+    """
+    problem = path_problem(raw, dir_okay=False)
+    if problem is not None:
+        ctx.meta.setdefault(INPUT_REFUSALS_META, []).append(problem)
+
+
+def token_kind(raw: str) -> str:
+    """ "path" or "name": the one predicate that classifies a pipeline token.
+
+    A token with a separator, a pipeline-file suffix or `-` is a path, and so is an existing file
+    (even one named like a pipeline). Anything else is a name. The parser and `run_reference` both
+    ask here, so there is no second copy of the rule.
+    """
+    return "path" if looks_like_path(raw) or os.path.isfile(raw) else "name"
+
+
+def run_reference(yaml: Path | None, name: str | None) -> str:
+    """What to type after `decoy run` to reach the member file `init` writes at `yaml`.
+
+    It keeps no rules of its own: the short member `name` is printed only when `resolve_token`,
+    the resolver `run` uses, takes that token from the current folder and environment to this
+    file (`yaml` is not there yet, so it is passed as `planned`). Any refusal, any other file and
+    any path-shaped token print the file's path, which `run` reads as a path from anywhere.
+    """
+    if yaml is None:
+        return "-"
+    if name is None:
+        return str(yaml)
+    try:
+        ref = resolve_token(PipelineToken(name, token_kind(name), None), planned=yaml)
+    except LayoutError:
+        return str(yaml)
+    same = ref.given_as == "name" and ref.yaml.resolve() == yaml.resolve()
+    return name if same else str(yaml)
 
 
 def parse_pipeline_token(ctx: typer.Context, value: str | None) -> PipelineToken | None:
     """Classify a pipeline argument. The declared parameter type stays `str`.
 
     An existing file is a path, even one named like a pipeline. A token with a separator or a
-    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist (exit 2). Anything else is a name.
+    pipeline-file suffix (`.yaml`, `.yml`, `.decoy`) is a path and must exist
+    (exit 1, checked after parsing). Anything else is a name.
     """
     if value is None:
         return None
     flag = project_flag(ctx)
-    if looks_like_path(value) or os.path.isfile(value):
-        _require_readable_file(value)
-        return PipelineToken(value, "path", flag)
-    return PipelineToken(value, "name", flag)
+    kind = token_kind(value)
+    if kind == "path":
+        _note_input_problem(ctx, value)
+    return PipelineToken(value, kind, flag)
 
 
 def pipeline_argument(*, help: str, optional: bool = False) -> Any:
@@ -256,18 +319,21 @@ def _by_path(token: PipelineToken) -> PipelineRef:
     given = find_project(None, token.project_flag)
     walked = find_project(yaml.resolve().parent, None)
     if not same_path(walked.root, given.root):
-        raise PROJECT_MISMATCH.error(path=RawPath(token.raw), actual=walked.root, given=given.root)
+        raise PROJECT_MISMATCH.error(path=_operand(token.raw), actual=walked.root, given=given.root)
     return PipelineRef(yaml, given, None, "path")
 
 
-def _by_name(token: PipelineToken) -> PipelineRef:
+def _by_name(token: PipelineToken, planned: Path | None = None) -> PipelineRef:
     name = token.raw
     if not is_valid_name(name):
         raise PIPELINE_NAME_INVALID.error(name=name)
     project = find_project(None, _select(token.project_flag))
     if project.implicit:
         raise PROJECT_NOT_FOUND.error(where=Phrase.CURRENT_FOLDER)
-    if member_file(project.root, name) is None:
+    if (
+        member_file(project.root, name) is None
+        and planned_member(project.root, name, planned) is None
+    ):
         names = [entry.name for entry in list_pipelines(project)]
         close = difflib.get_close_matches(name, names, n=1)
         raise PIPELINE_UNKNOWN.error(
@@ -276,25 +342,49 @@ def _by_name(token: PipelineToken) -> PipelineRef:
             known=names,
             close=close[0] if close else None,
         )
-    return member_ref(project, name)
+    return member_ref(project, name, planned)
 
 
-def member_ref(project: Project, name: str) -> PipelineRef:
-    """The `PipelineRef` of a listed member, after the check that no nested marker moves it.
+def _owned(project: Project, name: str, yaml: Path) -> None:
+    """Raise `layout.project_mismatch` when a walk from `yaml` ends in another project.
 
     Placement walks up from the YAML's folder. A marker or `.git` inside `pipelines/<name>/`
-    would put outputs in another project than the one selected, so that is refused here for a
-    name given on the command line and for one picked from `list_pipelines` alike.
+    would put outputs in another project than the one selected. The walk starts at the nearest
+    folder that exists: `find_project` reads the device of each folder, and a missing one would
+    end the walk early. A missing folder holds no marker, so the answer is the same.
     """
-    yaml = member_file(project.root, name)
+    start = yaml.resolve().parent
+    while not start.exists() and start.parent != start:
+        start = start.parent
+    walked = find_project(start, None)
+    if not same_path(walked.root, project.root):
+        shown = yaml.relative_to(project.root) if yaml.is_relative_to(project.root) else yaml
+        raise PROJECT_MISMATCH.error(path=shown, actual=walked.root, given=project.root)
+
+
+def member_ref(project: Project, name: str, planned: Path | None = None) -> PipelineRef:
+    """The `PipelineRef` of a listed member, after the check that no nested marker moves it.
+
+    That is refused for a name given on the command line and for one picked from
+    `list_pipelines` alike. `planned` is a member file `init` is about to write; an existing
+    file still wins over it.
+    """
+    yaml = member_file(project.root, name) or planned_member(project.root, name, planned)
     if yaml is None:
         raise PIPELINE_UNKNOWN.error(name=name, root=project.root, known=(), close=None)
-    walked = find_project(yaml.resolve().parent, None)
-    if not same_path(walked.root, project.root):
-        raise PROJECT_MISMATCH.error(
-            path=yaml.relative_to(project.root), actual=walked.root, given=project.root
-        )
+    _owned(project, name, yaml)
     return PipelineRef(yaml, project, name, "name")
+
+
+def resolve_token(token: PipelineToken, *, planned: Path | None = None) -> PipelineRef:
+    """Resolve a parsed token to its YAML and project, or raise `LayoutError`. No output.
+
+    The one resolver: `resolve_pipeline` (so `run`) and `run_reference` (so `init`'s printed line)
+    both call it. `planned` is for `init` only: a member file that will exist, not yet written.
+    """
+    if token.kind == "path":
+        return _by_path(token)
+    return _by_name(token, planned)
 
 
 @overload
@@ -311,7 +401,7 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
         return None
     parsed = token if isinstance(token, PipelineToken) else PipelineToken(str(token), "path")
     try:
-        return _by_path(parsed) if parsed.kind == "path" else _by_name(parsed)
+        return resolve_token(parsed)
     except LayoutError as exc:
         failure = exc
     # Emitted and raised here, outside the handler, so the refusal carries no chained context.
@@ -323,7 +413,7 @@ def resolve_pipeline(token: str | None, state: OutputState, command: str) -> Pip
             {
                 "command": command,
                 "status": "error",
-                "config": parsed.raw,
+                "config": NOT_SHOWN,
                 "code": failure.code,
                 "error": failure.message,
             },

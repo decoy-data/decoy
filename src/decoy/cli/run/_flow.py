@@ -9,6 +9,7 @@ import typer
 from rich.text import Text
 
 from decoy._safe_messages import message_of
+from decoy.cli.exit_codes import parameter_is_input
 from decoy.cli.io import (
     INTEGRITY_WRITE_FAILED,
     LayoutError,
@@ -33,6 +34,7 @@ from decoy.cli.run import (
 from decoy.cli.run._context import (
     DeliveryRefusal,
     IntegrityWriteRefusal,
+    ParameterRefusal,
     RunContext,
     RunRefusal,
     UsageRefusal,
@@ -113,6 +115,20 @@ def _child_flags(ctx: RunContext) -> list[str]:
     return flags + [flag for flag, field in FORWARD_SWITCHES if getattr(ctx, field)]
 
 
+def _refuse_bad_argv_key(ctx: RunContext) -> None:
+    """Check `--master-key` and `--key-label` once, with the single-pipeline rule, before any child.
+
+    A key given on argv that fails is a wrong command line: the refusal reaches Click (exit 2) and
+    no child starts, so nothing is generated and no empty `DECOY_MASTER_KEY` is forwarded. A key
+    from the environment is left to each child, which classifies it as the environment's fault.
+    """
+    try:
+        _build_resolver(ctx.master_key, ctx.key_label, None, ctx.state)
+    except ParameterRefusal as exc:
+        if not parameter_is_input(ctx.cli.get_parameter_source(exc.failed_param)):
+            raise
+
+
 def _fan_out(ctx: RunContext) -> NoReturn:
     """Run every pipeline of the project in its own child for `--all`, then exit.
 
@@ -121,6 +137,7 @@ def _fan_out(ctx: RunContext) -> NoReturn:
     refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
     if not refused and not ctx.named:
         _note_leftover_scratch(ctx)
+    _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
@@ -130,13 +147,6 @@ def _fan_out(ctx: RunContext) -> NoReturn:
         flags=_child_flags(ctx),
         env=key,
     )
-
-
-def _key_from_environment(ctx: RunContext) -> bool:
-    """True when `--master-key` took its value from `DECOY_MASTER_KEY`, not from argv."""
-    source = ctx.cli.get_parameter_source("master_key")
-    # Compared by the public name, so a second Click install's enum cannot break the check.
-    return source is not None and source.name == "ENVIRONMENT"
 
 
 def _bind_pipeline(ctx: RunContext) -> None:
@@ -206,14 +216,13 @@ def _phases(ctx: RunContext) -> None:
     from_environment_text = None
     try:
         ctx.resolver = _build_resolver(ctx.master_key, ctx.key_label, ctx.raw_cfg, ctx.state)
-    except typer.BadParameter as exc:
-        if _key_from_environment(ctx):
-            # A bad `DECOY_MASTER_KEY` is the environment's fault, not the command line's: it is
-            # an input refusal (exit 1). Raised after this block so it carries no `__context__`.
+    except ParameterRefusal as exc:
+        # The parameter that failed decides: a bad `DECOY_MASTER_KEY` is the environment's fault
+        # (exit 1, raised after this block so it carries no `__context__`); a bad or missing flag
+        # on argv is a wrong command line (exit 2, Click prints it and the envelope carries 2).
+        if parameter_is_input(ctx.cli.get_parameter_source(exc.failed_param)):
             from_environment_text = message_of(exc) or parameter_fallback_text()
         else:
-            # An explicit flag on argv: Click prints its own message and exits 2 (EXIT_USAGE);
-            # the envelope carries the same 2.
             _errors.bad_parameter(ctx, exc)
             raise
     if from_environment_text is not None:
