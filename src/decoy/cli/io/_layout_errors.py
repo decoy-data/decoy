@@ -353,14 +353,14 @@ def _project_mismatch(*, path: Place, actual: Place, given: Place) -> SafeText:
 
 
 def _pipeline_name_invalid(*, name: object) -> SafeText:
+    """The typed `name` is not echoed: a token typed in its place is not a name to repeat."""
     from decoy_engine.safe_output import SafeText
 
     return cast(
         "SafeText",
-        SafeText.literal_template(
-            "{name} is not a valid pipeline name: use 1 to 64 letters, digits, `_`, `.` or `-`, "
-            "start with a letter or digit, do not end with `.`, and avoid Windows device names.",
-            texts={"name": _declared(name)},
+        SafeText.const(
+            "That is not a valid pipeline name: use 1 to 64 letters, digits, `_`, `.` or `-`, "
+            "start with a letter or digit, do not end with `.`, and avoid Windows device names."
         ),
     )
 
@@ -661,7 +661,8 @@ def _report_source_ambiguous() -> SafeText:
 def _pipeline_unknown(
     *, name: str, root: Place, known: Sequence[str], close: str | None
 ) -> SafeText:
-    """`known` holds the listed pipeline names (none gives the word `none`); `close` the nearest."""
+    """`known` holds the listed pipeline names (none gives the word `none`); `close` the nearest.
+    The typed `name` is not echoed; `close` is a real project pipeline name."""
     from decoy_engine.safe_output import SafeText
 
     listing = joined([_name(n) for n in known]) if known else _none()
@@ -673,8 +674,8 @@ def _pipeline_unknown(
     return cast(
         "SafeText",
         SafeText.literal_template(
-            "No pipeline named {name} in {root}. Known pipelines: {known}.{close}",
-            texts={"name": _name(name), "root": _where(root), "known": listing, "close": hint},
+            "No pipeline with that name in {root}. Known pipelines: {known}.{close}",
+            texts={"root": _where(root), "known": listing, "close": hint},
         ),
     )
 

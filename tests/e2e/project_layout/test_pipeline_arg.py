@@ -27,6 +27,7 @@ from typer.testing import CliRunner
 from decoy.__main__ import app
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import find_project, list_pipelines, member_file
+from decoy.safe_url import NOT_SHOWN
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -267,7 +268,8 @@ def test_an_unknown_name_is_a_layout_refusal_in_the_command_envelope(
         "error",
         "layout.pipeline_unknown",
     )
-    assert doc["config"] == "nope"
+    assert doc["config"] == NOT_SHOWN
+    assert "nope" not in doc["error"]
     assert "orders" in doc["error"]
 
 

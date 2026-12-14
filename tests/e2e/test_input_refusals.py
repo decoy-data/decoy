@@ -276,3 +276,26 @@ def test_an_existing_input_path_is_not_echoed_in_a_refusal(tmp_path: Path) -> No
     result = runner.invoke(app, ["fit", str(folder), "--json"])
     assert str(folder) not in result.output
     assert json.loads(result.stdout)["status"] == "error"
+
+
+@pytest.mark.parametrize("command", ["validate", "fit"])
+def test_a_bare_credential_is_not_echoed_without_json(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("DECOY_PROJECT", raising=False)
+    outside = runner.invoke(app, [command, "ghp_MARKER_PW"])
+    assert "MARKER_PW" not in outside.output
+    (tmp_path / "decoy.yaml").write_text("kind: decoy-project/v1\n", encoding="utf-8")
+    member = tmp_path / "pipelines" / "orders_mask"
+    member.mkdir(parents=True)
+    (member / "pipeline.yaml").write_text("name: orders_mask\n", encoding="utf-8")
+    inside = runner.invoke(app, [command, "ghp_MARKER_PW"])
+    assert "MARKER_PW" not in inside.output
+    assert inside.exit_code != 0
+    if command == "validate":  # `fit` takes a data file, not a pipeline name
+        near = runner.invoke(app, [command, "orders_mas"])
+        assert "orders_mask" in near.output
+        assert "orders_mas " not in near.output
+    bad = runner.invoke(app, [command, "ghp MARKER_PW"])
+    assert "MARKER_PW" not in bad.output

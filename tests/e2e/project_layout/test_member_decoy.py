@@ -224,7 +224,7 @@ def test_a_linked_decoy_file_is_not_a_member(
     assert [r["name"] for r in json.loads(result.stdout)["pipelines"]] == ["real"]
     ran = runner.invoke(app, ["run", "linked"])
     assert ran.exit_code == EXIT_INPUT
-    assert "No pipeline named linked" in ran.output
+    assert "No pipeline with that name" in ran.output
 
 
 # --- AT-S4-8: convert into a member folder warns when the sibling is there --------------------

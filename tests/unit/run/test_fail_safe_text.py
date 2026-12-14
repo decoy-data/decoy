@@ -213,5 +213,5 @@ def test_f12_a_layout_refusal_shows_its_code_and_message_once(tmp_path: Path) ->
     exc = PIPELINE_NAME_INVALID.error(name=f"s3://user:{CANARY}@host/key")
     expected = f"{exc.code}: {exc.message}"
     assert expected.count(exc.code) == 1
-    assert "<withheld>" in expected
+    assert "not a valid pipeline name" in expected
     _both(tmp_path, exc, expected)
