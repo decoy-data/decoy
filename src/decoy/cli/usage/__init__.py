@@ -3,12 +3,10 @@
 from decoy.cli.usage._flag_rules import (
     FLAG_RULES,
     REASON_CODES,
-    RUN_REFUSAL_META,
     FlagRule,
     FlagRuleRefusal,
     NameOrFilesRefusal,
     check_flag_rules,
-    handed_to_run,
     is_stdout_output,
     refused_with,
 )
@@ -16,12 +14,10 @@ from decoy.cli.usage._flag_rules import (
 __all__ = [
     "FLAG_RULES",
     "REASON_CODES",
-    "RUN_REFUSAL_META",
     "FlagRule",
     "FlagRuleRefusal",
     "NameOrFilesRefusal",
     "check_flag_rules",
-    "handed_to_run",
     "is_stdout_output",
     "refused_with",
 ]

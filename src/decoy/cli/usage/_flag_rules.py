@@ -347,26 +347,3 @@ def refused_with(path: str, flag: str) -> tuple[str, ...]:
         for rule in FLAG_RULES
         if rule.kind == "exclusive" and rule.path == path and rule.flags[0] == flag
     )
-
-
-# Where `decoy run` finds a refusal the usage boundary handed over (see `handed_to_run`).
-RUN_REFUSAL_META = "decoy.usage.run_refusal"
-
-# Refused before a run exists: the output mode is itself wrong, so no result document can be
-# written in it.
-_BEFORE_THE_RUN = frozenset({QUIET_VERBOSE, JSON_QUIET})
-
-
-def handed_to_run(exc: FlagRuleRefusal, ctx: typer.Context, path: str) -> bool:
-    """Whether `decoy run` ends this refusal itself, so the run result and the `--result` file
-    are written as for every other refusal of one pipeline.
-
-    Same code and exit 2 either way. Not handed over: `--all` (no run result of its own) and the
-    output-mode pairs, which are refused before a run starts.
-    """
-    return (
-        path == "run"
-        and not ctx.params.get("all_")
-        and exc.reason_code not in _BEFORE_THE_RUN
-        and not exc.reason_code.startswith("usage.all_")
-    )

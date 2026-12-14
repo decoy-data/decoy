@@ -47,7 +47,6 @@ from decoy.ui.output import OutputMode, is_reason_code, print_traceback
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
-    from decoy.cli.usage import FlagRuleRefusal
 
 # The engine's capacity-refusal codes come from its registry (`capacity_codes()`); see
 # docs/plans/2026-07-24-oom-checker-cli-v1.md R8 for why the match is narrow.
@@ -557,23 +556,6 @@ def bad_parameter(ctx: RunContext, exc: typer.BadParameter) -> NoReturn:
         context={"config": ctx.config_str},
     )
     raise AssertionError("a refused parameter has a non-zero exit code")  # pragma: no cover
-
-
-def flag_rule(ctx: RunContext, exc: FlagRuleRefusal) -> NoReturn:
-    """End the run for a flag-rule refusal: the run result and `--result` file, exit 2.
-
-    The text and code are the table row's; the usage boundary handed the refusal over so a
-    refused run still writes its result document like every other refusal of one pipeline.
-    """
-    document = _result.build(ctx, category="parameter", error_class=type(exc).__name__, early=True)
-    _result.finish_error(
-        ctx,
-        document,
-        message_of(exc) or _typed(parameter_fallback_text()),
-        code=exc.reason_code,
-        context={"config": ctx.config_str},
-    )
-    raise AssertionError("a flag-rule refusal has a non-zero exit code")  # pragma: no cover
 
 
 def interrupted(ctx: RunContext) -> None:
