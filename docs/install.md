@@ -52,9 +52,18 @@ curl -LsSf https://trydecoy.com/cli/install.sh | sh
 
 Windows is **not supported at launch** (see Supported platforms below).
 
-If the installer prints a line that holds `export PATH=...`, the launcher directory is not on your `PATH`
-yet. Copy only the part that starts with `export PATH=` (for the default install, `export PATH="$HOME/.local/bin:$PATH"`) and run it, or add it to your shell profile and restart your shell. If it prints no such
-line, you can go on. Then check the install:
+If the launcher directory is not on your `PATH`, the installer sets it up. It writes two small
+files, `~/.decoy/env` (POSIX shells) and `~/.decoy/env.fish`, that add the folder to `PATH` only
+when it is missing. It then appends one line to your shell startup file that loads `env`: for bash, `~/.bashrc` and
+the first of `~/.bash_profile`, `~/.bash_login` and `~/.profile` that exists (`~/.profile` is
+created if none does); for zsh, `~/.zshrc`; for other shells, `~/.profile`. For fish it writes
+`~/.config/fish/conf.d/decoy.fish`. The installer only appends that one line. It never rewrites a
+startup file, so links and file modes stay as they are, and a second run adds nothing. It leaves
+alone a `decoy.fish` or `env` file that it did not write, and a startup file it cannot read or
+write, and prints the manual step instead. Open a new shell to use
+the launcher. To keep your startup files untouched, set `DECOY_NO_MODIFY_PATH=1`. If the
+installer cannot edit a file, it says so and prints an `export PATH=...` line for you to add
+yourself. Then check the install:
 
 ```sh
 decoy --version
@@ -379,8 +388,11 @@ is read from the folder you run this in, so use the absolute path of the origina
 
 This removes the install home (`~/.decoy`, or `DECOY_HOME`) and the `decoy` file inside the
 launcher directory (`~/.local/bin`, or `DECOY_BIN_DIR`). The whole install home is removed recursively. A launcher directory outside the home
-survives, minus its `decoy` file. If `DECOY_BIN_DIR` is inside `DECOY_HOME`, it goes too. Remove the PATH line from your shell profile if you
-added one.
+survives, minus its `decoy` file. If `DECOY_BIN_DIR` is inside `DECOY_HOME`, it goes too.
+The uninstall never edits your shell startup files. It prints each file that still holds the
+line the installer added, with the exact line to delete. The line does nothing once `~/.decoy` is
+gone: it loads `env` only if that file exists. It removes `decoy.fish` only if the installer
+wrote it and you did not change it. A PATH line you added by hand stays; remove it yourself.
 
 ## Leftover scratch after an interrupted run
 
