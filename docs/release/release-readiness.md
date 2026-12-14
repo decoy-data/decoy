@@ -34,6 +34,7 @@ hex digits) and the date (YYYY-MM-DD).
 | 16 | G7 | CLA status (Q2) | The owner's answer is recorded. Evidence: record path | | | Cam |
 | 17 | G7 | Legal-file markers: every `TODO` in the license file list (plan 5.6) | Each is classified in the Legal markers list below by the owner | | | Cam |
 | 18 | G8 | Owner sign-off | The sign-off block below is filled. Evidence: record path | | | Cam |
+| 19 | G7 | Install size, per target | Archive size, installed size and peak free space during install are recorded for `linux-x86_64`, `linux-aarch64` and `macos-arm64`, and `docs/install.md` "Install size" points to them. Evidence: record path | | | worker |
 
 ## Identity
 

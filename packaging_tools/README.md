@@ -67,37 +67,21 @@ python -m packaging_tools.sign_release keygen --out release-key.pem --pub releas
 The native wheel matrix is already green and durable-signed by the engine repo's
 `native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
 
-1. Populate a wheels dir with the full closure of the `[all,otel]` extras, the three matched
-   Decoy wheels (`decoy-cli`, `decoy-engine`, `decoy-engine-native` for the target) and the NER
-   model wheel. Do not pass the runtime lock to pip as `-c`: its hashes turn on hash checking for
-   every download, and the Decoy wheels have no hash in it. The release path
-   (`scripts/release/_rel_inputs.py`) does this in three parts, and the manual steps match it:
+The release workflow is the only supported way to build a bundle. It calls these functions of
+`scripts/release/_rel_inputs.py` in this order, and each one checks what it fetched:
 
-   - Third-party wheels. Run the target interpreter's pip with the target lock as a hashed
-     requirements file, so only the locked wheels download (`<py>` is the pinned standalone
-     CPython's `bin/python3`; `download_closure` repeats the `--platform` option for each
-     manylinux or macOS tag in `TARGET_TAGS`):
+1. `_rel_inputs.download_closure`: the locked third-party wheels for the target, into a fresh
+   directory, with an exact-set check against the lock.
+2. `_rel_inputs.fetch_native_wheel`: the signed native companion wheel.
+3. `_rel_inputs.fetch_ner_model`: the NER model wheel named by `[ner_model]` in
+   `packaging_tools/release_inputs.toml`.
+4. `_rel_inputs.fetch_engine_source`: the engine source at the commit `requirements-dev.lock` pins.
+5. `_rel_inputs.build_wheels`: the CLI and engine wheels, built from their pinned sources.
+6. `_rel_inputs.stage`: assembles the unsigned stage from the wheels and the pinned interpreter.
 
-     ```sh
-     <py> -I -m pip download --isolated --require-hashes --only-binary=:all: --no-deps \
-         -r packaging_tools/locks/runtime-<target>.lock \
-         --python-version 3.12 --implementation cp --abi cp312 \
-         --platform <tag> [--platform <tag> ...] --dest wheels
-     ```
+The steps below need the wheels these functions leave in `wheels`. Do not repeat the fetch steps by hand.
 
-     `download_closure` then checks that `wheels` holds exactly the locked set, each wheel at its
-     locked version with a locked hash.
-   - Decoy wheels. Copy in the three matched wheels from the signed release, after verifying
-     them. They are not in the third-party lock.
-   - NER model. Fetch the wheel named by `[ner_model]` in `packaging_tools/release_inputs.toml`
-     (`asset`, from the release `tag`) into `wheels` and check that its SHA-256 equals the
-     `sha256` value in that table. The bundle build installs `decoy-cli[all,otel]` and the model
-     wheel from this dir with no index, so a dir without the model fails the build.
-
-2. Fetch the pinned standalone CPython for the target (python-build-standalone; `uv python
-   install <ver>` fetches exactly this).
-
-3. Assemble + sign each per-target bundle:
+1. Assemble + sign each per-target bundle:
 
    ```sh
    DECOY_RELEASE_KEY_FILE=release-key.pem \
@@ -114,7 +98,7 @@ The native wheel matrix is already green and durable-signed by the engine repo's
    `manifest.json`. The release path runs them in different jobs, with the stage carried between
    them by `_rel_inputs.pack_stage` and `open_stage` (`scripts/release/_rel_inputs.py`).
 
-4. Assemble + sign the version document:
+2. Assemble + sign the version document:
 
    ```sh
    DECOY_RELEASE_KEY_FILE=release-key.pem \
@@ -124,7 +108,7 @@ The native wheel matrix is already green and durable-signed by the engine repo's
        --out version.json --sign
    ```
 
-5. Publish the bundles, their sidecars, and `version.json`(`.sig`) to the download host.
+3. Publish the bundles, their sidecars, and `version.json`(`.sig`) to the download host.
 
 ## Acceptance smoke
 

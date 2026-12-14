@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -69,70 +71,148 @@ def test_the_notice_names_the_staged_place():
     assert sl.STAGE_LICENCE_DIR in text
 
 
-# --- bundled copyleft libraries ---------------------------------------------------------------
-
-
-def _libs(stage: Path, target: str = "linux-x86_64", *files: str) -> None:
-    folder = stage / SITE / "scipy.libs"
-    folder.mkdir(parents=True)
-    for name in files:
-        (folder / name).write_bytes(b"\0")
-    (stage / "BUNDLE_INFO.json").write_text(f'{{"target": "{target}"}}', encoding="utf-8")
-
-
-def _rows(tmp_path: Path, *, approved: bool, targets: str = '["linux-x86_64"]') -> Path:
-    status = (
-        'disposition = "approved_with_notice"\napproval = "owner 2026-12-20"'
-        if approved
-        else 'disposition = "pending_owner_approval"'
-    )
-    path = tmp_path / "licences.toml"
-    path.write_text(
-        '[[bundled_library]]\npackage = "scipy"\nversion = "1.18.1"\nlibrary = "libgfortran"\n'
-        f'spdx = "GPL-3.0-or-later WITH GCC-exception-3.1"\ntargets = {targets}\n{status}\n',
-        encoding="utf-8",
-    )
-    return path
-
-
-def test_the_library_name_drops_the_hash_and_version_suffix(tmp_path):
+def test_an_empty_installed_licence_falls_back_to_the_reviewed_text(tmp_path):
     stage = tmp_path / "stage"
-    _libs(stage, "linux-x86_64", "libgfortran-040039e1-0352e75f.so.5.0.0", "libscipy_openblas-1.so")
-    assert sl.bundled_libraries(stage) == {"libgfortran"}
+    _dist(stage, "dp_accounting-0.6.0.dist-info", "")
+    sl.stage_missing_licences(stage, source=_source(tmp_path))
+    staged = stage / sl.STAGE_LICENCE_DIR / "dp-accounting-0.6.0" / "LICENSE"
+    assert staged.read_text(encoding="utf-8") == "Apache text"
 
 
-def test_a_recorded_and_approved_library_passes(tmp_path):
+def test_an_empty_installed_licence_with_no_reviewed_text_is_refused(tmp_path):
     stage = tmp_path / "stage"
-    _libs(stage, "linux-x86_64", "libgfortran-83c28eba.so.5.0.0")
-    sl.check_bundled_libraries(stage, allowlist=_rows(tmp_path, approved=True))
-
-
-@pytest.mark.parametrize(
-    ("approved", "targets", "target"),
-    [
-        (False, '["linux-x86_64"]', "linux-x86_64"),
-        (True, '["linux-aarch64"]', "linux-x86_64"),
-    ],
-    ids=["pending-owner-approval", "no-row-for-this-target"],
-)
-def test_an_unapproved_or_unrecorded_library_is_refused(tmp_path, approved, targets, target):
-    stage = tmp_path / "stage"
-    _libs(stage, target, "libgfortran-83c28eba.so.5.0.0")
+    _dist(stage, "dp_accounting-0.6.0.dist-info", "")
     with pytest.raises(StepFailed) as err:
-        sl.check_bundled_libraries(
-            stage, allowlist=_rows(tmp_path, approved=approved, targets=targets)
-        )
+        sl.stage_missing_licences(stage, source=tmp_path / "none")
     assert err.value.code == "bundle_legal_file_missing"
 
 
-def test_a_library_with_no_row_at_all_is_refused(tmp_path):
-    stage = tmp_path / "stage"
-    _libs(stage, "linux-x86_64", "libquadmath-2284e583.so.0.0.0")
-    with pytest.raises(StepFailed):
-        sl.check_bundled_libraries(stage, allowlist=_rows(tmp_path, approved=True))
+# --- the wheel inventory ----------------------------------------------------------------------
+
+SCIPY = "scipy-1.18.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+NUMPY = "numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl"
+GFORTRAN = "scipy.libs/libgfortran-83c28eba.so.5.0.0"
+OPENBLAS = "scipy.libs/libscipy_openblas-5f890258.so"
+PENDING = {
+    "name": "libgfortran",
+    "spdx": "GPL-3.0-or-later WITH GCC-exception-3.1",
+    "disposition": "approved_with_notice",
+    "approval": "pending_owner_approval",
+}
+OWNER = {**PENDING, "approval": "owner 2026-12-20"}
+PERMISSIVE = {
+    "name": "OpenBLAS",
+    "spdx": "BSD-3-Clause",
+    "disposition": "approved",
+    "approval": "not_required",
+}
 
 
-def test_a_stage_without_bundled_libraries_passes(tmp_path):
-    stage = tmp_path / "stage"
-    _libs(stage, "linux-x86_64", "libscipy_openblas-1.so")
-    sl.check_bundled_libraries(stage, allowlist=_rows(tmp_path, approved=False))
+def _wheel(wheels: Path, name: str, *files: str) -> Path:
+    """A wheel whose RECORD lists ``files`` beside its dist-info licence."""
+    path = wheels / name
+    wheels.mkdir(exist_ok=True)
+    stem = name.split("-")[0]
+    record = "".join(f"{f},sha256=x,1\n" for f in files)
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(f"{stem}-1.dist-info/RECORD", record)
+        for f in files:
+            archive.writestr(f, b"\0")
+    return path
+
+
+def _toml(rows: list[tuple[Path, list[dict]]], tmp_path: Path, *, sha: str | None = None) -> Path:
+    lines = []
+    for wheel, components in rows:
+        digest = sha or hashlib.sha256(wheel.read_bytes()).hexdigest()
+        lines += [
+            "[[wheel]]",
+            f'filename = "{wheel.name}"',
+            f'sha256 = "{digest}"',
+            "components = [",
+        ]
+        for c in components:
+            fields = ", ".join(f'{k} = "{v}"' for k, v in c.items())
+            lines.append(f"  {{ {fields} }},")
+        lines.append("]")
+    allowlist = tmp_path / "licences.toml"
+    allowlist.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return allowlist
+
+
+def _check(wheels: Path, allowlist: Path) -> None:
+    sl.check_wheel_inventory(wheels, allowlist=allowlist)
+
+
+def _refused(wheels: Path, allowlist: Path) -> None:
+    with pytest.raises(StepFailed) as err:
+        _check(wheels, allowlist)
+    assert err.value.code == "bundle_legal_file_missing"
+
+
+def test_a_listed_wheel_with_approved_components_passes(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, GFORTRAN, OPENBLAS)
+    components = [
+        {**OWNER, "file": GFORTRAN},
+        {**PERMISSIVE, "file": OPENBLAS},
+        {**PERMISSIVE, "name": "LAPACK"},
+    ]
+    _check(wheels, _toml([(scipy, components)], tmp_path))
+
+
+def test_an_approved_scipy_row_does_not_cover_a_missing_numpy_row(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, GFORTRAN)
+    _wheel(wheels, NUMPY, "numpy.libs/libscipy_openblas64_-4b78795a.so")
+    _refused(wheels, _toml([(scipy, [{**OWNER, "file": GFORTRAN}])], tmp_path))
+
+
+def test_a_wheel_with_the_wrong_sha256_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, GFORTRAN)
+    _refused(wheels, _toml([(scipy, [{**OWNER, "file": GFORTRAN}])], tmp_path, sha="0" * 64))
+
+
+def test_a_library_file_no_component_names_is_refused(tmp_path):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, GFORTRAN, OPENBLAS)
+    _refused(wheels, _toml([(scipy, [{**OWNER, "file": GFORTRAN}])], tmp_path))
+
+
+def test_a_macos_dylib_folder_is_checked_too(tmp_path):
+    wheels = tmp_path / "wheels"
+    mac = _wheel(
+        wheels, "scipy-1.18.1-cp312-cp312-macosx_12_0_arm64.whl", "scipy/.dylibs/libx.dylib"
+    )
+    _refused(wheels, _toml([(mac, [])], tmp_path))
+
+
+@pytest.mark.parametrize(
+    "component", [PENDING, {**PERMISSIVE, "approval": "pending_owner_approval"}]
+)
+def test_a_component_the_owner_has_not_approved_is_refused(tmp_path, component):
+    wheels = tmp_path / "wheels"
+    scipy = _wheel(wheels, SCIPY, GFORTRAN)
+    _refused(wheels, _toml([(scipy, [{**component, "file": GFORTRAN}])], tmp_path))
+
+
+def test_a_static_component_with_no_file_still_needs_approval(tmp_path):
+    wheels = tmp_path / "wheels"
+    numpy = _wheel(wheels, NUMPY)
+    _refused(wheels, _toml([(numpy, [PENDING])], tmp_path))
+    _check(wheels, _toml([(numpy, [OWNER])], tmp_path))
+
+
+def test_pure_wheels_and_the_native_companion_need_no_row(tmp_path):
+    wheels = tmp_path / "wheels"
+    _wheel(wheels, "six-1.17.0-py2.py3-none-any.whl")
+    _wheel(wheels, "decoy_engine_native-0.1.0-cp312-abi3-manylinux_2_28_x86_64.whl")
+    _check(wheels, _toml([], tmp_path))
+
+
+def test_the_committed_inventory_lists_each_platform_wheel_once():
+    rows = sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))["wheel"]
+    names = [r["filename"] for r in rows]
+    assert len(names) == len(set(names)) == 90
+    assert all(len(r["sha256"]) == 64 for r in rows)

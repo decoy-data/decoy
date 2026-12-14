@@ -96,8 +96,7 @@ broken runtime.
 
 ## Install size
 
-The download and installed sizes are measured at the release build for each target and listed in
-the release notes. Check them there before you install.
+Not yet measured. Figures will be published with the release.
 
 ## System prerequisites
 

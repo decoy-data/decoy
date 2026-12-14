@@ -5,21 +5,26 @@ the reviewed text for them is kept in `packaging_tools/staged_licences/<name>-<v
 copied to `THIRD_PARTY_LICENSES/<name>-<version>/` at the stage root. `NOTICE` documents both
 places. A package with neither a `dist-info` licence nor a staged text stops the build.
 
-Some wheels also bundle native libraries from the GCC runtime (SciPy's `libgfortran` and
-`libquadmath`). `licences.toml` records each one per target in `[[bundled_library]]` rows, and
-`check_bundled_libraries` compares the stage's own library folders against those rows. A copyleft
-library with no row, or a row the owner has not approved, stops the build.
+Platform wheels also bundle native libraries and statically linked runtimes (SciPy's `libgfortran`
+and `libquadmath`, NumPy's `libgfortran` inside its OpenBLAS file). `licences.toml` lists each
+such wheel as a `[[wheel]]` row keyed by its exact filename and sha256, with the components read
+from the wheel's own licence files. `check_wheel_inventory` runs before install: a platform wheel
+with no matching row, a component the owner has not approved, or a library file in the wheel's
+RECORD that no component names stops the build.
 """
 
 from __future__ import annotations
 
-import json
+import csv
+import hashlib
+import io
 import re
 import shutil
 import sys
+import zipfile
 from pathlib import Path
 
-from packaging.utils import canonicalize_name
+from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
 
 from packaging_tools._verified_install import StepFailed
 
@@ -29,20 +34,21 @@ else:
     import tomli as tomllib
 
 LICENCES_TOML = Path(__file__).resolve().parent / "licences.toml"
-# Native libraries that carry a copyleft licence (GPL with the GCC exception, LGPL). Any of them
-# inside a wheel must be recorded and approved for the target.
-COPYLEFT_LIBRARIES = frozenset(
-    {"libgfortran", "libquadmath", "libgomp", "libstdc++", "libgcc_s", "libatomic", "libssp"}
-)
-_LIBRARY_NAME = re.compile(r"(lib[A-Za-z0-9_+]+?)(?:[-.]|$)")
-APPROVED = "approved_with_notice"
 STAGED_DIR = Path(__file__).resolve().parent / "staged_licences"
 STAGE_LICENCE_DIR = "THIRD_PARTY_LICENSES"
 _LICENCE_PREFIXES = ("LICEN", "COPYING")
+# The Decoy native companion is built and signed by this project, so it has no inventory row.
+NATIVE_COMPANION = "decoy-engine-native"
+_LIBRARY_FOLDER = re.compile(r"(?:^|/)(?:[^/]*\.libs|\.dylibs)/")
 
 
-def _is_licence(path: Path) -> bool:
-    return path.is_file() and path.name.upper().startswith(_LICENCE_PREFIXES)
+def _has_text(path: Path) -> bool:
+    """A licence file that exists and is not empty. The one test for installed and staged texts."""
+    return (
+        path.is_file()
+        and path.name.upper().startswith(_LICENCE_PREFIXES)
+        and path.stat().st_size > 0
+    )
 
 
 def _distributions(stage: Path) -> list[tuple[str, Path]]:
@@ -55,12 +61,12 @@ def _distributions(stage: Path) -> list[tuple[str, Path]]:
 
 
 def stage_missing_licences(stage: Path, *, source: Path = STAGED_DIR) -> None:
-    """Copy the reviewed text of each package whose `dist-info` has no licence file, then refuse
+    """Copy the reviewed text of each package whose `dist-info` has no licence text, then refuse
     the stage if any package is still without one."""
     for key, record in _distributions(stage):
-        if any(_is_licence(f) for f in record.rglob("*")):
+        if any(_has_text(f) for f in record.rglob("*")):
             continue
-        texts = [f for f in sorted((source / key).glob("*")) if _is_licence(f) and f.stat().st_size]
+        texts = [f for f in sorted((source / key).glob("*")) if _has_text(f)]
         if not texts:
             raise StepFailed("bundle_legal_file_missing")
         target = stage / STAGE_LICENCE_DIR / key
@@ -69,36 +75,54 @@ def stage_missing_licences(stage: Path, *, source: Path = STAGED_DIR) -> None:
             shutil.copyfile(text, target / text.name)
 
 
-def bundled_libraries(stage: Path) -> set[str]:
-    """Names of the copyleft libraries inside the stage's wheel library folders (`*.libs` on
-    Linux, `.dylibs` on macOS), without the hash and version suffix."""
-    site = stage.glob("python/lib/python3.*/site-packages")
-    folders = [d for root in site for d in [*root.glob("*.libs"), *root.glob("*/.dylibs")]]
-    found = set()
-    for folder in folders:
-        for entry in folder.iterdir():
-            match = _LIBRARY_NAME.match(entry.name)
-            if match and match.group(1) in COPYLEFT_LIBRARIES:
-                found.add(match.group(1))
-    return found
+def component_approved(component: dict) -> bool:
+    """Approved: a permissive licence (disposition "approved", approval "not_required"), or a
+    copyleft one the owner approved by date (disposition "approved_with_notice")."""
+    disposition, approval = component.get("disposition"), str(component.get("approval", ""))
+    if disposition == "approved":
+        return approval == "not_required"
+    return disposition == "approved_with_notice" and approval.startswith("owner ")
 
 
-def check_bundled_libraries(stage: Path, *, allowlist: Path = LICENCES_TOML) -> None:
-    """Every copyleft library bundled in the stage has an approved `[[bundled_library]]` row for
-    the stage's target. A missing row, or one without owner approval, refuses the stage."""
+def _is_platform_wheel(path: Path) -> bool:
     try:
-        target = json.loads((stage / "BUNDLE_INFO.json").read_bytes())["target"]
-    except (OSError, ValueError, KeyError, TypeError):
-        raise StepFailed("release_identity_mismatch") from None
-    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("bundled_library", [])
-    for library in sorted(bundled_libraries(stage)):
+        name, _, _, tags = parse_wheel_filename(path.name)
+    except InvalidWheelFilename:
+        raise StepFailed("bundle_legal_file_missing") from None
+    return canonicalize_name(name) != NATIVE_COMPANION and any(t.platform != "any" for t in tags)
+
+
+def _library_paths(wheel: Path) -> set[str]:
+    """Every file under a `*.libs/` or `.dylibs/` folder in the wheel's own RECORD."""
+    try:
+        with zipfile.ZipFile(wheel) as archive:
+            names = [n for n in archive.namelist() if n.endswith(".dist-info/RECORD")]
+            if len(names) != 1:
+                raise StepFailed("bundle_legal_file_missing")
+            record = archive.read(names[0]).decode("utf-8")
+    except (OSError, zipfile.BadZipFile, UnicodeDecodeError):
+        raise StepFailed("bundle_legal_file_missing") from None
+    paths = (row[0] for row in csv.reader(io.StringIO(record)) if row)
+    return {p for p in paths if _LIBRARY_FOLDER.search(p)}
+
+
+def check_wheel_inventory(wheels_dir: Path, *, allowlist: Path = LICENCES_TOML) -> None:
+    """Every platform wheel in ``wheels_dir`` matches one `[[wheel]]` row on filename and sha256,
+    every component of that row is approved, and every library file in the wheel is named by a
+    component. Pure `any` wheels are covered by their `[[package]]` row instead."""
+    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("wheel", [])
+    for wheel in sorted(wheels_dir.glob("*.whl")):
+        if not _is_platform_wheel(wheel):
+            continue
+        digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
         matching = [
-            r for r in rows if r.get("library") == library and target in r.get("targets", [])
+            r for r in rows if r.get("filename") == wheel.name and r.get("sha256") == digest
         ]
-        if not matching or any(not library_approved(r) for r in matching):
+        if len(matching) != 1:
             raise StepFailed("bundle_legal_file_missing")
-
-
-def library_approved(row: dict) -> bool:
-    """A row is approved when its disposition says so and it carries the owner's dated approval."""
-    return row.get("disposition") == APPROVED and str(row.get("approval", "")).startswith("owner ")
+        components = matching[0].get("components", [])
+        if not all(component_approved(c) for c in components):
+            raise StepFailed("bundle_legal_file_missing")
+        named = {c["file"] for c in components if c.get("file")}
+        if not _library_paths(wheel) <= named:
+            raise StepFailed("bundle_legal_file_missing")

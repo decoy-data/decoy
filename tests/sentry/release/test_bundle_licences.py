@@ -120,19 +120,24 @@ def test_a_copyleft_row_without_a_notice_fails() -> None:
     assert "notice missing: certifi==2026.11.20" in findings(bare, shipped(LOCKS, INPUTS))
 
 
-def test_every_bundled_library_row_names_a_locked_pin_and_a_known_state() -> None:
-    pins = shipped(LOCKS, INPUTS)
-    for row in ALLOWLIST["bundled_library"]:
-        assert (canonicalize_name(row["package"]), row["version"]) in pins
-        assert row["spdx"] and row["source"].startswith("https://")
-        assert set(row["targets"]) <= {"linux-x86_64", "linux-aarch64", "macos-arm64"}
-        approved = row["disposition"] == "approved_with_notice"
-        assert approved == str(row.get("approval", "")).startswith("owner ")
-        assert approved or row["disposition"] == "pending_owner_approval"
+def test_every_wheel_row_has_a_known_state_and_a_permissive_row_is_really_permissive() -> None:
+    for row in ALLOWLIST["wheel"]:
+        for c in row["components"]:
+            tokens = {t for t in _TOKEN.findall(c["spdx"]) if t not in ("AND", "OR", "WITH")}
+            if c["disposition"] == "approved":
+                assert c["approval"] == "not_required"
+                assert tokens <= PERMISSIVE | {"BSD-3-Clause-Open-MPI", "LLVM-exception"}, c
+            else:
+                assert c["disposition"] == "approved_with_notice"
+                assert c["approval"] == "pending_owner_approval" or c["approval"].startswith(
+                    "owner "
+                )
 
 
-def test_scipy_gcc_runtime_libraries_are_recorded_for_the_linux_targets() -> None:
-    rows = {r["library"]: r for r in ALLOWLIST["bundled_library"] if r["package"] == "scipy"}
-    assert rows["libgfortran"]["spdx"] == "GPL-3.0-or-later WITH GCC-exception-3.1"
-    assert rows["libquadmath"]["spdx"] == "LGPL-2.1-or-later"
-    assert all("linux-x86_64" in r["targets"] for r in rows.values())
+def test_the_gcc_runtime_components_are_recorded_and_still_pending_owner_approval() -> None:
+    by_wheel = {r["filename"].split("-")[0]: r["components"] for r in ALLOWLIST["wheel"]}
+    names = {c["name"] for c in by_wheel["scipy"]} | {c["name"] for c in by_wheel["numpy"]}
+    assert {"libgfortran", "libquadmath"} <= names
+    assert {c["name"] for c in by_wheel["scikit_learn"]} & {"libgomp", "libomp"}
+    pending = [c for r in ALLOWLIST["wheel"] for c in r["components"] if "GPL" in c["spdx"]]
+    assert pending and all(c["approval"] == "pending_owner_approval" for c in pending)

@@ -7,6 +7,8 @@ The slot check at the end runs the real `verify_extracted` on a small tree.
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import subprocess
 import sys
@@ -24,6 +26,17 @@ from decoy.distribution.signing import canonical_bytes
 
 def _done(rc: int = 0, out: str = "") -> subprocess.CompletedProcess:
     return subprocess.CompletedProcess([], rc, out, "")
+
+
+def _otlp(*names: str) -> bytes:
+    """An OTLP export request body with one span per name."""
+    from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
+
+    msg = ExportTraceServiceRequest()
+    scope = msg.resource_spans.add().scope_spans.add()
+    for name in names:
+        scope.spans.add().name = name
+    return msg.SerializeToString()
 
 
 class Slot(se.ExtraChecks):
@@ -49,7 +62,11 @@ class Slot(se.ExtraChecks):
         self.slot_calls.append(args)
         if "verify_extracted" in args[-3:-1] or "-m" in args:
             return self.answers["verify"](args)
-        code = args[-1]
+        code = args[1] if args[0] == "-c" else args[-1]
+        if "ExportTraceServiceRequest" in code:  # the decode runs for real, on the bodies it names
+            return subprocess.run(
+                [sys.executable, "-I", "-c", code, *args[2:]], capture_output=True, text=True
+            )
         if "importlib.metadata" in code:
             return self.answers.get("model_version", _done(0, "3.8.0\n"))
         if "get_default_registry" in code:
@@ -62,7 +79,7 @@ class Slot(se.ExtraChecks):
             return self.answers.get("models", _done(0, json.dumps(_MODELS)))
         name = args[1].removesuffix(".yaml")
         if "--otel-endpoint" in args:
-            body = self.answers.get("otel_body", b"\x0a\x09decoy.run")
+            body = self.answers.get("otel_body", _otlp("decoy.phase.x", "decoy.run"))
             if body is not None:
                 url = args[args.index("--otel-endpoint") + 1]
                 urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=5).close()
@@ -91,7 +108,7 @@ def _shift(cwd: Path) -> str:
 
 
 def _people(cwd: Path) -> str:
-    return "name,first,last,full,email\n" + "a,b,c,d,e@x.test\n" * 5
+    return se.MIMESIS_EXPECTED.read_text(encoding="utf-8")
 
 
 def _slot(tmp_path: Path, **override) -> Slot:
@@ -163,10 +180,23 @@ def test_the_otel_export_reaches_a_loopback_collector_with_a_run_span(tmp_path):
     assert any("--otel-endpoint" in run for run in slot.runs)
 
 
-@pytest.mark.parametrize("body", [None, b"other span"])
-def test_the_otel_step_fails_when_no_run_span_arrives(tmp_path, body):
+@pytest.mark.parametrize(
+    "body",
+    [None, b"other span", b"\x0a\x09decoy.run", _otlp("decoy.phase.x"), _otlp("decoy.run.extra")],
+    ids=["no-request", "other-bytes", "raw-name-bytes", "other-span", "longer-name"],
+)
+def test_the_otel_step_fails_unless_a_decoded_span_is_named_decoy_run(tmp_path, body):
     with pytest.raises(StepFailed) as err:
         _slot(tmp_path, otel_body=body).imports()
+    assert err.value.code == "smoke_imports_failed"
+
+
+def test_the_otel_step_fails_when_the_slot_cannot_decode(tmp_path):
+    slot = _slot(tmp_path)
+    real = slot._slot_run
+    slot._slot_run = lambda *a, **k: _done(1) if "ExportTraceServiceRequest" in a[1] else real(*a)
+    with pytest.raises(StepFailed) as err:
+        slot.imports()
     assert err.value.code == "smoke_imports_failed"
 
 
@@ -200,15 +230,13 @@ def test_date_shift_and_mimesis_are_keyed_with_a_private_secret(tmp_path):
     assert {r[r.index("--mask-secret") + 1] for r in keyed} == {f"file:{secret}"}
 
 
-def test_mimesis_fails_when_a_provider_is_not_bound_or_two_runs_differ(tmp_path):
+def _expected_rows() -> list[list[str]]:
+    return list(csv.reader(io.StringIO(se.MIMESIS_EXPECTED.read_text(encoding="utf-8"))))
+
+
+def test_mimesis_fails_when_a_provider_is_not_bound(tmp_path):
     with pytest.raises(StepFailed) as err:
-        _slot(tmp_path / "a", binding=_done(0, "False\n")).mimesis()
-    assert err.value.code == "smoke_mimesis_failed"
-    head = "name,first,last,full,email\n"
-    calls = iter([head + "x,y,z,w,v@x.test\n" * 5, head + "x,y,z,w,q@x.test\n" * 5])
-    slot = _slot(tmp_path / "b", output={"mimesis": lambda cwd: next(calls)})
-    with pytest.raises(StepFailed) as err:
-        slot.mimesis()
+        _slot(tmp_path, binding=_done(0, "False\n")).mimesis()
     assert err.value.code == "smoke_mimesis_failed"
 
 
@@ -216,21 +244,52 @@ def _echo_input(cwd: Path) -> str:
     return (cwd / "input.csv").read_text(encoding="utf-8")
 
 
+def _text(rows: list[list[str]]) -> str:
+    return "\n".join(",".join(row) for row in rows) + "\n"
+
+
+def _changed(row_index: int, cell: int) -> str:
+    rows = _expected_rows()
+    rows[row_index][cell] += "x"
+    return _text(rows)
+
+
+@pytest.mark.parametrize("second_run", [_changed(1, 0), _changed(5, 4)], ids=["name", "email"])
+def test_mimesis_fails_when_the_second_run_differs(tmp_path, second_run):
+    calls = iter([_text(_expected_rows()), second_run])
+    slot = _slot(tmp_path, output={"mimesis": lambda cwd: next(calls)})
+    with pytest.raises(StepFailed) as err:
+        slot.mimesis()
+    assert err.value.code == "smoke_mimesis_failed"
+
+
 @pytest.mark.parametrize(
     "output",
     [
         lambda cwd: "name,first,last,full,email\n" + ",,,,\n" * 5,
         _echo_input,
-        lambda cwd: "a,b,c,d,e\n" + "x,y,z,w,v@x.test\n" * 5,
-        lambda cwd: "name,first,last,full,email\n" + "x,y,z,w,not-an-email\n" * 5,
-        lambda cwd: "name,first,last,full,email\n" + "x,,z,w,v@x.test\n" * 5,
+        lambda cwd: _text([_expected_rows()[0]] + [_expected_rows()[1]] * 5),
+        lambda cwd: _changed(3, 2),
+        lambda cwd: _text(_expected_rows()[:-1]),
+        lambda cwd: _text(list(reversed(_expected_rows()))),
     ],
-    ids=["all-empty", "passthrough", "wrong-header", "bad-email", "one-empty-cell"],
+    ids=["all-empty", "passthrough", "same-row-five-times", "one-cell", "short", "reordered"],
 )
-def test_mimesis_fails_on_empty_passthrough_or_malformed_output(tmp_path, output):
+def test_mimesis_fails_on_any_output_but_the_expected_rows(tmp_path, output):
     with pytest.raises(StepFailed) as err:
         _slot(tmp_path, output={"mimesis": output}).mimesis()
     assert err.value.code == "smoke_mimesis_failed"
+
+
+def test_the_expected_mimesis_file_has_five_distinct_rows_and_changes_every_cell():
+    header, *rows = _expected_rows()
+    assert header == se.MIMESIS_HEADER.split(",")
+    assert len(rows) == 5 and len({tuple(row) for row in rows}) == 5
+    source = [row.split(",") for row in se.MIMESIS_ROWS.split("\n")]
+    for new_row, old_row in zip(rows, source, strict=True):
+        assert len(new_row) == len(old_row) == 5
+        assert all(new and new != old for new, old in zip(new_row, old_row, strict=True))
+    assert all("@" in row[-1] for row in rows)
 
 
 def test_the_mimesis_binding_check_covers_the_five_adopted_providers():

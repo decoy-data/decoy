@@ -12,7 +12,6 @@ import csv
 import io
 import json
 import os
-import re
 import shutil
 import sys
 import threading
@@ -53,9 +52,31 @@ MIMESIS_PROVIDERS = (
 # `decoy.telemetry` is the one CLI module that imports opentelemetry. Importing it pulls in the
 # SDK and the OTLP protobuf encoder it needs, so a bundle missing either fails here.
 _IMPORTS = "import boto3, google.cloud.storage, decoy.telemetry"
-MIMESIS_HEADER = ["name", "first", "last", "full", "email"]
-_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
-OTEL_SPAN = b"decoy.run"
+# The keyed Mimesis run on this input writes exactly the rows in `smoke/mimesis.expected.csv`.
+MIMESIS_HEADER = "name,first,last,full,email"
+MIMESIS_ROWS = "\n".join(f"n{n},f{n},l{n},p{n},e{n}@example.invalid" for n in range(1, 6))
+MIMESIS_INPUT = f"{MIMESIS_HEADER}\n{MIMESIS_ROWS}\n"
+MIMESIS_EXPECTED = SMOKE_DIR / "mimesis.expected.csv"
+OTEL_SPAN = "decoy.run"
+# Runs inside the slot with the bundle's own OTLP classes: the bodies are files named on the command
+# line, and a body that does not decode as an export request counts for nothing.
+_OTEL_DECODE = (
+    "import sys\n"
+    "from google.protobuf.message import DecodeError\n"
+    "from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest\n"
+    "found = False\n"
+    "for path in sys.argv[1:]:\n"
+    "    msg = ExportTraceServiceRequest()\n"
+    "    try:\n"
+    "        with open(path, 'rb') as handle:\n"
+    "            msg.ParseFromString(handle.read())\n"
+    "    except DecodeError:\n"
+    "        continue\n"
+    "    for resource in msg.resource_spans:\n"
+    "        for scope in resource.scope_spans:\n"
+    f"            found = found or any(span.name == {OTEL_SPAN!r} for span in scope.spans)\n"
+    "print(found)"
+)
 _BINDING = (
     "from decoy_engine.providers_v2 import get_default_registry\n"
     "r = get_default_registry()\n"
@@ -127,8 +148,9 @@ class ExtraChecks:
         self._otel_span()
 
     def _otel_span(self) -> None:
-        """Run one pipeline with `--otel-endpoint` on a loopback collector and require a
-        `decoy.run` span in what it receives. A missing exporter or a broken encoder fails here."""
+        """Run one pipeline with `--otel-endpoint` on a loopback collector, then decode what it
+        received inside the slot and require a span named `decoy.run`. A missing exporter or a
+        broken encoder fails here."""
         bodies: list[bytes] = []
 
         class Collector(BaseHTTPRequestHandler):
@@ -155,7 +177,14 @@ class ExtraChecks:
             server.shutdown()
             server.server_close()
             thread.join(timeout=5)
-        if not any(OTEL_SPAN in body for body in bodies):
+        files = []
+        for number, body in enumerate(bodies):
+            files.append(self.root / f"otel-body-{number}.bin")
+            files[-1].write_bytes(body)
+        if not files:
+            raise StepFailed("smoke_imports_failed")
+        decoded = self._slot_run("-c", _OTEL_DECODE, *map(str, files))
+        if decoded.returncode != 0 or decoded.stdout.strip() != "True":
             raise StepFailed("smoke_imports_failed")
 
     def date_shift(self) -> None:
@@ -169,28 +198,13 @@ class ExtraChecks:
         bound = self._slot_run("-c", _BINDING)
         if bound.returncode != 0 or bound.stdout.strip() != "True":
             raise StepFailed("smoke_mimesis_failed")
-        header = "name,first,last,full,email"
-        rows = "\n".join(f"n{n},f{n},l{n},p{n},e{n}@example.invalid" for n in range(1, 6))
-        outputs = [
-            self._pipeline(
-                "mimesis", f"{header}\n{rows}\n", "smoke_mimesis_failed", keyed=True, attempt=n
+        expected = list(csv.reader(io.StringIO(MIMESIS_EXPECTED.read_text(encoding="utf-8"))))
+        for attempt in (1, 2):
+            out = self._pipeline(
+                "mimesis", MIMESIS_INPUT, "smoke_mimesis_failed", keyed=True, attempt=attempt
             )
-            for n in (1, 2)
-        ]
-        if outputs[0] != outputs[1] or len(outputs[0]) != 6 or outputs[0][0] != MIMESIS_HEADER:
-            raise StepFailed("smoke_mimesis_failed")
-        source = [row.split(",") for row in rows.split("\n")]
-        masked = outputs[0][1:]
-        if any(
-            new == old
-            for new_row, old_row in zip(masked, source, strict=True)
-            for new, old in zip(new_row, old_row, strict=True)
-        ):
-            raise StepFailed("smoke_mimesis_failed")
-        if any(not cell.strip() for row in masked for cell in row) or any(
-            _EMAIL.fullmatch(row[-1]) is None for row in masked
-        ):
-            raise StepFailed("smoke_mimesis_failed")
+            if out != expected:
+                raise StepFailed("smoke_mimesis_failed")
 
     def slot_verify(self) -> None:
         """After every import and run, the slot must still be exactly what was signed."""

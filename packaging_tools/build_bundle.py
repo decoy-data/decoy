@@ -43,7 +43,7 @@ from decoy.distribution import targets as targets_mod
 from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
-from packaging_tools.stage_licences import check_bundled_libraries, stage_missing_licences
+from packaging_tools.stage_licences import check_wheel_inventory, stage_missing_licences
 
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
 # toolchains use; any constant works as long as it is constant).
@@ -368,6 +368,7 @@ def assemble_stage(
     _copy_interpreter(python_src, python_dir)
     _clear_externally_managed(python_dir)
     python_bin = python_dir / "bin" / "python3"
+    check_wheel_inventory(wheels_dir)
     _install_wheels(python_bin, wheels_dir, version, native_version, ner_model=ner_model)
     _normalize_bin_shebangs(python_dir / "bin", python_bin)
     _strip_pycache(stage)
@@ -377,7 +378,6 @@ def assemble_stage(
     _copy_legal_files(stage)
     check_stage_notices(stage)
     stage_missing_licences(stage)
-    check_bundled_libraries(stage)
     _write_manifest(stage)
     return stage
 
