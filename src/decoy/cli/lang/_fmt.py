@@ -11,6 +11,7 @@ from decoy._config_file import ConfigFileError, is_decoy_path, read_decoy_text
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.lang._shared import lang_problems, publish_text, refuse, refuse_read
 from decoy.ui.output import OutputMode, OutputState, emit_json, setup_output
+from decoy.ui.usage_text import TypedBadParameter
 
 FMT_EPILOG = """\
 Examples:
@@ -49,11 +50,13 @@ def fmt_command(
     input and holds every comment, or the command refuses. A syntax error exits 1 with its line
     and column and never quotes the file.
     """
+    from decoy_engine.safe_output import SafeText
+
     state = setup_output(json_, quiet, verbose)
     if write and check:
-        raise typer.BadParameter("--write and --check cannot be used together.")
+        raise TypedBadParameter(SafeText.const("--write and --check cannot be used together."))
     if not is_decoy_path(file):
-        raise typer.BadParameter("fmt takes a .decoy file.")
+        raise TypedBadParameter(SafeText.const("fmt takes a .decoy file."))
 
     text, formatted = _read_and_format(state, file)
     changed = formatted != text

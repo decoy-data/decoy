@@ -5,28 +5,25 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping
 from typing import Any
 
-import typer
-
 from decoy import _resources
-from decoy._safe_messages import render
+from decoy.ui.usage_text import TypedBadParameter
 
 
-def _refusal(where: str, code: str) -> str:
-    """The typed refusal text of a setting, as the plain text Click needs for its usage line."""
-    failure = _resources.ResourceError(where, code)
-    return render(failure.shown)
+def _refusal(where: str, code: str) -> TypedBadParameter:
+    """The usage error for a setting, carrying the typed refusal text."""
+    return TypedBadParameter(_resources.ResourceError(where, code).shown)
 
 
 def _check_memory(text: str) -> str:
     if _resources.parse_memory(text) is None:
-        raise typer.BadParameter(_refusal("max_memory", "size"))
+        raise _refusal("max_memory", "size")
     return text
 
 
 def _check_threads(text: str) -> int | str:
     value = _resources.parse_threads(text)
     if value is None:
-        raise typer.BadParameter(_refusal("threads", "count"))
+        raise _refusal("threads", "count")
     return value
 
 

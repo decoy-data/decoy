@@ -219,12 +219,11 @@ def _phases(ctx: RunContext) -> None:
     except ParameterRefusal as exc:
         # The parameter that failed decides: a bad `DECOY_MASTER_KEY` is the environment's fault
         # (exit 1, raised after this block so it carries no `__context__`); a bad or missing flag
-        # on argv is a wrong command line (exit 2, Click prints it and the envelope carries 2).
+        # on argv is a wrong command line (exit 2, the run result is the one document written).
         if parameter_is_input(ctx.cli.get_parameter_source(exc.failed_param)):
             from_environment_text = message_of(exc) or parameter_fallback_text()
         else:
             _errors.bad_parameter(ctx, exc)
-            raise
     if from_environment_text is not None:
         raise UsageRefusal(from_environment_text)
     if ctx.fidelity and ctx.raw_cfg is not None and not _has_kind(ctx.raw_cfg, "columns"):

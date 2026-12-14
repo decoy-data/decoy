@@ -27,7 +27,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
-from decoy._safe_messages import checked_or_legacy_str, render
+from decoy._safe_messages import checked_or_legacy_str
 from decoy._version import __version__ as _cli_version
 from decoy.cli import exit_codes
 from decoy.cli.exit_codes import run_exit_code
@@ -533,7 +533,7 @@ class HumanLine:
     has no label and its `code` stays a machine member.
     """
 
-    text: str
+    text: str | SafeText
     code: str | None = None
 
 
@@ -560,13 +560,12 @@ def report_error(
     traceback follows the error line). Does not end the run; `finish_error` does.
     """
     site = "run.report_error"
-    text = render(checked_or_legacy_str(text, site=site))
+    # Typed text stays typed to `emit_error`, the one sink that renders it.
+    text = checked_or_legacy_str(text, site=site)
     if hint is not None:
-        hint = render(checked_or_legacy_str(hint, site=site))
+        hint = checked_or_legacy_str(hint, site=site)
     if human_line is not None:
-        human_line = replace(
-            human_line, text=render(checked_or_legacy_str(human_line.text, site=site))
-        )
+        human_line = replace(human_line, text=checked_or_legacy_str(human_line.text, site=site))
     document = _write_file(ctx, document)
     shown_text = text if human_line is None else human_line.text
     shown_code = code if human_line is None else human_line.code

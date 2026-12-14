@@ -111,7 +111,7 @@ def test_every_path_has_one_document(name: str, tmp_path: Path) -> None:
         assert doc["delivery"]["vault"] == "not_used"
         assert doc["failure"]["reason"] is None
     if name == "x5":
-        assert "must be valid hex" in result.stderr
+        assert result.stderr == ""
         assert payload["error"].startswith("--master-key must be valid hex")
     if name == "x8":
         assert doc["failure"]["category"] == "runtime"
@@ -127,7 +127,8 @@ def test_every_path_has_one_document(name: str, tmp_path: Path) -> None:
 # terminal text is not changed.
 # On the lock route (where x8 runs) the evidence failure comes out of the delivery stage: the
 # envelope's `error` member carries it and stderr stays empty, as for kind R since C2a.
-JSON_STDERR = {"x5": "must be valid hex"}
+# A parameter refusal on argv is the run result alone now; Click no longer prints its own text.
+JSON_STDERR: dict[str, str] = {}
 
 
 @pytest.mark.parametrize("name", ["x3", "x4", "x5", "x6", "x8", "x10", "x11"])
@@ -208,8 +209,11 @@ def test_post_try_crash_is_a_named_limit(tmp_path: Path, monkeypatch) -> None:
 def test_no_document_limits(tmp_path: Path) -> None:
     cfg = str(_write(tmp_path))
     parse = runner.invoke(app, ["run", cfg, "--json", "--no-such-flag"])
+    # A tokenizer failure has no run result, but `--json` before the bad token still gets the
+    # one usage error object.
     assert parse.exit_code == 2
-    assert parse.stdout == ""
+    assert json.loads(parse.stdout)["code"] == "cli.usage"
+    assert "result" not in parse.stdout
 
     conflict = runner.invoke(app, ["run", cfg, "--json", "--quiet"])
     assert conflict.exit_code == 1
