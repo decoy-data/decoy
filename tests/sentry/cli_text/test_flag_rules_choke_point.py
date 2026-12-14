@@ -12,8 +12,8 @@ time with `+` or `.format` on variables; a conflict spelled in other words.
 Text for people is skipped: a docstring, a `help=`, `epilog=`, `summary=` or `body=` argument
 (the `explain` topics) and a constant named `*_EPILOG` or `*_HELP`.
 
-This test finds conflict wording only. Some argv-only refusals in handlers still exit 1 and are
-worded differently; a behaviour probe that runs every flag pair is the complete check.
+This test finds conflict wording only. A refusal in other words is found by the behaviour probe
+in `test_flag_probe.py`, which runs every flag and every flag pair.
 """
 
 from __future__ import annotations
