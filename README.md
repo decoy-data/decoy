@@ -78,8 +78,8 @@ The signed bundle from the website includes every optional package: `cloud` (S3 
 `ner` (spaCy detection for `text_mask` and `text_redact`, with the pinned model), `geo` (H3 cells
 for lat/lng generalization), `mimesis` and `otel` (trace export). The source package has the same
 extras, opt-in by name; install NER there with `decoy models install ner`, which also installs the
-pinned model. If a pipeline needs an extra that is missing, `decoy` stops and prints the exact
-install line.
+pinned model. A pipeline that needs `ner` or `geo` without it installed stops and prints the
+exact install line. Without `mimesis`, the `person_*` providers use Faker.
 
 ## First run
 
