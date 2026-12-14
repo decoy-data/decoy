@@ -168,16 +168,25 @@ def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
     """One literal template per kind, so the text is fixed and holds only operand names."""
     from decoy_engine.safe_output import SafeText
 
-    def build(template: str, first: str, second: str) -> SafeText:
+    def exclusive(first: str, second: str) -> SafeText:
         return SafeText.literal_template(
-            template, texts={"first": token_text(first), "second": token_text(second)}
+            "{first} and {second} are mutually exclusive.",
+            texts={"first": token_text(first), "second": token_text(second)},
         )
 
-    return {
-        "exclusive": lambda a, b: build("{first} and {second} are mutually exclusive.", a, b),
-        "requires": lambda a, b: build("{first} needs {second}.", a, b),
-        "unless": lambda a, b: build("{first} is needed unless {second} is given.", a, b),
-    }
+    def requires(first: str, second: str) -> SafeText:
+        return SafeText.literal_template(
+            "{first} needs {second}.",
+            texts={"first": token_text(first), "second": token_text(second)},
+        )
+
+    def unless(first: str, second: str) -> SafeText:
+        return SafeText.literal_template(
+            "{first} is needed unless {second} is given.",
+            texts={"first": token_text(first), "second": token_text(second)},
+        )
+
+    return {"exclusive": exclusive, "requires": requires, "unless": unless}
 
 
 class FlagRuleRefusal(TypedBadParameter):
