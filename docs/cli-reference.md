@@ -127,11 +127,11 @@ $ decoy run [OPTIONS] [CONFIG]
 * `--no-native`: Force the legacy pandas adapter, bypassing the unified slice entirely -- the documented rollback for native-on-when-present. Mutually exclusive with --native. See: decoy explain native.
 * `--explain-plan`: After the run, show the EXECUTION ROUTE the engine chose (sequential / full_frame / out_of_core) and why, from the result&#x27;s execution_plan metrics. This is the route decision, NOT the per-column masking rationale -- for that, use `decoy validate compile --explain` (pre-run). Default off; report-only, never changes the exit code.
 * `--fidelity`: After the run, show a QUICK inline distribution-fidelity check per mask table (marginal grade/score), from the result&#x27;s fidelity_reports metrics. A low grade NEVER fails the run. For the fuller post-hoc grade, use `decoy report fidelity`. Default off; report-only. Not supported with --chunked.
-* `--post-validate`: After the run, run the post-execution validator suite over the masked output and show its results (findings + quality summary), from the result&#x27;s quality metrics. Warn-only: findings are reported but the run still exits 0. Use --post-validate-enforce to exit with findings. Default off. Not supported with --chunked.
-* `--post-validate-enforce`: Like --post-validate, but exit EXIT_FINDINGS (4) when the validator reports any hard-failed check. In a project run folder the masked output is withheld after a hard failure; with a fixed output folder it is still written. Implies --post-validate. Default off. Not supported with --chunked.
+* `--check-output`: After the run, run the post-execution validator suite over the masked output and show its results (findings + quality summary), from the result&#x27;s quality metrics. Warn-only: findings are reported but the run still exits 0. Use --check-output-enforce to exit with findings. Default off. Not supported with --chunked.
+* `--check-output-enforce`: Like --check-output, but exit EXIT_FINDINGS (4) when the validator reports any hard-failed check. In a project run folder the masked output is withheld after a hard failure; with a fixed output folder it is still written. Implies --check-output. Default off. Not supported with --chunked.
 * `--duckdb-source TEXT`: Read a pipeline input table from a DuckDB database file instead of a CSV/Parquet/fixed-width file. Repeatable; spec is &#x27;TABLE=DB_PATH&#x27;, where TABLE names a table in the pipeline&#x27;s `tables:` and the relation of the same name in the DuckDB file. The relation is acquired read-only (the database is never written) to a temporary Parquet file, which is then masked on the normal parquet path (native-on and --chunked apply unchanged). A flag entry overrides any `sources:` entry the YAML declares for TABLE. Not supported with --evidence-out yet. Needs no raw SQL: the relation name is the handle.
 * `--no-subset`: Mask every source row even when the pipeline has a `subset:` block. The YAML file is not changed. The summary then prints `subset: not applied (--no-subset)` and --json shows `applied: false`. A pipeline with `subset:` is refused under --chunked, with or without this flag.
-* `--rows N`: Preview a generate pipeline: run it at a small size, print each table&#x27;s rows and write nothing. N is 1 to 1000 rows for the largest table; every other table is scaled by the same ratio, so parent and child sizes keep their proportions. Refused with a mask table, --chunked, --chunk-size, --evidence-out, --notify, --vault, --fidelity, --explain-plan, --post-validate, --post-validate-enforce, --native, --duckdb-source and --out-dir.
+* `--rows N`: Preview a generate pipeline: run it at a small size, print each table&#x27;s rows and write nothing. N is 1 to 1000 rows for the largest table; every other table is scaled by the same ratio, so parent and child sizes keep their proportions. Refused with a mask table, --chunked, --chunk-size, --evidence-out, --notify, --vault, --fidelity, --explain-plan, --check-output, --check-output-enforce, --native, --duckdb-source and --out-dir.
 * `--sample N`: Mask a small, whole-row-consistent sample of the sources into a private scratch folder and write nothing else. N is 1 to 1000 head rows per root table.
 * `--sample-root TABLE`: With --sample: the table whose first N rows start the sample.
 * `--otel-endpoint TEXT`: Export OpenTelemetry traces of this run to the OTLP/HTTP traces URL of a collector you run (also DECOY_OTEL_ENDPOINT). Headers come only from DECOY_OTEL_HEADERS (name=value,...), which needs https unless the host is loopback. Standard OTEL_* variables are ignored. Needs decoy-cli[otel].
@@ -199,15 +199,15 @@ Examples:
     A low grade never fails the run. For the fuller post-hoc grade, run
     `decoy report fidelity`.
 
-  decoy run pipeline.yaml --post-validate
+  decoy run pipeline.yaml --check-output
     After the run, run the post-execution validator suite over the masked
     output and show the findings. Warn-only: the run still exits 0.
 
-  decoy run pipeline.yaml --post-validate-enforce
-    Like --post-validate, but exit 4 (findings) when any hard check fails.
+  decoy run pipeline.yaml --check-output-enforce
+    Like --check-output, but exit 4 (findings) when any hard check fails.
     In a project run folder the masked output is withheld after a hard
-    failure; with a fixed output folder it is still written. (--fidelity, --post-validate and
-    --post-validate-enforce are refused with --chunked; --explain-plan is allowed.)
+    failure; with a fixed output folder it is still written. (--fidelity, --check-output and
+    --check-output-enforce are refused with --chunked; --explain-plan is allowed.)
 
 See also: decoy validate compile --explain, decoy report fidelity, decoy validate config, decoy explain chunked, decoy explain vault.
 
