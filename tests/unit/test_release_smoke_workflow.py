@@ -26,6 +26,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -583,11 +584,26 @@ def _common_problems(cmds: list[str], spec: str, wheel_install: str) -> list[str
     return problems
 
 
-def _bash_problems(text: str, spec: str) -> list[str]:
-    cmds = _commands(_runbook_cell("bash", text))
-    problems = _common_problems(cmds, spec, "pip install dist/*.whl")
-    if not cmds or cmds[0] != "set -euo pipefail":
-        problems.append("the cell does not start with set -euo pipefail")
+def _exact(cmds: list[str], needle: str) -> int:
+    return cmds.index(needle) if needle in cmds else -1
+
+
+def _after_install(
+    cmds: list[str], needles: tuple[str, ...], wheel: int, locate: Callable[[list[str], str], int]
+) -> list[str]:
+    """Each identity assertion must exist and run after the final wheel install."""
+    problems: list[str] = []
+    for needle in needles:
+        i = locate(cmds, needle)
+        if i < 0:
+            problems.append(f"identity assertion missing: {needle}")
+        elif i < wheel:
+            problems.append(f"identity assertion runs before the final install: {needle}")
+    return problems
+
+
+def _bash_build_and_run_problems(cmds: list[str]) -> list[str]:
+    problems: list[str] = []
     if any(c.startswith("python -m pip") for c in cmds):
         problems.append("pip runs in the base interpreter")
     if "python -m venv .build" not in cmds or not any(
@@ -601,21 +617,31 @@ def _bash_problems(text: str, spec: str) -> list[str]:
         problems.append("the non-empty output.csv assertion (LATEST read) is missing")
     elif cmds.index(_BASH_CSV) < run:
         problems.append("the output.csv assertion runs before the run")
+    return problems
+
+
+def _bash_problems(text: str, spec: str) -> list[str]:
+    cmds = _commands(_runbook_cell("bash", text))
+    problems = _common_problems(cmds, spec, "pip install dist/*.whl")
+    if not cmds or cmds[0] != "set -euo pipefail":
+        problems.append("the cell does not start with set -euo pipefail")
+    problems += _bash_build_and_run_problems(cmds)
     wheel = _first(cmds, "pip install dist/*.whl")
     head = 'test "$(git rev-parse HEAD)" = "$G3_SHA"'
     if not any(i > wheel for i, c in enumerate(cmds) if c == head):
         problems.append("HEAD is not compared with the G3 SHA after the final install")
-    for needle in (
-        'test -n "$TAG_COMMIT"',
-        'test "$TAG_COMMIT" = "$ENGINE_COMMIT"',
-        'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"',
-        'test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"',
-        'test "$CLI_INSTALLED" = "decoy $RELEASE_VERSION"',
-    ):
-        if needle not in cmds:
-            problems.append(f"identity assertion missing: {needle}")
-        elif cmds.index(needle) < wheel:
-            problems.append(f"identity assertion runs before the final install: {needle}")
+    problems += _after_install(
+        cmds,
+        (
+            'test -n "$TAG_COMMIT"',
+            'test "$TAG_COMMIT" = "$ENGINE_COMMIT"',
+            'test "$INSTALLED_COMMIT" = "$ENGINE_COMMIT"',
+            'test "$ENGINE_INSTALLED" = "$ENGINE_VERSION"',
+            'test "$CLI_INSTALLED" = "decoy $RELEASE_VERSION"',
+        ),
+        wheel,
+        _exact,
+    )
     for var in ("INSTALLED_COMMIT=", "ENGINE_INSTALLED=", "CLI_INSTALLED="):
         i = _first(cmds, var)
         if i < wheel or i < 0:
@@ -650,17 +676,17 @@ def _powershell_problems(text: str, spec: str) -> list[str]:
         if needle not in cmds:
             problems.append(f"output assertion missing: {needle}")
     wheel = _first(cmds, "pip.exe install $wheel.FullName")
-    for needle in (
-        "if ($tagCommit -ne $EngineCommit) { throw",
-        "if ($installedCommit -ne $EngineCommit) { throw",
-        "if ($engineInstalled -ne $EngineVersion) { throw",
-        'if ($cliInstalled -ne "decoy $ReleaseVersion") { throw',
-    ):
-        i = _first(cmds, needle)
-        if i < 0:
-            problems.append(f"identity assertion missing: {needle}")
-        elif i < wheel:
-            problems.append(f"identity assertion runs before the final install: {needle}")
+    problems += _after_install(
+        cmds,
+        (
+            "if ($tagCommit -ne $EngineCommit) { throw",
+            "if ($installedCommit -ne $EngineCommit) { throw",
+            "if ($engineInstalled -ne $EngineVersion) { throw",
+            'if ($cliInstalled -ne "decoy $ReleaseVersion") { throw',
+        ),
+        wheel,
+        _first,
+    )
     if _first(cmds, "-ne $G3Sha) { throw") < 0:
         problems.append("HEAD is not compared with the G3 SHA")
     return problems
