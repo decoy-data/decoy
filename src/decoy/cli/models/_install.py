@@ -262,6 +262,14 @@ def install_ner(
     if bad_name is not None:
         raise bad_name
     if managed_home() is not None:
+        # The signed bundle holds the default model and nothing is installed into it, so a model
+        # that is already there is a success and any other request is refused. Neither path
+        # makes a work directory or reaches `stage_source` or `_execute`.
+        current = ner_status(model)
+        if current.available:
+            return InstallResult(
+                model, current.version or "", current.runtime_version, (), None, True
+            )
         raise ModelsError(
             MANAGED_RUNTIME,
             _text.managed_runtime(),

@@ -45,7 +45,9 @@ def managed_runtime() -> SafeText:
     from decoy_engine.safe_output import SafeText
 
     return _typed(
-        SafeText.const("the managed runtime is a signed bundle; models are not installed into it.")
+        SafeText.const(
+            "the signed bundle includes en_core_web_sm; other models need a source install."
+        )
     )
 
 

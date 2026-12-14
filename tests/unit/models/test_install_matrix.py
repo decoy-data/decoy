@@ -35,6 +35,12 @@ CANARY = "CANARY-PASSWORD"
 PIN = NER_MODEL_WHEELS[(DEFAULT_NER_MODEL, DEFAULT_NER_MODEL_VERSION)]
 
 
+def _absent(model: str):
+    from tests.unit.models._rig import UNAVAILABLE
+
+    return UNAVAILABLE
+
+
 def _models_list_ner(rig) -> bool:
     doc = json.loads(CliRunner().invoke(app, ["models", "list", "--json"]).stdout)
     return next(r for r in doc["models"] if r["source"] == "ner")["available"]
@@ -131,13 +137,49 @@ def test_off_a_terminal_without_yes_exits_1_and_installs_nothing(
     assert rig.calls == []
 
 
-def test_managed_runtime_is_refused_first(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_managed_runtime_with_the_bundled_model_reports_already_installed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    rig = make_rig(monkeypatch, tmp_path)
+    rig.available = True  # the signed bundle already holds the model
+    monkeypatch.setattr(rig.mod, "managed_home", lambda: tmp_path / "home")
+    code, doc = rig.json("--yes")
+    assert code == 0, doc
+    assert doc["already_installed"] is True
+    assert doc["model"] == {"id": "en_core_web_sm", "version": "3.8.0"}
+    assert rig.calls == []
+    assert rig.leftovers() == [], "the managed path makes no work directory"
+
+
+def test_managed_runtime_leaves_the_dp_note_out_of_the_success_line(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from decoy.cli.models._errors import DP_NOTE
+
+    rig = make_rig(monkeypatch, tmp_path)
+    rig.available = True
+    monkeypatch.setattr(rig.mod, "managed_home", lambda: tmp_path / "home")
+    monkeypatch.setattr("decoy.cli.models._commands.managed_home", lambda: tmp_path / "home")
+    result = rig.invoke("--yes")
+    assert result.exit_code == 0, result.output
+    assert "already installed" in result.output
+    assert DP_NOTE not in " ".join(result.output.split())
+
+
+def test_managed_runtime_refuses_any_other_model_without_touching_a_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     rig = make_rig(monkeypatch, tmp_path)
     monkeypatch.setattr(rig.mod, "managed_home", lambda: tmp_path / "home")
-    code, doc = rig.json("--from", str(tmp_path / "missing.whl"), "--yes")
+    monkeypatch.setattr(rig.mod, "ner_status", lambda model="en_core_web_sm": _absent(model))
+    code, doc = rig.json(
+        "--model", "en_core_web_md", "--from", str(tmp_path / "missing.whl"), "--yes"
+    )
     assert code == 1
     assert doc["code"] == "models.managed_runtime"
+    assert "en_core_web_sm" in doc["error"]
     assert rig.calls == []
+    assert rig.leftovers() == []
 
 
 # --- AT-C1h: install mechanics --------------------------------------------------------------
