@@ -594,7 +594,8 @@ def _diff(
     -- the scans are JSON; raw data never enters the CLI.
     """
     state = setup_output(json_, quiet, verbose)
-    if latest == (old is not None or new is not None) or (old is None) != (new is None):
+    # `--latest` with OLD or NEW never gets here: the flag table refuses it from argv.
+    if (old is None) != (new is None) or (not latest and old is None):
         emit_error(
             state,
             "scan diff",

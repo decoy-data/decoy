@@ -62,7 +62,10 @@ def _find(operand: str, command: _Command) -> _Param | None:
 
 
 def _sample(param: _Param, operand: str = "") -> list[str]:
-    spelling = [] if param.param_type_name == "argument" else [max(param.opts, key=len)]
+    word = operand.partition("=")[0]
+    # The operand's own spelling, so `--no-header` is typed as that and not as `--has-header`.
+    own = word if word in (*param.opts, *param.secondary_opts) else max(param.opts, key=len)
+    spelling = [] if param.param_type_name == "argument" else [own]
     if "=" in operand:
         return [*spelling, operand.partition("=")[2]]
     if getattr(param, "is_flag", False):
@@ -206,3 +209,122 @@ def test_at_xb6_a_value_that_is_not_on_the_command_line_does_not_trigger_a_rule(
         run("--left", "--right")
     ctx = command.make_context("go", ["--left", "--right"], resilient_parsing=True)
     usage.check_flag_rules(ctx, "go", rules)  # completion never refuses
+
+
+# ---- X-B2: the older handler checks that moved into the table --------------------------------
+
+
+def _both(*argv: str) -> tuple[Result, Result]:
+    return runner.invoke(app, list(argv)), runner.invoke(app, [*argv, "--json"])
+
+
+@pytest.mark.parametrize(
+    ("argv", "code"),
+    [
+        (["init", "--preset", "minimal", "-o", "-", "--json"], "usage.init_stdout_json"),
+        (["init", "--preset", "minimal", "--no-header"], "usage.init_preset_scan_flag"),
+        (["init", "--preset", "minimal", "--rows", "0"], "usage.init_preset_scan_flag"),
+        (["scan", "diff", "--latest", "a.json", "b.json"], "usage.scan_diff_latest"),
+        (["scan", "diff", "--latest", "a.json"], "usage.scan_diff_latest"),
+        (["show", "strategy", "hash", "--yaml"], "usage.show_yaml_template"),
+        (["show", "schema", "--yaml"], "usage.show_yaml_template"),
+        (["scan", "a.csv", "--column-names", "a,b"], "usage.column_names_need_no_header"),
+        (
+            ["scan", "a.csv", "--has-header", "--column-names", "a,b"],
+            "usage.column_names_need_no_header",
+        ),
+        (["init", "a.csv", "--column-names", "a,b"], "usage.column_names_need_no_header"),
+        (["run", MISSING, "--native", "--chunked"], "native_require_not_a_candidate"),
+    ],
+)
+def test_xb2_a_moved_handler_check_exits_2_from_argv(argv: list[str], code: str) -> None:
+    """Each site refuses before a file is read: none of the named files exists."""
+    plain = runner.invoke(app, argv)
+    assert plain.exit_code == EXIT_USAGE, plain.output
+    assert code in plain.output  # a `[code]` line, or the code member under `--json`
+    as_json = runner.invoke(app, [*argv, "--json"]) if "--json" not in argv else plain
+    assert as_json.exit_code == EXIT_USAGE, as_json.output
+    assert _doc(as_json)["code"] == code
+
+
+def test_xb2_init_stdout_with_json_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    result = runner.invoke(app, ["init", "--preset", "minimal", "-o", "-", "--json"])
+    assert result.exit_code == EXIT_USAGE
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["show", "template", "hipaa", "--yaml"],
+        ["scan", "a.csv", "--no-header", "--column-names", "a,b", "--help"],
+        ["init", "--preset", "minimal", "-o", "-"],
+    ],
+)
+def test_xb2_the_allowed_form_of_each_site_is_not_refused(argv: list[str]) -> None:
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 0, result.output
+
+
+def test_xb2_a_secondary_option_name_counts_as_given_from_the_command_line() -> None:
+    probe = typer.Typer()
+
+    @probe.command()
+    def go(
+        mode: bool | None = typer.Option(None, "--on/--off"),
+        extra: str | None = typer.Option(None, "--extra"),
+    ) -> None:
+        typer.echo("ran")
+
+    command = typer.main.get_command(probe)
+
+    def refused(rule: usage.FlagRule, *args: str) -> bool:
+        ctx = command.make_context("go", list(args))
+        try:
+            usage.check_flag_rules(ctx, "go", (rule,))
+        except typer.BadParameter.__base__:
+            return True
+        return False
+
+    off = usage.FlagRule("go", "exclusive", ("--off", "--extra"), "usage.probe")
+    on = usage.FlagRule("go", "exclusive", ("--on", "--extra"), "usage.probe")
+    assert refused(off, "--off", "--extra", "x")
+    assert not refused(off, "--on", "--extra", "x")
+    assert not refused(off, "--extra", "x")  # a default is not given
+    assert refused(on, "--on", "--extra", "x")
+    assert not refused(on, "--off", "--extra", "x")
+
+
+def test_xb2_requires_any_takes_any_number_of_alternatives() -> None:
+    probe = typer.Typer()
+
+    @probe.command()
+    def go(
+        a: str | None = typer.Option(None, "--a"),
+        b: str | None = typer.Option(None, "--b"),
+        c: str | None = typer.Option(None, "--c"),
+        d: str | None = typer.Option(None, "--d"),
+        e: str | None = typer.Option(None, "--e"),
+    ) -> None:
+        typer.echo("ran")
+
+    command = typer.main.get_command(probe)
+    five = (usage.FlagRule("go", "requires_any", ("--a", "--b", "--c", "--d", "--e"), "usage.p5"),)
+    two = (usage.FlagRule("go", "requires_any", ("--a", "--b", "--c"), "usage.p2"),)
+
+    def check(rules: tuple[usage.FlagRule, ...], *args: str) -> str | None:
+        ctx = command.make_context("go", list(args))
+        try:
+            usage.check_flag_rules(ctx, "go", rules)
+        except typer.BadParameter.__base__ as exc:
+            return exc.format_message()
+        return None
+
+    assert check(five, "--a", "1", "--e", "1") is None
+    assert check(five, "--b", "1") is None  # `--a` not given: the rule does not apply
+    assert (check(five, "--a", "1") or "").endswith("--a needs one of --b, --c, --d or --e.")
+    assert (check(two, "--a", "1") or "").endswith("--a needs one of --b or --c.")
+    assert check(two, "--a", "1", "--b", "1") is None

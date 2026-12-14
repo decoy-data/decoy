@@ -20,7 +20,7 @@ from decoy.cli.io import LayoutError, ScanSetFormatError
 LATEST_OPTION: Any = typer.Option(
     False,
     "--latest",
-    help="Compare the two newest scan records of the library (OLD and NEW are left out).",
+    help="Compare the two newest scan records of the library (OLD and NEW are left out; giving them is exit 2).",
 )
 DIFF_LIBRARY_OPTION: Any = typer.Option(
     None,

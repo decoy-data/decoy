@@ -266,11 +266,12 @@ def test_a_name_with_one_source_keeps_the_name(workdir) -> None:
         ["--ner-model", "m"],
     ],
 )
-def test_scan_flags_with_a_preset_exit_1(workdir, flags) -> None:
-    """M-C3t4 ignores the scan flags when a preset is given."""
+def test_scan_flags_with_a_preset_exit_2(workdir, flags) -> None:
+    """A scan flag beside `--preset` is a usage error from the flag table (an explicit
+    `--no-header` counts as given)."""
     result = _init("--preset", "minimal", "-o", "p.yaml", *flags)
-    assert result.exit_code == 1, _text(result)
-    assert "init.scan_flag_with_preset" in _text(result)
+    assert result.exit_code == 2, _text(result)
+    assert "usage.init_preset_scan_flag" in _text(result)
     assert not (workdir / "p.yaml").exists()
 
 
@@ -330,16 +331,16 @@ def test_preset_with_scan_flags_is_refused_before_placement_in_a_project(workdir
     """M-R1b runs the flag check after placement, which asks for a pipeline name first."""
     root = _project(workdir)
     result = _in_project(root, "--preset", "minimal", "--detectors", "ner", "--json")
-    assert result.exit_code == 1, _text(result)
-    assert "init.scan_flag_with_preset" in _text(result)
+    assert result.exit_code == 2, _text(result)
+    assert "usage.init_preset_scan_flag" in _text(result)
     assert "Pipeline name" not in _text(result)
     assert list((root / "pipelines").iterdir()) == []
 
 
 def test_scaffold_to_stdout_refuses_json_before_the_scan(three) -> None:
-    """M-R1c lets `-o - --json` print YAML and report nothing."""
+    """`-o - --json` is a usage error from the flag table, before anything is read."""
     result = _init("people.csv", "--has-header", "-o", "-", "--json")
-    assert result.exit_code == 1, _text(result)
+    assert result.exit_code == 2, _text(result)
     doc = json.loads(result.stdout)
     assert "--json" in doc["error"] and "version: 2" not in result.stdout
 

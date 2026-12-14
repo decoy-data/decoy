@@ -336,7 +336,7 @@ def _init(
         help=(
             "Write the pipeline here instead of pipelines/NAME/pipeline.decoy, in or outside "
             "a project. The name picks the kind: .decoy, .yaml or .yml. Use `-` to write to "
-            "stdout."
+            "stdout (not with --json: exit 2)."
         ),
         show_default=False,
     ),
@@ -348,7 +348,7 @@ def _init(
     preset: str = typer.Option(
         None,
         "--preset",
-        help="Skip the preset prompt and use this template directly.",
+        help="Skip the preset prompt and use this template directly. Not with a scan flag (exit 2).",
         autocompletion=init_presets,
     ),
     has_header: bool | None = typer.Option(
@@ -357,7 +357,9 @@ def _init(
         help="Required for every CSV: does row 1 hold the column names? (as `decoy scan`)",
     ),
     column_names: str | None = typer.Option(
-        None, "--column-names", help="Comma-separated names for one headerless CSV."
+        None,
+        "--column-names",
+        help="Comma-separated names for one headerless CSV (needs --no-header: exit 2).",
     ),
     fmt: InputFormat | None = typer.Option(
         None, "--format", help="Input format: delimited, parquet or fixed-width (one file)."
@@ -668,12 +670,9 @@ def _refuse_overwrite(state: OutputState, out: Path) -> NoReturn:
 def _template_to_stdout(state: OutputState, preset: str | None, kind: ScaffoldKind) -> None:
     """`-o -` with a template: the text alone on stdout, every other line on stderr.
 
-    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout,
-    so the two are refused.
+    No wizard: its prompts would land on stdout beside the text. `--json` also wants stdout;
+    the flag table refuses that pair from argv before this runs.
     """
-    if state.mode is OutputMode.json:
-        emit_error(state, "init", init_text.stdout_with_json())
-        raise typer.Exit(code=EXIT_INPUT)
     chosen = preset or "minimal"
     rendered = _render_preset(state, chosen, None, None, kind)
     sys.stdout.write(rendered.text)
