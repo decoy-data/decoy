@@ -1,0 +1,634 @@
+# The release licence allowlist: one row per third-party distribution and exact version that the
+# three runtime locks (packaging_tools/locks) install, plus the NER model of [ner_model] in
+# release_inputs.toml. `tests/sentry/release/test_bundle_licences.py` fails a lock pin with no row
+# here, a row no lock pins, and any licence outside the permissive set unless its row is
+# `approved_with_notice` with a notice (and, for LGPL, a dated owner approval).
+#
+# Fields: spdx (the SPDX expression from the wheel metadata), disposition, notice (what the
+# bundle must keep or point to), approval and source (required for the LGPL row only).
+# A repin of a row needs a fresh review: change the version here only after reading the new wheel.
+# Reviewed 2026-12-14 against the PyPI metadata of each pinned version (License-Expression, License,
+# classifiers); the wheel licence files stay in each package dist-info.
+
+[[package]]
+name = "absl-py"
+version = "2.5.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "annotated-doc"
+version = "0.0.7"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "annotated-types"
+version = "0.8.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "anyio"
+version = "4.16.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "attrs"
+version = "23.2.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "blis"
+version = "1.3.4"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "boto3"
+version = "1.44.23"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "botocore"
+version = "1.44.23"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "catalogue"
+version = "2.0.10"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "certifi"
+version = "2026.11.20"
+spdx = "MPL-2.0"
+disposition = "approved_with_notice"
+notice = "MPL-2.0: the licence file stays in dist-info; source is https://github.com/certifi/python-certifi"
+
+[[package]]
+name = "cffi"
+version = "2.1.1"
+spdx = "MIT-0"
+disposition = "approved"
+
+[[package]]
+name = "charset-normalizer"
+version = "3.5.3"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "click"
+version = "8.5.1"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "cloudpathlib"
+version = "0.26.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "cloudpickle"
+version = "3.1.3"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "confection"
+version = "1.3.4"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "cryptography"
+version = "50.0.2"
+spdx = "Apache-2.0 OR BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "cymem"
+version = "2.0.16"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "deprecated"
+version = "3.0.1"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "dm-tree"
+version = "0.1.10"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "dp-accounting"
+version = "0.6.0"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "duckdb"
+version = "1.5.6"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "faker"
+version = "40.54.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "google-api-core"
+version = "2.46.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "google-auth"
+version = "2.63.5"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "google-cloud-core"
+version = "2.9.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "google-cloud-storage"
+version = "3.18.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "google-crc32c"
+version = "1.9.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "google-resumable-media"
+version = "2.11.0"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "googleapis-common-protos"
+version = "1.76.0"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "h11"
+version = "0.16.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "h3"
+version = "4.5.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "httpcore2"
+version = "2.18.1"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "httpx2"
+version = "2.18.1"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "idna"
+version = "3.22"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "jinja2"
+version = "3.1.6"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "jmespath"
+version = "1.1.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "joblib"
+version = "1.6.0"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "joserfc"
+version = "1.8.0"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "lark"
+version = "1.3.1"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "lightgbm"
+version = "4.6.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "markdown-it-py"
+version = "4.3.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "markupsafe"
+version = "3.0.4"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "mdurl"
+version = "0.1.2"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "mimesis"
+version = "19.1.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "mpmath"
+version = "1.4.1"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "murmurhash"
+version = "1.0.16"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "numexpr"
+version = "2.14.2"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "numpy"
+version = "2.5.5"
+spdx = "BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0"
+disposition = "approved"
+
+[[package]]
+name = "opendp"
+version = "0.15.1"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "opentelemetry-api"
+version = "1.45.2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "opentelemetry-exporter-otlp-proto-common"
+version = "1.45.2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "opentelemetry-proto"
+version = "1.45.2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "opentelemetry-sdk"
+version = "1.45.2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "opentelemetry-semantic-conventions"
+version = "0.66b2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "packaging"
+version = "26.4"
+spdx = "Apache-2.0 OR BSD-2-Clause"
+disposition = "approved"
+
+[[package]]
+name = "pandas"
+version = "2.3.3"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "polars"
+version = "1.44.2"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "polars-runtime-32"
+version = "1.44.2"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "preshed"
+version = "3.0.16"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "proto-plus"
+version = "1.29.0"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "protobuf"
+version = "7.37.0"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "psutil"
+version = "7.2.2"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "pyarrow"
+version = "26.0.1"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "pyasn1"
+version = "0.6.5"
+spdx = "BSD-2-Clause"
+disposition = "approved"
+
+[[package]]
+name = "pyasn1-modules"
+version = "0.4.2"
+spdx = "BSD-2-Clause"
+disposition = "approved"
+
+[[package]]
+name = "pycparser"
+version = "3.12"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "pydantic"
+version = "2.14.4"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "pydantic-core"
+version = "2.50.5"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "pygments"
+version = "2.21.0"
+spdx = "BSD-2-Clause"
+disposition = "approved"
+
+[[package]]
+name = "pynacl"
+version = "1.6.2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "python-dateutil"
+version = "2.9.0.post0"
+spdx = "Apache-2.0 OR BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "python-stdnum"
+version = "2.2"
+spdx = "LGPL-2.1-or-later"
+disposition = "approved_with_notice"
+notice = "LGPL-2.1-or-later: the licence text stays in dist-info and the bundle NOTICE names the upstream source https://github.com/arthurdejong/python-stdnum. Not modified by Decoy."
+approval = "owner 2026-12-14 for version 2.2 only; a repin needs review"
+source = "https://github.com/arthurdejong/python-stdnum"
+
+[[package]]
+name = "pytz"
+version = "2026.6"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "pyyaml"
+version = "6.0.4"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "requests"
+version = "2.34.2"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "rfc8785"
+version = "0.1.4"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "rich"
+version = "15.0.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "s3transfer"
+version = "0.19.3"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "scikit-learn"
+version = "1.7.2"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "scipy"
+version = "1.18.1"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "setuptools"
+version = "84.2.1"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "shellingham"
+version = "1.5.4"
+spdx = "ISC"
+disposition = "approved"
+
+[[package]]
+name = "simpleeval"
+version = "1.0.8"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "six"
+version = "1.17.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "smart-open"
+version = "10.0.4"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "spacy"
+version = "3.8.21"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "spacy-legacy"
+version = "3.0.12"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "spacy-loggers"
+version = "1.0.5"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "srsly"
+version = "2.5.6"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "thinc"
+version = "10.0.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "threadpoolctl"
+version = "3.8.0"
+spdx = "BSD-3-Clause"
+disposition = "approved"
+
+[[package]]
+name = "tqdm"
+version = "4.70.1"
+spdx = "MPL-2.0 AND MIT"
+disposition = "approved_with_notice"
+notice = "MPL-2.0 AND MIT: the licence files stay in dist-info; source is https://github.com/tqdm/tqdm"
+
+[[package]]
+name = "truststore"
+version = "0.10.5"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "typer"
+version = "0.26.8"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "typing-extensions"
+version = "4.16.0"
+spdx = "PSF-2.0"
+disposition = "approved"
+
+[[package]]
+name = "typing-inspection"
+version = "0.4.5"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "tzdata"
+version = "2026.6"
+spdx = "Apache-2.0"
+disposition = "approved"
+
+[[package]]
+name = "urllib3"
+version = "2.8.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "wasabi"
+version = "1.1.3"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "weasel"
+version = "1.1.0"
+spdx = "MIT"
+disposition = "approved"
+
+[[package]]
+name = "wrapt"
+version = "2.5.2"
+spdx = "BSD-2-Clause"
+disposition = "approved"
+
+[[package]]
+name = "en-core-web-sm"
+version = "3.8.0"
+spdx = "MIT"
+disposition = "approved"

@@ -178,6 +178,7 @@ def _write_bundle_info(stage: Path, *, version: str, target: str) -> None:
 SBOM_NAME = "sbom.cdx.json"
 LEGAL_FILES = ("LICENSE.md", "NOTICE")
 REPO_ROOT = Path(__file__).resolve().parents[1]
+LICENCES_TOML = Path(__file__).resolve().parent / "licences.toml"
 # The grammar `scripts/release/sbom_checks.py` accepts for a pin list name, after PEP 503.
 _CANONICAL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 # PEP 508 name, ASCII only. Checked on the raw text, before canonicalize_name lowercases it:
@@ -219,6 +220,36 @@ def _copy_legal_files(stage: Path) -> None:
         raise StepFailed("bundle_legal_file_missing")
     for name, text in zip(LEGAL_FILES, texts, strict=True):
         (stage / name).write_bytes(text)
+
+
+def check_stage_notices(stage: Path, *, allowlist: Path = LICENCES_TOML) -> None:
+    """A package whose licence asks for a notice must carry its licence text and be named with its
+    source in the stage ``NOTICE``. The rows of ``licences.toml`` that have a ``source`` say which.
+    A listed package absent from the stage owes nothing; the lock decides what is installed."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # Python 3.10
+        import tomli as tomllib  # type: ignore[no-redef]
+
+    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("package", [])
+    notice = (stage / "NOTICE").read_text(encoding="utf-8") if (stage / "NOTICE").is_file() else ""
+    for row in (r for r in rows if r.get("source")):
+        wanted = canonicalize_name(row["name"])
+        for record in stage.glob("python/lib/python3.*/site-packages/*.dist-info"):
+            if (
+                canonicalize_name(record.name.removesuffix(".dist-info").rsplit("-", 1)[0])
+                != wanted
+            ):
+                continue
+            texts = [
+                f.read_bytes().upper()
+                for f in record.rglob("*")
+                if f.is_file() and f.name.upper().startswith(("LICEN", "COPYING"))
+            ]
+            if not any(b"GNU LESSER GENERAL PUBLIC LICENSE" in t for t in texts):
+                raise StepFailed("bundle_legal_file_missing")
+            if row["source"] not in notice:
+                raise StepFailed("bundle_legal_file_missing")
 
 
 def _installed_pins(stage: Path, root: Path) -> str:
@@ -343,6 +374,7 @@ def assemble_stage(
     _write_bundle_info(stage, version=version, target=target)
 
     _copy_legal_files(stage)
+    check_stage_notices(stage)
     _write_manifest(stage)
     return stage
 
