@@ -302,3 +302,38 @@ def test_integrity_write_failure_has_one_document(tmp_path: Path) -> None:
     assert payload["result_status"] == {"document": "built", "file": "not_requested", "code": None}
     assert "error:" in result.stderr
     assert "zz_marker_code" not in json.dumps(doc)
+
+
+def test_a_bad_master_key_from_the_environment_is_input_not_usage(tmp_path: Path) -> None:
+    """V1-A: the same refusal exits 1 when the value came from `DECOY_MASTER_KEY`, and 2 on argv."""
+    cfg = str(_write(tmp_path))
+    env = runner.invoke(
+        app,
+        ["run", cfg, "--json", "--key-label", "k"],
+        env={"DECOY_MASTER_KEY": "zz"},
+    )
+    assert env.exit_code == 1, env.output
+    payload = json.loads(env.stdout)
+    assert payload["result"]["exit_code"] == 1
+    assert payload["result"]["failure"]["category"] == "usage"
+    assert payload["error"].startswith("--master-key must be valid hex")
+    assert "zz" not in json.dumps(payload["result"])
+    argv = runner.invoke(
+        app,
+        ["run", cfg, "--json", "--master-key", "zz", "--key-label", "k"],
+        env={"DECOY_MASTER_KEY": ""},
+    )
+    assert argv.exit_code == 2, argv.output
+    document = json.loads(argv.stdout)["result"]
+    assert document["exit_code"] == 2
+    assert document["failure"]["category"] == "parameter"
+
+
+def test_an_explicit_flag_wins_over_the_environment_for_the_exit(tmp_path: Path) -> None:
+    cfg = str(_write(tmp_path))
+    result = runner.invoke(
+        app,
+        ["run", cfg, "--json", "--master-key", "zz", "--key-label", "k"],
+        env={"DECOY_MASTER_KEY": "also-bad"},
+    )
+    assert result.exit_code == 2, result.output

@@ -461,7 +461,7 @@ _TOPICS: dict[str, _Topic] = {
             "`decoy` returns these exit codes. Scripts, Make recipes, and CI\n"
             "pipelines can switch on the integer value.\n\n"
             "  0   Success. The command did what it said. POSIX convention.\n"
-            "  1   Usage error. The caller's request was wrong: config did not\n"
+            "  1   Input error. The caller's request was wrong: config did not\n"
             "      validate, a path did not exist, an incompatible flag\n"
             "      combination was passed, or a `unique` generate column that\n"
             "      the data cannot satisfy (`uniqueness_impossible`), or a generate\n"

@@ -63,13 +63,15 @@ counts (pandas v2.x). No novel statistical method is used.
 def _diff(
     evidence_file_a: Path = typer.Argument(
         ...,
-        exists=False,
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to the first evidence manifest JSON.",
     ),
     evidence_file_b: Path = typer.Argument(
         ...,
-        exists=False,
+        exists=True,
+        readable=True,
         dir_okay=False,
         help="Path to the second evidence manifest JSON.",
     ),

@@ -136,7 +136,7 @@ def test_report_show_missing_file_exits_nonzero(tmp_path: Path) -> None:
     result = runner.invoke(app, ["report", "show", str(missing)], catch_exceptions=False)
     assert result.exit_code != 0
     output = result.output + (result.stderr if hasattr(result, "stderr") else "")
-    assert "not found" in output.lower() or "evidence" in output.lower()
+    assert "does not exist" in output.lower() or "evidence" in output.lower()
 
 
 # ---------------------------------------------------------------------------

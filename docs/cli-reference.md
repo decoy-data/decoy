@@ -1399,7 +1399,7 @@ Examples:
 
     The projects under ~/clients, as JSON.
 
-Exit codes: 0 listed (nothing found is not an error); 2 DIR does not exist. A folder with an
+Exit codes: 0 listed (nothing found is not an error); 1 DIR does not exist. A folder with an
 unusable decoy.yaml is skipped and reported as a warning.
 
 
@@ -2135,8 +2135,8 @@ Examples:
 
     What the pre-commit hook runs (config-only validation plus the staged scan).
 
-Exit codes: 0 clean; 1 invalid input or validation errors; 2 blocking warnings;
-3 runtime failure; 4 findings; 5 capacity refusal. See docs/ci-contracts.md.
+Exit codes: run `decoy explain exit-codes` for the table; docs/ci-contracts.md has the
+`decoy ci` meanings.
 Decoy never uploads or comments; uploads belong to your CI workflow.
 
 

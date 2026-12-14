@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from tests.unit.test_distribution import _pin_placeholder
 from tests.unit.test_distribution_acceptance import (
     _install,
     _publish_doc,
@@ -346,9 +347,11 @@ def _write_key(tmp_path, pub) -> Path:
 
 
 def test_override_warns_loudly_on_a_placeholder_dev_build(tmp_path, monkeypatch, keypair, capsys):
+    _pin_placeholder(tmp_path, monkeypatch)
     monkeypatch.setenv("DECOY_RELEASE_PUBKEY_FILE", str(_write_key(tmp_path, keypair[1])))
     assert release_key.pinned_public_pem() == keypair[1]
-    assert "WARNING" in capsys.readouterr().err
+    err = capsys.readouterr().err
+    assert "WARNING" in err and "IGNORED" not in err
 
 
 def test_override_is_ignored_when_the_build_pins_a_real_key(tmp_path, monkeypatch, keypair, capsys):

@@ -112,7 +112,7 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
     misleading; it is removed. ``--key-label`` is the only live source
     (doc/config mismatch fix, see `decoy explain keys`).
     """
-    if not master_key_hex:
+    if master_key_hex is None:
         return None
 
     raw = master_key_hex.strip()
@@ -130,14 +130,16 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
             SafeText.const(
                 "--master-key must be valid hex. Generate one via: "
                 "python -c 'import secrets; print(secrets.token_hex(32))'"
-            )
+            ),
+            param="master_key",
         )
     if len(master) != 32:
         raise ParameterRefusal(
             SafeText.literal_template(
                 "--master-key must decode to 32 bytes (got {size}).",
                 counts={"size": count_slot(len(master))},
-            )
+            ),
+            param="master_key",
         )
 
     if not key_label:
@@ -145,7 +147,8 @@ def _build_resolver(master_key_hex: str | None, key_label: str | None, raw_cfg: 
             SafeText.const(
                 "--master-key requires a --key-label. Pick a stable namespace "
                 "string like 'customers_q4'."
-            )
+            ),
+            param="key_label",
         )
 
     from decoy_engine import make_key_resolver

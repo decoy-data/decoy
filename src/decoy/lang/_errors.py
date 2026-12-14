@@ -6,11 +6,25 @@ language, strategies, tables and columns, never a value the config holds.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, cast
 
-from decoy._display import shown, shown_items
+from decoy._display import Loc
+from decoy._safe_messages import (
+    SafeMessageError,
+    checked,
+    joined,
+    joined_semicolon,
+    loc_text,
+    name_text,
+    token_text,
+)
+from decoy._safe_slots import count_slot
 from decoy.lang._codes import NOT_CONVERTIBLE, Code
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 @dataclass(frozen=True)
@@ -36,14 +50,27 @@ class Diagnostic:
     # The engine's own code when the engine refused the compiled pipeline (`lang.config`); the
     # message never carries the engine's prose.
     engine_code: str | None = None
+    # The message as typed text. `message` is always its plain view, set at construction: text
+    # that is not exact `SafeText` is a sink miss (strict raises, production keeps the fixed
+    # label), so no path reads the string a hand-built diagnostic was given.
+    text: SafeText | None = field(default=None, compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        text = checked(self.text, site="lang.Diagnostic")
+        object.__setattr__(self, "text", text)
+        object.__setattr__(self, "message", str(text))
 
 
-class LangError(Exception):
-    """A `.decoy` program that does not compile. Holds every problem found, in source order."""
+class LangError(SafeMessageError):
+    """A `.decoy` program that does not compile. Holds every problem found, in source order.
+
+    The text is every diagnostic's typed text, `; ` apart. A diagnostic with no typed text is a
+    sink miss: strict checks raise, production keeps no text and shows the class label."""
 
     def __init__(self, diagnostics: list[Diagnostic]) -> None:
         self.diagnostics = tuple(diagnostics)
-        super().__init__("; ".join(d.message for d in diagnostics))
+        texts = [cast("SafeText", d.text) for d in diagnostics]
+        super().__init__(joined_semicolon(texts), site="lang.LangError")
 
 
 # The slots that echo a word the program wrote. The others hold fixed words, a count, or the
@@ -56,27 +83,55 @@ _TOKEN_SLOTS = frozenset(
 )  # fmt: skip
 
 
-def _shown_fields(fields: dict[str, object]) -> dict[str, object]:
-    """The slot values, with each token slot through the display rule: a word the program wrote
-    (a connector, an option key, a name) shows only when it is a bare word."""
-    return {k: _shown_slot(v) if k in _TOKEN_SLOTS else v for k, v in fields.items()}
+def _slot_text(key: str, value: object) -> SafeText:
+    """One field as typed text. A token slot goes through the display rule (a bare word shows,
+    anything else is `<withheld>`), a list slot element by element, a count as a count, and an
+    exact `SafeText` as it is. Any other text is a fixed word of the compiler (a block kind, a
+    role) and goes through the closed-word rule."""
+    from decoy_engine.safe_output import SafeText
 
-
-def _shown_slot(value: object) -> object:
-    """One word through `shown`; a list slot is a real list, each element checked before the join.
-    Text is never split: a quoted word with a comma in it is one word."""
+    if key == "reason":
+        # A reason is another diagnostic's typed text, never a plain string.
+        return checked(value, site="ConvertError.reason")
+    if type(value) is SafeText:
+        return value
+    if type(value) is int:
+        return cast("SafeText", SafeText.literal_template("{n}", counts={"n": count_slot(value)}))
     if isinstance(value, str):
-        return shown(value)
-    if isinstance(value, (list, tuple)) and all(isinstance(v, str) for v in value):
-        return shown_items(value)
-    return value
+        return name_text(value) if key in _TOKEN_SLOTS else token_text(value)
+    if key in _TOKEN_SLOTS and isinstance(value, (list, tuple)):
+        return joined([name_text(item) for item in value])
+    raise TypeError(f"slot {key} holds no typed text")
+
+
+class _Slots(Mapping[str, "SafeText"]):
+    """The caller's fields as typed slots, minted when a message asks for one."""
+
+    def __init__(self, fields: Mapping[str, object]) -> None:
+        self._fields = fields
+
+    def __getitem__(self, key: str) -> SafeText:
+        return _slot_text(key, self._fields[key])
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._fields)
+
+    def __len__(self) -> int:
+        return len(self._fields)
+
+
+def _message(code: Code, fields: Mapping[str, object]) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast("SafeText", code.build(SafeText, _Slots(fields)))
 
 
 def diagnostic(
     code: Code, span: Span | None = None, hint: str | None = None, **fields: object
 ) -> Diagnostic:
     """The one place a `Diagnostic` is built. `fields` fill the `{name}` slots of the message."""
-    return Diagnostic(code.code, code.message.format(**_shown_fields(fields)), span, hint)
+    text = _message(code, fields)
+    return Diagnostic(code.code, str(text), span, hint, text=text)
 
 
 def fail(
@@ -99,21 +154,37 @@ def render(diagnostic: Diagnostic, filename: str = "<input>") -> str:
     return "\n".join(lines)
 
 
-class ConvertError(Exception):
+def _with_path(path: str, message: SafeText) -> SafeText:
+    """`message` led by the config location, each segment through the display rule."""
+    from decoy_engine.safe_output import SafeText
+
+    place = Loc.tokenize(path, names=("<withheld>",))
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "{path}: {message}", texts={"path": loc_text(place), "message": message}
+        ),
+    )
+
+
+class ConvertError(SafeMessageError):
     """A config that cannot be written as a `.decoy` program, with the registry `Code` that says
     why. `path` names the config location and `message` holds no value from the config."""
 
     def __init__(self, code: Code, path: str = "", **fields: object) -> None:
         self.code = code
-        # `path` is built by the caller from segments that already passed `shown`, so it is safe
-        # to print and there is no raw copy: nothing looks a convert error up in a file.
+        # `path` is built by the caller from segments that already passed `shown`; it is split
+        # again into segments, each through the display rule, to become typed text.
         self.path = path
-        self.message = code.message.format(**_shown_fields(fields))
-        super().__init__(f"{path}: {self.message}" if path else self.message)
+        message = _message(code, fields)
+        self.message = str(message)
+        self.typed = message
+        if path:
+            self.typed = _with_path(path, message)
+        super().__init__(self.typed, site="lang.ConvertError")
 
     @property
     def diagnostic(self) -> Diagnostic:
         """The error as a diagnostic, so it is shown by the one `render` path. The code is
         `lang.not_convertible`: what the caller of the converter sees, whatever block refused."""
-        text = f"{self.path}: {self.message}" if self.path else self.message
-        return diagnostic(NOT_CONVERTIBLE, reason=text)
+        return diagnostic(NOT_CONVERTIBLE, reason=self.typed)

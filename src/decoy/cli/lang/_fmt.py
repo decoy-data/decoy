@@ -24,7 +24,14 @@ Examples:
 
 
 def fmt_command(
-    file: Path = typer.Argument(..., help="The .decoy file to format.", show_default=False),
+    file: Path = typer.Argument(
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="The .decoy file to format.",
+        show_default=False,
+    ),
     write: bool = typer.Option(False, "--write", "-w", help="Replace the file with the result."),
     check: bool = typer.Option(
         False, "--check", help="Exit 1 when the file would change. Writes nothing."

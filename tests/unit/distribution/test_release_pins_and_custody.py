@@ -17,6 +17,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import sign_release
 from tests.conftest import public_pem
+from tests.release_pins import PLACEHOLDER_PEM, PLACEHOLDER_SIGNER, write_pins
 
 from decoy.distribution import errors, installer, release_key, signing
 
@@ -58,7 +59,7 @@ def _placeholder(path: Path, marker: str) -> Path:
     return path
 
 
-def test_the_committed_backup_pin_is_the_placeholder_until_the_owner_commits_the_key():
+def test_the_committed_backup_pin_is_a_placeholder_or_a_key_the_release_check_accepts():
     text = (DIST / "release_backup_key.pub.pem").read_text(encoding="utf-8")
     assert release_key.BACKUP_PLACEHOLDER_MARKER == BACKUP_MARK
     if BACKUP_MARK in text:
@@ -79,9 +80,8 @@ def test_backup_override_is_honored_with_a_warning_while_both_pins_are_placehold
 ):
     override = tmp_path / "b.pem"
     override.write_text(public_pem(Ed25519PrivateKey.generate()), encoding="utf-8")
-    monkeypatch.setattr(
-        release_key, "_KEY_FILE", _placeholder(tmp_path / "m.pem", release_key.PLACEHOLDER_MARKER)
-    )
+    main_pem, _signers = write_pins(tmp_path / "pins", PLACEHOLDER_PEM, PLACEHOLDER_SIGNER)
+    monkeypatch.setattr(release_key, "_KEY_FILE", main_pem)
     monkeypatch.setattr(
         release_key, "_BACKUP_KEY_FILE", _placeholder(tmp_path / "bk.pem", BACKUP_MARK)
     )
@@ -126,9 +126,8 @@ def test_a_placeholder_backup_with_no_override_raises_no_pinned_key(tmp_path, mo
 def test_the_main_override_rules_are_unchanged(tmp_path, monkeypatch):
     override = tmp_path / "o.pem"
     override.write_text(public_pem(Ed25519PrivateKey.generate()), encoding="utf-8")
-    monkeypatch.setattr(
-        release_key, "_KEY_FILE", _placeholder(tmp_path / "m.pem", release_key.PLACEHOLDER_MARKER)
-    )
+    main_pem, _signers = write_pins(tmp_path / "pins", PLACEHOLDER_PEM, PLACEHOLDER_SIGNER)
+    monkeypatch.setattr(release_key, "_KEY_FILE", main_pem)
     monkeypatch.setenv("DECOY_RELEASE_PUBKEY_FILE", str(override))
     assert release_key.pinned_public_pem() == override.read_text(encoding="utf-8")
 

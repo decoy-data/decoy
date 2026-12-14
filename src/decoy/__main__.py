@@ -15,6 +15,7 @@ from typer.core import TyperGroup
 
 from decoy import __version__
 from decoy._env_flags import safe_env_flag
+from decoy._safe_messages import message_of
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
@@ -27,6 +28,7 @@ from decoy.cli.fit import fit as fit_command
 from decoy.cli.info import INFO_EPILOG
 from decoy.cli.info import info as info_command
 from decoy.cli.init import INIT_EPILOG, init_command
+from decoy.cli.io import INPUT_REFUSALS_META, InputPathRefusal, path_problem
 from decoy.cli.lang import CONVERT_EPILOG, FMT_EPILOG, convert_command, fmt_command
 from decoy.cli.library import library_app
 from decoy.cli.models import models_app
@@ -133,6 +135,54 @@ def _prompt_exit(exc: BaseException) -> int | None:
 _SEEN_CTXS = "decoy.guard.contexts"
 
 
+_PATH_INTENT = "_decoy_path_intent"
+
+
+def _defer_path_check(path_type) -> None:
+    """Keep what a Click `Path` type declared, then make it check nothing.
+
+    Click's own check would exit 2 (the usage code) during parsing, before `--json` is known.
+    The declared intent is checked once, after parsing, by `_check_inputs`. Saved once, so a
+    command wrapped twice keeps its first declaration. Typer bundles its own Click, so the type is
+    found by its attributes, never by class.
+    """
+    if hasattr(path_type, _PATH_INTENT):
+        return
+    setattr(
+        path_type,
+        _PATH_INTENT,
+        {
+            "exists": path_type.exists,
+            "file_okay": path_type.file_okay,
+            "dir_okay": path_type.dir_okay,
+            "readable": path_type.readable,
+        },
+    )
+    path_type.exists = False
+    path_type.file_okay = True
+    path_type.dir_okay = True
+    path_type.readable = False
+
+
+def _check_inputs(sub, path_params) -> None:
+    """Raise the first file or folder problem of a parsed command line (exit 1, see `path_problem`).
+
+    A pipeline token that was missing was noted by its callback; the declared `Path` types are
+    checked here against the intent `_defer_path_check` saved.
+    """
+    noted = sub.meta.get(INPUT_REFUSALS_META, [])
+    if noted:
+        raise noted[0]
+    for param in path_params:
+        value = sub.params.get(param.name)
+        if value is None:
+            continue
+        for item in value if isinstance(value, (list, tuple)) else (value,):
+            problem = path_problem(item, **getattr(param.type, _PATH_INTENT))
+            if problem is not None:
+                raise problem
+
+
 def _record_contexts(cmd: Any) -> Any:
     """Return a shallow copy of `cmd` that records every context Click builds for it.
 
@@ -146,9 +196,15 @@ def _record_contexts(cmd: Any) -> Any:
     # would make Click invoke the original group and skip every deeper recording.
     original = type(cmd).make_context.__get__(wrapped)
 
+    path_params = [p for p in getattr(cmd, "params", ()) if hasattr(p.type, "dir_okay")]
+    for param in path_params:
+        _defer_path_check(param.type)
+
     def make_context(info_name: Any, args: Any, parent: Any = None, **extra: Any) -> Any:
         sub = original(info_name, args, parent=parent, **extra)
         sub.meta.setdefault(_SEEN_CTXS, []).append(sub)
+        if not sub.resilient_parsing:
+            _check_inputs(sub, path_params)
         return sub
 
     wrapped.make_context = make_context
@@ -167,6 +223,28 @@ def _parsed_verbose(ctx: Any) -> bool:
     # A crash before parsing finished leaves no parsed value, which counts as not verbose.
     seen = ctx.meta.get(_SEEN_CTXS, [])
     return any(bool(c.params.get("verbose")) for c in seen)
+
+
+def _parsed_json(ctx) -> bool:
+    """Whether `--json` was parsed on any recorded command (every `--json` option is `json_`)."""
+    seen = ctx.meta.get(_SEEN_CTXS, [])
+    return any(bool(c.params.get("json_")) for c in seen)
+
+
+def _command_name(ctx) -> str:
+    """The user-facing command path of the leaf that failed: `report vault`, `scan`, `fit`.
+
+    Built from the parsed descendant contexts, never from `command_path`: under `python -m decoy`
+    the root's program name is several words. The root and the hidden default commands
+    (`scan _scan`, `validate _gate`) are left out.
+    """
+    seen = ctx.meta.get(_SEEN_CTXS, [])
+    words = [
+        c.info_name
+        for c in seen
+        if c.parent is not None and c.info_name and not c.info_name.startswith("_")
+    ]
+    return " ".join(words) or "decoy"
 
 
 def _env_flag_text(variable: str) -> "SafeText":
@@ -230,20 +308,30 @@ class _GuardedGroup(TyperGroup):
                 emit_error(state, ctx.invoked_subcommand or "decoy", _no_input_text())
         except _PASS_THROUGH:
             raise
+        except InputPathRefusal as refusal:
+            # A file or folder the command line names that is not usable: not a crash, and shown
+            # even under DECOY_DEBUG. Parsing has finished, so `--json` is known here.
+            state = setup_output(json_=_parsed_json(ctx), quiet=False, verbose=False)
+            emit_error(state, _command_name(ctx), message_of(refusal), code=refusal.code)
+            exit_code = exit_code_for(refusal)
         except Exception as exc:
             if isinstance(exc, OSError) and exc.errno == errno.EPIPE:
                 raise
             if debug:
                 raise
             verbose = _parsed_verbose(ctx)
-            state = setup_output(json_=False, quiet=False, verbose=verbose)
             # An engine flag with an unknown spelling is the user's to fix, not a crash: show
             # the variable name and code. Decided before anything prints; any failure while
             # deciding falls back to the plain crash line below.
             flag = _env_flag_report(exc)
+            state = setup_output(
+                json_=_parsed_json(ctx) if flag is not None else False,
+                quiet=False,
+                verbose=verbose,
+            )
             if flag is not None:
                 message, code, exit_code = flag
-                emit_error(state, ctx.invoked_subcommand or "decoy", message, code=code)
+                emit_error(state, _command_name(ctx), message, code=code)
             else:
                 exit_code = _EXIT_CRASH
                 name = type(exc).__name__
@@ -320,6 +408,7 @@ def _root(
     project: Path | None = typer.Option(
         None,
         "--project",
+        readable=False,  # parsed before the check that runs after parsing; find_project checks it
         help=(
             "Project folder for pipeline names (default: DECOY_PROJECT, else the nearest "
             "decoy.yaml above the current folder)."
