@@ -147,8 +147,8 @@ def test_a_url_credential_in_the_ci_manifest_argument_is_not_echoed() -> None:
 
 
 # Every spelling of a locator with a credential that Codex found, one per round, plus the plain
-# forms. The echo rule is an allowlist (`decoy.safe_url.echoable_operand`), so none of these may
-# show; the marker is the password.
+# forms. The echo rule (`decoy.safe_url.echoable_operand`) shows only an operand that exists on disk,
+# so none of these may show; the marker is the password.
 HOSTILE = [
     "https://svc:MARKER_PW@host.invalid/x.yaml",
     "./https://svc:MARKER_PW@host.invalid/x.yaml",
@@ -160,6 +160,8 @@ HOSTILE = [
     "s3:MARKER_PW/x",
     "\\/MARKER_PW/x",
     "\\\\host\\share\\MARKER_PW",
+    "host=db.internal user=ci password=MARKER_PW",
+    "//hooks.invalid/services/T/B/MARKER_PW",
 ]
 
 
@@ -171,10 +173,23 @@ def test_the_ci_manifest_hint_never_shows_a_credential(operand: str) -> None:
     assert "could not read the CI manifest" in result.output
 
 
+def test_the_ci_manifest_hint_shows_an_existing_path_unchanged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "ci.yaml").mkdir()  # exists, but cannot be read as a file
+    result = runner.invoke(app, ["ci", "check", "ci.yaml"])
+    assert "could not read the CI manifest ci.yaml. Create it" in result.output
+
+
 @pytest.mark.parametrize("operand", ["C:/data.csv", "plain/dir/ci.yaml", "ci.yaml"])
-def test_the_ci_manifest_hint_shows_an_ordinary_path_unchanged(operand: str) -> None:
+def test_the_ci_manifest_hint_hides_a_missing_path(
+    operand: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
     result = runner.invoke(app, ["ci", "check", operand])
-    assert operand in result.output
+    assert "could not read the CI manifest (a location, not shown). Create it" in result.output
+    assert operand not in result.output
 
 
 @pytest.mark.parametrize("command", ["path", "fsck"])
@@ -190,16 +205,29 @@ def test_a_library_root_never_shows_a_credential(
     # The command either prints its root line (the operand hidden) or refuses the root itself.
     line = "root:" if command == "path" else "library:"
     assert line in result.output or "error" in result.output.lower()
+    if line in result.output:
+        assert f"{line} (a location, not shown)" in " ".join(result.output.split())
 
 
 @pytest.mark.parametrize("command", ["path", "fsck"])
-def test_a_library_root_shows_an_ordinary_path_unchanged(
+def test_a_library_root_shows_an_existing_folder_unchanged(
     command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.delenv("DECOY_LIBRARY", raising=False)
     lib = tmp_path / "lib"
+    lib.mkdir()
     result = runner.invoke(app, ["library", command, "--library", str(lib)])
     assert str(lib) in result.output
+
+
+@pytest.mark.parametrize("command", ["path", "fsck"])
+def test_a_library_root_hides_a_missing_folder(
+    command: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("DECOY_LIBRARY", raising=False)
+    lib = tmp_path / "not-yet"
+    result = runner.invoke(app, ["library", command, "--library", str(lib)])
+    assert str(lib) not in result.output
 
 
 @pytest.mark.parametrize("operand", HOSTILE)

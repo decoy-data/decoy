@@ -41,19 +41,21 @@ def _fsck(*args: str) -> object:
 
 
 def test_path_prints_the_root_and_where_it_came_from(root: Path, tmp_path: Path) -> None:
+    root.mkdir()
     result = runner.invoke(app, ["library", "path"])
     assert result.exit_code == EXIT_OK, result.output
     assert str(root.resolve()) in result.output and "project" in result.output
     other = tmp_path / "elsewhere"
+    other.mkdir()  # a root that is not on disk is not echoed (the operand rule)
     result = runner.invoke(app, ["library", "path", "--library", str(other)])
     assert str(other.resolve()) in result.output and "--library" in result.output
-    assert not other.exists()  # `path` creates nothing
 
 
 def test_path_prints_a_long_root_on_one_line(tmp_path: Path) -> None:
     # Rich wraps at the terminal width (80 under CliRunner); a long root, such as a macOS
     # temp folder, must still print whole so it can be copied or read by a script.
     other = tmp_path / ("deep-folder-" * 8) / "library"
+    other.mkdir(parents=True)  # a root that is not on disk is not echoed (the operand rule)
     result = runner.invoke(app, ["library", "path", "--library", str(other)])
     assert result.exit_code == EXIT_OK, result.output
     assert f"root: {other.resolve()}\n" in result.output

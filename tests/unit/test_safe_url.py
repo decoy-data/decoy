@@ -419,13 +419,40 @@ def test_display_safe_reaches_every_key_and_leaf() -> None:
 
 
 @pytest.mark.parametrize(
-    "operand",
-    ["C:/data.csv", "C:\\data.csv", "data/in.csv", "/srv/x y/z.csv", "./rel/p", "my-file.v2.csv"],
+    "name", ["data.csv", "in dir/in.csv", "my-file.v2.csv", "a=b,c+d~e.csv", "password=x.csv"]
 )
-def test_echoable_operand_keeps_an_ordinary_path(operand: str) -> None:
+def test_echoable_operand_keeps_an_existing_path(
+    name: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from decoy.safe_url import echoable_operand
 
-    assert echoable_operand(operand) == operand
+    monkeypatch.chdir(tmp_path)
+    target = tmp_path / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text("x", encoding="utf-8")
+    assert echoable_operand(name) == name  # relative, as typed
+    assert echoable_operand(str(target)) == str(target)
+
+
+def test_echoable_operand_keeps_an_existing_folder(tmp_path: Path) -> None:
+    from decoy.safe_url import echoable_operand
+
+    assert echoable_operand(str(tmp_path)) == str(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "operand",
+    [
+        "host=db.internal user=ci password=DemoSecret7",
+        "missing/in.csv",
+        "C:/data.csv",
+        "/hooks.invalid/services/T/B/DemoSecret7",
+    ],
+)
+def test_echoable_operand_hides_a_path_that_does_not_exist(operand: str) -> None:
+    from decoy.safe_url import NOT_SHOWN, echoable_operand
+
+    assert echoable_operand(operand) == NOT_SHOWN
 
 
 @pytest.mark.parametrize(

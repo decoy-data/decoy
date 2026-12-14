@@ -7,7 +7,9 @@ the engine import; each command loads the library when it runs.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
@@ -16,8 +18,11 @@ from decoy.cli.library._cli import SOURCE, library_option, start
 from decoy.cli.library._destructive import clean_command, prune_command
 from decoy.cli.library._export import export_command
 from decoy.cli.library._read import diff_command, list_command, ref_command, show_command
-from decoy.safe_url import echoable_operand
+from decoy.safe_url import NOT_SHOWN, echoable_operand
 from decoy.ui.theme import error, hint, success, warn
+
+if TYPE_CHECKING:
+    from decoy.cli.library._paths import LibraryRoot
 
 __all__ = ["library_app"]
 
@@ -28,6 +33,21 @@ library_app = typer.Typer(
 )
 
 
+def _root_text(library: Path | None, root: LibraryRoot) -> str:
+    """The root line: the resolved root, shown only when the root as the user gave it is a local
+    path that exists. `Path.resolve` has already erased a leading `//`, so the resolved path
+    cannot be judged alone. A project root is not an operand."""
+    from decoy.cli.library._paths import ENV_VAR
+
+    if root.source == "flag" and library is not None:
+        given = str(library)
+    elif root.source == "env":
+        given = os.environ.get(ENV_VAR, "")
+    else:
+        given = str(root.path)
+    return echoable_operand(str(root.path)) if echoable_operand(given) != NOT_SHOWN else NOT_SHOWN
+
+
 @library_app.command("path")
 def path_command(library: Path | None = library_option()) -> None:
     """Print the library root, where it came from, and whether it runs in degraded mode."""
@@ -36,7 +56,7 @@ def path_command(library: Path | None = library_option()) -> None:
     root = cmd.root(library)
     opened = cmd.library(root.path)
     # Never read a path as Rich markup; the console keeps the line whole off a terminal.
-    state.console.print("root:", echoable_operand(str(root.path)), markup=False, highlight=False)
+    state.console.print("root:", _root_text(library, root), markup=False, highlight=False)
     state.console.print("from:", SOURCE[root.source])
     state.console.print("records:", "on" if root.records else "off (DECOY_LIBRARY=off)")
     if opened.degraded is None:
@@ -82,7 +102,7 @@ def fsck_command(
         caught = exc
     if caught is not None:
         cmd.fail_library(caught)
-    state.console.print("library:", echoable_operand(str(root.path)))
+    state.console.print("library:", _root_text(library, root))
     for action in actions:
         state.console.print(success("repaired"), action.code, action.target)
     for item in report.items:

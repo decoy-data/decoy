@@ -24,6 +24,7 @@ error carrying the text.
 
 from __future__ import annotations
 
+import os
 import re
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -222,11 +223,13 @@ _ECHO_SCHEME = re.compile(rf"(?<!{_RUN})[A-Za-z]{_RUN}+:")
 def echoable_operand(raw: str) -> str:
     """A command-line operand as it may be echoed in a message: unchanged, or `NOT_SHOWN`.
 
-    An allowlist, not a scanner. The text is shown only when every character is a letter, a digit
-    or one of ` ._-/\\:~+,=`, and it has no `@`, no `//` after its first character, no leading
-    `//` (a UNC path; a backslash counts as `/`), and no scheme of two or more characters before
-    a `:`. That keeps an ordinary path (`C:/data.csv`, `data/in.csv`, `/srv/x`) and drops every spelling of a URL
-    with a credential or a secret path, whatever a parser would make of it.
+    The operand is shown only when it names something that exists on the local filesystem,
+    checked on the raw text as given, before any resolve or normalize (`Path.resolve` erases a
+    leading `//`). A character allowlist cannot tell a credential from a file name, so it is
+    only the second condition: every character is a letter, a digit or one of ` ._-/\\:~+,=`,
+    and there is no `@`, no `//` after the first character, no leading `//` (a UNC path; a
+    backslash counts as `/`), and no scheme of two or more characters before a `:`. A text that
+    names nothing local, such as a connection string or a URL, is never echoed.
     """
     norm = raw.replace("\\", "/")  # a backslash is a separator too: `\/h`, `/\h`, `a/\b`
     if (
@@ -236,6 +239,7 @@ def echoable_operand(raw: str) -> str:
         and "//" not in norm[1:]
         and _ECHO_SCHEME.search(raw) is None
         and all(ch.isalnum() or ch in _ECHO_EXTRA for ch in raw)
+        and os.path.lexists(raw)
     ):
         return raw
     return NOT_SHOWN
