@@ -59,6 +59,24 @@ _WARNING_FORMS = tuple(
 # A report that says there is nothing, or a crash dump that happens to contain the word `fail`.
 _NO_FINDINGS = re.compile(r"\b(no|0)\s+findings?\b", re.I)
 _USAGE_FORM = re.compile(r"^Usage:", re.M)
+# The flag table refuses with `error: [code] ...` on stderr, or one decoy-error JSON document on
+# stdout under `--json`. Neither prints a Click `Usage:` header.
+_CODED_USAGE_LINE = re.compile(r"^error: \[[a-z][a-z0-9_.]*\] \S", re.M)
+
+
+def _is_coded_usage_document(stdout: str) -> bool:
+    try:
+        doc = json.loads(stdout)
+    except ValueError:
+        return False
+    return (
+        isinstance(doc, dict)
+        and doc.get("status") == "error"
+        and isinstance(doc.get("code"), str)
+        and bool(doc["code"])
+    )
+
+
 FAULT_CELLS = {"readonly", "disk", "quota"}
 
 
@@ -115,7 +133,11 @@ def classify(
     if code == EXIT_USAGE:
         if expect != "usage":
             return Verdict("usage", True, "unexpected-usage")
-        ok = _USAGE_FORM.search(stderr) is not None
+        ok = (
+            _USAGE_FORM.search(stderr) is not None
+            or _CODED_USAGE_LINE.search(stderr) is not None
+            or _is_coded_usage_document(stdout)
+        )
         return Verdict("usage", not ok, "" if ok else "no-usage-form")
     if code == EXIT_WARNINGS:
         both = stdout + "\n" + stderr

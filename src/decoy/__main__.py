@@ -295,7 +295,7 @@ def _record_contexts(cmd: Any) -> Any:
         try:
             sub = original(info_name, args, parent=parent, **extra)
             if not isinstance(wrapped, TyperGroup):
-                # Before any file is read: a flag rule is a fact about the command line alone.
+                # Before the pipeline or its inputs are read; a rule sees the command line only.
                 check_flag_rules(sub, _command_path(parent, wrapped))
         except _USAGE_ERROR as exc:
             if _is_help_request(exc) or extra.get("resilient_parsing"):

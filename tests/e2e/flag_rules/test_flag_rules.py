@@ -1,6 +1,6 @@
 """X-B1/X-B2 acceptance tests: a flag rule refuses at parse time, exit 2, through one table.
 
-AT-XB1 and AT-XB1j: `run --native --no-native` exits 2 before any file is read (the config does
+AT-XB1 and AT-XB1j: `run --native --no-native` exits 2 before the pipeline is read (the config does
 not exist), as a usage line, and as a `decoy-error/v1` document under `--json`.
 AT-XB2: every row of `FLAG_RULES` has a generated case that exits 2, with and without `--json`.
 AT-XB4: `decoy fmt` keeps exit 2, now from the table.

@@ -170,6 +170,19 @@ def test_exit_2_is_a_usage_error_and_needs_the_usage_form() -> None:
     assert i6_exit.classify(2, "", "Usage: decoy run", expect="success").finding
 
 
+def test_exit_2_accepts_the_reason_coded_line_and_the_json_error_document() -> None:
+    line = "error: [usage.chunked_vault] --chunked and --vault are mutually exclusive."
+    assert not i6_exit.classify(2, "", line, expect="usage").finding
+    doc = (
+        '{"command": "run", "status": "error", "code": "usage.chunked_vault",'
+        ' "error": "--chunked and --vault are mutually exclusive."}'
+    )
+    assert not i6_exit.classify(2, doc, "", expect="usage").finding
+    no_code = '{"command": "run", "status": "error", "error": "no"}'
+    assert i6_exit.classify(2, no_code, "error: no", expect="usage").reason == "no-usage-form"
+    assert i6_exit.classify(2, "", line, expect="success").finding
+
+
 @pytest.mark.parametrize("cell", ["readonly", "disk", "quota"])
 def test_exit_3_passes_in_each_named_fault_cell(cell: str) -> None:
     ok = i6_exit.classify(exit_codes.EXIT_RUNTIME, "", "", cell=cell, atomic_ok=True)
