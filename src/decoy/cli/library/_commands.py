@@ -21,7 +21,7 @@ from decoy.safe_url import NOT_SHOWN, echoable_operand
 from decoy.ui.theme import error, hint, success, warn
 
 if TYPE_CHECKING:
-    from decoy.cli.library._paths import LibraryRoot
+    from decoy.cli.library import LibraryRoot
 
 __all__ = ["library_app"]
 
@@ -32,7 +32,7 @@ library_app = typer.Typer(
 )
 
 
-def _root_text(root: LibraryRoot) -> str:
+def _shown_root(root: LibraryRoot) -> str:
     """The root line. A root found from the project folder is not user input and always prints.
     A typed root (`--library`, `DECOY_LIBRARY`) prints only when the operand as given is a local
     path that exists: `Path.resolve` has already erased a leading `//`, so the resolved path
@@ -51,7 +51,7 @@ def path_command(library: Path | None = library_option()) -> None:
     root = cmd.root(library)
     opened = cmd.library(root.path)
     # Never read a path as Rich markup; the console keeps the line whole off a terminal.
-    state.console.print("root:", _root_text(root), markup=False, highlight=False)
+    state.console.print("root:", _shown_root(root), markup=False, highlight=False)
     state.console.print("from:", SOURCE[root.source])
     state.console.print("records:", "on" if root.records else "off (DECOY_LIBRARY=off)")
     if opened.degraded is None:
@@ -97,7 +97,7 @@ def fsck_command(
         caught = exc
     if caught is not None:
         cmd.fail_library(caught)
-    state.console.print("library:", _root_text(root), markup=False, highlight=False)
+    state.console.print("library:", _shown_root(root), markup=False, highlight=False)
     for action in actions:
         state.console.print(success("repaired"), action.code, action.target)
     for item in report.items:
