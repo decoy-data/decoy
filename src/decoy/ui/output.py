@@ -15,7 +15,7 @@ from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
 import typer
 from rich.cells import cell_len
@@ -215,7 +215,19 @@ def json_stdout_claimed() -> bool:
     return _stdout_claimed
 
 
-def emit_json(state: OutputState, payload: dict) -> None:
+class _HasMode(Protocol):
+    @property
+    def mode(self) -> OutputMode: ...
+
+
+@dataclass(frozen=True)
+class _JsonOnly:
+    """The only part of an `OutputState` the JSON writer reads. Builds no console."""
+
+    mode: OutputMode = OutputMode.json
+
+
+def emit_json(state: _HasMode, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
     No-op in quiet mode. In default mode this is also a no-op - callers that
@@ -246,8 +258,32 @@ def is_reason_code(code: object) -> bool:
 _HINT_STYLE = hint
 
 
+def emit_crash_document(command: str, message: str, *, code: str) -> None:
+    """Write the `--json` failure document for a crash, with no Rich console.
+
+    A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
+    It is `emit_error` in JSON mode, which reads only the mode, so the one envelope builder, the
+    stdout claim and the one write rule all still apply.
+    """
+    emit_error(_JsonOnly(), command, message, code=code)
+
+
+def emit_crash_text(message: str, *, hint: str, traceback_note: str | None = None) -> None:
+    """Write a crash's human lines to stderr as plain text, with no Rich.
+
+    Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
+    A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
+    `--verbose`: the note, then the active exception's traceback (call from an `except` block).
+    """
+    sys.stderr.write(f"error: {message}\n  hint: {hint}\n")
+    if traceback_note is not None:
+        sys.stderr.write(f"{traceback_note}\n")
+        sys.excepthook(*sys.exc_info())
+    sys.stderr.flush()
+
+
 def emit_error(
-    state: OutputState,
+    state: OutputState | _JsonOnly,
     command: str,
     message: str | SafeText,
     *,
@@ -281,6 +317,8 @@ def emit_error(
         payload.update(context or {})
         emit_json(state, payload)
         return
+    if isinstance(state, _JsonOnly):
+        raise ValueError("a JSON-only state cannot write human output")
     # markup=False: the message is engine text, a user path or a bracketed code. Rich would
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""

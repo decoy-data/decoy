@@ -252,3 +252,56 @@ def test_a_failure_outside_the_guard_prints_no_traceback_without_debug(
     assert "internal error (RuntimeError)" in done.stderr
     assert "Traceback" not in done.stderr
     assert "zz_marker_boom" not in done.stderr
+
+
+# The crash owner builds no Rich console and prints nothing through Rich. Two ways Rich failed it:
+# a closed stderr (Rich turns that into SystemExit(1), so the exit was 1, not 3) and a console
+# that cannot build (a bad COLUMNS, so no document was written).
+_CLOSED_STDERR = (
+    "import os\n"
+    "from unittest.mock import patch\n"
+    "from decoy.__main__ import app\n"
+    "r, w = os.pipe()\n"
+    "os.close(r)\n"
+    "os.dup2(w, 2)\n"
+    "os.close(w)\n"
+    "patch('decoy.cli.schema.emit_json', side_effect=ValueError('ROW_CANARY')).start()\n"
+    "app()\n"
+)
+_BAD_COLUMNS = (
+    "import os\nfrom decoy.__main__ import app\nos.environ['COLUMNS'] = '\\u00b2'\napp()\n"
+)
+
+
+def _run_script(script: str, env_extra: dict[str, str]):
+    env = {k: v for k, v in os.environ.items() if k != "DECOY_DEBUG"}
+    env.update(env_extra)
+    return subprocess.run(
+        [sys.executable, "-u", "-c", script, "--no-update-check", "schema", "--json"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+
+
+def test_a_closed_stderr_keeps_the_crash_exit_and_the_document() -> None:
+    done = _run_script(_CLOSED_STDERR, {})
+    assert done.returncode == 3
+    document = json.loads(done.stdout)
+    assert document["code"] == "internal_error"
+    assert "ROW_CANARY" not in done.stdout
+
+
+def test_a_console_that_cannot_build_still_writes_the_document_under_debug() -> None:
+    done = _run_script(_BAD_COLUMNS, {"DECOY_DEBUG": "1"})
+    assert done.returncode == 3
+    assert json.loads(done.stdout)["code"] == "internal_error"
+    assert "Traceback (most recent call last)" in done.stderr
+
+
+def test_a_console_that_cannot_build_still_writes_the_document_without_debug() -> None:
+    done = _run_script(_BAD_COLUMNS, {})
+    assert done.returncode == 3
+    assert json.loads(done.stdout)["code"] == "internal_error"
+    assert "Traceback" not in done.stderr

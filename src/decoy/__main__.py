@@ -55,13 +55,13 @@ from decoy.cli.upgrade import UPGRADE_EPILOG
 from decoy.cli.upgrade import upgrade as upgrade_command
 from decoy.cli.validate import validate_app
 from decoy.ui.output import (
+    emit_crash_document,
+    emit_crash_text,
     emit_error,
     json_stdout_claimed,
-    print_traceback,
     reset_json_stdout,
     setup_output,
 )
-from decoy.ui.theme import hint
 
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
@@ -290,6 +290,7 @@ def _is_closed_pipe(exc: Exception) -> bool:
 
 
 _VERBOSE_HINT = "rerun with --verbose for the full traceback."
+_VERBOSE_NOTE = "(--verbose: traceback below; diagnostic output may contain row data)"
 
 
 def _debug_on() -> bool:
@@ -321,20 +322,15 @@ def _report_crash(name: str, *, command: str, json_: bool, verbose: bool, debug:
     message = f"internal error ({name})"
     if json_ and not json_stdout_claimed():
         with contextlib.suppress(Exception):
-            state = setup_output(json_=True, quiet=False, verbose=False)
-            emit_error(state, command, message, code="internal_error")
+            emit_crash_document(command, message, code="internal_error")
     with contextlib.suppress(Exception):
         _settle_stdout()
     if debug:
         return  # the caller re-raises; the process boundary prints the traceback
     with contextlib.suppress(Exception):
-        state = setup_output(json_=False, quiet=False, verbose=verbose)
-        emit_error(state, command, message, hint=_VERBOSE_HINT)
-        if verbose:
-            state.err_console.print(
-                hint("(--verbose: traceback below; diagnostic output may contain row data)")
-            )
-            print_traceback(state)
+        emit_crash_text(
+            message, hint=_VERBOSE_HINT, traceback_note=_VERBOSE_NOTE if verbose else None
+        )
 
 
 def _handle_unexpected(exc: Exception, ctx) -> int | None:

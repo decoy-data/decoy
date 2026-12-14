@@ -466,7 +466,7 @@ def _unsuppressed_calls(node: ast.AST) -> list[str]:
     return names
 
 
-def test_only_the_crash_owner_and_the_debug_boundary_print_a_traceback() -> None:
+def test_only_the_debug_boundary_prints_a_traceback_through_the_hook() -> None:
     tree = ast.parse(_MAIN.read_text(encoding="utf-8"))
     printers = {"print_traceback", "sys.excepthook", "traceback.print_exc", "print_exception"}
     owners: dict[str, set[str]] = {}
@@ -474,10 +474,7 @@ def test_only_the_crash_owner_and_the_debug_boundary_print_a_traceback() -> None
         for node in ast.walk(func):
             if isinstance(node, ast.Call) and _callee(node) in printers:
                 owners.setdefault(name, set()).add(_callee(node))
-    assert owners == {
-        "_report_crash": {"print_traceback"},
-        "_ProcessApp.__call__": {"sys.excepthook"},
-    }
+    assert owners == {"_ProcessApp.__call__": {"sys.excepthook"}}
 
 
 def test_the_boundary_prints_a_traceback_only_behind_the_debug_predicate() -> None:
@@ -502,3 +499,23 @@ def test_the_crash_owner_cannot_raise() -> None:
     func = _functions(ast.parse(_MAIN.read_text(encoding="utf-8")))["_report_crash"]
     assert not any(isinstance(n, ast.Raise) for n in ast.walk(func))
     assert set(_unsuppressed_calls(func)) <= {"json_stdout_claimed"}
+
+
+# Rich can raise SystemExit (a closed stderr) or fail to build a console (a bad COLUMNS), so the
+# crash owner reaches stdout and stderr only through these plain writers.
+_PLAIN_CRASH_CALLS = {
+    "json_stdout_claimed",
+    "contextlib.suppress",
+    "emit_crash_document",
+    "_settle_stdout",
+    "emit_crash_text",
+}
+
+
+def test_the_crash_owner_uses_no_rich() -> None:
+    func = _functions(ast.parse(_MAIN.read_text(encoding="utf-8")))["_report_crash"]
+    called = {_callee(n) for n in ast.walk(func) if isinstance(n, ast.Call)}
+    assert called <= _PLAIN_CRASH_CALLS
+    assert {"emit_crash_document", "emit_crash_text"} <= called
+    named = {n.id for n in ast.walk(func) if isinstance(n, ast.Name)}
+    assert not named & {"setup_output", "emit_error", "print_traceback", "hint", "Console"}
