@@ -365,7 +365,7 @@ def execute(ctx: RunContext) -> None:
         "explain_plan": ctx.explain_plan,
         "fidelity_report": ctx.fidelity,
         "post_validation": ctx.post_validation,
-        "check_output_enforce": ctx.check_output_enforce,
+        "post_validation_enforce": ctx.check_output_enforce,
     }
     ctx._post_scan_file = report_file(ctx.integrity_out, layout, ctx.config_dict, ctx.config)
     with ExitStack():
