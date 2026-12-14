@@ -118,3 +118,21 @@ def test_a_copyleft_row_without_a_notice_fails() -> None:
         if row["name"] == "certifi":
             del row["notice"]
     assert "notice missing: certifi==2026.11.20" in findings(bare, shipped(LOCKS, INPUTS))
+
+
+def test_every_bundled_library_row_names_a_locked_pin_and_a_known_state() -> None:
+    pins = shipped(LOCKS, INPUTS)
+    for row in ALLOWLIST["bundled_library"]:
+        assert (canonicalize_name(row["package"]), row["version"]) in pins
+        assert row["spdx"] and row["source"].startswith("https://")
+        assert set(row["targets"]) <= {"linux-x86_64", "linux-aarch64", "macos-arm64"}
+        approved = row["disposition"] == "approved_with_notice"
+        assert approved == str(row.get("approval", "")).startswith("owner ")
+        assert approved or row["disposition"] == "pending_owner_approval"
+
+
+def test_scipy_gcc_runtime_libraries_are_recorded_for_the_linux_targets() -> None:
+    rows = {r["library"]: r for r in ALLOWLIST["bundled_library"] if r["package"] == "scipy"}
+    assert rows["libgfortran"]["spdx"] == "GPL-3.0-or-later WITH GCC-exception-3.1"
+    assert rows["libquadmath"]["spdx"] == "LGPL-2.1-or-later"
+    assert all("linux-x86_64" in r["targets"] for r in rows.values())

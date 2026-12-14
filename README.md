@@ -64,7 +64,7 @@ decoy info
 ```
 
 Supported targets are `linux-x86_64`, `linux-aarch64` and `macos-arm64`. Windows and Intel Macs are
-not supported at launch. The install takes about 600 MB. The installer checks the checksum and the
+not supported at launch. The disk space needed is in [Install size](docs/install.md#install-size). The installer checks the checksum and the
 Ed25519 signature of the bundle before it changes anything. Upgrade and rollback use
 `decoy upgrade`. [docs/install.md](docs/install.md) has the offline install, uninstall and
 upgrade steps.

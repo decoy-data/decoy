@@ -12,13 +12,31 @@ import csv
 import io
 import json
 import os
+import re
 import shutil
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 from packaging_tools._verified_install import StepFailed
 
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    import tomli as tomllib
+
 SMOKE_DIR = Path(__file__).resolve().parent / "smoke"
-NER_MODEL_VERSION = "3.8.0"
+RELEASE_INPUTS = Path(__file__).resolve().parent / "release_inputs.toml"
+
+
+def expected_ner_model() -> tuple[str, str]:
+    """The NER model (distribution name, version) the release inputs pin. The installed
+    distribution is looked up separately, so a wheel that disagrees with the pin still fails."""
+    table = tomllib.loads(RELEASE_INPUTS.read_text(encoding="utf-8"))["ner_model"]
+    return str(table["name"]).replace("_", "-"), str(table["version"])
+
+
 NER_TEXT = "Barack Obama lives in Paris."
 NER_EXPECTED = "[REDACTED:person_name] lives in [REDACTED:location]."
 GEO_POINT = "37.775938728915946,-122.41795063018799"
@@ -32,7 +50,12 @@ MIMESIS_PROVIDERS = (
     "person_full_name",
     "person_email",
 )
-_IMPORTS = "import boto3, google.cloud.storage, opentelemetry.sdk"
+# `decoy.telemetry` is the one CLI module that imports opentelemetry. Importing it pulls in the
+# SDK and the OTLP protobuf encoder it needs, so a bundle missing either fails here.
+_IMPORTS = "import boto3, google.cloud.storage, decoy.telemetry"
+MIMESIS_HEADER = ["name", "first", "last", "full", "email"]
+_EMAIL = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+OTEL_SPAN = b"decoy.run"
 _BINDING = (
     "from decoy_engine.providers_v2 import get_default_registry\n"
     "r = get_default_registry()\n"
@@ -82,10 +105,9 @@ class ExtraChecks:
             raise StepFailed("smoke_models_failed") from None
         if run.returncode != 0 or ner.get("available") is not True:
             raise StepFailed("smoke_models_failed")
-        found = self._slot_run(
-            "-c", "import importlib.metadata as m; print(m.version('en-core-web-sm'))"
-        )
-        if found.returncode != 0 or found.stdout.strip() != NER_MODEL_VERSION:
+        name, version = expected_ner_model()
+        found = self._slot_run("-c", f"import importlib.metadata as m; print(m.version({name!r}))")
+        if found.returncode != 0 or found.stdout.strip() != version:
             raise StepFailed("smoke_models_failed")
 
     def ner(self) -> None:
@@ -101,6 +123,39 @@ class ExtraChecks:
     def imports(self) -> None:
         run = self._slot_run("-c", _IMPORTS)
         if run.returncode != 0:
+            raise StepFailed("smoke_imports_failed")
+        self._otel_span()
+
+    def _otel_span(self) -> None:
+        """Run one pipeline with `--otel-endpoint` on a loopback collector and require a
+        `decoy.run` span in what it receives. A missing exporter or a broken encoder fails here."""
+        bodies: list[bytes] = []
+
+        class Collector(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:
+                size = int(self.headers.get("Content-Length") or 0)
+                bodies.append(self.rfile.read(size))
+                self.send_response(200)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+
+            def log_message(self, *args: object) -> None:
+                return
+
+        server = HTTPServer(("127.0.0.1", 0), Collector)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{server.server_port}/v1/traces"
+            points = "pos\n" + f'"{GEO_POINT}"\n' * 5
+            self._pipeline(
+                "geo", points, "smoke_imports_failed", attempt=2, extra=("--otel-endpoint", url)
+            )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+        if not any(OTEL_SPAN in body for body in bodies):
             raise StepFailed("smoke_imports_failed")
 
     def date_shift(self) -> None:
@@ -122,13 +177,18 @@ class ExtraChecks:
             )
             for n in (1, 2)
         ]
-        if outputs[0] != outputs[1] or len(outputs[0]) != 6:
+        if outputs[0] != outputs[1] or len(outputs[0]) != 6 or outputs[0][0] != MIMESIS_HEADER:
             raise StepFailed("smoke_mimesis_failed")
         source = [row.split(",") for row in rows.split("\n")]
+        masked = outputs[0][1:]
         if any(
             new == old
-            for new_row, old_row in zip(outputs[0][1:], source, strict=True)
+            for new_row, old_row in zip(masked, source, strict=True)
             for new, old in zip(new_row, old_row, strict=True)
+        ):
+            raise StepFailed("smoke_mimesis_failed")
+        if any(not cell.strip() for row in masked for cell in row) or any(
+            _EMAIL.fullmatch(row[-1]) is None for row in masked
         ):
             raise StepFailed("smoke_mimesis_failed")
 
@@ -142,7 +202,14 @@ class ExtraChecks:
             raise StepFailed("smoke_slot_dirty")
 
     def _pipeline(
-        self, name: str, text: str, code: str, *, keyed: bool = False, attempt: int = 1
+        self,
+        name: str,
+        text: str,
+        code: str,
+        *,
+        keyed: bool = False,
+        attempt: int = 1,
+        extra: tuple[str, ...] = (),
     ) -> list[list[str]]:
         """Run `smoke/<name>.yaml` on the CSV ``text`` and return the one output file's rows. The
         engine quotes every cell, so rows are compared after parsing, not as bytes. Each attempt
@@ -150,7 +217,7 @@ class ExtraChecks:
         work = self._workdir(f"{name}-{attempt}")
         shutil.copyfile(SMOKE_DIR / f"{name}.yaml", work / f"{name}.yaml")
         (work / "input.csv").write_text(text, encoding="utf-8")
-        args = ["run", f"{name}.yaml", "--json"]
+        args = ["run", f"{name}.yaml", "--json", *extra]
         if keyed:
             args += ["--mask-secret", f"file:{self._test_secret()}"]
         run = self._decoy(*args, cwd=work)

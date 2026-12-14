@@ -92,12 +92,13 @@ def write_installed(python_bin: str | Path) -> None:
 
 
 def write_dist_info(site: Path, name: str, version: str) -> None:
-    """The `dist-info` record `pip install` leaves in ``site`` for one distribution (METADATA only)."""
+    """The `dist-info` record `pip install` leaves in ``site`` for one distribution (METADATA and a licence file)."""
     record = site / f"{name.replace('-', '_')}-{version}.dist-info"
     record.mkdir(parents=True, exist_ok=True)
     (record / "METADATA").write_text(
         f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n", encoding="utf-8"
     )
+    (record / "LICENSE").write_text("licence text\n", encoding="utf-8")
 
 
 def install_spy(

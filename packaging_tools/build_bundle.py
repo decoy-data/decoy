@@ -43,6 +43,7 @@ from decoy.distribution import targets as targets_mod
 from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
+from packaging_tools.stage_licences import check_bundled_libraries, stage_missing_licences
 
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
 # toolchains use; any constant works as long as it is constant).
@@ -375,6 +376,8 @@ def assemble_stage(
 
     _copy_legal_files(stage)
     check_stage_notices(stage)
+    stage_missing_licences(stage)
+    check_bundled_libraries(stage)
     _write_manifest(stage)
     return stage
 

@@ -10,7 +10,10 @@ licensor name until the LLC is formed; counsel confirms it in release gate R1-c.
 THIRD-PARTY NOTICES
 
 The signed bundle includes third-party packages, each under its own licence. Each
-package's licence files are in its dist-info folder in the bundled Python. The
+package's licence files are in its dist-info folder in the bundled Python. A package
+that ships no licence file there has its reviewed licence text in
+THIRD_PARTY_LICENSES/<name>-<version>/ at the bundle root (today: dp-accounting,
+Apache-2.0). The build refuses to sign a bundle in which a package has neither. The
 list with versions is sbom.cdx.json in the bundle.
 
 python-stdnum 2.2 is under the GNU Lesser General Public License, version 2.1 or

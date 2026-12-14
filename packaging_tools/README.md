@@ -67,21 +67,32 @@ python -m packaging_tools.sign_release keygen --out release-key.pem --pub releas
 The native wheel matrix is already green and durable-signed by the engine repo's
 `native-companion-release.yml` (tag-triggered). Consume those wheels; do not rebuild them.
 
-1. Populate a wheels dir with the three matched wheels (`decoy-cli`, `decoy-engine`,
-   `decoy-engine-native` for the target) **and the full closure of the `[all,otel]` extras**,
-   with the target's release lock as the constraint:
+1. Populate a wheels dir with the full closure of the `[all,otel]` extras, the three matched
+   Decoy wheels (`decoy-cli`, `decoy-engine`, `decoy-engine-native` for the target) and the NER
+   model wheel. Do not pass the runtime lock to pip as `-c`: its hashes turn on hash checking for
+   every download, and the Decoy wheels have no hash in it. The release path
+   (`scripts/release/_rel_inputs.py`) does this in three parts, and the manual steps match it:
 
-   ```sh
-   pip download --dest wheels --find-links <signed-wheels> \
-       -c packaging_tools/locks/runtime-<target>.lock \
-       "decoy-cli[all,otel]==<ver>" decoy-engine decoy-engine-native
-   ```
+   - Third-party wheels. Run the target interpreter's pip with the target lock as a hashed
+     requirements file, so only the locked wheels download (`<py>` is the pinned standalone
+     CPython's `bin/python3`; `download_closure` repeats the `--platform` option for each
+     manylinux or macOS tag in `TARGET_TAGS`):
 
-   Then fetch the NER model wheel named by `[ner_model]` in
-   `packaging_tools/release_inputs.toml` (`asset`, from the release `tag`) into the same
-   `wheels` dir and check that its SHA-256 equals the `sha256` value in that table. The bundle
-   build installs `decoy-cli[all,otel]` and the model wheel from this dir with no index, so a
-   dir without the model fails the build.
+     ```sh
+     <py> -I -m pip download --isolated --require-hashes --only-binary=:all: --no-deps \
+         -r packaging_tools/locks/runtime-<target>.lock \
+         --python-version 3.12 --implementation cp --abi cp312 \
+         --platform <tag> [--platform <tag> ...] --dest wheels
+     ```
+
+     `download_closure` then checks that `wheels` holds exactly the locked set, each wheel at its
+     locked version with a locked hash.
+   - Decoy wheels. Copy in the three matched wheels from the signed release, after verifying
+     them. They are not in the third-party lock.
+   - NER model. Fetch the wheel named by `[ner_model]` in `packaging_tools/release_inputs.toml`
+     (`asset`, from the release `tag`) into `wheels` and check that its SHA-256 equals the
+     `sha256` value in that table. The bundle build installs `decoy-cli[all,otel]` and the model
+     wheel from this dir with no index, so a dir without the model fails the build.
 
 2. Fetch the pinned standalone CPython for the target (python-build-standalone; `uv python
    install <ver>` fetches exactly this).

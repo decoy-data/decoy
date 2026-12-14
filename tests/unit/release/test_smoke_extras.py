@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -60,6 +61,11 @@ class Slot(se.ExtraChecks):
         if args[0] == "models":
             return self.answers.get("models", _done(0, json.dumps(_MODELS)))
         name = args[1].removesuffix(".yaml")
+        if "--otel-endpoint" in args:
+            body = self.answers.get("otel_body", b"\x0a\x09decoy.run")
+            if body is not None:
+                url = args[args.index("--otel-endpoint") + 1]
+                urllib.request.urlopen(urllib.request.Request(url, data=body), timeout=5).close()
         written = cwd / "out" / "run-1" / "masked.csv"
         written.parent.mkdir(parents=True, exist_ok=True)
         written.write_text(self.answers["output"][name](cwd), encoding="utf-8")
@@ -85,7 +91,7 @@ def _shift(cwd: Path) -> str:
 
 
 def _people(cwd: Path) -> str:
-    return "name,first,last,full,email\n" + "a,b,c,d,e\n" * 5
+    return "name,first,last,full,email\n" + "a,b,c,d,e@x.test\n" * 5
 
 
 def _slot(tmp_path: Path, **override) -> Slot:
@@ -148,9 +154,39 @@ def test_imports_fail_when_a_package_is_missing(tmp_path):
 
 
 def test_the_import_check_names_all_three_packages():
-    assert all(
-        name in se._IMPORTS for name in ("boto3", "google.cloud.storage", "opentelemetry.sdk")
-    )
+    assert all(name in se._IMPORTS for name in ("boto3", "google.cloud.storage", "decoy.telemetry"))
+
+
+def test_the_otel_export_reaches_a_loopback_collector_with_a_run_span(tmp_path):
+    slot = _slot(tmp_path)
+    slot.imports()
+    assert any("--otel-endpoint" in run for run in slot.runs)
+
+
+@pytest.mark.parametrize("body", [None, b"other span"])
+def test_the_otel_step_fails_when_no_run_span_arrives(tmp_path, body):
+    with pytest.raises(StepFailed) as err:
+        _slot(tmp_path, otel_body=body).imports()
+    assert err.value.code == "smoke_imports_failed"
+
+
+def test_the_otel_step_fails_when_the_exporter_cannot_be_imported(tmp_path):
+    slot = _slot(tmp_path, imports=_done(1, ""))
+    with pytest.raises(StepFailed) as err:
+        slot.imports()
+    assert err.value.code == "smoke_imports_failed"
+    assert slot.runs == []
+
+
+def test_the_model_pin_is_read_from_the_release_inputs(tmp_path, monkeypatch):
+    inputs = tmp_path / "inputs.toml"
+    inputs.write_text('[ner_model]\nname = "en_core_x"\nversion = "9.9.9"\n', encoding="utf-8")
+    monkeypatch.setattr(se, "RELEASE_INPUTS", inputs)
+    assert se.expected_ner_model() == ("en-core-x", "9.9.9")
+    slot = _slot(tmp_path / "s", model_version=_done(0, "9.9.9\n"))
+    slot.models()
+    with pytest.raises(StepFailed):
+        _slot(tmp_path / "t").models()  # the default fake reports 3.8.0, not the pinned 9.9.9
 
 
 def test_date_shift_and_mimesis_are_keyed_with_a_private_secret(tmp_path):
@@ -168,10 +204,32 @@ def test_mimesis_fails_when_a_provider_is_not_bound_or_two_runs_differ(tmp_path)
     with pytest.raises(StepFailed) as err:
         _slot(tmp_path / "a", binding=_done(0, "False\n")).mimesis()
     assert err.value.code == "smoke_mimesis_failed"
-    calls = iter(["a,b,c,d,e\n" + "x,y,z,w,v\n" * 5, "a,b,c,d,e\n" + "x,y,z,w,q\n" * 5])
+    head = "name,first,last,full,email\n"
+    calls = iter([head + "x,y,z,w,v@x.test\n" * 5, head + "x,y,z,w,q@x.test\n" * 5])
     slot = _slot(tmp_path / "b", output={"mimesis": lambda cwd: next(calls)})
     with pytest.raises(StepFailed) as err:
         slot.mimesis()
+    assert err.value.code == "smoke_mimesis_failed"
+
+
+def _echo_input(cwd: Path) -> str:
+    return (cwd / "input.csv").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    "output",
+    [
+        lambda cwd: "name,first,last,full,email\n" + ",,,,\n" * 5,
+        _echo_input,
+        lambda cwd: "a,b,c,d,e\n" + "x,y,z,w,v@x.test\n" * 5,
+        lambda cwd: "name,first,last,full,email\n" + "x,y,z,w,not-an-email\n" * 5,
+        lambda cwd: "name,first,last,full,email\n" + "x,,z,w,v@x.test\n" * 5,
+    ],
+    ids=["all-empty", "passthrough", "wrong-header", "bad-email", "one-empty-cell"],
+)
+def test_mimesis_fails_on_empty_passthrough_or_malformed_output(tmp_path, output):
+    with pytest.raises(StepFailed) as err:
+        _slot(tmp_path, output={"mimesis": output}).mimesis()
     assert err.value.code == "smoke_mimesis_failed"
 
 

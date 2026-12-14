@@ -65,8 +65,10 @@ as delivered.
   fingerprints every installed package and only the exact certified set passes, so with
   `decoy-cli[otel]` installed a DP fit (`decoy fit --epsilon`) refuses with
   `dp_stack_uncertified`. Run DP fits from an environment without the extra. The signed bundle
-  has no certified DP row today, so a DP fit there refuses with the same code with or without
-  the extra.
+  has no certified DP environment today, so a DP fit there refuses with or without the extra.
+  The code depends on the target: `linux-x86_64` refuses with `dp_stack_uncertified`;
+  `linux-aarch64` and `macos-arm64` refuse earlier with `dp_platform_uncertified`, because the
+  platform check runs before the package check.
 - **A dead collector loses spans, silently.** Export runs on a background thread with one
   attempt per batch and no retry. If the collector is down, slow or refuses the data, the
   spans are dropped, nothing is logged, and the run still passes. The exit code, the `--json`

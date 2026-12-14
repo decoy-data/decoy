@@ -14,7 +14,7 @@ dropping to the slow path.
 
 | Method | For | What it includes | What it needs | Details |
 | --- | --- | --- | --- | --- |
-| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine`, the platform-matched native companion, and every optional package (cloud, ner with its model, geo, mimesis and otel; see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, about 1.2 GB of free disk | [Quick install](#quick-install) |
+| **Website download (signed bundle). Recommended.** | Everyone who runs Decoy for real work | Bundled Python 3.12, `decoy-cli`, `decoy-engine`, the platform-matched native companion, and every optional package (cloud, ner with its model, geo, mimesis and otel; see below) | Linux (x86_64 or aarch64, glibc 2.28+) or macOS Apple Silicon, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum`, `curl`, free disk (see [Install size](#install-size)) | [Quick install](#quick-install) |
 | Website download, checked first | Teams that will not pipe a script into a shell | The same bundle as above | The same, plus `ssh-keygen` (OpenSSH 8.1+) | [Check the installer before you run it](#check-the-installer-before-you-run-it) |
 | Offline / air-gapped bundle | Hosts with no network | The same bundle, carried in on four files | The four release files, `openssl` 3.0+, `tar`, `mktemp`, `sha256sum` or `shasum` (no `curl` on the target) | [Offline / air-gapped install](#offline--air-gapped-install) |
 | From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
@@ -27,8 +27,10 @@ reports that the file is not found, those files are not at that address.
 installs `decoy-cli[all,otel]`, the `en_core_web_sm` model wheel, `decoy-engine` and
 `decoy-engine-native` (`packaging_tools/build_bundle.py`, `_install_wheels`). The hashed
 runtime locks are compiled from `pyproject.toml` with `--extra all --extra otel`
-(`scripts/dev/lock.sh`, `compile_release`). So one install gives every feature, with no
-second install step and no network call at first use:
+(`scripts/dev/lock.sh`, `compile_release`). So one install gives every listed package set, with no
+second install step and no network call at first use. Differential-privacy fits are the exception:
+they also need a certified environment, and the bundle is not one (see [Differential-privacy
+fits](#differential-privacy-fits)):
 
 | Package set | In the bundle | What it is for |
 | --- | --- | --- |
@@ -92,9 +94,10 @@ lifecycle is verified end to end (see
 platform the installer refuses with a clear message rather than installing a slow or
 broken runtime.
 
-A full install is roughly 750-800 MB on disk on Linux x86_64 (the bundled interpreter, pandas /
-Polars / DuckDB / PyArrow, spaCy with its model, the cloud SDKs and the native companion). The
-download is about 355 MB there. Linux aarch64 and macOS arm64 are somewhat smaller.
+## Install size
+
+The download and installed sizes are measured at the release build for each target and listed in
+the release notes. Check them there before you install.
 
 ## System prerequisites
 
@@ -106,7 +109,7 @@ the host and stops with `required tool not found` when `openssl`, `tar` or `mkte
 - `sha256sum` or `shasum`, to check the checksum;
 - `curl`, to run the quick install and uninstall commands in this guide. The installer itself falls back to `wget` for its own downloads. The offline install below needs neither one.
 
-You also need about 1.2 GB of free disk space (the download of about 355 MB stays while the 750-800 MB runtime is extracted) and write access to `~/.decoy` and
+You also need free disk space for the download and the extracted runtime (see [Install size](#install-size)) and write access to `~/.decoy` and
 `~/.local/bin`, or to the directories you name with `DECOY_HOME` and `DECOY_BIN_DIR`.
 
 ## What the installer verifies
@@ -519,3 +522,19 @@ python -m pip install -e './decoy[otel]'
 ```
 
 `DECOY_HOME` and `DECOY_BIN_DIR` override the install root and launcher directory.
+
+## Differential-privacy fits
+
+The bundle holds every package set above, but a DP fit (`decoy fit --epsilon`) also needs an
+environment the engine certifies. The engine checks the platform first, then the package set. Two
+refusals result (exit code 3, no data row read):
+
+- `dp_platform_uncertified`: the host is not Linux x86-64 with glibc and CPython. The `linux-aarch64`
+  and `macos-arm64` bundles always stop here.
+- `dp_stack_uncertified`: the platform is certified but the installed package set is not the
+  certified one. The `linux-x86_64` bundle stops here, because it holds more packages than the
+  certified set.
+
+Run DP fits from the certified environment on
+[page 4 of the shape and privacy guide](guides/shape-and-privacy/04-differential-privacy.md).
+Fits without `--epsilon` work on every bundle.

@@ -632,3 +632,59 @@ name = "en-core-web-sm"
 version = "3.8.0"
 spdx = "MIT"
 disposition = "approved"
+
+# Native libraries a wheel bundles that carry a copyleft licence (GCC runtime: GPL-3.0-or-later with
+# the GCC Runtime Library Exception, or LGPL-2.1-or-later). One row per library and package, with the
+# targets whose wheel holds it. The build (`packaging_tools/stage_licences.py`) compares the stage's
+# `*.libs` and `.dylibs` folders with these rows and refuses a library with no row for its target, or
+# a row without disposition "approved_with_notice" and an "approval" starting "owner ".
+# STATUS: every row below is "pending_owner_approval". None has owner sign-off yet, so a bundle
+# that holds one of these libraries does not build until the owner approves the row.
+# Evidence: the licence text in the scipy 1.18 wheel METADATA (scipy rows); the library files in
+# the numpy 2.5 and scikit-learn 1.7 Linux wheels (those rows). Each wheel at the locked version
+# must be re-read at the release build.
+
+[[bundled_library]]
+package = "scipy"
+version = "1.18.1"
+library = "libgfortran"
+spdx = "GPL-3.0-or-later WITH GCC-exception-3.1"
+targets = ["linux-x86_64", "linux-aarch64"]
+disposition = "pending_owner_approval"
+source = "https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libgfortran"
+
+[[bundled_library]]
+package = "scipy"
+version = "1.18.1"
+library = "libquadmath"
+spdx = "LGPL-2.1-or-later"
+targets = ["linux-x86_64", "linux-aarch64"]
+disposition = "pending_owner_approval"
+source = "https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libquadmath"
+
+[[bundled_library]]
+package = "numpy"
+version = "2.5.5"
+library = "libgfortran"
+spdx = "GPL-3.0-or-later WITH GCC-exception-3.1"
+targets = ["linux-x86_64", "linux-aarch64"]
+disposition = "pending_owner_approval"
+source = "https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libgfortran"
+
+[[bundled_library]]
+package = "numpy"
+version = "2.5.5"
+library = "libquadmath"
+spdx = "LGPL-2.1-or-later"
+targets = ["linux-x86_64", "linux-aarch64"]
+disposition = "pending_owner_approval"
+source = "https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libquadmath"
+
+[[bundled_library]]
+package = "scikit-learn"
+version = "1.7.2"
+library = "libgomp"
+spdx = "GPL-3.0-or-later WITH GCC-exception-3.1"
+targets = ["linux-x86_64", "linux-aarch64"]
+disposition = "pending_owner_approval"
+source = "https://gcc.gnu.org/git/?p=gcc.git;a=tree;f=libgomp"
