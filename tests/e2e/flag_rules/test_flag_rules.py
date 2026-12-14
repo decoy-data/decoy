@@ -74,6 +74,8 @@ def _sample(param: _Param, operand: str = "") -> list[str]:
     low = getattr(kind, "min", None)
     if kind.name in ("integer", "integer range"):
         return [*spelling, str(5 if low is None else max(low, 5))]
+    if kind.name in ("float", "float range"):
+        return [*spelling, "0.5"]
     return [*spelling, "x"]
 
 
@@ -90,6 +92,14 @@ def _argv(words: tuple[str, ...], command: _Command, rule: usage.FlagRule) -> li
     for operand, param in given:
         assert param is not None, (words, operand)
         argv += _sample(param, operand)
+    # A flag the rule does not name but another row demands with these (`--epsilon` needs
+    # `--delta`) is given too, so the case reaches the row it is about.
+    for other in usage.FLAG_RULES:
+        if other is not rule and other.kind == "requires" and other.path == rule.path:
+            if other.flags[0] in operands and other.flags[1] not in operands:
+                needed = _find(other.flags[1], command)
+                assert needed is not None
+                argv += _sample(needed, other.flags[1])
     return argv
 
 
@@ -119,7 +129,9 @@ def test_at_xb2_every_row_exits_2_with_and_without_json(
     plain = runner.invoke(app, argv)
     assert plain.exit_code == EXIT_USAGE, plain.output
     assert f"[{rule.code}]" in plain.output or f'"code": "{rule.code}"' in plain.output
-    if _find("--json", command) is not None:
+    # `--quiet` with `--json` is the json_quiet row's own case, so it is not added to a quiet row.
+    quiet_row = "--quiet" in rule.flags and "--json" not in rule.flags
+    if _find("--json", command) is not None and not quiet_row:
         with_json = argv if "--json" in argv else [*argv, "--json"]
         result = runner.invoke(app, with_json)
         assert result.exit_code == EXIT_USAGE, result.output

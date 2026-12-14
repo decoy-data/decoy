@@ -31,7 +31,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.fit._args import _build_typed_frame, _map_flag_token
 from tests.dp_env import expected_dp_refusal_code_required, foreign_platform
 
@@ -183,7 +183,7 @@ class TestFitDpModeSelectionFailClosed:
         result = runner.invoke(
             app, ["fit", str(src), "--epsilon", "1.0", "--dp-number", "amount:0:200"]
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_delta_required" in result.output
 
     def test_epsilon_without_carriers_exits_usage(self, tmp_path: Path) -> None:
@@ -212,7 +212,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state,is_active",
             ],
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_joint_unsupported" in result.output
         assert not out.exists()
 
@@ -236,7 +236,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state",
             ],
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_parse_dates_unsupported" in result.output
         assert not out.exists()
 

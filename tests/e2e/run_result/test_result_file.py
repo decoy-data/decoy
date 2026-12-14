@@ -313,5 +313,5 @@ def test_early_refusal_does_not_overwrite_a_target(tmp_path: Path) -> None:
 
 def test_refused_with_all(tmp_path: Path) -> None:
     result = runner.invoke(app, ["run", "--all", "--result", str(tmp_path / "x.json")])
-    assert result.exit_code == 1, result.output
+    assert result.exit_code == 2, result.output
     assert "--result" in result.output

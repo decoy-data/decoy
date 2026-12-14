@@ -27,6 +27,8 @@ _VAULT = "src/decoy/cli/run/_vault.py::_build_resolver"
 _FMT = "src/decoy/cli/lang/_fmt.py::fmt_command"
 _CONVERT = "src/decoy/cli/lang/_convert.py::_check_usage"
 _HEX32 = "ab" * 32
+# A row whose refusal carries its own reason code lists it here; every other row is `cli.usage`.
+CODES = {"init-names": "usage.init_name_or_files", "fmt-flags": "usage.fmt_write_check"}
 # (id, site, argv, text the healthy engine prints, also run under OSError). A `parse:` site is a
 # Click parse path, not a raise site. Files named in argv are made by `_work` in the empty folder.
 USAGE_PROBES = [
@@ -44,9 +46,9 @@ USAGE_PROBES = [
     ("fmt-suffix", _FMT, ["fmt", f"{MARK}.txt", "--json"], "fmt takes a .decoy", False),
     (
         "fmt-flags",
-        _FMT,
+        "parse:fmt",  # a flag rule (`decoy.cli.usage`), refused in the context hook
         ["fmt", "x.decoy", "--write", "--check", "--json"],
-        "cannot be used",
+        "mutually exclusive",
         False,
     ),
     ("convert-json", _CONVERT, ["convert", "x.decoy", "--json"], "--json needs -o", False),
@@ -87,7 +89,7 @@ def _cases() -> list[pytest.param]:
 
 @pytest.mark.parametrize(("row", "kind"), _cases())
 def test_usage_probe_exits_2_without_the_engine(row: tuple, kind: str, tmp_path: Path) -> None:
-    _, site, argv, healthy, _ = row
+    name, site, argv, healthy, _ = row
     work = tmp_path / "work"
     _work(work)
     probe = tmp_path / "probe"
@@ -109,7 +111,9 @@ def test_usage_probe_exits_2_without_the_engine(row: tuple, kind: str, tmp_path:
     assert result.returncode == 2, seen
     if "--json" in argv:
         document = json.loads(result.stdout)
-        assert (document["status"], document["code"]) == ("error", "cli.usage"), document
+        assert (document["status"], document["code"]) == ("error", CODES.get(name, "cli.usage")), (
+            document
+        )
         assert result.stderr == ""
     else:
         assert result.stdout == "" and "[cli.usage]" in result.stderr, seen

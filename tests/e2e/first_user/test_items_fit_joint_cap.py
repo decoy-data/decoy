@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_USAGE
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -118,9 +118,9 @@ def test_at9_raised_cap_keeps_every_cell_and_warns_nothing(tmp_path: Path) -> No
 # --- AT-10: usage order and the bound -----------------------------------------------
 
 
-def _refused(tmp_path: Path, code: str, *args: str) -> None:
+def _refused(tmp_path: Path, code: str, *args: str, exit_code: int = EXIT_INPUT) -> None:
     result, out = _fit(tmp_path, *args, "--json")
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == exit_code, result.output
     payload = json.loads(result.stdout)
     assert payload["status"] == "error" and payload["code"] == code, payload
     assert not out.exists()
@@ -150,17 +150,28 @@ def test_at10_non_ascii_digit_forms_are_refused(tmp_path: Path, bad: str) -> Non
 
 
 def test_at10_cap_needs_joint(tmp_path: Path) -> None:
-    _refused(tmp_path, "fit_joint_max_cells_needs_joint", "--joint-max-cells", "36")
+    _refused(
+        tmp_path, "fit_joint_max_cells_needs_joint", "--joint-max-cells", "36", exit_code=EXIT_USAGE
+    )
 
 
 def test_at10_cap_needs_joint_also_with_epsilon(tmp_path: Path) -> None:
     args = ("--joint-max-cells", "36", "--epsilon", "1.0", "--delta", "1e-6", "--dp-text", "kid")
-    _refused(tmp_path, "fit_joint_max_cells_needs_joint", *args)
+    _refused(tmp_path, "fit_joint_max_cells_needs_joint", *args, exit_code=EXIT_USAGE)
 
 
 def test_at10_joint_with_epsilon_keeps_its_refusal(tmp_path: Path) -> None:
     args = ("--joint", "parent,kid", "--joint-max-cells", "36", "--epsilon", "1.0")
-    _refused(tmp_path, "dp_mode_joint_unsupported", *args, "--delta", "1e-6", "--dp-text", "kid")
+    _refused(
+        tmp_path,
+        "dp_mode_joint_unsupported",
+        *args,
+        "--delta",
+        "1e-6",
+        "--dp-text",
+        "kid",
+        exit_code=EXIT_USAGE,
+    )
 
 
 def test_at10_human_error_names_the_code(tmp_path: Path) -> None:

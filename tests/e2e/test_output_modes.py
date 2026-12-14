@@ -111,7 +111,10 @@ def test_verbose_plus_quiet_is_a_user_error(good_config: Path):
 def test_json_plus_quiet_is_a_user_error(good_config: Path):
     result = runner.invoke(app, ["validate", "config", str(good_config), "--json", "--quiet"])
     assert result.exit_code == 2
-    assert "mutually exclusive" in result.stderr
+    # `--json` is on, so the refusal is the one error document on stdout.
+    doc = _json.loads(result.stdout)
+    assert doc["code"] == "usage.json_quiet"
+    assert "mutually exclusive" in doc["error"]
 
 
 # Error shape (section 9) -------------------------------------------------

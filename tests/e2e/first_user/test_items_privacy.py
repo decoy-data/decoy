@@ -25,7 +25,7 @@ from decoy_engine import profile_columns
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 
 runner = CliRunner()
 SENTINEL = "ZQDETAILSENTINEL"
@@ -289,7 +289,7 @@ def test_f6_include_values_with_epsilon_is_a_usage_error_before_read(
         ["fit", str(src), "--include-values", "--epsilon", "1", "--delta", "1e-6",
          "--dp-text", "state", "--json"],
     )  # fmt: skip
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     assert json.loads(result.stdout)["code"] == "dp_usage_include_values"
 
 

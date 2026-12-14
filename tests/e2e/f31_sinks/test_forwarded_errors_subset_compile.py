@@ -19,10 +19,7 @@ from tests.e2e.test_subset_command import _sample_subset_config
 
 CANARY = "DECOY_CANARY_F31_7Q4Z"
 runner = CliRunner()
-OUT_NEEDED = (
-    "decoy subset requires --output <dir> for a real run "
-    "(or pass --dry-run to only see the estimate)."
-)
+OUT_NEEDED = "--output is needed unless --dry-run is given."
 EXPECTED_INTERNAL = "SubsetInternalError"
 
 
@@ -54,7 +51,7 @@ def test_subset_missing_output_prints_its_fixed_text(work: Path) -> None:
     """Mutation: change the exit code of the missing-output refusal."""
     config = _sample_subset_config(work)
     as_json, human = _both(["subset", str(config)])
-    assert as_json.exit_code == human.exit_code == 1
+    assert as_json.exit_code == human.exit_code == 2
     assert json.loads(as_json.stdout)["error"] == OUT_NEEDED
     assert OUT_NEEDED in human.stderr
 
@@ -121,7 +118,7 @@ def test_compile_flag_refusals_have_fixed_text(work: Path) -> None:
     both = runner.invoke(
         app, ["validate", "compile", config, "--no-profile", "--profile", "p.json", "--json"]
     )
-    assert both.exit_code == 1
+    assert both.exit_code == 2
     assert json.loads(both.stdout)["error"] == "--no-profile and --profile are mutually exclusive."
 
 

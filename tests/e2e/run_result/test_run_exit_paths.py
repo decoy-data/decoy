@@ -239,7 +239,7 @@ def test_no_document_limits(tmp_path: Path) -> None:
     assert "result" not in parse.stdout
 
     conflict = runner.invoke(app, ["run", cfg, "--json", "--quiet"])
-    assert conflict.exit_code == 1
+    assert conflict.exit_code == 2
     assert "result" not in conflict.stdout
 
     guard = mock.patch("decoy.distribution.runtime_guard.enforce", return_value="zz_refused")

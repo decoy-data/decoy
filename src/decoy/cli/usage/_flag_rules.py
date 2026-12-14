@@ -132,7 +132,7 @@ FLAG_RULES: tuple[FlagRule, ...] = (
         ROWS_FLAG,
     ),
     *_exclusive("fmt", "--write", ["--check"], FMT_WRITE_CHECK),
-    *_exclusive("validate compile", "--profile", ["--no-profile"], COMPILE_PROFILE),
+    *_exclusive("validate compile", "--no-profile", ["--profile"], COMPILE_PROFILE),
     *_exclusive("library export", "--ref", ["--kind", "--since"], LIBRARY_REF_FILTERS),
     *_exclusive("report fidelity", "--min-grade", ["--min-score"], FIDELITY_MIN_FLAGS),
     FlagRule("scan", "exclusive", ("--output=-", "--json"), SCAN_STREAM_JSON),
@@ -180,13 +180,6 @@ def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
     }
 
 
-_FALLBACKS: dict[Kind, str] = {
-    "exclusive": "{} and {} are mutually exclusive.",
-    "requires": "{} needs {}.",
-    "unless": "{} is needed unless {} is given.",
-}
-
-
 class FlagRuleRefusal(TypedBadParameter):
     """A usage error for a flag rule. `reason_code` is the code the usage boundary writes."""
 
@@ -197,7 +190,6 @@ class FlagRuleRefusal(TypedBadParameter):
         first, second = names
         super().__init__(
             lambda: _templates()[rule.kind](first, second),
-            fallback=_FALLBACKS[rule.kind].format(first, second),
             ctx=ctx,
         )
 
@@ -210,7 +202,6 @@ class NameOrFilesRefusal(TypedBadParameter):
         self.reason_code = INIT_NAME_OR_FILES
         super().__init__(
             lambda: _name_or_files_text(),
-            fallback="Give one NAME, or only data files; not both.",
             ctx=ctx,
         )
 
@@ -233,9 +224,13 @@ def _param(command: object, operand: str) -> _Param | None:
     return None
 
 
-def _spelling(param: _Param) -> str:
-    """How the refusal names a parameter: its longest option spelling, or its argument name."""
+def _spelling(param: _Param, operand: str) -> str:
+    """How the refusal names a parameter: the spelling the row uses, else its longest option
+    spelling, else its argument name."""
+    word = operand.partition("=")[0]
     opts = [o for o in param.opts if isinstance(o, str)]
+    if word in opts:
+        return word
     return max(opts, key=len) if opts else str(param.human_readable_name)
 
 
@@ -276,7 +271,8 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
         else:
             broken = wanted and other
         if broken:
-            raise FlagRuleRefusal(rule, (_spelling(first_param), _spelling(second_param)), ctx=ctx)
+            names = (_spelling(first_param, first), _spelling(second_param, second))
+            raise FlagRuleRefusal(rule, names, ctx=ctx)
 
 
 def refused_with(path: str, flag: str) -> tuple[str, ...]:
