@@ -1,4 +1,4 @@
-pyd
+pydantic_core 2.50.5: third-party Rust crates
 
 Third-party Rust crates linked into the wheel. Generated from `cargo metadata` of the
 upstream build at the pinned tag, plus the licence files shipped inside each crate.

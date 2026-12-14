@@ -686,12 +686,13 @@ components = []
 [[wheel]]
 filename = "cryptography-50.0.2-cp311-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
 sha256 = "630ebfea3bf689d075f82316324ff7433dc447fe6bc1bfc76524b74b4a9567d2"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.98.1", "https://raw.githubusercontent.com/rust-lang/rust/1.98.1/library/Cargo.lock"] }
 components = [
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE", covers = ["sbom:openssl"] },
   { name = "self_cell", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:self_cell"] },
   { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-3-Clause AND Unicode-3.0", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.98.1/LICENSE-RUST-STD.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -824,16 +825,16 @@ components = [
 [[wheel]]
 filename = "opendp-0.15.1-cp310-abi3-manylinux_2_28_x86_64.whl"
 sha256 = "5fcce9157b80c79be490bb24aff0c5557bb06fc90974d403c1c4c6cf7fadb737"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml", "https://github.com/pola-rs/polars/tree/py-1.36.1", "https://crates.io/crates/openssl-src/300.3.1+3.3.1", "https://github.com/rust-lang/rust/tree/1.96.0", "https://github.com/rust-lang/rust/tree/1.95.0", "https://raw.githubusercontent.com/rust-lang/rust/1.96.0/library/Cargo.lock", "https://raw.githubusercontent.com/rust-lang/rust/1.95.0/library/Cargo.lock"] }
 components = [
   { name = "opendp", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = [] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
-  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
-  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.96.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2 code)", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -860,17 +861,18 @@ components = [
 [[wheel]]
 filename = "polars_runtime_32-1.44.2-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl"
 sha256 = "a1bafb441e99199a62c63bf1bbdc0ea09ee9776dbac2bf31452b5000fb1df2f7"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-arrow/LICENSE", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-parquet/LICENSE", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
 components = [
   { name = "polars", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
-  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2, arrow-rs 57.0 code)", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-arrow-parquet-py-1.44.2/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -940,13 +942,14 @@ components = [
 [[wheel]]
 filename = "pydantic_core-2.50.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.whl"
 sha256 = "470bbc2495367f60d3ca849a8039e4c164701d10637e7743f4427d92651bdb6d"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
 components = [
   { name = "r-efi", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:r-efi"] },
   { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
   { name = "wasi", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wasi"] },
   { name = "wit-bindgen-rt", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wit-bindgen-rt"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -1060,12 +1063,13 @@ components = []
 [[wheel]]
 filename = "cryptography-50.0.2-cp311-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
 sha256 = "79def8d059362e7831389ed3be0ecdf58a89386e1271e35dd9f5af84e81bffd0"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.98.1", "https://raw.githubusercontent.com/rust-lang/rust/1.98.1/library/Cargo.lock"] }
 components = [
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE", covers = ["sbom:openssl"] },
   { name = "self_cell", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:self_cell"] },
   { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-3-Clause AND Unicode-3.0", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.98.1/LICENSE-RUST-STD.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -1198,16 +1202,16 @@ components = [
 [[wheel]]
 filename = "opendp-0.15.1-py3-none-manylinux_2_28_aarch64.whl"
 sha256 = "d0e3df48a6641dabd8b32c652be8c2b035debdb735b36bd08bbe36d75cc6bba5"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml", "https://github.com/pola-rs/polars/tree/py-1.36.1", "https://crates.io/crates/openssl-src/300.3.1+3.3.1", "https://github.com/rust-lang/rust/tree/1.96.0", "https://github.com/rust-lang/rust/tree/1.95.0", "https://raw.githubusercontent.com/rust-lang/rust/1.96.0/library/Cargo.lock", "https://raw.githubusercontent.com/rust-lang/rust/1.95.0/library/Cargo.lock"] }
 components = [
   { name = "opendp", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = ["file:opendp/lib/libopendp.so"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
-  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
-  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.96.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2 code)", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -1234,17 +1238,18 @@ components = [
 [[wheel]]
 filename = "polars_runtime_32-1.44.2-cp310-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl"
 sha256 = "bbf9b45040291dc1c6c588c837019c33557bde25ec536562a9cca9e1f6dfcc45"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-arrow/LICENSE", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-parquet/LICENSE", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
 components = [
   { name = "polars", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
-  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2, arrow-rs 57.0 code)", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-arrow-parquet-py-1.44.2/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1313,13 +1318,14 @@ components = [
 [[wheel]]
 filename = "pydantic_core-2.50.5-cp312-cp312-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"
 sha256 = "07a62d44515d674d750cfd86b7ce1dd93111be870f378d7c27b37aeb78d0cb4a"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
 components = [
   { name = "r-efi", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:r-efi"] },
   { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
   { name = "wasi", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wasi"] },
   { name = "wit-bindgen-rt", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wit-bindgen-rt"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -1433,12 +1439,13 @@ components = []
 [[wheel]]
 filename = "cryptography-50.0.2-cp311-abi3-macosx_11_0_arm64.whl"
 sha256 = "fa8f5efb344d6908a1ce62f4a24e2e5780f825d6f53f5f50ec5ffacac72936cb"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pyca/cryptography/tree/50.0.2", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.lock", "https://raw.githubusercontent.com/pyca/cryptography/50.0.2/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.98.1", "https://raw.githubusercontent.com/rust-lang/rust/1.98.1/library/Cargo.lock"] }
 components = [
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "wheel:cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE", covers = ["sbom:openssl"] },
   { name = "self_cell", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:self_cell"] },
   { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-3-Clause AND Unicode-3.0", disposition = "approved", approval = "not_required", text = "staged:components/cryptography-rust-crates-50.0.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.98.1/LICENSE-RUST-STD.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -1570,16 +1577,16 @@ components = [
 [[wheel]]
 filename = "opendp-0.15.1-cp310-abi3-macosx_11_0_arm64.whl"
 sha256 = "48c4038b2d946c83db0b6cf5b9f2a9331b2c09e7172a2fb00d51734563a52dd1"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/opendp/opendp/tree/v0.15.1", "https://raw.githubusercontent.com/opendp/opendp/v0.15.1/rust/Cargo.toml", "https://github.com/opendp/opendp/blob/v0.15.1/.github/workflows/release.yml", "https://github.com/pola-rs/polars/tree/py-1.36.1", "https://crates.io/crates/openssl-src/300.3.1+3.3.1", "https://github.com/rust-lang/rust/tree/1.96.0", "https://github.com/rust-lang/rust/tree/1.95.0", "https://raw.githubusercontent.com/rust-lang/rust/1.96.0/library/Cargo.lock", "https://raw.githubusercontent.com/rust-lang/rust/1.95.0/library/Cargo.lock"] }
 components = [
   { name = "opendp", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:opendp-0.15.1.dist-info/licenses/LICENSE", covers = [] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "openssl", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/openssl-3/LICENSE", covers = [] },
-  { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
-  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.95.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2 code)", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/opendp-rust-crates-0.15.1/LICENSE-THIRD-PARTY.txt", covers = [] },
 ]
 
 [[wheel]]
@@ -1606,17 +1613,18 @@ components = [
 [[wheel]]
 filename = "polars_runtime_32-1.44.2-cp310-abi3-macosx_11_0_arm64.whl"
 sha256 = "e0fd43720c8222ae39919c8ff891636d53b352706087120e62f83544dd3ff782"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pola-rs/polars/tree/py-1.44.2", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/Cargo.lock", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/py-polars/runtime/polars-runtime-32/Cargo.toml", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-arrow/LICENSE", "https://raw.githubusercontent.com/pola-rs/polars/py-1.44.2/crates/polars-parquet/LICENSE", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
 components = [
   { name = "polars", spdx = "MIT", disposition = "approved", approval = "not_required", text = "wheel:polars_runtime_32-1.44.2.dist-info/licenses/LICENSE", covers = [] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND BSD-3-Clause AND ISC AND Zlib AND BSL-1.0 AND Unicode-3.0 AND Unlicense AND 0BSD AND CC0-1.0 AND MIT-0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "tikv-jemalloc", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
-  { name = "mimalloc", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "zstd", spdx = "BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "lz4", spdx = "BSD-2-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "aws-lc", spdx = "Apache-2.0 AND ISC AND MIT AND BSD-3-Clause", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "ring", spdx = "Apache-2.0 AND ISC", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
   { name = "webpki-roots", spdx = "CDLA-Permissive-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-runtime-32-rust-crates-1.44.2/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
+  { name = "polars-arrow and polars-parquet (arrow2, parquet2, arrow-rs 57.0 code)", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/polars-arrow-parquet-py-1.44.2/LICENSE", covers = [] },
 ]
 
 [[wheel]]
@@ -1686,13 +1694,14 @@ components = [
 [[wheel]]
 filename = "pydantic_core-2.50.5-cp312-cp312-macosx_11_0_arm64.whl"
 sha256 = "a9bcf23628860d5a90cacdc188ee3b7d0547a38eb985214f03e7002a6ca0e558"
-review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml"] }
+review = { by = "claude-reviewer-agent", date = "2026-12-14", upstream = ["https://github.com/pydantic/pydantic/tree/v2.14.4/pydantic-core", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.lock", "https://raw.githubusercontent.com/pydantic/pydantic/v2.14.4/pydantic-core/Cargo.toml", "https://github.com/rust-lang/rust/tree/1.100.0", "https://raw.githubusercontent.com/rust-lang/rust/1.100.0/library/Cargo.lock"] }
 components = [
   { name = "r-efi", spdx = "MIT", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:r-efi"] },
   { name = "target-lexicon", spdx = "Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:target-lexicon"] },
   { name = "wasi", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wasi"] },
   { name = "wit-bindgen-rt", spdx = "Apache-2.0", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = ["sbom:wit-bindgen-rt"] },
   { name = "rust-crates", spdx = "Apache-2.0 AND MIT AND BSD-2-Clause AND Unicode-3.0 AND Unicode-DFS-2016 AND Unlicense AND Zlib", disposition = "approved", approval = "not_required", text = "staged:components/pydantic-core-rust-crates-2.50.5/LICENSE-THIRD-PARTY.txt", covers = [] },
+  { name = "rust-std", spdx = "MIT AND Apache-2.0 WITH LLVM-exception", disposition = "approved", approval = "not_required", text = "staged:components/rust-std-1.100.0/LICENSE-RUST-STD.txt", covers = [] },
 ]
 
 [[wheel]]
