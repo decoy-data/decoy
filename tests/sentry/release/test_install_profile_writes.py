@@ -50,6 +50,17 @@ def test_no_other_function_writes_a_startup_file():
         assert not FORBIDDEN.search(code), name
 
 
+def test_only_temp_files_and_the_cmp_checked_fish_conf_are_ever_removed():
+    for name, body in _functions(_section()).items():
+        for line in _code(body).splitlines():
+            if not re.search(r"\brm\b", line):
+                continue
+            temp = '"$_t"' in line
+            fish_conf = "cmp -s" in line and name == "report_one"
+            uninstall_own = name == "uninstall" and ('"$DECOY_HOME"' in line or "/decoy" in line)
+            assert temp or fish_conf or uninstall_own, f"{name} removes: {line.strip()}"
+
+
 def test_the_section_has_no_exit_and_no_remove_function():
     functions = _functions(_section())
     assert "profile_remove" not in functions

@@ -173,7 +173,8 @@ path_env_init() {
 # path_safe: 0 when every input is safe to put in a startup file or a line-based scan.
 path_safe() {
   case "${HOME:-}" in /*) ;; *) info "HOME is empty or not absolute"; return 1 ;; esac
-  for _v in "$HOME" "${ZDOTDIR:-}" "${XDG_CONFIG_HOME:-}" "$ENV_SH" "$ENV_FISH" "$ENV_BIN"; do
+  # The raw values come first: $(...) in abs_path drops a trailing newline from the derived ones.
+  for _v in "$HOME" "${ZDOTDIR:-}" "${XDG_CONFIG_HOME:-}" "$DECOY_HOME" "$DECOY_BIN_DIR" "$ENV_SH" "$ENV_FISH" "$ENV_BIN"; do
     case "$_v" in *"$NL"*) info "a path has a newline in it"; return 1 ;; esac
   done
 }
@@ -198,7 +199,7 @@ profile_line() {
 
 # put_owned KIND FILE: make FILE hold env_text KIND. Absent: write a temp file beside it and link
 # it in (`ln` never replaces anything). Present: fine only when the bytes already match.
-# Anything else is left alone and named in $OWNED_BAD so the hint can say what to delete.
+# Anything else is left alone and named in $OWNED_BAD; the caller then prints only the manual step.
 put_owned() {
   if [ ! -e "$2" ] && [ ! -L "$2" ]; then
     _d="$(dirname "$2")"
@@ -266,7 +267,6 @@ print_path_hint() {
     */fish) info "  set -gx PATH $(fq "$ENV_BIN") \$PATH" ;;
     *)      info "  export PATH=$(sq "$ENV_BIN"):\"\$PATH\"" ;;
   esac
-  [ -z "${OWNED_BAD:-}" ] || info "or delete $OWNED_BAD and run the installer again."
 }
 
 # report_one FILE: uninstall names a startup file that still holds our line; it never edits it.

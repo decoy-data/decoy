@@ -17,6 +17,7 @@ Set `AT_V1_STRICT=1` on the test node so a missing prerequisite fails instead of
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -294,7 +295,8 @@ def test_an_env_file_that_is_not_ours_is_left_alone_and_no_startup_file_changes(
 
     assert (runtime / "env").read_bytes() == b"# someone else\n"
     assert _snapshot(home) == before
-    assert "export PATH=" in done.stderr and "delete" in done.stderr
+    assert "export PATH=" in done.stderr
+    assert not re.search(r"delete|again|rerun", done.stderr)
 
 
 def test_an_env_directory_gets_nothing_inside_and_no_startup_file_changes(work):
@@ -338,6 +340,18 @@ def test_a_newline_in_zdotdir_or_decoy_home_changes_no_startup_file(work):
     _run_in(cwd, env, origin, _uninstall_command())
     assert _snapshot(home) == before
     assert not nl_home.exists()
+
+
+def test_a_trailing_newline_in_the_bin_dir_changes_no_startup_file(work):
+    ch, origin, cwd = work
+    env = _profile_env(ch, origin, "/bin/bash")
+    env["DECOY_BIN_DIR"] = f"{ch.tmp / 'bin'}\n"
+    home = Path(env["HOME"])
+
+    done = _run_in(cwd, env, origin, _quick_install_command())
+
+    assert _snapshot(home) == {} and not (Path(env["DECOY_HOME"]) / "env").exists()
+    assert "export PATH=" in done.stderr
 
 
 @pytest.mark.parametrize(
@@ -393,6 +407,7 @@ def test_a_user_decoy_fish_is_left_alone_by_install_and_uninstall(work):
     done = _run_in(cwd, env, origin, _quick_install_command())
     assert conf.read_bytes() == mine
     assert "set -gx PATH" in done.stderr  # the manual step is printed
+    assert not re.search(r"delete|again|rerun", done.stderr)  # and no advice to remove our file
     _run_in(cwd, env, origin, _uninstall_command())
     assert conf.read_bytes() == mine
 
