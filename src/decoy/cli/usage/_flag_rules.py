@@ -31,7 +31,7 @@ from decoy.ui.usage_text import TypedBadParameter
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
-Kind = Literal["exclusive", "requires", "unless", "requires_any"]
+Kind = Literal["exclusive", "requires", "unless", "requires_any", "covered"]
 
 # The reason codes this table writes. The codes without a `usage.` prefix are older than the
 # table (the run, fit and native refusals) and keep their names.
@@ -79,6 +79,9 @@ NATIVE_NOT_A_CANDIDATE = "native_require_not_a_candidate"
 @dataclass(frozen=True)
 class FlagRule:
     """One row: `flags[0]` and `flags[1]` under `kind`, in command `path`.
+
+    `covered`: every value of `flags[0]` (a repeated `COLUMN=...` option) names a column that is
+    also a value of `flags[1]`.
 
     `requires_any` is the one n-ary kind: `flags[0]` needs at least one of the others (two or
     more). Every other kind takes exactly two operands."""
@@ -167,7 +170,7 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
     # After the `--epsilon` rows above, so a DP fit reports its own conflict first.
     FlagRule("fit", "requires", ("--preserve-date", "--include-values"), FIT_PRESERVE_DATE),
-    FlagRule("fit", "requires", ("--preserve-date", "--parse-dates"), FIT_PRESERVE_PARSE_DATES),
+    FlagRule("fit", "covered", ("--preserve-date", "--parse-dates"), FIT_PRESERVE_PARSE_DATES),
     FlagRule("fit", "requires", ("--delta", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-number", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-flag", "--epsilon"), DP_NOT_SELECTED),
@@ -240,7 +243,18 @@ def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
             texts={"first": token_text(first), "second": token_text(second)},
         )
 
-    return {"exclusive": exclusive, "requires": requires, "unless": unless}
+    def covered(first: str, second: str) -> SafeText:
+        return SafeText.literal_template(
+            "{first} needs each column named in {second}.",
+            texts={"first": token_text(first), "second": token_text(second)},
+        )
+
+    return {
+        "exclusive": exclusive,
+        "requires": requires,
+        "unless": unless,
+        "covered": covered,
+    }
 
 
 def _any_text(first: str, others: Sequence[str]) -> SafeText:
@@ -316,6 +330,22 @@ def _spelling(param: _Param, operand: str) -> str:
     return max(opts, key=len) if opts else str(param.human_readable_name)
 
 
+def preserve_date_column(spec: str) -> str:
+    """The column of a `COLUMN=YYYY-MM-DD` declaration, split at the last `=`; empty when the
+    spec has no column or no day (its shape is the command's own refusal)."""
+    column, _, day = spec.rpartition("=")
+    return column if day else ""
+
+
+def _uncovered(ctx: typer.Context, first: _Param, second: _Param) -> bool:
+    """Whether a declared column of `first` is not among the values of `second`."""
+    named = set(ctx.params.get(second.name or "") or ())
+    return any(
+        column and column not in named
+        for column in map(preserve_date_column, ctx.params.get(first.name or "") or ())
+    )
+
+
 def is_stdout_output(value: object) -> bool:
     """Whether an `--output` value names stdout. The one reading of "-": `-` and `./-` both mean
     it, so the table row `--output=-` and the scan handler cannot disagree."""
@@ -357,7 +387,10 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
             continue
         given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
         wanted, rest = given[0], given[1:]
-        if rule.kind == "unless":
+        if rule.kind == "covered":
+            first, second = (p for p in params if p is not None)
+            broken = wanted and _uncovered(ctx, first, second)
+        elif rule.kind == "unless":
             broken = not wanted and not rest[0]
         elif rule.kind == "requires":
             broken = wanted and not rest[0]

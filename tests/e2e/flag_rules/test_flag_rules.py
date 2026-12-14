@@ -70,6 +70,8 @@ def _sample(param: _Param, operand: str = "") -> list[str]:
         return [*spelling, operand.partition("=")[2]]
     if getattr(param, "is_flag", False):
         return spelling
+    if param.name == "preserve_date":  # COLUMN=DATE, so the column rule has a column to check
+        return [*spelling, "c=2024-01-01"]
     kind = param.type
     choices = getattr(kind, "choices", None)
     if choices:
@@ -96,9 +98,12 @@ def _clashes(flag: str, operands: tuple[str, ...], path: str) -> bool:
 def _argv(words: tuple[str, ...], command: _Command, rule: usage.FlagRule) -> list[str]:
     # `a requires b` (or needs one of several) is broken by `a` alone, `a unless b` by neither;
     # `a` and `b` that are exclusive are broken by both.
-    operands = {"requires": rule.flags[:1], "requires_any": rule.flags[:1], "unless": ()}.get(
-        rule.kind, rule.flags
-    )
+    operands = {
+        "requires": rule.flags[:1],
+        "requires_any": rule.flags[:1],
+        "covered": rule.flags[:1],
+        "unless": (),
+    }.get(rule.kind, rule.flags)
     given = [(o, _find(o, command)) for o in operands]
     argv = [w for w in words if not w.startswith("_")]
     named = [p for _o, p in given]
@@ -248,6 +253,17 @@ def _both(*argv: str) -> tuple[Result, Result]:
         ),
         (["init", "a.csv", "--column-names", "a,b"], "usage.column_names_need_no_header"),
         (["run", MISSING, "--native", "--chunked"], "native_require_not_a_candidate"),
+        (
+            ["fit", MISSING, "--include-values", "--preserve-date", "born=2024-01-01"],
+            "fit_preserve_date_needs_parse_dates",
+        ),
+        (
+            [
+                *["fit", MISSING, "--include-values", "--preserve-date", "born=2024-01-01"],
+                *["--parse-dates", "updated"],
+            ],
+            "fit_preserve_date_needs_parse_dates",
+        ),
     ],
 )
 def test_xb2_a_moved_handler_check_exits_2_from_argv(argv: list[str], code: str) -> None:
@@ -341,3 +357,20 @@ def test_xb2_requires_any_takes_any_number_of_alternatives() -> None:
     assert (check(five, "--a", "1") or "").endswith("--a needs one of --b, --c, --d or --e.")
     assert (check(two, "--a", "1") or "").endswith("--a needs one of --b or --c.")
     assert check(two, "--a", "1", "--b", "1") is None
+
+
+def test_xb2_a_preserved_column_named_in_parse_dates_is_not_refused_by_the_table() -> None:
+    """Every `--preserve-date` column is in `--parse-dates` (here beside another one): the table
+    lets it through, and the missing file is the command's own exit 1."""
+    argv = ["fit", MISSING, "--include-values", "--preserve-date", "born=2024-01-01"]
+    argv += ["--parse-dates", "updated", "--parse-dates", "born", "--json"]
+    result = runner.invoke(app, argv)
+    assert result.exit_code == 1, result.output
+    assert _doc(result)["code"] == "layout.input_missing"
+
+
+def test_xb2_a_malformed_preserve_date_is_left_to_the_command() -> None:
+    """A spec with no column has no column to check; its shape is the command's refusal."""
+    argv = ["fit", MISSING, "--include-values", "--preserve-date", "endx7", "--json"]
+    result = runner.invoke(app, argv)
+    assert _doc(result)["code"] != "fit_preserve_date_needs_parse_dates"

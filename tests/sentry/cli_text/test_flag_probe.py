@@ -23,19 +23,24 @@ from __future__ import annotations
 import itertools
 import json
 import os
-from collections.abc import Iterator
+import re
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from unittest import mock
 
 import pytest
 from tests.command_tree import Cmd, commands, json_leaf_commands
 from tests.sentry.cli_text.test_parameter_exit_matrix import _filler as _matrix_filler
 from tests.sentry.cli_text.test_parameter_exit_matrix import _is_path_param
+from typer.core import TyperArgument, TyperOption
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli import usage
+from decoy.ui.usage_text import USAGE_CODE
 
 runner = CliRunner()
+_Param = TyperOption | TyperArgument
 
 # Exit 1 codes that mean "the world is missing something": an input that is not there, the wrong
 # kind or unreadable, or no project around. An empty folder is allowed to produce these.
@@ -81,7 +86,7 @@ def _write_world(base: Path) -> None:
     )
 
 
-def _value(param: Any, base: Path, world: int) -> list[str]:
+def _value(param: _Param, base: Path, world: int) -> list[str]:
     """The argv words that give `param` one valid value (a flag gives only its spelling)."""
     spelling = [] if param.param_type_name == "argument" else [param.opts[0]]
     if getattr(param, "is_flag", False):
@@ -102,10 +107,10 @@ def _value(param: Any, base: Path, world: int) -> list[str]:
     return [*spelling, _matrix_filler(param, base)]
 
 
-def _arms(cmd: Cmd) -> list[tuple[str, Any, list[str]]]:
+def _arms(cmd: Cmd) -> list[tuple[str, _Param, list[str]]]:
     """The optional flags of `cmd`: (spelling, parameter, argv words). A `--on/--off` pair gives
     two arms."""
-    arms: list[tuple[str, Any, list[str]]] = []
+    arms: list[tuple[str, _Param, list[str]]] = []
     for param in cmd.command.params:
         if param.param_type_name != "option" or param.name in _SKIP_PARAMS or param.hidden:
             continue
@@ -126,47 +131,87 @@ def _required(cmd: Cmd, base: Path, world: int) -> list[str]:
     return [*words, *positional]
 
 
-def _code(doc: Any, raw: str = "") -> str:
-    """The reason code of a `--json` document, or `<none: ...>` with the start of its text."""
-    if not isinstance(doc, dict):
-        return f"<none: {raw[:70]!r}>"
-    if isinstance(doc.get("code"), str):
-        return str(doc["code"])
-    result = doc.get("result")
-    failure = result.get("failure") if isinstance(result, dict) else None
-    if isinstance(failure, dict) and isinstance(failure.get("code"), str):
-        return str(failure["code"])
-    return f"<none: {json.dumps(doc)[:90]}>"
+_HUMAN_CODE = re.compile(r"^error: \[([a-z][a-z0-9_.]*)\]", re.M)
 
 
-def _run(argv: list[str], case: Path) -> tuple[int, str]:
-    """Run one command line in its own copy of the world; (exit code, reason code)."""
+@dataclass(frozen=True)
+class _Installed:
+    """What the NER installer returns, so `setup` reports a finished install."""
+
+    already_installed: bool = True
+    model: str = "probe-model"
+    version: str = "0"
+    installed: tuple[str, ...] = ()
+
+
+def _fake_install_ner(**_kwargs: object) -> _Installed:
+    return _Installed()
+
+
+def _code(doc: object, output: str, *, human: bool) -> str:
+    """The typed reason of one run: the `code` of a `--json` document, else the code in the
+    human `error: [code] ...` line. Without a code the reason is `<none>` under `--json`, and
+    the first line of the human output otherwise (a fixed message, so it tells refusals apart)."""
+    if isinstance(doc, dict):
+        if isinstance(doc.get("code"), str):
+            return str(doc["code"])
+        result = doc.get("result")
+        failure = result.get("failure") if isinstance(result, dict) else None
+        if isinstance(failure, dict) and isinstance(failure.get("code"), str):
+            return str(failure["code"])
+    found = _HUMAN_CODE.search(output)
+    if found:
+        return found.group(1)
+    first = next((line.strip() for line in output.splitlines() if line.strip()), "")
+    if human:
+        return f"<none: {first[:80]}>" if first else _SILENT
+    return "<none>"
+
+
+def _run(argv: list[str], case: Path, *, human: bool) -> tuple[int, str]:
+    """Run one command line in its own copy of the world, with its own `DECOY_HOME` and no real
+    NER installer; (exit code, reason code)."""
+    home = case / ".probe-home"
+    home.mkdir()
+    env = {"DECOY_HOME": str(home), "HOME": str(home)}
     here = Path.cwd()
     os.chdir(case)
     try:
-        result = runner.invoke(app, argv, input="")
+        # The installer is the I/O boundary of `setup --ner install`: no network, no real install.
+        with mock.patch("decoy.cli.models.install_ner", _fake_install_ner):
+            result = runner.invoke(app, argv, input="", env=env)
     finally:
         os.chdir(here)
     try:
         doc = json.loads(result.stdout)
     except ValueError:
         doc = None
-    return result.exit_code, _code(doc, result.output)
+    return result.exit_code, _code(doc, result.output, human=human)
 
 
-def probe(cmd: Cmd, world: int, tmp_path: Path) -> Iterator[tuple[tuple[str, ...], int, str]]:
-    """Every case of `cmd` in `world`: (the flags given, exit code, reason code)."""
+Results = dict[tuple[str, ...], tuple[int, str]]
+_QUIET = frozenset({"--quiet", "-q"})
+_SILENT = "<silent>"  # `--quiet` printed nothing, so the reason is not readable
+_HUMAN = "@human"  # key prefix of a case that ran without `--json`
+
+
+def probe(cmd: Cmd, world: int, tmp_path: Path) -> Results:
+    """Every case of `cmd` in `world`: the flags given -> (exit code, reason code).
+
+    `--json` is appended to every case except one that gives `--quiet`: the two are a table row
+    (`usage.json_quiet`), and forcing `--json` would hide what the quiet case itself does."""
     arms = _arms(cmd)
     filler = tmp_path / "filler"
-    filler.mkdir()
+    filler.mkdir(parents=True)
     needed = _required(cmd, filler, world)
     words = [w for w in cmd.path if not w.startswith("_")]
-    groups: list[tuple[Any, ...]] = [(), *((a,) for a in arms)]
+    groups: list[tuple[tuple[str, _Param, list[str]], ...]] = [(), *((a,) for a in arms)]
     groups += [
         pair
         for pair in itertools.combinations(arms, 2)
         if pair[0][1] is not pair[1][1]  # two spellings of one parameter are one flag
     ]
+    results: Results = {}
     for number, group in enumerate(groups):
         argv = [*words, *needed]
         for spelling, param, extra in group:
@@ -176,8 +221,77 @@ def probe(cmd: Cmd, world: int, tmp_path: Path) -> Iterator[tuple[tuple[str, ...
         case.mkdir()
         if world == 1:
             _write_world(case)
-        code, reason = _run([*argv, "--json"], case)
-        yield tuple(g[0] for g in group), code, reason
+        flags = tuple(g[0] for g in group)
+        quiet = bool(_QUIET & set(flags))
+        results[flags] = _run(argv if quiet else [*argv, "--json"], case, human=quiet)
+        # A quiet case is judged against the same flags in the same mode, so the no-flag case and
+        # every single flag also run once without `--json`.
+        if len(flags) < 2 and not quiet and any(a[0] in _QUIET for a in arms):
+            twin = tmp_path / f"h{number}"
+            twin.mkdir()
+            if world == 1:
+                _write_world(twin)
+            results[(_HUMAN, *flags)] = _run(argv, twin, human=True)
+    return results
+
+
+def pair_only_exit_1(results: Results) -> dict[str, list[tuple[str, ...]]]:
+    """Exit 1 reasons that a pair causes and neither of its own two flags, nor no flag, does.
+
+    A reason that only an unrelated third flag produces does not explain the pair."""
+    found: dict[str, list[tuple[str, ...]]] = {}
+    for flags, (code, reason) in results.items():
+        if code != 1 or len(flags) != 2 or flags[0] == _HUMAN:
+            continue
+        # A quiet pair is judged in human mode: the quiet flag's own case already is.
+        prefix = (_HUMAN,) if _QUIET & set(flags) else ()
+        own = [
+            results.get(prefix),
+            *(results.get((f,) if f in _QUIET else (*prefix, f)) for f in flags),
+        ]
+        # A silent quiet case has no reason to compare: it is explained by any own case that
+        # also exits 1.
+        if reason == _SILENT:
+            explained = any(r is not None and r[0] == 1 for r in own)
+        else:
+            explained = any(r is not None and r == (1, reason) for r in own)
+        if not explained:
+            found.setdefault(reason, []).append(flags)
+    return found
+
+
+def _fires(rule: usage.FlagRule, path: str, given: frozenset[str]) -> bool:
+    """Whether `rule` refuses a command line of `path` that gives exactly the flags `given`.
+    An operand that is not a flag (an argument) is never counted as given."""
+    if rule.path not in ("*", path):
+        return False
+    on = [o.partition("=")[0] in given for o in rule.flags]
+    if rule.kind == "exclusive":
+        return all(on)
+    if rule.kind == "unless":
+        return not any(on[:2])
+    if rule.kind == "requires_any":
+        return on[0] and not any(on[1:])
+    return on[0] and not on[1]  # requires, covered
+
+
+def unexplained_exit_2(path: str, results: Results) -> dict[str, list[tuple[str, ...]]]:
+    """Exit 2 reasons that no `FLAG_RULES` row produces for the flags given.
+
+    A reason the same command also gives with no flag, or with one of the pair's own flags, is a
+    usage rule that does not belong to the pair (a missing argument, Click's own usage error)."""
+    found: dict[str, list[tuple[str, ...]]] = {}
+    for flags, (code, reason) in results.items():
+        if code != 2 or not flags or flags[0] == _HUMAN:
+            continue
+        given = frozenset(flags if _QUIET & set(flags) else (*flags, "--json"))
+        table = {r.code for r in usage.FLAG_RULES if _fires(r, path, given)}
+        own = [results.get(()), *(results.get((f,)) for f in flags if len(flags) > 1)]
+        # Click's own usage error for a flag's value belongs to the flag, not to a pair.
+        value_error = len(flags) == 1 and reason == USAGE_CODE
+        if reason not in table and not value_error and not any(r == (2, reason) for r in own):
+            found.setdefault(reason, []).append(flags)
+    return found
 
 
 def _public(cmd: Cmd) -> str:
@@ -201,22 +315,11 @@ _LEAVES = _leaves()
 _IDS = [_public(c) for c in _LEAVES]
 
 
-def _pair_only(cmd: Cmd, world: int, tmp_path: Path) -> dict[str, list[tuple[str, ...]]]:
-    """Exit 1 reasons that a flag pair causes and neither flag alone (nor no flag) does."""
-    seen = list(probe(cmd, world, tmp_path))
-    alone = {reason for flags, code, reason in seen if code == 1 and len(flags) < 2}
-    found: dict[str, list[tuple[str, ...]]] = {}
-    for flags, code, reason in seen:
-        if code == 1 and len(flags) == 2 and reason not in alone:
-            found.setdefault(reason, []).append(flags)
-    return found
-
-
 @pytest.mark.parametrize("cmd", _LEAVES, ids=_IDS)
 def test_world_0_a_pair_exits_1_only_for_a_missing_input(cmd: Cmd, tmp_path: Path) -> None:
     stray = {
         reason: pairs[:3]
-        for reason, pairs in _pair_only(cmd, 0, tmp_path).items()
+        for reason, pairs in pair_only_exit_1(probe(cmd, 0, tmp_path)).items()
         if reason not in NEEDS_THE_WORLD
     }
     assert stray == {}, (
@@ -230,12 +333,27 @@ def test_world_0_a_pair_exits_1_only_for_a_missing_input(cmd: Cmd, tmp_path: Pat
 def test_world_1_a_pair_only_exit_1_has_an_allowlist_row(cmd: Cmd, tmp_path: Path) -> None:
     stray = {
         reason: pairs[:3]
-        for reason, pairs in _pair_only(cmd, 1, tmp_path).items()
+        for reason, pairs in pair_only_exit_1(probe(cmd, 1, tmp_path)).items()
         if not all((_public(cmd), frozenset(p), reason) in PAIR_ONLY_EXIT_1 for p in pairs)
     }
     assert stray == {}, (
         "a flag pair that alone exits 1: make it a FLAG_RULES row (exit 2), or add a "
         "PAIR_ONLY_EXIT_1 row with a reason (owner sign-off)"
+    )
+
+
+@pytest.mark.parametrize("world", [0, 1])
+@pytest.mark.parametrize("cmd", _LEAVES, ids=_IDS)
+def test_every_exit_2_is_a_reason_a_flag_rule_row_produces(
+    cmd: Cmd, world: int, tmp_path: Path
+) -> None:
+    stray = {
+        reason: flags[:3]
+        for reason, flags in unexplained_exit_2(_public(cmd), probe(cmd, world, tmp_path)).items()
+    }
+    assert stray == {}, (
+        "a command line exits 2 for a reason no FLAG_RULES row produces for those flags: a "
+        "handler refusal that is not in the table"
     )
 
 
@@ -247,7 +365,95 @@ def test_the_allowlist_names_real_commands_and_has_a_reason() -> None:
 
 @pytest.mark.parametrize("world", [0, 1])
 def test_the_probe_reaches_a_seeded_pair(world: int, tmp_path: Path) -> None:
-    """`run --native --no-native` is a table row: the probe sees exit 2, so it does run the pair."""
+    """`run --native --no-native` is a table row: the probe sees exit 2 with the row's code."""
     run = next(c for c in _LEAVES if c.path == ("run",))
-    cases = {flags: code for flags, code, _reason in probe(run, world, tmp_path)}
-    assert cases[("--native", "--no-native")] == 2
+    results = probe(run, world, tmp_path)
+    assert results[("--native", "--no-native")] == (2, "native_flag_conflict")
+    assert unexplained_exit_2("run", results) == {}
+
+
+def test_a_quiet_case_runs_without_json_and_reports_its_human_code(tmp_path: Path) -> None:
+    """`run --quiet --chunked --evidence-out`-style refusals show under their own flags: the quiet
+    pair is not turned into `usage.json_quiet` by a forced `--json`."""
+    run = next(c for c in _LEAVES if c.path == ("run",))
+    results = probe(run, 1, tmp_path)
+    assert results[("--quiet", "--verbose")] == (2, "usage.quiet_verbose")
+    assert results[("--quiet", "--chunked")][1] != "usage.json_quiet"
+
+
+def test_the_runners_decoy_home_is_untouched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`setup --yes` writes `settings.json` under `DECOY_HOME`: the probe gives each case its own."""
+    mine = tmp_path / "mine"
+    mine.mkdir()
+    (mine / "settings.json").write_text('{"schema_version": 1}\n', encoding="utf-8")
+    monkeypatch.setenv("DECOY_HOME", str(mine))
+    setup = next(c for c in _LEAVES if c.path == ("setup",))
+    results = probe(setup, 1, tmp_path / "run")
+    assert results  # the setup cases did run
+    assert sorted(p.name for p in mine.iterdir()) == ["settings.json"]
+    assert (mine / "settings.json").read_text(encoding="utf-8") == '{"schema_version": 1}\n'
+    assert os.environ["DECOY_HOME"] == str(mine)
+
+
+# ---- seeds: the evaluation must reject what it is built to reject -----------------------------
+
+
+def test_seed_a_pair_refusal_is_not_hidden_by_an_unrelated_flag() -> None:
+    """A+B gives R, only C alone gives R: the reason is not explained by A, B or no flag."""
+    results: Results = {
+        (): (0, "ok"),
+        ("--a",): (0, "ok"),
+        ("--b",): (0, "ok"),
+        ("--c",): (1, "R"),
+        ("--a", "--b"): (1, "R"),
+    }
+    assert pair_only_exit_1(results) == {"R": [("--a", "--b")]}
+
+
+def test_seed_a_reason_of_the_pairs_own_flag_explains_it() -> None:
+    results: Results = {
+        (): (0, "ok"),
+        ("--a",): (1, "R"),
+        ("--b",): (0, "ok"),
+        ("--a", "--b"): (1, "R"),
+    }
+    assert pair_only_exit_1(results) == {}
+
+
+def test_seed_a_handler_exit_2_without_a_table_row_is_rejected() -> None:
+    """A handler refuses `--a` with `--b` at exit 2 under a neutral code: no row says so."""
+    results: Results = {
+        (): (0, "ok"),
+        ("--a",): (0, "ok"),
+        ("--b",): (0, "ok"),
+        ("--a", "--b"): (2, "usage.handler_neutral"),
+    }
+    assert unexplained_exit_2("run", results) == {"usage.handler_neutral": [("--a", "--b")]}
+
+
+def test_seed_a_table_row_explains_its_own_exit_2() -> None:
+    results: Results = {
+        (): (0, "ok"),
+        ("--native",): (0, "ok"),
+        ("--no-native",): (0, "ok"),
+        ("--native", "--no-native"): (2, "native_flag_conflict"),
+    }
+    assert unexplained_exit_2("run", results) == {}
+    # The same code for a pair of other flags is not that row's.
+    other: Results = {**results, ("--rows", "--vault"): (2, "native_flag_conflict")}
+    assert unexplained_exit_2("run", other) == {"native_flag_conflict": [("--rows", "--vault")]}
+
+
+def test_seed_a_silent_quiet_pair_is_explained_only_by_an_own_exit_1() -> None:
+    quiet = ("--a", "--quiet")
+    base: Results = {
+        (): (0, "ok"),
+        (_HUMAN,): (0, "ok"),
+        ("--quiet",): (0, "ok"),
+        (_HUMAN, "--a"): (0, "ok"),
+        quiet: (1, _SILENT),
+    }
+    assert pair_only_exit_1(base) == {_SILENT: [quiet]}
+    assert pair_only_exit_1({**base, (_HUMAN, "--a"): (1, "<none: it failed>")}) == {}
