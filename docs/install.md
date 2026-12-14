@@ -20,8 +20,8 @@ dropping to the slow path.
 | From source | Contributors who read, test or change Decoy | CLI and engine in editable mode. No bundled Python, no native companion unless you build it. Extras are opt-in by name | `git`, Python 3.10 to 3.12 (3.12 recommended, 3.13 and newer do not work), the Rust toolchain for the companion | [Install from source](#install-from-source) |
 
 Public `pip install` is not an install path. The website download methods need the
-published installer and bundle files; if the Quick install command reports that the file
-is not found, the release is not published yet.
+installer and bundle files at the addresses in this guide. If the Quick install command
+reports that the file is not found, those files are not at that address.
 
 **What the recommended method includes, checked against the build.** The bundle builder
 installs `decoy-cli`, `decoy-engine` and `decoy-engine-native` and nothing else from the
