@@ -51,6 +51,7 @@ from decoy.cli._default_group import make_default_group
 from decoy.cli.exit_codes import EXIT_OK, exit_code_for
 from decoy.cli.gate import GateFinding, finding_message, gate_exit_code, run_config_gate, run_gate
 from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy.safe_url import NOT_SHOWN
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import accent, code, error, hint, success, warn
 
@@ -159,17 +160,49 @@ def config(
     (e.g. an output file already exists and would be overwritten on run).
     """
     state = setup_output(json_, quiet, verbose)
-    config_path = resolve_pipeline(config, state, "validate").yaml
+    config_path = resolve_pipeline(config, state, "validate config").yaml
 
     try:
         result = run_config_gate(config_path)
     except OSError as exc:
-        emit_error(state, "validate config", **config_refusal(exc), context={"config": str(config)})
+        emit_error(state, "validate config", **config_refusal(exc), context={"config": NOT_SHOWN})
         raise typer.Exit(code=exit_code_for(exc))
-    _emit_result(state, result.findings, str(config), result.checks_run)
+    _emit_result(state, result.findings, str(config), result.checks_run, fail_on_warning)
     code = gate_exit_code(result, fail_on_warning)
     if code != EXIT_OK:
         raise typer.Exit(code=code)
+
+
+def validation_body(
+    findings: list[GateFinding],
+    config_str: str,
+    checks_run: tuple[str, ...],
+    *,
+    fail_on_warning: bool,
+    config_only: bool = False,
+) -> dict[str, Any]:
+    """The members after `command` of the one `--json` document of `validate` and `validate config`.
+
+    Each caller writes its own `command` literal (the command-name sentry reads it), then spreads
+    this: `{command, status, config, messages, checks_run}`. `status` is `error` when any finding is
+    an error, `warn` when a warning fired under `--fail-on-warning`, else `ok`. `checks_run`
+    is always present (empty when the config layer failed). There is no top-level `error` key:
+    findings are a result. An I/O error while the gate reads the file is a `decoy-error/v1` object instead. A missing,
+    folder or unreadable path is refused earlier, by the argument check, as stderr text with no
+    `--json` document.
+    """
+    if any(f.severity == "error" for f in findings):
+        status = "error"
+    elif fail_on_warning and any(f.severity == "warning" for f in findings):
+        status = "warn"
+    else:
+        status = "ok"
+    return {
+        "status": status,
+        "config": config_str,
+        "messages": [finding_message(f, config_only=config_only) for f in findings],
+        "checks_run": list(checks_run),
+    }
 
 
 def _emit_result(
@@ -177,32 +210,25 @@ def _emit_result(
     findings: list[GateFinding],
     config_str: str,
     checks_run: tuple[str, ...],
+    fail_on_warning: bool,
 ) -> None:
     """Render the config-layer result of `validate config` to the chosen output mode."""
     findings = [f.plain() for f in findings]
     errors = [f for f in findings if f.severity == "error"]
-    messages = [finding_message(f, config_only=True) for f in findings]
     if state.mode is OutputMode.json:
-        if errors:
-            # Backward-compat: keep top-level "error" for the first error message.
-            first_error = errors[0]
-            envelope: dict[str, Any] = {
-                "command": "validate",
-                "status": "error",
-                "config": config_str,
-                "error": first_error.message,
-                "messages": messages,
-            }
-        else:
-            status = "ok"
-            envelope = {
-                "command": "validate",
-                "status": status,
-                "config": config_str,
-                "messages": messages,
-            }
-            envelope["checks_run"] = list(checks_run)
-        emit_json(state, envelope)
+        emit_json(
+            state,
+            {
+                "command": "validate config",
+                **validation_body(
+                    findings,
+                    config_str,
+                    checks_run,
+                    fail_on_warning=fail_on_warning,
+                    config_only=True,
+                ),
+            },
+        )
         return
 
     if state.mode is OutputMode.quiet:
@@ -263,7 +289,7 @@ def _gate(
     json_: bool = typer.Option(
         False,
         "--json",
-        help="Emit one aggregate JSON envelope on stdout (command/status/messages).",
+        help="Emit one aggregate JSON envelope on stdout (command/status/config/messages/checks_run).",
     ),
     quiet: bool = typer.Option(
         False,
@@ -305,7 +331,7 @@ def _gate(
     try:
         result = run_gate(config_path)
     except OSError as exc:
-        emit_error(state, "validate", **config_refusal(exc), context={"config": config_str})
+        emit_error(state, "validate", **config_refusal(exc), context={"config": NOT_SHOWN})
         raise typer.Exit(code=exit_code_for(exc))
     _emit_gate(
         state,
@@ -313,6 +339,7 @@ def _gate(
         config_str,
         fail_on_warning,
         ran_layers=set(result.ran_layers),
+        checks_run=result.checks_run,
     )
     code = gate_exit_code(result, fail_on_warning)
     if code != EXIT_OK:
@@ -325,10 +352,11 @@ def _emit_gate(
     config_str: str,
     fail_on_warning: bool,
     ran_layers: set[str],
+    checks_run: tuple[str, ...],
 ) -> None:
-    """Render the aggregate gate result: a grouped human report, or ONE JSON
-    envelope `{command, status, config, messages:[{layer, severity, code,
-    message, location}]}`.
+    """Render the aggregate gate result: a grouped human report, or the one
+    validation-result document (`validation_body`) with `messages[]` items
+    `{layer, severity, code, message, location}`.
 
     Coarser by design than `validate preflight --json`: no structured
     capacity/native_companion blocks, just the flat `messages` list.
@@ -338,19 +366,15 @@ def _emit_gate(
     has_warning = any(f.severity == "warning" for f in findings)
 
     if state.mode is OutputMode.json:
-        if has_error:
-            status = "error"
-        elif has_warning and fail_on_warning:
-            status = "warn"
-        else:
-            status = "ok"
-        envelope: dict[str, Any] = {
-            "command": "validate",
-            "status": status,
-            "config": config_str,
-            "messages": [finding_message(f) for f in findings],
-        }
-        emit_json(state, envelope)
+        emit_json(
+            state,
+            {
+                "command": "validate",
+                **validation_body(
+                    findings, config_str, checks_run, fail_on_warning=fail_on_warning
+                ),
+            },
+        )
         return
 
     if state.mode is OutputMode.quiet:

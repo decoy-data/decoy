@@ -197,7 +197,7 @@ def test_validate_emits_json_envelope_on_success(tmp_path: Path):
     import json
 
     payload = json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "ok"
 
 
@@ -211,9 +211,10 @@ def test_validate_emits_json_envelope_on_error(tmp_path: Path):
     import json
 
     payload = json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "error"
-    assert "error" in payload
+    assert "error" not in payload
+    assert payload["messages"]
 
 
 class TestConfigOnlyPlanChecks:

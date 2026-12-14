@@ -175,4 +175,8 @@ NOT_A_LIST_CONSTS: dict[tuple[str, str], str] = {
         "the three sites that are the sink choke points themselves, a closed contract "
         "pinned at three entries by the sentry, not a bypass list"
     ),
+    ("tests/sentry/release/test_install_profile_writes.py", "ALLOWED_TARGETS"): (
+        "the only redirect targets the installer's PATH code may write (its temp file, "
+        "/dev/null, stderr), a closed contract pinned at three entries, not a bypass list"
+    ),
 }
