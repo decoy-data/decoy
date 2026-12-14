@@ -132,8 +132,6 @@ _BASE_TABLE: dict[str, tuple[str, int]] = {
     "usage type _ChunkedGenerateError": ("usage", 1),
     "usage type _ChunkedIntegrityError": ("usage", 1),
     "usage type _ChunkedQuarantineError": ("usage", 1),
-    "usage type _ChunkedReportFlagError": ("usage", 1),
-    "usage type _ChunkedVaultError": ("usage", 1),
     "usage type _MaskSecretUsageError": ("usage", 1),
     "usage type _OtelSettingsUsageError": ("usage", 1),
     "usage type _VaultUsageError": ("usage", 1),

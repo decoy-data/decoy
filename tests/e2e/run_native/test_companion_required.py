@@ -23,7 +23,7 @@ import decoy
 from decoy import _native_gate
 from decoy.__main__ import app
 from decoy._native_gate import NativeIntent
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.e2e.test_duckdb_source import _config as _duckdb_config
 from tests.e2e.test_duckdb_source import _make_duckdb
 from tests.e2e.test_run_native import _generate_only_config, _hash_eligible_config
@@ -155,7 +155,7 @@ def test_at12_flag_conflict_wins_over_the_companion_check(
     monkeypatch.setattr("decoy._native_gate.require_companion", _never)
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--no-native", "--json"])
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == EXIT_USAGE, result.output
     assert _doc(result)["code"] == "native_flag_conflict"
     assert seen == []
 

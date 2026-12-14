@@ -19,7 +19,7 @@ from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
 from decoy._row_sample import sample_positions
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from decoy.cli.gen import FIT_SAMPLE_SEED
 
 runner = CliRunner()
@@ -197,7 +197,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == EXIT_USAGE, result.output
         assert "--include-values" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()
@@ -212,7 +212,7 @@ class TestPreserveDateRefusals:
                 *["--preserve-date", f"end={SENTINEL}"],
             ],
         )
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == EXIT_USAGE, result.output
         assert "--preserve-date" in result.output
         assert SENTINEL not in result.output
         assert not snap.exists()

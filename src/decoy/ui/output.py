@@ -17,7 +17,6 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
-import typer
 from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
 from rich.text import Text
@@ -25,7 +24,6 @@ from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
 from decoy._safe_messages import checked_or_legacy_str, render
-from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -149,26 +147,12 @@ def _widest_frame_header(trace: Trace) -> int:
 
 
 def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
-    """Validate the flag combo and build the OutputState.
+    """Build the OutputState for the flags a command parsed.
 
-    Call at the top of every command. Conflicting flags exit 1 with the
-    section-9 error shape.
+    Call at the top of every command. `--quiet` with `--verbose` or `--json` never gets here: the
+    flag-rule table (`decoy.cli.usage`) refuses them at parse time with exit 2.
     """
     err_console = _make_console(stderr=True)
-
-    if quiet and verbose:
-        err_console.print(error("error:"), "--verbose and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "pick one -- `-v` for debug logs, `-q` to silence stdout."
-        )
-        raise typer.Exit(code=EXIT_INPUT)
-
-    if json_ and quiet:
-        err_console.print(error("error:"), "--json and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "use `--json` for structured stdout, `--quiet` for none."
-        )
-        raise typer.Exit(code=EXIT_INPUT)
 
     if json_:
         mode = OutputMode.json

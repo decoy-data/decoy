@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from tests.ci_support import (
     MANIFEST_NAME,
     assert_valid_sarif,
@@ -95,7 +95,7 @@ def test_quiet_silences_stderr_and_verbose_adds_value_free_check_lines(tmp_path:
     assert "check validation.primary: ok findings=0" in loud.stderr
     assert "status=ok exit=0" in loud.stderr
     both = ci_check(repo, "--format", "json", "--quiet", "--verbose")
-    assert both.returncode == EXIT_INPUT  # the shared flag-conflict rule applies
+    assert both.returncode == EXIT_USAGE  # the shared flag-conflict rule applies
 
 
 def test_manifest_in_a_subdirectory_resolves_paths_from_its_own_directory(tmp_path: Path) -> None:

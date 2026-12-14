@@ -60,14 +60,6 @@ class _ChunkedIntegrityError(Exception):
     """
 
 
-class _ChunkedReportFlagError(Exception):
-    """--chunked combined with --fidelity or --check-output[-enforce]; user error (exits
-    EXIT_INPUT).
-
-    Those reports read the whole masked output, which a streamed run never holds. Reject the
-    combination loudly rather than silently dropping the requested report (plan P2-3)."""
-
-
 _CHUNKED_INTEGRITY_MESSAGE = (
     "--chunked does not support post-scan integrity (post_scan.integrity is true). "
     "Run without --chunked, or turn post_scan.integrity off."

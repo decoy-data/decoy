@@ -288,39 +288,6 @@ def decoy_wrong_marks() -> SafeText:
 # --- `decoy run` with no argument and `run --all` ----------------------------------------------
 
 
-def all_takes_no_name() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.const("--all runs every pipeline of the project, so it takes no pipeline name.")
-    )
-
-
-def _all_flag(flag: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    words = {
-        "--evidence-out": SafeText.const("--evidence-out"),
-        "--integrity-out": SafeText.const("--integrity-out"),
-        "--vault": SafeText.const("--vault"),
-        "--result": SafeText.const("--result"),
-        "--out-dir": SafeText.const("--out-dir"),
-        "--sample-root": SafeText.const("--sample-root"),
-    }
-    return _typed(words[flag]) if flag in words else name_text(flag)
-
-
-def all_refuses_flags(flags: Sequence[str]) -> tuple[SafeText, SafeText]:
-    from decoy_engine.safe_output import SafeText
-
-    message = SafeText.literal_template(
-        "{flags} names one file, and --all would write it once per pipeline.",
-        texts={"flags": joined([_all_flag(f) for f in flags])},
-    )
-    hint = SafeText.const("run the pipelines one at a time to use it.")
-    return _typed(message), _typed(hint)
-
-
 def no_pipelines(root: Path) -> tuple[SafeText, SafeText]:
     from decoy_engine.safe_output import SafeText
 

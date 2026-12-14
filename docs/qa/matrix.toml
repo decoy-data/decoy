@@ -47,7 +47,7 @@ kind = "refused"
 when = { chunked = "--chunked", vault = "--vault" }
 doc = "docs/cli-reference.md:117"
 cites = ["--vault", "--chunked"]
-expect = "exit 1, a reason that names --vault and --chunked"
+expect = "exit 2, code usage.chunked_vault, a reason that names --vault and --chunked"
 
 [[matrix.constraints]]
 id = "mask-chunked-subset"
@@ -71,7 +71,7 @@ kind = "refused"
 when = { chunked = "--chunked", post_scan = ["--check-output", "--check-output-enforce"] }
 doc = "docs/cli-reference.md:130"
 cites = ["--check-output", "--chunked"]
-expect = "exit 1, a reason that names --check-output"
+expect = "exit 2, code usage.chunked_report, a reason that names --check-output"
 
 [[matrix.constraints]]
 id = "mask-duckdb-evidence"
@@ -79,7 +79,7 @@ kind = "refused"
 when = { source = "duckdb", evidence = "--evidence-out" }
 doc = "docs/cli-reference.md:132"
 cites = ["--duckdb-source", "--evidence-out"]
-expect = "exit 1, a reason that names --evidence-out"
+expect = "exit 2, code usage.duckdb_evidence_out, a reason that names --evidence-out"
 
 [[matrix.constraints]]
 id = "mask-native-chunked"
@@ -96,7 +96,7 @@ expect = "exit 1 before any run"
 # mixed in" means passthrough columns beside a hash column. `decoy run` rejects `strategy:
 # tokenize` itself (exit 3, `tokenize_requires_vault`; the `decoy tokenize` verb serves it), so
 # the "redact with vault column" mix is a `vault: true` column on `redact` with a namespace. Only
-# the `--vault` flag is refused under `--chunked` (src/decoy/cli/run/_prepare.py:506), not the
+# the `--vault` flag is refused under `--chunked` (src/decoy/cli/usage/_flag_rules.py), not the
 # marker, so `--chunked` with this mix is a valid run.
 [[matrix.constraints]]
 id = "mask-keyed-needs-secret"
@@ -110,7 +110,7 @@ expect = "exit 1, code keyed_strategy_requires_secret, before any data is read"
 id = "mask-vault-flag-needs-vault-column"
 kind = "refused"
 when = { vault = "--vault", strategy_mix = ["hash only", "fpe and date_shift", "faker and categorical", "bucketize and truncate", "text_redact on free text", "passthrough mixed in"] }
-doc = "src/decoy/cli/run/_prepare.py:485"
+doc = "src/decoy/cli/run/_prepare.py:414"
 cites = ["vault_columns_declared"]
 expect = "exit 1, a reason that says no column declares vault: true"
 
@@ -211,7 +211,7 @@ kind = "refused"
 when = { rows = "--rows 100", evidence = "--evidence-out" }
 doc = "docs/cli-reference.md:134"
 cites = ["--rows", "--evidence-out"]
-expect = "exit 1, a reason that names --evidence-out"
+expect = "exit 2, code usage.rows_flag, a reason that names --evidence-out"
 
 # One refusal that no matrix value reaches, because the table in plan 5.4 leaves `--native` out
 # of the generate values. It still needs its own refusal check on a generate config.

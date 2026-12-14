@@ -234,8 +234,8 @@ def test_at_c11_integrity_out_is_refused_before_scratch_or_engine(tmp_path: Path
     with mock.patch("decoy_engine.run_pipeline") as engine:
         res = run(yml, "--sample", "5", "--integrity-out", str(target))
 
-    assert res.exit_code == 1, res.output
-    assert "--sample cannot run with --integrity-out." in _flat(res.output)
+    assert res.exit_code == 2, res.output
+    assert "--sample and --integrity-out are mutually exclusive." in _flat(res.output)
     assert not target.exists()
     assert not engine.called
     assert scratch_dirs(root) == []

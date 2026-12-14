@@ -256,7 +256,7 @@ def test_mutually_exclusive_flags_rejected(tmp_path: Path) -> None:
             str(profile_path),
         ],
     )
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "mutually exclusive" in result.output
 
 

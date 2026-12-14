@@ -97,22 +97,24 @@ def test_a_non_integer_size_is_a_usage_error(tmp_path: Path) -> None:
         ["--out-dir", "elsewhere"],
     ],
 )
-def test_each_refused_flag_exits_1_with_its_own_text(tmp_path: Path, flag: list[str]) -> None:
+def test_each_refused_flag_exits_2_from_the_flag_rule_table(
+    tmp_path: Path, flag: list[str]
+) -> None:
     root = _project(tmp_path)
     cfg = _mask_pipeline(root)
     before = _files(root)
 
     res = runner.invoke(app, ["run", str(cfg), "--sample", "5", *flag])
 
-    assert res.exit_code == 1, res.output
-    assert f"--sample cannot run with {flag[0]}." in _flat(res.output)
+    assert res.exit_code == 2, res.output
+    assert f"--sample and {flag[0]} are mutually exclusive." in _flat(res.output)
     assert _files(root) == before
 
 
 def test_sample_root_needs_sample(tmp_path: Path) -> None:
     cfg = _mask_pipeline(_project(tmp_path))
     res = runner.invoke(app, ["run", str(cfg), "--sample-root", "people"])
-    assert res.exit_code == 1
+    assert res.exit_code == 2
     assert "--sample-root needs --sample." in _flat(res.output)
 
 

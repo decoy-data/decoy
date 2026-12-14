@@ -140,15 +140,6 @@ def subset(
     config_path = resolve_pipeline(config, state, "subset").yaml
     config_str = str(config)
 
-    if not dry_run and out is None:
-        _fail_usage(
-            state,
-            config_str,
-            code_="subset_cli_missing_out",
-            message=_text_needs_output(),
-        )
-        raise typer.Exit(code=EXIT_INPUT)
-
     if dry_run and out is not None and state.mode is not OutputMode.quiet:
         state.err_console.print(
             warn("warning:"),
@@ -505,18 +496,6 @@ def _fail_runtime(state, config_str: str, *, code_: str, message: str | SafeText
         code=code_,
         hint="rerun with --verbose for the full traceback.",
         context={"error_kind": "runtime", "config": config_str},
-    )
-
-
-def _text_needs_output() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast(
-        "SafeText",
-        SafeText.const(
-            "decoy subset requires --output <dir> for a real run "
-            "(or pass --dry-run to only see the estimate)."
-        ),
     )
 
 

@@ -50,7 +50,7 @@ from decoy_engine import NativeCompanionStatus
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -215,7 +215,7 @@ def test_run_help_shows_native_flags():
 def test_native_and_no_native_are_mutually_exclusive(tmp_path: Path):
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--no-native"])
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     assert "mutually exclusive" in result.output
 
 

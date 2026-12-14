@@ -13,7 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.command_tree import json_leaf_commands
 
 SCHEMA_PATH = (
@@ -191,7 +191,7 @@ def test_fit_json_keeps_the_code_out_of_the_error_text(files: Path) -> None:
         app, ["fit", GOOD_CSV, "--joint-max-cells", "36", "--json"], catch_exceptions=False
     )
 
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     payload = json.loads(result.stdout)
     assert payload["code"] == "fit_joint_max_cells_needs_joint"
     assert not payload["error"].startswith(payload["code"])
@@ -245,7 +245,7 @@ def test_a_failure_prints_to_stderr_under_quiet(files: Path, name: str) -> None:
 def test_multi_scan_prints_the_hint_under_quiet(files: Path) -> None:
     result = runner.invoke(app, [*QUIET_CASES["scan multi"], "--quiet"])
 
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     assert "hint: " in result.stderr
 
 

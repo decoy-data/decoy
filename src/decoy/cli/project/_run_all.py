@@ -203,21 +203,14 @@ def run_all(
     state: OutputState,
     ctx: typer.Context,
     *,
-    named: bool,
-    refused: Sequence[str],
     flags: Sequence[str],
     env: Mapping[str, str],
 ) -> NoReturn:
     """Run every pipeline of the selected project and exit with the summary code.
 
-    `named` is true when the user also gave a pipeline; `refused` lists the flags given that
-    each name one file; `flags` and `env` are what each child gets besides the fixed command.
+    `flags` and `env` are what each child gets besides the fixed command. A pipeline name or a
+    flag that names one file is refused earlier, by the flag-rule table.
     """
-    if named:
-        _fail(state, _init_text.all_takes_no_name())
-    if refused:
-        message, hint = _init_text.all_refuses_flags(refused)
-        _fail(state, message, hint=hint)
     project, entries = _project_or_fail(state, ctx)
     if not entries:
         message, hint = _init_text.no_pipelines(project.root)

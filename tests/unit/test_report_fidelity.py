@@ -21,7 +21,7 @@ from tests.csv_sources import csv_source
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_USAGE
 from decoy.cli.report._fidelity import _GRADE_MIN_SCORE, _build_strategy_map
 
 runner = CliRunner()
@@ -165,7 +165,7 @@ def test_distribution_min_grade_and_min_score_together_exits_usage(tmp_path: Pat
             "0.5",
         ],
     )
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE  # a flag rule: refused before the files are read
 
 
 @pytest.mark.parametrize("grade,expected", sorted(_GRADE_MIN_SCORE.items()))

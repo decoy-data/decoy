@@ -350,11 +350,10 @@ def usage_error_types() -> tuple[type, ...]:
         _ChunkedGenerateError,
         _ChunkedIntegrityError,
         _ChunkedQuarantineError,
-        _ChunkedReportFlagError,
     )
     from decoy.cli.run._notify import _OtelSettingsUsageError
     from decoy.cli.run._prepare import _MaskSecretUsageError
-    from decoy.cli.run._vault import _ChunkedVaultError, _VaultUsageError
+    from decoy.cli.run._vault import _VaultUsageError
 
     ner: tuple[type, ...] = (NerUnavailableError,)
     mask_secret: tuple[type, ...] = (MaskSecretError,)
@@ -369,8 +368,6 @@ def usage_error_types() -> tuple[type, ...]:
         _ChunkedQuarantineError,
         TargetFormatError,
         LayoutError,
-        _ChunkedReportFlagError,
-        _ChunkedVaultError,
         _VaultUsageError,
         _MaskSecretUsageError,
         _OtelSettingsUsageError,

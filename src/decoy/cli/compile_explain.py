@@ -179,10 +179,6 @@ def compile(
     state = setup_output(json_, quiet, verbose)
     config_path = resolve_pipeline(config, state, "validate compile").yaml
 
-    if profile_path is not None and no_profile:
-        _simple_error(state, config_path, _text_profile_flags())
-        raise typer.Exit(code=EXIT_INPUT)
-
     if out_format not in ("yaml", "json"):
         _simple_error(state, config_path, _text_format())
         raise typer.Exit(code=EXIT_INPUT)
@@ -627,12 +623,6 @@ def _render_warnings(state, count: int) -> None:
 
 
 COMPILE_EPILOG = _COMPILE_EPILOG
-
-
-def _text_profile_flags() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return cast("SafeText", SafeText.const("--no-profile and --profile are mutually exclusive."))
 
 
 def _text_format() -> SafeText:
