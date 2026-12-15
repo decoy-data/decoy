@@ -45,14 +45,13 @@ from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import targets as targets_mod
 from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
+from packaging_tools.licence_receipt import check_review_receipt, licence_gate
 from packaging_tools.sign_release import child_env
 from packaging_tools.stage_licences import (
     PIP_PATHS,
     RECEIPT_NAME,
     SBOM_NAME,
     UNUSED_RUNTIME_PATHS,
-    check_review_receipt,
-    licence_gate,
     pinned_runtime_sha256,
     remove_runtime_paths,
 )
@@ -254,12 +253,7 @@ def check_stage_notices(stage: Path, *, allowlist: Path = LICENCES_TOML) -> None
     """A package whose licence asks for a notice must carry its licence text and be named with its
     source in the stage ``NOTICE``. The rows of ``licences.toml`` that have a ``source`` say which.
     A listed package absent from the stage owes nothing; the lock decides what is installed."""
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10
-        import tomli as tomllib  # type: ignore[no-redef]
-
-    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("package", [])
+    rows = _load_toml(allowlist.read_text(encoding="utf-8")).get("package", [])
     notice = (stage / "NOTICE").read_text(encoding="utf-8") if (stage / "NOTICE").is_file() else ""
     for row in (r for r in rows if r.get("source")):
         wanted = canonicalize_name(row["name"])
@@ -537,13 +531,8 @@ def build_bundle(
 
 def _pinned_ner_model() -> str:
     """``name==version`` of the model in ``release_inputs.toml``, the one place it is pinned."""
-    try:
-        import tomllib
-    except ModuleNotFoundError:  # Python 3.10
-        import tomli as tomllib  # type: ignore[no-redef]
-
     path = Path(__file__).resolve().parent / "release_inputs.toml"
-    model = tomllib.loads(path.read_text(encoding="utf-8"))["ner_model"]
+    model = _load_toml(path.read_text(encoding="utf-8"))["ner_model"]
     return f"{model['name']}=={model['version']}"
 
 

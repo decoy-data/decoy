@@ -90,7 +90,7 @@ refuses the build.
 
 **The receipt.** `assemble_stage` takes the pinned CPython archive (`python_archive`), hashes it
 against the pin, extracts it itself, drops Tcl/Tk, `_dbm` and (after the install) pip with
-`ensurepip`, and runs `stage_licences.licence_gate` once. The gate writes `LICENCE_REVIEW.json` at the
+`ensurepip`, and runs `licence_receipt.licence_gate` once. The gate writes `LICENCE_REVIEW.json` at the
 stage root: the runtime pin, the filename and sha256 of each installed wheel, a digest of
 `licences.toml` and `staged_licences/`, and `payload_sha256`, one digest of every file of the staged
 tree (paths and bytes, licence texts included). `finish_bundle` with a key and `sign_set` call

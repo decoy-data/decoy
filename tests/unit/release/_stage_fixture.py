@@ -243,7 +243,7 @@ def write_receipt(stage: Path, target: str, extra_wheels: tuple[Path, ...] = ())
     """The licence receipt a stage carries, for a stage built by hand instead of by `assemble_stage`.
     A stage with no installed distribution gets one `decoy-cli` record, and the pool holds a wheel
     for each distribution the stage installs."""
-    from packaging_tools import stage_licences
+    from packaging_tools import licence_receipt, stage_licences
 
     site = stage / "python/lib/python3.12/site-packages"
     if not list(site.glob("*.dist-info")):
@@ -262,7 +262,7 @@ def write_receipt(stage: Path, target: str, extra_wheels: tuple[Path, ...] = ())
         # What `licence_gate` copies into a built stage, so the stage passes the read-only check.
         stage_licences.stage_missing_licences(stage)
         stage_licences.stage_component_texts(stage, stage_licences.check_runtime_record(known))
-        stage_licences.write_review_receipt(stage, target=known, wheels_dir=Path(pool))
+        licence_receipt.write_review_receipt(stage, target=known, wheels_dir=Path(pool))
 
 
 def licences_with_fixture_dependencies(directory: Path) -> Path:

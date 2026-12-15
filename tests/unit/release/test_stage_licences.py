@@ -503,7 +503,7 @@ def test_the_committed_pure_wheel_rows_wait_for_the_owner_decision():
     pure = [r for r in data["wheel"] if r["filename"].endswith("-py3-none-any.whl")]
     assert {r["filename"].split("-")[0] for r in pure} == {"botocore", "setuptools"}
     for row in pure:
-        name, version, _ = sl._wheel_identity(Path(row["filename"]))
+        name, version, _ = sl.wheel_identity(Path(row["filename"]))
         for c in row["components"]:
             assert c["decision"] == "BUNDLE-COPYLEFT-4", c
             cleared = sl.component_cleared(name, version, c, approved)

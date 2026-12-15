@@ -55,7 +55,7 @@ def test_the_receipt_has_one_writer_and_the_gate_one_caller() -> None:
     stage cannot carry a receipt that the check did not produce."""
     gate = ROOT / "packaging_tools" / "stage_licences.py"
     writers = [f"{p.name}:{fn}" for p in _sources() for fn in _callers("write_review_receipt", p)]
-    assert writers == ["stage_licences.py:licence_gate"]
+    assert writers == ["licence_receipt.py:licence_gate"]
     assert _callers("licence_gate", BUILD) == ["assemble_stage"]
     assert _outside_callers("licence_gate") == []
     assert gate.is_file()
@@ -71,8 +71,8 @@ def test_the_payload_digest_has_one_writer_and_one_checker() -> None:
     and the signing check call it, so the two sides cannot hash different things."""
     callers = [f"{p.name}:{fn}" for p in _sources() for fn in _callers("payload_sha256", p)]
     assert sorted(callers) == [
-        "stage_licences.py:check_review_receipt",
-        "stage_licences.py:write_review_receipt",
+        "licence_receipt.py:check_review_receipt",
+        "licence_receipt.py:write_review_receipt",
     ]
 
 
@@ -81,8 +81,8 @@ def test_the_stage_licence_check_has_two_callers_the_gate_and_the_signing_check(
     accident after the gate is refused even when its receipt still matches."""
     callers = [f"{p.name}:{fn}" for p in _sources() for fn in _callers("verify_stage_licences", p)]
     assert sorted(callers) == [
-        "stage_licences.py:check_review_receipt",
-        "stage_licences.py:licence_gate",
+        "licence_receipt.py:check_review_receipt",
+        "licence_receipt.py:licence_gate",
     ]
 
 

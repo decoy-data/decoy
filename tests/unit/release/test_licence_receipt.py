@@ -13,6 +13,7 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import build_bundle
+from packaging_tools import licence_receipt as rc
 from packaging_tools import stage_licences as sl
 from packaging_tools._verified_install import StepFailed
 from tests.unit.release._stage_fixture import (
@@ -94,12 +95,12 @@ def test_the_stage_carries_a_receipt_of_the_runtime_pin_and_the_review(parts, mo
     stage = _sealed(parts, monkeypatch)
     receipt = json.loads((stage / sl.RECEIPT_NAME).read_bytes())
     assert receipt["runtime_sha256"] == sl.pinned_runtime_sha256("linux-x86_64")
-    assert receipt["review_sha256"] == sl.review_sha256()
-    assert receipt["payload_sha256"] == sl.payload_sha256(stage)
+    assert receipt["review_sha256"] == rc.review_sha256()
+    assert receipt["payload_sha256"] == rc.payload_sha256(stage)
     assert [w["filename"] for w in receipt["wheels"]] == ["decoy_cli-1.0.0-py3-none-any.whl"]
     listed = {e["path"] for e in json.loads((stage / "manifest.json").read_bytes())["files"]}
     assert sl.RECEIPT_NAME in listed
-    sl.check_review_receipt(stage, target="linux-x86_64")
+    rc.check_review_receipt(stage, target="linux-x86_64")
 
 
 # --- the signing side --------------------------------------------------------------------------
@@ -164,12 +165,12 @@ def _rewrite(stage: Path, **edit: object) -> None:
 def test_a_receipt_that_does_not_match_is_refused(parts, monkeypatch, edit):
     stage = _sealed(parts, monkeypatch)
     _rewrite(stage, **edit)
-    _refused(CODE, sl.check_review_receipt, stage, target="linux-x86_64")
+    _refused(CODE, rc.check_review_receipt, stage, target="linux-x86_64")
 
 
 def test_a_receipt_for_another_target_is_refused(parts, monkeypatch):
     stage = _sealed(parts, monkeypatch)
-    _refused(CODE, sl.check_review_receipt, stage, target="linux-aarch64")
+    _refused(CODE, rc.check_review_receipt, stage, target="linux-aarch64")
 
 
 def _resealed(stage: Path) -> None:
@@ -200,7 +201,7 @@ def test_a_same_version_file_replaced_and_the_manifest_regenerated_refuses_the_k
 def _rewritten(stage: Path, parts) -> None:
     """The tamperer's second step: a receipt made for the edited stage, so its digest matches."""
     (stage / sl.RECEIPT_NAME).unlink()
-    sl.write_review_receipt(stage, target="linux-x86_64", wheels_dir=parts["wheels"])
+    rc.write_review_receipt(stage, target="linux-x86_64", wheels_dir=parts["wheels"])
     _resealed(stage)
 
 
@@ -233,7 +234,7 @@ def test_a_receipt_regenerated_for_another_wheel_set_is_refused(parts, monkeypat
         {"filename": "decoy_cli-9.9.9-py3-none-any.whl", "sha256": "0" * 64},
     ]
     (stage / sl.RECEIPT_NAME).write_bytes(canonical_bytes(receipt))
-    _refused(CODE, sl.check_review_receipt, stage, target="linux-x86_64")
+    _refused(CODE, rc.check_review_receipt, stage, target="linux-x86_64")
 
 
 def test_a_receipt_is_not_written_for_an_empty_wheel_pool(parts, monkeypatch):
@@ -241,7 +242,7 @@ def test_a_receipt_is_not_written_for_an_empty_wheel_pool(parts, monkeypatch):
     (stage / sl.RECEIPT_NAME).unlink()
     empty = parts["tmp"] / "empty"
     empty.mkdir()
-    _refused(CODE, sl.write_review_receipt, stage, target="linux-x86_64", wheels_dir=empty)
+    _refused(CODE, rc.write_review_receipt, stage, target="linux-x86_64", wheels_dir=empty)
 
 
 @pytest.mark.parametrize("leftover", ["python/lib/python3.12/ensurepip", "python/x/pip-1.whl"])
@@ -254,7 +255,7 @@ def test_a_payload_with_a_wheel_or_ensurepip_is_refused(parts, monkeypatch, left
     else:
         target.mkdir(parents=True)
     _refused(CODE, sl.check_payload_clean, stage)
-    _refused(CODE, sl.check_review_receipt, stage, target="linux-x86_64")
+    _refused(CODE, rc.check_review_receipt, stage, target="linux-x86_64")
 
 
 def test_an_unsigned_finish_needs_no_receipt(parts, monkeypatch):
@@ -363,7 +364,7 @@ def _with_widget(
 def _signers(stage: Path, parts):
     """Both reach `check_review_receipt`: the direct call, and `finish_bundle` with a key."""
     return [
-        lambda: sl.check_review_receipt(stage, target="linux-x86_64"),
+        lambda: rc.check_review_receipt(stage, target="linux-x86_64"),
         lambda: _sign(stage, parts["tmp"]),
     ]
 
@@ -383,7 +384,7 @@ def _all_refuse(stage: Path, parts) -> None:
 )
 def test_a_cleared_platform_wheel_row_is_signed(parts, monkeypatch, tag):
     stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET], tag=tag)
-    sl.check_review_receipt(stage, target="linux-x86_64")
+    rc.check_review_receipt(stage, target="linux-x86_64")
     _sign(stage, parts["tmp"])
 
 
@@ -430,7 +431,7 @@ def test_a_receipt_wheel_digest_that_differs_from_the_row_refuses_the_key(parts,
     (item,) = [w for w in receipt["wheels"] if w["filename"] == WIDGET_WHEEL]
     item["sha256"] = "0" * 64
     (stage / sl.RECEIPT_NAME).write_bytes(canonical_bytes(receipt))
-    _refused(CODE, sl.check_review_receipt, stage, target="linux-x86_64")
+    _refused(CODE, rc.check_review_receipt, stage, target="linux-x86_64")
 
 
 def test_the_payload_check_runs_inside_the_stage_check(parts, monkeypatch):
@@ -457,7 +458,7 @@ def test_two_rows_for_one_filename_give_one_outcome_in_either_order(
     sl.LICENCES_TOML.write_text(head + "".join(rows), encoding="utf-8")
     _rewritten(stage, parts)
     assert sl.check_wheel_inventory(parts["wheels"], allowlist=sl.LICENCES_TOML) == []
-    sl.check_review_receipt(stage, target="linux-x86_64")
+    rc.check_review_receipt(stage, target="linux-x86_64")
     _sign(stage, parts["tmp"])
 
 

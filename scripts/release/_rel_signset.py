@@ -26,6 +26,7 @@ import _rel_inputs
 import _rel_key
 import sbom_checks
 from packaging_tools import build_bundle, candidate, make_version_document, sign_release
+from packaging_tools.licence_receipt import check_review_receipt
 from packaging_tools.release_codes import ReleaseCode
 from packaging_tools.release_expectations import (
     PriorChannel,
@@ -33,7 +34,6 @@ from packaging_tools.release_expectations import (
     SetIdentity,
     document_policy,
 )
-from packaging_tools.stage_licences import check_review_receipt
 from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import key_rotation, release_identity
