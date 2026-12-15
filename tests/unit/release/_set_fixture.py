@@ -31,6 +31,7 @@ from packaging_tools.release_expectations import (
 )
 from tests.conftest import ReleasePins, public_pem
 from tests.unit.distribution._helpers import INSTALL_SH
+from tests.unit.release._stage_fixture import write_receipt
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import signing
@@ -197,6 +198,7 @@ class SetFixture:
         self.sbom_bytes[target] = json.dumps(document).encode("utf-8")
         (stage / build_bundle.SBOM_NAME).write_bytes(self.sbom_bytes[target])
         self.path(self.sbom_of(target)).write_bytes(self.sbom_bytes[target])
+        write_receipt(stage, tgt)
         if mutate is not None:
             mutate(stage)
         manifest = manifest_mod.compute_manifest(stage, version=version, target=tgt)

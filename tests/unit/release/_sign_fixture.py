@@ -29,7 +29,7 @@ from packaging_tools.verified_install import StepFailed
 from tests.conftest import ReleasePins
 from tests.unit.release._rel_loader import load_rel
 from tests.unit.release._set_fixture import PIN_DIR, TARGETS, sbom_document, target_dependency
-from tests.unit.release._stage_fixture import write_dist_info
+from tests.unit.release._stage_fixture import write_dist_info, write_receipt
 
 from decoy.distribution import manifest as manifest_mod
 from decoy.distribution import release_identity
@@ -169,6 +169,7 @@ class Run:
         sbom = json.dumps(document).encode("utf-8")
         (stage / build_bundle.SBOM_NAME).write_bytes(sbom)
         self.sboms[target] = sbom
+        write_receipt(stage, target)
         if mutate is not None:
             mutate(stage)
         manifest = manifest_mod.compute_manifest(stage, version=self.version, target=target)

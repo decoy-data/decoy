@@ -9,11 +9,22 @@ shows about itself: each native file in its RECORD that is not a tagged extensio
 (`file:<path>`), and each component of an embedded PEP 770 SBOM whose licence is absent or not
 permissive (`sbom:<name>`). Each item must be claimed by exactly one `covers` entry of one
 component, and a claim for something the wheel no longer shows is stale and refuses too. Every
-component must be approved and name its licence text.
+component must pass the one approval rule and name its licence text.
+
+The approval rule has one source. A component or package passes when every SPDX token of its `spdx`
+is in `NO_DECISION`. Any other token needs `decision = "<id>"`, and the `[[decision]]` row of that id
+must list the exact tuple (package, version, component, spdx). A decision on a row that needs none
+refuses. Nothing is approved by a string prefix or by a free-text field.
+
+`licence_gate` is the one choke point. `build_bundle.assemble_stage` calls it once, after the wheel
+install, and it writes `LICENCE_REVIEW.json` at the stage root. `check_review_receipt` is the signing
+side: `finish_bundle` (with a key) and `sign_set` refuse a stage whose receipt does not match the
+runtime pin and the review data of the checkout, so a stage cached before a review changed is never
+signed.
 
 `check_stage_carries_wheel_notices` proves the stage keeps every wheel's own licence files and SBOMs
 byte for byte. `worksheet` prints the evidence for a reviewer to work from. It never writes a
-review, an approval or a component, and nothing writes `licences.toml`.
+review, a decision or a component, and nothing writes `licences.toml`.
 
 Most wheels ship their licence in `dist-info`. A few do not (dp-accounting 0.6.0 ships none), so
 the reviewed text for them is kept in `packaging_tools/staged_licences/<name>-<version>/` and
@@ -35,6 +46,7 @@ from pathlib import Path
 
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
 
+from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 
 if sys.version_info >= (3, 11):
@@ -70,9 +82,34 @@ PERMISSIVE = frozenset(
         "Zlib",
     }
 )
+# Licences a reviewed row may carry with no owner decision: the permissive set above and the ids the
+# reviewer recorded on wheel and runtime components. `tests/sentry/release/test_bundle_licences.py`
+# keeps a literal copy and fails when the two differ, so a widening is a visible edit.
+NO_DECISION = PERMISSIVE | frozenset(
+    {
+        "BSD-3-Clause-LBNL",  # xsf (scipy)
+        "BSD-3-Clause-Open-MPI",
+        "CDLA-Permissive-2.0",  # webpki-roots (polars)
+        "LLVM-exception",  # the exception of "Apache-2.0 WITH LLVM-exception"
+        "LicenseRef-Public-Domain",  # MurmurHash, SQLite
+        "Qhull",  # Qhull (scipy)
+        "Unicode-DFS-2015",  # utf8proc (duckdb, pyarrow)
+        "X11",  # ncurses (CPython runtime)
+        "bzip2-1.0.6",  # bzip2 (pyarrow, CPython runtime)
+        "curl",  # curl (pyarrow)
+    }
+)
 _LICENCE_TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
 _EXPRESSION_WORDS = frozenset({"AND", "OR", "WITH"})
 COMPONENT_TEXTS = "components"
+CODE = "bundle_legal_file_missing"
+RECEIPT_NAME = "LICENCE_REVIEW.json"
+# The bundle's own projects have no inventory row. The stage is not built without them.
+OWN_PROJECTS = frozenset({"decoy-cli", "decoy-engine", NATIVE_COMPANION})
+# The runtime row stands in for the interpreter archive, so its decision tuples use these.
+RUNTIME_PACKAGE = "cpython-standalone"
+_TUPLE_KEYS = ("package", "version", "component", "spdx")
+Decisions = dict[str, frozenset[tuple[str, str, str, str]]]
 
 
 def _has_text(path: Path) -> bool:
@@ -108,21 +145,73 @@ def stage_missing_licences(stage: Path, *, source: Path = STAGED_DIR) -> None:
             shutil.copyfile(text, target / text.name)
 
 
-def component_approved(component: dict) -> bool:
-    """Approved: a permissive licence (disposition "approved", approval "not_required"), or a
-    copyleft one the owner approved by date (disposition "approved_with_notice")."""
-    disposition, approval = component.get("disposition"), str(component.get("approval", ""))
-    if disposition == "approved":
-        return approval == "not_required"
-    return disposition == "approved_with_notice" and approval.startswith("owner ")
+def _spdx_tokens(expression: str) -> set[str]:
+    return {t for t in _LICENCE_TOKEN.findall(expression) if t not in _EXPRESSION_WORDS}
+
+
+def needs_decision(spdx: str) -> bool:
+    """True unless every SPDX token is in `NO_DECISION`. An empty expression needs one."""
+    tokens = _spdx_tokens(spdx)
+    return not tokens or not tokens <= NO_DECISION
+
+
+def read_decisions(data: dict) -> Decisions:
+    """The `[[decision]]` rows of a parsed `licences.toml`: id to the exact tuples it approves. A
+    row must be the owner's, have an id used once and list only complete four-field tuples."""
+    found: Decisions = {}
+    for row in data.get("decision", []):
+        ident, approves = row.get("id"), row.get("approves")
+        if (
+            not isinstance(ident, str)
+            or not ident
+            or ident in found
+            or row.get("by") != "owner"
+            or not isinstance(row.get("date"), str)
+            or not isinstance(approves, list)
+            or not approves
+        ):
+            raise StepFailed(CODE)
+        tuples = set()
+        for item in approves:
+            if not isinstance(item, dict) or set(item) != set(_TUPLE_KEYS):
+                raise StepFailed(CODE)
+            values = tuple(item[k] for k in _TUPLE_KEYS)
+            if not all(isinstance(v, str) and v for v in values):
+                raise StepFailed(CODE)
+            tuples.add(values)
+        found[ident] = frozenset(tuples)  # type: ignore[arg-type]
+    return found
+
+
+def component_cleared(
+    package: str, version: str, component: dict, decisions: Decisions, *, name: str | None = None
+) -> bool:
+    """The one approval rule. A licence with only `NO_DECISION` tokens passes and must cite no
+    decision. Any other needs a cited decision that lists this exact (package, version, component,
+    spdx). The tuple holds no target: the row for each platform repeats it."""
+    spdx, cited = str(component.get("spdx", "")), component.get("decision")
+    if not needs_decision(spdx):
+        return cited is None
+    wanted = (package, version, name or str(component.get("name", "")), spdx)
+    return isinstance(cited, str) and wanted in decisions.get(cited, frozenset())
+
+
+def _wheel_identity(path: Path) -> tuple[str, str, bool]:
+    """(PEP 503 name, version, is a platform wheel other than the native companion)."""
+    try:
+        name, version, _, tags = parse_wheel_filename(path.name)
+    except InvalidWheelFilename:
+        raise StepFailed(CODE) from None
+    canonical = canonicalize_name(name)
+    return (
+        canonical,
+        str(version),
+        canonical != NATIVE_COMPANION and any(t.platform != "any" for t in tags),
+    )
 
 
 def _is_platform_wheel(path: Path) -> bool:
-    try:
-        name, _, _, tags = parse_wheel_filename(path.name)
-    except InvalidWheelFilename:
-        raise StepFailed("bundle_legal_file_missing") from None
-    return canonicalize_name(name) != NATIVE_COMPANION and any(t.platform != "any" for t in tags)
+    return _wheel_identity(path)[2]
 
 
 def _record(archive: zipfile.ZipFile) -> list[str]:
@@ -150,7 +239,7 @@ def _sbom_components(document: dict) -> list[tuple[str, str]]:
 
 
 def _is_permissive(expression: str) -> bool:
-    tokens = {t for t in _LICENCE_TOKEN.findall(expression) if t not in _EXPRESSION_WORDS}
+    tokens = _spdx_tokens(expression)
     return bool(tokens) and tokens <= PERMISSIVE
 
 
@@ -211,10 +300,12 @@ def check_wheel_inventory(
     claim is stale), and every component is approved and has its licence text. Pure `any` wheels
     are covered by their `[[package]]` row instead. Returns the staged component texts the bundle
     must ship."""
-    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("wheel", [])
+    data = tomllib.loads(allowlist.read_text(encoding="utf-8"))
+    rows, decisions = data.get("wheel", []), read_decisions(data)
     shipped: list[Path] = []
     for wheel in sorted(wheels_dir.glob("*.whl")):
-        if not _is_platform_wheel(wheel):
+        package, version, platform = _wheel_identity(wheel)
+        if not platform:
             continue
         digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
         matching = [
@@ -223,7 +314,7 @@ def check_wheel_inventory(
         if len(matching) != 1 or not _review_ok(matching[0].get("review")):
             raise StepFailed("bundle_legal_file_missing")
         components = matching[0].get("components", [])
-        if not all(component_approved(c) for c in components):
+        if not all(component_cleared(package, version, c, decisions) for c in components):
             raise StepFailed("bundle_legal_file_missing")
         claims = [x for c in components for x in c.get("covers", [])]
         try:
@@ -256,17 +347,20 @@ def check_runtime_record(
     staged: Path = STAGED_DIR,
 ) -> list[Path]:
     """The interpreter archive pinned for ``target`` has one reviewed `[[runtime]]` row (keyed by
-    its sha256), and every component of that row is approved and has its non-empty staged text. The
+    its sha256), and every component of that row passes the approval rule and has its non-empty staged text. The
     row stands in for the wheel's own licence files, which an interpreter archive does not carry.
     Returns the staged texts the bundle must ship."""
     digest = pinned_runtime_sha256(target, policy=policy)
-    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("runtime", [])
+    data = tomllib.loads(allowlist.read_text(encoding="utf-8"))
+    rows, decisions = data.get("runtime", []), read_decisions(data)
     matching = [r for r in rows if r.get("sha256") == digest and r.get("target") == target]
     if len(matching) != 1 or not _review_ok(matching[0].get("review"), urls=False):
         raise StepFailed("bundle_legal_file_missing")
     components = matching[0].get("components", [])
-    if not components or not all(component_approved(c) for c in components):
-        raise StepFailed("bundle_legal_file_missing")
+    if not components or not all(
+        component_cleared(RUNTIME_PACKAGE, digest, c, decisions) for c in components
+    ):
+        raise StepFailed(CODE)
     texts = []
     for component in components:
         kind, _, name = str(component.get("text", "")).partition(":")
@@ -277,19 +371,46 @@ def check_runtime_record(
     return texts
 
 
-# Interpreter modules the stage removes. `_dbm` statically links Berkeley DB (Sleepycat licence,
-# not permissive); Decoy never imports dbm, so the module goes instead of the licence being accepted.
-UNUSED_RUNTIME_MODULES = ("_dbm*.so",)
+# What the stage removes from the interpreter, as globs under `python/`. `_dbm` statically links
+# Berkeley DB (Sleepycat licence) and Tcl/Tk with its Python bindings carry the Tcl, Tix and X11
+# licences and an MPL-2.0 public suffix list. Decoy imports none of them, so they go instead of
+# their licences being accepted.
+UNUSED_RUNTIME_PATHS = (
+    "lib/python3.*/lib-dynload/_dbm*.so",
+    "lib/python3.*/lib-dynload/_tkinter*",
+    "lib/python3.*/tkinter",
+    "lib/python3.*/idlelib",
+    "lib/python3.*/turtledemo",
+    "lib/tcl*",
+    "lib/tk*",
+    "lib/libtcl*",
+    "lib/libtk*",
+    "lib/itcl*",
+    "lib/tdbc*",
+    "lib/tix*",
+    "lib/thread*",
+    "bin/idle*",
+)
+# pip installs the wheels and then goes: its vendored copy of certifi is MPL-2.0 code the bundle
+# would otherwise ship, and the launcher never runs pip.
+PIP_PATHS = (
+    "lib/python3.*/site-packages/pip",
+    "lib/python3.*/site-packages/pip-*.dist-info",
+    "bin/pip*",
+)
 
 
-def remove_unused_runtime_modules(python_dir: Path) -> None:
-    """Delete `lib-dynload/<module>` for each module in UNUSED_RUNTIME_MODULES, then refuse the
-    stage if one is still there."""
-    for pattern in UNUSED_RUNTIME_MODULES:
-        for module in python_dir.glob(f"lib/python3.*/lib-dynload/{pattern}"):
-            module.unlink()
-        if any(python_dir.glob(f"lib/python3.*/lib-dynload/{pattern}")):
-            raise StepFailed("bundle_legal_file_missing")
+def remove_runtime_paths(python_dir: Path, patterns: tuple[str, ...]) -> None:
+    """Delete each path matching ``patterns`` under ``python_dir``, then refuse the stage if one is
+    still there."""
+    for pattern in patterns:
+        for path in python_dir.glob(pattern):
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+        if any(python_dir.glob(pattern)):
+            raise StepFailed(CODE)
 
 
 def worksheet(wheels_dir: Path) -> str:
@@ -345,3 +466,125 @@ def stage_component_texts(stage: Path, texts: list[Path]) -> None:
         target = stage / STAGE_LICENCE_DIR / COMPONENT_TEXTS / text.parent.name
         target.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(text, target / text.name)
+
+
+def check_package_rows(stage: Path, *, allowlist: Path | None = None) -> None:
+    """Every third-party distribution the stage installed has its `[[package]]` row for that exact
+    version, and the row passes the approval rule. The tuple of a decision is (name, version, name,
+    spdx). The bundle's own projects and nothing else are exempt."""
+    data = tomllib.loads((allowlist or LICENCES_TOML).read_text(encoding="utf-8"))
+    decisions = read_decisions(data)
+    rows = {(canonicalize_name(r["name"]), r["version"]): r for r in data.get("package", [])}
+    for key, _ in _distributions(stage):
+        name, _, version = key.rpartition("-")
+        if name in OWN_PROJECTS:
+            continue
+        row = rows.get((name, version))
+        if row is None or not component_cleared(name, version, row, decisions, name=name):
+            raise StepFailed(CODE)
+
+
+# ---------------------------------------------------------------- the receipt
+
+
+def review_sha256(*, allowlist: Path | None = None, staged: Path | None = None) -> str:
+    """One digest over `licences.toml` and every file under `staged_licences/`, with each name and
+    length in the hash, so a moved byte between two files changes it."""
+    root = staged or STAGED_DIR
+    parts = [("licences.toml", (allowlist or LICENCES_TOML).read_bytes())]
+    parts += [
+        (path.relative_to(root).as_posix(), path.read_bytes())
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    ]
+    digest = hashlib.sha256()
+    for name, data in parts:
+        digest.update(f"{len(name)}:{name}:{len(data)}:".encode())
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def write_review_receipt(
+    stage: Path,
+    *,
+    target: str,
+    wheels_dir: Path,
+    allowlist: Path | None = None,
+    staged: Path | None = None,
+    policy: Path | None = None,
+) -> None:
+    """Bind the stage to the review that cleared it: the runtime archive pin, every wheel's filename
+    and sha256, and the digest of the review data. `licence_gate` is the only caller."""
+    receipt = {
+        "schema": "licence-review/v1",
+        "runtime_sha256": pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY),
+        "review_sha256": review_sha256(allowlist=allowlist, staged=staged),
+        "wheels": [
+            {"filename": wheel.name, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
+            for wheel in sorted(wheels_dir.glob("*.whl"))
+        ],
+    }
+    (stage / RECEIPT_NAME).write_bytes(canonical_bytes(receipt))
+
+
+def check_review_receipt(
+    stage: Path,
+    *,
+    target: str,
+    allowlist: Path | None = None,
+    staged: Path | None = None,
+    policy: Path | None = None,
+) -> None:
+    """Refuse a stage with no receipt, a malformed one, a runtime other than the one pinned for
+    ``target``, or review data that is not the checkout's. Run before a key signs the stage."""
+    try:
+        receipt = json.loads((stage / RECEIPT_NAME).read_bytes())
+        pinned = pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY)
+        current = review_sha256(allowlist=allowlist, staged=staged)
+        wheels = receipt["wheels"]
+        ok = (
+            isinstance(receipt, dict)
+            and set(receipt) == {"schema", "runtime_sha256", "review_sha256", "wheels"}
+            and receipt["schema"] == "licence-review/v1"
+            and receipt["runtime_sha256"] == pinned
+            and receipt["review_sha256"] == current
+            and isinstance(wheels, list)
+            and all(
+                isinstance(w, dict)
+                and set(w) == {"filename", "sha256"}
+                and all(isinstance(v, str) and v for v in w.values())
+                for w in wheels
+            )
+        )
+    except (OSError, ValueError, KeyError, TypeError):
+        ok = False
+    if not ok:
+        raise StepFailed(CODE)
+
+
+def licence_gate(
+    stage: Path,
+    *,
+    target: str,
+    wheels_dir: Path,
+    allowlist: Path | None = None,
+    staged: Path | None = None,
+    policy: Path | None = None,
+) -> None:
+    """The one licence check of a stage, run once by `assemble_stage` after the wheel install and
+    before the manifest: the runtime row, the wheel inventory, the package rows, the wheels' own
+    notices and the reviewed texts. It copies the texts and writes the receipt. Any refusal is
+    `bundle_legal_file_missing`."""
+    allow = allowlist or LICENCES_TOML
+    source = staged or STAGED_DIR
+    texts = check_runtime_record(
+        target, allowlist=allow, policy=policy or INSTALL_POLICY, staged=source
+    )
+    texts += check_wheel_inventory(wheels_dir, allowlist=allow, staged=source)
+    check_package_rows(stage, allowlist=allow)
+    check_stage_carries_wheel_notices(stage, wheels_dir)
+    stage_missing_licences(stage, source=source)
+    stage_component_texts(stage, texts)
+    write_review_receipt(
+        stage, target=target, wheels_dir=wheels_dir, allowlist=allow, staged=source, policy=policy
+    )

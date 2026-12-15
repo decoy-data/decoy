@@ -50,6 +50,22 @@ def test_inside_build_bundle_only_the_unsigned_pack_assembles_and_nothing_adds_a
     assert _callers("add_sbom", BUILD) == []
 
 
+def test_the_receipt_has_one_writer_and_the_gate_one_caller() -> None:
+    """Only `licence_gate` writes `LICENCE_REVIEW.json`, and only `assemble_stage` runs the gate, so a
+    stage cannot carry a receipt that the check did not produce."""
+    gate = ROOT / "packaging_tools" / "stage_licences.py"
+    writers = [f"{p.name}:{fn}" for p in _sources() for fn in _callers("write_review_receipt", p)]
+    assert writers == ["stage_licences.py:licence_gate"]
+    assert _callers("licence_gate", BUILD) == ["assemble_stage"]
+    assert _outside_callers("licence_gate") == []
+    assert gate.is_file()
+
+
+def test_the_key_is_loaded_only_after_the_receipt_check_in_sign_set() -> None:
+    source = (ROOT / "scripts" / "release" / "_rel_signset.py").read_text(encoding="utf-8")
+    assert source.index("check_review_receipt(") < source.index("_rel_key.release_key()")
+
+
 def test_build_bundle_has_no_key_loader_and_no_sign_flag() -> None:
     tree = ast.parse(BUILD.read_text(encoding="utf-8"))
     names = {getattr(n, "attr", None) or getattr(n, "id", None) for n in ast.walk(tree)}

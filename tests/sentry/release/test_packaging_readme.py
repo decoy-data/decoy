@@ -49,7 +49,8 @@ def test_the_readme_states_the_one_signing_path_and_what_the_licence_check_is() 
     assert "review record with drift checks, not a detector" in flat
     assert "has no `--sign` flag" in flat
     assert "`_rel_inputs.stage`, then `finish_bundle`" in flat
-    assert "The build refuses today" in flat
+    assert "The approval rule" in flat
+    assert "LICENCE_REVIEW.json" in flat
     assert "`make_version_document.release_document_bytes()`" in flat
     # `stage` is what adds the SBOM, and the README must say the same about the code.
     assert "add_sbom" in MODULE.read_text(encoding="utf-8").split("def stage(")[1]

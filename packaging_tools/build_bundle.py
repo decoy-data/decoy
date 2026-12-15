@@ -24,7 +24,9 @@ shipped (hashed into the manifest, not rewritten).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import importlib.metadata
+import importlib.util
 import io
 import json
 import os
@@ -33,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from collections.abc import Callable
 from pathlib import Path
 
 from packaging.utils import canonicalize_name
@@ -44,12 +47,13 @@ from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import child_env
 from packaging_tools.stage_licences import (
-    check_runtime_record,
-    check_stage_carries_wheel_notices,
-    check_wheel_inventory,
-    remove_unused_runtime_modules,
-    stage_component_texts,
-    stage_missing_licences,
+    PIP_PATHS,
+    RECEIPT_NAME,
+    UNUSED_RUNTIME_PATHS,
+    check_review_receipt,
+    licence_gate,
+    pinned_runtime_sha256,
+    remove_runtime_paths,
 )
 
 # Fixed metadata for reproducible archives (the epoch many reproducible-build
@@ -92,11 +96,27 @@ def _run(cmd: list[str], env: dict[str, str] | None = None) -> None:
     subprocess.run(cmd, check=True, env=env)
 
 
-def _copy_interpreter(python_src: Path, dest: Path) -> None:
-    """Copy the standalone interpreter tree into ``dest`` (dereferencing the top-level
-    convenience symlink uv leaves)."""
-    real = python_src.resolve()
-    shutil.copytree(real, dest, symlinks=True)
+def _extract_interpreter(python_archive: Path, stage: Path, target: str) -> None:
+    """Extract the pinned CPython archive into ``stage`` (its `python/` tree). The bytes are read
+    once, hashed against the pin for ``target`` and extracted from that same copy, so the archive
+    cannot change between the check and the extraction."""
+    blob = python_archive.read_bytes()
+    if hashlib.sha256(blob).hexdigest() != pinned_runtime_sha256(target):
+        raise StepFailed("interpreter_target_mismatch")
+    spec = importlib.util.spec_from_file_location(
+        "fetch_ci_binary",
+        Path(__file__).resolve().parents[1] / "scripts" / "dev" / "fetch_ci_binary.py",
+    )
+    if spec is None or spec.loader is None or not hasattr(tarfile, "data_filter"):
+        raise StepFailed("stage_member_unsafe")
+    fetcher = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fetcher)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(blob), mode="r:gz") as tar:
+            members = fetcher.safe_tree_members(tar, "python/", stage)
+            tar.extractall(stage, members=members, filter="data")
+    except (ValueError, tarfile.TarError, OSError):
+        raise StepFailed("stage_member_unsafe") from None
 
 
 def _clear_externally_managed(python_dir: Path) -> None:
@@ -356,14 +376,18 @@ def assemble_stage(
     *,
     version: str,
     target: str,
-    python_src: Path,
+    python_archive: Path,
     wheels_dir: Path,
     out_dir: Path,
     ner_model: str,
     native_version: str | None = None,
+    check_interpreter: Callable[[Path], None] | None = None,
 ) -> Path:
-    """Build the unsigned stage directory: interpreter, offline wheel install, launcher,
-    ``BUNDLE_INFO.json`` and an unsigned ``manifest.json``. Returns the stage path."""
+    """Build the unsigned stage directory: the pinned interpreter (extracted from
+    ``python_archive``, which must be the archive pinned for ``target``), offline wheel install,
+    launcher, ``BUNDLE_INFO.json``, the licence check and receipt, and an unsigned
+    ``manifest.json``. ``check_interpreter`` runs on the extracted ``python3`` before anything is
+    installed; a refusal removes the stage. Returns the stage path."""
     out_dir = out_dir.resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     stage = out_dir / f"decoy-{version}-{target}"
@@ -372,13 +396,18 @@ def assemble_stage(
     stage.mkdir(parents=True)
 
     python_dir = stage / "python"
-    _copy_interpreter(python_src, python_dir)
+    _extract_interpreter(python_archive, stage, target)
+    if check_interpreter is not None:
+        try:
+            check_interpreter(python_dir / "bin" / "python3")
+        except BaseException:
+            shutil.rmtree(stage, ignore_errors=True)
+            raise
     _clear_externally_managed(python_dir)
-    remove_unused_runtime_modules(python_dir)
+    remove_runtime_paths(python_dir, UNUSED_RUNTIME_PATHS)
     python_bin = python_dir / "bin" / "python3"
-    component_texts = check_runtime_record(target) + check_wheel_inventory(wheels_dir)
     _install_wheels(python_bin, wheels_dir, version, native_version, ner_model=ner_model)
-    check_stage_carries_wheel_notices(stage, wheels_dir)
+    remove_runtime_paths(python_dir, PIP_PATHS)
     _normalize_bin_shebangs(python_dir / "bin", python_bin)
     _strip_pycache(stage)
     _write_launcher(stage)
@@ -386,8 +415,7 @@ def assemble_stage(
 
     _copy_legal_files(stage)
     check_stage_notices(stage)
-    stage_missing_licences(stage)
-    stage_component_texts(stage, component_texts)
+    licence_gate(stage, target=target, wheels_dir=wheels_dir)
     _write_manifest(stage)
     return stage
 
@@ -453,6 +481,11 @@ def finish_bundle(stage: Path, *, out_dir: Path, private_key=None) -> dict[str, 
     # raw `assemble_stage` output cannot be signed.
     if private_key is not None and SBOM_NAME not in {e["path"] for e in man["files"]}:
         raise StepFailed("candidate_sbom_invalid")
+    # A key signs only a stage whose licence review is the checkout's, and the manifest covers it.
+    if private_key is not None:
+        check_review_receipt(stage, target=man["target"])
+        if RECEIPT_NAME not in {e["path"] for e in man["files"]}:
+            raise StepFailed("bundle_legal_file_missing")
     out_dir.mkdir(parents=True, exist_ok=True)
     tarball = out_dir / targets_mod.bundle_name(man["version"], man["target"])
     # The signature lives only in the archive. A stage that kept one would put it into a later
@@ -484,7 +517,7 @@ def build_bundle(
     *,
     version: str,
     target: str,
-    python_src: Path,
+    python_archive: Path,
     wheels_dir: Path,
     out_dir: Path,
     ner_model: str,
@@ -494,7 +527,7 @@ def build_bundle(
     stage = assemble_stage(
         version=version,
         target=target,
-        python_src=python_src,
+        python_archive=python_archive,
         wheels_dir=wheels_dir,
         out_dir=out_dir,
         ner_model=ner_model,
@@ -518,7 +551,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="build_bundle")
     ap.add_argument("--version", required=True)
     ap.add_argument("--target", required=True)
-    ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
+    ap.add_argument(
+        "--python-archive", required=True, help="the pinned python-build-standalone .tar.gz"
+    )
     ap.add_argument("--wheels", required=True, help="dir with the three matched wheels")
     ap.add_argument("--out", required=True, help="output dir for the bundle + archive")
     args = ap.parse_args(argv)
@@ -536,7 +571,7 @@ def main(argv: list[str] | None = None) -> int:
     result = build_bundle(
         version=args.version,
         target=args.target,
-        python_src=Path(args.python),
+        python_archive=Path(args.python_archive),
         wheels_dir=Path(args.wheels),
         out_dir=Path(args.out),
         ner_model=_pinned_ner_model(),

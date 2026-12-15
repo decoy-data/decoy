@@ -20,6 +20,7 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import build_bundle
+from packaging_tools import stage_licences as sl
 from packaging_tools._verified_install import StepFailed
 from packaging_tools.sign_release import sign_bytes
 from tests.unit.release._stage_fixture import (
@@ -30,8 +31,10 @@ from tests.unit.release._stage_fixture import (
     install_spy,
     load_rel_inputs,
     make_interpreter,
+    make_interpreter_archive,
     model_wheel,
     ner_model,
+    pin_archive,
 )
 
 from decoy.distribution import release_identity
@@ -42,9 +45,7 @@ from decoy.distribution.targets import SUPPORTED_TARGETS
 def _no_wheel_notice_check(monkeypatch):
     """These tests fake the wheels (not real zips) and the install, so there is nothing to compare.
     `test_stage_licences.py` covers the check itself."""
-    monkeypatch.setattr(
-        build_bundle, "check_stage_carries_wheel_notices", lambda stage, wheels: None
-    )
+    monkeypatch.setattr(sl, "check_stage_carries_wheel_notices", lambda stage, wheels: None)
 
 
 REAL_RUN = subprocess.run
@@ -426,12 +427,13 @@ def _stage(
     # The SBOM tool needs uv and the network; `test_stage_sbom.py` runs the real call path.
     monkeypatch.setattr(rel, "make_sbom", lambda pins, version, work: b"{}")
     ctl = tmp_path / "ctl"
-    py = make_interpreter(tmp_path / "py", ctl, version, platform)
+    py = make_interpreter_archive(tmp_path, ctl, version, platform)
+    pin_archive(monkeypatch, py)
     (ctl / "exit").write_text(f"{exit_code}\n", encoding="utf-8")
 
     def run() -> Path:
         return rel.stage(
-            version="1.0.0", target=target, python_src=py,
+            version="1.0.0", target=target, python_archive=py,
             wheels=[model_wheel(tmp_path / "models"), *wheels],
             out_dir=tmp_path / "out", inputs=inputs,
         )  # fmt: skip
@@ -496,7 +498,7 @@ def test_companion_abi_check(rel, inputs, tmp_path, monkeypatch):
     run, seen, _, ctl = _stage(rel, inputs, tmp_path / "a", monkeypatch)
     stage = run()
     py = str(stage / "python" / "bin" / "python3")
-    selfcheck = [c for c in seen if "-B" in c["argv"]]
+    selfcheck = [c for c in seen if "decoy.distribution.selfcheck" in c["argv"]]
     assert [c["argv"] for c in selfcheck] == [
         [py, "-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"]
     ]
@@ -550,7 +552,7 @@ def test_run_tool_policy(rel, inputs, tmp_path, monkeypatch):
             str(tmp_path),
         ],
         [str(bundled), "--version"],
-        [str(bundled), "-I", "-c", "import sysconfig; print(sysconfig.get_platform())"],
+        [str(bundled), "-I", "-B", "-c", "import sysconfig; print(sysconfig.get_platform())"],
         selfcheck,
         [git, "-C", str(dest), "init", "-q"],
         [git, "-C", str(dest), "fetch", "-q", "--depth", "1", url, sha],
@@ -618,7 +620,7 @@ def test_relative_paths_are_made_absolute(rel, inputs, tmp_path, monkeypatch):
     _stage(rel, inputs, tmp_path / "s", monkeypatch)
     monkeypatch.chdir(tmp_path / "s")
     staged = rel.stage(
-        version="1.0.0", target="linux-x86_64", python_src=Path("py"),
+        version="1.0.0", target="linux-x86_64", python_archive=Path("cpython.tar.gz"),
         wheels=[model_wheel(tmp_path / "s" / "models")],
         out_dir=Path("rel-out"), inputs=inputs,
     )  # fmt: skip
@@ -667,7 +669,7 @@ def test_stage_installs_only_the_listed_wheels(rel, inputs, tmp_path, monkeypatc
 def test_interpreter_for_another_target_is_refused(rel, inputs, tmp_path, monkeypatch):
     run, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch, target="linux-aarch64")
     _refused("interpreter_target_mismatch", run)
-    assert installs == [] and not (tmp_path / "out").exists()
+    assert installs == [] and not list((tmp_path / "out").glob("decoy-*"))
 
 
 # What `sysconfig.get_platform()` prints for an interpreter of each supported target.
@@ -756,7 +758,7 @@ def test_stage_refuses_a_missing_model_wheel(rel, inputs, tmp_path, monkeypatch)
     _, _, installs, _ = _stage(rel, inputs, tmp_path, monkeypatch)
     with pytest.raises(StepFailed) as err:
         rel.stage(
-            version="1.0.0", target="linux-x86_64", python_src=tmp_path / "py", wheels=[],
+            version="1.0.0", target="linux-x86_64", python_archive=tmp_path / "cpython.tar.gz", wheels=[],
             out_dir=tmp_path / "out2", inputs=inputs,
         )  # fmt: skip
     assert err.value.code == "ner_model_missing"
@@ -770,7 +772,7 @@ def test_stage_refuses_a_model_wheel_with_other_bytes(rel, inputs, tmp_path, mon
     forged.write_bytes(b"not the pinned bytes")
     with pytest.raises(StepFailed) as err:
         rel.stage(
-            version="1.0.0", target="linux-x86_64", python_src=tmp_path / "py", wheels=[forged],
+            version="1.0.0", target="linux-x86_64", python_archive=tmp_path / "cpython.tar.gz", wheels=[forged],
             out_dir=tmp_path / "out2", inputs=inputs,
         )  # fmt: skip
     assert err.value.code == "ner_model_mismatch"

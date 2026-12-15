@@ -96,18 +96,18 @@ GFORTRAN = "scipy.libs/libgfortran-83c28eba.so.5.0.0"
 OPENBLAS = "scipy.libs/libscipy_openblas-5f890258.so"
 LICENCE = "-1.dist-info/LICENSE"
 REVIEW = {"by": "a reviewer", "date": "2026-12-20", "upstream": ["https://example.test/recipe"]}
-PENDING = {
-    "name": "libgfortran",
-    "spdx": "GPL-3.0-or-later WITH GCC-exception-3.1",
-    "disposition": "approved_with_notice",
-    "approval": "pending_owner_approval",
-}
-OWNER = {**PENDING, "approval": "owner 2026-12-20"}
-PERMISSIVE = {
-    "name": "OpenBLAS",
-    "spdx": "BSD-3-Clause",
-    "disposition": "approved",
-    "approval": "not_required",
+GPL = {"name": "libgfortran", "spdx": "GPL-3.0-or-later WITH GCC-exception-3.1"}
+PENDING = GPL  # a copyleft part with no decision: the build refuses until the owner decides
+OWNER = {**GPL, "decision": "D1"}
+PERMISSIVE = {"name": "OpenBLAS", "spdx": "BSD-3-Clause"}
+OWNER_ROW = {
+    "id": "D1",
+    "by": "owner",
+    "date": "2026-12-14",
+    "approves": [
+        {"package": p, "version": v, "component": GPL["name"], "spdx": GPL["spdx"]}
+        for p, v in (("scipy", "1.18.1"), ("numpy", "2.5.5"))
+    ],
 }
 
 
@@ -151,8 +151,11 @@ def _toml(
     *,
     sha: str | None = None,
     review: dict | None = REVIEW,
+    decisions: list[dict] | None = None,
 ) -> Path:
     lines = []
+    for row in [OWNER_ROW] if decisions is None else decisions:
+        lines += ["[[decision]]", *(f"{k} = {_value(v)}" for k, v in row.items())]
     for wheel, components in rows:
         digest = sha or hashlib.sha256(wheel.read_bytes()).hexdigest()
         lines += ["[[wheel]]", f'filename = "{wheel.name}"', f'sha256 = "{digest}"']
@@ -285,12 +288,54 @@ def test_an_approved_scipy_row_does_not_cover_a_missing_numpy_row(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "component", [PENDING, {**PERMISSIVE, "approval": "pending_owner_approval"}]
+    "component",
+    [
+        PENDING,
+        {**PERMISSIVE, "decision": "D1"},
+        {**OWNER, "name": "libother"},
+        {**OWNER, "spdx": "GPL-2.0-only"},
+        {**OWNER, "decision": "D2"},
+    ],
+    ids=[
+        "no-decision",
+        "permissive-with-decision",
+        "unlisted-component",
+        "other-spdx",
+        "no-such-id",
+    ],
 )
 def test_a_component_the_owner_has_not_approved_is_refused(tmp_path, component):
     wheels = tmp_path / "wheels"
     scipy = _wheel(wheels, SCIPY, GFORTRAN)
     _refused(wheels, _toml([(scipy, [{**component, "covers": [f"file:{GFORTRAN}"]}])], tmp_path))
+
+
+def test_a_decision_for_another_version_does_not_cover_a_repinned_wheel(tmp_path):
+    wheels = tmp_path / "wheels"
+    moved = _wheel(wheels, SCIPY.replace("1.18.1", "1.18.2"), GFORTRAN)
+    _refused(wheels, _toml([(moved, [{**OWNER, "covers": [f"file:{GFORTRAN}"]}])], tmp_path))
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        {"by": "reviewer"},
+        {"id": ""},
+        {"approves": []},
+        {"approves": [{"package": "scipy", "version": "1.18.1"}]},
+        {"approves": [{"package": "scipy", "version": "", "component": "x", "spdx": "y"}]},
+    ],
+)
+def test_a_malformed_decision_row_refuses_every_wheel(tmp_path, edit):
+    wheels = tmp_path / "wheels"
+    numpy = _wheel(wheels, NUMPY)
+    _refused(wheels, _toml([(numpy, [])], tmp_path, decisions=[{**OWNER_ROW, **edit}]))
+
+
+def test_a_decision_id_used_twice_refuses(tmp_path):
+    wheels = tmp_path / "wheels"
+    numpy = _wheel(wheels, NUMPY)
+    _refused(wheels, _toml([(numpy, [])], tmp_path, decisions=[OWNER_ROW, OWNER_ROW]))
 
 
 @pytest.mark.parametrize("text", ["", "wheel:missing/LICENSE", "staged:absent/LICENSE", "none"])
@@ -403,6 +448,7 @@ def test_the_committed_inventory_lists_each_platform_wheel_once_with_a_complete_
 def test_every_committed_component_names_its_licence_text_and_what_it_covers():
     for row in _committed():
         for c in row["components"]:
+            assert not {"disposition", "approval"} & set(c), c
             kind, _, name = c["text"].partition(":")
             assert kind in ("wheel", "staged") and name, c
             assert "file" not in c and isinstance(c["covers"], list), c
@@ -420,4 +466,4 @@ def test_the_committed_rows_record_the_bundled_libraries_the_review_found():
     assert {c["spdx"] for c in by["libsodium"]} == {"ISC"} and len(by["libsodium"]) == 3
     assert len(by["h3"]) == 3 and {c["spdx"] for c in by["h3"]} == {"Apache-2.0"}
     copyleft = [c for rows in by.values() for c in rows if "GPL" in c["spdx"]]
-    assert copyleft and all(c["approval"] == "owner 2026-12-14 BUNDLE-LICENCES-2" for c in copyleft)
+    assert copyleft and all(c.get("decision", "").startswith("BUNDLE-") for c in copyleft)

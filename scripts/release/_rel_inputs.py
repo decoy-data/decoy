@@ -291,7 +291,7 @@ def _env_for(
             ["--version"],
             ["-I", "-B", "-m", "decoy.distribution.selfcheck", "--json"],
             ["-I", "-B", "-m", "decoy", "--version"],
-            ["-I", "-c", _PLATFORM_PROBE],
+            ["-I", "-B", "-c", _PLATFORM_PROBE],
         )
         return build_bundle.child_env(bin_dir) if ok else None
     if _same_file(head, sys.executable):
@@ -542,31 +542,36 @@ def build_wheels(*, sources: Sequence[Path], dest: Path) -> list[Path]:
 # ---------------------------------------------------------------- the stage
 
 
-def stage(
-    *,
-    version: str,
-    target: str,
-    python_src: Path,
-    wheels: Sequence[Path],
-    out_dir: Path,
-    inputs: ReleaseInputs,
-) -> Path:
-    """Assemble the stage with the pinned interpreter and prove the companion loads in it."""
-    # _run_tool takes absolute executables only, so every path is made absolute once, here.
-    python_src, out_dir = python_src.resolve(), out_dir.resolve()
-    bundled = python_src / "bin" / "python3"
-    ran = _run_tool([str(bundled), "--version"], bundled_python=bundled)
+def _check_interpreter(python: Path, target: str, inputs: ReleaseInputs) -> None:
+    """The interpreter extracted into the stage is the pinned version and belongs to ``target``: a
+    wrong-platform stage would install and then fail. `assemble_stage` runs this before the install."""
+    ran = _run_tool([str(python), "--version"], bundled_python=python)
     if ran.returncode != 0:
         raise StepFailed("release_tool_failed")
     if ran.stdout.strip() != f"Python {inputs.python}":
         raise StepFailed("interpreter_version_mismatch")
-    # The interpreter must belong to the target: a wrong-platform stage would install and then fail.
-    probe = _run_tool([str(bundled), "-I", "-c", _PLATFORM_PROBE], bundled_python=bundled)
+    # -B: the stage must not gain a bytecode cache.
+    probe = _run_tool([str(python), "-I", "-B", "-c", _PLATFORM_PROBE], bundled_python=python)
     if probe.returncode != 0:
         raise StepFailed("release_tool_failed")
     expected = TARGET_TAGS[target].interpreter if target in SUPPORTED_TARGETS else None
     if expected is None or not re.fullmatch(expected, probe.stdout.strip()):
         raise StepFailed("interpreter_target_mismatch")
+
+
+def stage(
+    *,
+    version: str,
+    target: str,
+    python_archive: Path,
+    wheels: Sequence[Path],
+    out_dir: Path,
+    inputs: ReleaseInputs,
+) -> Path:
+    """Assemble the stage from the pinned interpreter archive (`assemble_stage` hashes it against
+    the pin and extracts it itself), then prove the interpreter and the companion in the stage."""
+    # _run_tool takes absolute executables only, so every path is made absolute once, here.
+    python_archive, out_dir = python_archive.resolve(), out_dir.resolve()
     # The model is a required input: exactly one wheel of it, with the pinned bytes.
     model_wheels = [w for w in wheels if _is_ner_model_wheel(w, inputs.ner_model)]
     if not model_wheels:
@@ -582,7 +587,8 @@ def stage(
         staged = build_bundle.assemble_stage(
             version=version,
             target=target,
-            python_src=python_src,
+            python_archive=python_archive,
+            check_interpreter=lambda python: _check_interpreter(python, target, inputs),
             wheels_dir=Path(pool),
             out_dir=out_dir,
             native_version=inputs.native_version,

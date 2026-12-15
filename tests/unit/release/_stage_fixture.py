@@ -7,6 +7,8 @@ import hashlib
 import importlib.util
 import subprocess
 import sys
+import tarfile
+import tempfile
 import types
 from pathlib import Path
 from typing import Any
@@ -72,7 +74,7 @@ def make_interpreter(
         "#!/bin/sh\n"
         f'CTL="{ctl}"\n'
         'if [ "$1" = "--version" ]; then cat "$CTL/version"; exit 0; fi\n'
-        'if [ "$1" = "-I" ] && [ "$2" = "-c" ]; then cat "$CTL/platform"; exit 0; fi\n'
+        'if [ "$1" = "-I" ] && [ "$2" = "-B" ] && [ "$3" = "-c" ]; then cat "$CTL/platform"; exit 0; fi\n'
         'printf \'%s\\n\' "$@" > "$CTL/argv"\n'
         'printenv DECOY_SEED_SECRET > "$CTL/secret"\n'
         'exit "$(cat "$CTL/exit")"\n',
@@ -82,6 +84,28 @@ def make_interpreter(
     (root / "bin" / "python").symlink_to("python3")
     (root / "lib" / "data.txt").write_text("interpreter data\n", encoding="utf-8")
     return root
+
+
+def make_interpreter_archive(
+    tmp_path: Path, ctl: Path, version: str = "Python 3.12.16", platform: str = "linux-x86_64"
+) -> Path:
+    """The fake interpreter of `make_interpreter` as a `.tar.gz` with a `python/` tree, the shape of
+    the pinned python-build-standalone archive. Its digest is not the pin: use `pin_archive`."""
+    tree = make_interpreter(tmp_path / "archive-src" / "python", ctl, version, platform)
+    archive = tmp_path / "cpython.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        tar.add(tree, arcname="python")
+    return archive
+
+
+def pin_archive(monkeypatch: Any, archive: Path) -> str:
+    """Make ``archive`` the one `assemble_stage` accepts as the pin. Only the archive check sees the
+    patched pin; the licence gate still reads the real pin and the real reviewed rows."""
+    from packaging_tools import build_bundle
+
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    monkeypatch.setattr(build_bundle, "pinned_runtime_sha256", lambda target, **_: digest)
+    return digest
 
 
 def write_installed(python_bin: str | Path) -> None:
@@ -127,3 +151,15 @@ def install_spy(
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     return types.SimpleNamespace(run=run, PIPE=subprocess.PIPE)
+
+
+def write_receipt(stage: Path, target: str) -> None:
+    """The licence receipt a stage carries, for a stage built by hand instead of by `assemble_stage`."""
+    from packaging_tools import stage_licences
+
+    with tempfile.TemporaryDirectory() as empty:
+        # A target outside the matrix has no pin; the stage is refused before its receipt is read.
+        known = (
+            target if target in ("linux-x86_64", "linux-aarch64", "macos-arm64") else "linux-x86_64"
+        )
+        stage_licences.write_review_receipt(stage, target=known, wheels_dir=Path(empty))

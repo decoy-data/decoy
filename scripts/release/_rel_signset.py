@@ -33,6 +33,7 @@ from packaging_tools.release_expectations import (
     SetIdentity,
     document_policy,
 )
+from packaging_tools.stage_licences import check_review_receipt
 from packaging_tools.verified_install import StepFailed
 
 from decoy.distribution import key_rotation, release_identity
@@ -249,6 +250,9 @@ def sign_set(
             installer = sign_release.render_installer(template, pins.main_pem)
         except (OSError, ValueError):
             raise StepFailed("candidate_installer_key") from None
+        # The key is loaded only for stages whose licence review is the checkout's.
+        for stage, target in stages.items():
+            check_review_receipt(stage, target=target)
         key = _rel_key.release_key()
         for stage in stages:
             build_bundle.finish_bundle(stage, out_dir=out, private_key=key)

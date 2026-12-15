@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -38,18 +37,13 @@ def load_rel_inputs(root: Path = ROOT) -> ModuleType:
     return module
 
 
-def missing_stage_input(inputs: Any, python_src: Path, wheels: Path) -> str | None:
-    """The first input `_rel_inputs.stage` needs that is absent, named for the operator, or None."""
+def missing_stage_input(inputs: Any, python_archive: Path, wheels: Path) -> str | None:
+    """The first input `_rel_inputs.stage` needs that is absent, named for the operator, or None.
+    The archive's digest and version are checked by the stage itself, against the pin."""
     if shutil.which("bash") is None or shutil.which("uv") is None:
         return "bash and uv on PATH (scripts/release/sbom.sh runs both from the repo root)"
-    ran = subprocess.run(
-        [str(python_src / "bin" / "python3"), "--version"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if ran.stdout.strip() != f"Python {inputs.python}":
-        return f"--python must be CPython {inputs.python} exactly (release_inputs.toml `python`)"
+    if not python_archive.is_file():
+        return f"--python-archive: the pinned CPython {inputs.python} archive (a .tar.gz file)"
     if not (wheels / inputs.ner_model.asset).is_file():
         return f"the pinned NER model wheel {inputs.ner_model.asset} in --wheels"
     return None
@@ -59,15 +53,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="smoke_stage")
     ap.add_argument("--version", required=True)
     ap.add_argument("--target", required=True)
-    ap.add_argument("--python", required=True, help="the pinned standalone CPython dir")
+    ap.add_argument("--python-archive", required=True, help="the pinned CPython .tar.gz archive")
     ap.add_argument("--wheels", required=True, help="wheels dir with the full closure and model")
     ap.add_argument("--out", required=True)
     args = ap.parse_args(argv)
-    python_src, wheels, out = Path(args.python), Path(args.wheels), Path(args.out)
+    python_archive, wheels, out = Path(args.python_archive), Path(args.wheels), Path(args.out)
 
     rel = load_rel_inputs()
     inputs = rel.read_inputs()
-    missing = missing_stage_input(inputs, python_src, wheels)
+    missing = missing_stage_input(inputs, python_archive, wheels)
     if missing is not None:
         sys.stderr.write(f"smoke: cannot build the bundle, missing {missing}\n")
         return 2
@@ -75,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
         stage = rel.stage(
             version=args.version,
             target=args.target,
-            python_src=python_src,
+            python_archive=python_archive,
             wheels=sorted(wheels.glob("*.whl")),
             out_dir=out / "stage",
             inputs=inputs,

@@ -81,8 +81,18 @@ the sha256, claims each native file and each unlicensed SBOM component the wheel
 the stage keeps every wheel's licence files and SBOMs byte for byte. `stage_licences.worksheet`
 prints the evidence for a reviewer.
 
-**The build refuses today.** No row has a `review`, so `assemble_stage` refuses every platform
-wheel until a separate reviewer fills the rows in.
+**The approval rule.** A component or package passes when every SPDX token of its licence is in
+`stage_licences.NO_DECISION` (permissive). Any other licence needs `decision = "<id>"`, and the
+`[[decision]]` row of that id lists the exact (package, version, component, spdx) the owner approved.
+An agent never adds a decision the owner did not give. A row that needs a decision and has none
+refuses the build.
+
+**The receipt.** `assemble_stage` takes the pinned CPython archive (`python_archive`), hashes it
+against the pin, extracts it itself, drops Tcl/Tk, `_dbm` and (after the install) pip, and runs
+`stage_licences.licence_gate` once. The gate writes `LICENCE_REVIEW.json` at the stage root: the
+runtime pin, each wheel's filename and sha256, and a digest of `licences.toml` and
+`staged_licences/`. `finish_bundle` with a key and `sign_set` refuse a stage whose receipt differs from
+the checkout, and `sign_set` checks before it loads the key.
 
 The functions run in this order, and each one checks what it fetched:
 
@@ -108,7 +118,7 @@ document for the acceptance smoke.
 
 ```sh
 python -m packaging_tools.smoke_install \
-    --python <standalone-cpython-dir> --wheels <wheels-with-closure-and-ner-model>
+    --python-archive <pinned-cpython.tar.gz> --wheels <wheels-with-closure-and-ner-model>
 ```
 
 Builds a real signed bundle, serves it locally (bound to 127.0.0.1, loopback only), and asserts:

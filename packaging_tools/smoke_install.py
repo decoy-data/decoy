@@ -15,12 +15,12 @@ against the acceptance checklist, asserting each outcome:
 Run (from the decoy repo root), e.g.:
 
     python -m packaging_tools.smoke_install \
-        --python /path/to/standalone-cpython \
+        --python-archive /path/to/cpython.tar.gz \
         --wheels /path/to/wheels-with-full-closure
 
 ``--wheels`` must hold the decoy-cli / decoy-engine / decoy-engine-native wheels AND
 their full dependency closure, including the pinned NER model wheel (the release pipeline
-populates this; see README). ``--python`` must be the pinned CPython exactly, and bash and uv must
+populates this; see README). ``--python-archive`` must be the pinned CPython archive exactly (its sha256 is checked against the pin), and bash and uv must
 be on PATH. Bundles are built by `packaging_tools.smoke_stage` through `_rel_inputs.stage` and
 `finish_bundle`, the one signing path, and a missing input stops the run with its name. A
 0.2.0 decoy-cli wheel is built from the current tree for the upgrade leg.
@@ -33,7 +33,7 @@ what is staged in the git index (exported with `git checkout-index`; unstaged ed
 ignored files are not built) into a
 private copy of --wheels, both inside a run folder this harness makes (owner-only, under the
 system temp dir; set TMPDIR to move it). The checkout and the caller's wheels directory are only
-read. The smoke refuses to start if the temp dir is inside the checkout, --python or --wheels.
+read. The smoke refuses to start if the temp dir is inside the checkout, --python-archive or --wheels.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -202,14 +202,14 @@ def _tool_env(key: Path, source: Path) -> dict[str, str]:
                 PYTHONPATH=str(source / "src") + os.pathsep + str(source))  # fmt: skip
 
 
-def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path, source: Path) -> None:
+def _run_build_bundle(python_archive: Path, wheels: Path, out: Path, version: str, key: Path, source: Path) -> None:
     """Build and sign one bundle through `packaging_tools.smoke_stage`, which uses the one signing
     path (`_rel_inputs.stage`, then `finish_bundle`). It runs from the staged ``source``, so the
     bundle is built from the git index, never the working tree."""
     subprocess.run(
         [sys.executable, "-m", "packaging_tools.smoke_stage",
          "--version", version, "--target", "linux-x86_64",
-         "--python", str(python_src), "--wheels", str(wheels), "--out", str(out)],
+         "--python-archive", str(python_archive), "--wheels", str(wheels), "--out", str(out)],
         cwd=source, env=_tool_env(key, source), check=True,
     )  # fmt: skip
 
@@ -256,18 +256,18 @@ def main(argv: list[str] | None = None) -> int:
     if any(arg.split("=", 1)[0] in _CANDIDATE_FLAGS for arg in argv):
         return candidate_main(argv)
     ap = argparse.ArgumentParser(prog="smoke_install")
-    ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
+    ap.add_argument("--python-archive", required=True, help="the pinned CPython .tar.gz archive")
     ap.add_argument("--wheels", required=True, help="wheels dir (3 decoy wheels + full closure)")
     ap.add_argument("--keep", action="store_true", help="keep the run folder on success")
     args = ap.parse_args(argv)
 
     # Resolve every caller path once. The run folder is always made here (owner-only) under the
     # system temp dir; the harness never deletes or writes anything it did not create.
-    python_src = Path(args.python).resolve()
+    python_archive = Path(args.python_archive).resolve()
     caller_wheels = Path(args.wheels).resolve()
     temp_dir = Path(tempfile.gettempdir()).resolve()
-    if any(temp_dir.is_relative_to(path) for path in (REPO_ROOT, python_src, caller_wheels)):
-        raise SystemExit("smoke: the temp dir (TMPDIR) is inside the checkout, --python or --wheels; set TMPDIR elsewhere")
+    if any(temp_dir.is_relative_to(path) for path in (REPO_ROOT, python_archive, caller_wheels)):
+        raise SystemExit("smoke: the temp dir (TMPDIR) is inside the checkout, --python-archive or --wheels; set TMPDIR elsewhere")
     root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=temp_dir)).resolve()
     _log(f"run folder {root}")
 
@@ -292,7 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     # --- build + serve the 0.1.0 bundle -------------------------------------
     dist = root / "dist"
     _log("building 0.1.0 bundle ...")
-    _run_build_bundle(python_src, wheels, dist, "0.1.0", priv, source)
+    _run_build_bundle(python_archive, wheels, dist, "0.1.0", priv, source)
     serve = root / "serve"
     (serve / "cli").mkdir(parents=True)
     v1dir = serve / "v0.1.0"
@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         _log("building 0.2.0 bundle for upgrade ...")
         _build_cli_wheel("0.2.0", wheels, source, pub)
         dist2 = root / "dist2"
-        _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv, source)
+        _run_build_bundle(python_archive, wheels, dist2, "0.2.0", priv, source)
         v2dir = serve / "v0.2.0"
         v2dir.mkdir()
         for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
@@ -441,8 +441,8 @@ def _usage_problem(args: argparse.Namespace, host: str | None) -> str | None:
         return "--keep is refused in candidate mode: the temp root holds the throwaway secret"
     if "DECOY_RELEASE_PUBKEY_FILE" in os.environ:
         return "DECOY_RELEASE_PUBKEY_FILE is set; candidate mode trusts only the pinned keys"
-    if args.python or args.wheels:
-        return "--python and --wheels belong to the build smoke, not candidate mode"
+    if args.python_archive or args.wheels:
+        return "--python-archive and --wheels belong to the build smoke, not candidate mode"
     if not (args.from_dist and args.candidate and args.pubkey and args.target):
         return "candidate mode needs --from-dist, --candidate, --pubkey and --target"
     from packaging_tools.candidate import GATED_TARGETS
@@ -564,7 +564,7 @@ def candidate_main(argv: list[str]) -> int:
     ap.add_argument("--pubkey", help="the release public key PEM")
     ap.add_argument("--target", help="this host's platform tag")
     ap.add_argument("--keep", action="store_true", help=argparse.SUPPRESS)
-    for flag in ("--python", "--wheels"):
+    for flag in ("--python-archive", "--wheels"):
         ap.add_argument(flag, help=argparse.SUPPRESS)
     try:
         args = ap.parse_args(argv)

@@ -114,7 +114,7 @@ def _smoke(python: Path | str, wheels: Path | str, temp: Path | str, monkeypatch
     Path(temp).mkdir(exist_ok=True)
     monkeypatch.setattr(tempfile, "tempdir", str(temp))
     with pytest.raises(subprocess.CalledProcessError):
-        smoke.main(["--python", str(python), "--wheels", str(wheels)])
+        smoke.main(["--python-archive", str(python), "--wheels", str(wheels)])
 
 
 def test_a_failed_first_bundle_build_leaves_the_checkout_and_the_callers_wheels_alone(
@@ -139,11 +139,11 @@ def test_work_flag_is_gone_and_a_temp_dir_inside_the_checkout_or_wheels_is_refus
     before = _caller_wheels(wheels)
 
     with pytest.raises(SystemExit):  # argparse: unrecognized argument
-        smoke.main(["--python", "py", "--wheels", str(wheels), "--work", str(tmp_path)])
+        smoke.main(["--python-archive", "py", "--wheels", str(wheels), "--work", str(tmp_path)])
     for inside in (smoke.REPO_ROOT / "tmp-smoke-probe", wheels / "tmp", tmp_path / "py" / "tmp"):
         monkeypatch.setattr(tempfile, "tempdir", str(inside))
         with pytest.raises(SystemExit, match="TMPDIR"):
-            smoke.main(["--python", str(tmp_path / "py"), "--wheels", str(wheels)])
+            smoke.main(["--python-archive", str(tmp_path / "py"), "--wheels", str(wheels)])
     assert not (smoke.REPO_ROOT / "tmp-smoke-probe").exists()
     assert not list(wheels.glob("decoy-smoke-*"))
     assert {item.name: item.read_bytes() for item in wheels.iterdir()} == before
@@ -163,7 +163,7 @@ def test_relative_paths_become_absolute_before_any_child_process_sees_them(
         if argv[0] == "uv":
             assert Path(argv[argv.index("-o") + 1]).is_absolute()
         if "packaging_tools.smoke_stage" in argv:
-            for flag in ("--python", "--wheels", "--out"):
+            for flag in ("--python-archive", "--wheels", "--out"):
                 assert Path(argv[argv.index(flag) + 1]).is_absolute(), flag
         if kwargs.get("cwd") is not None:
             assert Path(kwargs["cwd"]).is_absolute()
@@ -365,7 +365,7 @@ def test_the_live_checkout_is_named_only_where_the_allowlist_says():
     allowed = (
         "REPO_ROOT = ",
         '"-C", str(REPO_ROOT)',
-        "(REPO_ROOT, python_src, caller_wheels)",
+        "(REPO_ROOT, python_archive, caller_wheels)",
         "NATIVE_PIPELINE = REPO_ROOT",
     )
     lines = Path(smoke.__file__).read_text(encoding="utf-8").splitlines()

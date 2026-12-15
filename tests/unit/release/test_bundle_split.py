@@ -16,7 +16,8 @@ from packaging_tools.stage_licences import check_runtime_record
 from tests.unit.release._stage_fixture import (
     MODEL_PIN,
     load_rel_inputs,
-    make_interpreter,
+    make_interpreter_archive,
+    pin_archive,
     write_installed,
 )
 
@@ -27,6 +28,7 @@ TOP = f"decoy-{VERSION}-{TARGET}"
 # running that code on this fixture, plus the two legal files the bundle now carries at its root.
 NAMES_SIGNED: list[str] = [
     f"{TOP}/BUNDLE_INFO.json",
+    f"{TOP}/LICENCE_REVIEW.json",
     f"{TOP}/LICENSE.md",
     f"{TOP}/NOTICE",
     f"{TOP}/decoy",
@@ -55,6 +57,7 @@ RUNTIME_NOTICES: list[str] = [
 ]
 NAMES_UNSIGNED: list[str] = [
     f"{TOP}/BUNDLE_INFO.json",
+    f"{TOP}/LICENCE_REVIEW.json",
     f"{TOP}/LICENSE.md",
     f"{TOP}/NOTICE",
     f"{TOP}/decoy",
@@ -83,10 +86,9 @@ def parts(tmp_path, monkeypatch):
     monkeypatch.setattr(build_bundle, "_run", lambda cmd, env=None: write_installed(cmd[0]))
     wheels = tmp_path / "wheels"
     wheels.mkdir()
-    return {
-        "python_src": make_interpreter(tmp_path / "py", tmp_path / "ctl"),
-        "wheels_dir": wheels,
-    }
+    archive = make_interpreter_archive(tmp_path, tmp_path / "ctl")
+    pin_archive(monkeypatch, archive)
+    return {"python_archive": archive, "wheels_dir": wheels}
 
 
 def _assemble(parts, out: Path) -> Path:
@@ -162,7 +164,7 @@ def test_signing_a_raw_assemble_stage_output_is_refused(parts, tmp_path):
 
 
 def test_the_command_line_has_no_sign_flag(parts, tmp_path, capsys):
-    argv = ["--version", VERSION, "--target", TARGET, "--python", "x", "--wheels", "y"]
+    argv = ["--version", VERSION, "--target", TARGET, "--python-archive", "x", "--wheels", "y"]
     with pytest.raises(SystemExit) as err:
         build_bundle.main([*argv, "--out", str(tmp_path), "--sign"])
     assert err.value.code == 2

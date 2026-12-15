@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from packaging_tools import smoke_stage
-from tests.unit.release._stage_fixture import load_rel_inputs, make_interpreter
+from tests.unit.release._stage_fixture import load_rel_inputs, make_interpreter_archive
 
 
 @pytest.fixture
@@ -16,8 +16,8 @@ def inputs():
     return rel, rel.read_inputs()
 
 
-def _python(tmp_path: Path, version: str) -> Path:
-    return make_interpreter(tmp_path / "py", tmp_path / "ctl", version=version)
+def _python(tmp_path: Path, version: str = "Python 3.12.16") -> Path:
+    return make_interpreter_archive(tmp_path, tmp_path / "ctl", version=version)
 
 
 def _wheels(tmp_path: Path, inputs_) -> Path:
@@ -38,11 +38,12 @@ def test_a_complete_set_of_inputs_reports_nothing_missing(tmp_path, inputs):
     assert smoke_stage.missing_stage_input(spec, python, _wheels(tmp_path, spec)) is None
 
 
-def test_a_wrong_interpreter_version_is_named(tmp_path, inputs):
+def test_a_missing_archive_is_named(tmp_path, inputs):
     _, spec = inputs
-    python = _python(tmp_path, "Python 3.12.1")
-    missing = smoke_stage.missing_stage_input(spec, python, _wheels(tmp_path, spec))
-    assert missing is not None and spec.python in missing
+    missing = smoke_stage.missing_stage_input(
+        spec, tmp_path / "none.tar.gz", _wheels(tmp_path, spec)
+    )
+    assert missing is not None and "--python-archive" in missing and spec.python in missing
 
 
 def test_a_missing_model_wheel_is_named(tmp_path, inputs):
@@ -65,11 +66,11 @@ def test_missing_bash_or_uv_is_named(tmp_path, inputs, monkeypatch):
 
 def test_the_build_exits_with_the_missing_input_named_and_writes_nothing(tmp_path, inputs, capsys):
     _, spec = inputs
-    python = _python(tmp_path, "Python 3.12.1")
+    python = tmp_path / "none.tar.gz"
     code = smoke_stage.main(
         [
             *("--version", "0.1.0", "--target", "linux-x86_64"),
-            *("--python", str(python), "--wheels", str(_wheels(tmp_path, spec))),
+            *("--python-archive", str(python), "--wheels", str(_wheels(tmp_path, spec))),
             *("--out", str(tmp_path / "out")),
         ]
     )
