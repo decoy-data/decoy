@@ -18,9 +18,13 @@ refuses. Nothing is approved by a string prefix or by a free-text field.
 
 `licence_gate` is the one choke point. `build_bundle.assemble_stage` calls it once, after the wheel
 install, and it writes `LICENCE_REVIEW.json` at the stage root. `check_review_receipt` is the signing
-side: `finish_bundle` (with a key) and `sign_set` refuse a stage whose receipt does not match the
-runtime pin and the review data of the checkout, so a stage cached before a review changed is never
-signed.
+side: `finish_bundle` (with a key) and `sign_set` recompute the runtime pin, the review data digest and
+`payload_sha256` (one digest of every staged file, made by one function for writer and checker) and
+refuse a stage that differs, so a stage cached before a review changed, or edited after the gate with
+its manifest regenerated, is never signed.
+
+A pure wheel needs a `[[wheel]]` row only when `pure_evidence` finds vendored copyleft code or a
+copyleft NOTICE in it; the same claim and exact-tuple rules apply.
 
 `check_stage_carries_wheel_notices` proves the stage keeps every wheel's own licence files and SBOMs
 byte for byte. `worksheet` prints the evidence for a reviewer to work from. It never writes a
@@ -35,9 +39,11 @@ places. A package with neither a `dist-info` licence nor a staged text stops the
 from __future__ import annotations
 
 import csv
+import email.parser
 import hashlib
 import io
 import json
+import os
 import re
 import shutil
 import sys
@@ -45,7 +51,9 @@ import zipfile
 from pathlib import Path
 
 from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
+from packaging.version import InvalidVersion, Version
 
+from decoy.distribution import manifest as manifest_mod
 from decoy.distribution.signing import canonical_bytes
 from packaging_tools._verified_install import StepFailed
 
@@ -104,6 +112,12 @@ _EXPRESSION_WORDS = frozenset({"AND", "OR", "WITH"})
 COMPONENT_TEXTS = "components"
 CODE = "bundle_legal_file_missing"
 RECEIPT_NAME = "LICENCE_REVIEW.json"
+SBOM_NAME = "sbom.cdx.json"
+# Files the stage gets after the gate ran. The payload digest leaves them out; the manifest covers
+# them.
+POST_GATE_FILES = frozenset(
+    {RECEIPT_NAME, SBOM_NAME, manifest_mod.MANIFEST_NAME, manifest_mod.MANIFEST_SIG_NAME}
+)
 # The bundle's own projects have no inventory row. The stage is not built without them.
 OWN_PROJECTS = frozenset({"decoy-cli", "decoy-engine", NATIVE_COMPANION})
 # The runtime row stands in for the interpreter archive, so its decision tuples use these.
@@ -243,10 +257,77 @@ def _is_permissive(expression: str) -> bool:
     return bool(tokens) and tokens <= PERMISSIVE
 
 
-def wheel_evidence(archive: zipfile.ZipFile) -> set[str]:
-    """What a wheel shows about bundled code: `file:<path>` for each native file in its RECORD
-    that is not a tagged extension module, and `sbom:<name>` for each component of an embedded
-    PEP 770 SBOM (`*.dist-info/sboms/*`) whose licence is absent or not permissive."""
+# A licence text that names one of these is a copyleft notice, whatever the package declares.
+_COPYLEFT_TEXT = re.compile(
+    rb"mozilla\s+public\s+licen[sc]e|lesser\s+general\s+public|affero\s+general\s+public"
+    rb"|\bgnu\s+general\s+public|eclipse\s+public\s+licen[sc]e"
+    rb"|common\s+development\s+and\s+distribution|server\s+side\s+public\s+licen[sc]e"
+    rb"|share\s*alike",
+    re.IGNORECASE,
+)
+_VENDORED_METADATA = re.compile(
+    r"(?:^|/)(?:_vendor|vendored|_vendored|extern|_extern|third_party)/([^/]+)\.dist-info/METADATA$"
+)
+_CLASSIFIER_SPDX = {
+    "MIT License": "MIT",
+    "BSD License": "BSD-3-Clause",
+    "Apache Software License": "Apache-2.0",
+    "ISC License (ISCL)": "ISC",
+    "Python Software Foundation License": "PSF-2.0",
+    "zlib/libpng License": "Zlib",
+    "The Unlicense (Unlicense)": "Unlicense",
+}
+
+
+def _declared_licence(metadata: bytes) -> str:
+    """The licence a vendored distribution declares: `License-Expression`, else its OSI classifiers
+    (a known permissive name maps to its SPDX id, any other keeps its text), else `License`. An
+    empty result means nothing is declared, which needs a decision like any non-permissive one."""
+    message = email.parser.BytesParser().parsebytes(metadata, headersonly=True)
+    expression = message.get("License-Expression")
+    if expression:
+        return str(expression)
+    classifiers = [
+        c.rsplit("::", 1)[-1].strip()
+        for c in message.get_all("Classifier") or []
+        if c.startswith("License :: OSI Approved ::")
+    ]
+    if classifiers:
+        return " AND ".join(_CLASSIFIER_SPDX.get(c, c) for c in classifiers)
+    return str(message.get("License") or "")
+
+
+def pure_evidence(archive: zipfile.ZipFile) -> set[str]:
+    """What a pure wheel shows about bundled third-party code, as claims a `covers` entry can name.
+    `vendored:<dist-info name>` is each distribution vendored under `_vendor`, `vendored` and the like
+    whose declared licence needs a decision. `notice:<path>` is each `NOTICE` file, and each licence
+    file outside the wheel's own `dist-info` and outside a vendored `dist-info`, whose text names a
+    copyleft licence. The wheel's own licence files are the package row's business."""
+    evidence = set()
+    for name in archive.namelist():
+        if name.endswith("/"):
+            continue
+        vendored = _VENDORED_METADATA.search(name)
+        if vendored and needs_decision(_declared_licence(archive.read(name))):
+            evidence.add(f"vendored:{vendored.group(1)}")
+        base = name.rsplit("/", 1)[-1].upper()
+        in_dist_info = name.split("/", 1)[0].endswith(".dist-info")
+        in_vendored_record = ".dist-info/" in name and not in_dist_info
+        if (base.startswith("NOTICE") and not in_vendored_record) or (
+            base.startswith(_LICENCE_PREFIXES) and not in_dist_info and not in_vendored_record
+        ):
+            if _COPYLEFT_TEXT.search(archive.read(name)):
+                evidence.add(f"notice:{name}")
+    return evidence
+
+
+def wheel_evidence(archive: zipfile.ZipFile, *, pure: bool = False) -> set[str]:
+    """What a wheel shows about bundled code. A platform wheel: `file:<path>` for each native file
+    in its RECORD that is not a tagged extension module, and `sbom:<name>` for each component of an
+    embedded PEP 770 SBOM (`*.dist-info/sboms/*`) whose licence is absent or not permissive. A pure
+    wheel: `pure_evidence`."""
+    if pure:
+        return pure_evidence(archive)
     evidence = {
         f"file:{p}" for p in _record(archive) if _NATIVE.search(p) and not _EXTENSION.search(p)
     }
@@ -295,38 +376,43 @@ def _component_text(component: dict, archive: zipfile.ZipFile, staged: Path) -> 
 def check_wheel_inventory(
     wheels_dir: Path, *, allowlist: Path = LICENCES_TOML, staged: Path = STAGED_DIR
 ) -> list[Path]:
-    """Every platform wheel in ``wheels_dir`` has one reviewed `[[wheel]]` row for its exact
-    filename and sha256, each item of its evidence is claimed by exactly one `covers` entry (and no
-    claim is stale), and every component is approved and has its licence text. Pure `any` wheels
-    are covered by their `[[package]]` row instead. Returns the staged component texts the bundle
-    must ship."""
+    """Every wheel in ``wheels_dir`` that shows evidence has one reviewed `[[wheel]]` row for its
+    exact filename and sha256, each item of its evidence is claimed by exactly one `covers` entry
+    (and no claim is stale), and every component is approved and has its licence text. A platform
+    wheel always has a row. A pure `any` wheel needs one only when its evidence is not empty, and
+    otherwise its `[[package]]` row covers it. Returns the staged component texts the bundle must
+    ship."""
     data = tomllib.loads(allowlist.read_text(encoding="utf-8"))
     rows, decisions = data.get("wheel", []), read_decisions(data)
     shipped: list[Path] = []
     for wheel in sorted(wheels_dir.glob("*.whl")):
         package, version, platform = _wheel_identity(wheel)
-        if not platform:
-            continue
-        digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-        matching = [
-            r for r in rows if r.get("filename") == wheel.name and r.get("sha256") == digest
-        ]
-        if len(matching) != 1 or not _review_ok(matching[0].get("review")):
-            raise StepFailed("bundle_legal_file_missing")
-        components = matching[0].get("components", [])
-        if not all(component_cleared(package, version, c, decisions) for c in components):
-            raise StepFailed("bundle_legal_file_missing")
-        claims = [x for c in components for x in c.get("covers", [])]
         try:
             with zipfile.ZipFile(wheel) as archive:
-                evidence = wheel_evidence(archive)
+                evidence = wheel_evidence(archive, pure=not platform)
+                if not platform and not evidence:
+                    continue
+                matching = _matching_rows(rows, wheel)
+                components = matching.get("components", [])
+                claims = [x for c in components for x in c.get("covers", [])]
                 if len(claims) != len(set(claims)) or set(claims) != evidence:
                     raise StepFailed("bundle_legal_file_missing")
                 texts = [_component_text(c, archive, staged) for c in components]
         except (OSError, zipfile.BadZipFile, UnicodeDecodeError):
             raise StepFailed("bundle_legal_file_missing") from None
+        if not all(component_cleared(package, version, c, decisions) for c in components):
+            raise StepFailed("bundle_legal_file_missing")
         shipped += [t for t in texts if t is not None]
     return shipped
+
+
+def _matching_rows(rows: list[dict], wheel: Path) -> dict:
+    """The one reviewed `[[wheel]]` row for the exact filename and sha256 of ``wheel``."""
+    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    found = [r for r in rows if r.get("filename") == wheel.name and r.get("sha256") == digest]
+    if len(found) != 1 or not _review_ok(found[0].get("review")):
+        raise StepFailed("bundle_legal_file_missing")
+    return found[0]
 
 
 def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
@@ -392,10 +478,12 @@ UNUSED_RUNTIME_PATHS = (
     "bin/idle*",
 )
 # pip installs the wheels and then goes: its vendored copy of certifi is MPL-2.0 code the bundle
-# would otherwise ship, and the launcher never runs pip.
+# would otherwise ship, and the launcher never runs pip. `ensurepip` goes with it, because its
+# `_bundled/pip-*.whl` carries the same certifi.
 PIP_PATHS = (
     "lib/python3.*/site-packages/pip",
     "lib/python3.*/site-packages/pip-*.dist-info",
+    "lib/python3.*/ensurepip",
     "bin/pip*",
 )
 
@@ -414,15 +502,17 @@ def remove_runtime_paths(python_dir: Path, patterns: tuple[str, ...]) -> None:
 
 
 def worksheet(wheels_dir: Path) -> str:
-    """The evidence of each platform wheel, as TOML comments under its filename and sha256, for a
-    reviewer to work from. It writes no `review`, `approval` or `components`, so used as the
-    allowlist it refuses every wheel."""
+    """The evidence of each wheel that needs a row (every platform wheel, and each pure wheel with
+    evidence), as TOML comments under its filename and sha256, for a reviewer to work from. It
+    writes no `review`, `approval` or `components`, so used as the allowlist it refuses every
+    wheel."""
     lines = []
     for wheel in sorted(wheels_dir.glob("*.whl")):
-        if not _is_platform_wheel(wheel):
-            continue
+        platform = _is_platform_wheel(wheel)
         with zipfile.ZipFile(wheel) as archive:
-            evidence = sorted(wheel_evidence(archive))
+            evidence = sorted(wheel_evidence(archive, pure=not platform))
+        if not platform and not evidence:
+            continue
         lines += ["[[wheel]]", f'filename = "{wheel.name}"']
         lines.append(f'sha256 = "{hashlib.sha256(wheel.read_bytes()).hexdigest()}"')
         lines += [f"# evidence: {item}" for item in evidence] + [""]
@@ -504,6 +594,53 @@ def review_sha256(*, allowlist: Path | None = None, staged: Path | None = None) 
     return digest.hexdigest()
 
 
+def _version_key(version: str) -> str:
+    """The PEP 440 normal form of ``version``, so a wheel filename and a `dist-info` folder name
+    compare equal. A version that does not parse compares as written."""
+    try:
+        return str(Version(version))
+    except InvalidVersion:
+        return version
+
+
+def _installed_identities(stage: Path) -> set[tuple[str, str]]:
+    """(PEP 503 name, version) of every distribution the stage installed, from its `dist-info`."""
+    return {
+        (key.rpartition("-")[0], _version_key(key.rpartition("-")[2]))
+        for key, _ in _distributions(stage)
+    }
+
+
+def payload_sha256(stage: Path) -> str:
+    """The one digest of the staged payload: every file of the interpreter tree, every installed
+    wheel file, the staged licence texts and the launcher, each as its relative path and the sha256
+    of its bytes (a symlink as its target, a folder as its name). The files the stage gets after the
+    gate (`POST_GATE_FILES`) are left out. The writer (`write_review_receipt`) and the signing check
+    (`check_review_receipt`) both call this and nothing else makes the digest."""
+    digest = hashlib.sha256()
+    for path in sorted(stage.rglob("*"), key=lambda p: p.relative_to(stage).as_posix()):
+        rel = path.relative_to(stage).as_posix()
+        if rel in POST_GATE_FILES:
+            continue
+        if path.is_symlink():
+            kind, body = "l", hashlib.sha256(os.readlink(path).encode()).hexdigest()
+        elif path.is_file():
+            kind = "x" if path.stat().st_mode & 0o100 else "f"
+            body = manifest_mod.sha256_file(path)
+        else:
+            kind, body = "d", ""
+        digest.update(f"{len(rel)}:{rel}:{kind}:{body}\n".encode())
+    return digest.hexdigest()
+
+
+def check_payload_clean(stage: Path) -> None:
+    """The finished payload holds no wheel file and no `ensurepip` folder: either one is a pip copy
+    with its vendored certifi that the stage removed on purpose."""
+    for _, folders, files in os.walk(stage):
+        if "ensurepip" in folders or any(f.endswith(".whl") for f in files):
+            raise StepFailed(CODE)
+
+
 def write_review_receipt(
     stage: Path,
     *,
@@ -513,18 +650,52 @@ def write_review_receipt(
     staged: Path | None = None,
     policy: Path | None = None,
 ) -> None:
-    """Bind the stage to the review that cleared it: the runtime archive pin, every wheel's filename
-    and sha256, and the digest of the review data. `licence_gate` is the only caller."""
+    """Bind the stage to the review that cleared it: the runtime archive pin, the filename and
+    sha256 of each wheel installed in the stage, the digest of the review data and the digest of
+    the staged payload. Every installed distribution must have its wheel in ``wheels_dir``.
+    `licence_gate` is the only caller."""
+    installed = _installed_identities(stage)
+    wheels = []
+    for wheel in sorted(wheels_dir.glob("*.whl")):
+        name, version, _ = _wheel_identity(wheel)
+        if (name, _version_key(version)) in installed:
+            wheels.append(
+                {"filename": wheel.name, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
+            )
+    if not wheels:
+        raise StepFailed(CODE)
     receipt = {
-        "schema": "licence-review/v1",
+        "schema": "licence-review/v2",
         "runtime_sha256": pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY),
         "review_sha256": review_sha256(allowlist=allowlist, staged=staged),
-        "wheels": [
-            {"filename": wheel.name, "sha256": hashlib.sha256(wheel.read_bytes()).hexdigest()}
-            for wheel in sorted(wheels_dir.glob("*.whl"))
-        ],
+        "payload_sha256": payload_sha256(stage),
+        "wheels": wheels,
     }
+    if _receipt_wheels(receipt["wheels"]) != installed:
+        raise StepFailed(CODE)
     (stage / RECEIPT_NAME).write_bytes(canonical_bytes(receipt))
+
+
+def _receipt_wheels(wheels: object) -> set[tuple[str, str]]:
+    """(name, version) of each wheel a receipt lists. Raises `ValueError` for a list that is empty,
+    has a field that is not a non-empty string or a sha256, or has a filename that is not a wheel."""
+    if not isinstance(wheels, list) or not wheels:
+        raise ValueError("wheels")
+    found = set()
+    for item in wheels:
+        if (
+            not isinstance(item, dict)
+            or set(item) != {"filename", "sha256"}
+            or not isinstance(item["filename"], str)
+            or not re.fullmatch(r"[0-9a-f]{64}", str(item["sha256"]))
+        ):
+            raise ValueError("wheel")
+        try:
+            name, version, _, _ = parse_wheel_filename(item["filename"])
+        except InvalidWheelFilename:
+            raise ValueError("wheel") from None
+        found.add((canonicalize_name(name), _version_key(str(version))))
+    return found
 
 
 def check_review_receipt(
@@ -535,31 +706,29 @@ def check_review_receipt(
     staged: Path | None = None,
     policy: Path | None = None,
 ) -> None:
-    """Refuse a stage with no receipt, a malformed one, a runtime other than the one pinned for
-    ``target``, or review data that is not the checkout's. Run before a key signs the stage."""
+    """Refuse a stage that is not the one the review cleared. Nothing the stage says about itself is
+    trusted: the runtime pin, the review data and the payload digest are recomputed from the
+    checkout and from the stage's own files, the receipt's wheels must be exactly the distributions
+    installed in the stage (and not empty), and the payload holds no wheel and no `ensurepip`. Run
+    before a key signs the stage."""
     try:
         receipt = json.loads((stage / RECEIPT_NAME).read_bytes())
-        pinned = pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY)
-        current = review_sha256(allowlist=allowlist, staged=staged)
-        wheels = receipt["wheels"]
         ok = (
             isinstance(receipt, dict)
-            and set(receipt) == {"schema", "runtime_sha256", "review_sha256", "wheels"}
-            and receipt["schema"] == "licence-review/v1"
-            and receipt["runtime_sha256"] == pinned
-            and receipt["review_sha256"] == current
-            and isinstance(wheels, list)
-            and all(
-                isinstance(w, dict)
-                and set(w) == {"filename", "sha256"}
-                and all(isinstance(v, str) and v for v in w.values())
-                for w in wheels
-            )
+            and set(receipt)
+            == {"schema", "runtime_sha256", "review_sha256", "payload_sha256", "wheels"}
+            and receipt["schema"] == "licence-review/v2"
+            and receipt["runtime_sha256"]
+            == pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY)
+            and receipt["review_sha256"] == review_sha256(allowlist=allowlist, staged=staged)
+            and _receipt_wheels(receipt["wheels"]) == _installed_identities(stage)
+            and receipt["payload_sha256"] == payload_sha256(stage)
         )
     except (OSError, ValueError, KeyError, TypeError):
         ok = False
     if not ok:
         raise StepFailed(CODE)
+    check_payload_clean(stage)
 
 
 def licence_gate(
@@ -573,7 +742,8 @@ def licence_gate(
 ) -> None:
     """The one licence check of a stage, run once by `assemble_stage` after the wheel install and
     before the manifest: the runtime row, the wheel inventory, the package rows, the wheels' own
-    notices and the reviewed texts. It copies the texts and writes the receipt. Any refusal is
+    notices and the reviewed texts. It copies the texts, checks that no wheel or `ensurepip` is left
+    and writes the receipt. Any refusal is
     `bundle_legal_file_missing`."""
     allow = allowlist or LICENCES_TOML
     source = staged or STAGED_DIR
@@ -585,6 +755,7 @@ def licence_gate(
     check_stage_carries_wheel_notices(stage, wheels_dir)
     stage_missing_licences(stage, source=source)
     stage_component_texts(stage, texts)
+    check_payload_clean(stage)
     write_review_receipt(
         stage, target=target, wheels_dir=wheels_dir, allowlist=allow, staged=source, policy=policy
     )

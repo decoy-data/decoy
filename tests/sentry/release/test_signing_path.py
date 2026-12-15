@@ -66,6 +66,28 @@ def test_the_key_is_loaded_only_after_the_receipt_check_in_sign_set() -> None:
     assert source.index("check_review_receipt(") < source.index("_rel_key.release_key()")
 
 
+def test_the_payload_digest_has_one_writer_and_one_checker() -> None:
+    """The receipt's `payload_sha256` is made by `payload_sha256` alone, and only the receipt writer
+    and the signing check call it, so the two sides cannot hash different things."""
+    callers = [f"{p.name}:{fn}" for p in _sources() for fn in _callers("payload_sha256", p)]
+    assert sorted(callers) == [
+        "stage_licences.py:check_review_receipt",
+        "stage_licences.py:write_review_receipt",
+    ]
+
+
+def test_the_receipt_is_checked_before_either_signing_path_signs() -> None:
+    """`finish_bundle` checks the receipt before it signs, and `sign_set` before it loads the key."""
+    finish = ast.parse(BUILD.read_text(encoding="utf-8"))
+    (body,) = [
+        n for n in ast.walk(finish) if isinstance(n, ast.FunctionDef) and n.name == "finish_bundle"
+    ]
+    source = ast.get_source_segment(BUILD.read_text(encoding="utf-8"), body) or ""
+    assert source.index("check_review_receipt(") < source.index("sign_bytes(")
+    assert _outside_callers("check_review_receipt") == ["_rel_signset.py:sign_set"]
+    assert _callers("check_review_receipt", BUILD) == ["finish_bundle"]
+
+
 def test_build_bundle_has_no_key_loader_and_no_sign_flag() -> None:
     tree = ast.parse(BUILD.read_text(encoding="utf-8"))
     names = {getattr(n, "attr", None) or getattr(n, "id", None) for n in ast.walk(tree)}

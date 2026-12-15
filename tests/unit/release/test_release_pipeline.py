@@ -35,6 +35,7 @@ from tests.unit.release._stage_fixture import (
     model_wheel,
     ner_model,
     pin_archive,
+    wheel_bytes,
 )
 
 from decoy.distribution import release_identity
@@ -658,7 +659,7 @@ def test_stage_installs_only_the_listed_wheels(rel, inputs, tmp_path, monkeypatc
     ]
     listed[0].parent.mkdir()
     for path in [*listed, tmp_path / "pool" / "c-1-py3-none-any.whl"]:
-        path.write_bytes(b"w")
+        path.write_bytes(wheel_bytes(path.name.split("-")[0], "1"))
     run, _, installs, _ = _stage(rel, inputs, tmp_path / "s", monkeypatch, wheels=listed)
     run()
     assert [c["links"] for c in installs] == [

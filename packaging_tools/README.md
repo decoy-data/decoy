@@ -74,7 +74,8 @@ sign a bundle: `finish_bundle` signs only a stage that carries `sbom.cdx.json`, 
 `finish_bundle`.
 
 **What the licence check is.** `packaging_tools/licences.toml` holds a review record for each
-platform wheel: a human read the upstream build recipes for the exact bytes (filename and sha256)
+platform wheel, and for each pure wheel that shows vendored copyleft code or a copyleft NOTICE
+(`stage_licences.pure_evidence`): a human read the upstream build recipes for the exact bytes (filename and sha256)
 and listed the bundled code. It is a review record with drift checks, not a detector, because no
 file can show static linking. The machine checks that the row exists, carries a `review`, matches
 the sha256, claims each native file and each unlicensed SBOM component the wheel shows, and that
@@ -88,11 +89,15 @@ An agent never adds a decision the owner did not give. A row that needs a decisi
 refuses the build.
 
 **The receipt.** `assemble_stage` takes the pinned CPython archive (`python_archive`), hashes it
-against the pin, extracts it itself, drops Tcl/Tk, `_dbm` and (after the install) pip, and runs
-`stage_licences.licence_gate` once. The gate writes `LICENCE_REVIEW.json` at the stage root: the
-runtime pin, each wheel's filename and sha256, and a digest of `licences.toml` and
-`staged_licences/`. `finish_bundle` with a key and `sign_set` refuse a stage whose receipt differs from
-the checkout, and `sign_set` checks before it loads the key.
+against the pin, extracts it itself, drops Tcl/Tk, `_dbm` and (after the install) pip with
+`ensurepip`, and runs `stage_licences.licence_gate` once. The gate writes `LICENCE_REVIEW.json` at the
+stage root: the runtime pin, the filename and sha256 of each installed wheel, a digest of
+`licences.toml` and `staged_licences/`, and `payload_sha256`, one digest of every file of the staged
+tree (paths and bytes, licence texts included). `finish_bundle` with a key and `sign_set` call
+`check_review_receipt`, which recomputes every one of those from the checkout and from the stage's own
+files, and refuses an empty wheel list, a wheel list that is not the installed set, a payload that
+changed after the gate (even when the manifest was regenerated), and a payload that holds a `*.whl`
+file or an `ensurepip` folder. `sign_set` checks before it loads the key.
 
 The functions run in this order, and each one checks what it fetched:
 

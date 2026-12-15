@@ -49,6 +49,7 @@ from packaging_tools.sign_release import child_env
 from packaging_tools.stage_licences import (
     PIP_PATHS,
     RECEIPT_NAME,
+    SBOM_NAME,
     UNUSED_RUNTIME_PATHS,
     check_review_receipt,
     licence_gate,
@@ -203,7 +204,6 @@ def _write_bundle_info(stage: Path, *, version: str, target: str) -> None:
     (stage / "BUNDLE_INFO.json").write_bytes(bundle_info_bytes(version, target))
 
 
-SBOM_NAME = "sbom.cdx.json"
 LEGAL_FILES = ("LICENSE.md", "NOTICE")
 REPO_ROOT = Path(__file__).resolve().parents[1]
 LICENCES_TOML = Path(__file__).resolve().parent / "licences.toml"

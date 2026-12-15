@@ -198,9 +198,9 @@ class SetFixture:
         self.sbom_bytes[target] = json.dumps(document).encode("utf-8")
         (stage / build_bundle.SBOM_NAME).write_bytes(self.sbom_bytes[target])
         self.path(self.sbom_of(target)).write_bytes(self.sbom_bytes[target])
-        write_receipt(stage, tgt)
         if mutate is not None:
             mutate(stage)
+        write_receipt(stage, tgt)
         manifest = manifest_mod.compute_manifest(stage, version=version, target=tgt)
         (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(manifest))
         self.manifests[target] = canonical_bytes(manifest)

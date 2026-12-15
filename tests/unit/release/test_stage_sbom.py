@@ -20,6 +20,7 @@ from tests.unit.release._set_fixture import sbom_document
 from tests.unit.release._stage_fixture import (
     MODEL_PIN,
     ROOT,
+    fake_install,
     install_spy,
     load_rel_inputs,
     make_interpreter_archive,
@@ -27,7 +28,6 @@ from tests.unit.release._stage_fixture import (
     ner_model,
     pin_archive,
     write_dist_info,
-    write_installed,
 )
 
 VERSION = "1.0.0"
@@ -294,7 +294,7 @@ def test_two_release_builds_give_identical_archive_bytes(built):
 
 @pytest.fixture
 def dev_parts(tmp_path, monkeypatch):
-    monkeypatch.setattr(build_bundle, "_run", lambda cmd, env=None: write_installed(cmd[0]))
+    monkeypatch.setattr(build_bundle, "_run", fake_install)
     wheels = tmp_path / "wheels"
     wheels.mkdir()
     archive = make_interpreter_archive(tmp_path, tmp_path / "ctl")

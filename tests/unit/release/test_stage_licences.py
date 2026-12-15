@@ -393,6 +393,123 @@ def test_the_worksheet_lists_evidence_and_loaded_as_the_allowlist_refuses(tmp_pa
     _refused(wheels, sheet)
 
 
+# --- pure wheels ----------------------------------------------------------------------------------
+
+BOTOCORE = "botocore-1.44.23-py3-none-any.whl"
+MPL_NOTICE = b"Bundle of CA Root Certificates\nMozilla Public License, v. 2.0\n"
+LGPL_META = (
+    b"Metadata-Version: 2.1\nName: autocommand\nVersion: 2.2.2\nLicense: LGPLv3\n"
+    b"Classifier: License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)\n"
+)
+MIT_META = b"Metadata-Version: 2.1\nName: tomli\nVersion: 2.4.0\nLicense-Expression: MIT\n"
+MPL = {"name": "botocore/cacert.pem", "spdx": "MPL-2.0", "decision": "D4"}
+D4 = {
+    "id": "D4",
+    "by": "owner",
+    "date": "2026-12-15",
+    "approves": [
+        {
+            "package": "botocore",
+            "version": "1.44.23",
+            "component": "botocore/cacert.pem",
+            "spdx": "MPL-2.0",
+        }
+    ],
+}
+
+
+def _pure(wheels: Path, name: str, members: dict[str, bytes]) -> Path:
+    wheels.mkdir(exist_ok=True)
+    path = wheels / name
+    stem = "-".join(name.split("-")[:2])
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr(f"{stem}.dist-info/METADATA", b"Metadata-Version: 2.1\n")
+        archive.writestr(
+            f"{stem}.dist-info/licenses/LICENSE", b"the MPL-2.0 licence of this package"
+        )
+        for member, data in members.items():
+            archive.writestr(member, data)
+    return path
+
+
+def _evidence(path: Path) -> set[str]:
+    with zipfile.ZipFile(path) as archive:
+        return sl.wheel_evidence(archive, pure=True)
+
+
+def test_a_pure_wheel_with_only_permissive_vendored_code_shows_no_evidence(tmp_path):
+    wheel = _pure(
+        tmp_path / "w",
+        "tool-1.0-py3-none-any.whl",
+        {"tool/_vendor/tomli-2.4.0.dist-info/METADATA": MIT_META},
+    )
+    assert _evidence(wheel) == set()
+    _check(tmp_path / "w", _toml([], tmp_path))  # no row is needed
+
+
+def test_a_pure_wheels_own_licence_text_is_the_package_rows_business(tmp_path):
+    wheel = _pure(tmp_path / "w", "tool-1.0-py3-none-any.whl", {})
+    assert _evidence(wheel) == set()
+
+
+def test_a_pure_wheel_shows_a_copyleft_notice_and_a_vendored_copyleft_distribution(tmp_path):
+    wheel = _pure(
+        tmp_path / "w",
+        "tool-1.0-py3-none-any.whl",
+        {
+            "tool-1.0.dist-info/NOTICE": MPL_NOTICE,
+            "tool/cfg/LICENSE.txt": b"GNU Lesser General Public License",
+            "tool/_vendor/autocommand-2.2.2.dist-info/METADATA": LGPL_META,
+            "tool/_vendor/autocommand-2.2.2.dist-info/LICENSE": b"GNU Lesser General Public License",
+        },
+    )
+    assert _evidence(wheel) == {
+        "notice:tool-1.0.dist-info/NOTICE",
+        "notice:tool/cfg/LICENSE.txt",
+        "vendored:autocommand-2.2.2",
+    }
+
+
+def test_a_pure_wheel_with_evidence_is_refused_without_a_row_and_passes_with_a_decided_one(
+    tmp_path,
+):
+    wheels = tmp_path / "w"
+    wheel = _pure(wheels, BOTOCORE, {"botocore-1.44.23.dist-info/NOTICE": MPL_NOTICE})
+    covers = ["notice:botocore-1.44.23.dist-info/NOTICE"]
+    component = {**MPL, "covers": covers, "text": "wheel:botocore-1.44.23.dist-info/NOTICE"}
+    _refused(wheels, _toml([], tmp_path))
+    _check(wheels, _toml([(wheel, [component])], tmp_path, decisions=[D4]))
+    _refused(wheels, _toml([(wheel, [{**component, "covers": []}])], tmp_path, decisions=[D4]))
+
+
+def test_a_pure_wheel_row_that_cites_a_decision_the_owner_has_not_made_is_refused(tmp_path):
+    wheels = tmp_path / "w"
+    wheel = _pure(wheels, BOTOCORE, {"botocore-1.44.23.dist-info/NOTICE": MPL_NOTICE})
+    component = {
+        **MPL,
+        "covers": ["notice:botocore-1.44.23.dist-info/NOTICE"],
+        "text": "wheel:botocore-1.44.23.dist-info/NOTICE",
+    }
+    _refused(wheels, _toml([(wheel, [component])], tmp_path, decisions=[]))
+    other = {**D4, "approves": [{**D4["approves"][0], "version": "1.44.24"}]}
+    _refused(wheels, _toml([(wheel, [component])], tmp_path, decisions=[other]))
+
+
+def test_the_committed_pure_wheel_rows_wait_for_the_owner_decision():
+    """botocore and setuptools cite BUNDLE-COPYLEFT-4. The gate refuses their components until the
+    owner's `[[decision]]` row lists the exact tuple, and then passes them."""
+    data = sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))
+    approved = sl.read_decisions(data)
+    pure = [r for r in data["wheel"] if r["filename"].endswith("-py3-none-any.whl")]
+    assert {r["filename"].split("-")[0] for r in pure} == {"botocore", "setuptools"}
+    for row in pure:
+        name, version, _ = sl._wheel_identity(Path(row["filename"]))
+        for c in row["components"]:
+            assert c["decision"] == "BUNDLE-COPYLEFT-4", c
+            cleared = sl.component_cleared(name, version, c, approved)
+            assert cleared == ("BUNDLE-COPYLEFT-4" in approved), c
+
+
 # --- the stage keeps each wheel's own notices ----------------------------------------------------
 
 
@@ -429,10 +546,10 @@ def _committed() -> list[dict]:
     return sl.tomllib.loads(sl.LICENCES_TOML.read_text(encoding="utf-8"))["wheel"]
 
 
-def test_the_committed_inventory_lists_each_platform_wheel_once_with_a_complete_review(tmp_path):
+def test_the_committed_inventory_lists_each_wheel_once_with_a_complete_review(tmp_path):
     rows = _committed()
     names = [r["filename"] for r in rows]
-    assert len(names) == len(set(names)) == 90
+    assert len(names) == len(set(names)) == 92
     assert all(len(r["sha256"]) == 64 for r in rows)
     for row in rows:
         review = row["review"]

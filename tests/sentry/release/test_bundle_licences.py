@@ -58,6 +58,10 @@ NO_DECISION = PERMISSIVE | {
     "bzip2-1.0.6",  # bzip2 (pyarrow, CPython runtime)
     "curl",  # curl (pyarrow)
 }
+# Decisions the owner has not made yet. A component may cite one before its `[[decision]]` row
+# exists; the build refuses it until then. Once the row exists the component must pass the rule
+# like any other, so this set only ever shrinks.
+PENDING_DECISIONS = frozenset({"BUNDLE-COPYLEFT-4"})
 _PIN = re.compile(r"^([A-Za-z0-9_.-]+)==([^\s\\]+)", re.MULTILINE)
 _TOKEN = re.compile(r"[A-Za-z0-9.+-]+")
 
@@ -207,6 +211,9 @@ def test_every_wheel_and_runtime_component_passes_the_one_rule() -> None:
     approved = {k: frozenset(v) for k, v in decisions(ALLOWLIST).items()}
     for package, version, c in _wheel_items(ALLOWLIST):
         assert not {"disposition", "approval"} & set(c), c
+        if c.get("decision") in PENDING_DECISIONS - approved.keys():
+            assert not sl.component_cleared(package, version, c, approved), c
+            continue
         assert sl.component_cleared(package, version, c, approved), (package, version, c)
     for row in ALLOWLIST["runtime"]:
         for c in row["components"]:

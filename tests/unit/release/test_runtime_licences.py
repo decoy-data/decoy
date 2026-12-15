@@ -12,9 +12,9 @@ from packaging_tools import stage_licences as sl
 from packaging_tools._verified_install import StepFailed
 from tests.unit.release._stage_fixture import (
     MODEL_PIN,
+    fake_install,
     make_interpreter,
     pin_archive,
-    write_installed,
 )
 
 TARGETS = ("linux-x86_64", "linux-aarch64", "macos-arm64")
@@ -168,7 +168,7 @@ def _archive(tmp_path: Path) -> Path:
 
 
 def _stage(tmp_path: Path, monkeypatch) -> Path:
-    monkeypatch.setattr(build_bundle, "_run", lambda cmd, env=None: write_installed(cmd[0]))
+    monkeypatch.setattr(build_bundle, "_run", fake_install)
     pin_archive(monkeypatch, _archive(tmp_path))
     wheels = tmp_path / "wheels"
     wheels.mkdir()

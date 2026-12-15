@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import io
 import subprocess
 import sys
 import tarfile
 import tempfile
 import types
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +23,29 @@ INSTALLED = Path("lib/python3.12/site-packages/decoy/__init__.py")
 MODEL_NAME, MODEL_VERSION = "en_core_web_sm", "3.8.0"
 MODEL_ASSET = f"{MODEL_NAME}-{MODEL_VERSION}-py3-none-any.whl"
 MODEL_PIN = f"{MODEL_NAME}=={MODEL_VERSION}"
-MODEL_BYTES = b"model wheel bytes"
+
+
+def wheel_bytes(name: str, version: str) -> bytes:
+    """A minimal real wheel (a zip with one METADATA file), so the licence scan can open it."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        archive.writestr(
+            f"{name.replace('-', '_')}-{version}.dist-info/METADATA",
+            f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n",
+        )
+    return buffer.getvalue()
+
+
+def write_wheel(directory: Path, name: str, version: str) -> Path:
+    """``wheel_bytes`` as ``<name>-<version>-py3-none-any.whl`` in ``directory``, unless it exists."""
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{name.replace('-', '_')}-{version}-py3-none-any.whl"
+    if not path.exists():
+        path.write_bytes(wheel_bytes(name, version))
+    return path
+
+
+MODEL_BYTES = wheel_bytes(MODEL_NAME, MODEL_VERSION)
 
 
 def ner_model(rel: types.ModuleType) -> object:
@@ -116,6 +140,23 @@ def write_installed(python_bin: str | Path) -> None:
     target.write_text("installed\n", encoding="utf-8")
 
 
+def fake_install(cmd: list[str], env: dict[str, str] | None = None) -> None:
+    """What `pip install` leaves after `build_bundle._run`: the fake installed file, the `dist-info`
+    of the root and a wheel of it in the find-links pool, as the real install reads the pool."""
+    write_installed(cmd[0])
+    links = Path(cmd[cmd.index("--find-links") + 1])
+    root = next(
+        r
+        for r in (Requirement(a) for a in cmd[cmd.index("--find-links") + 2 :])
+        if r.name == "decoy-cli"
+    )
+    (spec,) = root.specifier
+    write_dist_info(
+        Path(cmd[0]).parent.parent / "lib/python3.12/site-packages", "decoy-cli", spec.version
+    )
+    write_wheel(links, "decoy-cli", spec.version)
+
+
 def write_dist_info(site: Path, name: str, version: str) -> None:
     """The `dist-info` record `pip install` leaves in ``site`` for one distribution (METADATA and a licence file)."""
     record = site / f"{name.replace('-', '_')}-{version}.dist-info"
@@ -147,20 +188,30 @@ def install_spy(
         (spec,) = root.specifier
         site = Path(cmd[0]).parent.parent / "lib/python3.12/site-packages"
         write_dist_info(site, "decoy-cli", spec.version)
+        write_wheel(links, "decoy-cli", spec.version)
         for name, version in extra_dists:
             write_dist_info(site, name, version)
+            write_wheel(links, name, version)
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     return types.SimpleNamespace(run=run, PIPE=subprocess.PIPE)
 
 
 def write_receipt(stage: Path, target: str) -> None:
-    """The licence receipt a stage carries, for a stage built by hand instead of by `assemble_stage`."""
+    """The licence receipt a stage carries, for a stage built by hand instead of by `assemble_stage`.
+    A stage with no installed distribution gets one `decoy-cli` record, and the pool holds a wheel
+    for each distribution the stage installs."""
     from packaging_tools import stage_licences
 
-    with tempfile.TemporaryDirectory() as empty:
+    site = stage / "python/lib/python3.12/site-packages"
+    if not list(site.glob("*.dist-info")):
+        write_dist_info(site, "decoy-cli", "1.0.0")
+    with tempfile.TemporaryDirectory() as pool:
+        for record in sorted(site.glob("*.dist-info")):
+            name, _, version = record.name.removesuffix(".dist-info").rpartition("-")
+            write_wheel(Path(pool), name, version)
         # A target outside the matrix has no pin; the stage is refused before its receipt is read.
         known = (
             target if target in ("linux-x86_64", "linux-aarch64", "macos-arm64") else "linux-x86_64"
         )
-        stage_licences.write_review_receipt(stage, target=known, wheels_dir=Path(empty))
+        stage_licences.write_review_receipt(stage, target=known, wheels_dir=Path(pool))

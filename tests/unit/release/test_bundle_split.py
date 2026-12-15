@@ -15,10 +15,10 @@ from packaging_tools._verified_install import StepFailed
 from packaging_tools.stage_licences import check_runtime_record
 from tests.unit.release._stage_fixture import (
     MODEL_PIN,
+    fake_install,
     load_rel_inputs,
     make_interpreter_archive,
     pin_archive,
-    write_installed,
 )
 
 VERSION = "1.0.0"
@@ -44,6 +44,9 @@ NAMES_SIGNED: list[str] = [
     f"{TOP}/python/lib/python3.12/site-packages",
     f"{TOP}/python/lib/python3.12/site-packages/decoy",
     f"{TOP}/python/lib/python3.12/site-packages/decoy/__init__.py",
+    f"{TOP}/python/lib/python3.12/site-packages/decoy_cli-1.0.0.dist-info",
+    f"{TOP}/python/lib/python3.12/site-packages/decoy_cli-1.0.0.dist-info/LICENSE",
+    f"{TOP}/python/lib/python3.12/site-packages/decoy_cli-1.0.0.dist-info/METADATA",
 ]
 # The interpreter's reviewed licence texts, copied into every stage.
 RUNTIME_NOTICES: list[str] = [
@@ -72,6 +75,9 @@ NAMES_UNSIGNED: list[str] = [
     f"{TOP}/python/lib/python3.12/site-packages",
     f"{TOP}/python/lib/python3.12/site-packages/decoy",
     f"{TOP}/python/lib/python3.12/site-packages/decoy/__init__.py",
+    f"{TOP}/python/lib/python3.12/site-packages/decoy_cli-1.0.0.dist-info",
+    f"{TOP}/python/lib/python3.12/site-packages/decoy_cli-1.0.0.dist-info/LICENSE",
+    f"{TOP}/python/lib/python3.12/site-packages/decoy_cli-1.0.0.dist-info/METADATA",
 ]
 
 
@@ -83,7 +89,7 @@ def rel():
 @pytest.fixture
 def parts(tmp_path, monkeypatch):
     """Fake interpreter, empty wheels dir, and an install step that writes one file."""
-    monkeypatch.setattr(build_bundle, "_run", lambda cmd, env=None: write_installed(cmd[0]))
+    monkeypatch.setattr(build_bundle, "_run", fake_install)
     wheels = tmp_path / "wheels"
     wheels.mkdir()
     archive = make_interpreter_archive(tmp_path, tmp_path / "ctl")

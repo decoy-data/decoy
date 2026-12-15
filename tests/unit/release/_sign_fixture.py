@@ -169,9 +169,9 @@ class Run:
         sbom = json.dumps(document).encode("utf-8")
         (stage / build_bundle.SBOM_NAME).write_bytes(sbom)
         self.sboms[target] = sbom
-        write_receipt(stage, target)
         if mutate is not None:
             mutate(stage)
+        write_receipt(stage, target)
         manifest = manifest_mod.compute_manifest(stage, version=self.version, target=target)
         (stage / manifest_mod.MANIFEST_NAME).write_bytes(canonical_bytes(manifest))
         self.manifests[target] = canonical_bytes(manifest)
