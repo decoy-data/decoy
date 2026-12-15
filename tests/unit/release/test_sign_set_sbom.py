@@ -228,6 +228,7 @@ def test_a_dependency_installed_but_not_listed_is_refused(run: Run) -> None:
         record = stage / SITE / "extra-1.0.dist-info"
         record.mkdir()
         (record / "METADATA").write_text("Metadata-Version: 2.1\nName: extra\nVersion: 1.0\n")
+        (record / "LICENSE").write_text("licence text\n")
 
     _refuses_before_the_key(run, "candidate_sbom_invalid", install_extra)
 

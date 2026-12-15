@@ -641,6 +641,65 @@ def check_payload_clean(stage: Path) -> None:
             raise StepFailed(CODE)
 
 
+def _installed_tags(record: Path) -> frozenset[str]:
+    """The `Tag:` lines of an installed distribution's `WHEEL` file (empty when it has none)."""
+    try:
+        lines = (record / "WHEEL").read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return frozenset()
+    return frozenset(line.partition(":")[2].strip() for line in lines if line.startswith("Tag:"))
+
+
+def _same_bytes(path: Path, expected: Path) -> bool:
+    return path.is_file() and path.read_bytes() == expected.read_bytes()
+
+
+def verify_stage_licences(
+    stage: Path,
+    *,
+    target: str,
+    allowlist: Path | None = None,
+    staged: Path | None = None,
+    policy: Path | None = None,
+) -> None:
+    """The read-only licence check of a stage, from the checkout alone: nothing the stage carries is
+    believed. The runtime row of ``target`` passes; every installed distribution has its reviewed
+    `[[package]]` row; each has a licence text in its own `dist-info` or the reviewed staged text,
+    byte for byte; the staged component texts of the runtime row and of each `[[wheel]]` row whose
+    name, version and tags are installed are in the stage, byte for byte. `licence_gate` runs it after
+    it copied the texts, and `check_review_receipt` runs it again on the stage a key would sign, so an
+    edited stage fails even when its receipt was rewritten to match."""
+    allow, source = allowlist or LICENCES_TOML, staged or STAGED_DIR
+    texts = check_runtime_record(
+        target, allowlist=allow, policy=policy or INSTALL_POLICY, staged=source
+    )
+    check_package_rows(stage, allowlist=allow)
+    installed = {
+        (key.rpartition("-")[0], _version_key(key.rpartition("-")[2])): record
+        for key, record in _distributions(stage)
+    }
+    for row in tomllib.loads(allow.read_text(encoding="utf-8")).get("wheel", []):
+        name, version, _, tags = parse_wheel_filename(row["filename"])
+        record = installed.get((canonicalize_name(name), _version_key(str(version))))
+        if record is not None and _installed_tags(record) == {str(t) for t in tags}:
+            texts += [
+                source / str(c["text"]).partition(":")[2]
+                for c in row.get("components", [])
+                if str(c.get("text", "")).startswith("staged:")
+            ]
+    for key, record in _distributions(stage):
+        if any(_has_text(f) for f in record.rglob("*")):
+            continue
+        reviewed = [f for f in sorted((source / key).glob("*")) if _has_text(f)]
+        if not reviewed or not all(
+            _same_bytes(stage / STAGE_LICENCE_DIR / key / f.name, f) for f in reviewed
+        ):
+            raise StepFailed(CODE)
+    root = stage / STAGE_LICENCE_DIR / COMPONENT_TEXTS
+    if not all(_same_bytes(root / t.parent.name / t.name, t) for t in texts):
+        raise StepFailed(CODE)
+
+
 def write_review_receipt(
     stage: Path,
     *,
@@ -708,9 +767,11 @@ def check_review_receipt(
 ) -> None:
     """Refuse a stage that is not the one the review cleared. Nothing the stage says about itself is
     trusted: the runtime pin, the review data and the payload digest are recomputed from the
-    checkout and from the stage's own files, the receipt's wheels must be exactly the distributions
+    checkout and from the stage's own files, `verify_stage_licences` runs again on the stage (so a
+    rewritten receipt cannot vouch for an edited stage), the receipt's wheels must be exactly the distributions
     installed in the stage (and not empty), and the payload holds no wheel and no `ensurepip`. Run
     before a key signs the stage."""
+    verify_stage_licences(stage, target=target, allowlist=allowlist, staged=staged, policy=policy)
     try:
         receipt = json.loads((stage / RECEIPT_NAME).read_bytes())
         ok = (
@@ -756,6 +817,7 @@ def licence_gate(
     stage_missing_licences(stage, source=source)
     stage_component_texts(stage, texts)
     check_payload_clean(stage)
+    verify_stage_licences(stage, target=target, allowlist=allow, staged=source, policy=policy)
     write_review_receipt(
         stage, target=target, wheels_dir=wheels_dir, allowlist=allow, staged=source, policy=policy
     )

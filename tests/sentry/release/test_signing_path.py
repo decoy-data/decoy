@@ -76,6 +76,16 @@ def test_the_payload_digest_has_one_writer_and_one_checker() -> None:
     ]
 
 
+def test_the_stage_licence_check_has_two_callers_the_gate_and_the_signing_check() -> None:
+    """A rewritten receipt cannot vouch for an edited stage because the signing check re-runs the
+    same read-only licence check the gate ran."""
+    callers = [f"{p.name}:{fn}" for p in _sources() for fn in _callers("verify_stage_licences", p)]
+    assert sorted(callers) == [
+        "stage_licences.py:check_review_receipt",
+        "stage_licences.py:licence_gate",
+    ]
+
+
 def test_the_receipt_is_checked_before_either_signing_path_signs() -> None:
     """`finish_bundle` checks the receipt before it signs, and `sign_set` before it loads the key."""
     finish = ast.parse(BUILD.read_text(encoding="utf-8"))

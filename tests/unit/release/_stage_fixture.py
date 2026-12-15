@@ -214,4 +214,28 @@ def write_receipt(stage: Path, target: str) -> None:
         known = (
             target if target in ("linux-x86_64", "linux-aarch64", "macos-arm64") else "linux-x86_64"
         )
+        # What `licence_gate` copies into a built stage, so the stage passes the read-only check.
+        stage_licences.stage_missing_licences(stage)
+        stage_licences.stage_component_texts(stage, stage_licences.check_runtime_record(known))
         stage_licences.write_review_receipt(stage, target=known, wheels_dir=Path(pool))
+
+
+def licences_with_fixture_dependencies(directory: Path) -> Path:
+    """A copy of `licences.toml` that also lists the made-up dependency of each target (`dep-k-<target>`,
+    plain and with an epoch) as a permissive package. The signing check reads the reviewed
+    `[[package]]` rows of the checkout, and the stages the release tests build by hand hold these
+    dependencies. The committed file is not touched."""
+    from packaging_tools import stage_licences
+
+    from decoy.distribution import targets as targets_mod
+
+    rows = "".join(
+        f'\n[[package]]\nname = "dep-k-{t}"\nversion = "{v}"\nspdx = "MIT"\n'
+        for t in sorted(
+            {"linux-x86_64", "linux-aarch64", "macos-arm64", *targets_mod.SUPPORTED_TARGETS}
+        )
+        for v in ("1.0", "1!2.0")
+    )
+    path = directory / "licences.toml"
+    path.write_bytes(stage_licences.LICENCES_TOML.read_bytes() + rows.encode())
+    return path

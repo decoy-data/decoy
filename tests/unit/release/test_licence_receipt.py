@@ -191,6 +191,35 @@ def test_a_same_version_file_replaced_and_the_manifest_regenerated_refuses_the_k
     assert not list((parts["tmp"] / "signed").glob("*.sig"))
 
 
+def _rewritten(stage: Path, parts) -> None:
+    """The tamperer's second step: a receipt made for the edited stage, so its digest matches."""
+    (stage / sl.RECEIPT_NAME).unlink()
+    sl.write_review_receipt(stage, target="linux-x86_64", wheels_dir=parts["wheels"])
+    _resealed(stage)
+
+
+def test_an_edited_staged_licence_with_a_rewritten_receipt_still_refuses_the_key(
+    parts, monkeypatch
+):
+    stage = _sealed(parts, monkeypatch)
+    text = next(p for p in sorted((stage / sl.STAGE_LICENCE_DIR).rglob("*")) if p.is_file())
+    text.write_bytes(text.read_bytes() + b"edited")
+    _rewritten(stage, parts)
+    sl.check_payload_clean(stage)
+    _refused(CODE, _sign, stage, parts["tmp"])
+    assert not list((parts["tmp"] / "signed").glob("*.sig"))
+
+
+def test_a_removed_installed_licence_with_a_rewritten_receipt_still_refuses_the_key(
+    parts, monkeypatch
+):
+    stage = _sealed(parts, monkeypatch)
+    for text in (stage / SITE).glob("*.dist-info/LICENSE"):
+        text.unlink()
+    _rewritten(stage, parts)
+    _refused(CODE, _sign, stage, parts["tmp"])
+
+
 def test_a_receipt_regenerated_for_another_wheel_set_is_refused(parts, monkeypatch):
     stage = _sealed(parts, monkeypatch)
     receipt = json.loads((stage / sl.RECEIPT_NAME).read_bytes())
