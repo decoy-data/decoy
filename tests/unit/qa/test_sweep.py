@@ -57,15 +57,18 @@ def test_cells_and_encrypted_surfaces_do_not_read_the_refusal_set(planted: str) 
         assert sweep.sweep(captures, NEEDLES, REGISTRY, REFUSAL) == []
 
 
-def test_only_the_run_summary_skips_numeric_only_matches() -> None:
+def test_only_the_run_summary_and_the_evidence_skip_numeric_only_matches() -> None:
     skipped = {s for s, v in REGISTRY.surfaces.items() if not v.numeric_matches}
-    assert skipped == {"stdout"}
+    assert skipped == {"stdout", "evidence-manifests"}
     both = sweep.RefusalSet.build([90210, "Main 90210"])
     # a number next to words is not numeric-only, so it still counts on stdout
     text = b"lives at Main 90210"
     assert sweep.sweep({"c": ("stdout", text)}, NEEDLES, REGISTRY, both)
     assert sweep.sweep({"c": ("stderr", b"zip 90210")}, NEEDLES, REGISTRY, both)
     assert not sweep.sweep({"c": ("stdout", b"zip 90210")}, NEEDLES, REGISTRY, both)
+    # a manifest's row count that equals a planted key is not a leak
+    rows = b'{"row_counts": {"people": 90210}}'
+    assert not sweep.sweep({"m": ("evidence-manifests", rows)}, NEEDLES, REGISTRY, both)
 
 
 @pytest.mark.parametrize("surface", SURFACES)

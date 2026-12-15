@@ -15,6 +15,12 @@ the same user and could in principle search the disk for the witness.
 
 The signature is a fixed phrase from the finding (an error class or message key), never data. The
 result holds a verdict word and no output.
+
+An L4 matrix finding has no phrase in decoy's own output (a leak exits 0). Its repro is the host's
+replay script, which re-runs the cell and prints one verdict line per failed invariant. With
+`replay=True` the witness (decoy ran, with the recorded exit) must still exist, and `signature` is
+the verdict line the script itself prints, such as `recurred I1`. The reason is `recurred` or
+`not recurred`.
 """
 
 from __future__ import annotations
@@ -28,7 +34,7 @@ import shlex
 import signal
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,6 +44,7 @@ from scripts.qa.io import (
     private_scratch_dir,
     publish_private_once,
 )
+from scripts.qa.matrix import cases
 
 TIMEOUT = 120
 # A short signature such as "error" recurs by luck, so it proves nothing.
@@ -184,11 +191,13 @@ def run(
     real: Sequence[str] | None = None,
     folder: Path | None = None,
     timeout: float = TIMEOUT,
+    replay: bool = False,
+    extra_env: Mapping[str, str] | None = None,
 ) -> Result:
     """Run `argv` in a fresh home with the shim first on PATH. `real` is the decoy to attest.
 
     `folder` is the finding's repro folder. The command runs in a private copy of it, so a repro
-    cannot change the original.
+    cannot change the original. `extra_env` is launcher-owned (a pinned case index, an import path).
     """
     real = list(_real_decoy() if real is None else real)
     if not argv or len(signature) < MIN_SIGNATURE:
@@ -216,6 +225,8 @@ def run(
             "PATH": f"{shim_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "HOME": str(home),
             "DECOY_HOME": str(home / "decoy"),
+            **({cases.SHIM_ENV: str(shim_dir / "decoy")} if replay else {}),
+            **(extra_env or {}),
         }
         # A new session lets the timeout kill the whole group, so a grandchild that keeps the
         # pipes open cannot hang the runner.
@@ -231,7 +242,7 @@ def run(
         except OSError:  # the program is missing or not executable
             return Result(False, "invalid")
         try:
-            proc.communicate(timeout=timeout)
+            stdout, _ = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()
@@ -241,19 +252,62 @@ def run(
         return Result(False, "needs-manual-repro")
     if not any(c.get("exit") == recorded_exit for c in calls):
         return Result(False, "wrong-exit")
+    if replay:
+        said = signature in stdout.decode("utf-8", "replace").splitlines()
+        return Result(said, "recurred" if said else "not recurred")
     if not any(c.get("exit") == recorded_exit and signature in str(c.get("output")) for c in calls):
         return Result(False, "signature-missing")
     return Result(True, "reproduced")
 
 
+def _l4(record_file: Path, cases_dir: Path, bundle: Path) -> Result | None:
+    """Verify a stored L4 finding: its case, exit and verdict line come from the validated record,
+    and the host's replay script runs against the pinned case index with the bundle's own decoy.
+    The index path is resolved here, because the child runs in a fresh home. None when the record
+    is not an L4 bug or the bundle has no decoy."""
+    from scripts.qa import findings
+    from scripts.qa.matrix import runner
+
+    record = findings.read_record(record_file.read_text(encoding="utf-8"))
+    binary = runner.bundle_binary(bundle)
+    if (
+        record.get("layer") != "L4"
+        or findings.KINDS[str(record["kind"])].repro != "required"
+        or not binary
+    ):
+        return None
+    env = {
+        "PYTHONPATH": ROOT, runner.CASES_ENV: str(cases_dir.resolve()),
+        runner.BUNDLE_ENV: str(bundle.resolve()),
+    }  # fmt: skip
+    return run(
+        cases.replay_argv(str(record["coordinate"])), int(record["exit"]),  # type: ignore[call-overload]
+        str(record["signature"]), real=[str(binary)], replay=True, extra_env=env,
+    )  # fmt: skip
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--recorded-exit", type=int, required=True)
-    ap.add_argument("--signature", required=True)
+    ap.add_argument("--recorded-exit", type=int)
+    ap.add_argument("--signature")
+    ap.add_argument("--record", type=Path, help="a stored L4 finding record (with --cases)")
+    ap.add_argument("--cases", type=Path, help="the pinned case index folder of the pass")
+    ap.add_argument("--bundle", type=Path, help="the release bundle the pass ran (with --record)")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
-    cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
-    result = run(cmd, args.recorded_exit, args.signature, real=_real_decoy())
+    if args.record is not None:
+        ready = args.cases is not None and args.bundle is not None
+        result = _l4(args.record, args.cases, args.bundle) if ready else None
+        if result is None:
+            sys.stderr.write(
+                "not run: an L4 record, its case index folder and its bundle are needed\n"
+            )
+            return 2
+    else:
+        if args.recorded_exit is None or args.signature is None:
+            ap.error("--recorded-exit and --signature are needed without --record")
+        cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
+        result = run(cmd, args.recorded_exit, args.signature, real=_real_decoy())
     sys.stdout.write(f"{result.reason}\n")
     if result.reproduced:
         return 0

@@ -28,7 +28,7 @@ _DELIMITED: dict[str, tuple[str, str, str, bool]] = {
     "tsv": ("\t", "utf-8", "\n", False),
 }
 FORMATS = (*_DELIMITED, "parquet", "parquet-dict", "fixed-width", "duckdb")
-_EXT = {"tsv": "tsv", "parquet": "parquet", "parquet-dict": "parquet", "fixed-width": "fwf"}
+EXT = {"tsv": "tsv", "parquet": "parquet", "parquet-dict": "parquet", "fixed-width": "fwf"}
 
 
 def _cell(value: object, kind: str, embed_newline: bool) -> str:
@@ -144,7 +144,7 @@ def render(tables: list[Table], fmt: str, item_id: str) -> dict[str, bytes]:
     files: dict[str, bytes] = {}
     for t in tables:
         if fmt in _DELIMITED:
-            files[f"{t.name}.{_EXT.get(fmt, 'csv')}"] = delimited(t, fmt)
+            files[f"{t.name}.{EXT.get(fmt, 'csv')}"] = delimited(t, fmt)
         elif fmt.startswith("parquet"):
             files[f"{t.name}.parquet"] = parquet(t, fmt == "parquet-dict")
         elif fmt == "fixed-width":

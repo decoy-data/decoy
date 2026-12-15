@@ -29,6 +29,7 @@ else:
     import tomli as tomllib
 
 from scripts.qa import checklist, findings, io, passes, results, submission, textio
+from scripts.qa.matrix import cases
 from scripts.qa.textio import Refused
 
 CHARTER = re.compile(r"[a-z0-9][a-z0-9-]{1,63}")
@@ -36,7 +37,7 @@ _CHARTER_PERSONA = re.compile(r"p([1-9][0-9]?)-")
 # Which submission types a tester may send. Only the CI persona hands in a workflow, and only the
 # checklist and doc-walk charters hand in a results sheet.
 WORKFLOW_PERSONA = "P3"
-SHEET_CHARTERS = frozenset({"checklist-pass", "doc-walk"})
+SHEET_CHARTERS = frozenset({"checklist-pass", "doc-walk", "matrix-runner"})
 BINDING = ".run-pass-dir"  # in the findings pass folder: the run pass folder it belongs to
 SESSION_FILE = "session.toml"
 
@@ -238,6 +239,8 @@ def scope_for(config: SessionConfig, pass_dir: Path, ident: str) -> results.Scop
     context = config.context
     if submission.CHECK_RESULTS not in config.allowed:
         raise SessionRecordError("this session may not send sheets")
+    if context.layer == "L4":  # the keys are the cells of the run list the runner pinned
+        return sheet_scope(config, Path(pass_dir), ident, cases.pinned_cells(pass_dir), ())
     bad = None
     try:
         assignments = (

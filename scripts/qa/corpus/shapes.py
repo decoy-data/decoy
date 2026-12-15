@@ -280,15 +280,27 @@ def wide(c: _Ctx, rows: int) -> Built:
     return Built([Table("wide", cols)])
 
 
-def free_text(c: _Ctx, rows: int) -> Built:
+def _bodies(c: _Ctx, rows: int) -> list[str]:
     f, ln = c.pick(rows, len(_FIRST)), c.pick(rows, len(_LAST))
     marks = c.mk.take(rows)
-    body = [
+    return [
         f"{m} Hi, this is {_FIRST[a]} {_LAST[b]}. Write to {_FIRST_ASCII[a]}.{_LAST_ASCII[b]}"
         f"@example.invalid or call 555-01{i % 100:02d}."
         for i, (m, a, b) in enumerate(zip(marks, f, ln))
     ]
+
+
+def free_text(c: _Ctx, rows: int) -> Built:
+    body = _bodies(c, rows)
     return Built([Table("messages", [_col("id", "int", _ids(rows)), _col("body", "text", body)])])
+
+
+def parent_child_text(c: _Ctx, rows: int) -> Built:
+    """A parent and child pair whose child also holds free text: the one fixture for a cell that
+    needs both a foreign key chain (a subset) and free text (`text_redact`)."""
+    built = parent_child(c, rows)
+    built.tables[1].columns.append(_col("body", "text", _bodies(c, rows)))
+    return built
 
 
 def dates(c: _Ctx, rows: int) -> Built:
@@ -349,6 +361,7 @@ BUILDERS: dict[str, Callable[[_Ctx, int], Built]] = {
     "fk_cycle": fk_cycle,
     "wide": wide,
     "free_text": free_text,
+    "parent_child_text": parent_child_text,
     "dates": dates,
     "heavy_nulls": heavy_nulls,
     "null_constant": null_constant,

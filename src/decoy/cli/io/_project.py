@@ -14,6 +14,7 @@ import errno
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 import yaml
 
@@ -25,11 +26,13 @@ from decoy.cli.io._layout_errors import (
     PROJECT_NOT_FOUND,
     LayoutWarning,
 )
+from decoy.cli.io._pointer import _LATEST_FILE, _LATEST_LINK, lock_name
 from decoy.cli.io._small_file import UnsafeFileError, read_small_file
 
 MARKER_NAME = "decoy.yaml"
 MARKER_KIND = "decoy-project/v1"
 DECOY_DIR = ".decoy"
+GITIGNORE_NAME = ".gitignore"  # the one spelling, for `.decoy/` and for `out/`
 MAX_MARKER_BYTES = 64 * 1024
 # What the local record library keeps out of git; records and baselines stay committable.
 DECOY_DIR_GITIGNORE = "scratch/\nlogs/\nlibrary/index.sqlite\nlibrary/tmp/\nlibrary/quarantine/\n"
@@ -240,7 +243,7 @@ def write_decoy_gitignore(folder: Path) -> tuple[LayoutWarning, ...]:
     An existing `.gitignore` is kept (the user may have edited it); one that cannot be written
     is a warning, not a failure.
     """
-    target = folder / ".gitignore"
+    target = folder / GITIGNORE_NAME
     problem = False
     try:
         _create_once(target, DECOY_DIR_GITIGNORE.encode())
@@ -249,3 +252,42 @@ def write_decoy_gitignore(folder: Path) -> tuple[LayoutWarning, ...]:
     if problem:
         return (GITIGNORE_WRITE_FAILED.warning(path=target),)
     return ()
+
+
+# The names the project layout keeps itself, not outputs: the one inventory of them. `prepare_out`,
+# the claim writer and the run-output list take their names from `layout_files`, as does a reader
+# of a project tree (the QA matrix runner). No other code spells them.
+CLAIM_NAME = "PIPELINE"
+
+
+class LayoutNames(NamedTuple):
+    """The names the layout itself keeps, not outputs, for the run `run_id`."""
+
+    gitignore: str  # in `out/`
+    claim: str  # in `out/<name>/`, as are the rest
+    latest: str
+    link: str
+    latest_lock: str
+    run_lock: str
+
+    @property
+    def in_out(self) -> frozenset[str]:
+        return frozenset({self.gitignore})
+
+    @property
+    def standing(self) -> frozenset[str]:
+        """The names of `out/<name>/` that outlive a run."""
+        return frozenset({self.claim, self.latest, self.link, self.latest_lock})
+
+    @property
+    def in_pipeline(self) -> frozenset[str]:
+        return self.standing | {self.run_lock}
+
+
+def layout_files(run_id: str) -> LayoutNames:
+    """The one inventory of the layout's own names. The writers, the run-output list and a reader
+    of a project tree all take them from here, so no other code spells them."""
+    return LayoutNames(
+        GITIGNORE_NAME, CLAIM_NAME, _LATEST_FILE, _LATEST_LINK,
+        lock_name(_LATEST_FILE), lock_name(run_id),
+    )  # fmt: skip

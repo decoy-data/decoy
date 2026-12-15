@@ -29,8 +29,9 @@ from scripts.qa.passes import (
     PassSpec,
     SavedPass,
     Tester,
+    check_bundle,
+    check_corpus,
     check_spec,
-    corpus_hashes,
     read_saved,
 )
 from scripts.qa.sandbox import Result, SandboxError, argv, check_module_copies, run_command
@@ -69,12 +70,6 @@ def _check_image(run: Run, image: str) -> None:
     check_module_copies(got.out)
 
 
-def _check_bundle(run: Run, bundle: Path, cli_version: str) -> None:
-    shown = run([str(Path(bundle) / "decoy"), "--version"], timeout=30)
-    if shown.code != 0 or shown.out.decode("utf-8", "replace").strip() != f"decoy {cli_version}":
-        raise Refused("the bundle is not the CLI version of the pass spec")
-
-
 def launch_line(
     saved: SavedPass, tester: Tester, folder: Path, *, findings_root: Path, image: str,
     bundle: Path, time_box: int, dist: Path | None,
@@ -92,23 +87,6 @@ def launch_line(
     if dist is not None:
         parts += ["--dist", str(dist)]
     return shlex.join(parts)
-
-
-def _check_corpus(saved: SavedPass, folder: Path) -> None:
-    """The pass's corpus copies hold exactly the files `init` verified, byte for byte."""
-    manifest = {i.id: i for i in load_manifest(findings.MANIFEST)}
-    for item_id in saved.spec.corpus_items:
-        bad = False
-        try:
-            names = list(saved.corpus[item_id])
-            bad = (
-                corpus_hashes(manifest[item_id], folder / findings.CORPUS_COPY, names)
-                != saved.corpus[item_id]
-            )
-        except (KeyError, ValueError, OSError):
-            bad = True
-        if bad:
-            raise Refused(f"corpus item {item_id} is not what init verified")
 
 
 def preflight(
@@ -131,10 +109,10 @@ def preflight(
     check_spec(spec, load_manifest(findings.MANIFEST))
     if spec.pass_id != pass_id or set(saved.testers) != {t.id for t in spec.testers}:
         raise Refused("the saved pass is not the pass named")
-    _check_corpus(saved, folder)
+    check_corpus(saved, folder)
     _check_proxy(run)
     _check_image(run, image)
-    _check_bundle(run, bundle, spec.cli_version)
+    check_bundle(run, Path(bundle) / "decoy", spec.cli_version)
     _check_testers(spec, findings_root, dist)
     token = tokenfile.read_token(token_path)  # refuses a wrong mode, owner or folder
     ScanInputs.load(folder, token)  # needles and refusal set load and are not empty

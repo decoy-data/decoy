@@ -21,7 +21,6 @@ from typing import TYPE_CHECKING
 
 from decoy.cli.io._batch import JOURNAL_NAME
 from decoy.cli.io._layout import (
-    _CLAIM_NAME,
     has_placed_output,
     is_placed_relative,
     names_a_file_inside,
@@ -29,7 +28,8 @@ from decoy.cli.io._layout import (
     side_file_name,
 )
 from decoy.cli.io._layout_errors import Label, Phrase
-from decoy.cli.io._pointer import _LATEST_FILE, _LATEST_LINK, lock_name
+from decoy.cli.io._pointer import lock_name
+from decoy.cli.io._project import layout_files
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._side_lock import SideFile, resolved
 
@@ -159,21 +159,21 @@ def _lock_beside(out: RunOutput) -> RunOutput:
 
 def _layout_outputs(base: Path, *, strict: bool) -> list[RunOutput]:
     """What the project layout writes around a run folder `base` (`out/<name>/<run-id>`)."""
-    pipeline = base.parent
+    pipeline, names = base.parent, layout_files(base.name)
     found = [
-        pipeline.parent / ".gitignore",
-        pipeline / _CLAIM_NAME,
-        pipeline / _LATEST_FILE,
+        pipeline.parent / names.gitignore,
+        pipeline / names.claim,
+        pipeline / names.latest,
         base,
     ]
     if os.name == "posix":
-        found.insert(3, pipeline / _LATEST_LINK)
+        found.insert(3, pipeline / names.link)
         # The engine's pointer lock stays in place after every swap.
-        found.insert(4, pipeline / lock_name(_LATEST_FILE))
+        found.insert(4, pipeline / names.latest_lock)
     if strict:
         # Only the engine's stage makes these: the run folder's lock and its descriptor member,
         # and the verdict of a run that delivers nothing, under its own leaf lock (AT-59).
-        found.append(pipeline / lock_name(base.name))
+        found.append(pipeline / names.run_lock)
         found.extend(base / name for name in _bound_unit_names())
         report = pipeline / not_delivered_report_name(base.name)
         found.extend((report, report.with_name(lock_name(report.name))))
@@ -252,6 +252,6 @@ def _report_sibling(name: str) -> bool:
 
 def in_flight_name(name: str) -> bool:
     """Whether `name`, found in `out/<name>/` while a delivery is open, is a known shape."""
-    if name in {_CLAIM_NAME, _LATEST_FILE, _LATEST_LINK, lock_name(_LATEST_FILE)}:
+    if name in layout_files("").standing:
         return True
     return is_run_id(name) or _STAGE_SIBLING.fullmatch(name) is not None or _report_sibling(name)

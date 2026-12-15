@@ -129,17 +129,7 @@ class Publisher:
 def record_event(pub: Publisher, event: str, step: str, count: int = 1) -> None:
     """One harness event, create-once. A taken id means an earlier session: the next free one."""
     paths = pub.paths
-    n = 1
-    while True:
-        try:
-            findings.write_event(
-                pub.findings_root, paths.pass_id, derived_ids.event_id(paths.tester, event, n),
-                event, paths.tester, step, count,
-            )  # fmt: skip
-        except FileExistsError:
-            n += 1
-            continue
-        return
+    findings.write_next_event(pub.findings_root, paths.pass_id, paths.tester, event, step, count)
 
 
 def read_inbox(inbox: Path) -> tuple[dict[str, bytes], int]:
