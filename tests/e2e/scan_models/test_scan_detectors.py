@@ -211,7 +211,33 @@ def test_an_unavailable_ner_model_refuses_with_its_install_hint(
     expected = hint(
         ModelStatus("ner", "en_core_web_sm", False, None, None, refused.reason, "import")
     )
-    assert doc["hint"] == expected and expected.startswith("run `")
+    assert doc["hint"] == expected == "run `decoy models install ner`."
+
+
+@pytest.mark.parametrize("json_", [True, False], ids=["json", "human"])
+def test_report_integrity_refuses_an_unavailable_ner_model_with_the_install_hint(
+    json_: bool, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import click
+    from decoy_engine import ModelStatus
+
+    from decoy.cli.io import report_detectors
+    from decoy.ui.output import setup_output
+
+    refused = ModelStatus("ner", "en_core_web_sm", False, None, None, "ner_unavailable", "import")
+    config = {"post_scan": {"detectors": ["regex", "ner"]}}
+    with (
+        mock.patch("decoy.cli.io._integrity_report._load", return_value=(None, refused)),
+        pytest.raises((click.exceptions.Exit, SystemExit)) as raised,
+    ):
+        report_detectors(setup_output(json_, False, False), config, {})
+    assert getattr(raised.value, "exit_code", getattr(raised.value, "code", None)) == 1
+    out, err = capsys.readouterr()
+    if json_:
+        doc = json.loads(out)
+        assert (doc["code"], doc["hint"]) == ("ner_unavailable", "run `decoy models install ner`.")
+    else:
+        assert "hint: run `decoy models install ner`." in _flat(err)
 
 
 def test_a_disabled_classifier_names_its_reason_and_hint(

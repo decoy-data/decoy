@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy import _native_gate, _resources
-from decoy._safe_messages import SafeMessageError, label_of, legacy_text, message_of
+from decoy._safe_messages import SafeMessageError, fallback_text, label_of, message_of
 from decoy.cli.gate import GateFinding
 from decoy.cli.io import (
     DuckDBSourceError,
@@ -81,7 +81,7 @@ class RunRefusal(SafeMessageError):
         return message_of(self) or label_of(self)
 
 
-_PARAMETER_FALLBACK = legacy_text("invalid command-line parameter.")
+_PARAMETER_FALLBACK = fallback_text("invalid command-line parameter.")
 
 
 def parameter_fallback_text() -> "SafeText":

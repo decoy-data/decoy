@@ -19,7 +19,7 @@ from typer.core import TyperCommand, TyperGroup
 
 from decoy import __version__
 from decoy._env_flags import safe_env_flag
-from decoy._safe_messages import legacy_text, message_of
+from decoy._safe_messages import fallback_text, legacy_text, message_of
 from decoy.cli.ci import ci_app
 from decoy.cli.cockpit import DOCTOR_EPILOG, doctor
 from decoy.cli.demo import DEMO_EPILOG
@@ -399,8 +399,10 @@ def _is_closed_pipe(exc: Exception) -> bool:
     return isinstance(exc, OSError) and exc.errno == errno.EPIPE
 
 
-_VERBOSE_HINT = legacy_text("rerun with --verbose for the full traceback.")
-_VERBOSE_NOTE = legacy_text("(--verbose: traceback below; diagnostic output may contain row data)")
+_VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
+_VERBOSE_NOTE = fallback_text(
+    "(--verbose: traceback below; diagnostic output may contain row data)"
+)
 
 
 def _debug_on() -> bool:

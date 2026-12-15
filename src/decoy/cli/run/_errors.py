@@ -14,6 +14,7 @@ from decoy._safe_messages import (
     carries_message,
     checked,
     coded,
+    fallback_text,
     label_of,
     legacy_text,
     message_of,
@@ -72,7 +73,7 @@ def config_caused_generation_codes() -> frozenset[str]:
 _CAPACITY_HINT = legacy_text(
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
-_VERBOSE_HINT = legacy_text("rerun with --verbose for the full traceback.")
+_VERBOSE_HINT = fallback_text("rerun with --verbose for the full traceback.")
 
 
 class OutDirUsageError(LayoutError):

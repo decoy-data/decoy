@@ -19,10 +19,13 @@ from typing import TYPE_CHECKING, cast
 import typer
 
 from decoy._safe_messages import (
+    FallbackText,
+    LegacyText,
+    checked_fallback,
     engine_text_or,
     fallback_of,
+    fallback_text,
     joined,
-    legacy_text,
     message_of,
     store_builder,
     token_text,
@@ -36,8 +39,8 @@ USAGE_CODE = "cli.usage"
 _MAX_WORDS = 40
 _MAX_SUGGESTIONS = 3
 # Shown when the engine cannot build typed text. Plain strings: no engine is needed to write them.
-_FIXED_MESSAGE = legacy_text("Invalid command line.")
-_FIXED_HINT = legacy_text("see --help for this command")
+_FIXED_MESSAGE = fallback_text("Invalid command line.")
+_FIXED_HINT = fallback_text("see --help for this command")
 
 
 def safe_text_class() -> "type[SafeText]":
@@ -61,10 +64,11 @@ class TypedBadParameter(typer.BadParameter):
         self,
         text: object,
         *,
-        fallback: str = _FIXED_MESSAGE,
+        fallback: FallbackText | LegacyText | str = _FIXED_MESSAGE,
         ctx: typer.Context | None = None,
         param_hint: str | None = None,
     ) -> None:
+        fallback = checked_fallback(fallback, site="TypedBadParameter.fallback")
         # Only a builder is text. It runs here, behind `message_of`, so `.message` (which Click's
         # prompt retry prints) is the real text with the engine and `fallback` without it.
         kept = None
@@ -218,7 +222,11 @@ def _typed_usage_text(exc: BaseException, command: object) -> "tuple[SafeText, S
     return cast("SafeText", text.const("Too many arguments for this command")), _hint()
 
 
-def usage_text(exc: BaseException, command: object) -> "tuple[SafeText | str, SafeText | str]":
+def usage_text(
+    exc: BaseException, command: object
+) -> (
+    "tuple[SafeText | FallbackText | LegacyText | str, SafeText | FallbackText | LegacyText | str]"
+):
     """`(message, hint)` for a usage error. `command` is the Click command that failed.
 
     Without the engine the pair is one fixed sentence and one fixed hint (the error's own fixed

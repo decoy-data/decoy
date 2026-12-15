@@ -23,7 +23,7 @@ from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
-from decoy._safe_messages import LegacyText, checked_or_legacy_str, render
+from decoy._safe_messages import FallbackText, LegacyText, checked_or_legacy_str, render
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -255,8 +255,8 @@ def emit_crash_document(command: str, message: str | LegacyText, *, code: str) -
 def emit_crash_text(
     message: str | LegacyText,
     *,
-    hint: str | LegacyText,
-    traceback_note: str | LegacyText | None = None,
+    hint: str | FallbackText | LegacyText,
+    traceback_note: str | FallbackText | LegacyText | None = None,
 ) -> None:
     """Write a crash's human lines to stderr as plain text, with no Rich.
 

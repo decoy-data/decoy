@@ -50,6 +50,19 @@ class _Marked(str):
 
 
 @final
+class FallbackText(_Marked):
+    """Fixed engine-free error text, written as a literal. Only `fallback_text` builds one.
+
+    Unlike `LegacyText` it is permanent: it is how an error still says something when the engine
+    cannot load. Every sink check passes it."""
+
+    __slots__ = ()
+
+    def __reduce__(self) -> tuple[Callable[[str], str], tuple[str]]:
+        return (fallback_text, (str(self),))
+
+
+@final
 class LegacyText(_Marked):
     """Plain error text that a command has not typed yet. Only `legacy_text` builds one."""
 
@@ -68,11 +81,24 @@ def legacy_text(value: str | SafeText) -> LegacyText | SafeText:
         return LegacyText(value, _KEY)
     if kind is LegacyText:
         return value
+    if kind is FallbackText:
+        return LegacyText(str(value), _KEY)
     from decoy_engine.safe_output import SafeText
 
     if kind is SafeText:
         return value
     raise TypeError("legacy_text takes a str")
+
+
+def fallback_text(value: str) -> FallbackText:
+    """Mint fixed engine-free text. Pass a string literal: the scanner rejects any other argument.
+    An exact `FallbackText` is returned as it is; anything else is a `TypeError`. Imports no engine."""
+    kind = type(value)
+    if kind is str:
+        return FallbackText(value, _KEY)
+    if kind is FallbackText:
+        return value
+    raise TypeError("fallback_text takes a str")
 
 
 def is_legacy(value: object) -> bool:
@@ -176,13 +202,29 @@ def checked_or_legacy_str(
     A `LegacyText` always passes. An exact plain `str` passes too, unless the test switch is on:
     then it is a sink miss (`SinkMissError`), so a test finds the producer that skipped its mint."""
     kind = type(value)
-    if kind is LegacyText:
-        return cast("LegacyText", value)
+    if kind is LegacyText or kind is FallbackText:
+        return cast("LegacyText | FallbackText", value)
     if kind is str:
         if _strict_plain_text():
             raise SinkMissError(site)
         return cast(str, value)
     return checked(value, site=site, exc=exc)
+
+
+def checked_fallback(value: object, *, site: str) -> FallbackText | LegacyText | str:
+    """The one check of a fallback sentence, run where it enters an error.
+
+    An exact plain `str` comes first: with the test switch on it is a `SinkMissError`, else it is
+    returned as it is (until the plain arm goes). An exact `FallbackText` or `LegacyText` passes.
+    Anything else is a `TypeError`. `is_legacy` is not used: it is true for a plain `str`."""
+    kind = type(value)
+    if kind is str:
+        if _strict_plain_text():
+            raise SinkMissError(site)
+        return cast(str, value)
+    if kind is FallbackText or kind is LegacyText:
+        return cast("FallbackText | LegacyText", value)
+    raise TypeError("a fallback is built with fallback_text")
 
 
 def render(text: SafeText | str) -> str:
@@ -342,7 +384,7 @@ def atomic_write_text(code: str, number: int | None) -> SafeText:
 _FIELD = "_safe_message"
 _BUILDER = "_safe_builder"
 _FALLBACK = "_safe_fallback"
-_DEFAULT_FALLBACK = legacy_text("Operation failed.")
+_DEFAULT_FALLBACK = fallback_text("Operation failed.")
 # What a missing, broken or partly installed engine can raise at import or when text is rendered:
 # a missing module, an OSError from a native dependency, a truncated module (SyntaxError), a bad
 # build, a missing table key. The set `record_sink_miss` guards, plus SyntaxError.
@@ -395,18 +437,20 @@ def built_or_none(build: Callable[[], object]) -> SafeText | None:
     return cast("SafeText", value) if type(value) is SafeText else None
 
 
-def store_builder(exc: BaseException, builder: Callable[[], object], fallback: str) -> None:
+def store_builder(
+    exc: BaseException, builder: Callable[[], object], fallback: FallbackText | LegacyText | str
+) -> None:
     """Keep a zero-argument text builder on `exc`, run when the text is first shown.
 
     `fallback` is the one fixed engine-free sentence shown when the builder cannot run."""
     exc.__dict__[_BUILDER] = builder
-    exc.__dict__[_FALLBACK] = fallback
+    exc.__dict__[_FALLBACK] = checked_fallback(fallback, site="store_builder")
 
 
-def fallback_of(exc: BaseException) -> LegacyText | str | None:
+def fallback_of(exc: BaseException) -> FallbackText | LegacyText | str | None:
     """The fixed engine-free sentence `exc` was raised with, else `None`."""
     value = getattr(exc, "__dict__", {}).get(_FALLBACK)
-    return value if is_legacy(value) else None
+    return value if type(value) is FallbackText or is_legacy(value) else None
 
 
 def engine_text_or(build: Callable[[], _T], fixed: _T) -> _T:
@@ -449,8 +493,13 @@ class SafeMessageError(Exception):
     engine in its own `__init__` (`tests/sentry/cli_text/test_safe_message_error_shape.py`)."""
 
     def __init__(
-        self, text: object, *, site: str | None = None, fallback: str = _DEFAULT_FALLBACK
+        self,
+        text: object,
+        *,
+        site: str | None = None,
+        fallback: FallbackText | LegacyText | str = _DEFAULT_FALLBACK,
     ) -> None:
+        fallback = checked_fallback(fallback, site="SafeMessageError.fallback")
         if callable(text):
             store_builder(self, text, fallback)
             super().__init__(fallback)
@@ -460,7 +509,7 @@ class SafeMessageError(Exception):
         super().__init__(*(() if kept is None else (str(kept),)))
 
     @property
-    def shown(self) -> SafeText | str:
+    def shown(self) -> SafeText | FallbackText | LegacyText | str:
         """The typed text, or the fixed fallback literal."""
         return message_of(self) or self.__dict__.get(_FALLBACK, _DEFAULT_FALLBACK)
 
