@@ -70,7 +70,7 @@ def _bad_program(tmp_path: Path) -> Path:
     return path
 
 
-def _unconvertible_yaml(tmp_path: Path) -> Path:
+def _unconvertible_yaml(tmp_path: Path, extra_path: str = "e.parquet") -> Path:
     src = tmp_path / "in.csv"
     src.write_text("email\na@example.invalid\n", encoding="utf-8")
     cfg = {
@@ -78,7 +78,7 @@ def _unconvertible_yaml(tmp_path: Path) -> Path:
         "global_settings": {"seed": 42},
         "sources": {
             "people": csv_source(src),
-            "extra": {"type": "file", "format": "parquet", "path": "e.parquet"},
+            "extra": {"type": "file", "format": "parquet", "path": extra_path},
         },
         "tables": [
             {

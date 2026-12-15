@@ -102,10 +102,6 @@
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 4
   },
-  "src/decoy/cli/lang/_convert.py::_to_decoy::2396085b1dd7": {
-   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
-   "max": 1
-  },
   "src/decoy/cli/lang/_shared.py::config_problems::27ec45594be3": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 2

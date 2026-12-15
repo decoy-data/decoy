@@ -22,11 +22,13 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy._config_file import ConfigFileError, config_refusal
-from decoy._safe_messages import checked_or_legacy_str, legacy_text
+from decoy._safe_messages import LegacyText, checked_or_legacy_str, legacy_text, render
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
 
 if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
+
     from decoy.lang import LangError
 
 
@@ -35,17 +37,11 @@ class Problem:
     """One reason a command refuses: a registry code, a value-free message, and an optional fix."""
 
     code: str
-    message: str
-    hint: str | None = None
+    message: "SafeText | LegacyText | str"
+    hint: "SafeText | LegacyText | str | None" = None
 
     # The adapters below mint the plain text they produce. Text already checked passes through,
     # so a new plain `Problem(...)` is a sink miss under the strict switch.
-
-    def as_json(self) -> dict[str, JsonValue]:
-        out: dict[str, JsonValue] = {"code": self.code, "message": self.message}
-        if self.hint:
-            out["hint"] = self.hint
-        return out
 
 
 def _placed(message: str, line: int | None, column: int | None) -> str:
@@ -81,10 +77,17 @@ def refuse(
 
     `--json` writes one error object for the first problem with all of them under `problems`;
     the other modes print one `error:` line each."""
+    entries: list[dict[str, JsonValue]] = []
     for p in problems:  # every problem reaches a sink, the later ones through `context`
-        checked_or_legacy_str(p.message, site="refuse_problem")
+        entry: dict[str, JsonValue] = {
+            "code": p.code,
+            "message": render(checked_or_legacy_str(p.message, site="refuse_problem")),
+        }
         if p.hint is not None:
-            checked_or_legacy_str(p.hint, site="refuse_problem")
+            hint = render(checked_or_legacy_str(p.hint, site="refuse_problem"))
+            if hint:
+                entry["hint"] = hint
+        entries.append(entry)
     first = problems[0]
     if state.mode is OutputMode.json:
         emit_error(
@@ -93,7 +96,7 @@ def refuse(
             first.message,
             code=first.code,
             hint=first.hint,
-            context={"problems": [p.as_json() for p in problems]},
+            context={"problems": entries},
         )
     else:
         for p in problems:

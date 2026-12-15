@@ -23,7 +23,7 @@ from decoy._config_file import (
     load_pipeline,
     read_decoy_text,
 )
-from decoy._safe_messages import legacy_text
+from decoy._safe_messages import checked, legacy_text
 from decoy.cli.gate import GateFinding, run_config_gate
 from decoy.cli.io import LayoutError, find_project, other_member_file
 from decoy.cli.lang._shared import Problem, publish_text, refuse, refuse_read
@@ -198,4 +198,4 @@ def _to_decoy(pipeline: PipelineFile) -> tuple[str | None, list[Problem]]:
         refusal = exc
     # Built after the handler closes, so the refusal carries no `__context__`.
     diagnostic = refusal.diagnostic
-    return None, [Problem(diagnostic.code, legacy_text(diagnostic.message))]
+    return None, [Problem(diagnostic.code, checked(diagnostic.text, site="lang.convert"))]
