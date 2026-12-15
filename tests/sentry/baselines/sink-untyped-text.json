@@ -98,7 +98,19 @@
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
   },
-  "src/decoy/cli/lang/_shared.py::Problem.__post_init__::d5de5d74f048": {
+  "src/decoy/cli/lang/_convert.py::_gate_problem::da2f5ed6d0a3": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 4
+  },
+  "src/decoy/cli/lang/_convert.py::_to_decoy::2396085b1dd7": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/lang/_shared.py::config_problems::27ec45594be3": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 2
+  },
+  "src/decoy/cli/lang/_shared.py::lang_problems::3ab8e55655a2": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 2
   },
@@ -111,6 +123,10 @@
    "max": 2
   },
   "src/decoy/cli/models/_status.py::<_PACK_HINT>::25d77141ebe7": {
+   "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
+   "max": 1
+  },
+  "src/decoy/cli/models/_status.py::hint::9532af5fb41d": {
    "reason": "plain error text not yet typed at its source, recorded when the legacy text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text and delete this entry, never raise it",
    "max": 1
   },

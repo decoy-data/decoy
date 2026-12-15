@@ -280,3 +280,23 @@ def test_r11c_a_verbose_crash_writes_the_note_before_the_traceback(capsys) -> No
     lines = capsys.readouterr().err.splitlines()
     assert lines[2] == "(--verbose: traceback below; diagnostic output may contain row data)"
     assert any("RuntimeError" in line for line in lines[3:])
+
+
+# ---- a new plain Problem is a sink miss; the adapters mint what they produce -----------------------
+
+
+def test_a_plain_problem_reaches_refuse_and_is_a_sink_miss() -> None:
+    from decoy.cli.lang._shared import Problem, refuse
+
+    with pytest.raises(SinkMissError):
+        refuse(_state(), "fmt", [Problem("code.x", "plain text")])
+
+
+def test_a_marked_problem_reaches_refuse_with_its_text(capsys) -> None:
+    import typer
+
+    from decoy.cli.lang._shared import Problem, refuse
+
+    with pytest.raises(typer.Exit):
+        refuse(_state(), "fmt", [Problem("code.x", legacy_text("marked"), legacy_text("fix"))])
+    assert capsys.readouterr().err.splitlines()[:2] == ["error: [code.x] marked", "  hint: fix"]

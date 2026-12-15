@@ -38,12 +38,8 @@ class Problem:
     message: str
     hint: str | None = None
 
-    def __post_init__(self) -> None:
-        # The one constructor of a problem: every message and hint here is old plain text until
-        # the lang commands are typed.
-        object.__setattr__(self, "message", legacy_text(self.message))
-        if self.hint is not None:
-            object.__setattr__(self, "hint", legacy_text(self.hint))
+    # The adapters below mint the plain text they produce. Text already checked passes through,
+    # so a new plain `Problem(...)` is a sink miss under the strict switch.
 
     def as_json(self) -> dict[str, JsonValue]:
         out: dict[str, JsonValue] = {"code": self.code, "message": self.message}
@@ -62,7 +58,9 @@ def lang_problems(failure: "LangError") -> list[Problem]:
     """A compile or format failure as problems, in source order."""
     return [
         Problem(
-            d.code, _placed(d.message, d.span and d.span.line, d.span and d.span.column), d.hint
+            d.code,
+            legacy_text(_placed(d.message, d.span and d.span.line, d.span and d.span.column)),
+            None if d.hint is None else legacy_text(d.hint),
         )
         for d in failure.diagnostics
     ]
@@ -70,7 +68,10 @@ def lang_problems(failure: "LangError") -> list[Problem]:
 
 def config_problems(failure: ConfigFileError) -> list[Problem]:
     """A loader refusal as problems; `ConfigProblem.text` leads with the place when it has one."""
-    return [Problem(p.code, p.text, p.hint) for p in failure.problems]
+    return [
+        Problem(p.code, legacy_text(p.text), None if p.hint is None else legacy_text(p.hint))
+        for p in failure.problems
+    ]
 
 
 def refuse(

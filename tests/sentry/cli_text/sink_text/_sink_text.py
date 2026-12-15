@@ -30,7 +30,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from tests.sentry.io_policy._calls import Bindings, bindings, qualified
+from tests.sentry.io_policy import Bindings, bindings, leaf, qualified
 
 ROOT = Path(__file__).resolve().parents[4]
 SRC = ROOT / "src" / "decoy"
@@ -305,7 +305,7 @@ TABLE_B = (
     Row(_GATE, "GateFinding.text", ("self.message",), "check"),
     Row(_GATE, "GateFinding.__post_init__", ("self.hint",), "check"),
 )
-CHECKERS = frozenset({"checked", "checked_or_legacy_str"})
+CHECKERS = frozenset({"decoy._safe_messages.checked", "decoy._safe_messages.checked_or_legacy_str"})
 
 
 def _find(tree: ast.Module, qualname: str) -> ast.AST | None:
@@ -322,9 +322,13 @@ def _find(tree: ast.Module, qualname: str) -> ast.AST | None:
     return scope
 
 
-def _callee(call: ast.Call) -> str | None:
-    f = call.func
-    return f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+def _is_wanted(call: ast.Call, via: str, bound: Bindings) -> bool:
+    """A call of the checker by its qualified import name, or of the named delegate.
+
+    The checker is matched on what it resolves to, so `other.checked(x)` is not the checker."""
+    if via == "check":
+        return qualified(call, bound) in CHECKERS
+    return leaf(call, bound) == via
 
 
 def _reaches(call: ast.Call, param: str) -> bool:
@@ -344,8 +348,10 @@ def table_b_problems(trees: dict[str, ast.Module]) -> list[str]:
         if node is None:
             out.append(f"{row.path}::{row.qualname}: sink not found")
             continue
-        wanted = CHECKERS if row.via == "check" else {row.via}
-        calls = [n for n in ast.walk(node) if isinstance(n, ast.Call) and _callee(n) in wanted]
+        bound = {**bindings(trees[row.path]), **bindings(node)}
+        calls = [
+            n for n in ast.walk(node) if isinstance(n, ast.Call) and _is_wanted(n, row.via, bound)
+        ]
         out.extend(
             f"{row.path}::{row.qualname}: {p} does not reach {row.via}"
             for p in row.params

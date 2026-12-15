@@ -34,7 +34,7 @@ def hint(status: ModelStatus) -> str | None:
         return None
     if status.source == "classifier":
         return _CLASSIFIER_HINTS.get(status.cause or "", _PACK_HINT)
-    return f"run `{install_command_text(status.model_id or DEFAULT_NER_MODEL)}`."
+    return legacy_text(f"run `{install_command_text(status.model_id or DEFAULT_NER_MODEL)}`.")
 
 
 def row(status: ModelStatus) -> dict[str, Any]:

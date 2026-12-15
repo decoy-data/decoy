@@ -234,3 +234,14 @@ def test_r16_removing_the_emit_error_hint_check_fails_the_table() -> None:
         "pass",
     )
     assert any("emit_error: hint does not reach" in p for p in scanner.table_b_problems(trees))
+
+
+def test_r16_an_unrelated_checked_method_is_not_the_checker() -> None:
+    trees = _mutated(
+        "src/decoy/cli/preflight/_result.py",
+        'return checked_or_legacy_str(message, site="preflight.check_result")',
+        "return other.checked(message)",
+    )
+    assert any(
+        "_checked: message does not reach check" in p for p in scanner.table_b_problems(trees)
+    )
