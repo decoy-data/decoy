@@ -11,6 +11,20 @@ the roadmap's current + next-up, and reconcile any trailing plan STATUS lines.
 
 Status: record
 
+## 2026-12-15
+
+- Engine #1091 (`ff0f5ca6`, 2026-12-15): MASK-VALUE-KEYED S1: unseeded generation is deterministic; random output is opt-in.
+- CLI #655 (`d057c7a1`, 2026-12-15): PRE-FREEZE X-B2: seven more flag-only checks move onto the `FLAG_RULES` table and exit 2 before any read.
+- Engine #1092 (`1a7612d6`, 2026-12-15): The merge gate runs on Linux runners only (decided 2026-12-14). Maintenance, no row.
+
+## 2026-12-14
+
+- CLI #648 (`fdb749f0`, 2026-12-14): `decoy validate --json` and `validate config --json` write one document on every path (PRE-FREEZE VJ).
+- CLI #649 (`2e83d7ee`, 2026-12-14): `--post-validate` is renamed `--check-output` with no alias (PRE-FREEZE F1).
+- CLI #650 (`b61673ee`, 2026-12-14): Usage errors never echo typed values, and `--json` writes one document (PRE-FREEZE X-A3 S1a).
+- CLI #651 (`d2f70f52`, 2026-12-14): Fresh-install smoke runbook, readiness rows and gates (row 93, GC-0b).
+- CLI #652 (`731ca75e`, 2026-12-14): Every crash exits 3 with one document (PRE-FREEZE X-A2).
+
 ## 2026-12-12 (merge catch-up)
 
 Merges that had no entry yet. No row closed in this pass.
