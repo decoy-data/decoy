@@ -22,9 +22,19 @@ The digest hashes the caller-side expression (normalized, no line numbers or for
 resolved callee and parameter, so replacing one call with another in the same function and form
 changes the key. Keys never hold source text.
 
-Not resolved in S0 (listed in the baseline reason, closed by S1 to S7): a name bound by tuple
-unpacking from a producer, an attribute such as ``problem.message``, and a call of a producer that
-returns plain ``str``. They are not definite forms here.
+Fail closed: an argument at a protected parameter counts as typed only when its origin is proven
+typed (a ``SafeText`` constructor, a function of ``decoy._safe_messages`` other than the string
+bridge, or a project function whose every ``return`` is proven typed). Anything else, such as an
+unknown producer, an attribute read, a name bound by tuple unpacking, a loop or ``with`` target,
+or a call of a producer that returns plain ``str``, is a call key with form ``unresolved``. The
+digest of an unresolved site hashes the expression and the producer returns it traces to, so a
+change to a producer body alone changes the key. A ``**`` or ``*`` expansion is keyed on what it
+supplies: a literal mapping supplies only its own keys, a producer of mappings supplies the keys
+its returns carry, and any other operand is hashed whole.
+
+Imports are resolved by the shared scoped ``bindings()`` and ``qualified()`` of
+``tests/sentry/io_policy/_calls.py`` for sink, escape and bridge matching. This module keeps only
+the forwarding analysis and the map from a dotted name to a function of the scanned tree.
 
 Ported from the evidence generator ``sink_callers.py`` (F31 AC0/AC1 addendum).
 """
@@ -36,6 +46,8 @@ import hashlib
 from collections.abc import Iterator
 from pathlib import Path
 from typing import NamedTuple
+
+from tests.sentry.io_policy._calls import Bindings, bindings, leaf, qualified
 
 ROOT = Path(__file__).resolve().parents[4]
 SRC = ROOT / "src" / "decoy"
@@ -60,6 +72,14 @@ BRIDGE = "checked_or_legacy_str"
 PLAIN_ANNOTATIONS = frozenset({"str", "Any", "object"})
 FAMILIES = frozenset({"decl", "call", "escape", "bridge"})
 FORMS = frozenset({"literal", "fstring", "concat", "percent", "str", "format", "join", "ifexp"})
+SAFE_MODULE = "decoy._safe_messages."
+NOT_TYPED = frozenset({BRIDGE, "render"})
+ENGINE_TYPED = frozenset(
+    {"decoy_engine.safe_output.render_failure", "decoy_engine.safe_output.safe_error_label"}
+)
+ENGINE_CLASS = "decoy_engine.safe_output.SafeText"
+OPAQUE = "<opaque>"
+DEPTH = 4
 
 WHY = (
     "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, "
@@ -129,13 +149,26 @@ def _own(scope: ast.AST) -> Iterator[ast.AST]:
         stack.extend(ast.iter_child_nodes(node))
 
 
+def _opaque(target: ast.AST, out: dict[str, list[ast.expr]]) -> None:
+    """Bind every name in ``target`` to an origin the scanner cannot follow."""
+    for node in ast.walk(target):
+        if isinstance(node, ast.Name):
+            out.setdefault(node.id, []).append(ast.Name(id=OPAQUE, ctx=ast.Load()))
+
+
 def _bind(target: ast.expr, value: ast.expr, out: dict[str, list[ast.expr]]) -> None:
     if isinstance(target, ast.Name):
         out.setdefault(target.id, []).append(value)
-    elif isinstance(target, ast.Tuple | ast.List) and isinstance(value, ast.Tuple | ast.List):
-        if len(target.elts) == len(value.elts):
-            for t, v in zip(target.elts, value.elts, strict=True):
-                _bind(t, v, out)
+    elif (
+        isinstance(target, ast.Tuple | ast.List)
+        and isinstance(value, ast.Tuple | ast.List)
+        and len(target.elts) == len(value.elts)
+        and not any(isinstance(e, ast.Starred) for e in [*target.elts, *value.elts])
+    ):
+        for t, v in zip(target.elts, value.elts, strict=True):
+            _bind(t, v, out)
+    else:
+        _opaque(target, out)
 
 
 def _assignments(scope: ast.AST) -> dict[str, list[ast.expr]]:
@@ -146,6 +179,16 @@ def _assignments(scope: ast.AST) -> dict[str, list[ast.expr]]:
                 _bind(target, node.value, out)
         elif isinstance(node, ast.AnnAssign) and node.value is not None:
             _bind(node.target, node.value, out)
+        elif isinstance(node, ast.NamedExpr):
+            _bind(node.target, node.value, out)
+        elif isinstance(node, ast.For | ast.AsyncFor):
+            _opaque(node.target, out)
+        elif isinstance(node, ast.With | ast.AsyncWith):
+            for item in node.items:
+                if item.optional_vars is not None:
+                    _opaque(item.optional_vars, out)
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            out.setdefault(node.name, []).append(ast.Name(id=OPAQUE, ctx=ast.Load()))
         elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
             if isinstance(node.op, ast.Add):
                 wrapped = ast.BinOp(left=ast.Constant(""), op=ast.Add(), right=node.value)
@@ -174,19 +217,12 @@ def collect(path: str, tree: ast.Module) -> list[Func]:
     return found
 
 
-def module_path(
-    module: str | None, level: int, here: str, trees: dict[str, ast.Module]
-) -> str | None:
-    """The tree key of an imported module, or None when it is outside the package."""
-    parts = [p for p in (module or "").split(".") if p]
-    if level:
-        base = list(Path(here).parent.parts)
-        parts = [*base[: len(base) - (level - 1)], *parts]
-    elif parts and parts[0] == "decoy":
-        parts = parts[1:]
-    else:
+def module_path(module: str, trees: dict[str, ast.Module]) -> str | None:
+    """The tree key of a dotted ``decoy.`` module, or None when it is outside the package."""
+    parts = [p for p in module.split(".") if p]
+    if not parts or parts[0] != "decoy":
         return None
-    stem = "/".join(parts)
+    stem = "/".join(parts[1:])
     for candidate in (f"{stem}.py", f"{stem}/__init__.py" if stem else "__init__.py"):
         if candidate in trees:
             return candidate
@@ -194,43 +230,44 @@ def module_path(
 
 
 class Index:
-    """Resolves a name or call to the function it reaches, by scope and by import."""
+    """Maps a name or call to the function it reaches. Imports come from the shared sentry API."""
 
     def __init__(self, trees: dict[str, ast.Module]):
         self.trees = trees
         self.funcs = [f for path, tree in trees.items() for f in collect(path, tree)]
         self.top = {(f.path, f.qual): f for f in self.funcs if f.owner is None and not f.method}
         self.by_node = {id(f.node): f for f in self.funcs}
-        self.names: dict[str, dict[str, tuple[str, str]]] = {}
-        self.modules: dict[str, dict[str, str]] = {}
-        self.consts: dict[str, dict[str, list[ast.expr]]] = {}
-        for path, tree in trees.items():
-            names, modules = self.names.setdefault(path, {}), self.modules.setdefault(path, {})
-            self.consts[path] = {
-                k: v for k, v in _assignments_module(tree).items() if not k.startswith("__")
-            }
-            for node in ast.walk(tree):
-                if isinstance(node, ast.ImportFrom):
-                    source = module_path(node.module, node.level, path, trees)
-                    for alias in node.names:
-                        shown = alias.asname or alias.name
-                        dotted = f"{node.module}.{alias.name}" if node.module else alias.name
-                        child = module_path(dotted, node.level, path, trees)
-                        if child is not None:
-                            modules[shown] = child
-                        elif source is not None:
-                            names[shown] = (source, alias.name)
-                elif isinstance(node, ast.Import):
-                    for alias in node.names:
-                        target = module_path(alias.name, 0, path, trees)
-                        if target is not None and alias.asname:
-                            modules[alias.asname] = target
+        self.consts: dict[str, dict[str, list[ast.expr]]] = {
+            path: {k: v for k, v in _assignments(tree).items() if not k.startswith("__")}
+            for path, tree in trees.items()
+        }
+        self._module_bound = {path: bindings(tree) for path, tree in trees.items()}
+        self._bound: dict[int, Bindings] = {}
 
-    def exported(self, module: str, name: str, depth: int = 0) -> Func | None:
-        if (module, name) in self.top:
-            return self.top[(module, name)]
-        if depth < 3 and name in self.names.get(module, {}):
-            return self.exported(*self.names[module][name], depth + 1)
+    def bound(self, path: str, scope: Func | None) -> Bindings:
+        """The imports visible in ``scope``: its module, then each enclosing function inward."""
+        if scope is None:
+            return self._module_bound[path]
+        if id(scope) not in self._bound:
+            merged = dict(self.bound(path, scope.owner))
+            merged.update(bindings(scope.node))
+            self._bound[id(scope)] = merged
+        return self._bound[id(scope)]
+
+    def dotted(self, name: str, depth: int = 0) -> Func | None:
+        """The function a dotted ``decoy.`` name reaches, following re-exports."""
+        parts = name.split(".")
+        for cut in range(len(parts) - 1, 0, -1):
+            module = module_path(".".join(parts[:cut]), self.trees)
+            if module is None:
+                continue
+            rest = parts[cut:]
+            if len(rest) != 1:
+                return None
+            if (module, rest[0]) in self.top:
+                return self.top[(module, rest[0])]
+            again = self._module_bound[module].get(rest[0])
+            return self.dotted(again, depth + 1) if again and depth < 3 else None
         return None
 
     def name_func(self, name: str, caller: Func | None, path: str) -> Func | None:
@@ -242,9 +279,8 @@ class Index:
             scope = scope.owner
         if (path, name) in self.top:
             return self.top[(path, name)]
-        if name in self.names.get(path, {}):
-            return self.exported(*self.names[path][name])
-        return None
+        dotted = self.bound(path, caller).get(name)
+        return self.dotted(dotted) if dotted else None
 
     def method_func(self, attr: str, path: str) -> Func | None:
         marked = [f for f in self.funcs if f.method and f.name == attr and f.protected]
@@ -262,14 +298,15 @@ class Index:
         if isinstance(func, ast.Name):
             return self.name_func(func.id, caller, path)
         if isinstance(func, ast.Attribute):
-            if isinstance(func.value, ast.Name) and func.value.id in self.modules[path]:
-                return self.exported(self.modules[path][func.value.id], func.attr)
+            name = qualified(func, self.bound(path, caller))
+            if name is not None:
+                found = self.dotted(name)
+                if found is not None:
+                    return found
+                if module_path(name.rpartition(".")[0], self.trees) is not None:
+                    return None
             return self.method_func(func.attr, path)
         return None
-
-
-def _assignments_module(tree: ast.Module) -> dict[str, list[ast.expr]]:
-    return _assignments(tree)
 
 
 def bound(call: ast.Call, target: Func) -> Iterator[tuple[str, ast.expr]]:
@@ -284,20 +321,6 @@ def bound(call: ast.Call, target: Func) -> Iterator[tuple[str, ast.expr]]:
     for item in call.keywords:
         if item.arg is not None:
             yield item.arg, item.value
-
-
-def _expands(call: ast.Call, target: Func, param: str) -> bool:
-    """True when a ``*args`` or ``**kwargs`` expansion of ``call`` may carry ``param``."""
-    by_attribute = isinstance(call.func, ast.Attribute)
-    params = target.params[1:] if target.method and by_attribute else target.params
-    if any(k.arg == param for k in call.keywords):
-        return False
-    if any(k.arg is None for k in call.keywords):
-        return True
-    star = next((i for i, a in enumerate(call.args) if isinstance(a, ast.Starred)), None)
-    if star is None:
-        return False
-    return param not in params or params.index(param) >= star
 
 
 class Walk:
@@ -348,27 +371,102 @@ def _is_plain_str_const(node: ast.expr) -> bool:
     return isinstance(node, ast.Constant) and isinstance(node.value, str)
 
 
+Form = tuple[str, str]
+
+
+def _join(parts: list[Form]) -> Form | None:
+    if not parts:
+        return None
+    return "|".join(sorted({p[0] for p in parts})), "|".join(p[1] for p in parts)
+
+
 class Origin:
-    """Resolves an argument expression to a definite plain form, with a value-free digest."""
+    """Proves an argument typed, or names its plain form, with a value-free digest input.
 
-    def __init__(self, walk: Walk, path: str, caller: Func | None):
-        self.walk, self.path, self.caller = walk, path, caller
+    ``form`` returns None only for an origin proven typed (or a forwarded protected parameter,
+    whose ``decl`` key and callers carry it). Anything else is a ``Form``.
+    """
 
-    def _values(self, name: str) -> list[ast.expr] | None:
+    def __init__(self, walk: Walk, path: str, caller: Func | None, depth: int = 0):
+        self.walk, self.path, self.caller, self.depth = walk, path, caller, depth
+
+    def _sub(self, target: Func) -> Origin:
+        return Origin(self.walk, target.path, target, self.depth + 1)
+
+    def _returns(self, target: Func) -> list[ast.expr]:
+        return [
+            n.value for n in _own(target.node) if isinstance(n, ast.Return) and n.value is not None
+        ]
+
+    def trace(self, node: ast.expr) -> str:
+        """The normalized expression plus what a name or producer call resolves to, one level."""
+        parts = [ast.dump(node)]
+        if self.depth < DEPTH:
+            if isinstance(node, ast.Name):
+                parts += [ast.dump(v) for v in self._scope_values(node.id)]
+            elif isinstance(node, ast.Call):
+                target = self.walk.index.resolve(node.func, self.caller, self.path)
+                if target is not None and not target.is_class:
+                    sub = self._sub(target)
+                    parts += [sub.trace(r) for r in self._returns(target)]
+        return "|".join(parts)
+
+    def _scope_values(self, name: str) -> list[ast.expr]:
         scope = self.caller
         while scope is not None:
             if name in scope.assigns():
                 return scope.assigns()[name]
-            if name in {*scope.params, *scope.keyword_only}:
-                return None
             scope = scope.owner
-        return self.walk.index.consts[self.path].get(name)
+        return self.walk.index.consts[self.path].get(name, [])
 
-    def form(self, node: ast.expr, seen: frozenset[str] = frozenset()) -> tuple[str, str] | None:
-        """``(form, origin digest input)`` of a definite plain expression, else None."""
+    def _name(self, node: ast.Name, seen: frozenset[str]) -> Form | None:
+        if node.id == OPAQUE:
+            return "unresolved", "opaque"
+        if node.id in seen:
+            return None
+        scope = self.caller
+        while scope is not None:
+            is_param = node.id in {*scope.params, *scope.keyword_only}
+            if is_param or node.id in scope.assigns():
+                parts = [
+                    p
+                    for v in scope.assigns().get(node.id, [])
+                    if (p := self.form(v, seen | {node.id}))
+                ]
+                if is_param and node.id not in scope.protected:
+                    parts.append(("unresolved", f"param:{node.id}"))
+                return _join(parts)
+            scope = scope.owner
+        values = self.walk.index.consts[self.path].get(node.id)
+        if not values:
+            return "unresolved", self.trace(node)
+        return _join([p for v in values if (p := self.form(v, seen | {node.id}))])
+
+    def _call(self, node: ast.Call, seen: frozenset[str]) -> Form | None:
+        fn = node.func
+        if isinstance(fn, ast.Name) and fn.id == "str" and node.args:
+            return "str", ast.dump(node)
+        if isinstance(fn, ast.Attribute) and fn.attr in {"format", "join"}:
+            if self.form(fn.value, seen):
+                return fn.attr, ast.dump(node)
+        dotted = qualified(fn, self.walk.index.bound(self.path, self.caller))
+        if dotted is not None and _typed_name(dotted):
+            return None
+        target = self.walk.index.resolve(fn, self.caller, self.path)
+        unresolved: Form = "unresolved", self.trace(node)
+        if target is None or target.is_class or target.protected or self.depth >= DEPTH:
+            return unresolved
+        returns = self._returns(target)
+        if not returns:
+            return unresolved
+        sub = self._sub(target)
+        return unresolved if any(sub.form(r) for r in returns) else None
+
+    def form(self, node: ast.expr, seen: frozenset[str] = frozenset()) -> Form | None:
+        """``(form, digest input)`` of an expression not proven typed, else None."""
         dump = ast.dump(node)
-        if _is_plain_str_const(node):
-            return "literal", dump
+        if isinstance(node, ast.Constant):
+            return ("literal", dump) if _is_plain_str_const(node) else None
         if isinstance(node, ast.JoinedStr):
             return "fstring", dump
         if isinstance(node, ast.BinOp):
@@ -378,30 +476,51 @@ class Origin:
                 self.form(node.left, seen) or self.form(node.right, seen)
             ):
                 return "concat", dump
-            return None
-        if isinstance(node, ast.Call):
-            fn = node.func
-            if isinstance(fn, ast.Name) and fn.id == "str" and node.args:
-                return "str", dump
-            if isinstance(fn, ast.Attribute) and fn.attr in {"format", "join"}:
-                if self.form(fn.value, seen):
-                    return fn.attr, dump
-            return None
+            return "unresolved", self.trace(node)
         if isinstance(node, ast.IfExp):
             parts = [p for p in (self.form(node.body, seen), self.form(node.orelse, seen)) if p]
-            return ("ifexp", "|".join(p[1] for p in parts)) if parts else None
-        if isinstance(node, ast.Name):
-            if node.id in seen or (self.caller and node.id in self.caller.protected):
-                return None
-            values = self._values(node.id)
-            if not values:
-                return None
-            parts = [p for p in (self.form(v, seen | {node.id}) for v in values) if p]
             if not parts:
                 return None
-            forms = "|".join(sorted({p[0] for p in parts}))
-            return forms, "|".join(p[1] for p in parts)
+            definite = [p for p in parts if p[0] != "unresolved"]
+            return ("ifexp", "|".join(p[1] for p in parts)) if definite else _join(parts)
+        if isinstance(node, ast.Name):
+            return self._name(node, seen)
+        if isinstance(node, ast.Call):
+            return self._call(node, seen)
+        return "unresolved", self.trace(node)
+
+    def mappings(self, node: ast.expr) -> list[tuple[ast.Dict, Origin]] | None:
+        """The dict literals an expression may be, each with the origin that reads its values."""
+        if isinstance(node, ast.Dict):
+            if any(k is None or not _is_plain_str_const(k) for k in node.keys):
+                return None
+            return [(node, self)]
+        if self.depth >= DEPTH:
+            return None
+        if isinstance(node, ast.Name):
+            values = self._scope_values(node.id)
+            found = [self.mappings(v) for v in values]
+            if not values or any(m is None for m in found):
+                return None
+            return [pair for m in found if m for pair in m]
+        if isinstance(node, ast.Call):
+            target = self.walk.index.resolve(node.func, self.caller, self.path)
+            if target is None or target.is_class:
+                return None
+            sub = self._sub(target)
+            returns = self._returns(target)
+            found = [sub.mappings(r) for r in returns]
+            if not returns or any(m is None for m in found):
+                return None
+            return [pair for m in found if m for pair in m]
         return None
+
+
+def _typed_name(dotted: str) -> bool:
+    """A callee that returns ``SafeText``: a ``SafeText`` constructor or a checked producer."""
+    if dotted in ENGINE_TYPED or dotted == ENGINE_CLASS or dotted.startswith(f"{ENGINE_CLASS}."):
+        return True
+    return dotted.startswith(SAFE_MODULE) and dotted[len(SAFE_MODULE) :] not in NOT_TYPED
 
 
 def _flagged(annotation: ast.expr | None, aliases: dict[str, list[ast.expr]]) -> bool:
@@ -428,6 +547,44 @@ def _func_of(walk: Walk, stack_owner: Func | None) -> str:
     return stack_owner.qual if stack_owner is not None else "<module>"
 
 
+def _supplied(call: ast.Call, target: Func, param: str, origin: Origin) -> list[Form]:
+    """The untyped ways ``call`` supplies ``param``: a plain argument or what an expansion carries."""
+    plain = dict(bound(call, target))
+    if param in plain:
+        found = origin.form(plain[param])
+        return [found] if found else []
+    params = (
+        target.params[1:]
+        if target.method and isinstance(call.func, ast.Attribute)
+        else target.params
+    )
+    out: list[Form] = []
+    for item in call.keywords:
+        if item.arg is not None:
+            continue
+        pairs = origin.mappings(item.value)
+        if pairs is None:
+            out.append(("unresolved", origin.trace(item.value)))
+            continue
+        for mapping, reader in pairs:
+            for key, value in zip(mapping.keys, mapping.values, strict=True):
+                if isinstance(key, ast.Constant) and key.value == param:
+                    if found := reader.form(value):
+                        out.append(found)
+    star = next((i for i, a in enumerate(call.args) if isinstance(a, ast.Starred)), None)
+    if star is not None and param in params and params.index(param) >= star:
+        operand = call.args[star].value  # type: ignore[attr-defined]
+        slot = params.index(param) - star
+        if isinstance(operand, ast.Tuple | ast.List) and not any(
+            isinstance(e, ast.Starred) for e in operand.elts
+        ):
+            if slot < len(operand.elts) and (found := origin.form(operand.elts[slot])):
+                out.append(found)
+        else:
+            out.append(("unresolved", origin.trace(operand)))
+    return out
+
+
 def scan_trees(
     trees: dict[str, ast.Module], families: frozenset[str] = FAMILIES, forms: frozenset[str] = FORMS
 ) -> list[Site]:
@@ -440,30 +597,16 @@ def scan_trees(
                 if _flagged(f.annotations.get(param), aliases):
                     sites.append(Site("decl", f"{f.path}::{f.qual}::{param}"))
     for path, node, caller, target in walk.calls():
-        if not ({"call"} & families):
+        if "call" not in families:
             break
         origin = Origin(walk, path, caller)
         where = _func_of(walk, caller)
         for param in sorted(target.protected):
-            bound_args = dict(bound(node, target))
-            if param in bound_args:
-                found = origin.form(bound_args[param])
-                if found is None:
+            for form, text in _supplied(node, target, param, origin):
+                if not set(form.split("|")) & (forms | {"unresolved"}):
                     continue
-                form, text = found
-                if (
-                    not set(form.split("|")) <= forms | {"unresolved"}
-                    and not set(form.split("|")) & forms
-                ):
-                    continue
-                if not set(form.split("|")) & forms:
-                    continue
-            elif _expands(node, target, param):
-                form, text = "unresolved", "expansion"
-            else:
-                continue
-            digest = _digest(target.path, target.qual, param, text)
-            sites.append(Site("call", f"{path}::{where}::{param}::{form}::{digest}"))
+                digest = _digest(target.path, target.qual, param, text)
+                sites.append(Site("call", f"{path}::{where}::{param}::{form}::{digest}"))
     if "call" in families:
         for f in walk.index.funcs:
             for param in sorted(f.protected):
@@ -519,7 +662,11 @@ def _escapes_and_bridge(walk: Walk, families: frozenset[str]) -> Iterator[Site]:
                 and id(node) not in typed
             ):
                 ident = node.id if isinstance(node, ast.Name) else node.attr
-                if ident == BRIDGE and "bridge" in families and not _defines(caller, path):
+                if (
+                    leaf(node, index.bound(path, caller)) == BRIDGE
+                    and "bridge" in families
+                    and not _defines(caller, path)
+                ):
                     yield Site("bridge", f"{path}::{where}::{BRIDGE}::bridge")
                 elif not callee and "escape" in families:
                     target = index.resolve(node, caller, path)

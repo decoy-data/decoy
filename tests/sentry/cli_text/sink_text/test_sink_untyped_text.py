@@ -167,9 +167,87 @@ def test_an_expansion_that_may_carry_the_param_is_unresolved(tmp_path: Path) -> 
     assert forms == ["unresolved", "unresolved"]  # message and hint
 
 
-def test_a_non_literal_argument_is_not_a_call_key(tmp_path: Path) -> None:
-    body = "def f(state, safe):\n    emit_error(state, 'x', safe.text)\n    emit_error(state, 'x', render(1))\n"
+def test_an_unproved_origin_is_an_unresolved_call_key(tmp_path: Path) -> None:
+    body = (
+        "def f(state, safe):\n    emit_error(state, 'x', safe.text)\n    emit_error(state, 'x', render(1))\n"
+        "def g(state, exc):\n    message, why = split(exc)\n    emit_error(state, 'x', message)\n"
+        "def h(state, exc):\n    for m in exc:\n        emit_error(state, 'x', m)\n"
+    )
+    forms = [k.split("::")[3] for k in mine(keys(tmp_path, body), "call")]
+    assert forms == ["unresolved"] * 4
+
+
+TYPED = "from decoy_engine.safe_output import SafeText\n"
+
+
+def test_a_proven_typed_origin_is_not_a_call_key(tmp_path: Path) -> None:
+    body = (
+        TYPED + "def own(exc):\n    return SafeText.const('fixed')\n"
+        "def f(state, exc):\n"
+        "    emit_error(state, 'x', SafeText.const('a'))\n"
+        "    emit_error(state, 'x', own(exc))\n"
+        "    text = own(exc)\n    emit_error(state, 'x', text)\n"
+    )
     assert mine(keys(tmp_path, body), "call") == []
+
+
+def test_a_plain_reassignment_of_a_forwarded_param_counts(tmp_path: Path) -> None:
+    body = "def f(state, message):\n    message = 'plain'\n    emit_error(state, 'x', message)\n"
+    assert [k.split("::")[3] for k in mine(keys(tmp_path, body), "call")] == ["literal"]
+
+
+def producer(ret: str) -> str:
+    return (
+        "def refusal(exc):\n    "
+        + ret
+        + "\ndef f(state, exc):\n    emit_error(state, 'x', refusal(exc))\n"
+    )
+
+
+def test_a_call_of_a_str_producer_is_a_key_and_the_producer_body_is_in_it(tmp_path: Path) -> None:
+    a = keys(tmp_path, producer("return str(exc)"))
+    assert [k.split("::")[3] for k in mine(a, "call")] == ["unresolved"]
+    assert differences(keys(tmp_path, producer("return str(exc) + 'x'")), a) != []
+    typed = keys(tmp_path, TYPED + producer("return SafeText.const('ok')"))
+    assert mine(typed, "call") == []
+
+
+def expansion(operand: str) -> str:
+    return (
+        TYPED
+        + "def cfg(exc):\n    return {'message': SafeText.const('a'), 'code': 'c'}\n"
+        + f"def f(state, exc):\n    emit_error(state, 'x', **{operand})\n"
+    )
+
+
+def test_keyword_expansions_key_on_what_they_supply(tmp_path: Path) -> None:
+    typed = keys(tmp_path, expansion("cfg(exc)"))
+    assert mine(typed, "call") == []
+    literal = keys(tmp_path, expansion("{'message': 'S0 mutation'}"))
+    assert [k.split("::")[2:4] for k in mine(literal, "call")] == [["message", "literal"]]
+    assert differences(literal, typed) != []
+    other = keys(tmp_path, expansion("{'message': 'other'}"))
+    assert differences(other, literal) != []
+    unknown = keys(tmp_path, expansion("opts(exc)"))
+    assert sorted(k.split("::")[2] for k in mine(unknown, "call")) == ["hint", "message"]
+    assert differences(keys(tmp_path, expansion("opts2(exc)")), unknown) != []
+
+
+def test_a_star_args_expansion_supplies_its_own_positions(tmp_path: Path) -> None:
+    body = "def f(state):\n    emit_error(state, 'x', *('plain',))\n"
+    assert [k.split("::")[3] for k in mine(keys(tmp_path, body), "call")] == ["literal"]
+
+
+def test_a_dotted_module_import_resolves_the_sink(tmp_path: Path) -> None:
+    body = "import decoy.ui.output\ndef f(state):\n    decoy.ui.output.emit_error(state, 'x', 'plain')\n"
+    assert [k.split("::")[3] for k in mine(keys(tmp_path, body), "call")] == ["literal"]
+
+
+def test_a_module_alias_import_resolves_the_sink(tmp_path: Path) -> None:
+    body = (
+        "from decoy.ui import output\ndef f(state):\n    output.emit_error(state, 'x', 'plain')\n"
+    )
+    assert len(mine(keys(tmp_path, body), "call")) == 1
 
 
 # ---- R6: an escape the resolver cannot follow --------------------------------------------------
@@ -283,6 +361,19 @@ def test_a_new_helper_around_the_bridge_is_a_new_key(tmp_path: Path) -> None:
         "def wrap(v):\n    return checked_or_legacy_str(v, site='x')\n"
     )
     assert mine(keys(tmp_path, body), "bridge") == ["m.py::wrap::checked_or_legacy_str::bridge"]
+
+
+def test_an_aliased_or_dotted_bridge_import_is_a_bridge_key(tmp_path: Path) -> None:
+    body = (
+        "from decoy._safe_messages import checked_or_legacy_str as legacy\n"
+        "import decoy._safe_messages\n"
+        "def wrap(v):\n    return legacy(v, site='x')\n"
+        "def other(v):\n    return decoy._safe_messages.checked_or_legacy_str(v, site='x')\n"
+    )
+    assert sorted(mine(keys(tmp_path, body), "bridge")) == [
+        "m.py::other::checked_or_legacy_str::bridge",
+        "m.py::wrap::checked_or_legacy_str::bridge",
+    ]
 
 
 # ---- R10: failure text holds keys, never source text -------------------------------------------
