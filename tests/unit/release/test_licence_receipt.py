@@ -7,7 +7,6 @@ the review data of the checkout.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -17,10 +16,16 @@ from packaging_tools import build_bundle
 from packaging_tools import stage_licences as sl
 from packaging_tools._verified_install import StepFailed
 from tests.unit.release._stage_fixture import (
+    FIXTURE_DECISION,
+    LIBOTHER,
+    LIBWIDGET,
     MODEL_PIN,
+    WIDGET_WHEEL,
     fake_install,
     make_interpreter_archive,
     pin_archive,
+    widget_licences,
+    widget_wheel,
     write_dist_info,
 )
 
@@ -330,23 +335,6 @@ def test_the_bundles_own_projects_need_no_row(tmp_path):
 # V1 covers accidental mistakes. A deliberate edit of a stage plus a rewritten receipt and manifest is
 # a V2 item (an authenticated payload digest bound to the target and the checkout revision).
 
-WIDGET_WHEEL = "widget-1.0-cp312-cp312-manylinux_2_28_x86_64.whl"
-WIDGET_TAG = "cp312-cp312-manylinux_2_28_x86_64"
-FIXTURE_DECISION = (
-    '[[decision]]\nid = "FX"\nby = "owner"\ndate = "2026-12-14"\napproves = [\n'
-    '  { package = "widget", version = "1.0", component = "libwidget", spdx = "MPL-2.0" },\n]\n'
-)
-LIBWIDGET = '{ name = "libwidget", spdx = "MPL-2.0", text = "wheel:widget-1.0.dist-info/NOTICE", decision = "FX", covers = [] }'
-LIBOTHER = '{ name = "libother", spdx = "MPL-2.0", text = "wheel:widget-1.0.dist-info/NOTICE", decision = "FX", covers = [] }'
-
-
-def _widget_wheel(pool: Path) -> str:
-    from tests.unit.release._stage_fixture import wheel_bytes
-
-    path = pool / WIDGET_WHEEL
-    path.write_bytes(wheel_bytes("widget", "1.0"))
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
 
 def _with_widget(
     parts,
@@ -355,7 +343,7 @@ def _with_widget(
     components: list[str] | None = None,
     decisions: str = FIXTURE_DECISION,
     notice: bool = True,
-    tag: str = WIDGET_TAG,
+    tag: str = "py3-none-linux_x86_64",
 ) -> Path:
     """A sealed stage that also installs a platform wheel ``widget`` with its own reviewed row (when
     ``components`` is given), under a fixture copy of `licences.toml` that holds the decision rows."""
@@ -365,16 +353,8 @@ def _with_widget(
     (record / "WHEEL").write_text(f"Wheel-Version: 1.0\nTag: {tag}\n", encoding="utf-8")
     if notice:
         (record / "NOTICE").write_text("widget notice\n", encoding="utf-8")
-    sha = _widget_wheel(parts["wheels"])
-    extra = decisions + '\n[[package]]\nname = "widget"\nversion = "1.0"\nspdx = "MIT"\n'
-    if components is not None:
-        extra += (
-            f'\n[[wheel]]\nfilename = "{WIDGET_WHEEL}"\nsha256 = "{sha}"\n'
-            'review = { by = "fixture", date = "2026-12-14", upstream = ["https://example.org/widget"] }\n'
-            "components = [\n" + ",\n".join(f"  {c}" for c in components) + ",\n]\n"
-        )
-    fixture = parts["tmp"] / "licences-widget.toml"
-    fixture.write_bytes(sl.LICENCES_TOML.read_bytes() + b"\n" + extra.encode())
+    sha = widget_wheel(parts["wheels"])
+    fixture = widget_licences(parts["tmp"], sha, components, decisions)
     monkeypatch.setattr(sl, "LICENCES_TOML", fixture)
     _rewritten(stage, parts)
     return stage
@@ -394,8 +374,15 @@ def _all_refuse(stage: Path, parts) -> None:
     assert not list((parts["tmp"] / "signed").glob("*.sig"))
 
 
-def test_a_cleared_platform_wheel_row_is_signed(parts, monkeypatch):
-    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "py3-none-linux_x86_64",  # a manylinux filename, an internal linux tag (LightGBM)
+        "cp312-cp312-manylinux_2_28_x86_64.manylinux_2_17_x86_64",  # two platforms in one line
+    ],
+)
+def test_a_cleared_platform_wheel_row_is_signed(parts, monkeypatch, tag):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET], tag=tag)
     sl.check_review_receipt(stage, target="linux-x86_64")
     _sign(stage, parts["tmp"])
 
@@ -437,11 +424,6 @@ def test_a_platform_wheel_with_no_row_refuses_the_key(parts, monkeypatch):
     _all_refuse(stage, parts)
 
 
-def test_a_platform_wheel_with_a_row_for_other_tags_refuses_the_key(parts, monkeypatch):
-    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET], tag="cp312-cp312-win_amd64")
-    _all_refuse(stage, parts)
-
-
 def test_a_receipt_wheel_digest_that_differs_from_the_row_refuses_the_key(parts, monkeypatch):
     stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
     receipt = json.loads((stage / sl.RECEIPT_NAME).read_bytes())
@@ -455,4 +437,4 @@ def test_the_payload_check_runs_inside_the_stage_check(parts, monkeypatch):
     stage = _sealed(parts, monkeypatch)
     (stage / "python/x").mkdir(parents=True)
     (stage / "python/x/pip-1.whl").write_bytes(b"PK")
-    _refused(CODE, sl.verify_stage_licences, stage, target="linux-x86_64")
+    _refused(CODE, sl.verify_stage_licences, stage, target="linux-x86_64", wheels=[])

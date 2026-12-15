@@ -6,6 +6,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import io
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -197,7 +198,45 @@ def install_spy(
     return types.SimpleNamespace(run=run, PIPE=subprocess.PIPE)
 
 
-def write_receipt(stage: Path, target: str) -> None:
+WIDGET_WHEEL = "widget-1.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+FIXTURE_DECISION = (
+    '[[decision]]\nid = "FX"\nby = "owner"\ndate = "2026-12-14"\napproves = [\n'
+    '  { package = "widget", version = "1.0", component = "libwidget", spdx = "MPL-2.0" },\n]\n'
+)
+_NOTICE = 'text = "wheel:widget-1.0.dist-info/NOTICE", decision = "FX", covers = [] }'
+LIBWIDGET = '{ name = "libwidget", spdx = "MPL-2.0", ' + _NOTICE
+LIBOTHER = '{ name = "libother", spdx = "MPL-2.0", ' + _NOTICE
+
+
+def widget_wheel(pool: Path) -> str:
+    """The platform wheel ``widget`` in ``pool``. Returns its sha256."""
+    path = pool / WIDGET_WHEEL
+    path.write_bytes(wheel_bytes("widget", "1.0"))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def widget_licences(
+    directory: Path, sha: str, components: list[str] | None, decisions: str = FIXTURE_DECISION
+) -> Path:
+    """A fixture copy of the (patched) `licences.toml` with a package row for ``widget``, the given
+    decision rows and, when ``components`` is given, a reviewed wheel row for `WIDGET_WHEEL`."""
+    from packaging_tools import stage_licences
+
+    extra = decisions + '\n[[package]]\nname = "widget"\nversion = "1.0"\nspdx = "MIT"\n'
+    if components is not None:
+        review = (
+            'review = { by = "fixture", date = "2026-12-14", upstream = ["https://example.org/w"] }'
+        )
+        extra += (
+            f'\n[[wheel]]\nfilename = "{WIDGET_WHEEL}"\nsha256 = "{sha}"\n{review}\n'
+            "components = [\n" + ",\n".join(f"  {c}" for c in components) + ",\n]\n"
+        )
+    path = directory / "licences-widget.toml"
+    path.write_bytes(stage_licences.LICENCES_TOML.read_bytes() + b"\n" + extra.encode())
+    return path
+
+
+def write_receipt(stage: Path, target: str, extra_wheels: tuple[Path, ...] = ()) -> None:
     """The licence receipt a stage carries, for a stage built by hand instead of by `assemble_stage`.
     A stage with no installed distribution gets one `decoy-cli` record, and the pool holds a wheel
     for each distribution the stage installs."""
@@ -207,9 +246,12 @@ def write_receipt(stage: Path, target: str) -> None:
     if not list(site.glob("*.dist-info")):
         write_dist_info(site, "decoy-cli", "1.0.0")
     with tempfile.TemporaryDirectory() as pool:
+        for wheel in extra_wheels:
+            shutil.copyfile(wheel, Path(pool) / wheel.name)
         for record in sorted(site.glob("*.dist-info")):
             name, _, version = record.name.removesuffix(".dist-info").rpartition("-")
-            write_wheel(Path(pool), name, version)
+            if not any(w.name.startswith(f"{name}-") for w in extra_wheels):
+                write_wheel(Path(pool), name, version)
         # A target outside the matrix has no pin; the stage is refused before its receipt is read.
         known = (
             target if target in ("linux-x86_64", "linux-aarch64", "macos-arm64") else "linux-x86_64"
