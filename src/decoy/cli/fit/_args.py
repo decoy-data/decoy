@@ -63,7 +63,7 @@ def _parse_preserve_dates(specs: list[str]) -> dict[str, list[str]]:
 
     declared: dict[str, list[str]] = {}
     for spec in specs:
-        column, _, day = spec.rpartition("=")
+        column, _, day = spec.rpartition("=")  # the split `preserve_date_column` shares
         if not column or not day:
             raise _FitUsageError(
                 SafeText.const(

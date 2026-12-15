@@ -2,16 +2,17 @@
 
 A rule is a fact about the command line alone: two flags that cannot go together (`exclusive`), a
 flag that needs another (`requires`), or a flag a command needs unless another is given
-(`unless`). A refusal needs no file, config or secret, so it is a usage error (exit 2) and it
+(`unless`), or a flag that needs at least one of several others (`requires_any`, n-ary). A refusal needs no file, config or secret, so it is a usage error (exit 2) and it
 comes before anything is read. A new flag-pair check goes in a row here, not in a handler
 (`tests/sentry/cli_text/test_flag_rules_choke_point.py` fails on conflict wording elsewhere).
-Some older handler checks have not moved yet.
+A few older handler checks have not moved yet (those that read a file or the config).
 
 An operand is the option spelling a command declares (`--native`), the name of an argument
 (`config`), or a spelling with a value (`--output=-`: given only with that value). `path` is the
 public command path (`run`, `report fidelity`); `*` means every command that declares all of the
 row's operands. A flag counts as given only when its value came from the command line and is not
-off: a default or an environment value never triggers a rule. The text names the operands and
+off: a default or an environment value never triggers a rule. For a `--yes/--no` pair either
+spelling is an operand: `--no-header` is given when the command line said the off side. The text names the operands and
 nothing the user typed. `code` is the reason code of the `--json` document.
 """
 
@@ -24,13 +25,13 @@ from typing import TYPE_CHECKING, Literal, Protocol
 
 import typer
 
-from decoy._safe_messages import token_text
+from decoy._safe_messages import joined, token_text
 from decoy.ui.usage_text import TypedBadParameter
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
 
-Kind = Literal["exclusive", "requires", "unless", "requires_any"]
+Kind = Literal["exclusive", "requires", "unless", "requires_any", "covered"]
 
 # The reason codes this table writes. The codes without a `usage.` prefix are older than the
 # table (the run, fit and native refusals) and keep their names.
@@ -64,16 +65,26 @@ FIT_JOINT_MAX_CELLS = "fit_joint_max_cells_needs_joint"
 DP_NOT_SELECTED = "dp_mode_not_selected"
 DP_NO_CARRIERS = "dp_mode_no_carriers"
 FIT_PRESERVE_DATE = "fit_preserve_date_needs_include_values"
+FIT_PRESERVE_PARSE_DATES = "fit_preserve_date_needs_parse_dates"
 CONVERT_JSON_OUTPUT = "usage.convert_json_needs_output"
 SETUP_NER_FROM = "usage.setup_ner_from_needs_install"
+INIT_STDOUT_JSON = "usage.init_stdout_json"
+INIT_PRESET_SCAN_FLAG = "usage.init_preset_scan_flag"
+SCAN_DIFF_LATEST = "usage.scan_diff_latest"
+SHOW_YAML_TEMPLATE = "usage.show_yaml_template"
+COLUMN_NAMES_NO_HEADER = "usage.column_names_need_no_header"
+NATIVE_NOT_A_CANDIDATE = "native_require_not_a_candidate"
 
 
 @dataclass(frozen=True)
 class FlagRule:
     """One row: `flags[0]` and `flags[1]` under `kind`, in command `path`.
 
-    `requires_any` is the one kind with four operands: `flags[0]` needs at least one of the
-    other three."""
+    `covered`: every value of `flags[0]` (a repeated `COLUMN=...` option) names a column that is
+    also a value of `flags[1]`.
+
+    `requires_any` is the one n-ary kind: `flags[0]` needs at least one of the others (two or
+    more). Every other kind takes exactly two operands."""
 
     path: str
     kind: Kind
@@ -89,6 +100,7 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     *_exclusive("*", "--quiet", ["--verbose"], QUIET_VERBOSE),
     *_exclusive("*", "--json", ["--quiet"], JSON_QUIET),
     *_exclusive("run", "--native", ["--no-native"], NATIVE_FLAG_CONFLICT),
+    *_exclusive("run", "--native", ["--chunked"], NATIVE_NOT_A_CANDIDATE),
     *_exclusive(
         "run",
         "--all",
@@ -158,6 +170,7 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     FlagRule("fit", "requires", ("--joint-max-cells", "--joint"), FIT_JOINT_MAX_CELLS),
     # After the `--epsilon` rows above, so a DP fit reports its own conflict first.
     FlagRule("fit", "requires", ("--preserve-date", "--include-values"), FIT_PRESERVE_DATE),
+    FlagRule("fit", "covered", ("--preserve-date", "--parse-dates"), FIT_PRESERVE_PARSE_DATES),
     FlagRule("fit", "requires", ("--delta", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-number", "--epsilon"), DP_NOT_SELECTED),
     FlagRule("fit", "requires", ("--dp-flag", "--epsilon"), DP_NOT_SELECTED),
@@ -171,6 +184,25 @@ FLAG_RULES: tuple[FlagRule, ...] = (
     ),
     FlagRule("convert", "requires", ("--json", "--output"), CONVERT_JSON_OUTPUT),
     FlagRule("setup", "exclusive", ("--ner-from", "--ner=skip"), SETUP_NER_FROM),
+    FlagRule("init", "exclusive", ("--output=-", "--json"), INIT_STDOUT_JSON),
+    *_exclusive(
+        "init",
+        "--preset",
+        [
+            "--has-header",
+            "--no-header",
+            "--column-names",
+            "--format",
+            "--layout",
+            "--rows",
+            "--detectors",
+            "--ner-model",
+        ],
+        INIT_PRESET_SCAN_FLAG,
+    ),
+    *_exclusive("scan diff", "--latest", ["old", "new"], SCAN_DIFF_LATEST),
+    FlagRule("show", "requires", ("--yaml", "kind=template"), SHOW_YAML_TEMPLATE),
+    FlagRule("*", "requires", ("--column-names", "--no-header"), COLUMN_NAMES_NO_HEADER),
 )
 
 REASON_CODES: frozenset[str] = frozenset({*(rule.code for rule in FLAG_RULES), INIT_NAME_OR_FILES})
@@ -211,20 +243,32 @@ def _templates() -> dict[Kind, Callable[[str, str], SafeText]]:
             texts={"first": token_text(first), "second": token_text(second)},
         )
 
-    return {"exclusive": exclusive, "requires": requires, "unless": unless}
+    def covered(first: str, second: str) -> SafeText:
+        return SafeText.literal_template(
+            "{first} needs each column named in {second}.",
+            texts={"first": token_text(first), "second": token_text(second)},
+        )
+
+    return {
+        "exclusive": exclusive,
+        "requires": requires,
+        "unless": unless,
+        "covered": covered,
+    }
 
 
-def _any_text(first: str, a: str, b: str, c: str) -> SafeText:
+def _any_text(first: str, others: Sequence[str]) -> SafeText:
+    """`first needs one of a, b or c.` for two or more alternatives, built from fixed templates."""
     from decoy_engine.safe_output import SafeText
 
+    *head, last = (token_text(name) for name in others)
+    tail = (
+        SafeText.literal_template("{head} or {last}", texts={"head": joined(head), "last": last})
+        if head
+        else last
+    )
     return SafeText.literal_template(
-        "{first} needs one of {a}, {b} or {c}.",
-        texts={
-            "first": token_text(first),
-            "a": token_text(a),
-            "b": token_text(b),
-            "c": token_text(c),
-        },
+        "{first} needs one of {rest}.", texts={"first": token_text(first), "rest": tail}
     )
 
 
@@ -236,8 +280,7 @@ class FlagRuleRefusal(TypedBadParameter):
     ) -> None:
         self.reason_code = rule.code
         if rule.kind == "requires_any":
-            first, a, b, c = names
-            super().__init__(lambda: _any_text(first, a, b, c), ctx=ctx)
+            super().__init__(lambda: _any_text(names[0], names[1:]), ctx=ctx)
             return
         first, second = names
         super().__init__(
@@ -277,14 +320,30 @@ def _param(command: object, operand: str) -> _Param | None:
 
 
 def _spelling(param: _Param, operand: str) -> str:
-    """How the refusal names a parameter: the spelling the row uses (with its `=value`, because
-    `--output file` is valid where `--output=-` is not), else its longest option spelling, else
+    """How the refusal names a parameter: the spelling the row uses (without its `=value`: the
+    slot takes a closed word and `=` is not one), else its longest option spelling, else
     its argument name."""
     word = operand.partition("=")[0]
     opts = [o for o in param.opts if isinstance(o, str)]
-    if word in opts:
-        return operand
+    if word in (*opts, *param.secondary_opts):
+        return word
     return max(opts, key=len) if opts else str(param.human_readable_name)
+
+
+def preserve_date_column(spec: str) -> str:
+    """The column of a `COLUMN=YYYY-MM-DD` declaration, split at the last `=`; empty when the
+    spec has no column or no day (its shape is the command's own refusal)."""
+    column, _, day = spec.rpartition("=")
+    return column if day else ""
+
+
+def _uncovered(ctx: typer.Context, first: _Param, second: _Param) -> bool:
+    """Whether a declared column of `first` is not among the values of `second`."""
+    named = set(ctx.params.get(second.name or "") or ())
+    return any(
+        column and column not in named
+        for column in map(preserve_date_column, ctx.params.get(first.name or "") or ())
+    )
 
 
 def is_stdout_output(value: object) -> bool:
@@ -296,6 +355,7 @@ def is_stdout_output(value: object) -> bool:
 def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
     """Whether the user gave `operand` on the command line, and not as off or empty."""
     name = param.name or ""
+    word = operand.partition("=")[0]
     # Compared by the public name, so enums of different Click installations never mix.
     if getattr(ctx.get_parameter_source(name), "name", None) != "COMMANDLINE":
         return False
@@ -305,6 +365,8 @@ def _given(ctx: typer.Context, param: _Param, operand: str) -> bool:
         if expected == "-":
             return is_stdout_output(value)
         return str(getattr(value, "value", value)) == expected
+    if word in param.secondary_opts:  # the off side of a `--on/--off` pair
+        return value is False
     return not (value is None or value is False or (isinstance(value, (list, tuple)) and not value))
 
 
@@ -325,7 +387,10 @@ def check_flag_rules(ctx: typer.Context, path: str, rules: Sequence[FlagRule] = 
             continue
         given = [_given(ctx, p, o) for p, o in zip(params, rule.flags, strict=True) if p]
         wanted, rest = given[0], given[1:]
-        if rule.kind == "unless":
+        if rule.kind == "covered":
+            first, second = (p for p in params if p is not None)
+            broken = wanted and _uncovered(ctx, first, second)
+        elif rule.kind == "unless":
             broken = not wanted and not rest[0]
         elif rule.kind == "requires":
             broken = wanted and not rest[0]

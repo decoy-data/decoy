@@ -114,20 +114,21 @@ def test_headerless_file_profiles_the_first_row_as_data(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "extra",
+    ("extra", "exit_code"),
     [
-        ["--no-header"],
-        ["--has-header", "--column-names", "a,b"],
-        ["--no-header", "--column-names", "a,a"],
+        (["--no-header"], 1),
+        # A flag-only check: usage error (exit 2) from the FLAG_RULES table, before any read.
+        (["--has-header", "--column-names", "a,b"], 2),
+        (["--no-header", "--column-names", "a,a"], 1),
     ],
 )
 def test_header_flag_combinations_that_cannot_work_are_usage_errors(
-    tmp_path: Path, spy_engine: list[object], extra: list[str]
+    tmp_path: Path, spy_engine: list[object], extra: list[str], exit_code: int
 ) -> None:
     src = tmp_path / "raw.csv"
     src.write_text("1,alpha\n", encoding="utf-8")
     result = runner.invoke(app, ["scan", str(src), *extra])
-    assert result.exit_code == 1
+    assert result.exit_code == exit_code, result.output
     assert spy_engine == []
 
 

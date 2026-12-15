@@ -460,7 +460,7 @@ def test_native_chunked_rejected_before_dispatch(tmp_path: Path, monkeypatch: py
     monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", _boom)
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--chunked"])
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     assert "chunked" in result.output.lower() or "unified slice" in result.output.lower()
     assert not (tmp_path / "out.csv").exists()
 

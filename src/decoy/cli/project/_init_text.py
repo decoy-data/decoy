@@ -63,17 +63,6 @@ def flags_text(flags: Sequence[ScanFlag]) -> SafeText:
     return joined([flag.text() for flag in flags])
 
 
-def flags_with_preset(flags: Sequence[ScanFlag]) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "{flags} only apply when init scans data files; drop them or --preset.",
-            texts={"flags": flags_text(flags)},
-        )
-    )
-
-
 def flags_without_source(flags: Sequence[ScanFlag]) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -93,12 +82,6 @@ def remote_source() -> SafeText:
     return _typed(
         SafeText.const("decoy init reads local files only; cloud sources are not supported here.")
     )
-
-
-def stdout_with_json() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(SafeText.const("-o - prints the pipeline on stdout, which --json also uses."))
 
 
 def output_exists() -> SafeText:

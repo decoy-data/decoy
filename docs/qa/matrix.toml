@@ -87,7 +87,7 @@ kind = "refused"
 when = { native = "--native", chunked = "--chunked" }
 doc = "docs/cli-reference.md:126"
 cites = ["--native", "--chunked"]
-expect = "exit 1 before any run"
+expect = "exit 2, code native_require_not_a_candidate, before any run"
 
 # Reading of the strategy mixes. The engine treats fpe, hash, date_shift, deterministic faker and
 # categorical (pool_size or categories set), and any `vault: true` column as keyed, so a run with

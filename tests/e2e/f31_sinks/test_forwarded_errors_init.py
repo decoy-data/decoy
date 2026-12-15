@@ -107,16 +107,13 @@ def test_init_starter_failure_shows_a_label(work: Path) -> None:
 
 
 def test_init_scan_flag_refusal_names_its_flags_from_a_closed_table(work: Path) -> None:
-    """Mutation: join the operands the user typed instead of the flag table."""
+    """Mutation: name the value the user typed instead of the flag table's operand."""
     result = runner.invoke(
         app, ["init", "--preset", "minimal", "--column-names", CANARY, "--layout", CANARY]
     )
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     _clean(result)
-    assert (
-        "--column-names, --layout only apply when init scans data files; drop them or --preset."
-        in result.stderr
-    )
+    assert "--preset and --column-names are mutually exclusive." in result.stderr
 
 
 def test_init_output_that_is_an_input_has_its_fixed_text(work: Path) -> None:

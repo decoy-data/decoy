@@ -320,7 +320,7 @@ def run(
         "--native",
         help=(
             "Require that a compiled native kernel actually executed. Refuses "
-            "up front (no run) on --chunked or a generate/mixed config, or on an "
+            "up front (no run) on a generate/mixed config, or on an "
             "absent/broken decoy-engine-native companion. Refuses AFTER the run, "
             "before any output is written, if the job finished without positive "
             "compiled-kernel evidence (e.g. an FK table or a table masked only with "
@@ -331,7 +331,8 @@ def run(
             "native_require_not_a_candidate, native_require_vault_active, "
             "native_require_absent (or another companion status), "
             "native_require_no_evidence. "
-            "Mutually exclusive with --no-native (exit 2). See: decoy explain native."
+            "Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives "
+            "native_require_not_a_candidate). See: decoy explain native."
         ),
     ),
     no_native: bool = typer.Option(

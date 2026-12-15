@@ -129,7 +129,7 @@ INIT_FAILURES: dict[str, list[str]] = {
 # The text each row must hit. Without `-o` the project check would pre-empt the intended refusal.
 INIT_FAILURE_TEXT = {
     "unknown preset": "unknown preset",
-    "preset to stdout under json": "-o - prints the pipeline on stdout",
+    "preset to stdout under json": "--output and --json are mutually exclusive.",
     "missing input": "does not exist",
     "overwrite refused": "already exists",
     "scaffold overwrite refused": "is one of the input files",
@@ -149,12 +149,20 @@ def test_init_json_failure_is_one_schema_valid_error_object(files: Path, name: s
     jsonschema = pytest.importorskip("jsonschema")
     result = runner.invoke(app, [*INIT_FAILURES[name], "--json"])
 
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == (EXIT_USAGE if name in INIT_USAGE_ROWS else EXIT_INPUT), (
+        result.output
+    )
     lines = result.stdout.strip().splitlines()
     assert len(lines) == 1, result.stdout
     payload = json.loads(lines[0])
     jsonschema.validate(payload, SCHEMA)
     assert payload["command"] == "init"
+    if name in INIT_USAGE_ROWS:
+        assert payload["code"] == "usage.init_stdout_json"
+
+
+# The one init failure that is a usage error (exit 2, from the FLAG_RULES table).
+INIT_USAGE_ROWS = {"preset to stdout under json"}
 
 
 # Default mode asks before it overwrites, so only the two refusals that never prompt run there.
