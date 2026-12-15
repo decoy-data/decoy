@@ -7,9 +7,11 @@
 #   decoy run examples/mask_example.yaml
 #
 # Keyed deterministic masking (recommended for portable, re-identification-
-# safe output across runs and machines): point `global_settings.mask_secret_ref`
-# below at a >=32-byte secret via `env:NAME` or `file:/PATH`, or pass the
-# equivalent `--mask-secret env:NAME` flag on the CLI. This is the MASKING key.
+# safe output across runs and machines): this file declares
+# `global_settings.mask_secret_ref` below, so set the variable it names
+# (DECOY_MASK_SECRET, a >=32-byte secret) or point the ref at `file:/PATH`.
+# To use the `--mask-secret env:NAME` flag instead, remove the ref from this
+# file first: the CLI refuses both at once. This is the MASKING key.
 # (`--master-key` / `--key-label` are a SEPARATE, generation-only mechanism for
 # generate_columns: pipelines; they do not affect masking. See
 # `decoy explain keys`.)
@@ -24,10 +26,12 @@ version: 2
 
 global_settings:
   seed: 42
-  # Uncomment to key the deterministic masking strategies (hash, fpe, ...)
-  # off a real secret instead of the public job_seed. The value is a
-  # REFERENCE, never the raw secret:
-  # mask_secret_ref: "env:DECOY_MASK_SECRET"   # or "file:/path/to/secret"
+  # This file reads its mask secret from the DECOY_MASK_SECRET variable. With the variable
+  # unset `decoy run` stops before it reads any data. Make a >=32-byte secret once:
+  #   export DECOY_MASK_SECRET=$(openssl rand -hex 32)
+  # or point global_settings.mask_secret_ref at "file:/PATH". See `decoy explain keys`.
+  # The value is a REFERENCE, never the raw secret.
+  mask_secret_ref: "env:DECOY_MASK_SECRET"
 
 sources:
   customers:
@@ -62,6 +66,7 @@ tables:
       # downstream needs to JOIN on the value but not see it.
       - name: account_number
         strategy: hash
+        namespace: account_numbers
 
       # Passthrough: leave the column unchanged. Documents intent.
       - name: account_status

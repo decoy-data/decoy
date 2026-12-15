@@ -1,0 +1,12 @@
+{
+ "sentry_id": "member-file-names-allow",
+ "created_in": "DECOY-LANG-S4",
+ "entries": {
+  "demo.py::_run_single_demo": {
+   "reason": "Writes the CLI's own demo pipeline.yaml into a demo folder; it is not a project member."
+  },
+  "gen/_scaffold.py::_validate_pair": {
+   "reason": "Names a staged pipeline.yaml snapshot to validate the generate scaffold; not a project member."
+  }
+ }
+}

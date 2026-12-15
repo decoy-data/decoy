@@ -29,7 +29,7 @@ Examples:
 
     The projects under ~/clients, as JSON.
 
-Exit codes: 0 listed (nothing found is not an error); 2 DIR does not exist. A folder with an
+Exit codes: 0 listed (nothing found is not an error); 1 DIR does not exist. A folder with an
 unusable decoy.yaml is skipped and reported as a warning.
 """
 
@@ -42,6 +42,14 @@ def _probe(folder: Path) -> tuple[Project | None, LayoutError | None]:
         if exc.code == PROJECT_NOT_FOUND.code:
             return None, None
         return None, exc
+
+
+def _count(project: Project) -> tuple[int, LayoutError | None]:
+    """The member count, or the refusal (a folder with both file kinds) that makes it invalid."""
+    try:
+        return len(list_pipelines(project)), None
+    except LayoutError as exc:
+        return 0, exc
 
 
 def _candidates(base: Path) -> list[tuple[str, Path]]:
@@ -84,8 +92,11 @@ def list_command(
         if refusal is not None:
             skipped.append((folder, refusal))
         elif project is not None:
-            count = len(list_pipelines(project))
-            projects.append({"folder": folder, "root": str(project.root), "pipelines": count})
+            count, failure = _count(project)
+            if failure is not None:
+                skipped.append((folder, failure))
+            else:
+                projects.append({"folder": folder, "root": str(project.root), "pipelines": count})
     if state.mode is OutputMode.json:
         emit_json(
             state,

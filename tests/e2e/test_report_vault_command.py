@@ -16,7 +16,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_BYTES, TEST_MASK_SECRET_REF
 
@@ -79,26 +79,20 @@ def vault_setup(tmp_path: Path, mask_secret: str):
 class TestVaultInfoHappyPath:
     def test_exit_0_and_entry_count_positive(self, vault_setup) -> None:
         cfg, vault = vault_setup
-        result = runner.invoke(
-            app, ["report", "vault", str(vault), "--config", str(cfg)]
-        )
+        result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg)])
         assert result.exit_code == 0, result.output
         assert "entries" in result.output or "OK" in result.output
 
     def test_namespaces_reported(self, vault_setup) -> None:
         cfg, vault = vault_setup
-        result = runner.invoke(
-            app, ["report", "vault", str(vault), "--config", str(cfg)]
-        )
+        result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg)])
         assert result.exit_code == 0, result.output
         # The namespace we declared is "email_ns"
         assert "email_ns" in result.output
 
     def test_json_envelope_keys(self, vault_setup) -> None:
         cfg, vault = vault_setup
-        result = runner.invoke(
-            app, ["report", "vault", str(vault), "--config", str(cfg), "--json"]
-        )
+        result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg), "--json"])
         assert result.exit_code == 0, result.output
         payload = json.loads(result.output.strip())
         assert payload["command"] == "report vault"
@@ -156,7 +150,7 @@ class TestVaultInfoErrors:
         right_result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg)])
         assert right_result.exit_code == 0, right_result.output
         result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(wrong)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "vault_key_mismatch" in result.output
         assert "Traceback" not in result.output
         _assert_no_secret_bytes(result.output)
@@ -170,11 +164,12 @@ class TestVaultInfoErrors:
         result = runner.invoke(
             app, ["report", "vault", str(vault), "--config", str(wrong), "--json"]
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         payload = json.loads(result.output.strip())
         assert payload["command"] == "report vault"
         assert payload["status"] == "error"
-        assert payload["error"].startswith("vault_key_mismatch:")
+        assert payload["code"] == "vault_key_mismatch"
+        assert "vault_key_mismatch" not in payload["error"]
         _assert_no_secret_bytes(result.output)
 
     def test_the_seed_no_longer_keys_the_vault(self, vault_setup, tmp_path: Path) -> None:
@@ -196,7 +191,7 @@ class TestVaultInfoErrors:
         no_secret = _variant(cfg, tmp_path, "no_secret.yaml", mask_secret_ref=None)
         args = ["report", "vault", str(vault), "--config", str(no_secret)]
         result = runner.invoke(app, args + (["--json"] if json_mode else []))
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert CODE == "keyed_strategy_requires_secret"
         if json_mode:
             payload = json.loads(result.output.strip())
@@ -220,8 +215,10 @@ class TestVaultInfoErrors:
         unkeyed["tables"][0]["columns"] = [{"name": "email", "strategy": "redact"}]
         path = tmp_path / "unkeyed.yaml"
         path.write_text(yaml.safe_dump(unkeyed), encoding="utf-8")
-        result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(path), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        result = runner.invoke(
+            app, ["report", "vault", str(vault), "--config", str(path), "--json"]
+        )
+        assert result.exit_code == EXIT_INPUT, result.output
         assert json.loads(result.output.strip())["error"] == REPORT_VAULT
 
     def test_a_raw_secret_pasted_as_the_ref_is_refused_without_echo(
@@ -235,7 +232,7 @@ class TestVaultInfoErrors:
             result = runner.invoke(
                 app, ["report", "vault", str(vault), "--config", str(pasted), *extra]
             )
-            assert result.exit_code == EXIT_USAGE, result.output
+            assert result.exit_code == EXIT_INPUT, result.output
             assert "Traceback" not in result.output
             _assert_no_secret_bytes(result.output)
 
@@ -244,15 +241,22 @@ class TestVaultInfoInstallLine:
     def test_engine_install_line_keeps_its_bracketed_extra(
         self, vault_setup, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # load_vault's vault_crypto_not_installed message ends in
-        # `pip install 'decoy-engine[vault]'`; printed through Rich markup,
-        # `[vault]` is parsed as a tag and disappears.
-        import sys
+        # A vault_crypto_not_installed message that ends in `pip install 'decoy-engine[vault]'`;
+        # printed through Rich markup, `[vault]` is parsed as a tag and disappears. Engine 0.28.5
+        # no longer words its own message that way (the vault uses PyNaCl, a base dependency), so
+        # the engine call is patched to raise the old text and the CLI's escaping is checked.
+        from decoy_engine import VaultError
+
+        def _raise(*_args: object, **_kwargs: object) -> None:
+            raise VaultError(
+                code="vault_crypto_not_installed",
+                message="the vault needs a package; run pip install 'decoy-engine[vault]'",
+            )
 
         cfg, vault = vault_setup
-        monkeypatch.setitem(sys.modules, "cryptography.fernet", None)
+        monkeypatch.setattr("decoy_engine.vault.open_vault", _raise)
         result = runner.invoke(app, ["report", "vault", str(vault), "--config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         flat = " ".join(result.output.split())
         assert "vault_crypto_not_installed" in flat, flat
         assert "decoy-engine[vault]" in flat, flat

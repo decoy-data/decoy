@@ -20,6 +20,8 @@ import pandas as pd
 import pytest
 import yaml
 
+from decoy.cli.io import DECOY_DIR
+
 CANARY_EMAIL = "zq9canary@canary-host.test"
 CANARY_SSN = "731-55-9042"
 SECRET = "cd" * 32
@@ -91,8 +93,11 @@ class World:
 
     def run(self, *args: str) -> tuple[subprocess.CompletedProcess[str], set[Path]]:
         before = self.snapshot()
+        # A `run` takes the Python path: this venv has no native companion, and a default run
+        # refuses without one (COMPANION-REQUIRED). These tests are about stray files.
+        argv = [*args, "--no-native"] if args[:1] == ("run",) else list(args)
         done = subprocess.run(
-            [sys.executable, "-m", "decoy", "--project", str(self.project), *args],
+            [sys.executable, "-m", "decoy", "--project", str(self.project), *argv],
             cwd=self.cwd,
             env=self.env,
             capture_output=True,
@@ -139,17 +144,39 @@ def _assert_exact(step: str, new: set[Path], expected: set[Path]) -> None:
     )
 
 
+def _split_library(step: str, new: set[Path], project: Path, records: int) -> set[Path]:
+    """The paths `new` holds outside the project's record library, after checking the library
+    part: a run stores its evidence and run-result records by default (LIB plan 4.16), `records` record files
+    under `.decoy/library/objects/`, and nothing else of the library writes rows or logs."""
+    root = project / DECOY_DIR
+    library = {p for p in new if _under(p, root)}
+    objects = [p for p in library if p.suffix == ".json" and "objects" in p.parts]
+    assert len(objects) == records, f"{step}: {len(objects)} record files, expected {records}"
+    assert not [p for p in library if {"scratch", "logs"} & set(p.relative_to(root).parts)]
+    return new - library
+
+
 def _out_first(project: Path) -> set[Path]:
     """`out/` and its `.gitignore`, made by the first run in a project."""
     return {project / "out", project / "out" / ".gitignore"}
 
 
-def _run_paths(project: Path, name: str, run: Path, *files: str) -> set[Path]:
-    """One pipeline's `out/<name>/`: claim, pointer, link, the run folder and its files."""
+def _run_paths(project: Path, name: str, run: Path, *files: str, bound: bool = False) -> set[Path]:
+    """One pipeline's `out/<name>/`: claim, pointer, its lock, link, the run folder and its files.
+
+    `bound` is a run delivered through the engine's stage: its bind leaves the run's own lock, the
+    descriptor and the stage marker beside and inside the run folder."""
     base = project / "out" / name
     paths = {base, base / "PIPELINE", base / "LATEST", run, *(run / f for f in files)}
     if os.name == "posix":
         paths.add(base / "current")
+        paths.add(base / ".LATEST.decoy-lock")
+    if bound and os.name == "posix":
+        paths |= {
+            base / f".{run.name}.decoy-lock",
+            run / "_decoy_publication.json",
+            run / ".decoy-publication-stage",
+        }
     return paths
 
 
@@ -162,7 +189,7 @@ def test_each_command_writes_only_where_the_guarantee_allows(world: World) -> No
     assert done.returncode == 0, done.stderr
     _assert_only("project new", new, w.cwd / "fresh")
 
-    done, new = w.run("init", "initd", "--source", str(w.source))
+    done, new = w.run("init", "initd", "--source", str(w.source), "--has-header", "--yaml")
     assert done.returncode == 0, done.stderr
     folder = w.project / "pipelines" / "initd"
     _assert_exact("init", new, {folder, folder / "pipeline.yaml"})
@@ -181,7 +208,12 @@ def test_each_command_writes_only_where_the_guarantee_allows(world: World) -> No
     assert done.returncode == 0, done.stdout + done.stderr
     _assert_quiet(done)
     run = w.run_dir("mask")
-    _assert_exact("run", new, _out_first(w.project) | _run_paths(w.project, "mask", run, "out.csv"))
+    new = _split_library("run", new, w.project, records=2)
+    _assert_exact(
+        "run",
+        new,
+        _out_first(w.project) | _run_paths(w.project, "mask", run, "out.csv", bound=True),
+    )
     assert json.loads(done.stdout)["output_dir"] == str(run)
     masked = run / "out.csv"
 
@@ -209,7 +241,11 @@ def test_each_command_writes_only_where_the_guarantee_allows(world: World) -> No
     tok_run = w.run_dir("tok")
     # The vault's lock file stays beside the typed vault path.
     lock = vault.with_name(f".{vault.name}.lock")
-    _assert_exact("tokenize", new, _run_paths(w.project, "tok", tok_run, "tok.csv") | {vault, lock})
+    _assert_exact(
+        "tokenize",
+        new,
+        _run_paths(w.project, "tok", tok_run, "tok.csv", bound=True) | {vault, lock},
+    )
 
     done, new = w.run("detokenize", "tok", str(tok_run / "tok.csv"), "--vault", str(vault))
     assert done.returncode == 0, done.stdout + done.stderr
@@ -238,8 +274,8 @@ def test_run_all_writes_only_each_pipelines_run_folder(world: World) -> None:
     _assert_quiet(done)
     expected = _out_first(w.project)
     for name in ("alpha", "beta"):
-        expected |= _run_paths(w.project, name, w.run_dir(name), "out.csv")
-    _assert_exact("run --all", new, expected)
+        expected |= _run_paths(w.project, name, w.run_dir(name), "out.csv", bound=True)
+    _assert_exact("run --all", _split_library("run --all", new, w.project, records=4), expected)
     assert not list(w.home.rglob("*")), "a command wrote into the home folder"
 
 

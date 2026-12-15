@@ -5,17 +5,19 @@ and nowhere else, so the accepted shapes and the value-free guarantee live in on
 G-ONE-SCAN-READER (tests/sentry/test_scan_reader.py) fails when another module reads the
 `scan_schema` key itself.
 
-Two shapes come in, and both leave as a `scan-set/v1` dict:
+A library record (`decoy scan --save`) is read here too: a file with a `record_schema` key is
+decoded by the engine's one record reader (`records.decode`: id rule, version checks), must be a
+`scan-set` record, and its payload is then read as below. A record file under `objects/` must also
+carry the name its id gives, so a renamed copy is refused as corrupt.
 
-- a file with a top-level `scan_schema`: it must carry the `scan-set/v1` major and match the
-  engine's read model (`ScanSetCoreRead`, which ignores fields a newer minor added);
-- a file without one: the bare `profile.to_dict()` that `decoy scan --output` wrote before
-  `scan-set/v1`. It is shape-checked strictly (see `_LEGACY_*`) and presented as a one-table
-  set named from its `source_label`. Its `top_values`, `sentinels` and every other
-  value-bearing member are dropped here, so no caller can print one.
+Only a file with a top-level `scan_schema` is read: it must carry the `scan-set/v1` major and
+match the engine's read model (`ScanSetCoreRead`, which ignores fields a newer minor added). A
+file without the tag (the bare `profile.to_dict()` that `decoy scan --output` wrote before
+`scan-set/v1`) is refused with `SAVED_SCAN_SCHEMA_UNSUPPORTED`.
 
-Every refusal is a `ScanSetFormatError` with a fixed message. The input text is never put in
-an error, because a file that is not a saved scan can hold cell data.
+Every refusal is a `ScanSetFormatError` with a fixed message (and a code for a schema
+refusal). The input text is never put in an error, because a file that is not a saved scan can
+hold cell data.
 """
 
 from __future__ import annotations
@@ -25,40 +27,46 @@ import math
 import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from decoy.cli.scanning import table_name_from_path
+import decoy.cli.io._scan_set_text as _text
+from decoy._safe_messages import coded, message_of, store_text
 
-_NOT_A_SCAN = "not a saved scan Decoy can read"
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 _SCHEMA_MAJOR = "scan-set/v1"
-_TAG_SHAPE = re.compile(r"^[A-Za-z0-9._/-]{1,32}\Z")
-_PII_CANDIDATE_THRESHOLD = 0.6
+# Only the exact version syntax is echoed: a looser shape admits values such as an SSN.
+_TAG_SHAPE = re.compile(r"^scan-set/v[0-9]{1,4}(?:\.[0-9]{1,4})?\Z")
 
-# What a legacy `profile.to_dict()` must carry. The capture script and fixture beside the
-# tests (tests/fixtures/scan/) hold a real one; a test pins that it meets this list. Only the
-# members every consumer needs are required; the rest are type-checked when present.
-_LEGACY_FIELD_REQUIRED: dict[str, tuple[type, ...]] = {"name": (str,)}
-_LEGACY_FIELD_OPTIONAL: dict[str, tuple[type, ...]] = {
-    "inferred_type": (str,),
-    "null_count": (int,),
-    "null_rate": (int, float),
-    "distinct_count": (int,),
-    "pii_score": (int, float),
-    "detector_matches": (list,),
-}
-_LEGACY_TOP_REQUIRED: dict[str, tuple[type, ...]] = {"fields": (list,)}
-_LEGACY_TOP_OPTIONAL: dict[str, tuple[type, ...]] = {
-    "row_count": (int,),
-    "source_label": (str,),
-    "sample_strategy": (str,),
-    "sample_row_cap": (int,),
-    "reid_risk_score": (int, float),
-    "quasi_identifier_groups": (list,),
-}
+_ENVELOPE_KEY = "record_schema"
+_RECORD_KIND = "scan-set"
+
+# Printed in the refusal, never matched on: `decoy scan` reports `code: message`.
+SAVED_SCAN_SCHEMA_UNSUPPORTED = "scan.saved_scan_schema_unsupported"
 
 
 class ScanSetFormatError(ValueError):
     """The input is not a saved scan this CLI can read. The message is fixed text."""
+
+    def __init__(self, message: SafeText, code: str | None = None) -> None:
+        text = message if code is None else coded(code, message)
+        store_text(self, text)
+        kept = message_of(self)
+        super().__init__(*(() if kept is None else (str(kept),)))
+        self.code = code
+
+    @classmethod
+    def no_library(cls) -> ScanSetFormatError:
+        return cls(_text.no_library())
+
+    @classmethod
+    def no_record(cls) -> ScanSetFormatError:
+        return cls(_text.no_record())
+
+    @classmethod
+    def too_few_records(cls) -> ScanSetFormatError:
+        return cls(_text.too_few_records())
 
 
 def load_scan_set(path_or_dash: str) -> dict[str, Any]:
@@ -72,16 +80,20 @@ def load_scan_set(path_or_dash: str) -> dict[str, Any]:
         # A ValueError, not an OSError: normalised so callers that catch OSError report it
         # cleanly instead of crashing with a traceback. The decode error text is not kept.
         raise OSError("scan file is not valid UTF-8") from None
-    return scan_set_from_data(json.loads(raw))
+    document = json.loads(raw)
+    if isinstance(document, dict) and _ENVELOPE_KEY in document:
+        name = None if path_or_dash == "-" else Path(path_or_dash)
+        return _from_record(raw, name)
+    return scan_set_from_data(document)
 
 
 def scan_set_from_data(data: object) -> dict[str, Any]:
     """The same interpretation for an already-parsed document."""
     if not isinstance(data, dict) or _has_non_finite(data):
-        raise ScanSetFormatError(_NOT_A_SCAN)
-    if "scan_schema" in data:
-        return _from_core(data)
-    return _from_legacy(data)
+        raise ScanSetFormatError(_text.not_a_scan())
+    if "scan_schema" not in data:
+        raise ScanSetFormatError(_text.no_schema_tag(), SAVED_SCAN_SCHEMA_UNSUPPORTED)
+    return _from_core(data)
 
 
 def _has_non_finite(node: object) -> bool:
@@ -110,13 +122,11 @@ def select_table(scan_set: dict[str, Any], table: str | None) -> dict[str, Any]:
     if table is None:
         if len(tables) == 1:
             return dict(tables[0])
-        raise ScanSetFormatError(
-            f"the scan holds {len(tables)} tables ({', '.join(names)}); pass --table NAME"
-        )
+        raise ScanSetFormatError(_text.several_tables(names))
     for t in tables:
         if t["name"] == table:
             return dict(t)
-    raise ScanSetFormatError(f"the scan has no table {table!r}; it holds: {', '.join(names)}")
+    raise ScanSetFormatError(_text.no_such_table(table, names))
 
 
 def _from_core(data: dict[str, Any]) -> dict[str, Any]:
@@ -124,8 +134,8 @@ def _from_core(data: dict[str, Any]) -> dict[str, Any]:
 
     tag = data.get("scan_schema")
     if not (isinstance(tag, str) and (tag == _SCHEMA_MAJOR or tag.startswith(_SCHEMA_MAJOR + "."))):
-        shown = tag if isinstance(tag, str) and _TAG_SHAPE.fullmatch(tag) else "an unrecognised tag"
-        raise ScanSetFormatError(f"scan_schema {shown} is not supported (expected {_SCHEMA_MAJOR})")
+        echoed = tag if isinstance(tag, str) and _TAG_SHAPE.fullmatch(tag) else None
+        raise ScanSetFormatError(_text.schema_unsupported(echoed), SAVED_SCAN_SCHEMA_UNSUPPORTED)
     failed = False
     try:
         model = ScanSetCoreRead.model_validate({**data, "scan_schema": _SCHEMA_MAJOR})
@@ -133,76 +143,34 @@ def _from_core(data: dict[str, Any]) -> dict[str, Any]:
         failed = True
     # Raised outside the handler: a validation error carries the input and must not chain.
     if failed:
-        raise ScanSetFormatError(_NOT_A_SCAN)
+        raise ScanSetFormatError(_text.not_a_scan())
     dumped: dict[str, Any] = model.model_dump()
     return dumped
 
 
-def _typed(record: dict[str, Any], required: dict, optional: dict) -> None:
-    """Refuse a record missing a required member, or holding any member of the wrong type."""
-    for key in required:
-        if record.get(key) is None:
-            raise ScanSetFormatError(_NOT_A_SCAN)
-    for key, kinds in {**required, **optional}.items():
-        value = record.get(key)
-        if value is not None and (isinstance(value, bool) or not isinstance(value, kinds)):
-            raise ScanSetFormatError(_NOT_A_SCAN)
+def _from_record(raw: str, path: Path | None) -> dict[str, Any]:
+    """The payload of a `scan-set` library record, verified by `records.decode`.
 
+    Messages are fixed text: a record file can be any JSON, and the engine's error names fields,
+    never values, but the text is not echoed anyway.
+    """
+    from decoy_engine import records
+    from decoy_engine.reasons import runtime
 
-def _from_legacy(data: dict[str, Any]) -> dict[str, Any]:
-    if "profile" in data and "fields" not in data and isinstance(data["profile"], dict):
-        data = data["profile"]
-    _typed(data, _LEGACY_TOP_REQUIRED, _LEGACY_TOP_OPTIONAL)
-    groups = data.get("quasi_identifier_groups") or []
-    if not all(isinstance(g, list) and all(isinstance(n, str) for n in g) for g in groups):
-        raise ScanSetFormatError(_NOT_A_SCAN)
-    fields = []
-    for raw in data["fields"]:
-        if not isinstance(raw, dict):
-            raise ScanSetFormatError(_NOT_A_SCAN)
-        _typed(raw, _LEGACY_FIELD_REQUIRED, _LEGACY_FIELD_OPTIONAL)
-        fields.append(_legacy_field(raw))
-    label = data.get("source_label")
-    return {
-        "scan_schema": _SCHEMA_MAJOR,
-        "engine_version": "",
-        "scanned_at": "",
-        "tables": [
-            {
-                "name": table_name_from_path(Path(label)) if label else "table",
-                "descriptor": {},
-                "row_count": data.get("row_count") or 0,
-                "row_count_exact": True,
-                "sample_strategy": data.get("sample_strategy"),
-                "sample_row_cap": data.get("sample_row_cap"),
-                "fields": fields,
-                "key_candidates": [],
-                "warnings": [],
-                "reid_risk_score": data.get("reid_risk_score"),
-                "quasi_identifier_groups": [list(g) for g in groups],
-            }
-        ],
-        "relationships": [],
-    }
+    from decoy.cli.library import object_file_matches_id  # the one object-name rule
 
-
-def _legacy_field(raw: dict[str, Any]) -> dict[str, Any]:
-    """The value-free members of a legacy field, in the `FieldCore` shape."""
-    score = raw.get("pii_score")
-    hits = []
-    for match in raw.get("detector_matches") or []:
-        if isinstance(match, dict):
-            ident = match.get("detector_id") or match.get("detector")
-            if isinstance(ident, str):
-                hits.append(ident)
-    return {
-        "name": raw["name"],
-        "dtype": raw.get("inferred_type"),
-        "null_count": raw.get("null_count"),
-        "null_rate": raw.get("null_rate"),
-        "distinct_count": raw.get("distinct_count"),
-        "pii_score": score,
-        "pii_candidate": bool(score is not None and score >= _PII_CANDIDATE_THRESHOLD),
-        "detector_hits": hits,
-        "leading_zero_count": None,
-    }
+    failed = False
+    decoded: Any = None
+    try:
+        decoded = records.decode(raw)
+    except records.RecordError:
+        failed = True
+    if failed:
+        raise ScanSetFormatError(_text.record_corrupt(), runtime.RECORD_CORRUPT)
+    if isinstance(decoded, records.RecordNeedsNewer):
+        raise ScanSetFormatError(_text.record_newer())
+    if decoded.kind != _RECORD_KIND:
+        raise ScanSetFormatError(_text.record_not_scan())
+    if path is not None and not object_file_matches_id(path, decoded.id):
+        raise ScanSetFormatError(_text.record_name_mismatch(), runtime.RECORD_CORRUPT)
+    return scan_set_from_data(dict(decoded.raw["payload"]))

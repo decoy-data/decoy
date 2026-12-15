@@ -7,22 +7,27 @@ and writes through the returned `OutputState`. See CLI_UX_GUIDE.md section 4.
 from __future__ import annotations
 
 import json as _json
+import logging
 import re
 import sys
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import Enum
-from typing import TypeAlias
+from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 
-import typer
 from rich.cells import cell_len
 from rich.console import Console, ConsoleOptions, RenderableType, RenderResult
+from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy._safe_messages import checked_or_legacy_str, render
 from decoy.ui.theme import DECOY_THEME, error, hint
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 
 class OutputMode(str, Enum):
@@ -39,20 +44,50 @@ class OutputState:
     err_console: Console
 
 
+def _keep_lines_whole(console: Console) -> Console:
+    """Off a terminal, make a console's text-only prints soft-wrap so a path is never folded.
+
+    Rich folds a long line at 80 columns when output is not a terminal, which puts a newline
+    inside a filesystem path (`root: <path>`, `OK <path>`) and breaks greps and copy-paste. A
+    print whose arguments are all plain text or `Text` is a line, so off a terminal it
+    soft-wraps. On a terminal the console keeps its own default, so Rich still word-wraps
+    long prose at spaces. A print that passes a `Panel`, `Table` or other renderable keeps
+    Rich's layout, because soft wrap would crop its cells. An explicit `soft_wrap=` is
+    honoured. Wrapping the instance keeps `_make_console` the one place that constructs a
+    `Console`.
+    """
+    plain_print = console.print
+
+    def print_line(*objects: Any, soft_wrap: bool | None = None, **kwargs: Any) -> None:
+        if (
+            soft_wrap is None
+            and not console.is_terminal
+            and all(isinstance(o, (str, Text)) for o in objects)
+        ):
+            soft_wrap = True
+        plain_print(*objects, soft_wrap=soft_wrap, **kwargs)
+
+    console.print = print_line  # type: ignore[method-assign]
+    return console
+
+
 def _make_console(*, stderr: bool) -> Console:
     """Build a Rich console. This is the only place the CLI constructs one.
 
     The stderr console soft-wraps: each print is one line and the terminal does the
     wrapping. Off a TTY Rich otherwise folds at 80 columns and puts a newline inside a long
     path, which breaks log greps. It is for lines only: no `Panel` or `Table` goes to it,
-    because soft wrap would crop their cell text. Stdout keeps Rich's own layout.
+    because soft wrap would crop their cell text. The stdout console keeps Rich's layout for
+    renderables and, off a TTY, soft-wraps text-only lines (see `_keep_lines_whole`).
     """
-    return Console(
-        stderr=stderr,
-        soft_wrap=stderr,
-        theme=DECOY_THEME,
-        no_color=no_color(),
-        highlight=False,
+    return _keep_lines_whole(
+        Console(
+            stderr=stderr,
+            soft_wrap=stderr,
+            theme=DECOY_THEME,
+            no_color=no_color(),
+            highlight=False,
+        )
     )
 
 
@@ -112,26 +147,12 @@ def _widest_frame_header(trace: Trace) -> int:
 
 
 def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
-    """Validate the flag combo and build the OutputState.
+    """Build the OutputState for the flags a command parsed.
 
-    Call at the top of every command. Conflicting flags exit 1 with the
-    section-9 error shape.
+    Call at the top of every command. `--quiet` with `--verbose` or `--json` never gets here: the
+    flag-rule table (`decoy.cli.usage`) refuses them at parse time with exit 2.
     """
     err_console = _make_console(stderr=True)
-
-    if quiet and verbose:
-        err_console.print(error("error:"), "--verbose and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "pick one -- `-v` for debug logs, `-q` to silence stdout."
-        )
-        raise typer.Exit(code=EXIT_USAGE)
-
-    if json_ and quiet:
-        err_console.print(error("error:"), "--json and --quiet are mutually exclusive.")
-        err_console.print(
-            " ", hint("hint:"), "use `--json` for structured stdout, `--quiet` for none."
-        )
-        raise typer.Exit(code=EXIT_USAGE)
 
     if json_:
         mode = OutputMode.json
@@ -153,14 +174,54 @@ def setup_output(json_: bool, quiet: bool, verbose: bool) -> OutputState:
     )
 
 
-def emit_json(state: OutputState, payload: dict) -> None:
+def json_cell(value: object) -> str:
+    """The text a typed cell (date, timestamp, decimal) takes in any JSON the CLI writes.
+
+    The one `default=` for every JSON writer that can hold engine cell values, so one value
+    has one spelling everywhere: `str()` form, so a timestamp keeps its space and offset and a
+    decimal keeps every digit, trailing zeros included.
+    """
+    return str(value)
+
+
+# Whether this invocation has handed a `--json` document to stdout. Set after the payload
+# serialized and before the first byte is written. From then on bytes may be out, so the crash
+# guard writes its failure document only while this is False.
+_stdout_claimed = False
+
+
+def reset_json_stdout() -> None:
+    global _stdout_claimed
+    _stdout_claimed = False
+
+
+def json_stdout_claimed() -> bool:
+    return _stdout_claimed
+
+
+class _HasMode(Protocol):
+    @property
+    def mode(self) -> OutputMode: ...
+
+
+@dataclass(frozen=True)
+class _JsonOnly:
+    """The only part of an `OutputState` the JSON writer reads. Builds no console."""
+
+    mode: OutputMode = OutputMode.json
+
+
+def emit_json(state: _HasMode, payload: dict) -> None:
     """Write a single JSON object to stdout when in --json mode.
 
     No-op in quiet mode. In default mode this is also a no-op - callers that
     want human output write through `state.console.print(...)` themselves.
     """
     if state.mode is OutputMode.json:
-        sys.stdout.write(_json.dumps(payload) + "\n")
+        global _stdout_claimed
+        text = _json.dumps(payload, default=json_cell) + "\n"  # raises before stdout is touched
+        _stdout_claimed = True
+        sys.stdout.write(text)
         sys.stdout.flush()
 
 
@@ -171,16 +232,47 @@ _FIXED_MEMBERS = frozenset({"command", "status", "error", "code", "hint"})
 # Same rule as `docs/schemas/decoy-error-v1.schema.json`. `fullmatch`, not `$`, so a trailing
 # newline cannot slip through.
 _CODE_RULE = re.compile(r"[a-z][a-z0-9_.]*")
+
+
+def is_reason_code(code: object) -> bool:
+    """Whether `code` is a spelling `emit_error` accepts. The one reason-code predicate."""
+    return isinstance(code, str) and _CODE_RULE.fullmatch(code) is not None
+
+
 _HINT_STYLE = hint
 
 
+def emit_crash_document(command: str, message: str, *, code: str) -> None:
+    """Write the `--json` failure document for a crash, with no Rich console.
+
+    A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
+    It is `emit_error` in JSON mode, which reads only the mode, so the one envelope builder, the
+    stdout claim and the one write rule all still apply.
+    """
+    emit_error(_JsonOnly(), command, message, code=code)
+
+
+def emit_crash_text(message: str, *, hint: str, traceback_note: str | None = None) -> None:
+    """Write a crash's human lines to stderr as plain text, with no Rich.
+
+    Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
+    A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
+    `--verbose`: the note, then the active exception's traceback (call from an `except` block).
+    """
+    sys.stderr.write(f"error: {message}\n  hint: {hint}\n")
+    if traceback_note is not None:
+        sys.stderr.write(f"{traceback_note}\n")
+        sys.excepthook(*sys.exc_info())
+    sys.stderr.flush()
+
+
 def emit_error(
-    state: OutputState,
+    state: OutputState | _JsonOnly,
     command: str,
-    message: str,
+    message: str | SafeText,
     *,
     code: str | None = None,
-    hint: str | None = None,
+    hint: str | SafeText | None = None,
     context: Mapping[str, JsonValue] | None = None,
 ) -> None:
     """Report a failure in the active mode. The one place a command's error is built.
@@ -192,11 +284,14 @@ def emit_error(
     line. The caller builds `message` and `hint` without data values; this function only
     refuses a malformed call (a `ValueError` before anything is written).
     """
-    if code is not None and _CODE_RULE.fullmatch(code) is None:
+    if code is not None and not is_reason_code(code):
         raise ValueError("error code must match [a-z][a-z0-9_.]*")
     shadowed = _FIXED_MEMBERS.intersection(context or ())
     if shadowed:
         raise ValueError(f"context may not reuse the fixed members {sorted(shadowed)}")
+    message = render(checked_or_legacy_str(message, site="ui.emit_error"))
+    if hint is not None:
+        hint = render(checked_or_legacy_str(hint, site="ui.emit_error"))
     if state.mode is OutputMode.json:
         payload: dict[str, JsonValue] = {"command": command, "status": "error", "error": message}
         if code is not None:
@@ -206,6 +301,8 @@ def emit_error(
         payload.update(context or {})
         emit_json(state, payload)
         return
+    if isinstance(state, _JsonOnly):
+        raise ValueError("a JSON-only state cannot write human output")
     # markup=False: the message is engine text, a user path or a bracketed code. Rich would
     # read `[vault]` as a style tag and drop it.
     prefix = f"[{code}] " if code is not None else ""
@@ -226,3 +323,42 @@ def emit_json_document(state: OutputState, doc: object, *, indent: int | None) -
         raise ValueError("emit_json_document writes only in default output mode.")
     sys.stdout.write(_json.dumps(doc, indent=indent) + "\n")
     sys.stdout.flush()
+
+
+# The engine logger whose records name the detectors that ran (SCAN-ML plan 4.8).
+DETECTOR_LOGGER = "decoy_engine.detectors"
+
+
+class _ErrConsoleHandler(logging.Handler):
+    def __init__(self, state: OutputState) -> None:
+        # Lazy: output.py loads on every command, the engine import is costly.
+        from decoy_engine.safe_output import SafeRecordFilter
+
+        super().__init__(logging.INFO)
+        self._state = state
+        # The engine attaches this filter to its own handlers; this one is ours, so it needs it too.
+        self.addFilter(SafeRecordFilter())
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self._state.err_console.print(record.getMessage(), markup=False, highlight=False)
+
+
+@contextmanager
+def detector_log(state: OutputState, on: bool) -> Iterator[None]:
+    """Under `-v`, print the engine's detector records on stderr for the command's duration.
+
+    The engine logger has no console handler, so `-v` alone would not show them. The records
+    hold ids, versions and counts only (`log_detector_run`). Off, this does nothing.
+    """
+    if not on:
+        yield
+        return
+    logger = logging.getLogger(DETECTOR_LOGGER)
+    handler, level = _ErrConsoleHandler(state), logger.level
+    logger.addHandler(handler)
+    logger.setLevel(logging.INFO)
+    try:
+        yield
+    finally:
+        logger.removeHandler(handler)
+        logger.setLevel(level)

@@ -269,7 +269,14 @@ def _ci_repo(tmp_path: Path) -> Path:
     _pipeline(root)
     (root / "build").mkdir()
     proc = run_decoy(
-        ["run", "pipelines/orders/pipeline.yaml", "--evidence-out", "build/evidence.json"], root
+        [
+            "run",
+            "pipelines/orders/pipeline.yaml",
+            "--no-native",
+            "--evidence-out",
+            "build/evidence.json",
+        ],
+        root,
     )
     assert proc.returncode == 0, proc.stderr[-2000:]
     evidence = "  evidence:\n    - {id: e, manifest: proj/build/evidence.json}\n"
@@ -665,7 +672,7 @@ def outside(tmp_path: Path, monkeypatch, elsewhere: Path):
         returned.append(path)
         return path
 
-    from decoy.cli import report as report_module
+    from decoy.cli.report import _compare as report_module
 
     monkeypatch.setattr(evidence_module, "resolve_manifest_path", spy)
     monkeypatch.setattr(report_module, "resolve_manifest_path", spy, raising=False)

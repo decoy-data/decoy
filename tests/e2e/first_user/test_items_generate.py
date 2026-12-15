@@ -17,7 +17,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from tests.run_outputs import latest_output
@@ -166,7 +166,7 @@ def test_validate_and_ci_gate_agree_with_run_from_another_folder(
         assert res.exit_code == 0, (argv, res.output)
 
 
-def test_unreadable_snapshot_names_the_config_folder_path(
+def test_unreadable_snapshot_explains_the_config_folder_rule(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     a, b = tmp_path / "a", tmp_path / "b"
@@ -178,10 +178,11 @@ def test_unreadable_snapshot_names_the_config_folder_path(
 
     res = runner.invoke(app, ["run", str(cfg)])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     text = _flat(res.output)
-    assert str(a / "snap.json") in text
-    assert "config" in text
+    # Engine 0.28.6 keeps file paths out of refusal text, so the message states the rule.
+    assert "snapshot_file could not be read" in text
+    assert "resolve against the config file's folder" in text
 
 
 def test_column_names_file_reads_from_the_config_folder(
@@ -276,7 +277,7 @@ def test_fidelity_on_a_generate_only_pipeline_is_refused_before_any_work(tmp_pat
 
     res = runner.invoke(app, ["run", str(cfg), "--fidelity"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert _FIDELITY_REFUSAL in _flat(res.output)
     assert not list(tmp_path.rglob("synthetic.csv"))
 
@@ -287,7 +288,7 @@ def test_fidelity_refusal_in_json_mode(tmp_path: Path) -> None:
 
     res = runner.invoke(app, ["run", str(cfg), "--fidelity", "--json"])
 
-    assert res.exit_code == EXIT_USAGE
+    assert res.exit_code == EXIT_INPUT
     assert json.loads(res.stdout)["error"] == _FIDELITY_REFUSAL
 
 

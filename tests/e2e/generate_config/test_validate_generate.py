@@ -21,7 +21,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -110,7 +110,7 @@ def test_at_c1_config_refusal_names_the_option(
     tmp_path: Path, columns: list[dict[str, Any]], code: str, where: str, numeric: bool
 ) -> None:
     result, messages = _validate(tmp_path, columns)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     location = f"tables[0].generate_columns{where}"
     hits = [m for m in _errors(messages) if (m["code"], m.get("location")) == (code, location)]
     assert hits, {(m["code"], m.get("location")) for m in _errors(messages)}
@@ -129,7 +129,7 @@ _PLAN_CELLS = [
     pytest.param([_faker(faker_kwargs={f"{_CANARY}_k": f"{_CANARY}_v"})], "generate_faker_kwargs_unknown",
                  "who", "faker_kwargs", id="faker-kwargs"),
     pytest.param([{**_SEQ, "name": "a"}, _formula(f"ghost + 1  # {_CANARY}", references=["ghost"])],
-                 "generate_formula_reference_unknown", "twice", "references.0",
+                 "generate_formula_reference_unknown", "twice", "references",
                  id="formula-reference-unknown"),
     pytest.param([{**_SEQ, "name": "a"}, _formula(f"a * 2  # {_CANARY}")],
                  "generate_formula_reference_missing", "twice", "formula",
@@ -145,7 +145,7 @@ def test_at_c1_plan_refusal_names_table_column_and_option(
     tmp_path: Path, columns: list[dict[str, Any]], code: str, column: str, key: str
 ) -> None:
     result, messages = _validate(tmp_path, columns)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     hits = [m for m in _errors(messages) if m["code"] == code]
     assert hits, [m["code"] for m in _errors(messages)]
     text = hits[0]["message"]
@@ -159,7 +159,7 @@ def test_at_c1_human_output_names_the_location(tmp_path: Path) -> None:
     result = runner.invoke(
         app, ["validate", str(_config(tmp_path, [_cat(weigths=[_CANARY])]))], env=_WIDE
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     text = " ".join(result.output.split())
     assert "Generate column option is not known for this column type." in text
     assert "tables[0].generate_columns[0].weigths" in text
@@ -216,7 +216,7 @@ def test_at_c2_validate_refuses_with_the_code(
     tmp_path: Path, columns: list[dict[str, Any]], code: str, names: dict[str, Any]
 ) -> None:
     result, messages = _validate(tmp_path, columns)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     hits = [m for m in _errors(messages) if m["code"] == code]
     assert hits, [m["code"] for m in _errors(messages)]
     _names(hits[0]["message"], hits[0].get("location"), names)
@@ -230,7 +230,7 @@ def test_at_c2_run_stops_at_the_gate(
     config = _config(tmp_path, columns)
     result = runner.invoke(app, ["run", str(config), "--json"], env=_WIDE)
     assert "Traceback" not in result.output
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert code in result.stdout
     assert not (tmp_path / "out" / "people.csv").exists()
     if "where" in names:
@@ -248,6 +248,8 @@ def test_at_c2_run_stops_at_the_gate(
 # --- AT-C4: `decoy schema` closes each generate type ------------------------------------------
 
 # The plan's 11 types plus `constant`, `distribution` and `lookup`, added to the engine after it was written.
+# A floor, not the full list: these types must never drop out of the schema. The full set is the
+# engine's live catalog, so a type the engine adds is checked without editing this file.
 _GENERATE_TYPES = (
     "faker", "sequence", "categorical", "formula", "reference", "statistical", "derived",
     "derived_aggregate", "grouped_series", "windowed_date", "group_key", "constant",
@@ -269,7 +271,10 @@ def test_at_c4_schema_closes_every_generate_type() -> None:
         const = branch.get("if", {}).get("properties", {}).get("type", {}).get("const")
         if const is not None:
             closed[const] = branch["then"]
-    assert set(closed) == set(_GENERATE_TYPES)
+    from decoy_engine.config import generate_option_catalog
+
+    assert set(closed) == set(generate_option_catalog())
+    assert set(_GENERATE_TYPES) <= set(closed)
     for type_name, then in closed.items():
         assert then.get("additionalProperties") is False, type_name
         assert {"name", "type", "pooled", "null_probability"} <= set(then["properties"]), type_name

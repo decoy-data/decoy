@@ -1,7 +1,7 @@
 """Thin adapters from Decoy's EXISTING check results to value-free `CheckOutcome`s.
 
 Nothing here re-implements a check. Each adapter calls the same seam the direct command
-uses (`validate.run_gate`, `scan.compute_scan_diff`, `evidence.verify_manifest_issues`),
+uses (`validate.run_gate`, `scanning.diff_scan_sets`, `evidence.verify_manifest_issues`),
 keeps only codes, severities, counts and logical paths from the result, and discards the
 raw prose before the report boundary. Any exception becomes a `failed` check with a fixed
 reason; its text goes to the unsafe debug sink and nowhere else.
@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from decoy._config_file import ConfigFileError, read_config_text
+from decoy._source_positions import Position
 from decoy.ci.contracts import (
     CheckOutcome,
     DriftCheck,
@@ -19,19 +19,32 @@ from decoy.ci.contracts import (
     PipelineRef,
     RegressionRef,
     SafeFinding,
+    SourceLocation,
 )
 from decoy.ci.debug import DebugSink
-from decoy.ci.locations import YamlSourceIndex
 from decoy.ci.manifest import LoadedManifest
 from decoy.ci.rule_codes import EVIDENCE_KINDS, rule_code, validation_codes
 from decoy.cli.exit_codes import (
     EXIT_CAPACITY,
     EXIT_FINDINGS,
+    EXIT_INPUT,
     EXIT_OK,
     EXIT_RUNTIME,
-    EXIT_USAGE,
     EXIT_WARNINGS,
 )
+
+
+def _source_location(rel: str, position: Position | None) -> SourceLocation | None:
+    """The report's location for a file-relative `Position`; a file-level one has no region."""
+    if position is None:
+        return None
+    return SourceLocation(
+        uri=rel,
+        start_line=position.line,
+        start_column=position.column,
+        end_line=position.end_line,
+        end_column=position.end_column,
+    )
 
 
 def failed(check_id: str, kind: str, sink: DebugSink) -> CheckOutcome:
@@ -47,7 +60,7 @@ def failed(check_id: str, kind: str, sink: DebugSink) -> CheckOutcome:
 
 def refused(check_id: str, kind: str, reason: str) -> CheckOutcome:
     return CheckOutcome.create(
-        id=check_id, kind=kind, status="refused", reason_code=reason, exit_code=EXIT_USAGE
+        id=check_id, kind=kind, status="refused", reason_code=reason, exit_code=EXIT_INPUT
     )
 
 
@@ -82,30 +95,11 @@ def validation_outcome(
         rel = loaded.repo_relative(path)
         if rel is None or not path.is_file():
             return refused(check_id, "validation", "ci.input_missing")
-        try:
-            text = read_config_text(path)  # the one read; its text feeds the index and the gate
-        except ConfigFileError:
-            # Only the decode step can fail here: the loader's `yaml.not_utf8`, as `validate`.
-            finding = SafeFinding.create(
-                rule_id="validate.yaml.not_utf8",
-                level="error",
-                safe_message_id="ci.validation_failed",
-                check_id=check_id,
-                artifact_path=rel,
-            )
-            return CheckOutcome.create(
-                id=check_id,
-                kind="validation",
-                status="findings",
-                reason_code=None,
-                findings=[finding],
-                exit_code=EXIT_USAGE,
-            )
-        index = YamlSourceIndex.from_text(rel, text)
-        result = run_config_gate(path, text) if mode == "config" else run_gate(path, text)
+        # The gate loads the file once and gives each finding its own position.
+        result = run_config_gate(path) if mode == "config" else run_gate(path)
         findings: list[SafeFinding] = []
         for item in result.findings:
-            logical = item.logical_path or item.location
+            logical = item.logical_path or item.lookup_text
             findings.append(
                 SafeFinding.create(
                     rule_id=f"validate.{rule_code(item.code, validation_codes())}",
@@ -116,7 +110,7 @@ def validation_outcome(
                         else "ci.validation_warning"
                     ),
                     check_id=check_id,
-                    location=index.locate(logical),
+                    location=_source_location(rel, item.position),
                     logical_path=logical,
                     artifact_path=rel,
                 )
@@ -124,7 +118,7 @@ def validation_outcome(
         code = gate_exit_code(result, fail_on_warning)
         if code == EXIT_CAPACITY:
             status, reason = "refused", "ci.capacity_refused"
-        elif code in (EXIT_USAGE, EXIT_WARNINGS):
+        elif code in (EXIT_INPUT, EXIT_WARNINGS):
             status, reason = "findings", None
         else:
             status, reason = "ok", None
@@ -141,7 +135,7 @@ def validation_outcome(
 
 
 # ---------------------------------------------------------------------------
-# Drift (saved STORM scans) over the existing categorizer
+# Drift (saved scans) over the existing categorizer
 # ---------------------------------------------------------------------------
 
 
@@ -155,14 +149,14 @@ def _load_scan(path: Path) -> dict:
 def drift_outcome(loaded: LoadedManifest, check: DriftCheck, sink: DebugSink) -> CheckOutcome:
     check_id = f"drift.{check.id}"
     try:
-        from decoy.cli.scan import compute_scan_diff
+        from decoy.cli.scanning import diff_scan_sets
 
         baseline = loaded.resolve(check.baseline)
         current = loaded.resolve(check.current)
         if not baseline.is_file() or not current.is_file():
             return refused(check_id, "drift", "ci.input_missing")
         try:
-            diff = compute_scan_diff(_load_scan(baseline), _load_scan(current))
+            diff = diff_scan_sets(_load_scan(baseline), _load_scan(current))
         except (OSError, ValueError, AttributeError, TypeError, KeyError) as exc:
             sink.add(check_id, f"unreadable scan: {exc!r}")
             return refused(check_id, "drift", "ci.drift_unreadable")

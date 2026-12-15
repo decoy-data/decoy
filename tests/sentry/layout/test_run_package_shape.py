@@ -33,14 +33,21 @@ MAX_LINES = 600
 MAX_RUN_STATEMENTS = 3
 # A module may import only modules earlier in this list; `__init__` comes last.
 ORDER = (
+    "_progress",
     "_context",
     "_notify",
     "_vault",
+    "_result",
+    "_value_free",
+    "_evidence",
+    "_deliver",
+    "_sink_policy",
     "_execute",
+    "_pre_scan",
+    "_sample",
     "_prepare",
     "_errors",
     "_render",
-    "_evidence",
     "_flow",
     "__init__",
 )

@@ -3,7 +3,7 @@
 CLI.2 commit 1 (2026-06-02): rewritten against the V2 PipelineConfig
 choke point. Pre-rewrite the file exercised V1 graph YAML + V1
 `masking_rules` shapes; both are dead under the V2 clean break (S22 /
-storm-reframe-C) and the validator now hard-rejects them. The new
+the V1 scan rework) and the validator now hard-rejects them. The new
 cells verify (a) a minimal valid V2 PipelineConfig passes, (b) V1
 graph YAML exits 1 with a typed PipelineValidationError, (c) V1
 `masking_rules` configs exit 1 (no `version: 2`), (d) malformed YAML
@@ -19,7 +19,7 @@ from typer.testing import CliRunner
 
 from decoy import __version__
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -116,7 +116,11 @@ def test_validate_rejects_graph_mode_yaml(tmp_path: Path):
         "mode": "graph",
         "nodes": [
             {"id": "s", "kind": "source.file", "config": {"path": str(src)}},
-            {"id": "t", "kind": "target.file", "config": {"output_filename": str(tmp_path / "o.csv")}},
+            {
+                "id": "t",
+                "kind": "target.file",
+                "config": {"output_filename": str(tmp_path / "o.csv")},
+            },
         ],
         "edges": [{"from": "s", "to": "t"}],
     }
@@ -193,7 +197,7 @@ def test_validate_emits_json_envelope_on_success(tmp_path: Path):
     import json
 
     payload = json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "ok"
 
 
@@ -207,9 +211,10 @@ def test_validate_emits_json_envelope_on_error(tmp_path: Path):
     import json
 
     payload = json.loads(result.stdout)
-    assert payload["command"] == "validate"
+    assert payload["command"] == "validate config"
     assert payload["status"] == "error"
-    assert "error" in payload
+    assert "error" not in payload
+    assert payload["messages"]
 
 
 class TestConfigOnlyPlanChecks:
@@ -233,19 +238,29 @@ class TestConfigOnlyPlanChecks:
         return p
 
     def test_faker_on_non_poolable_provider_exits_usage(self, tmp_path):
+        # Engine 0.28.5 draws `uuid` from the key and 0.28.6 pools `lorem_text`
+        # (GEN-NONFAKER-DRAWS), so neither trips this check; `address_full` is poolable=False
+        # with no computed draw and still does.
+        cfg = self._write(
+            tmp_path, [{"name": "notes", "strategy": "faker", "provider": "address_full"}]
+        )
+        result = runner.invoke(app, ["validate", "config", str(cfg)])
+        assert result.exit_code == EXIT_INPUT
+        assert "non_poolable_provider_with_pool_backend" in result.output
+
+    def test_faker_uuid_is_a_computed_draw_and_validates(self, tmp_path):
         cfg = self._write(
             tmp_path, [{"name": "device_id", "strategy": "faker", "provider": "uuid"}]
         )
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE
-        assert "non_poolable_provider_with_pool_backend" in result.output
+        assert result.exit_code == 0, result.output
 
     def test_unknown_provider_exits_usage(self, tmp_path):
         cfg = self._write(
             tmp_path, [{"name": "x", "strategy": "faker", "provider": "no_such_provider"}]
         )
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "unknown_provider" in result.output
 
     def test_clean_config_exits_zero_and_reports_checks(self, tmp_path):

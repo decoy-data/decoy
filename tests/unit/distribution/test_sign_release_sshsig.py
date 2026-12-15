@@ -9,9 +9,11 @@ import re
 import subprocess
 from pathlib import Path
 
+import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from packaging_tools import sign_release
+from tests.conftest import public_pem
 from tests.unit.distribution._helpers import (
     INSTALL_SH,
     REPO_ROOT,
@@ -24,6 +26,7 @@ from tests.unit.distribution._helpers import (
 )
 
 from decoy.distribution import version_document as vd
+from decoy.distribution.release_identity import SIGNING_PRINCIPAL, SITE_ORIGIN, artifact_url
 
 RAW = (serialization.Encoding.Raw, serialization.PublicFormat.Raw)
 CONTRACT = REPO_ROOT / "docs" / "distribution" / "version-endpoint-contract.md"
@@ -69,8 +72,12 @@ def _installer_with(pem_key, ssh_key) -> str:
     return text
 
 
-def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path):
+def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path, release_pins):
     a, b = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    # A real committed main pin that matches the injected key, so the passes below also hold once
+    # the owner commits the release key. The pin is patched in-process; a subprocess cannot be.
+    release_pins.main_file.write_text(public_pem(a), encoding="utf-8")
+    assert sign_release.main(["write-allowed-signers"]) == 0
     good = _installer_with(a, a)
     cases = {
         "two different keys": _installer_with(a, b),
@@ -95,7 +102,7 @@ def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path):
         r = run_signer("check-keys", str(path))
         assert (r.returncode != 0, r.stderr.strip()) == (True, sign_release._KEYS_BAD), name
     path.write_text(good)
-    assert run_signer("check-keys", str(path)).returncode == 0
+    assert sign_release.main(["check-keys", str(path)]) == 0
     out = tmp_path / "injected.sh"
     args = (
         "--key",
@@ -106,7 +113,7 @@ def test_at_k2_check_keys_refuses_bad_installers_and_passes_injected(tmp_path):
         str(out),
     )
     assert run_signer("inject-keys", *args).returncode == 0
-    assert run_signer("check-keys", str(out)).returncode == 0
+    assert sign_release.main(["check-keys", str(out)]) == 0
 
 
 @needs_ssh_keygen
@@ -170,11 +177,11 @@ def test_at_k4_known_answer_constants_verify_with_real_ssh_keygen(tmp_path):
 def test_at_c1_contract_names_sshsig_urls_namespace_identity_and_command():
     text = CONTRACT.read_text()
     for needle in (
-        "https://decoy.dev/cli/version.json.sshsig",
-        "https://decoy.dev/cli/<version>/decoy-<version>-<target>.tar.gz.sshsig",
-        "decoy-release@trydecoy.com",
+        f"{SITE_ORIGIN}/cli/version.json.sshsig",
+        artifact_url("<version>", "decoy-<version>-<target>.tar.gz.sshsig"),
+        SIGNING_PRINCIPAL,
         'namespaces="decoy-release"',
-        "ssh-keygen -Y verify -f allowed_signers -I decoy-release@trydecoy.com "
+        f"ssh-keygen -Y verify -f allowed_signers -I {SIGNING_PRINCIPAL} "
         "-n decoy-release -s version.json.sshsig < version.json",
     ):
         assert needle in text
@@ -209,7 +216,7 @@ def test_at_c1_generated_artifacts_carry_no_sshsig_field(tmp_path):
 
     (tmp_path / f"{name}.sig").write_text("c2ln\n")
     (tmp_path / f"{name}.sha256").write_text(hashlib.sha256(b"x").hexdigest() + f"  {name}\n")
-    art = mvd.collect_artifacts(tmp_path, version="1.0.0", base_url="https://decoy.dev/cli")
+    art = mvd.collect_artifacts(tmp_path, version="1.0.0", base_url=f"{SITE_ORIGIN}/cli")
     assert {k for entry in art.values() for k in entry} == {"url", "sha256", "sig"}
 
 
@@ -234,3 +241,96 @@ def test_at_k2_inject_keys_refuses_a_bad_template_and_writes_nothing(tmp_path):
         r = run_signer("inject-keys", "--key", str(key), "--in", str(src), "--out", str(out))
         assert r.returncode == 1 and r.stderr.strip() == "inject-keys: failed", name
         assert not out.exists() and not list(tmp_path.glob("out.sh.*")), name
+
+
+# ---- AT-SV of the S0a3 plan: `sshsig_verify`, the tool name and the child environment
+CHILD_ENV = {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8", "PATH": "/usr/bin:/usr/bin:/bin"}
+
+
+def _record_runs(monkeypatch):
+    """Record the argv and env of each child `sign_release` starts, and run it for real."""
+    calls: list[dict] = []
+    real = sign_release.subprocess.run
+
+    def run(argv, **kwargs):
+        calls.append({"argv": list(argv), "env": kwargs.get("env")})
+        return real(argv, **kwargs)
+
+    monkeypatch.setattr(sign_release.subprocess, "run", run)
+    return calls
+
+
+@needs_ssh_keygen
+def test_sshsig_verify_accepts_its_own_signature_and_nothing_else(tmp_path, monkeypatch):
+    import shutil
+    import tempfile
+
+    key, other = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    data, sig = tmp_path / "data", tmp_path / "data.sshsig"
+    data.write_bytes(b"release bytes")
+    sign_release.sshsig_file(data, sig, key)
+    pem = public_pem(key)
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    calls = _record_runs(monkeypatch)
+    assert sign_release.sshsig_verify(data, sig, pem) is True
+    assert calls[0]["argv"][0] == shutil.which("ssh-keygen")
+    assert calls[0]["env"] == CHILD_ENV
+    assert list(scratch.iterdir()) == []  # the allowed-signers file is gone
+    assert sign_release.sshsig_verify(data, sig, public_pem(other)) is False
+    changed = tmp_path / "changed"
+    changed.write_bytes(b"release byteS")
+    assert sign_release.sshsig_verify(changed, sig, pem) is False
+    assert sign_release.sshsig_verify(data, tmp_path / "missing.sshsig", pem) is False
+    assert sign_release.sshsig_verify(tmp_path / "missing", sig, pem) is False
+
+
+@needs_ssh_keygen
+def test_the_signing_child_gets_the_fixed_environment(tmp_path, monkeypatch):
+    monkeypatch.setenv("DECOY_RELEASE_KEY_PEM", "caller secret")
+    monkeypatch.setenv("DECOY_SEED_SECRET", "caller seed")
+    data = tmp_path / "data"
+    data.write_bytes(b"x")
+    calls = _record_runs(monkeypatch)
+    sign_release.sshsig_file(data, tmp_path / "data.sshsig", Ed25519PrivateKey.generate())
+    sign = [c for c in calls if "sign" in c["argv"]]
+    assert [c["env"] for c in sign] == [CHILD_ENV]
+
+
+def test_a_missing_tool_name_makes_sign_raise_and_verify_false(tmp_path, monkeypatch):
+    monkeypatch.setattr(sign_release, "SSH_KEYGEN", "decoy-no-such-tool")
+    data = tmp_path / "data"
+    data.write_bytes(b"x")
+    before = sorted(p.name for p in tmp_path.iterdir())
+    with pytest.raises(RuntimeError, match="ssh-keygen failed"):
+        sign_release.sshsig_file(data, tmp_path / "data.sshsig", Ed25519PrivateKey.generate())
+    assert sorted(p.name for p in tmp_path.iterdir()) == before
+    assert sign_release.sshsig_verify(data, data, public_pem(Ed25519PrivateKey.generate())) is False
+
+
+@needs_ssh_keygen
+def test_sshsig_verify_uses_the_frozen_principal_and_the_namespace_apart(tmp_path, monkeypatch):
+    key = Ed25519PrivateKey.generate()
+    data, sig = tmp_path / "data", tmp_path / "data.sshsig"
+    data.write_bytes(b"release bytes")
+    sign_release.sshsig_file(data, sig, key)
+    seen: dict = {}
+    real_run = subprocess.run
+
+    def spy(argv, **kw):
+        seen["argv"] = list(argv)
+        seen["allowed"] = Path(argv[argv.index("-f") + 1]).read_text()
+        return real_run(argv, **kw)
+
+    monkeypatch.setattr(sign_release.subprocess, "run", spy)
+    assert sign_release.sshsig_verify(data, sig, public_pem(key)) is True
+    argv = seen["argv"]
+    assert argv[argv.index("-I") + 1] == SIGNING_PRINCIPAL
+    assert argv[argv.index("-n") + 1] == "decoy-release"
+    principal, options, keytype, _blob = seen["allowed"].split()
+    assert (principal, options, keytype) == (
+        SIGNING_PRINCIPAL,
+        'namespaces="decoy-release"',
+        "ssh-ed25519",
+    )

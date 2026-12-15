@@ -18,6 +18,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from tests.csv_sources import csv_source
 
 runner = CliRunner()
 
@@ -26,9 +27,16 @@ def _write_yaml(path: Path, data: dict) -> None:
     path.write_text(yaml.safe_dump(data), encoding="utf-8")
 
 
+# `compile` runs the schema first (KEY-ONE C2b), so every fixture is a valid version 2 pipeline.
+_SOURCES = {"customers": csv_source("in.csv")}
+_TARGETS = {"customers": {"type": "file", "format": "csv", "path": "out.csv"}}
+
+
 def _good_config() -> dict:
     """Minimal config that compiles cleanly when --no-profile is used."""
     return {
+        "version": 2,
+        "sources": _SOURCES,
         "global_settings": {"seed": 7},
         "tables": [
             {
@@ -45,6 +53,7 @@ def _good_config() -> dict:
                 ],
             }
         ],
+        "targets": _TARGETS,
     }
 
 
@@ -77,7 +86,7 @@ def test_no_profile_output_writes_yaml(tmp_path: Path) -> None:
     text = out_path.read_text(encoding="utf-8")
     # plan_version tracks the engine constant (4 since engine 0.23.0, 3 after the F06 declared-casting plan
     # format bump; see decoy_engine.plan._compile.PLAN_VERSION).
-    assert "plan_version: 4" in text
+    assert "plan_version: 5" in text
     # seed_protocol_version tracks the engine constant (7 after the FF1 adoption bump).
     assert "seed_protocol_version: 7" in text
 
@@ -95,7 +104,7 @@ def test_no_profile_output_engine_round_trips(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     plan = plan_from_yaml(out_path.read_text(encoding="utf-8"))
-    assert plan.plan_version == 4
+    assert plan.plan_version == 5
 
 
 def test_no_profile_output_json_format_round_trips(tmp_path: Path) -> None:
@@ -112,10 +121,10 @@ def test_no_profile_output_json_format_round_trips(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output
     doc = json.loads(out_path.read_text(encoding="utf-8"))
-    assert doc["plan_version"] == 4
+    assert doc["plan_version"] == 5
     # JSON is a YAML subset, so plan_from_yaml parses the same document.
     plan = plan_from_yaml(out_path.read_text(encoding="utf-8"))
-    assert plan.plan_version == 4
+    assert plan.plan_version == 5
 
 
 def test_no_profile_records_skipped_checks(tmp_path: Path) -> None:
@@ -187,6 +196,8 @@ def test_no_profile_rejects_unique_cardinality_mode(tmp_path: Path) -> None:
     cardinality_mode: unique because the pool-capacity pre-flight check
     cannot run without profile data; the runtime failure mode is severe."""
     config = {
+        "version": 2,
+        "sources": _SOURCES,
         "global_settings": {"seed": 1},
         "tables": [
             {
@@ -203,6 +214,7 @@ def test_no_profile_rejects_unique_cardinality_mode(tmp_path: Path) -> None:
                 ],
             }
         ],
+        "targets": _TARGETS,
     }
     config_path = tmp_path / "pipeline.yaml"
     _write_yaml(config_path, config)
@@ -244,7 +256,7 @@ def test_mutually_exclusive_flags_rejected(tmp_path: Path) -> None:
             str(profile_path),
         ],
     )
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert "mutually exclusive" in result.output
 
 
@@ -259,7 +271,26 @@ def test_rejects_unknown_provider(tmp_path: Path) -> None:
     result = runner.invoke(app, ["validate", "compile", str(config_path), "--no-profile"])
     assert result.exit_code == 1
     assert "unknown_provider" in result.output
-    assert "totally_fake_provider" in result.output
+    # F31 AC1c: the provider name is a config value, so the CLI no longer echoes it. The engine
+    # still raises it with the name in its message (the control), and the output stays without it.
+    import decoy_engine
+    import pytest
+    from decoy_engine.plan import PlanCompileError
+
+    from decoy.cli.gate import compile_plan, validated_dump
+    from decoy.cli.plan import empty_profile_for_no_profile
+
+    with pytest.raises(PlanCompileError) as upstream:
+        compile_plan(
+            config,
+            empty_profile_for_no_profile(config, decoy_engine.__version__),
+            decoy_engine_version=decoy_engine.__version__,
+            base_dir=tmp_path,
+            no_profile=True,
+            validated=validated_dump(config),
+        )
+    assert "totally_fake_provider" in upstream.value.message
+    assert "totally_fake_provider" not in result.output
 
 
 def test_rejects_malformed_yaml(tmp_path: Path) -> None:
@@ -312,8 +343,15 @@ def test_with_valid_profile_json_runs_all_checks(tmp_path: Path) -> None:
 
     result = runner.invoke(
         app,
-        ["validate", "compile", str(config_path), "--profile", str(profile_path),
-         "--output", str(out_path)],
+        [
+            "validate",
+            "compile",
+            str(config_path),
+            "--profile",
+            str(profile_path),
+            "--output",
+            str(out_path),
+        ],
     )
     assert result.exit_code == 0, result.output
     plan_doc = yaml.safe_load(out_path.read_text(encoding="utf-8"))

@@ -1,4 +1,4 @@
-# Files shared with the engine repository (louiskeep/decoy-engine). A [[vendored]] file is
+# Files shared with the engine repository (decoy-data/decoy-engine). A [[vendored]] file is
 # byte-identical there: its local sha256 must equal blob_sha256, engine_path must equal local_path,
 # and `commit` is an engine commit that holds the same bytes, which tests/sentry/
 # test_ci_lock_installs.py fetches and compares. So editing the file and this hash together, in
@@ -15,7 +15,7 @@
 engine_path = ".github/actions/setup-uv/action.yml"
 local_path = ".github/actions/setup-uv/action.yml"
 blob_sha256 = "91b5aa05410a96702c57818a966cf29c45ef1c2b204d929ffc36694b84de86ec"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 # The shared sentry package tests/sentry/ci_scan: the shell-parsing core, the cross-repository
 # identity helper, and its tests. It originated here; the engine holds the same bytes at `commit`
@@ -24,25 +24,25 @@ commit = "426e6d057e6c087c902d814bd580a4976d789f77"
 engine_path = "tests/sentry/ci_scan/__init__.py"
 local_path = "tests/sentry/ci_scan/__init__.py"
 blob_sha256 = "957ed128539114a8d15c4e03ac77f486f9abee53294fb6b1aadbba536f76ca21"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 [[vendored]]
 engine_path = "tests/sentry/ci_scan/_shell_tokens.py"
 local_path = "tests/sentry/ci_scan/_shell_tokens.py"
 blob_sha256 = "38e9fddea1c22fdc56017b492193f38649fa448aa04461557645a5921e701b78"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 [[vendored]]
 engine_path = "tests/sentry/ci_scan/_identity.py"
 local_path = "tests/sentry/ci_scan/_identity.py"
 blob_sha256 = "82e09cfd65539afb6289750017a79dbcb5663116010309e821bc699e2f48b096"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 [[vendored]]
 engine_path = "tests/sentry/ci_scan/test_identity.py"
 local_path = "tests/sentry/ci_scan/test_identity.py"
 blob_sha256 = "ea864e19cd4ea0804f792520e23dec5fd181ebaae1bee8681e5cb80be97fea30"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 # The layout sentry helpers (LAYOUT E2). They originated in the engine; tests/sentry/layout/
 # test_vendored_files.py pins the same digests.
@@ -50,13 +50,19 @@ commit = "426e6d057e6c087c902d814bd580a4976d789f77"
 engine_path = "tests/sentry/layout/_layout.py"
 local_path = "tests/sentry/layout/_layout.py"
 blob_sha256 = "090676684a73bc90bb73240b1a3909434cd15ed8348c15bc365b7d764d94e96c"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
+
+[[vendored]]
+engine_path = "tests/sentry/layout/_moves.py"
+local_path = "tests/sentry/layout/_moves.py"
+blob_sha256 = "21e40693a5d4b3277cef40b173a2a6323d039de3e5aed509a97461408994455f"
+commit = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
 
 [[vendored]]
 engine_path = "tests/sentry/layout/_ratchet_cases.py"
 local_path = "tests/sentry/layout/_ratchet_cases.py"
-blob_sha256 = "038d0dff5e370a8238712c365db283b9befefc40135956dc61f05930946bab00"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+blob_sha256 = "f787fd188a7767a066ae44539128ebda4457d01d00278e42ddbed8aac26c3d08"
+commit = "cff935f5d9f044f8c9e1dfa9ae366c655c9b5f9e"
 
 # The engine's recurring-defect AST index and class scanners (VALUE-FREE-ERRORS B1). The CLI's
 # class 1 and class 3 sentries in tests/sentry/defects/ run it over src/decoy.
@@ -64,30 +70,60 @@ commit = "426e6d057e6c087c902d814bd580a4976d789f77"
 engine_path = "tests/sentry/defects/_defect_scan.py"
 local_path = "tests/sentry/defects/_defect_scan.py"
 blob_sha256 = "4175ae214380bc9e8907a0abb62a388d773c8a6d9b95d2ca082e9b3098e0d7e5"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 [[mirror]]
 engine_path = ".github/actions/lock-env/action.yml"
 local_path = ".github/actions/lock-env/action.yml"
 blob_sha256 = "af3006d2dc48407112037059d799d53266c1ef266c532a78087c5d4466980908"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 [[mirror]]
 engine_path = "scripts/dev/lock_version.sh"
 local_path = "scripts/dev/lock_version.sh"
 blob_sha256 = "8f0f32ec3efbfff7a499537ecdf2ed32ea472d9c8211bc13ac16b22529e5efd8"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 [[mirror]]
 engine_path = "tests/sentry/_ci_lock_scan.py"
 local_path = "tests/sentry/_ci_lock_scan.py"
 blob_sha256 = "64f99cea9120f7a4cdb01b12d93da664f3459a82f3ab77084db9683af358d65f"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+commit = "096ecfeae3476fc451024481d173011145287a32"
 
 # The CI lane rules (CI-L1b), adapted from the engine's CI-E2a helper; its header lists the
 # differences.
+# Re-pointed at the engine blob that holds M5 (CLI-PAR S1); the rest of the file was adapted from
+# the earlier blob and its header lists every difference.
 [[mirror]]
 engine_path = "tests/sentry/tooling/_ci_lanes.py"
 local_path = "tests/sentry/tooling/_ci_lanes.py"
-blob_sha256 = "595ee8301f9c831b1fd164cbbbe6fbeddfff612b4b392434c09b1956c68b0d93"
-commit = "426e6d057e6c087c902d814bd580a4976d789f77"
+blob_sha256 = "9b8a5dab39e043afe304235fbe07911d51db4f608c0980883dbd73948015bbb9"
+commit = "0952fbae2bbe229a981244a2370970b4568c1e25"
+
+# The output metadata canary helper (OUTPUT-METADATA-LEAK C1), adapted from the engine's E0 helper;
+# its header lists the differences. blob_sha256 is the engine blob it was adapted from.
+[[mirror]]
+engine_path = "tests/security/_metadata_canary.py"
+local_path = "tests/e2e/cli_fmt/_metadata_canary.py"
+blob_sha256 = "cd34d9732bb9b1470558a1007630aa8ef847b909cbee90442667b7d8be7fc826"
+commit = "54db2e5f273118ff74feca9f53512daba265192a"
+
+# CLI-PAR S1: the parallel-test mechanism, ported from engine ENGINE-PAR P2. Each file is a
+# mirror: its header lists the differences. blob_sha256 is the engine blob it was adapted from.
+[[mirror]]
+engine_path = "tests/_xdist_safe_reports.py"
+local_path = "tests/_xdist_safe_reports.py"
+blob_sha256 = "5e718189c01b8477df36f5b9adcfcbc2f24bda44000d245a1b1335dd659fca30"
+commit = "0952fbae2bbe229a981244a2370970b4568c1e25"
+
+[[mirror]]
+engine_path = "scripts/dev/_gate_workers.py"
+local_path = "scripts/dev/_gate_workers.py"
+blob_sha256 = "9a71263935032df0554edc47b0fbfb5f1a5fb89614523b872346ac97ce1f41e7"
+commit = "0952fbae2bbe229a981244a2370970b4568c1e25"
+
+[[mirror]]
+engine_path = "tests/sentry/parallel/_resources.py"
+local_path = "tests/sentry/tooling/_serial_resources.py"
+blob_sha256 = "9b80a511f7c4d92585dafb5a3bf0cad9aa72d077df2bec4c3b10fdb31273708e"
+commit = "0952fbae2bbe229a981244a2370970b4568c1e25"

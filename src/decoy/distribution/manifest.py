@@ -100,6 +100,12 @@ def sha256_file(path: str | Path) -> str:
     return h.hexdigest()
 
 
+def checksum_line(digest: str, name: str) -> bytes:
+    """One `sha256sum` line: the digest, two spaces, the name and a line feed. The one formatter
+    of a checksum line, for a sidecar and for `SHA256SUMS`."""
+    return f"{digest}  {name}\n".encode("ascii")
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

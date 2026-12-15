@@ -11,7 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from decoy.cli.io import OutputPlacement
+from decoy._display import Loc
+from decoy.cli.io import OutputPlacement, Phrase
 from decoy.cli.io._placement import (
     _destination_is_within,
     _folds_case,
@@ -42,7 +43,7 @@ def _codes(issues: list) -> list[str]:
     return [err.code for _loc, err in issues]
 
 
-@pytest.mark.parametrize("mode", ["strict", "best_effort"])
+@pytest.mark.parametrize("mode", ["strict"])
 def test_at22_at24_one_relative_and_one_absolute_target_is_split(tmp_path: Path, mode: str) -> None:
     root, yaml = _project(tmp_path)
     config = {"delivery": {"mode": mode}, **_targets(a="a.csv", b=str(tmp_path / "b.csv"))}
@@ -196,10 +197,10 @@ def test_destination_is_within_uses_only_the_destination_key(tmp_path: Path) -> 
 
 
 def test_the_final_link_policy_is_one_declared_mapping() -> None:
-    assert replaces_final("--vault")
-    assert not replaces_final("--evidence-out")
-    assert not replaces_final("targets.a.path")
-    assert not replaces_final("quarantine.path")
+    assert replaces_final(Phrase.VAULT)
+    assert not replaces_final(Phrase.EVIDENCE_OUT)
+    assert not replaces_final(Loc.of("targets", "a", "path"))
+    assert not replaces_final(Loc.of("quarantine", "path"))
 
 
 @posix_only

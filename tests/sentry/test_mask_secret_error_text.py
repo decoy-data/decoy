@@ -11,6 +11,7 @@ dispatches on the secret code BEFORE its class branches, so a class that is also
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pandas as pd
@@ -22,12 +23,15 @@ from typer.testing import CliRunner
 
 from decoy import _mask_secret_guidance as guidance
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 
 pytest.importorskip("cryptography")
 
 runner = CliRunner()
 
+# `new_run_id` in decoy/cli/io/_layout.py: `<YYYYMMDDTHHMMSSffffffZ>-<8 hex>` plus 4 hex per clash.
+_RUN_ID = re.compile(r"[0-9]{8}T[0-9]{12}Z-[0-9a-f]{8}(?:[0-9a-f]{4}){0,6}")
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 CANARY = "canary-7f3e9a1c-cell-value"
 _CODES = (
     "keyed_strategy_requires_secret",
@@ -127,8 +131,14 @@ def _expected(surface: str, code: str) -> str:
 
 
 def _assert_value_free(result, tmp_path: Path) -> None:
-    for needle in (CANARY, TEST_MASK_SECRET, TEST_MASK_SECRET_REF, "0644", "Traceback"):
+    for needle in (CANARY, TEST_MASK_SECRET, TEST_MASK_SECRET_REF, "Traceback"):
         assert needle not in result.output, (needle, result.output)
+    # A file mode, matched as a whole token. Random ids are cut out first: the run id and any
+    # UUID (such as `invocation_id`) are random hex, so `ab0644cd`, `a644-1e8e` or a timestamp
+    # such as 08:40:21.080644Z held the same digits and made this check fail by chance. A hex
+    # letter next to the digits also ends the match, so only a standalone mode counts.
+    text = _UUID.sub("<uuid>", _RUN_ID.sub("<run-id>", result.output))
+    assert not re.search(r"(?<![0-9A-Za-z])(?:0o|0)?644(?![0-9A-Za-z])", text), result.output
     assert not (tmp_path / "fresh.bin").exists() and not (tmp_path / "bad" / "out.csv").exists()
 
 
@@ -143,7 +153,7 @@ def test_secret_refusal_prints_a_constant_remedy(
     expected = _expected(surface, code)
     for extra in ([], ["--json"], ["--quiet"]):
         result = runner.invoke(app, [*argv, *extra])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         _assert_value_free(result, tmp_path)
         if extra == ["--json"]:
             assert json.loads(result.stdout)["error"] == expected
@@ -166,7 +176,7 @@ def test_unmask_dispatches_on_the_secret_code_before_the_class(
     )
     monkeypatch.setattr(_PATCH["unmask"], _double(cls, guidance.CODE))
     result = runner.invoke(app, [*_argv("unmask", tmp_path, written), "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == guidance.UNMASK
     _assert_value_free(result, tmp_path)
 
@@ -207,7 +217,7 @@ def test_unreadable_masked_csv_prints_the_type_only(
     monkeypatch.setattr(pandas, "read_csv", _parse_error)
     for extra in ([], ["--json"]):
         result = runner.invoke(app, ["unmask", str(cfg), str(masked), *extra])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         flat = " ".join(result.output.split())
         assert "could not read the masked file: ParserError" in flat
         if extra:

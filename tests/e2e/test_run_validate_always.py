@@ -22,7 +22,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_WARNINGS
 from decoy.cli.gate import (
     ERROR_TEXT_CAP,
     GateRoute,
@@ -88,9 +88,8 @@ def spies(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         return _called
 
     monkeypatch.setattr("decoy.cli.run._execute.read_source", _spy("read_source"))
-    monkeypatch.setattr("decoy.cli.run._execute.iter_source_chunks", _spy("iter_source_chunks"))
+    monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", _spy("lazy_sources"))
     monkeypatch.setattr("decoy_engine.run_pipeline", _spy("run_pipeline"))
-    monkeypatch.setattr("decoy_engine.run_mask_pipeline_chunked", _spy("run_mask_pipeline_chunked"))
     return calls
 
 
@@ -113,6 +112,12 @@ def _yaml_empty(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
 
 def _yaml_list(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
     return _write(tmp_path, "- a\n- b\n")
+
+
+def _variable_token(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
+    cfg = _cfg(tmp_path)
+    cfg["targets"]["customers"]["path"] = str(tmp_path / "${env.RUN}.csv")
+    return _write(tmp_path, cfg)
 
 
 def _schema(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
@@ -166,15 +171,16 @@ def _fan_in(tmp_path: Path, mp: pytest.MonkeyPatch) -> Path:
 
 # (cell id, builder, exit code, first code)
 _MATRIX: list[tuple[str, Callable[[Path, pytest.MonkeyPatch], Path], int, str | None]] = [
-    ("yaml_syntax", _yaml_syntax, EXIT_USAGE, "yaml.parse_error"),
-    ("yaml_empty", _yaml_empty, EXIT_USAGE, "yaml.empty"),
-    ("yaml_list", _yaml_list, EXIT_USAGE, "yaml.not_mapping"),
-    ("schema", _schema, EXIT_USAGE, None),
-    ("config_only", _config_only, EXIT_USAGE, "synthetic_config_check"),
-    ("ner_absent", _ner_absent, EXIT_USAGE, "missing_extra"),
-    ("compile_error", _compile_error, EXIT_USAGE, "synthetic_compile_failure"),
-    ("missing_source", _missing_source, EXIT_USAGE, "source.customers.exists"),
-    ("unreadable_source", _unreadable_source, EXIT_USAGE, "capacity_source_unprofilable"),
+    ("yaml_syntax", _yaml_syntax, EXIT_INPUT, "yaml.parse_error"),
+    ("yaml_empty", _yaml_empty, EXIT_INPUT, "yaml.empty"),
+    ("yaml_list", _yaml_list, EXIT_INPUT, "yaml.not_mapping"),
+    ("variable_token", _variable_token, EXIT_INPUT, "config.variable_token"),
+    ("schema", _schema, EXIT_INPUT, None),
+    ("config_only", _config_only, EXIT_INPUT, "synthetic_config_check"),
+    ("ner_absent", _ner_absent, EXIT_INPUT, "missing_extra"),
+    ("compile_error", _compile_error, EXIT_INPUT, "synthetic_compile_failure"),
+    ("missing_source", _missing_source, EXIT_INPUT, "source.customers.exists"),
+    ("unreadable_source", _unreadable_source, EXIT_INPUT, "capacity_source_unprofilable"),
     ("fan_in", _fan_in, EXIT_CAPACITY, "out_of_core_fanin_exceeds_budget"),
 ]
 
@@ -246,7 +252,7 @@ def test_missing_source_stderr_names_the_location_and_writes_nothing(
     """AT-1. Mutation: run the gate after the read."""
     path = _missing_source(tmp_path, pytest.MonkeyPatch())
     result = runner.invoke(app, ["run", str(path)])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "sources.customers.path" in "".join(result.stderr.split())
     assert spies == []
     assert not (tmp_path / "out.csv").exists()
@@ -269,7 +275,7 @@ def test_a_long_path_in_run_error_text_is_printed_whole(
     path = tmp_path / "pipeline.yaml"
     path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
     result = runner.invoke(app, ["run", str(path)])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert str(absent) in result.stderr, result.stderr
 
 
@@ -278,17 +284,25 @@ def test_a_long_path_in_an_engine_error_is_printed_whole(
 ) -> None:
     """The generic engine-error branch prints unfolded too, not only the pre-run check.
 
+    Plan CL4 5.2: the generic branch prints `run failed (<ExceptionType>).`, never the
+    exception text, so a long type name carries the no-fold check and the path must not show.
+
     Mutation: drop `soft_wrap=True` from `_make_console`.
     """
     monkeypatch.setenv("COLUMNS", "80")
     long_path = tmp_path / ("e" * 90) / "part.parquet"
     path = tmp_path / "pipeline.yaml"
     path.write_text(yaml.safe_dump(_cfg(tmp_path)), encoding="utf-8")
-    failure = RuntimeError(f"cannot open {long_path}")
+    long_type = type("Open" + "E" * 90 + "Error", (RuntimeError,), {})
+    failure = long_type(f"cannot open {long_path}")
     with mock.patch("decoy_engine.run_pipeline", side_effect=failure):
         result = runner.invoke(app, ["run", str(path)])
     assert result.exit_code == EXIT_RUNTIME, result.stderr
-    assert str(long_path) in result.stderr, result.stderr
+    # A class outside the engine's closed label set reads `Exception` (F31 AC1b), so the long
+    # type name is no longer printed; the path must still not show.
+    assert "run failed (Exception)." in result.stderr, result.stderr
+    assert long_type.__name__ not in result.stderr, result.stderr
+    assert str(long_path) not in result.stderr, result.stderr
 
 
 def test_verbose_traceback_keeps_frame_locations_under_a_long_directory(
@@ -338,7 +352,7 @@ def test_chunked_capacity_refusal_is_a_warning(
     plain = runner.invoke(app, ["run", str(path), "--json"])
     assert plain.exit_code == EXIT_CAPACITY
     preserve = runner.invoke(app, ["run", str(path), "--chunked"])
-    assert preserve.exit_code == EXIT_USAGE
+    assert preserve.exit_code == EXIT_INPUT
     assert "chunked_fk_orphan_policy_not_remap" in preserve.output
     _remap(path)
     remap = runner.invoke(app, ["run", str(path), "--chunked"])
@@ -357,7 +371,7 @@ def test_chunked_gate_warning_text_names_the_route(
     result = run_gate_on_config(raw, path, GateRoute.CHUNKED)
     capacity = [f for f in result.findings if f.code == "out_of_core_fanin_exceeds_budget"]
     assert capacity and capacity[0].severity == "warning"
-    assert "--chunked" in capacity[0].message and not result.capacity_insufficient
+    assert "--chunked" in capacity[0].text and not result.capacity_insufficient
 
 
 # -- AT-4: unique column ------------------------------------------------------------------------
@@ -389,7 +403,7 @@ def test_unique_column_runs_and_validate_warns(tmp_path: Path) -> None:
         runner.invoke(app, ["validate", str(path), "--fail-on-warning"]).exit_code == EXIT_WARNINGS
     )
     narrow = runner.invoke(app, ["validate", "compile", str(path), "--no-profile"])
-    assert narrow.exit_code == EXIT_USAGE
+    assert narrow.exit_code == EXIT_INPUT
 
 
 # -- AT-6: warnings ----------------------------------------------------------------------------
@@ -420,7 +434,7 @@ def test_bad_mask_secret_ref_stays_behind_the_de02_guard(tmp_path: Path) -> None
     cfg = _cfg(tmp_path)
     cfg["global_settings"]["mask_secret_ref"] = [MARKER]
     result = runner.invoke(app, ["run", str(_write(tmp_path, cfg)), "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert MARKER not in result.stdout + result.stderr
     assert "Invalid global_settings.mask_secret_ref" in result.stdout
 
@@ -448,7 +462,7 @@ def test_reader_text_never_reaches_output(
     the finding must not. Mutation: restore the engine message in `_check_capacity`."""
     path = _unreadable_source(tmp_path, monkeypatch)
     result = runner.invoke(app, [argv[0], str(path), *argv[1:]])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert MARKER not in result.stdout + result.stderr
     if "--json" in argv:
         codes = [m["code"] for m in _json.loads(result.stdout)["messages"]]
@@ -459,9 +473,16 @@ def test_run_caps_each_message_and_validate_does_not(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """AT-7m cap. Mutation: drop the run-envelope cap."""
+    # A compile finding now holds fixed text, so the long text comes from the translator seam.
+    from decoy_engine.safe_output import SafeText
+
     monkeypatch.setattr(
         "decoy_engine.run_config_only_checks",
-        mock.Mock(side_effect=_plan_error("synthetic_long", "m" * 600)),
+        mock.Mock(side_effect=_plan_error("synthetic_long")),
+    )
+    monkeypatch.setattr(
+        "decoy.cli.gate._layers._plan_error_fields",
+        lambda exc, raw: ("synthetic_long", SafeText.const("m" * 600), None),
     )
     path = _write(tmp_path, _cfg(tmp_path))
     ran = _json.loads(runner.invoke(app, ["run", str(path), "--json"]).stdout)
@@ -509,11 +530,19 @@ def test_gate_refusal_removes_the_staging_dir(
         return d
 
     monkeypatch.setattr(tempfile, "mkdtemp", _record)
+    # The config and compile layers refuse before staging (r13), so the refusal that has a
+    # staging dir to remove is a preflight one: source readiness is checked on the staged file.
+    from decoy.cli.gate import GateFinding
+
     monkeypatch.setattr(
-        "decoy_engine.plan.compile_plan", mock.Mock(side_effect=_plan_error("synthetic_compile"))
+        "decoy.cli.gate._layers._run_preflight_layer",
+        lambda *a, **k: (
+            [GateFinding("preflight", "error", "synthetic_preflight", "x", None)],
+            False,
+        ),
     )
     result = runner.invoke(app, ["run", str(path), "--duckdb-source", f"customers={db}"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert made and not any(Path(d).exists() for d in made)
 
 
@@ -529,7 +558,7 @@ def test_gate_refusal_sends_one_failure_event(
         result = runner.invoke(
             app, ["run", str(path), "--notify", "webhook:https://hooks.example.com/x", "--json"]
         )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert spy.call_count == 1
     assert "PreRunCheckError" in str(spy.call_args)
     assert MARKER not in str(spy.call_args)
@@ -543,7 +572,7 @@ def test_pre_run_check_error_has_no_cause_or_context(tmp_path: Path) -> None:
     with pytest.raises(PreRunCheckError) as caught:
         check_before_run(raw, path, GateRoute.PLAIN, state)
     assert caught.value.__cause__ is None and caught.value.__context__ is None
-    assert caught.value.exit_code == EXIT_USAGE
+    assert caught.value.exit_code == EXIT_INPUT
     result = run_gate(path)
     refusal = PreRunCheckError.from_findings(result.findings)
     assert refusal.__cause__ is None and refusal.__context__ is None

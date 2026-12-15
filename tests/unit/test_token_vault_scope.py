@@ -95,7 +95,7 @@ def test_a_second_writer_is_refused_while_the_first_holds_the_vault(tmp_path: Pa
         with pytest.raises(TokenVaultError) as raised:
             LocalTokenVault(path, create=True)
         assert raised.value.code == "vault_busy"
-        assert str(path) not in raised.value.message
+        assert str(path) not in str(raised.value)
     finally:
         first.close()
     again = LocalTokenVault(path, create=True)

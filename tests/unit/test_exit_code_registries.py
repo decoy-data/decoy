@@ -17,11 +17,11 @@ def test_taxonomy() -> None:
     named = {getattr(exit_codes, n) for n in exit_codes.__all__ if n.startswith("EXIT_")}
     assert contracts.EXIT_CODES == frozenset(named)
     assert 6 in contracts.EXIT_CODES
-    assert contracts.EXIT_PRECEDENCE == (5, 3, 1, 6, 4, 2, 0)
+    assert contracts.EXIT_PRECEDENCE == (5, 3, 2, 1, 6, 4, 7, 0)
     doc = (ROOT / "docs" / "ci-contracts.md").read_text(encoding="utf-8")
     for code in named:
         assert f"| {code} | `EXIT_" in doc, code
-    assert "**5 > 3 > 1 > 6 > 4 > 2 > 0**" in doc
+    assert "**5 > 3 > 2 > 1 > 6 > 4 > 7 > 0**" in doc
 
 
 def test_run_exit_map_total() -> None:
@@ -38,7 +38,7 @@ def test_run_exit_map_total() -> None:
         ("findings", None): 4,
         ("partially_delivered", None): 6,
         ("failed", "usage"): 1,
-        ("failed", "parameter"): 2,
+        ("failed", "parameter"): 2,  # EXIT_USAGE
         ("failed", "runtime"): 3,
         ("failed", "capacity"): 5,
         # Ctrl-C keeps the 128+SIGINT status Typer returns today.

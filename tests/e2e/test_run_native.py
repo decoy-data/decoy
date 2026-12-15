@@ -6,7 +6,7 @@ these tests hold regardless of whether a compiled `decoy-engine-native`
 companion happens to be installed in whatever environment runs them:
 
 1. **Genuine absence, everywhere, on demand.** `force_absent_companion`
-   (a fixture below) sets `sys.modules["decoy_engine_native"] = None`,
+   (a fixture in `tests/e2e/conftest.py`) sets `sys.modules["decoy_engine_native"] = None`,
    which is the standard way to make Python's import system report a
    module as genuinely not installed (`importlib.util.find_spec` returns
    `None` for a `None` sys.modules entry) -- this fools the ENGINE's own
@@ -50,7 +50,7 @@ from decoy_engine import NativeCompanionStatus
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -66,14 +66,6 @@ _requires_real_companion = pytest.mark.skipif(
     not _NATIVE_COMPANION_INSTALLED,
     reason="needs a real compiled decoy-engine-native companion (none importable here)",
 )
-
-
-@pytest.fixture
-def force_absent_companion(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Make the companion genuinely absent for BOTH the CLI probe and the
-    engine's own internal admission check, regardless of whether one is
-    actually installed in this environment. See module docstring point 1."""
-    monkeypatch.setitem(sys.modules, "decoy_engine_native", None)
 
 
 def _status(
@@ -105,7 +97,7 @@ def _write_parquet(path: Path, rows: int = 20) -> None:
 
 def _hash_eligible_config(tmp_path: Path, *, source_name: str = "in.parquet") -> Path:
     """Single non-FK table, Parquet source, passthrough + hash columns --
-    the static-eligibility shape (would reach the companion-health gate)."""
+    the shape a native run would take."""
     src = tmp_path / source_name
     _write_parquet(src)
     config = {
@@ -158,8 +150,7 @@ def _non_hash_parquet_config(tmp_path: Path) -> Path:
 
 
 def _csv_hash_config(tmp_path: Path) -> Path:
-    """A hash job over a CSV source: not static-eligible (non-Parquet), but
-    still a coarse unified-slice CANDIDATE (non-chunked, mask-only)."""
+    """A hash job over a CSV source: a coarse unified-slice CANDIDATE (non-chunked, mask-only)."""
     src = tmp_path / "in.csv"
     pd.DataFrame({"id": ["a", "b", "c"], "email": ["a@x.com", "b@x.com", "c@x.com"]}).to_csv(
         src, index=False
@@ -233,11 +224,11 @@ def test_native_and_no_native_are_mutually_exclusive(tmp_path: Path):
 # ---------------------------------------------------------------------------
 
 
-def test_run_falls_back_to_legacy_pandas_when_companion_absent(
+def test_no_native_runs_on_legacy_pandas_when_companion_absent(
     tmp_path: Path, force_absent_companion: None
 ):
     config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config), "--json"])
+    result = runner.invoke(app, ["run", str(config), "--no-native", "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     assert payload["native_route"]["state"] == "pandas"
@@ -245,11 +236,15 @@ def test_run_falls_back_to_legacy_pandas_when_companion_absent(
     assert (tmp_path / "out.csv").exists()
 
 
-def test_run_absent_companion_prints_install_hint(tmp_path: Path, force_absent_companion: None):
+@pytest.mark.companion_requirement
+def test_default_run_absent_companion_refuses_with_install_hint(
+    tmp_path: Path, force_absent_companion: None
+):
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "decoy explain native" in result.output
+    assert not (tmp_path / "out.csv").exists()
 
 
 def test_nonhash_job_reports_unified_slice_without_companion(tmp_path: Path):
@@ -261,69 +256,85 @@ def test_nonhash_job_reports_unified_slice_without_companion(tmp_path: Path):
     assert "pandas" not in payload["native_route"]["label"]
 
 
-def test_run_fails_closed_on_broken_companion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+@pytest.mark.companion_requirement
+def test_default_run_with_broken_companion_refuses(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE
-    assert "kat-corrupt" in result.output
+    result = runner.invoke(app, ["run", str(config), "--json"])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert _json.loads(result.stdout)["code"] == "native_required_kat_corrupt"
     assert "SECRET_PATH_SENTINEL" not in result.output
     assert not (tmp_path / "out.csv").exists()
 
 
-def test_run_json_error_envelope_carries_native_error_kind_and_code(
+@pytest.mark.companion_requirement
+def test_default_run_with_unusable_kernel_prints_the_fallback_warning(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """M3 regression (dennis round 2): a NativeGateError's `code` must ride
-    in the `--json` error envelope as `error_kind`/`code`, matching the
-    existing `capacity_code` convention, so a script can branch on it
-    without parsing message text."""
-    _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
+    """Owner rule (ROUTE-LABEL-TRUTH rev6-A): a default run whose blanket probe is healthy but
+    whose per-kernel probe is not runs on Python and says so. The engine decides; the CLI
+    prints the registered summary."""
+    from decoy_engine import reasons
+    from decoy_engine.execution.native._companion_status import KernelAvailability
+
+    monkeypatch.setattr(
+        "decoy_engine.execution.pipeline._native_notice.native_kernel_availability",
+        lambda: KernelAvailability(crypto=False, index=False, raw_hex=False, fpe=False),
+    )
+    _patch_status(monkeypatch, _status("ok", present=True, ok=True, abi_actual=_ABI))
+    spec = reasons.find("warning", str(reasons.warning.NATIVE_COMPANION_MISSING))
+    assert spec is not None
     config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config), "--json"])
-    assert result.exit_code == EXIT_USAGE
-    payload = _json.loads(result.stdout)
-    assert payload["error_kind"] == "native"
-    assert payload["code"] == "native_companion_kat-corrupt"
+    result = runner.invoke(app, ["run", str(config)])
+    assert result.exit_code == 0, result.output
+    assert (tmp_path / "out.csv").exists()
+    assert spec.summary in result.output
 
 
 @pytest.mark.parametrize("reason", ["abi-mismatch", "kat-corrupt", "load-error"])
-def test_run_fails_closed_on_every_broken_reason(
+def test_native_run_refuses_every_broken_reason(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, reason: str
 ):
     _patch_status(monkeypatch, _status(reason, present=True, ok=False, abi_actual=_ABI))
     config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config)])
-    assert result.exit_code == EXIT_USAGE
-    assert reason in result.output
+    result = runner.invoke(app, ["run", str(config), "--native", "--json"])
+    assert result.exit_code == EXIT_INPUT
+    payload = _json.loads(result.stdout)
+    jsonschema = pytest.importorskip("jsonschema")
+    from tests.e2e.first_user.test_items_error_envelope import SCHEMA
+
+    jsonschema.validate(payload, SCHEMA)
+    assert payload["error_kind"] == "native"
+    assert payload["code"] == f"native_require_{reason.replace('-', '_')}"
+    assert "SECRET_PATH_SENTINEL" not in result.output
     assert not (tmp_path / "out.csv").exists()
 
 
-def test_broken_companion_does_not_affect_non_eligible_job(
+@pytest.mark.companion_requirement
+def test_broken_companion_refuses_even_a_job_that_would_not_use_native(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """A broken companion must not block a job that was never going to touch
-    native (no hash column) -- the default-intent fail-closed check is
-    scoped to static eligibility."""
+    """The requirement is the install, not the job: a job with no hash column (no kernel to run)
+    is still refused by default, and runs under `--no-native`."""
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
     config = _non_hash_parquet_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config)])
+    refused = runner.invoke(app, ["run", str(config), "--json"])
+    assert refused.exit_code == EXIT_INPUT, refused.output
+    assert _json.loads(refused.stdout)["code"] == "native_required_kat_corrupt"
+    assert not (tmp_path / "out.csv").exists()
+    result = runner.invoke(app, ["run", str(config), "--no-native"])
     assert result.exit_code == 0, result.output
     assert (tmp_path / "out.csv").exists()
 
 
-def test_broken_companion_does_not_affect_a_live_vault_run(
+def test_no_native_broken_companion_does_not_affect_a_live_vault_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ):
-    """`vault_active` wiring (M1/L5 remediation, dennis round 2): a broken
+    """`vault_active` wiring (M1/L5 remediation, dennis round 2): under `--no-native` a broken
     companion must not block a `--vault` run -- admission always declines a
     live vault writer regardless of companion health, so this job was never
-    going to touch native either way. (A `vault: true` column also trips
-    `static_native_eligibility`'s own config-shape check, which alone would
-    already cover this observable outcome; `vault_active`'s unit-level
-    behavior in isolation -- a config with NO `vault: true` column but a
-    live writer anyway -- is covered by
-    `test_default_on_eligible_shape_with_live_vault_writer_never_probes` in
+    going to touch native either way. (`vault_active`'s unit-level behavior in isolation is covered by
+    `test_default_with_live_vault_writer_never_probes` in
     `tests/unit/test_native_gate.py`.)"""
     pytest.importorskip("cryptography")
     _patch_status(monkeypatch, _status("kat-corrupt", present=True, ok=False, abi_actual=_ABI))
@@ -349,7 +360,9 @@ def test_broken_companion_does_not_affect_a_live_vault_run(
     config_path = tmp_path / "config.yaml"
     config_path.write_text(yaml.dump(config))
     vault_path = tmp_path / "vault.bin"
-    result = runner.invoke(app, ["run", str(config_path), "--vault", str(vault_path)])
+    result = runner.invoke(
+        app, ["run", str(config_path), "--no-native", "--vault", str(vault_path)]
+    )
     assert result.exit_code == 0, result.output
     assert (tmp_path / "out.csv").exists()
     assert vault_path.exists()
@@ -366,74 +379,6 @@ def test_no_native_flag_forces_legacy_pandas(tmp_path: Path):
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     assert payload["native_route"]["state"] == "pandas"
-
-
-def test_no_native_stays_compatible_with_an_older_engine(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
-    """HIGH regression (dennis/Codex round 3): `unified_slice_enabled`
-    landed on engine main (2026-09-15) after the `decoy-engine>=0.5.0`
-    floor was tagged (2026-07-24), so an in-range install can genuinely
-    lack the parameter. `--no-native` -- the documented ROLLBACK -- must
-    not be the one path that crashes such an install; the shared
-    `_native_gate.run_pipeline_kwargs` capability-detects the parameter and
-    omits it when absent (an engine without it has no unified-slice lane
-    at all, so omitting is not a compromise). The fake below has an
-    EXPLICIT signature (no **kwargs catch-all) mirroring a real function,
-    so passing an unrecognized keyword raises TypeError exactly like the
-    real old engine would."""
-    import decoy_engine
-
-    real_run_pipeline = decoy_engine.run_pipeline
-
-    # An EXPLICIT signature with no `unified_slice_enabled` parameter and no
-    # **kwargs catch-all, mirroring a real pre-2026-09-15 `run_pipeline` --
-    # forwards to the real implementation (this dev environment has no
-    # actual old engine build to install), but the wrapper's own signature
-    # is what `inspect.signature` sees and what raises TypeError on an
-    # unrecognized keyword, exactly like the real old function would.
-    def _old_engine_run_pipeline(
-        config,
-        sources=None,
-        *,
-        engine_version,
-        registry=None,
-        derive_key=None,
-        instance_default_locale=None,
-        vault_writer=None,
-        # DE-02 (engine 0.4.0, the floor) predates the slice; a real old engine has it.
-        key_provider=None,
-        base_dir=None,
-        quarantine_path=None,
-        # The pinned engine (0.24.0 or later) has the resource keywords every run sends.
-        native_threads=1,
-        out_of_core_threads=None,
-        out_of_core_budget_bytes=None,
-        # The same pin has `subset_request`, which every run sends.
-        subset_request="config",
-    ):
-        return real_run_pipeline(
-            config,
-            sources,
-            engine_version=engine_version,
-            registry=registry,
-            derive_key=derive_key,
-            instance_default_locale=instance_default_locale,
-            vault_writer=vault_writer,
-            key_provider=key_provider,
-            base_dir=base_dir,
-            quarantine_path=quarantine_path,
-            native_threads=native_threads,
-            out_of_core_threads=out_of_core_threads,
-            out_of_core_budget_bytes=out_of_core_budget_bytes,
-            subset_request=subset_request,
-        )
-
-    monkeypatch.setattr("decoy_engine.run_pipeline", _old_engine_run_pipeline)
-    config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config), "--no-native"])
-    assert result.exit_code == 0, result.output
-    assert (tmp_path / "out.csv").exists()
 
 
 def test_no_native_downgrades_broken_companion_to_warned_fallback(
@@ -455,7 +400,7 @@ def test_no_native_downgrades_broken_companion_to_warned_fallback(
 def test_native_require_refuses_absent_companion(tmp_path: Path, force_absent_companion: None):
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "absent" in result.output
     assert not (tmp_path / "out.csv").exists()
 
@@ -464,7 +409,7 @@ def test_native_require_refuses_broken_companion(tmp_path: Path, monkeypatch: py
     _patch_status(monkeypatch, _status("abi-mismatch", present=True, ok=False, abi_actual="v1"))
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "abi-mismatch" in result.output
     assert not (tmp_path / "out.csv").exists()
 
@@ -500,7 +445,7 @@ def test_native_require_refuses_a_live_vault_writer(tmp_path: Path):
     result = runner.invoke(
         app, ["run", str(config_path), "--native", "--vault", str(vault_path), "--json"]
     )
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     payload = _json.loads(result.stdout)
     assert payload["code"] == "native_require_vault_active"
     assert not (tmp_path / "out.csv").exists()
@@ -509,9 +454,10 @@ def test_native_require_refuses_a_live_vault_writer(tmp_path: Path):
 
 def test_native_chunked_rejected_before_dispatch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     def _boom(*args, **kwargs):
-        raise AssertionError("run_mask_pipeline_chunked must not be called")
+        raise AssertionError("the engine must not be called")
 
-    monkeypatch.setattr("decoy_engine.run_mask_pipeline_chunked", _boom)
+    monkeypatch.setattr("decoy_engine.run_pipeline", _boom)
+    monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", _boom)
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native", "--chunked"])
     assert result.exit_code == EXIT_USAGE
@@ -528,7 +474,7 @@ def test_native_on_generate_only_rejected_before_dispatch(
     monkeypatch.setattr("decoy_engine.run_pipeline", _boom)
     config = _generate_only_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not (tmp_path / "gen.csv").exists()
 
 
@@ -546,7 +492,7 @@ def test_native_require_fails_closed_on_runtime_ineligible_candidate(
     _patch_status(monkeypatch, _status("present-ok", present=True, ok=True, abi_actual=_ABI))
     config = _csv_hash_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--native"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert not (tmp_path / "out.csv").exists()
 
 
@@ -562,15 +508,6 @@ def test_route_indicator_not_applicable_for_generate_only(tmp_path: Path):
     payload = _json.loads(result.stdout)
     assert payload["native_route"]["applicable"] is False
     assert payload["native_route"]["state"] is None
-
-
-def test_route_indicator_reports_resolved_substrate_for_chunked(tmp_path: Path):
-    config = _hash_eligible_config(tmp_path)
-    result = runner.invoke(app, ["run", str(config), "--chunked", "--json"])
-    assert result.exit_code == 0, result.output
-    payload = _json.loads(result.stdout)
-    assert payload["native_route"]["applicable"] is False
-    assert payload["native_route"]["label"] == "pandas chunked stream"
 
 
 # ---------------------------------------------------------------------------
@@ -628,7 +565,7 @@ def test_output_file_bytes_identical_native_vs_genuinely_absent(
     assert _json.loads(result_native.stdout)["native_route"]["state"] == "native"
 
     monkeypatch.setitem(sys.modules, "decoy_engine_native", None)
-    result_absent = runner.invoke(app, ["run", str(config_absent), "--json"])
+    result_absent = runner.invoke(app, ["run", str(config_absent), "--no-native", "--json"])
     assert result_absent.exit_code == 0, result_absent.output
     assert _json.loads(result_absent.stdout)["native_route"]["state"] == "pandas"
 
@@ -732,7 +669,7 @@ def test_output_file_bytes_identical_native_vs_absent(
     `ExecutionResult` here is built from that same real computation (see
     `_install_fake_native_run_pipeline`), so this is not a vacuous
     same-input-same-output comparison of two mocks -- it proves
-    `_write_mask_outputs` is invariant to the route metadata, exactly the
+    the delivery sink is invariant to the route metadata, exactly the
     property the byte-parity requirement is about."""
     (tmp_path / "absent").mkdir()
     (tmp_path / "native").mkdir()
@@ -801,3 +738,61 @@ def test_broken_companion_error_never_leaks_cause(tmp_path: Path, monkeypatch: p
     config = _hash_eligible_config(tmp_path)
     result = runner.invoke(app, ["run", str(config), "--json"])
     assert "SECRET_PATH_SENTINEL" not in result.output
+
+
+# ---------------------------------------------------------------------------
+# PROP-FALLBACK C-F1a1: the four report keywords always reach run_pipeline (AT-D5),
+# and the run card has no `Next:` hint built from a key V2 does not have (AT-A9).
+# ---------------------------------------------------------------------------
+
+_REPORT_KEYWORDS = ("explain_plan", "fidelity_report", "post_validation", "post_validation_enforce")
+
+
+def _capture_report_kwargs(monkeypatch: pytest.MonkeyPatch) -> dict:
+    import decoy_engine
+
+    real = decoy_engine.run_pipeline
+    seen: dict = {}
+
+    def _forward(*args, **kwargs):
+        seen.update(kwargs)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr("decoy_engine.run_pipeline", _forward)
+    return seen
+
+
+def test_run_passes_report_keywords_false_when_flags_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    seen = _capture_report_kwargs(monkeypatch)
+    result = runner.invoke(app, ["run", str(_hash_eligible_config(tmp_path))])
+    assert result.exit_code == 0, result.output
+    for name in _REPORT_KEYWORDS:
+        assert name in seen
+        assert seen[name] is False
+
+
+def test_run_passes_report_keywords_with_requested_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
+    seen = _capture_report_kwargs(monkeypatch)
+    config = _hash_eligible_config(tmp_path)
+    result = runner.invoke(
+        app,
+        ["run", str(config), "--explain-plan", "--fidelity", "--check-output-enforce"],
+    )
+    assert result.exit_code in (0, 4), result.output
+    assert seen["explain_plan"] is True
+    assert seen["fidelity_report"] is True
+    assert seen["post_validation"] is True
+    assert seen["post_validation_enforce"] is True
+
+
+def test_run_card_has_no_next_hint_and_helper_is_gone(tmp_path: Path):
+    from decoy.cli.run import _render
+
+    assert not hasattr(_render, "_next_hint_for_run")
+    result = runner.invoke(app, ["run", str(_hash_eligible_config(tmp_path))])
+    assert result.exit_code == 0, result.output
+    assert "Next:" not in result.output

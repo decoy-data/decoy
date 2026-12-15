@@ -16,10 +16,12 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
+from decoy.distribution.release_identity import SIGNING_PRINCIPAL
+
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SIGNER = REPO_ROOT / "packaging_tools" / "sign_release.py"
 INSTALL_SH = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
-IDENTITY, NAMESPACE = "decoy-release@trydecoy.com", "decoy-release"
+IDENTITY, NAMESPACE = SIGNING_PRINCIPAL, "decoy-release"
 
 
 def _skip_reason() -> str:
@@ -45,6 +47,14 @@ def write_key(path: Path, key: Ed25519PrivateKey) -> Path:
     path.write_bytes(private_pem(key))
     path.chmod(0o600)
     return path
+
+
+def profile_isolation(root: Path) -> dict[str, str]:
+    """HOME, ZDOTDIR and XDG_CONFIG_HOME under `root`, so an installer run never reaches the
+    developer's real shell startup files. Every installer subprocess in the tests merges this."""
+    home = root / "userhome"
+    home.mkdir(parents=True, exist_ok=True)
+    return {"HOME": str(home), "ZDOTDIR": str(home), "XDG_CONFIG_HOME": str(home / ".config")}
 
 
 def run_signer(*args: str, key_file: Path | None = None, **env: str):

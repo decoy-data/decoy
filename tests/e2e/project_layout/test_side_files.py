@@ -21,7 +21,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.io import side_file_default
 from tests.e2e.cli_fmt.test_target_format_dispatch import _target, _target_layout
 from tests.e2e.cli_fmt.test_target_format_readers import (
@@ -175,7 +175,7 @@ def test_detokenize_refuses_to_overwrite_its_default_name(
     args = ["detokenize", "orders", str(run / "tok.txt"), "--vault", str(vault)]
     assert _invoke(root, monkeypatch, *args).exit_code == EXIT_OK
     again = _invoke(root, monkeypatch, *args)
-    assert again.exit_code == EXIT_USAGE
+    assert again.exit_code == EXIT_INPUT
     assert "detokenize_output_exists" in again.output
     assert "a@x.com" not in again.output
 

@@ -16,7 +16,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._config_file import ConfigFileError, load_config_mapping
-from decoy.cli.exit_codes import EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, exit_code_for
 from decoy.cli.gate import gate_exit_code, run_config_gate, run_gate
 
 runner = CliRunner()
@@ -87,7 +87,7 @@ def test_a_non_utf8_config_is_one_refusal(
     result = _run(COMMANDS[name](cfg, csv, tmp_path), *extra)
     text = _everything(result)
 
-    assert result.exit_code == EXIT_USAGE, text
+    assert result.exit_code == EXIT_INPUT, text
     assert NOT_UTF8_TEXT in text, text
     if extra:  # the human gate report prints the text only; `--json` names the code
         assert "yaml.not_utf8" in text, text
@@ -115,7 +115,7 @@ def test_an_empty_or_non_mapping_config_keeps_the_gate_text(
     result = _run(COMMANDS[name](cfg, csv, tmp_path), "--json")
     text = _everything(result)
 
-    assert result.exit_code == EXIT_USAGE, text
+    assert result.exit_code == EXIT_INPUT, text
     assert code in text, text
     assert message in text, text
 
@@ -150,7 +150,7 @@ def test_run_on_a_non_utf8_config_writes_nothing(tmp_path: Path, csv: str) -> No
 
     result = _run(["run", cfg, "--evidence-out", str(evidence), "--vault", str(tmp_path / "v.db")])
 
-    assert result.exit_code == EXIT_USAGE, _everything(result)
+    assert result.exit_code == EXIT_INPUT, _everything(result)
     assert not out.exists() and not evidence.exists()
     assert {p.name for p in tmp_path.iterdir()} == before
 
@@ -175,7 +175,7 @@ def test_ci_check_reports_a_non_utf8_pipeline_with_its_own_rule(tmp_path: Path) 
 
     proc = ci_check(repo, "--format", "json")
 
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert [f["rule_id"] for f in parse_stdout(proc)["findings"]] == ["validate.yaml.not_utf8"]
     assert "yaml.not_utf8" in validation_codes()
 
@@ -198,3 +198,61 @@ def test_an_unreadable_config_exits_3_with_a_json_object(
     assert payload["status"] == "error"
     assert payload["error"] == "could not read the config file: PermissionError."
     assert "SECRET-SYSTEM-TEXT" not in _everything(result)
+
+
+# -- VAR-TOKEN-REFUSE: a `${...}` token is refused by every command --------------------------
+
+_TOKEN_CONFIG = (
+    b"version: 2\n"
+    b"sources:\n  customers: {type: file, format: csv, path: in.csv}\n"
+    b"tables:\n  - name: customers\n    columns:\n      - {name: a, strategy: redact}\n"
+    b"targets:\n  customers: {type: file, format: csv, path: 'exports/${env.RUN}.csv'}\n"
+)
+
+
+@pytest.mark.parametrize(
+    "argv_head",
+    [["validate"], ["validate", "config"], ["run"]],
+    ids=["validate", "validate-config", "run"],
+)
+def test_a_variable_token_is_refused_before_anything_is_written(
+    tmp_path: Path, csv: str, argv_head: list[str]
+) -> None:
+    """AT-7, AT-5. Mutations: delete the scan call in `load_pipeline`; raise it in
+    `parse_pipeline_yaml` only (turns the library leg red)."""
+    cfg = _config(tmp_path, _TOKEN_CONFIG)
+    before = {p.name for p in tmp_path.iterdir()}
+
+    result = _run([*argv_head, cfg], "--json")
+    text = _everything(result)
+
+    assert result.exit_code == EXIT_INPUT, text
+    assert "config.variable_token" in text
+    assert "${env" not in text and "env.RUN" not in text
+    assert {p.name for p in tmp_path.iterdir()} == before
+    json.loads(result.stdout)
+
+
+def test_ci_check_reports_a_variable_token_with_its_own_rule(tmp_path: Path) -> None:
+    """AT-8. Mutation: remove the code from `_CLI_GATE_CODES`."""
+    from tests.ci_support import (
+        MANIFEST_NAME,
+        ci_check,
+        ci_manifest,
+        make_repo,
+        parse_stdout,
+        write,
+        write_clean_pipeline,
+    )
+
+    repo = make_repo(tmp_path / "repo")
+    write_clean_pipeline(repo)
+    write(repo, MANIFEST_NAME, ci_manifest())
+    write(repo, "pipeline.yaml", _TOKEN_CONFIG.decode())
+
+    proc = ci_check(repo, "--format", "json")
+
+    assert proc.returncode == EXIT_INPUT, proc.stderr
+    assert [f["rule_id"] for f in parse_stdout(proc)["findings"]] == [
+        "validate.config.variable_token"
+    ]

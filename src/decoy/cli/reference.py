@@ -5,16 +5,18 @@ S3b of the CLI redesign folds the former `strategies`/`providers`/`checksums`/
 verbs over the engine registries:
 
   decoy list KIND         KIND in {strategies, providers, checksums,
-                          validators, templates, disguises}
+                          validators, templates, disguises,
+                          generate-types, faker-types, codesets}
   decoy show KIND [NAME]  KIND in {strategy, provider, template} (NAME required)
                           plus `show schema` (no NAME, `--output` accepted)
 
 Both verbs are thin dispatch tables onto the existing per-registry readers
 (cockpit's `_strategies_list`/`_providers_list`/`_checksums_list`/
-`_validators_list`/`_strategies_inspect`/`_providers_inspect`, templates'
-`_list`/`_show`, and the `schema` body). The only new reader is `list
-disguises`, which enumerates the engine's regulatory Disguise bundles via the
-public `decoy_engine.disguises.load_disguises` export.
+`_validators_list`/`_generate_types_list`/`_faker_types_list`/`_codesets_list`/
+`_strategies_inspect`/`_providers_inspect`, templates' `_list`/`_show`, and the
+`schema` body). `list disguises` is defined here: it enumerates the engine's
+regulatory Disguise bundles via the public `decoy_engine.disguises.load_disguises`
+export.
 
 The dispatched readers' option defaults are `typer.OptionInfo`, not bools, so
 the dispatcher always calls them with CONCRETE `json_`/`quiet`/`verbose` values.
@@ -24,25 +26,33 @@ from __future__ import annotations
 
 from difflib import get_close_matches
 from pathlib import Path
-from typing import Callable, Optional
+from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
+from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
+    _codesets_list,
+    _faker_types_list,
+    _generate_types_list,
     _providers_inspect,
     _providers_list,
     _strategies_inspect,
     _strategies_list,
     _validators_list,
 )
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.schema import schema as _schema
 from decoy.cli.templates import _list as _templates_list
 from decoy.cli.templates import _show as _templates_show
+from decoy.safe_url import display_path
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 # ---------------------------------------------------------------------------
 # list disguises -- new reader over the engine's Disguise bundles (H8)
@@ -63,9 +73,7 @@ def _disguises_list(json_: bool, quiet: bool, verbose: bool) -> None:
     from decoy_engine.disguises import load_disguises
 
     bundles = sorted(load_disguises(), key=lambda d: d.id)
-    entries = [
-        {"id": d.id, "name": d.name, "rules": len(d.field_rules)} for d in bundles
-    ]
+    entries = [{"id": d.id, "name": d.name, "rules": len(d.field_rules)} for d in bundles]
 
     if state.mode is OutputMode.json:
         emit_json(
@@ -111,23 +119,35 @@ _LIST_READERS: dict[str, Callable[[bool, bool, bool], None]] = {
     "validators": _validators_list,
     "templates": _templates_list,
     "disguises": _disguises_list,
+    "generate-types": _generate_types_list,
+    "faker-types": _faker_types_list,
+    "codesets": _codesets_list,
 }
 
 _LIST_KINDS = tuple(_LIST_READERS)
 
-_LIST_EPILOG = """\
+_LIST_EPILOG = f"""\
 Examples:
 
   decoy list strategies
     Every registered mask strategy with its class.
 
   decoy list providers --json
-    Every generation provider as JSON.
+    Every registered provider (mask `provider:` and generate `type: provider` columns), as JSON.
 
   decoy list disguises
     The regulatory Disguise bundles (hipaa, gdpr, ...) with rule counts.
 
-Kinds: strategies, providers, checksums, validators, templates, disguises.
+  decoy list generate-types
+    Every generate column type with its required and optional options.
+
+  decoy list faker-types
+    Every value a generate column's `faker_type` accepts.
+
+  decoy list codesets
+    Every shipped code set a `lookup` column or the `code_set` strategy accepts.
+
+Kinds: {", ".join(_LIST_KINDS)}.
 
 See also: decoy show, decoy explain.
 """
@@ -137,7 +157,7 @@ def list_(
     kind: str = typer.Argument(
         ...,
         metavar="KIND",
-        help="What to list: strategies|providers|checksums|validators|templates|disguises.",
+        help=f"What to list: {'|'.join(_LIST_KINDS)}.",
     ),
     json_: bool = typer.Option(
         False, "--json", help="Emit the listing as a JSON envelope instead of a table."
@@ -149,11 +169,7 @@ def list_(
         False, "--verbose", "-v", help="Enable debug-level CLI logs on stderr."
     ),
 ) -> None:
-    """List the contents of one engine registry.
-
-    One verb over the live registries: strategies, providers, checksums,
-    validators, templates, and regulatory disguise bundles.
-    """
+    """List the contents of one engine registry (full text set below from the kinds table)."""
     reader = _LIST_READERS.get(kind)
     if reader is None:
         _reject_kind(
@@ -168,6 +184,13 @@ def list_(
     reader(json_, quiet, verbose)
 
 
+# The kinds in the command help come from the reader table, not a second literal list.
+list_.__doc__ = (
+    "List the contents of one engine registry.\n\n"
+    f"    One verb over the live registries. Kinds: {', '.join(_LIST_KINDS)}.\n    "
+)
+
+
 # ---------------------------------------------------------------------------
 # show KIND [NAME]
 # ---------------------------------------------------------------------------
@@ -177,7 +200,7 @@ def list_(
 _SHOW_DETAIL: dict[str, Callable[[str, bool, bool, bool], None]] = {
     "strategy": _strategies_inspect,
     "provider": _providers_inspect,
-    "template": _templates_show,
+    "template": _templates_show,  # called with its own `--yaml` choice in `show`
 }
 
 # List-only kinds: they appear in `list` but have no detail object (L3).
@@ -194,6 +217,9 @@ _SINGULAR_TO_PLURAL = {
     "template": "templates",
     "checksum": "checksums",
     "validator": "validators",
+    "generate-type": "generate-types",
+    "faker-type": "faker-types",
+    "codeset": "codesets",
 }
 _PLURAL_TO_SINGULAR = {v: k for k, v in _SINGULAR_TO_PLURAL.items()}
 
@@ -206,8 +232,11 @@ Examples:
   decoy show provider person_name --json
     One provider's capability matrix as JSON.
 
-  decoy show template hipaa > pipeline.yaml
-    Dump one bundled template to stdout.
+  decoy show template hipaa > pipeline.decoy
+    Dump one bundled template to stdout as .decoy text.
+
+  decoy show template hipaa --yaml > pipeline.yaml
+    The same template as YAML.
 
   decoy show schema -o decoy.schema.json
     Write the PipelineConfig JSON Schema to a file.
@@ -216,6 +245,54 @@ Kinds: strategy, provider, template (NAME required); schema (no NAME).
 
 See also: decoy list, decoy validate.
 """
+
+
+# Typed refusal text of `show`. A kind reaching these is one of the closed `_SHOW_KINDS`; the NAME
+# is typed by the user, so it goes through the display rule.
+
+
+def _typed(text: object) -> SafeText:
+    return cast("SafeText", text)
+
+
+def _no_detail_view(kind: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "no detail view for {kind}; detail exists for strategy/provider/template/schema.",
+            names={"kind": token_slot(kind)},
+        )
+    )
+
+
+def _list_them(plural: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "list them with decoy list {plural}.", names={"plural": token_slot(plural)}
+        )
+    )
+
+
+def _needs_a_name(kind: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template("show {kind} requires a NAME.", names={"kind": token_slot(kind)})
+    )
+
+
+def _list_available(plural: str) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return _typed(
+        SafeText.literal_template(
+            "list the available ones with decoy list {plural}.",
+            names={"plural": token_slot(plural)},
+        )
+    )
 
 
 def show(
@@ -236,8 +313,11 @@ def show(
         help="(schema only) Write the schema to this file instead of stdout.",
         show_default=False,
     ),
-    json_: bool = typer.Option(
-        False, "--json", help="Emit a JSON record instead of human output."
+    json_: bool = typer.Option(False, "--json", help="Emit a JSON record instead of human output."),
+    yaml_: bool = typer.Option(
+        False,
+        "--yaml",
+        help="(template only) Print the YAML body instead of the .decoy body. Any other kind: exit 2.",
     ),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress stdout. Errors still go to stderr."
@@ -257,24 +337,26 @@ def show(
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:
             state = setup_output(json_, quiet, verbose)
-            msg = f"`show schema` takes no NAME (got {name!r}); use `show schema [--output FILE]`."
+            # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
+            # prints brackets, and `a[vault]b` must show verbatim.
+            shown = display_path(name)  # a URL argument must not echo its credentials
+            msg = f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
             emit_error(state, "show schema", msg)
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)
         return
 
     if kind in _SHOW_NO_DETAIL:
         state = setup_output(json_, quiet, verbose)
-        msg = f"no detail view for {kind}; detail exists for strategy/provider/template/schema."
         plural = _SINGULAR_TO_PLURAL[kind]
         emit_error(
             state,
             "show",
-            msg,
-            hint=f"list them with decoy list {plural}.",
+            _no_detail_view(kind),
+            hint=_list_them(plural),
             context={"kind": kind},
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     inspector = _SHOW_DETAIL.get(kind)
     if inspector is None:
@@ -289,18 +371,20 @@ def show(
 
     if name is None:
         state = setup_output(json_, quiet, verbose)
-        msg = f"show {kind} requires a NAME."
         plural = _SINGULAR_TO_PLURAL[kind]
         emit_error(
             state,
             "show",
-            msg,
-            hint=f"list the available ones with decoy list {plural}.",
+            _needs_a_name(kind),
+            hint=_list_available(plural),
             context={"kind": kind},
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     # Concrete bools: the inspectors' own defaults are typer.OptionInfo.
+    if kind == "template":
+        _templates_show(name, json_, yaml_, quiet, verbose)
+        return
     inspector(name, json_, quiet, verbose)
 
 
@@ -318,7 +402,7 @@ def _reject_kind(
     quiet: bool,
     verbose: bool,
 ) -> None:
-    """Emit a clean EXIT_USAGE naming the valid kinds and raise. Never returns.
+    """Emit a clean EXIT_INPUT naming the valid kinds and raise. Never returns.
 
     Cross-suggests the right verb for a singular/plural slip: `list strategy`
     hints `list strategies`; `show strategies` hints `show strategy NAME`.
@@ -335,9 +419,7 @@ def _reject_kind(
         # A plural typed at `show`, e.g. `show strategies` -> `show strategy NAME`.
         singular = _PLURAL_TO_SINGULAR[kind]
         suggestion = (
-            f"decoy show {singular} NAME"
-            if singular in _SHOW_DETAIL
-            else f"decoy show {singular}"
+            f"decoy show {singular} NAME" if singular in _SHOW_DETAIL else f"decoy show {singular}"
         )
     else:
         close = get_close_matches(kind, valid, n=1, cutoff=0.6)
@@ -365,13 +447,9 @@ def _reject_kind(
     else:
         state.err_console.print(error("error:"), f"unknown kind {kind!r}.")
         if suggestion is not None:
-            state.err_console.print(
-                " ", hint("hint:"), "did you mean", code(suggestion) + "?"
-            )
-        state.err_console.print(
-            " ", hint("hint:"), f"valid kinds for {verb}:", valid_str + "."
-        )
-    raise typer.Exit(code=EXIT_USAGE)
+            state.err_console.print(" ", hint("hint:"), "did you mean", code(suggestion) + "?")
+        state.err_console.print(" ", hint("hint:"), f"valid kinds for {verb}:", valid_str + ".")
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 LIST_EPILOG = _LIST_EPILOG

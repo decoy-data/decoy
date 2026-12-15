@@ -47,9 +47,15 @@ LAYERS: tuple[str, ...] = (
     "cli : _update_check",
     "ci | _resources",
     "ui | distribution | notify | telemetry | templates",
-    "_mask_secret | _mask_secret_guidance | _native_gate | _atomic | _row_sample | _env_flags",
-    "_config_file",
-    "_private_file | _version | _yaml_errors",
+    "_mask_secret | _mask_secret_guidance | _native_gate | _row_sample | _env_flags",
+    "_atomic_batch",
+    "_atomic",
+    "_config_file | _outbound | safe_url",
+    "_private_file | _version | _yaml_errors | lang",
+    "_source_positions | _stability",
+    "_safe_messages",
+    "_safe_slots",
+    "_display | _text_codes",
 )
 
 
@@ -103,6 +109,7 @@ FACADE_NAMES: dict[str, frozenset[str]] = {
         {"gate_exit_code", "run_config_gate", "run_gate"}
     ),
     "decoy.ci.adapters -> decoy.cli.io": frozenset({"load_scan_set", "select_table"}),
+    "decoy.ci.adapters -> decoy.cli.scanning": frozenset({"diff_scan_sets"}),
     "decoy.ci.rule_codes -> decoy.cli.io": frozenset({"GATE_CODES"}),
 }
 
@@ -270,7 +277,7 @@ def test_the_pristine_scratch_copy_is_kept(scratch: Path, tmp_path: Path) -> Non
 
 def test_removing_one_ignore_line_is_red(scratch: Path, tmp_path: Path) -> None:
     tree = _tree(scratch, tmp_path)
-    _edit(tree / ".importlinter", "    decoy.ui.output -> decoy.cli.exit_codes\n", "")
+    _edit(tree / ".importlinter", "    decoy.ci.staged -> decoy.cli.exit_codes\n", "")
     assert not lint_scratch(tree)
 
 
@@ -316,14 +323,14 @@ def test_a_reviewed_new_package_goes_green_only_with_its_snapshot(
     before = ignore_keys(cfg.read_text(encoding="utf-8"))
     _edit(
         cfg,
-        "    _private_file | _version | _yaml_errors\n",
-        "    _private_file | _version | _yaml_errors | _probe_leaf\n",
+        "    _private_file | _version | _yaml_errors | lang\n",
+        "    _private_file | _version | _yaml_errors | lang | _probe_leaf\n",
     )
     assert lint_scratch(tree)
     text = cfg.read_text(encoding="utf-8")
     assert ignore_keys(text) == before
     assert not _snapshot_with(text, LAYERS), "a config edit without its snapshot must be red"
-    reviewed = (*LAYERS[:-1], LAYERS[-1] + " | _probe_leaf")
+    reviewed = tuple(t + " | _probe_leaf" if t.endswith("| lang") else t for t in LAYERS)
     assert _snapshot_with(text, reviewed)
     row = (
         "| Probe leaf | `src/decoy/_probe_leaf/` | `src/decoy/_probe_leaf/__init__.py`"
@@ -350,3 +357,16 @@ def test_a_downward_tier_move_goes_green_only_with_its_snapshot(
     moved[4] = moved[4].replace(" | notify", "")
     moved[5] += " | notify"
     assert _snapshot_with(text, tuple(moved))
+
+
+def test_at85_a_cli_io_module_importing_cli_run_breaks_the_io_not_run_contract(
+    scratch: Path, tmp_path: Path
+) -> None:
+    """Without the seed the contract is kept (the case above); with it the contract fails."""
+    tree = _tree(scratch, tmp_path)
+    sink = tree / "src" / "decoy" / "cli" / "io" / "_delivery.py"
+    sink.write_text(
+        sink.read_text(encoding="utf-8") + "\nfrom decoy.cli.run._context import RunContext\n",
+        encoding="utf-8",
+    )
+    assert not lint_scratch(tree)

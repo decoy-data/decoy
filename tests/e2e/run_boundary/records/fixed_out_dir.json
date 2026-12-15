@@ -1,0 +1,157 @@
+{
+  "exit_code": 0,
+  "json": {
+    "command": "run",
+    "config": "pipelines/orders/pipeline.yaml",
+    "elapsed_s": "<seconds>",
+    "library": {
+      "evidence": "<id>",
+      "result": "<id>",
+      "root": "<root>/.decoy",
+      "status": "stored"
+    },
+    "mode": "mask",
+    "native_route": {
+      "applicable": true,
+      "label": "pandas (legacy adapter)",
+      "state": "pandas"
+    },
+    "output_dir": "<root>/fixed",
+    "outputs": [
+      {
+        "path": "<root>/fixed/t1.csv",
+        "table": "t1"
+      },
+      {
+        "path": "<root>/fixed/t2.csv",
+        "table": "t2"
+      }
+    ],
+    "pipeline": null,
+    "project": null,
+    "resources": "<host>",
+    "result": {
+      "checks": [],
+      "command": "run",
+      "config": {
+        "file_sha256": "sha256:5ba76f6ae23f0a1fbde9a56d9158fa2d000fe167f3cc4bc0f36b408a9058b19a",
+        "name": "pipeline.yaml",
+        "semantic_hash": "f390a8be25f125e1851f44a622adb5134f652b6f82a7c12ba7d4af29172ad24b"
+      },
+      "delivery": {
+        "mode": "strict",
+        "outcome": "delivered",
+        "vault": "not_used"
+      },
+      "exit_code": 0,
+      "failure": null,
+      "invocation_id": "<id>",
+      "links": {
+        "baseline": null,
+        "evidence": null,
+        "log": null
+      },
+      "pipeline_kind": "mask",
+      "producer": {
+        "cli_version": "<version>",
+        "engine_version": "<version>",
+        "event_schema": 1,
+        "registry_version": "<version>"
+      },
+      "route": {
+        "chunked": false,
+        "execution_mode": "full_frame",
+        "native": {
+          "applicable": true,
+          "state": "pandas"
+        },
+        "route_reason": "no_relationships",
+        "sink": "used"
+      },
+      "schema": "decoy-run-result/v1",
+      "status": "succeeded",
+      "tables": [
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": "csv",
+            "output": "t1.csv",
+            "reason": null,
+            "state": "delivered"
+          },
+          "elapsed_s": null,
+          "index": 0,
+          "kind": "mask",
+          "name": "t1",
+          "outcome": "succeeded",
+          "reason": null,
+          "row_errors": 0,
+          "rows_out": 4,
+          "rows_source": "outputs"
+        },
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": "csv",
+            "output": "t2.csv",
+            "reason": null,
+            "state": "delivered"
+          },
+          "elapsed_s": null,
+          "index": 1,
+          "kind": "mask",
+          "name": "t2",
+          "outcome": "succeeded",
+          "reason": null,
+          "row_errors": 0,
+          "rows_out": 4,
+          "rows_source": "outputs"
+        }
+      ],
+      "timings": {
+        "elapsed_s": "<seconds>",
+        "finished_at": "<time>",
+        "phases": [
+          {
+            "elapsed_s": "<seconds>",
+            "name": "resolve"
+          },
+          {
+            "elapsed_s": "<seconds>",
+            "name": "mask"
+          }
+        ],
+        "started_at": "<time>"
+      },
+      "warnings": []
+    },
+    "result_status": {
+      "code": null,
+      "document": "built",
+      "file": "not_requested"
+    },
+    "status": "ok",
+    "tables": [
+      {
+        "name": "t1",
+        "path": "<root>/fixed/t1.csv",
+        "rows": 4
+      },
+      {
+        "name": "t2",
+        "path": "<root>/fixed/t2.csv",
+        "rows": 4
+      }
+    ],
+    "warnings": []
+  },
+  "latest": "absent",
+  "scenario": "fixed_out_dir",
+  "stderr_codes": [
+    "warning:-"
+  ],
+  "tree": {
+    "fixed/t1.csv": "6931449ec43d48816f919772307af6ec84d48d061b41c4abee8af394430cfa3d",
+    "fixed/t2.csv": "0defaa62c5eee09202eea91cb5ca53e75c5b6fb640f036ec907aeeafd2741c25"
+  }
+}

@@ -12,23 +12,26 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from decoy._display import Loc
+from decoy.cli.extras import CLOUD_KEY_FIELD
 from decoy.cli.io._layout import new_run_id, quarantine_enabled, relative_outputs
 from decoy.cli.io._layout_errors import (
     CLOUD_TARGET_INVALID,
     CLOUD_TARGET_UNSUPPORTED,
     DELIVERY_ROOT_SPLIT,
     LayoutError,
+    Phrase,
 )
 
-# Key field per cloud type. GCS stays refused until real-bucket evidence exists (AT-C40).
-_KEY_FIELD = {"s3": "key", "gcs": "object"}
+# Key field per cloud type comes from the endpoint registry in `cli/extras.py`. GCS stays refused until real-bucket evidence exists (AT-C40).
+_KEY_FIELD = CLOUD_KEY_FIELD
 _UNSUPPORTED_TYPES = frozenset({"gcs"})
 _RESERVED_BASENAME = "MANIFEST"
 # Fullmatch, never match: a trailing newline or a later bad segment must not pass.
 _KEY = re.compile(r"[^/\x00-\x1f\x7f-\x9f]+(?:/[^/\x00-\x1f\x7f-\x9f]+)*")
 _RUN_ID_EXTRA_BLOCKS = 6
 
-Issue = tuple[str | None, LayoutError]
+Issue = tuple[Loc | None, LayoutError]
 
 
 @dataclass(frozen=True)
@@ -87,8 +90,8 @@ def _key_is_plain(raw: object) -> bool:
     )
 
 
-def _unsupported(table: str, field: str) -> Issue:
-    return None, CLOUD_TARGET_UNSUPPORTED.error(subject=f"table {table}", field=field)
+def _unsupported(table: str, field: str | Phrase) -> Issue:
+    return None, CLOUD_TARGET_UNSUPPORTED.error(table=table, field=field)
 
 
 def _unsupported_issues(config_dict: dict, cloud: dict[str, dict], chunked: bool) -> list[Issue]:
@@ -102,9 +105,9 @@ def _unsupported_issues(config_dict: dict, cloud: dict[str, dict], chunked: bool
             if entry.get(field) is not None:
                 issues.append(_unsupported(table, field))
     if quarantine_enabled(config_dict):
-        issues.append(_unsupported(first, "quarantine.enabled"))
+        issues.append(_unsupported(first, Phrase.QUARANTINE_ENABLED))
     if chunked:
-        issues.append(_unsupported(first, "--chunked"))
+        issues.append(_unsupported(first, Phrase.CHUNKED))
     return issues
 
 
@@ -112,19 +115,14 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
     issues: list[Issue] = []
     seen: dict[str, str] = {}
     for table, entry in cloud.items():
-        subject = f"table {table}"
         field = _KEY_FIELD[entry["type"]]
         if not isinstance(entry.get(field), str):
             continue  # a missing or non-string key is the engine schema's refusal
         if not _key_is_plain(entry.get(field)):
             issues.append(
                 (
-                    f"targets.{table}.{field}",
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject,
-                        rule=f"has a {field} that is not a plain object path (no leading or "
-                        "trailing slash, empty or dot segment, or control character)",
-                    ),
+                    Loc.of("targets", table, field),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="key", field=field),
                 )
             )
             continue
@@ -132,19 +130,15 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
         if basename == _RESERVED_BASENAME:
             issues.append(
                 (
-                    f"targets.{table}.{field}",
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject, rule="uses the reserved file name MANIFEST"
-                    ),
+                    Loc.of("targets", table, field),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="reserved"),
                 )
             )
         elif basename in seen:
             issues.append(
                 (
-                    f"targets.{table}.{field}",
-                    CLOUD_TARGET_INVALID.error(
-                        subject=subject, rule=f"shares its file name with table {seen[basename]}"
-                    ),
+                    Loc.of("targets", table, field),
+                    CLOUD_TARGET_INVALID.error(table=table, rule="shared", other=seen[basename]),
                 )
             )
         else:
@@ -155,13 +149,11 @@ def _key_issues(cloud: dict[str, dict]) -> list[Issue]:
 def _split_issues(config_dict: dict, cloud: dict[str, dict]) -> list[Issue]:
     """The first output that leaves the root the first cloud target sets, as two labels."""
     files = [
-        location
-        for location, _raw in relative_outputs(config_dict)
-        if location.startswith("targets.")
+        location for location, _raw in relative_outputs(config_dict) if location.raw[0] == "targets"
     ]
     first_table, first = next(iter(cloud.items()))
     if files:
-        label = f"targets.{first_table}.{_KEY_FIELD[first['type']]}"
+        label = Loc.of("targets", first_table, _KEY_FIELD[first["type"]])
         return [(None, DELIVERY_ROOT_SPLIT.error(first=files[0], second=label))]
     first_dir = (_split_key(first) or ("", ""))[0]
     for table, entry in list(cloud.items())[1:]:
@@ -177,7 +169,8 @@ def _split_issues(config_dict: dict, cloud: dict[str, dict]) -> list[Issue]:
                     (
                         None,
                         DELIVERY_ROOT_SPLIT.error(
-                            first=f"targets.{first_table}.{name}", second=f"targets.{table}.{name}"
+                            first=Loc.of("targets", first_table, name),
+                            second=Loc.of("targets", table, name),
                         ),
                     )
                 ]

@@ -9,11 +9,21 @@ from __future__ import annotations
 
 import typer
 
+from decoy.cli.project import _init_text as init_text
 from decoy.cli.project._columns import (
-    emit_column_yaml,
-    wrap_review_comment,
     yaml_quote,
-    yaml_scalar,
+)
+from decoy.cli.project._init_errors import (
+    OUTPUT_EXISTS,
+    PresetTemplateError,
+    ScaffoldError,
+    UnsupportedSourceError,
+)
+from decoy.cli.project._init_writes import (
+    confirm_overwrites,
+    guard_init_outputs,
+    protected_inputs,
+    publish_init_files,
 )
 from decoy.cli.project._list import LIST_EPILOG, list_command
 from decoy.cli.project._new import NEW_EPILOG, create_project, new_command
@@ -21,11 +31,23 @@ from decoy.cli.project._run_all import only_pipeline, run_all
 from decoy.cli.project._scaffold import (
     SOURCE_SUFFIXES,
     Placement,
+    ScaffoldKind,
     placed_members,
     prepare,
     resolve_destination,
+    scaffold_kind,
     source_text,
     target_text,
+)
+from decoy.cli.project._scan_scaffold import (
+    Scaffold,
+    ScanOptions,
+    build_scaffold,
+    check_destination,
+    classify_tokens,
+    refuse,
+    refuse_unusable_names,
+    report_scaffold,
 )
 from decoy.cli.project._show import SHOW_EPILOG, show_command
 
@@ -40,19 +62,35 @@ project_app.command(name="show", epilog=SHOW_EPILOG)(show_command)
 project_app.command(name="list", epilog=LIST_EPILOG)(list_command)
 
 __all__ = [
+    "OUTPUT_EXISTS",
     "SOURCE_SUFFIXES",
     "Placement",
+    "PresetTemplateError",
+    "Scaffold",
+    "ScaffoldError",
+    "ScaffoldKind",
+    "ScanOptions",
+    "UnsupportedSourceError",
+    "build_scaffold",
+    "check_destination",
+    "classify_tokens",
+    "confirm_overwrites",
     "create_project",
-    "emit_column_yaml",
+    "guard_init_outputs",
+    "init_text",
     "only_pipeline",
     "placed_members",
     "prepare",
     "project_app",
+    "protected_inputs",
+    "publish_init_files",
+    "refuse",
+    "refuse_unusable_names",
+    "report_scaffold",
     "resolve_destination",
     "run_all",
+    "scaffold_kind",
     "source_text",
     "target_text",
-    "wrap_review_comment",
     "yaml_quote",
-    "yaml_scalar",
 ]

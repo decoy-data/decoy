@@ -1,21 +1,25 @@
 """Fail-closed guard for decoy-cli's optional extras.
 
 CLI install DX (2026-09-25): `pip install decoy-cli` stays lean by default;
-cloud connectors, NER, and ML weight are opt-in via extras (cloud/ner/ml,
-see pyproject.toml). A pipeline that exercises one of these paths without
+cloud connectors, NER, geo, mimesis and tracing are opt-in (see pyproject.toml). The classifier's
+packages are base dependencies of the engine (SCAN-ML M2), so there is no
+`ml` extra. NER installs through `decoy models install ner`, which also
+installs the pinned model wheel. A pipeline that exercises one of these paths without
 the extra installed should fail with the exact install line, not a raw
 ImportError/ModuleNotFoundError -- generalizes the DE-02 keyprovider probe
 in run.py (see _MaskSecretUsageError) into one reusable translator any
 command's exception-handling boundary can call.
-
-`vault` is a separate, pyproject-only compatibility alias:
-`cryptography` is a base engine dependency (Task 5.2, FF1 needs its AES-256
-backend unconditionally), so `_MODULE_TO_EXTRA` has no vault entry --
-cryptography can never fail to import for lack of the extra, and a real
-import failure there is always a defect, never a missing-extra fix.
 """
 
 from __future__ import annotations
+
+import re
+from typing import TYPE_CHECKING, cast
+
+from decoy import _mask_secret_guidance
+
+if TYPE_CHECKING:
+    from decoy_engine.safe_output import SafeText
 
 # Maps the underlying import name (as ImportError.name reports it, or a
 # leading dotted prefix of it) to the decoy-cli extra that installs it.
@@ -27,15 +31,22 @@ _MODULE_TO_EXTRA: dict[str, str] = {
     "botocore": "cloud",
     "google.cloud": "cloud",
     "spacy": "ner",
-    "sklearn": "ml",
-    "lightgbm": "ml",
     "opentelemetry": "otel",
+    "h3": "geo",
 }
+
+# An extra whose fix is a decoy command rather than a pip line.
+_INSTALL_COMMAND: dict[str, str] = {"ner": "decoy models install ner"}
+
+
+def install_line(extra: str) -> str:
+    """The one command that installs `extra`, as the hints print it."""
+    return _INSTALL_COMMAND.get(extra, f"pip install decoy-cli[{extra}]")
 
 
 class MissingExtraError(Exception):
     """A pipeline step needs an optional extra that is not installed;
-    user-fixable (exits EXIT_USAGE) by running the printed install line.
+    user-fixable (exits EXIT_INPUT) by running the printed install line.
 
     `extra` is the machine-readable extra name (e.g. "cloud", "ner") so a
     caller can put it on the `--json` error envelope without
@@ -94,7 +105,7 @@ def require_extra(module_name: str, *, why: str) -> None:
         if extra is None:
             raise
         raise MissingExtraError(
-            f"{why} isn't installed. Add it with:  pip install decoy-cli[{extra}]",
+            f"{why} isn't installed. Add it with:  {install_line(extra)}",
             extra=extra,
         ) from exc
 
@@ -102,17 +113,23 @@ def require_extra(module_name: str, *, why: str) -> None:
 # Maps a pipeline source/target `type` discriminator (see
 # decoy_engine.config._sources / ._targets) to the module its lazy import
 # probes for. Only s3/gcs need this; local `file` sources need nothing.
-_CLOUD_ENDPOINT_MODULE: dict[str, str] = {
-    "s3": "boto3",
-    "gcs": "google.cloud.storage",
+# cloud type -> (SDK import name, target key field)
+_CLOUD_ENDPOINTS: dict[str, tuple[str, str]] = {
+    "s3": ("boto3", "key"),
+    "gcs": ("google.cloud.storage", "object"),
 }
+_CLOUD_ENDPOINT_MODULE: dict[str, str] = {t: module for t, (module, _) in _CLOUD_ENDPOINTS.items()}
+# The field of a cloud target that names the object, per type.
+CLOUD_KEY_FIELD: dict[str, str] = {t: field for t, (_, field) in _CLOUD_ENDPOINTS.items()}
+# The source and target `type` values that name a remote endpoint, from the one registry above.
+CLOUD_ENDPOINT_TYPES: frozenset[str] = frozenset(_CLOUD_ENDPOINT_MODULE)
 
 
 class UnsupportedCloudEndpointError(Exception):
-    """Neither `decoy run` nor `decoy.mask()` can read from or write to
+    """Experimental: neither `decoy run` nor `decoy.mask()` can read from or write to
     S3/GCS yet: the local I/O helpers both entry points share
-    (`_load_sources_from_config` / `_write_mask_outputs` /
-    `_run_chunked_mask` in run.py) only handle a `path`-typed source or
+    (`_load_sources_from_config` /
+    `_load_chunked_sources` in `cli/run/_execute.py`) only handle a `path`-typed source or
     target, and the engine's own S3/GCS connectors are never reached from
     either. Without this check a cloud source/target would be silently
     skipped: the run reports success with the masked output for that table
@@ -169,10 +186,32 @@ def check_cloud_endpoints(config_dict: dict) -> None:
                 )
 
 
+def check_geo_extra(config_dict: dict) -> None:
+    """Probe for h3 when a column generalizes lat/lng cells, before the engine runs.
+
+    The engine's `_require_h3` turns a failed import into a plain `ImportError` with no module
+    name, which the run boundary cannot map to an extra. Probing here keeps the missing-module
+    identity, so the hint names `pip install decoy-cli[geo]`. Only `type: lat_lng` needs h3;
+    every other geo mode runs on the base install.
+    """
+    tables = config_dict.get("tables") or []
+    if not isinstance(tables, list):
+        return
+    for table in tables:
+        columns = table.get("columns") if isinstance(table, dict) else None
+        for column in columns if isinstance(columns, list) else ():
+            if not isinstance(column, dict) or column.get("strategy") != "geo_generalize":
+                continue
+            config = column.get("provider_config")
+            if isinstance(config, dict) and config.get("type") == "lat_lng":
+                require_extra("h3", why="lat/lng generalization")
+                return
+
+
 def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
     """Rewrite the engine's NerUnavailableError (text_mask/text_redact
-    `ner`, storm/ner.py ensure_ner_available) to point at decoy-cli's own
-    pass-through `[ner]` extra instead of `decoy-engine[ner]` -- correct for
+    `ner`, the engine's ensure_ner_available) to point at
+    `decoy models install ner` instead of `decoy-engine[ner]` -- correct for
     someone who installed decoy-engine directly, not for a decoy-cli user.
 
     `compile_plan` (`plan/_checks.py`) catches `NerUnavailableError` at
@@ -185,28 +224,36 @@ def translate_ner_unavailable(exc: Exception) -> MissingExtraError | None:
     (`ner_spacy_not_installed`); `ner_model_not_installed` means spaCy IS
     present and the fix is `spacy download <model>`, not an extra, so the
     engine's own message is left alone. Returns None for anything else
-    (including neither exception type, or an engine build old enough that
-    the class import itself fails), so the caller treats it as
+    (including neither exception type), so the caller treats it as
     unclassified rather than mislabeling it.
     """
-    try:
-        from decoy_engine.detection.ner import NerUnavailableError
-        from decoy_engine.plan import PlanCompileError
-    except ImportError:
-        return None
+    from decoy_engine.detection.ner import NerUnavailableError
+    from decoy_engine.plan import PlanCompileError
+
     if not isinstance(exc, (NerUnavailableError, PlanCompileError)):
         return None
     if getattr(exc, "code", None) != "ner_spacy_not_installed":
         return None
-    return MissingExtraError(
-        "PII autodetect (NER) isn't installed. Add it with:  pip install decoy-cli[ner] "
-        "(then run: python -m spacy download en_core_web_sm)",
-        extra="ner",
+    return MissingExtraError(str(ner_missing_text()), extra="ner")
+
+
+def ner_missing_text() -> SafeText:
+    """The NER missing-extra line as typed text. The one place the line is written.
+
+    `install_line("ner")` is the command it names; a test pins that the two agree.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "PII autodetect (NER) isn't installed. Add it with:  decoy models install ner"
+        ),
     )
 
 
-def plan_compile_error_fields(exc: Exception) -> tuple[str, str]:
-    """Return the (code, message) pair a caller should render for a
+def plan_compile_error_fields(exc: Exception, config: object) -> tuple[str, SafeText]:
+    """Return the (code, typed text) pair a caller should show for a
     `PlanCompileError`, rewriting the `ner_spacy_not_installed` case to
     point at decoy-cli's own `[ner]` extra via `translate_ner_unavailable`.
 
@@ -217,14 +264,31 @@ def plan_compile_error_fields(exc: Exception) -> tuple[str, str]:
     them, so this is the single shared boundary each calls instead of
     duplicating the check. Callers print the result with Rich markup off:
     both the code (often shown as `[code]`) and the rewritten install line
-    contain brackets Rich would parse as tags. Returns the untranslated
-    `(exc.code, exc.message)` for anything else.
+    contain brackets Rich would parse as tags. For any other error the text
+    is the engine's own typed text or catalog summary (`render_failure`),
+    never `exc.message`, which can quote a cell.
     """
-    translated = translate_ner_unavailable(exc)
-    if translated is None:
-        return exc.code, exc.message  # type: ignore[attr-defined]
-    message = str(translated).removeprefix("[missing_extra] ")
-    return "missing_extra", message
+    from decoy.cli.gate._plan_text import plan_error_text
+
+    if translate_ner_unavailable(exc) is not None:
+        return "missing_extra", ner_missing_text()
+    return exc.code, plan_error_text(exc, config)  # type: ignore[attr-defined]
+
+
+def refusal_text(exc: Exception, config: object) -> SafeText:
+    """The text a command shows for an engine or CLI refusal: `<code>: <typed text>`.
+
+    A `PlanCompileError` goes through `plan_compile_error_fields`, so the `[ner]` rewrite and the
+    config place reach every command that shows one; any other error shows its own typed text,
+    its catalog summary or its label (`coded_failure`). Never `str(exc)` or `.message`.
+    """
+    from decoy_engine.plan import PlanCompileError
+
+    from decoy._safe_messages import coded, coded_failure
+
+    if isinstance(exc, PlanCompileError):
+        return coded(*plan_compile_error_fields(exc, config))
+    return coded_failure(exc)
 
 
 def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
@@ -251,6 +315,63 @@ def translate_missing_extra(exc: ImportError) -> MissingExtraError | None:
         return None
     return MissingExtraError(
         "this pipeline needs an optional capability that isn't installed. "
-        f"Add it with:  pip install decoy-cli[{extra}]",
+        f"Add it with:  {install_line(extra)}",
         extra=extra,
     )
+
+
+def secret_slot_problem(raw: dict) -> SafeText | str | None:
+    """The refusal for the raw `global_settings` block or `mask_secret_ref`, else None.
+
+    Read before the schema parse: a wrong-type reference would otherwise ride a Pydantic
+    validation error that echoes its input into the text.
+    """
+    from decoy_engine.safe_output import SafeText
+
+    from decoy import _mask_secret
+    from decoy._safe_messages import token_text
+
+    settings = raw.get("global_settings")
+    if settings is not None and not isinstance(settings, dict):
+        return SafeText.literal_template(
+            "global_settings must be a mapping (a YAML block of key: value pairs), not a {kind}.",
+            texts={"kind": token_text(type(settings).__name__)},
+        )
+    ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
+    return None if ref is None else _mask_secret.mask_secret_ref_problem(ref)
+
+
+# The short-secret refusal also names the reference the user typed (QA-MASK-3), so they know
+# which secret to replace. Only a plain `env:NAME` reference is named: a variable name, never
+# what it holds. A `file:` reference is left out: a path is not a name, and the sibling
+# sentries pin that none prints. Nothing read from the secret or the exception is added.
+# Short enough that a pasted secret (64 hex characters or more) never fits.
+_ECHOABLE_ENV_REF = re.compile(r"^[Ee][Nn][Vv]:[A-Za-z_][A-Za-z0-9_]{0,47}\Z")
+
+
+def secret_refusal_text(exc: BaseException, keyed_remedy: str, config_dict: object) -> SafeText:
+    """The typed fixed text for a `MaskSecretError`, plus the `env:NAME` ref when the secret is
+    short. The name slot takes only the part after `env:`, which `_ECHOABLE_ENV_REF` matched."""
+    # Imported here: command registration loads this module, and `decoy upgrade --force` must
+    # start even when the engine cannot load.
+    from decoy_engine.reasons.runtime import WEAK_MASK_SECRET
+    from decoy_engine.safe_output import SafeText
+
+    from decoy._safe_slots import name_slot
+
+    text = _mask_secret_guidance.secret_error_text(exc, keyed_remedy)
+    code = getattr(exc, "code", None)
+    if not isinstance(code, str) or str.__str__(code) != WEAK_MASK_SECRET:
+        return text
+    settings = config_dict.get("global_settings") if isinstance(config_dict, dict) else None
+    ref = settings.get("mask_secret_ref") if isinstance(settings, dict) else None
+    if isinstance(ref, str) and _ECHOABLE_ENV_REF.match(ref):
+        return cast(
+            "SafeText",
+            SafeText.literal_template(
+                "{text} Reference: env:{name}.",
+                texts={"text": text},
+                names={"name": name_slot(ref[len("env:") :])},
+            ),
+        )
+    return text

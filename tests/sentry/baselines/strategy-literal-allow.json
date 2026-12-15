@@ -1,0 +1,14 @@
+{
+ "sentry_id": "strategy-literal-allow",
+ "created_in": "INIT-SCAN-SCAFFOLD-C3c",
+ "entries": {
+  "cli/completers.py::TRANSFORM_IDS": {
+   "reason": "Shell completion list of transform ids for the config editor; not a per-column decision.",
+   "max": 13
+  },
+  "cli/explain.py::_STRATEGY_NOTES": {
+   "reason": "One help line per strategy for `decoy explain`; text only, picks nothing.",
+   "max": 8
+  }
+ }
+}

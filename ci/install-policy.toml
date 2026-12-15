@@ -11,6 +11,9 @@ consumers = ["pytest", "ruff", "decoy", "scripts/build_docs.py", "scripts/cert_s
 #   ci-tools: the hash-checked CI linter lock (ci/ci-tools.lock), installed with
 #             --require-hashes --only-binary :all: so no sdist build resolves a floating dependency
 #   tool-binary: a [[binary_tool]] release binary fetched by scripts/dev/fetch_ci_binary.py
+#   release-locks: `pip download` (or `pip install`) of ONE registered release lock with
+#             --require-hashes --only-binary :all: --no-deps and nothing else named; the release
+#             locks are the release_* entries under [locks] (packaging_tools/locks/, written by lock.sh)
 route = [
   { workflow = "ci.yml", job = "ruff", gates = ["lock-env"] },
   { workflow = "ci.yml", job = "pytest", gates = ["lock-env"] },
@@ -26,6 +29,12 @@ route = [
 dev = "requirements-dev.lock"            # bootstrap.sh syncs it; clean-venv installs use `-c`
 certified = "requirements-certified.txt" # `-r` only, after the certified engine-plus-wheel step
 ci_tools = "ci/ci-tools.lock"            # `-r --require-hashes --only-binary :all:`; compiled from ci/ci-tools.in by lock.sh
+# The release locks: third-party wheels per bundle target (no decoy-engine, decoy-cli or native
+# wheel) and the build tools. Gate kind release-locks; lock.sh writes and checks them.
+release_build = "packaging_tools/locks/build.lock"
+release_linux_x86_64 = "packaging_tools/locks/runtime-linux-x86_64.lock"
+release_linux_aarch64 = "packaging_tools/locks/runtime-linux-aarch64.lock"
+release_macos_arm64 = "packaging_tools/locks/runtime-macos-arm64.lock"
 
 # The only places an engine spec literal may appear. Each must equal `lock_version.sh --engine-spec`.
 # `kind` says what the install is; a drift-canary also names the `event` it runs under, and the
@@ -59,3 +68,31 @@ url = "https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_
 sha256 = "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
 member = "actionlint"
 reason = "actionlint-py is sdist-only, so pip would build it with floating build dependencies; the release binary is the same tool"
+
+# The bundled interpreters, one per bundle target. Whole-archive entries (`member` ends in "/"):
+# fetch_ci_binary.py --extract-to. Version and sha256 from the SHA256SUMS file of the
+# python-build-standalone release 20261124; the version must equal `python` in
+# packaging_tools/release_inputs.toml.
+[[binary_tool]]
+name = "python-linux-x86_64"
+version = "3.12.16"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16+20261124-x86_64-unknown-linux-gnu-install_only.tar.gz"
+sha256 = "6774c7f49ee21c1723f7ac91961a5bf9f3ee3ae6e4d82ff58bd358958b546461"
+member = "python/"
+reason = "the standalone CPython the linux-x86_64 bundle embeds; pinned by digest so a rebuilt upstream archive cannot change the release"
+
+[[binary_tool]]
+name = "python-linux-aarch64"
+version = "3.12.16"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16+20261124-aarch64-unknown-linux-gnu-install_only.tar.gz"
+sha256 = "2e6b3576f96d5b8861e4c265ea6db3d19eb24027bbd6c22f044544989444b20b"
+member = "python/"
+reason = "the standalone CPython the linux-aarch64 bundle embeds; pinned by digest so a rebuilt upstream archive cannot change the release"
+
+[[binary_tool]]
+name = "python-macos-arm64"
+version = "3.12.16"
+url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261124/cpython-3.12.16+20261124-aarch64-apple-darwin-install_only.tar.gz"
+sha256 = "431b99a9c2cdd37ad9b06e425be0e520d2dbce0552abe454257abef592fe3634"
+member = "python/"
+reason = "the standalone CPython the macos-arm64 bundle embeds; pinned by digest so a rebuilt upstream archive cannot change the release"

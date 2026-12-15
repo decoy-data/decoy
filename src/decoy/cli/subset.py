@@ -31,13 +31,16 @@ verbatim.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
-from decoy.cli.io import pipeline_argument, resolve_pipeline
+from decoy._safe_messages import failure_text, label_of
+from decoy.cli._sources import resolved_source_config
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
+from decoy.cli.gate import config_failure_text
+from decoy.cli.io import pipeline_argument, prepared_sources, resolve_pipeline
 from decoy.ui.output import OutputMode, emit_error, emit_json, print_traceback, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -75,13 +78,17 @@ What this command checks before touching any data:
 See also: decoy run, decoy validate, decoy validate preflight.
 """
 
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
 
 def subset(
     config: str = pipeline_argument(
-        help="Path or name of the YAML pipeline config (must declare a subset: block).",
+        help="Path or name of the pipeline file (.yaml or .decoy; must declare a subset).",
     ),
     out: Path | None = typer.Option(
         None,
+        "--out-dir",
         "--output",
         "-o",
         help=(
@@ -133,18 +140,6 @@ def subset(
     config_path = resolve_pipeline(config, state, "subset").yaml
     config_str = str(config)
 
-    if not dry_run and out is None:
-        _fail_usage(
-            state,
-            config_str,
-            code_="subset_cli_missing_out",
-            message=(
-                "decoy subset requires --output <dir> for a real run "
-                "(or pass --dry-run to only see the estimate)."
-            ),
-        )
-        raise typer.Exit(code=EXIT_USAGE)
-
     if dry_run and out is not None and state.mode is not OutputMode.quiet:
         state.err_console.print(
             warn("warning:"),
@@ -154,10 +149,10 @@ def subset(
     try:
         raw = load_config_mapping(config_path)
     except ConfigFileError as exc:
-        _fail_usage(state, config_str, code_=exc.code, message=exc.message)
+        _fail_usage(state, config_str, code_=exc.code, message=config_refusal(exc)["message"])
         raise typer.Exit(code=exit_code_for(exc))
     except OSError as exc:
-        message = str(config_refusal(exc)["message"])
+        message = config_refusal(exc)["message"]
         _fail_runtime(state, config_str, code_="config_unreadable", message=message)
         raise typer.Exit(code=exit_code_for(exc))
 
@@ -173,28 +168,31 @@ def subset(
             state,
             config_str,
             code_=first.code if first else "validation_error",
-            message=(
-                f"{first.text}" + (f" ({first.location})" if first.location else "")
-                if first
-                else str(exc)
-            ),
+            message=config_failure_text(exc, raw) if first else failure_text(exc),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if validated.subset is None:
         _fail_usage(
             state,
             config_str,
             code_="subset_config_missing",
-            message=(
-                "config has no `subset:` block. Add one (seeds + optional "
-                "budget/edge_directions/allow_dangling) to run `decoy subset`. "
-                "See `decoy schema` for the shape."
-            ),
+            message=_text_no_subset_block(),
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     config_dict = validated.model_dump()
+
+    from decoy_engine import PipelineValidationError
+
+    # Before the engine opens any source: every column must be declared.
+    try:
+        prepared_sources(config_dict, base_dir=config_path.parent)
+    except PipelineValidationError as exc:
+        _fail_usage(
+            state, config_str, code_=exc.code or "validation_error", message=failure_text(exc)
+        )
+        raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine.plan import PlanCompileError, job_seed_for_config
     from decoy_engine.subset import (
@@ -208,17 +206,19 @@ def subset(
     )
 
     try:
-        sources, relationships, seeds, policy = subset_inputs_from_config(config_dict)
+        sources, relationships, seeds, policy = subset_inputs_from_config(
+            resolved_source_config(config_dict, config_path.parent)
+        )
         job_seed = job_seed_for_config(config_dict)
     except SubsetConfigError as exc:
-        _fail_usage(state, config_str, code_=exc.code, message=exc.message)
-        raise typer.Exit(code=EXIT_USAGE)
+        _fail_usage(state, config_str, code_=exc.code, message=failure_text(exc))
+        raise typer.Exit(code=EXIT_INPUT)
     except PlanCompileError as exc:
         from decoy.cli.extras import plan_compile_error_fields
 
-        err_code, message = plan_compile_error_fields(exc)
-        _fail_usage(state, config_str, code_=err_code, message=message)
-        raise typer.Exit(code=EXIT_USAGE)
+        err_code, typed = plan_compile_error_fields(exc, config_dict)
+        _fail_usage(state, config_str, code_=err_code, message=typed)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         if dry_run:
@@ -246,16 +246,16 @@ def subset(
         _emit_real_run(state, config_str, result, out)
     except SubsetPreflightError as exc:
         _emit_preflight_failure(state, config_str, exc)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except SubsetBudgetExceededError as exc:
         _emit_budget_failure(state, config_str, exc)
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
     except SubsetConfigError as exc:
-        _fail_usage(state, config_str, code_=exc.code, message=exc.message)
-        raise typer.Exit(code=EXIT_USAGE)
+        _fail_usage(state, config_str, code_=exc.code, message=failure_text(exc))
+        raise typer.Exit(code=EXIT_INPUT)
     except SubsetInternalError as exc:
         # An engine-side invariant violation, not a user input problem.
-        _fail_runtime(state, config_str, code_=exc.code, message=exc.message)
+        _fail_runtime(state, config_str, code_=exc.code, message=failure_text(exc))
         raise typer.Exit(code=EXIT_RUNTIME)
     except typer.Exit:
         raise
@@ -264,7 +264,7 @@ def subset(
             state,
             config_str,
             code_="subset_unexpected_failure",
-            message=f"subset failed unexpectedly: {type(exc).__name__}.",
+            message=_text_unexpected(exc),
         )
         if state.verbose:
             print_traceback(state)
@@ -348,15 +348,23 @@ def _emit_dry_run(state, config_str: str, plan) -> None:
     _edge_stats_rows(state, plan.edges)
     state.console.print()
     state.console.print(
-        hint("Closure rounds:"), str(plan.closure_rounds),
-        " ", hint("Budget:"), plan.budget_outcome,
-        " ", hint("Total surviving rows:"), str(plan.total_surviving_rows),
+        hint("Closure rounds:"),
+        str(plan.closure_rounds),
+        " ",
+        hint("Budget:"),
+        plan.budget_outcome,
+        " ",
+        hint("Total surviving rows:"),
+        str(plan.total_surviving_rows),
     )
     for w in plan.warnings:
         state.console.print(warn("warning:"), w)
     state.console.print()
     state.console.print(
-        hint("Next:"), "drop --dry-run and add", code("--output <dir>"), "to materialize this subset."
+        hint("Next:"),
+        "drop --dry-run and add",
+        code("--output <dir>"),
+        "to materialize this subset.",
     )
 
 
@@ -393,9 +401,14 @@ def _emit_real_run(state, config_str: str, result, out: Path) -> None:
     state.console.print()
     total = sum(t.surviving_rows for t in result.manifest.tables)
     state.console.print(
-        hint("Output dir:"), code(str(out)),
-        " ", hint("Tables written:"), str(len(result.output_paths)),
-        " ", hint("Total rows:"), str(total),
+        hint("Output dir:"),
+        code(str(out)),
+        " ",
+        hint("Tables written:"),
+        str(len(result.output_paths)),
+        " ",
+        hint("Total rows:"),
+        str(total),
     )
     state.console.print(hint("Manifest:"), code(str(out / "subset-manifest.json")))
 
@@ -432,9 +445,7 @@ def _emit_preflight_failure(state, config_str: str, failure) -> None:
         state.err_console.print(" ", error(f"[{f.code}]"), f.message)
     for w in report.warnings:
         state.err_console.print(" ", warn("warning:"), w)
-    state.err_console.print(
-        " ", hint("hint:"), "fix the config/source problems above, then rerun."
-    )
+    state.err_console.print(" ", hint("hint:"), "fix the config/source problems above, then rerun.")
 
 
 def _emit_budget_failure(state, config_str: str, failure) -> None:
@@ -467,7 +478,7 @@ def _emit_budget_failure(state, config_str: str, failure) -> None:
     )
 
 
-def _fail_usage(state, config_str: str, *, code_: str, message: str) -> None:
+def _fail_usage(state, config_str: str, *, code_: str, message: str | SafeText) -> None:
     emit_error(
         state,
         "subset",
@@ -477,7 +488,7 @@ def _fail_usage(state, config_str: str, *, code_: str, message: str) -> None:
     )
 
 
-def _fail_runtime(state, config_str: str, *, code_: str, message: str) -> None:
+def _fail_runtime(state, config_str: str, *, code_: str, message: str | SafeText) -> None:
     emit_error(
         state,
         "subset",
@@ -485,6 +496,30 @@ def _fail_runtime(state, config_str: str, *, code_: str, message: str) -> None:
         code=code_,
         hint="rerun with --verbose for the full traceback.",
         context={"error_kind": "runtime", "config": config_str},
+    )
+
+
+def _text_no_subset_block() -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.const(
+            "config has no `subset:` block. Add one (seeds + optional "
+            "budget/edge_directions/allow_dangling) to run `decoy subset`. "
+            "See `decoy schema` for the shape."
+        ),
+    )
+
+
+def _text_unexpected(error: BaseException) -> SafeText:
+    from decoy_engine.safe_output import SafeText
+
+    return cast(
+        "SafeText",
+        SafeText.literal_template(
+            "subset failed unexpectedly: {label}.", texts={"label": label_of(error)}
+        ),
     )
 
 

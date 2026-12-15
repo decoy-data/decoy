@@ -52,6 +52,7 @@ def test_no_logs_folder_in_an_empty_cwd(staged: tuple[Path, Path], command: str)
         "demo": ["demo", "--dir", str(data / "demo")],
         "run": [
             "run",
+            "--no-native",
             str(data / "pipeline_namespaced.yaml"),
             "--mask-secret",
             "env:DECOY_TEST_MASK_SECRET",

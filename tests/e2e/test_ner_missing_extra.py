@@ -27,7 +27,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -66,9 +66,9 @@ class TestNerMissingExtraThroughRealCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
-        assert "pip install decoy-cli[ner]" in collapsed, result.output
+        assert "decoy models install ner" in collapsed, result.output
         # The regression this test exists to catch: before the H1 fix, this
         # showed the engine's own message pointing at `decoy-engine[ner]`,
         # wrong for someone who installed decoy-cli, not decoy-engine
@@ -81,25 +81,25 @@ class TestNerMissingExtraThroughRealCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
-        assert "pip install decoy-cli[ner]" in result.output, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
+        assert "decoy models install ner" in result.output, result.output
         assert "decoy-engine[ner]" not in result.output, result.output
 
     def test_model_not_installed_leaves_engine_message_untranslated(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         # spaCy present, just not the requested model: the fix is `spacy
-        # download <model>`, not an extra -- the engine's own message
-        # should reach the operator unchanged (translate_ner_unavailable
-        # only rewrites ner_spacy_not_installed).
+        # download <model>`, not an extra, so `translate_ner_unavailable` leaves it alone and the
+        # finding keeps the engine's code. Its text is the catalog summary (F31 AC1c): the
+        # engine's message names a wheel URL, and the engine owns giving that raise typed text.
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: True)
         monkeypatch.setattr("decoy_engine.detection.ner.model_installed", lambda model: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "config", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
-        assert "install its wheel" in collapsed, result.output
-        assert "pip install decoy-cli[ner]" not in collapsed, result.output
+        assert "ner_model_not_installed: NER model not installed." in collapsed, result.output
+        assert "decoy models install ner" not in collapsed, result.output
 
 
 class TestNerMissingExtraThroughPreflight:
@@ -113,9 +113,9 @@ class TestNerMissingExtraThroughPreflight:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "preflight", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
-        assert "pip install decoy-cli[ner]" in collapsed, result.output
+        assert "decoy models install ner" in collapsed, result.output
         assert "decoy-engine[ner]" not in collapsed, result.output
 
     def test_preflight_json_mode_shows_the_literal_extra_name(
@@ -124,8 +124,8 @@ class TestNerMissingExtraThroughPreflight:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "preflight", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
-        assert "pip install decoy-cli[ner]" in result.output, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
+        assert "decoy models install ner" in result.output, result.output
 
 
 class TestNerMissingExtraThroughCompile:
@@ -140,9 +140,9 @@ class TestNerMissingExtraThroughCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "compile", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
-        assert "pip install decoy-cli[ner]" in collapsed, result.output
+        assert "decoy models install ner" in collapsed, result.output
         assert "[missing_extra]" in collapsed, result.output
         assert "decoy-engine" not in collapsed, result.output
 
@@ -152,9 +152,9 @@ class TestNerMissingExtraThroughCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "compile", str(cfg), "--explain"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
-        assert "pip install decoy-cli[ner]" in collapsed, result.output
+        assert "decoy models install ner" in collapsed, result.output
         assert "decoy-engine" not in collapsed, result.output
 
     def test_compile_json_mode_shows_cli_extra(
@@ -165,9 +165,9 @@ class TestNerMissingExtraThroughCompile:
         monkeypatch.setattr("decoy_engine.detection.ner.spacy_installed", lambda: False)
         cfg = _ner_pipeline(tmp_path)
         result = runner.invoke(app, ["validate", "compile", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         payload = json.loads(result.output)
         assert payload["status"] == "error"
         assert payload["code"] == "missing_extra"
-        assert "pip install decoy-cli[ner]" in payload["error"], payload
+        assert "decoy models install ner" in payload["error"], payload
         assert "decoy-engine" not in payload["error"], payload

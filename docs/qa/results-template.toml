@@ -1,0 +1,42 @@
+# Results sheet template (QA-BETA S3 plan 4.2). Status: current.
+#
+# A checklist-pass or doc-walk tester sends ONE results sheet at the end of its session: a
+# `<id>.results.toml` file, sent with `qa-submit` under one of your launcher-issued ids. It is not
+# a finding. It says what happened to each check or page you were given, and nothing else.
+#
+# States:
+#   pass     you ran it and it did what the checklist or the docs say
+#   fail     you ran it and it did not; the entry must link one `bug` finding that has a repro
+#   blocked  you could not run it (a check the checklist marks 1.x is always blocked)
+#   not-run  you did not get to it
+#
+# Keys are the check ids of your checklist group (L1) or the doc pages you were given (L2), as
+# the assignment line of your brief lists them. A key you were not given refuses the sheet. There
+# is no free-text field: never add a comment, a note or a value. `finding_id` is the id of an
+# accepted finding of this same session, and only a `fail` entry has one.
+#
+# `tests/unit/qa/results/test_results.py` checks this file against `scripts/qa/results.py`. The
+# two tables below are separately loadable examples. `candidate` is what you send. `stored` is
+# the sheet the host keeps: the same entries plus the stamps the host takes from the trusted
+# session, never from your file.
+
+states = ["pass", "fail", "blocked", "not-run"]
+
+[candidate]
+schema_version = 1
+
+[candidate.results]
+"docs/cli-reference.md" = { state = "fail", finding_id = "l2-docs-000000000002" }
+"docs/guides/quickstart.md" = { state = "pass" }
+"docs/guides/configuration.md" = { state = "not-run" }
+
+[stored]
+schema_version = 1
+tester = "l2-docs"
+layer = "L2"
+group = "run"
+
+[stored.results]
+"docs/cli-reference.md" = { state = "fail", finding_id = "l2-docs-000000000002" }
+"docs/guides/quickstart.md" = { state = "pass" }
+"docs/guides/configuration.md" = { state = "not-run" }

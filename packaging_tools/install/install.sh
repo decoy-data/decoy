@@ -30,14 +30,20 @@
 #
 # Usage:
 #   curl -LsSf https://trydecoy.com/cli/install.sh | sh
-#   sh install.sh [--version X.Y.Z] [uninstall]
+#   sh install.sh [--version X.Y.Z] [--replace] [uninstall]
+#
+# --replace installs a new runtime beside an existing one (the recovery `decoy upgrade` names
+# when the update channel changes format or its key). It deletes nothing: retained versions,
+# settings.json and a valid trust_state.json stay as they are.
 #
 # Env overrides (also used by the test harness):
 #   DECOY_HOME            install root (default: ~/.decoy)
 #   DECOY_BIN_DIR         launcher dir on PATH (default: ~/.local/bin)
+#   DECOY_NO_MODIFY_PATH  set to 1 to leave your shell startup files alone and only print the
+#                         PATH line (default: add one marked block when the dir is not on PATH)
 #   DECOY_VERSION_URL     version document URL (default: the hosted endpoint)
 #   DECOY_BUNDLE_BASE     base for pinned (non-latest) bundles: <base>/v<version>/decoy-<version>-<target>.tar.gz
-#                         (default: the GitHub release downloads of louiskeep/decoy)
+#                         (default: the GitHub release downloads of decoy-data/decoy)
 #   DECOY_RELEASE_PUBKEY_FILE  override the pinned key (dev/test builds ONLY: honored solely
 #                         while PINNED_PUBKEY below is still the placeholder, with a loud
 #                         warning; ignored with a warning once a release injects the real key)
@@ -48,7 +54,7 @@
 set -eu
 
 DEFAULT_VERSION_URL="https://trydecoy.com/cli/version.json"
-DEFAULT_BUNDLE_BASE="https://github.com/louiskeep/decoy/releases/download"
+DEFAULT_BUNDLE_BASE="https://github.com/decoy-data/decoy/releases/download"
 DECOY_HOME="${DECOY_HOME:-$HOME/.decoy}"
 DECOY_BIN_DIR="${DECOY_BIN_DIR:-$HOME/.local/bin}"
 DECOY_VERSION_URL="${DECOY_VERSION_URL:-$DEFAULT_VERSION_URL}"
@@ -279,27 +285,172 @@ json_artifact_field() {
     | grep -o "\"$3\":\"[^\"]*\"" | head -n1 | sed 's/.*":"//;s/"$//'
 }
 
+# --- PATH setup through our own env files (rustup pattern) ----------------------------
+# Install writes $DECOY_HOME/env (POSIX sh) and $DECOY_HOME/env.fish. They put the launcher dir on
+# PATH, and only when it is missing. Each shell startup file gets ONE appended line that loads the
+# env file. `rc_append` is the only code that writes a startup file, and it only appends with `>>`:
+# no rename, rewrite, delete or mode change, so a user's links, modes and lines stay as they are.
+# Uninstall never writes a startup file; it names the files that hold the line. No function here
+# calls `exit`: a failure is reported and the caller prints the manual PATH line.
+NL="$(printf '\n_')"; NL="${NL%_}"
+FISH_CONF="${XDG_CONFIG_HOME:-${HOME:-}/.config}/fish/conf.d/decoy.fish"
+
+# abs_path P: P as an absolute path, without needing it to exist.
+abs_path() { case "$1" in /*) printf '%s' "$1" ;; *) printf '%s/%s' "$PWD" "${1#./}" ;; esac; }
+# sq / fq: quote one string for a POSIX / fish single-quoted word.
+sq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }
+fq() { printf "'%s'" "$(printf '%s' "$1" | sed "s/[\\\\']/\\\\&/g")"; }
+
+path_env_init() {
+  ENV_BIN="$(abs_path "$DECOY_BIN_DIR")"
+  ENV_SH="$(abs_path "$DECOY_HOME")/env"
+  ENV_FISH="$(abs_path "$DECOY_HOME")/env.fish"
+}
+
+# path_safe: 0 when every input is safe to put in a startup file or a line-based scan.
+path_safe() {
+  case "${HOME:-}" in /*) ;; *) info "HOME is empty or not absolute"; return 1 ;; esac
+  # The raw values come first: $(...) in abs_path drops a trailing newline from the derived ones.
+  for _v in "$HOME" "${ZDOTDIR:-}" "${XDG_CONFIG_HOME:-}" "$DECOY_HOME" "$DECOY_BIN_DIR" "$ENV_SH" "$ENV_FISH" "$ENV_BIN"; do
+    case "$_v" in *"$NL"*) info "a path has a newline in it"; return 1 ;; esac
+  done
+}
+
+# env_text sh|fish|conf: the exact text of a file we own. sh and fish are the env files for the
+# launcher dir $ENV_BIN; conf is the fish startup file that loads env.fish.
+env_text() {
+  if [ "$1" = conf ]; then
+    printf '%s\n' "$(profile_line fish)"
+  elif [ "$1" = fish ]; then
+    printf 'if not contains -- %s $PATH\n    set -gx PATH %s $PATH\nend\n' "$(fq "$ENV_BIN")" "$(fq "$ENV_BIN")"
+  else
+    printf '#!/bin/sh\ncase ":${PATH}:" in\n    *:%s:*) ;;\n    *) export PATH=%s:"$PATH" ;;\nesac\n' \
+      "$(sq "$ENV_BIN")" "$(sq "$ENV_BIN")"
+  fi
+}
+# profile_line sh|fish: the one line a startup file gets. It is a no-op once the env file is gone.
+profile_line() {
+  if [ "$1" = fish ]; then printf 'test -f %s; and source %s' "$(fq "$ENV_FISH")" "$(fq "$ENV_FISH")"
+  else printf "if [ -f %s ]; then . %s; fi" "$(sq "$ENV_SH")" "$(sq "$ENV_SH")"; fi
+}
+
+# put_owned KIND FILE: make FILE hold env_text KIND. Absent: write a temp file beside it and link
+# it in (`ln` never replaces anything). Present: fine only when the bytes already match.
+# Anything else is left alone and named in $OWNED_BAD; the caller then prints only the manual step.
+put_owned() {
+  if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+    _d="$(dirname "$2")"
+    mkdir -p "$_d" 2>/dev/null || { OWNED_BAD="$2"; return 1; }
+    _t="$(mktemp "$_d/.decoy-own.XXXXXX" 2>/dev/null)" || { OWNED_BAD="$2"; return 1; }
+    env_text "$1" > "$_t" 2>/dev/null && chmod 644 "$_t" 2>/dev/null && ln "$_t" "$2" 2>/dev/null
+    _r=$?
+    rm -f "$_t"
+    [ "$_r" = 0 ] || [ -e "$2" ] || { OWNED_BAD="$2"; return 1; }
+  fi
+  env_text "$1" | cmp -s - "$2" 2>/dev/null || { info "left $2 alone: it is not the file we write"; OWNED_BAD="$2"; return 1; }
+}
+
+# rc_append FILE: the ONLY writer of a startup file. Present line = done. Otherwise append the
+# line (after a newline if the last byte is not one) with `>>`, creating an absent file.
+rc_append() {
+  _line="$(profile_line sh)"; _lead=""
+  if [ -e "$1" ] || [ -L "$1" ]; then
+    [ -f "$1" ] || { info "skipped $1: not a regular file"; return 1; }
+    { [ -r "$1" ] && [ -w "$1" ]; } || { info "cannot read and write $1"; return 1; }
+    if grep -qxF -- "$_line" "$1" 2>/dev/null; then return 0; fi
+    if [ -s "$1" ] && [ -n "$(tail -c1 "$1" 2>/dev/null)" ]; then _lead="$NL"; fi
+  else
+    mkdir -p "$(dirname "$1")" 2>/dev/null || { info "could not create the folder for $1"; return 1; }
+  fi
+  printf '%s%s\n' "$_lead" "$_line" >> "$1" 2>/dev/null || { info "could not write $1"; return 1; }
+}
+
+# profile_each SHELL CALLBACK: call CALLBACK with each startup file SHELL reads, one quoted
+# argument per call. The only list of candidate files.
+profile_each() {
+  case "$1" in
+    zsh) "$2" "${ZDOTDIR:-$HOME}/.zshrc" ;;
+    bash) "$2" "$HOME/.bashrc"
+          if [ -f "$HOME/.bash_profile" ]; then "$2" "$HOME/.bash_profile"
+          elif [ -f "$HOME/.bash_login" ]; then "$2" "$HOME/.bash_login"
+          else "$2" "$HOME/.profile"; fi ;;
+    fish) "$2" "$FISH_CONF" ;;
+    *)    "$2" "$HOME/.profile" ;;
+  esac
+}
+
+# install_one FILE: one startup file; a failure is recorded in $PATH_FAILED, never fatal.
+install_one() {
+  if [ "$1" = "$FISH_CONF" ]; then put_owned conf "$1" || PATH_FAILED="$PATH_FAILED $1"
+  else rc_append "$1" || PATH_FAILED="$PATH_FAILED $1"; fi
+  return 0
+}
+
+# setup_path: 0 only when the env files exist and every chosen startup file holds the line.
+setup_path() {
+  path_safe || return 1
+  PATH_FAILED=""; OWNED_BAD=""
+  put_owned sh "$ENV_SH" && put_owned fish "$ENV_FISH" || { PATH_FAILED="$OWNED_BAD"; return 1; }
+  _sn="${SHELL:-}"; profile_each "${_sn##*/}" install_one
+  [ -z "$PATH_FAILED" ] || { info "could not set up:$PATH_FAILED"; return 1; }
+  info "added $DECOY_BIN_DIR to your PATH through $ENV_SH"
+  info "open a new shell to use it. DECOY_NO_MODIFY_PATH=1 skips this."
+}
+
+# print_path_hint: the manual step, quoted for the user's shell.
+print_path_hint() {
+  info "add $DECOY_BIN_DIR to your PATH, then restart your shell:"
+  case "${SHELL:-}" in
+    */fish) info "  set -gx PATH $(fq "$ENV_BIN") \$PATH" ;;
+    *)      info "  export PATH=$(sq "$ENV_BIN"):\"\$PATH\"" ;;
+  esac
+}
+
+# report_one FILE: uninstall names a startup file that still holds our line; it never edits it.
+# The fish startup file is ours only when its bytes match, and then it is removed.
+report_one() {
+  case "$_seen" in *"|$1|"*) return 0 ;; esac
+  _seen="$_seen|$1|"
+  if [ "$1" = "$FISH_CONF" ]; then
+    if [ -f "$1" ] && env_text conf | cmp -s - "$1" 2>/dev/null; then rm -f "$1" 2>/dev/null && info "removed $1"; fi
+  elif [ -f "$1" ] && grep -qxF -- "$(profile_line sh)" "$1" 2>/dev/null; then
+    printf '%s still has the decoy PATH line. It does nothing now; delete this exact line:\n  %s\n' "$1" "$(profile_line sh)"
+  fi
+  return 0
+}
+
 uninstall() {
+  path_env_init
   info "removing $DECOY_HOME and $DECOY_BIN_DIR/decoy"
   rm -f "$DECOY_BIN_DIR/decoy"
   rm -rf "$DECOY_HOME"
-  info "uninstalled. (remove the PATH line from your shell profile if you added one.)"
+  if path_safe; then
+    _seen=""
+    for _s in bash zsh fish sh; do profile_each "$_s" report_one; done
+  fi
+  info "uninstalled."
   exit 0
 }
 
 ACTION=install
 PIN_VERSION=""
+REPLACE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     uninstall) ACTION=uninstall ;;
+    --replace) REPLACE=1 ;;
     --version) shift; PIN_VERSION="${1:-}" ;;
     --version=*) PIN_VERSION="${1#--version=}" ;;
-    -h|--help) printf 'usage: install.sh [--version X.Y.Z] [uninstall]\n'; exit 0 ;;
+    -h|--help) printf 'usage: install.sh [--version X.Y.Z] [--replace] [uninstall]\n'; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
   shift
 done
 
+# uninstall deletes the whole home: never as a side effect of the flag that keeps it.
+if [ "$ACTION" = uninstall ] && [ "$REPLACE" = 1 ]; then
+  die "--replace cannot be combined with uninstall"
+fi
 [ "$ACTION" = uninstall ] && uninstall
 
 need tar
@@ -328,9 +479,19 @@ has_version_dir() {
   done
   return 1
 }
+EXISTING=0
 if [ -e "$DECOY_HOME/current" ] || [ -L "$DECOY_HOME/current" ] || has_version_dir; then
+  EXISTING=1
+fi
+# --replace is the one way to install over an existing home. It still deletes nothing (the new
+# runtime lands in a fresh slot and `current` flips), and it needs a runtime to replace.
+if [ "$REPLACE" = 1 ] && [ "$EXISTING" = 0 ]; then
+  die "replace_no_existing_install: no existing Decoy install; run this installer without --replace for a normal install"
+fi
+if [ "$EXISTING" = 1 ] && [ "$REPLACE" = 0 ]; then
   info "an existing Decoy runtime is installed at $DECOY_HOME."
   info "this bootstrap installs only; it will NOT replace an existing runtime."
+  info "to install this release over it and keep your settings, run:  sh install.sh --replace"
   # Print a command that runs NOW: an interrupted first install can leave versions/<v>
   # with no `current` and no PATH launcher, where a bare `decoy upgrade` is not found.
   RECOVER=""
@@ -389,6 +550,50 @@ else
   printf '%s\n' "$PINNED_PUBKEY" > "$PUBKEY"
 fi
 
+pin_fingerprint() {
+  # pin_fingerprint PEM_FILE -- print the key id `decoy.distribution.signing.fingerprint` gives:
+  # sha256 of the raw 32-byte Ed25519 key. Portable (GNU and BSD/LibreSSL): no `openssl pkey`, no
+  # pipeline that could hide a failed stage. Each step writes a file and its own status is
+  # checked, because `set -e` only sees the last command of a pipeline. The DER must be exactly
+  # the 44-byte Ed25519 SubjectPublicKeyInfo: a 12-byte fixed prefix, then the key.
+  _b64="$WORK/pin.b64"; _der="$WORK/pin.der"; _head="$WORK/pin.head"; _hex="$WORK/pin.hex"; _key="$WORK/pin.key"
+  sed -e '/^-----/d' -e 's/[[:space:]]//g' "$1" > "$_b64" || return 1
+  openssl base64 -d -A -in "$_b64" -out "$_der" 2>/dev/null || return 1
+  _len=$(wc -c < "$_der") || return 1
+  _len=$(printf '%s' "$_len" | tr -d ' ') || return 1
+  [ "$_len" = 44 ] || return 1
+  dd if="$_der" of="$_head" bs=1 count=12 2>/dev/null || return 1
+  od -An -tx1 "$_head" > "$_hex" || return 1
+  _prefix=$(tr -d ' \n' < "$_hex") || return 1
+  [ "$_prefix" = 302a300506032b6570032100 ] || return 1
+  dd if="$_der" of="$_key" bs=1 skip=12 count=32 2>/dev/null || return 1
+  _fp=$(sha256_of "$_key") || return 1
+  case "$_fp" in *[!0-9a-f]*) return 1 ;; esac
+  [ "${#_fp}" = 64 ] || return 1
+  printf '%s\n' "$_fp"
+}
+
+refuse_if_pin_revoked() {
+  # --replace only: the home records the keys it revoked, so an installer that pins one of them
+  # is out of date. Refuse before any download. Only the "revoked_keys" array is searched, so
+  # the same text elsewhere in the file (another field) does not match.
+  [ -e "$DECOY_HOME/trust_state.json" ] || return 0
+  _fp=$(pin_fingerprint "$PUBKEY") || die "cannot read the pinned release key; download the latest installer"
+  _arr="$WORK/revoked.txt"
+  if grep -o '"revoked_keys"[[:space:]]*:[[:space:]]*\[[^]]*\]' "$DECOY_HOME/trust_state.json" > "$_arr"; then
+    :
+  else
+    # grep exits 1 when the array is absent (nothing revoked); any other status is a real error.
+    [ "$?" = 1 ] || die "could not read $DECOY_HOME/trust_state.json"
+    return 0
+  fi
+  _line=$(sed -n '1p' "$_arr") || die "could not read $DECOY_HOME/trust_state.json"
+  case "$_line" in
+    *"\"$_fp\""*) die "this installer is out of date; download the latest installer" ;;
+  esac
+}
+[ "$REPLACE" = 0 ] || refuse_if_pin_revoked
+
 # Base URL for pinned bundles: release assets, independent of where the version document is served.
 BASE_URL="${DECOY_BUNDLE_BASE:-$DEFAULT_BUNDLE_BASE}"
 BASE_SET="${DECOY_BUNDLE_BASE:-}"
@@ -434,10 +639,19 @@ else
   # Fast refusal only. The authoritative read-compare-write runs in first_install under the
   # install lock; this script never writes trust_state.json. An existing state file whose
   # serial cannot be read is a refusal, never "nothing seen".
-  if [ -e "$TRUST_STATE" ]; then
+  #
+  # The fast check is skipped when the stored serial may belong to an older key epoch: in replace
+  # mode, and when the document carries a rotation statement (the exact canonical token below;
+  # the statement is one opaque base64 string, so no nested field can fake it). The epoch-aware
+  # check runs in first_install.
+  HAS_ROTATION=0
+  if grep -q '"key_rotation":"' "$VDOC"; then HAS_ROTATION=1; fi
+  if [ -e "$TRUST_STATE" ] && [ "$REPLACE" = 0 ]; then
+    # A state file that cannot be read is a refusal in a normal install, rotation or not: only
+    # --replace may recover it, and first_install decides that.
     SEEN_SERIAL=$(json_top_number "$TRUST_STATE" serial || true)
     [ -n "$SEEN_SERIAL" ] || die "$TRUST_STATE exists but has no readable 'serial' -- refusing"
-    if [ "$SERIAL" -lt "$SEEN_SERIAL" ]; then
+    if [ "$HAS_ROTATION" = 0 ] && [ "$SERIAL" -lt "$SEEN_SERIAL" ]; then
       die "version document serial $SERIAL is older than the newest accepted ($SEEN_SERIAL) -- refusing (rollback/replay)"
     fi
   fi
@@ -513,7 +727,10 @@ info "bundle signature verified"
 mkdir -p "$VERSIONS"
 INCOMING="$VERSIONS/.incoming.$$"
 rm -rf "$INCOMING"; mkdir -p "$INCOMING"
-tar -xzf "$TARBALL" -C "$INCOMING"
+# -o is "do not restore owner" on extract in GNU tar, bsdtar and busybox tar (the long
+# --no-same-owner form is not in every busybox build). As root in a rootless container the
+# archive's uid cannot be set, and without -o every file fails with "Invalid argument".
+tar -xzof "$TARBALL" -C "$INCOMING"
 # The archive holds a single top-level dir decoy-<version>-<target>/.
 BUNDLE_ROOT=$(find "$INCOMING" -mindepth 1 -maxdepth 1 -type d | head -n1)
 [ -n "$BUNDLE_ROOT" ] || die "bundle archive is malformed (no top-level dir)"
@@ -566,16 +783,55 @@ fi
 #    leaves nothing live and after it the new runtime live. (Same-version repair + upgrade
 #    are `decoy upgrade`'s job: it stages a fresh versions/<version>+<build> and flips.)
 DEST="$VERSIONS/$VERSION"
-DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
-  "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
-  || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+# first_install takes the signed document AND its signature, and resolves the trust decision
+# itself (key rotation, revocation, epoch-aware serial). --replace places the bundle in a fresh
+# slot beside the existing runtime and never removes a retained version.
+# The call form comes from the SELECTED bundle: an older bundle (`--version <old>`) ships a helper
+# that takes `<bundle> <version> [doc]` and answers anything else with a usage error. The probe has
+# no side effects and an old helper refuses it, so it tells the two apart. A refused real call is
+# never retried in the other form.
+if "$PYBIN" -I -B -m decoy.distribution.first_install --probe >/dev/null 2>&1; then
+  if [ "$REPLACE" = 1 ]; then set -- --replace; else set --; fi
+  DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
+    "$PYBIN" -I -B -m decoy.distribution.first_install "$@" "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC" "$FRESHNESS_DOC.sig"} \
+    || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+else
+  [ "$REPLACE" = 0 ] || die "this bundle's installer cannot replace an existing install; use a newer --version"
+  # An old helper rewrites trust_state.json with only `latest` and `serial`, which would drop the
+  # key epoch and the revoked keys. One real JSON parse (the bundle's own interpreter) decides, on
+  # the top-level fields only. Only the exact word "clean" lets the old call run: rotation data, an
+  # unreadable file and a failing interpreter all stop here, before anything is written.
+  OLD_STATE="$DECOY_HOME/trust_state.json"
+  if [ -e "$OLD_STATE" ]; then
+    OLD_VERDICT=$("$PYBIN" -I -B -c '
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        state = json.load(f)
+    epoch, revoked = state.get("key_epoch", 1), state.get("revoked_keys", [])
+    serial = state.get("serial")
+    if type(serial) is not int or serial < 0 or type(epoch) is not int or not isinstance(revoked, list):
+        print("unreadable")
+    else:
+        print("clean" if epoch == 1 and not revoked else "rotated")
+except Exception:
+    print("unreadable")
+' "$OLD_STATE" 2>/dev/null) || OLD_VERDICT=""
+    [ "$OLD_VERDICT" = clean ] || die "this older release cannot keep the key-rotation state of this install; install a current version"
+  fi
+  DECOY_HOME="$DECOY_HOME" DECOY_BIN_DIR="$DECOY_BIN_DIR" \
+    "$PYBIN" -I -B -m decoy.distribution.first_install "$BUNDLE_ROOT" "$VERSION" ${FRESHNESS_DOC:+"$FRESHNESS_DOC"} \
+    || die "could not install $VERSION (existing runtime, concurrent install, or placement failure) -- nothing was replaced"
+fi
 rm -rf "$INCOMING"
 
+[ "$REPLACE" = 0 ] || DEST="$DECOY_HOME/current"
 info "installed decoy $VERSION -> $DEST"
 info "launcher: $DECOY_BIN_DIR/decoy"
+path_env_init
 case ":$PATH:" in
-  *":$DECOY_BIN_DIR:"*) : ;;
-  *) info "add $DECOY_BIN_DIR to your PATH, then restart your shell:"
-     info "  export PATH=\"$DECOY_BIN_DIR:\$PATH\"" ;;
+  *":$DECOY_BIN_DIR:"* | *":$ENV_BIN:"*) : ;;
+  *) if [ "${DECOY_NO_MODIFY_PATH:-}" = 1 ]; then print_path_hint
+     else setup_path || print_path_hint; fi ;;
 esac
 info "done. run: decoy --version"

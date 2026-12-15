@@ -152,11 +152,23 @@ def _release(capsys, env, text=None, *, markers=(), extra=(), engine=True):
 
 def test_template_rows_are_complete():
     rows = rc.parse_rows(TEMPLATE.read_text(encoding="utf-8"))
-    assert [r["id"] for r in rows] == [str(i) for i in range(1, 19)]
+    assert [r["id"] for r in rows] == [str(i) for i in range(1, 20)]
     assert tuple(r["id"] for r in rows) == rc.ROW_IDS
     for r in rows:
         assert r["gate"] and r["command"] and r["criterion"] and r["owner"], r["id"]
         assert r["result"] == "" and r["evidence"] == "", r["id"]
+
+
+def test_docs_honesty_row_checks_only_facts_true_before_publication():
+    """Row 13 is a G7 row. The notice removal and the live installer need row 94 to publish
+    first, so G7 must not ask for them (RDOC-B1)."""
+    rows = {r["id"]: r for r in rc.parse_rows(TEMPLATE.read_text(encoding="utf-8"))}
+    criterion = " ".join(rows["13"]["criterion"].split())
+    assert "no longer carry" not in criterion
+    assert "serves the install script" not in criterion
+    assert "still carry" in criterion
+    assert "after publication in row 94" in criterion
+    assert "RDOC-D5C" in criterion
 
 
 def test_a_filled_template_passes_structure_and_release(capsys, env):
@@ -184,7 +196,7 @@ def test_a_missing_row_or_an_unknown_row_is_refused(capsys, tmp_path):
     kept = "\n".join(ln for ln in text.splitlines() if not ln.startswith("| 9 |"))
     code, out = _run(capsys, tmp_path, kept + "\n")
     assert code == 1 and "row 9: readiness_row_missing" in out
-    extra = text.replace("| 9 |", "| 19 |")
+    extra = text.replace("| 9 |", "| 20 |")
     code, out = _run(capsys, tmp_path, extra)
     assert code == 1 and "readiness_row_unknown" in out
     dup = text + next(ln for ln in text.splitlines() if ln.startswith("| 9 |")) + "\n"

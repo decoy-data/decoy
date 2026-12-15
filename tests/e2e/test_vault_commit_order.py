@@ -19,7 +19,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 
@@ -61,11 +61,16 @@ def _pipeline(root: Path, *, strategy: str = "hash") -> Path:
 def _vault_failed_text() -> str:
     from decoy.cli import run as run_mod
 
-    return getattr(run_mod, "VAULT_WRITE_FAILED", "<no VAULT_WRITE_FAILED constant>")
+    return str(run_mod.vault_write_failed_text())
 
 
 def _leftovers(directory: Path, vault_name: str) -> list[str]:
-    return sorted(p.name for p in directory.iterdir() if p.name.startswith(f".{vault_name}"))
+    # The engine's leaf lock beside a vault is a listed run output since C2b, not a temp file.
+    return sorted(
+        p.name
+        for p in directory.iterdir()
+        if p.name.startswith(f".{vault_name}") and not p.name.endswith("-lock")
+    )
 
 
 def _fail_vault_write(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -122,7 +127,7 @@ def test_a_failed_directory_fsync_publishes_no_output(
     assert "remove the vault file before rerunning" in " ".join(result.output.split())
     monkeypatch.undo()
     rerun = runner.invoke(app, ["run", str(cfg), "--vault", str(vault)])
-    assert rerun.exit_code == EXIT_USAGE, rerun.output
+    assert rerun.exit_code == EXIT_INPUT, rerun.output
     assert "vault_exists" in rerun.output
     assert not list(tmp_path.rglob("out.csv"))
 
@@ -175,14 +180,14 @@ def test_an_existing_vault_is_refused_before_the_masking_step(
     root = tmp_path / "second"
     for extra in ([], ["--json"]):
         result = runner.invoke(app, ["run", str(_pipeline(root)), "--vault", str(vault), *extra])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "vault_exists" in result.output
         assert not list(root.rglob("out.csv"))
     # A source that cannot be read must not win over the taken vault path.
     broken = _pipeline(tmp_path / "broken")
     (tmp_path / "broken" / "a.csv").unlink()
     result = runner.invoke(app, ["run", str(broken), "--vault", str(vault)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "vault_exists" in result.output
     assert calls == [], f"work ran before the existing vault was refused: {calls}"
     assert vault.read_bytes() == b"keep"
@@ -196,7 +201,7 @@ def test_an_existing_vault_is_refused_and_left_alone(tmp_path: Path) -> None:
     root = tmp_path / "second"
     for extra in ([], ["--json"]):
         result = runner.invoke(app, ["run", str(_pipeline(root)), "--vault", str(vault), *extra])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "vault_exists" in result.output
         assert not list(root.rglob("out.csv")), "masked output was published without its vault"
         assert vault.read_bytes() == before, "the existing vault was replaced or removed"
@@ -209,21 +214,28 @@ def test_run_writes_the_vault_durably_before_any_output(
     """The vault is published first, with owner-only mode and no stage left behind."""
     from decoy_engine.vault import VaultWriter
 
-    from decoy.cli.run import _execute as run_execute
+    from decoy.cli.io import _batch, _delivery
 
     events: list[str] = []
-    real_outputs, real_write = run_execute._write_mask_outputs, VaultWriter.write
+    real_outputs, real_write = _delivery.write_targets, VaultWriter.write
+    real_publish = _batch.publish_staged
     vault = tmp_path / "vault.bin"
 
     def _outputs(*a, **k):
         events.append("outputs")
         return real_outputs(*a, **k)
 
+    def _publish(*a, **k):
+        events.append("outputs")  # a fixed folder fills staged names; this is its publication
+        return real_publish(*a, **k)
+
     def _write(self, path):
         events.append("vault_write")
         return real_write(self, path)
 
-    monkeypatch.setattr(run_execute, "_write_mask_outputs", _outputs)
+    # The sink is the one writer of run outputs; its pass-through calls `write_targets`.
+    monkeypatch.setattr(_delivery, "write_targets", _outputs)
+    monkeypatch.setattr(_batch, "publish_staged", _publish)
     monkeypatch.setattr(VaultWriter, "write", _write)
     result = runner.invoke(app, ["run", str(_pipeline(tmp_path)), "--vault", str(vault)])
     assert result.exit_code == 0, result.output
@@ -237,10 +249,10 @@ def test_tokenize_commits_the_token_map_before_any_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from decoy.cli import _token_vault
-    from decoy.cli import run as run_mod
+    from decoy.cli.io import DeliverySink
 
     events: list[str] = []
-    real_outputs, real_commit = run_mod._write_mask_outputs, _token_vault.LocalTokenVault.commit
+    real_outputs, real_commit = DeliverySink.deliver_outputs, _token_vault.LocalTokenVault.commit
 
     def _outputs(*a, **k):
         events.append("outputs")
@@ -250,7 +262,7 @@ def test_tokenize_commits_the_token_map_before_any_output(
         events.append("commit")
         return real_commit(self)
 
-    monkeypatch.setattr(run_mod, "_write_mask_outputs", _outputs)
+    monkeypatch.setattr(DeliverySink, "deliver_outputs", _outputs)
     monkeypatch.setattr(_token_vault.LocalTokenVault, "commit", _commit)
     cfg = _pipeline(tmp_path, strategy="tokenize")
     result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(tmp_path / "tokens.db")])
@@ -364,7 +376,7 @@ def test_a_second_tokenize_is_refused_while_another_holds_the_vault(tmp_path: Pa
     vault = tmp_path / "t.db"
     with _token_vault.LocalTokenVault(vault, create=True):
         result = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "vault_busy" in result.output
         assert not list(tmp_path.rglob("out.csv"))
     assert vault.exists()
@@ -403,7 +415,7 @@ def test_a_layout_fault_and_a_taken_vault_never_reach_the_sources(
         app,
         ["run", str(cfg), "--json", "--vault", str(clash), "--duckdb-source", f"a={missing_db}"],
     )
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "collision" in result.output.lower() or "same" in result.output.lower(), result.output
     assert "vault_exists" not in result.output
     assert calls == [], f"work ran before the layout refusal: {calls}"
@@ -421,7 +433,7 @@ def test_a_refused_second_writer_can_rerun_after_the_first_fails_and_cleans_up(
     a = _token_vault.LocalTokenVault(vault, create=True)
     assert a.created is True
     refused = runner.invoke(app, ["tokenize", str(cfg), "--vault", str(vault)])
-    assert refused.exit_code == EXIT_USAGE, refused.output
+    assert refused.exit_code == EXIT_INPUT, refused.output
     assert "vault_busy" in refused.output
     a.discard_unwritten()  # A fails before any commit
     a.close()

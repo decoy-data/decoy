@@ -40,8 +40,11 @@ def _env() -> dict[str, str]:
 
 
 def _decoy(cwd: Path, *argv: str, expect: int = 0) -> subprocess.CompletedProcess[str]:
+    # A `run` child takes the Python path: this venv has no native companion, and a default
+    # run refuses without one (COMPANION-REQUIRED). These tests are about file modes.
+    args = [*argv, "--no-native"] if argv[:1] == ("run",) else list(argv)
     proc = subprocess.run(
-        [sys.executable, "-c", _BOOT, *argv],
+        [sys.executable, "-c", _BOOT, *args],
         cwd=cwd,
         capture_output=True,
         text=True,
@@ -86,8 +89,8 @@ _VAULTED = [
 
 def test_compile_output_is_private_and_its_bytes_are_the_rendered_plan(tmp_path: Path) -> None:
     from decoy_engine import __version__ as engine_version
-    from decoy_engine.plan import compile_plan
 
+    from decoy.cli.gate import compile_plan
     from decoy.cli.plan import empty_profile_for_no_profile, render_plan_artifact
 
     cfg = _config(tmp_path, _HASH)
@@ -95,13 +98,15 @@ def test_compile_output_is_private_and_its_bytes_are_the_rendered_plan(tmp_path:
     _decoy(tmp_path, "validate", "compile", str(cfg), "--no-profile", "--output", str(plan_path))
     assert _mode(plan_path) == 0o600
     # The old writer was `Path.write_text(render_plan_artifact(...))`, so the golden is the
-    # same render of the same config; only the writer changed.
+    # same render of the same config; only the writer changed. The compile reads the validated
+    # config (KEY-ONE C2b), so the golden compiles it through the same single entry.
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     plan = compile_plan(
         raw,
         empty_profile_for_no_profile(raw, engine_version),
         decoy_engine_version=engine_version,
         no_profile=True,
+        base_dir=cfg.parent,
     )
     assert plan_path.read_bytes() == render_plan_artifact(plan, "yaml").encode("utf-8")
 
@@ -198,6 +203,25 @@ def test_run_vault_and_evidence_are_private(tmp_path: Path) -> None:
     assert _mode(evidence) == 0o600
 
 
+def test_run_result_file_is_private(tmp_path: Path) -> None:
+    cfg = _config(tmp_path, _HASH)
+    result = tmp_path / "result.json"
+    _decoy(tmp_path, "run", str(cfg), "--result", str(result))
+    assert _mode(result) == 0o600
+
+
+def test_run_post_scan_report_is_private(tmp_path: Path) -> None:
+    cfg = _config(tmp_path, _HASH)
+    doc = yaml.safe_load(cfg.read_text(encoding="utf-8"))
+    doc["post_scan"] = {"integrity": True}
+    cfg.write_text(yaml.safe_dump(doc), encoding="utf-8")
+    report = tmp_path / "integrity.json"
+    _decoy(tmp_path, "run", str(cfg), "--integrity-out", str(report))
+    assert _mode(report) == 0o600
+    _decoy(tmp_path, "run", str(cfg))
+    assert _mode(tmp_path / "pipeline.post-scan.json") == 0o600
+
+
 def test_setup_settings_file_is_private(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     home = tmp_path / "decoy-home"
     monkeypatch.setenv("DECOY_HOME", str(home))
@@ -215,6 +239,45 @@ def test_fit_and_scan_outputs_are_private(tmp_path: Path) -> None:
     _decoy(tmp_path, "scan", str(src), "--has-header", "-o", str(scan_out))
     assert _mode(snapshot) == 0o600
     assert _mode(scan_out) == 0o600
+
+
+def _named_for(stdout: str, kind: str, name: str) -> str:
+    """The stdout scaffold with its formatter-built command lines renamed for `-o name`.
+
+    The file header names the file it was written to; stdout names the default. Any other byte
+    difference still fails the comparison.
+    """
+    from decoy import _mask_secret_guidance as g
+
+    default = f"pipeline.{kind}"
+    stdout = stdout.replace(g.validate_command(default), g.validate_command(name))
+    for keyed in (True, False):
+        stdout = stdout.replace(
+            g.run_command(default, keyed=keyed), g.run_command(name, keyed=keyed)
+        )
+    return stdout
+
+
+def test_init_scaffold_is_private(tmp_path: Path) -> None:
+    """AT-C3g: a successful scan scaffold is written owner-only, with the rendered bytes."""
+    src = tmp_path / "people.csv"
+    pd.DataFrame({"id": range(30), "email": ["a@x.com"] * 30}).to_csv(src, index=False)
+    out = tmp_path / "scaffold.yaml"
+    _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.yaml")
+    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-", "--yaml").stdout
+    assert _mode(out) == 0o600
+    assert out.read_text(encoding="utf-8") == _named_for(stdout, "yaml", "scaffold.yaml")
+
+
+def test_init_decoy_scaffold_is_private(tmp_path: Path) -> None:
+    """AT-C5k: the `.decoy` scaffold is owner-only, and `-o -` prints the same bytes."""
+    src = tmp_path / "people.csv"
+    pd.DataFrame({"id": range(30), "email": ["a@x.com"] * 30}).to_csv(src, index=False)
+    out = tmp_path / "scaffold.decoy"
+    _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "scaffold.decoy")
+    stdout = _decoy(tmp_path, "init", "people.csv", "--has-header", "-o", "-").stdout
+    assert _mode(out) == 0o600
+    assert out.read_text(encoding="utf-8") == _named_for(stdout, "decoy", "scaffold.decoy")
 
 
 def test_report_writers_are_private(tmp_path: Path) -> None:
@@ -250,6 +313,18 @@ def test_ci_report_and_debug_log_are_private(tmp_path: Path) -> None:
     assert _mode(repo / "debug.log") == 0o600
 
 
+def test_convert_new_output_is_private(tmp_path: Path) -> None:
+    (tmp_path / "p.yaml").write_text(
+        "version: 2\nglobal_settings: {seed: 1}\n"
+        "sources:\n  t: {type: file, path: in.csv, format: csv, has_header: true}\n"
+        "targets:\n  t: {type: file, path: out.csv, format: csv}\n"
+        "tables:\n  - name: t\n    columns:\n      - {name: a, strategy: redact}\n",
+        encoding="utf-8",
+    )
+    _decoy(tmp_path, "convert", "p.yaml", "-o", "p.decoy")
+    assert _mode(tmp_path / "p.decoy") == 0o600
+
+
 def test_mask_spool_is_private_while_it_exists(tmp_path: Path) -> None:
     cfg = _config(tmp_path, _HASH)
     code = textwrap.dedent(
@@ -269,7 +344,7 @@ def test_mask_spool_is_private_while_it_exists(tmp_path: Path) -> None:
 
         pq.write_table = spy
         frame = pd.DataFrame({"id": [0, 1], "email": ["a@x.com", "b@y.com"]})
-        decoy.mask(frame, sys.argv[1])
+        decoy.mask(frame, sys.argv[1], native=False)
         print(seen[0])
         """
     )

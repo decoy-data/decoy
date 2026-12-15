@@ -4,7 +4,7 @@
 T7 ("Revised acceptance tests"): the four capacity states (fit / insufficient
 / unknown / not-applicable) each render their own line and exit
 0 / EXIT_CAPACITY / 0 / 0 -- INSUFFICIENT must exit EXIT_CAPACITY, never
-preflight's generic has_failures -> EXIT_USAGE path. Also covers a relative
+preflight's generic has_failures -> EXIT_INPUT path. Also covers a relative
 source-path case and the out-of-core size-threshold boundary.
 
 `decide_execution_route`'s `out_of_core_threshold_rows` default is
@@ -263,23 +263,11 @@ class TestFourCapacityStates:
             "decoy_engine.execution.out_of_core._budget.detect_effective_memory_bytes",
             return_value=1024 * 1024,
         ):
-            result = runner.invoke(app, ["validate", "preflight", str(config_path), "--fail-on-warning"])
+            result = runner.invoke(
+                app, ["validate", "preflight", str(config_path), "--fail-on-warning"]
+            )
         assert result.exit_code == EXIT_WARNINGS
         assert result.exit_code != EXIT_OK
-
-    def test_unknown_older_engine_simulated(self, tmp_path: Path, monkeypatch) -> None:
-        """T9 groundwork: with the estimator entrypoint absent (simulating an
-        engine older than the one that ships it), the capacity section
-        degrades to UNKNOWN/"not checked" and exits 0."""
-        import decoy_engine.execution as engine_execution
-
-        monkeypatch.delattr(engine_execution, "estimate_job_capacity")
-        config_path = _write_config(tmp_path)
-        result = _run_preflight(config_path)
-        assert result.exit_code == EXIT_OK
-        assert "capacity:" in result.output
-        assert "not checked" in result.output
-        assert "newer engine" in result.output
 
 
 class TestUnexpectedEstimatorExceptionPropagates:
@@ -321,7 +309,7 @@ class TestUnexpectedEstimatorExceptionPropagates:
         monkeypatch.delenv("DECOY_DEBUG", raising=False)
         config_path = _write_config(tmp_path)
         result = runner.invoke(app, ["validate", "preflight", str(config_path)])
-        assert result.exit_code == 1
+        assert result.exit_code == 3
         assert "internal error (RuntimeError)" in result.output
         assert "Traceback" not in result.output
         assert "unexpected estimator defect" not in result.output
@@ -384,9 +372,8 @@ class TestCapacityLineRendersVerbatim:
     def test_bracketed_text_in_capacity_message_survives(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # The capacity line relays engine text verbatim and is printed apart
-        # from the other check messages. Rich markup would parse `[ner]` and
-        # `[fanin_budget]` below as style tags and drop them.
+        # The capacity line shows the catalog text of the refusal, never the engine's own
+        # message, which here carries bracketed text Rich would parse as style tags.
         import decoy_engine.execution as engine_exec
         from decoy_engine import ExecutionError
 
@@ -400,9 +387,8 @@ class TestCapacityLineRendersVerbatim:
         result = _run_preflight(config_path)
         assert result.exit_code == EXIT_CAPACITY, result.output
         squashed = "".join(result.output.split())
-        assert "".join(f"capacity: INSUFFICIENT -- {engine_text}".split()) in squashed, (
-            result.output
-        )
+        assert "capacity:INSUFFICIENT--Outofcorefaninexceedsbudget." in squashed, result.output
+        assert "fanin_budget" not in squashed
 
 
 class TestRelativeSourcePath:

@@ -15,16 +15,25 @@ against the acceptance checklist, asserting each outcome:
 Run (from the decoy repo root), e.g.:
 
     python -m packaging_tools.smoke_install \
-        --python /path/to/standalone-cpython \
-        --wheels /path/to/wheels-with-full-closure \
-        --work /tmp/decoy-smoke
+        --python-archive /path/to/cpython.tar.gz \
+        --wheels /path/to/wheels-with-full-closure
 
 ``--wheels`` must hold the decoy-cli / decoy-engine / decoy-engine-native wheels AND
-their full dependency closure (the release pipeline populates this; see README). A
+their full dependency closure, including the pinned NER model wheel (the release pipeline
+populates this; see README). ``--python-archive`` must be the pinned CPython archive exactly (its sha256 is checked against the pin), and bash and uv must
+be on PATH. Bundles are built by `packaging_tools.smoke_stage` through `_rel_inputs.stage` and
+`finish_bundle`, the one signing path, and a missing input stops the run with its name. A
 0.2.0 decoy-cli wheel is built from the current tree for the upgrade leg.
 
-Exit 0 iff every case passed. Signing uses an ephemeral key generated here; the
-installer/upgrade pin it via DECOY_RELEASE_PUBKEY_FILE (no committed key needed).
+Exit 0 iff every case passed. Signing uses an ephemeral key generated here. The install.sh
+checks pin it through DECOY_RELEASE_PUBKEY_FILE, but the installed bundle's own installer and
+`decoy upgrade` ignore that override once the pin holds a real key. So the harness builds every
+decoy-cli wheel with the ephemeral key and its signer line as the pinned pair. It builds them from
+what is staged in the git index (exported with `git checkout-index`; unstaged edits, untracked and
+ignored files are not built) into a
+private copy of --wheels, both inside a run folder this harness makes (owner-only, under the
+system temp dir; set TMPDIR to move it). The checkout and the caller's wheels directory are only
+read. The smoke refuses to start if the temp dir is inside the checkout, --python-archive or --wheels.
 
 Candidate mode (REL-GATE 5.4) smokes a signed release candidate instead of building one:
 
@@ -42,7 +51,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import hashlib
 import http.server
 import json
 import os
@@ -58,6 +66,22 @@ from pathlib import Path
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from packaging_tools._verified_install import (
+    StepFailed,
+    VerifiedInstall,
+    run_step,
+    verified_install,
+)
+from packaging_tools._verified_install import (
+    bundle_env as _bundle_env,
+)
+from packaging_tools._verified_install import (
+    err as _err,
+)
+from packaging_tools.sign_release import allowed_signers_line as _allowed_signers_line
+from packaging_tools.sign_release import pem_body as _pem_body
+from packaging_tools.smoke_extras import ExtraChecks, run_outputs
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 _CANDIDATE_FLAGS = ("--from-dist", "--candidate", "--pubkey", "--target")
@@ -87,53 +111,116 @@ def _gen_key(work: Path) -> tuple[Path, Path]:
     return priv, pub
 
 
-def _build_cli_wheel(version: str, wheels: Path) -> None:
-    """Build a decoy-cli wheel at ``version`` into ``wheels`` (used for the 0.2.0 leg).
+def _stage_source(root: Path) -> Path:
+    """A disposable copy of what is staged in this checkout's git index, under ``root``.
+
+    The bytes come from git's object store (`checkout-index`), never from the working tree, so a
+    symlinked directory or an untracked file cannot put outside bytes into the build. Unstaged
+    edits are therefore not built. An index entry that is a symlink (mode 120000) or a submodule
+    (160000) stops the run. Every edit the smoke makes to build its wheels (version literals, the
+    ephemeral pin pair) goes into this copy, so the real checkout is never written."""
+    listing = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "ls-files", "-s", "-z"], capture_output=True, check=False
+    )  # fmt: skip
+    if listing.returncode != 0:
+        raise SystemExit("smoke: cannot read the git index of the checkout")
+    for entry in listing.stdout.split(b"\0"):
+        if entry.split(b" ", 1)[0] in (b"120000", b"160000"):
+            raise SystemExit("smoke: the index holds a symlink or submodule entry; refusing to build")
+    copy = root / "source"
+    export = subprocess.run(
+        ["git", "-C", str(REPO_ROOT), "checkout-index", "-a", "-f", f"--prefix={copy}/"],
+        capture_output=True, check=False,
+    )  # fmt: skip
+    if export.returncode != 0:
+        raise SystemExit("smoke: cannot export the git index of the checkout")
+    _log("built from the files staged in the git index; unstaged edits are not included")
+    return copy
+
+
+def _pair_paths(source: Path) -> tuple[Path, Path]:
+    """The pin pair (PEM, signer file) inside the staged ``source``. The location is
+    `sign_release`'s own (its pair directory relative to its checkout root), re-rooted onto the
+    copy in this process, so nothing is probed from a child and no path can name the live
+    checkout. A result outside ``source`` stops the run."""
+    from packaging_tools import sign_release
+
+    relative = sign_release._PAIR_DIR.relative_to(sign_release._CHECKOUT_ROOT)
+    pem = source / relative / "release_key.pub.pem"
+    signers = source / relative / sign_release._SIGNERS_NAME
+    if not all(path.resolve().is_relative_to(source.resolve()) for path in (pem, signers)):
+        raise SystemExit("smoke: the pin pair is not inside the staged source; refusing to write it")
+    return pem, signers
+
+
+def _stage_wheels(wheels: Path, root: Path) -> Path:
+    """A private copy of the caller's wheel closure, file by file. The caller's directory is
+    only read."""
+    private = root / "wheels"
+    private.mkdir()
+    for item in sorted(wheels.iterdir()):
+        if item.is_file():
+            shutil.copyfile(item, private / item.name)
+    return private
+
+
+def _build_cli_wheel(version: str, wheels: Path, source: Path, pub: Path) -> None:
+    """Build a decoy-cli wheel at ``version`` into ``wheels`` from the disposable ``source``.
 
     Bumps BOTH version sources the CLI carries today: the pyproject dist version and
     the ``__version__`` literal in src/decoy/_version.py (what ``decoy --version`` and
-    the update check read). A real release bumps both; this mirrors that."""
-    import re
+    the update check read). A real release bumps both; this mirrors that.
 
-    import tomllib
+    The wheel also carries ``pub`` and its signer line as its pinned pair, so a bundle built
+    from it trusts the smoke's ephemeral key even where the checkout commits a real one."""
 
-    pyproject = REPO_ROOT / "pyproject.toml"
-    init_py = REPO_ROOT / "src" / "decoy" / "_version.py"
-    pp_orig = pyproject.read_text(encoding="utf-8")
-    init_orig = init_py.read_text(encoding="utf-8")
-    cur = tomllib.loads(pp_orig)["project"]["version"]
-    try:
-        pyproject.write_text(pp_orig.replace(f'version = "{cur}"', f'version = "{version}"', 1), encoding="utf-8")
-        init_py.write_text(
-            re.sub(r'^__version__\s*=\s*"[^"]*"', f'__version__ = "{version}"', init_orig, count=1, flags=re.M),
-            encoding="utf-8",
-        )
-        for old in wheels.glob("decoy_cli-*.whl"):
-            old.unlink()
-        subprocess.run(["uv", "build", "--wheel", "-o", str(wheels)], cwd=REPO_ROOT, check=True)
-    finally:
-        pyproject.write_text(pp_orig, encoding="utf-8")
-        init_py.write_text(init_orig, encoding="utf-8")
-
-
-def _run_build_bundle(python_src: Path, wheels: Path, out: Path, version: str, key: Path) -> None:
-    env = dict(os.environ, DECOY_RELEASE_KEY_FILE=str(key), PYTHONPATH=str(REPO_ROOT / "src") + os.pathsep + str(REPO_ROOT))
-    subprocess.run(
-        [sys.executable, "-m", "packaging_tools.build_bundle",
-         "--version", version, "--target", "linux-x86_64",
-         "--python", str(python_src), "--wheels", str(wheels), "--out", str(out), "--sign"],
-        cwd=REPO_ROOT, env=env, check=True,
+    pyproject = source / "pyproject.toml"
+    init_py = source / "src" / "decoy" / "_version.py"
+    pp_text = pyproject.read_text(encoding="utf-8")
+    # The first top-level `version = "..."` is [project].version (it sits above every table).
+    pyproject.write_text(
+        re.sub(r'^version\s*=\s*"[^"]*"', f'version = "{version}"', pp_text, count=1, flags=re.M),
+        encoding="utf-8",
     )
+    init_py.write_text(
+        re.sub(r'^__version__\s*=\s*"[^"]*"', f'__version__ = "{version}"', init_py.read_text(encoding="utf-8"), count=1, flags=re.M),
+        encoding="utf-8",
+    )
+    pem_path, signers_path = _pair_paths(source)
+    pem = pub.read_text(encoding="utf-8")
+    pem_path.write_text(pem, encoding="utf-8")
+    signers_path.write_text(_allowed_signers_line(pem), encoding="utf-8")
+    for old in wheels.glob("decoy_cli-*.whl"):
+        old.unlink()
+    subprocess.run(["uv", "build", "--wheel", "-o", str(wheels)], cwd=source, check=True)
 
 
-def _make_version_doc(dist: Path, out: Path, base_url: str, version: str, key: Path) -> None:
-    env = dict(os.environ, DECOY_RELEASE_KEY_FILE=str(key), PYTHONPATH=str(REPO_ROOT / "src") + os.pathsep + str(REPO_ROOT))
+def _tool_env(key: Path, source: Path) -> dict[str, str]:
+    """Env for a release tool run from the staged ``source``: it imports and reads that copy as
+    its repo root, never the live checkout."""
+    return dict(os.environ, DECOY_RELEASE_KEY_FILE=str(key),
+                PYTHONPATH=str(source / "src") + os.pathsep + str(source))  # fmt: skip
+
+
+def _run_build_bundle(python_archive: Path, wheels: Path, out: Path, version: str, key: Path, source: Path) -> None:
+    """Build and sign one bundle through `packaging_tools.smoke_stage`, which uses the one signing
+    path (`_rel_inputs.stage`, then `finish_bundle`). It runs from the staged ``source``, so the
+    bundle is built from the git index, never the working tree."""
+    subprocess.run(
+        [sys.executable, "-m", "packaging_tools.smoke_stage",
+         "--version", version, "--target", "linux-x86_64",
+         "--python-archive", str(python_archive), "--wheels", str(wheels), "--out", str(out)],
+        cwd=source, env=_tool_env(key, source), check=True,
+    )  # fmt: skip
+
+
+def _make_version_doc(dist: Path, out: Path, base_url: str, version: str, key: Path, source: Path) -> None:
     subprocess.run(
         [sys.executable, "-m", "packaging_tools.make_version_document",
          "--version", version, "--min-supported", "0.1.0",
          "--dist", str(dist), "--base-url", base_url, "--out", str(out), "--sign"],
-        cwd=REPO_ROOT, env=env, check=True,
-    )
+        cwd=source, env=_tool_env(key, source), check=True,
+    )  # fmt: skip
 
 
 @contextlib.contextmanager
@@ -155,17 +242,6 @@ def _serve(directory: Path):
         httpd.shutdown()
 
 
-def _bundle_env(**extra: str) -> dict:
-    """Env for a subprocess that must run the INSTALLED BUNDLE, not the repo checkout.
-    Strips PYTHONPATH/PYTHONHOME so the bundle imports its own decoy/decoy_engine (the
-    whole point of the smoke); a leaked PYTHONPATH=src would silently test the checkout."""
-    env = dict(os.environ)
-    env.pop("PYTHONPATH", None)
-    env.pop("PYTHONHOME", None)
-    env.update(extra)
-    return env
-
-
 def _install(install_sh: Path, *, home: Path, bindir: Path, version_url: str, pub: Path,
              extra_env: dict | None = None) -> subprocess.CompletedProcess:
     env = _bundle_env(DECOY_HOME=str(home), DECOY_BIN_DIR=str(bindir),
@@ -180,22 +256,32 @@ def main(argv: list[str] | None = None) -> int:
     if any(arg.split("=", 1)[0] in _CANDIDATE_FLAGS for arg in argv):
         return candidate_main(argv)
     ap = argparse.ArgumentParser(prog="smoke_install")
-    ap.add_argument("--python", required=True, help="standalone CPython dir to embed")
+    ap.add_argument("--python-archive", required=True, help="the pinned CPython .tar.gz archive")
     ap.add_argument("--wheels", required=True, help="wheels dir (3 decoy wheels + full closure)")
-    ap.add_argument("--work", required=True, help="scratch dir for the smoke")
-    ap.add_argument("--keep", action="store_true", help="keep the work dir on success")
+    ap.add_argument("--keep", action="store_true", help="keep the run folder on success")
     args = ap.parse_args(argv)
 
-    work = Path(args.work)
-    if work.exists():
-        shutil.rmtree(work)
-    work.mkdir(parents=True)
-    wheels = Path(args.wheels)
-    python_src = Path(args.python)
-    install_sh = REPO_ROOT / "packaging_tools" / "install" / "install.sh"
+    # Resolve every caller path once. The run folder is always made here (owner-only) under the
+    # system temp dir; the harness never deletes or writes anything it did not create.
+    python_archive = Path(args.python_archive).resolve()
+    caller_wheels = Path(args.wheels).resolve()
+    temp_dir = Path(tempfile.gettempdir()).resolve()
+    if any(temp_dir.is_relative_to(path) for path in (REPO_ROOT, python_archive, caller_wheels)):
+        raise SystemExit("smoke: the temp dir (TMPDIR) is inside the checkout, --python-archive or --wheels; set TMPDIR elsewhere")
+    root = Path(tempfile.mkdtemp(prefix="decoy-smoke-", dir=temp_dir)).resolve()
+    _log(f"run folder {root}")
 
-    priv, pub = _gen_key(work)
+    priv, pub = _gen_key(root)
     failures: list[str] = []
+    # The bundles must pin the ephemeral key (see the module docstring), so the smoke builds its
+    # own cli wheels from a disposable source copy into a private copy of the closure. Neither
+    # the checkout nor the caller's --wheels directory is written.
+    source = _stage_source(root)
+    # From here every build step uses `source` as its repo root. Only the two git commands in
+    # `_stage_source` read the live checkout.
+    install_sh = source / "packaging_tools" / "install" / "install.sh"
+    wheels = _stage_wheels(caller_wheels, root)
+    _build_cli_wheel("0.1.0", wheels, source, pub)
 
     def check(name: str, cond: bool, detail: str = "") -> None:
         status = "PASS" if cond else "FAIL"
@@ -204,35 +290,37 @@ def main(argv: list[str] | None = None) -> int:
             failures.append(name)
 
     # --- build + serve the 0.1.0 bundle -------------------------------------
-    dist = work / "dist"
+    dist = root / "dist"
     _log("building 0.1.0 bundle ...")
-    _run_build_bundle(python_src, wheels, dist, "0.1.0", priv)
-    serve = work / "serve"
+    _run_build_bundle(python_archive, wheels, dist, "0.1.0", priv, source)
+    serve = root / "serve"
     (serve / "cli").mkdir(parents=True)
-    v1dir = serve / "0.1.0"
+    v1dir = serve / "v0.1.0"
     v1dir.mkdir()
     for f in dist.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
         shutil.copy(f, v1dir / f.name)
 
     with _serve(serve) as base:
-        _make_version_doc(dist, serve / "cli" / "version.json", f"{base}/0.1.0", "0.1.0", priv)
+        _make_version_doc(dist, serve / "cli" / "version.json", base, "0.1.0", priv, source)
         vurl = f"{base}/cli/version.json"
 
         # CASE 1: clean install + --version + run
-        home = work / "home"
-        bindir = work / "bin"
+        home = root / "home"
+        bindir = root / "bin"
         r = _install(install_sh, home=home, bindir=bindir, version_url=vurl, pub=pub)
         check("case1.install", r.returncode == 0, r.stderr.strip().splitlines()[-1] if r.returncode else "")
         launcher = bindir / "decoy"
         if launcher.exists():
             ver = subprocess.run([str(launcher), "--version"], env=_bundle_env(), capture_output=True, text=True)
             check("case1.version", ver.returncode == 0 and "0.1.0" in ver.stdout, ver.stdout.strip())
-            rundir = work / "run"
+            rundir = root / "run"
             rundir.mkdir()
-            shutil.copy(REPO_ROOT / "examples" / "generate_example.yaml", rundir / "gen.yaml")
-            run = subprocess.run([str(launcher), "run", "gen.yaml"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
-            produced = (rundir / "customers.csv").exists()
-            check("case1.run", run.returncode == 0 and produced, "customers.csv produced" if produced else run.stderr[-200:])
+            shutil.copy(source / "examples" / "generate_example.yaml", rundir / "gen.yaml")
+            run = subprocess.run([str(launcher), "run", "gen.yaml", "--json"], cwd=rundir, env=_bundle_env(), capture_output=True, text=True)
+            # A run writes into out/<pipeline>/<run id>/; the payload names the files it wrote.
+            outputs = run_outputs(run.stdout, rundir) if run.returncode == 0 else None
+            produced = any(path.name == "customers.csv" for path in outputs or [])
+            check("case1.run", produced, "customers.csv produced" if produced else run.stderr[-200:])
         else:
             check("case1.version", False, "no launcher")
             check("case1.run", False, "no launcher")
@@ -241,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         tarball = v1dir / "decoy-0.1.0-linux-x86_64.tar.gz"
         orig = tarball.read_bytes()
         tarball.write_bytes(orig[:5_000_000] + bytes([orig[5_000_000] ^ 0xFF]) + orig[5_000_001:])
-        r = _install(install_sh, home=work / "h2", bindir=work / "b2", version_url=vurl, pub=pub)
+        r = _install(install_sh, home=root / "h2", bindir=root / "b2", version_url=vurl, pub=pub)
         check("case2.checksum_refusal", r.returncode != 0 and "checksum MISMATCH" in r.stderr, "")
         tarball.write_bytes(orig)
 
@@ -251,22 +339,22 @@ def main(argv: list[str] | None = None) -> int:
         import base64
         key = serialization.load_pem_private_key(priv.read_bytes(), password=None)
         sig.write_text(base64.b64encode(key.sign(b"wrong")).decode())
-        r = _install(install_sh, home=work / "h3", bindir=work / "b3", version_url=vurl, pub=pub)
+        r = _install(install_sh, home=root / "h3", bindir=root / "b3", version_url=vurl, pub=pub)
         check("case3.signature_refusal", r.returncode != 0 and "signature INVALID" in r.stderr, "")
         sig.write_text(orig_sig)
 
         # CASE 4: companion removed -> loud native self-check refusal, nothing laid down
         _log("building no-native bundle ...")
-        nonat = _make_no_native_bundle(work, dist, priv)
-        nn_serve = work / "serve_nn"
+        nonat = _make_no_native_bundle(root, dist, priv)
+        nn_serve = root / "serve_nn"
         (nn_serve / "cli").mkdir(parents=True)
-        (nn_serve / "0.1.0").mkdir()
+        (nn_serve / "v0.1.0").mkdir()
         for f in nonat.glob("decoy-0.1.0-linux-x86_64.tar.gz*"):
-            shutil.copy(f, nn_serve / "0.1.0" / f.name)
+            shutil.copy(f, nn_serve / "v0.1.0" / f.name)
         with _serve(nn_serve) as nnbase:
-            _make_version_doc(nonat, nn_serve / "cli" / "version.json", f"{nnbase}/0.1.0", "0.1.0", priv)
-            h4 = work / "h4"
-            r = _install(install_sh, home=h4, bindir=work / "b4",
+            _make_version_doc(nonat, nn_serve / "cli" / "version.json", nnbase, "0.1.0", priv, source)
+            h4 = root / "h4"
+            r = _install(install_sh, home=h4, bindir=root / "b4",
                          version_url=f"{nnbase}/cli/version.json", pub=pub)
             laid_down = (h4 / "current").exists()
             check("case4.native_refusal",
@@ -275,27 +363,24 @@ def main(argv: list[str] | None = None) -> int:
 
         # CASE 5: real decoy upgrade 0.1.0 -> 0.2.0, then injected-failure rollback
         _log("building 0.2.0 bundle for upgrade ...")
-        _build_cli_wheel("0.2.0", wheels)
-        try:
-            dist2 = work / "dist2"
-            _run_build_bundle(python_src, wheels, dist2, "0.2.0", priv)
-            v2dir = serve / "0.2.0"
-            v2dir.mkdir()
-            for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
-                shutil.copy(f, v2dir / f.name)
-            # Drive `decoy upgrade` over file:// -- urllib-native, so the leg does not
-            # depend on an HTTP proxy's loopback handling (install.sh/curl handled the
-            # earlier HTTP cases). It exercises the identical verify + swap + rollback
-            # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
-            up_doc = serve / "cli" / "version-upgrade.json"
-            _make_version_doc(dist2, up_doc, f"file://{v2dir}", "0.2.0", priv)
-            _run_upgrade_cases(bindir, f"file://{up_doc}", pub, check)
-        finally:
-            _build_cli_wheel("0.1.0", wheels)  # restore the wheels dir
+        _build_cli_wheel("0.2.0", wheels, source, pub)
+        dist2 = root / "dist2"
+        _run_build_bundle(python_archive, wheels, dist2, "0.2.0", priv, source)
+        v2dir = serve / "v0.2.0"
+        v2dir.mkdir()
+        for f in dist2.glob("decoy-0.2.0-linux-x86_64.tar.gz*"):
+            shutil.copy(f, v2dir / f.name)
+        # Drive `decoy upgrade` over file:// -- urllib-native, so the leg does not
+        # depend on an HTTP proxy's loopback handling (install.sh/curl handled the
+        # earlier HTTP cases). It exercises the identical verify + swap + rollback
+        # path. The doc's artifact URLs are file:// paths to the served 0.2.0 dir.
+        up_doc = serve / "cli" / "version-upgrade.json"
+        _make_version_doc(dist2, up_doc, f"file://{serve}", "0.2.0", priv, source)
+        _run_upgrade_cases(bindir, f"file://{up_doc}", check)
 
     _log(f"RESULT: {'ALL PASS' if not failures else 'FAILURES: ' + ', '.join(failures)}")
     if not failures and not args.keep:
-        shutil.rmtree(work, ignore_errors=True)
+        shutil.rmtree(root, ignore_errors=True)
     return 0 if not failures else 1
 
 
@@ -327,14 +412,14 @@ def _make_no_native_bundle(work: Path, dist: Path, key_path: Path) -> Path:
     (stage / m.MANIFEST_SIG_NAME).write_text(sign_bytes(man_bytes, k))
     tarball = out / "decoy-0.1.0-linux-x86_64.tar.gz"
     _deterministic_tar_gz(stage, tarball)
-    (tarball.with_name(tarball.name + ".sha256")).write_text(f"{m.sha256_file(tarball)}  {tarball.name}\n")
+    (tarball.with_name(tarball.name + ".sha256")).write_bytes(m.checksum_line(m.sha256_file(tarball), tarball.name))
     sign_file(tarball, k)
     return out
 
 
-def _run_upgrade_cases(bindir: Path, doc_url: str, pub: Path, check) -> None:
+def _run_upgrade_cases(bindir: Path, doc_url: str, check) -> None:
     launcher = bindir / "decoy"
-    env = _bundle_env(DECOY_RELEASE_PUBKEY_FILE=str(pub), DECOY_BIN_DIR=str(bindir))
+    env = _bundle_env(DECOY_BIN_DIR=str(bindir))
     # real upgrade 0.1.0 -> 0.2.0 (doc fetched over file://, --url overrides the endpoint)
     up = subprocess.run([str(launcher), "upgrade", "--url", doc_url], env=env, capture_output=True, text=True)
     ver = subprocess.run([str(launcher), "--version"], env=env, capture_output=True, text=True)
@@ -351,31 +436,13 @@ def _run_upgrade_cases(bindir: Path, doc_url: str, pub: Path, check) -> None:
 NATIVE_PIPELINE = REPO_ROOT / "packaging_tools" / "smoke" / "native.yaml"
 
 
-_PEM_BLOCK = re.compile(r"-----BEGIN PUBLIC KEY-----[^-]*-----END PUBLIC KEY-----")
-
-
-def _pem_body(pem: str) -> str:
-    return "".join(pem.replace("-----BEGIN PUBLIC KEY-----", "")
-                   .replace("-----END PUBLIC KEY-----", "").split())  # fmt: skip
-
-
-class StepFailed(Exception):
-    def __init__(self, code: str) -> None:
-        super().__init__(code)
-        self.code = code
-
-
-def _err(msg: str) -> None:
-    print(f"smoke: {msg}", file=sys.stderr, flush=True)
-
-
 def _usage_problem(args: argparse.Namespace, host: str | None) -> str | None:
     if args.keep:
         return "--keep is refused in candidate mode: the temp root holds the throwaway secret"
     if "DECOY_RELEASE_PUBKEY_FILE" in os.environ:
         return "DECOY_RELEASE_PUBKEY_FILE is set; candidate mode trusts only the pinned keys"
-    if args.python or args.wheels or args.work:
-        return "--python, --wheels and --work belong to the build smoke, not candidate mode"
+    if args.python_archive or args.wheels:
+        return "--python-archive and --wheels belong to the build smoke, not candidate mode"
     if not (args.from_dist and args.candidate and args.pubkey and args.target):
         return "candidate mode needs --from-dist, --candidate, --pubkey and --target"
     from packaging_tools.candidate import GATED_TARGETS
@@ -403,146 +470,20 @@ def native_route_ok(stdout: str) -> bool:
     return isinstance(route, dict) and route.get("state") == "native"
 
 
-def run_outputs(stdout: str, work: Path) -> list[Path] | None:
-    """The files a green `decoy run --json` wrote, or None.
-
-    A run writes into the implicit project's run folder (`out/<pipeline>/<run id>/`), not
-    beside the pipeline, so the payload's `outputs` is the only reliable place to find them.
-    Every path must be a file under ``work``.
-    """
-    try:
-        payload = json.loads(stdout)
-    except ValueError:
-        return None
-    if not isinstance(payload, dict) or payload.get("status") != "ok":
-        return None
-    outputs = payload.get("outputs")
-    if not isinstance(outputs, list) or not outputs:
-        return None
-    base = work.resolve()
-    paths = []
-    for entry in outputs:
-        raw = entry.get("path") if isinstance(entry, dict) else None
-        if not isinstance(raw, str):
-            return None
-        path = Path(raw).resolve()
-        if not path.is_file() or not path.is_relative_to(base):
-            return None
-        paths.append(path)
-    return paths
-
-
-class _Candidate:
-    """One candidate-mode run. Every path it writes is under ``root``, never under ``dist``."""
+class _Candidate(VerifiedInstall, ExtraChecks):
+    """One candidate-mode run: the verified install plus the steps that exercise it."""
 
     def __init__(self, args: argparse.Namespace, root: Path) -> None:
-        self.dist = Path(args.from_dist)
-        self.candidate_path = Path(args.candidate)
-        self.pubkey_path = Path(args.pubkey)
-        self.pub_pem = ""
-        self.target = args.target
-        self.root = root
-        self.copy = root / "dist"
-        self.record: dict[str, str] = {}
-        self.listing: dict[str, str] = {}
+        super().__init__(
+            dist=Path(args.from_dist),
+            candidate_path=Path(args.candidate),
+            pubkey_path=Path(args.pubkey),
+            target=args.target,
+            root=root,
+        )
         self.engine_version = ""
 
-    # One method per name in `candidate.SMOKE_STEPS`; the run stops at the first failure.
-    def candidate(self) -> None:
-        from packaging_tools import candidate as cand
-
-        try:
-            self.record = cand.read_candidate(self.candidate_path)
-            sums = (self.dist / cand.SUMS_NAME).read_bytes()
-            self.listing = cand.parse_sums(sums.decode("utf-8"))
-        except (OSError, ValueError):
-            raise StepFailed("smoke_candidate_mismatch")
-        if hashlib.sha256(sums).hexdigest() != self.record["sha256sums_sha256"]:
-            raise StepFailed("smoke_candidate_mismatch")
-        present = {p.name for p in self.dist.iterdir() if p.is_file() and cand.listed(p.name)}
-        if present != set(self.listing):
-            raise StepFailed("smoke_candidate_mismatch")
-        self.copy.mkdir()
-        for name, digest in self.listing.items():
-            shutil.copyfile(self.dist / name, self.copy / name)
-            if cand.sha256_file(self.copy / name) != digest:
-                raise StepFailed("smoke_candidate_mismatch")
-
-    def version_document(self) -> None:
-        from urllib.parse import urlparse
-
-        from decoy.distribution import version_document as vd
-        from packaging_tools.candidate import VERSION_DOCUMENT
-
-        try:
-            self.pub_pem = self.pubkey_path.read_text(encoding="utf-8")
-            data = (self.copy / VERSION_DOCUMENT).read_bytes()
-            signature = (self.copy / f"{VERSION_DOCUMENT}.sig").read_text(encoding="utf-8")
-            if not vd.verify_document(data, signature.strip(), expected_public_pem=self.pub_pem):
-                raise ValueError("signature")
-            payload = vd.parse_document(data)
-            # A local-bundle install skips the document, so this is the only check that a
-            # real install would not refuse it as expired.
-            vd.check_fresh(payload)
-        except (OSError, ValueError):
-            raise StepFailed("smoke_version_document_invalid")
-        version = self.record["cli_version"]
-        if vd.is_yanked(payload, version):
-            raise StepFailed("smoke_version_document_invalid")
-        artifacts = payload.get("artifacts")
-        tarballs = {n for n in self.listing if n.endswith(".tar.gz")}
-        if payload.get("latest") != version or not isinstance(artifacts, dict):
-            raise StepFailed("smoke_version_document_invalid")
-        named = set()
-        for target in artifacts:
-            entry = vd.select_artifact(payload, target)
-            name = f"decoy-{version}-{target}.tar.gz"
-            if (
-                entry is None
-                or entry["sha256"] != self.listing.get(name)
-                or Path(urlparse(entry["url"]).path).name != name
-                or Path(urlparse(entry["sig"]).path).name != f"{name}.sig"
-                or f"{name}.sig" not in self.listing
-            ):
-                raise StepFailed("smoke_version_document_invalid")
-            named.add(name)
-        if named != tarballs or self.target not in artifacts:
-            raise StepFailed("smoke_version_document_invalid")
-
-    def installer_key(self) -> None:
-        from decoy.distribution.release_key import PLACEHOLDER_MARKER
-        from packaging_tools.candidate import INSTALLERS
-
-        if "install.sh" not in self.listing:
-            raise StepFailed("smoke_candidate_mismatch")
-        # An installer pinning another key installs the local bundle signed with that key but
-        # refuses the version document every real install reads, so its key must be --pubkey.
-        want = {_pem_body(self.pub_pem)}
-        for name in INSTALLERS:
-            if name in self.listing:
-                text = (self.copy / name).read_text(encoding="utf-8")
-                pinned = {_pem_body(block) for block in _PEM_BLOCK.findall(text)}
-                if PLACEHOLDER_MARKER in text or pinned != want:
-                    raise StepFailed("smoke_placeholder_key")
-
-    def install(self) -> None:
-        name = f"decoy-{self.record['cli_version']}-{self.target}.tar.gz"
-        tarball = self.copy / name
-        # The sidecar carries the digest the candidate step verified, not a fresh one, so a
-        # tarball swapped after that step fails the installer's checksum.
-        tarball.with_name(f"{name}.sha256").write_text(f"{self.listing[name]}  {name}\n")
-        run = subprocess.run(
-            ["sh", str(self.copy / "install.sh"), "--version", self.record["cli_version"]],
-            cwd=self.root,
-            env=self._env(DECOY_LOCAL_BUNDLE=str(tarball)),
-            capture_output=True,
-            text=True,
-        )
-        if run.returncode != 0:
-            lines = run.stderr.strip().splitlines()
-            _err(f"installer: {lines[-1] if lines else 'no output'}")
-            raise StepFailed("smoke_install_failed")
-
+    # The rest of `candidate.SMOKE_STEPS` after `INSTALL_STEPS`; the run stops at the first failure.
     def bundle_key(self) -> None:
         pem = self._bundle_python(
             "import sys\n"
@@ -594,7 +535,7 @@ class _Candidate:
 
     def template(self) -> None:
         work = self._workdir("template")
-        shown = self._decoy("show", "template", "minimal")
+        shown = self._decoy("show", "template", "minimal", "--yaml")
         if shown.returncode != 0:
             raise StepFailed("smoke_template_failed")
         (work / "pipeline.yaml").write_text(shown.stdout, encoding="utf-8")
@@ -608,45 +549,14 @@ class _Candidate:
         if run.returncode != 0 or run_outputs(run.stdout, work) is None:
             raise StepFailed("smoke_template_failed")
 
-    def _env(self, **extra: str) -> dict:
-        # No DECOY_* or XDG_* setting of the caller's reaches the installed decoy: a library,
-        # project or telemetry endpoint would send its records outside the temp root.
-        env = {k: v for k, v in _bundle_env().items() if not k.startswith(("DECOY_", "XDG_"))}
-        env.update(
-            DECOY_HOME=str(self.root / "home"),
-            DECOY_BIN_DIR=str(self.root / "bin"),
-            HOME=str(self.root / "user"),
-            DECOY_NO_UPDATE_CHECK="1",
-            **extra,
-        )
-        return env
-
     def _workdir(self, name: str) -> Path:
         path = self.root / name
         path.mkdir()
         return path
 
-    def _decoy(self, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        launcher = self.root / "bin" / "decoy"
-        return subprocess.run(
-            [str(launcher), *args],
-            cwd=cwd or self.root,
-            env=self._env(),
-            capture_output=True,
-            text=True,
-        )
-
-    def _bundle_python(self, code: str) -> str | None:
-        python = self.root / "home" / "current" / "python" / "bin" / "python3"
-        run = subprocess.run(
-            [str(python), "-I", "-c", code], env=self._env(), capture_output=True, text=True
-        )
-        return run.stdout if run.returncode == 0 else None
-
-
 def candidate_main(argv: list[str]) -> int:
     from decoy.distribution.targets import detect_target
-    from packaging_tools.candidate import SMOKE_STEPS, SUMMARY_SCHEMA
+    from packaging_tools.candidate import INSTALL_STEPS, SMOKE_STEPS, SUMMARY_SCHEMA
 
     ap = argparse.ArgumentParser(prog="smoke_install (candidate mode)")
     ap.add_argument("--from-dist", help="the signed candidate set (read only)")
@@ -654,7 +564,7 @@ def candidate_main(argv: list[str]) -> int:
     ap.add_argument("--pubkey", help="the release public key PEM")
     ap.add_argument("--target", help="this host's platform tag")
     ap.add_argument("--keep", action="store_true", help=argparse.SUPPRESS)
-    for flag in ("--python", "--wheels", "--work"):
+    for flag in ("--python-archive", "--wheels"):
         ap.add_argument(flag, help=argparse.SUPPRESS)
     try:
         args = ap.parse_args(argv)
@@ -668,26 +578,11 @@ def candidate_main(argv: list[str]) -> int:
     steps: dict[str, str] = {}
     root = Path(tempfile.mkdtemp(prefix="decoy-smoke-"))
     run = _Candidate(args, root)
-    try:
-        for step in SMOKE_STEPS[:-1]:  # the last, cleanup, is decided after the finally
-            try:
-                getattr(run, step)()
-            except StepFailed as failure:
-                steps[step] = "fail"
-                _err(f"{step}: FAIL {failure.code}")
-                break
-            except Exception as exc:  # any other error is a red step, never a skipped summary
-                steps[step] = "fail"
-                _err(f"{step}: FAIL smoke_step_error ({type(exc).__name__})")
-                break
-            steps[step] = "pass"
-            _err(f"{step}: pass")
-    finally:
-        shutil.rmtree(root, ignore_errors=True)
-    removed = not root.exists()
-    steps["cleanup"] = "pass" if removed else "fail"
-    if not removed:
-        _err("cleanup: FAIL smoke_temp_root_left (the temp root and its secret are still there)")
+    with verified_install(run, steps) as installed:
+        # The last step, cleanup, is decided after the root is removed.
+        rest = SMOKE_STEPS[len(INSTALL_STEPS) : -1]
+        if installed:
+            all(run_step(run, step, steps) for step in rest)
     summary = {
         "schema": SUMMARY_SCHEMA,
         "platform": args.target,

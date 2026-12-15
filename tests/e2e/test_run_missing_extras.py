@@ -4,7 +4,7 @@
 boto3/google-cloud-storage moved from decoy-engine hard dependencies to an
 opt-in `[cloud]` extra. The original acceptance criterion assumed installing
 `[cloud]` would make an s3/gcs job actually run; that's false -- `decoy run`'s own I/O helpers (`_load_sources_from_config` /
-`_write_mask_outputs` / `_run_chunked_mask`) only ever handle a `path`-typed
+the delivery sink / `_load_chunked_sources`) only ever handle a `path`-typed
 local source/target, so a cloud endpoint was silently skipped and the run
 reported `{"status": "ok"}`, exit 0, with the masked output dropped. There
 is no dependency on whether the SDK is installed: `decoy run` cannot execute
@@ -20,6 +20,7 @@ reaches in practice now that the unsupported-endpoint check runs first).
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -27,7 +28,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -120,8 +121,8 @@ class TestCloudEndpointUnsupportedByRun:
     SDK is missing.
 
     Every test here also proves the refusal happens BEFORE the engine runs:
-    a typed error raised after `run_pipeline` / `run_mask_pipeline_chunked`
-    had already masked the data would still exit EXIT_USAGE, so the exit
+    a typed error raised after `run_pipeline`
+    had already masked the data would still exit EXIT_INPUT, so the exit
     code alone cannot tell the two apart."""
 
     @pytest.fixture(autouse=True)
@@ -136,17 +137,15 @@ class TestCloudEndpointUnsupportedByRun:
             return _called
 
         monkeypatch.setattr("decoy_engine.run_pipeline", _spy("run_pipeline"))
-        monkeypatch.setattr(
-            "decoy_engine.run_mask_pipeline_chunked", _spy("run_mask_pipeline_chunked")
-        )
+        monkeypatch.setattr("decoy.cli.run._execute.lazy_sources", _spy("lazy_sources"))
         yield calls
         assert calls == [], f"engine entry points were invoked: {calls}"
 
     def test_s3_source_fails_closed_not_silently_skipped(self, tmp_path: Path) -> None:
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. "
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. "
             f"A cloud source must never exit 0 with the output silently dropped. "
             f"output={result.output!r}"
         )
@@ -158,8 +157,8 @@ class TestCloudEndpointUnsupportedByRun:
     def test_s3_target_fails_closed_not_silently_skipped(self, tmp_path: Path) -> None:
         cfg = _cloud_target_pipeline(tmp_path, S3_TARGET)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, (
-            f"expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         collapsed = " ".join(result.output.split())
         assert "cannot run through" in collapsed, result.output
@@ -168,7 +167,7 @@ class TestCloudEndpointUnsupportedByRun:
     def test_gcs_target_is_refused_at_the_gate(self, tmp_path: Path) -> None:
         cfg = _cloud_target_pipeline(tmp_path, GCS_TARGET)
         result = runner.invoke(app, ["run", str(cfg)])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert "Cloud delivery does not support type" in " ".join(result.output.split()), (
             result.output
         )
@@ -177,7 +176,7 @@ class TestCloudEndpointUnsupportedByRun:
     def test_json_mode_reports_the_same_typed_failure(self, tmp_path: Path) -> None:
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--json"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         assert '"status": "error"' in result.output, result.output
         assert "cannot run through" in result.output, result.output
         # Never the false-success shape this check exists to prevent.
@@ -185,12 +184,12 @@ class TestCloudEndpointUnsupportedByRun:
 
     def test_chunked_run_fails_closed_too(self, tmp_path: Path) -> None:
         # The refusal lives in the shared I/O helpers, so the --chunked path needs its own
-        # proof: it goes through _run_chunked_mask, not _load_sources_from_config. A cloud
+        # proof: it goes through _load_chunked_sources, not _load_sources_from_config. A cloud
         # target with --chunked is a gate refusal, so the chunked cell uses a cloud source
         # with a file target to reach that route.
         cfg = _s3_source_pipeline(tmp_path)
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "cannot run through" in collapsed, result.output
         assert "s3" in collapsed and "accounts" in collapsed, result.output
@@ -200,7 +199,52 @@ class TestCloudEndpointUnsupportedByRun:
         # The gate prints the message text, not the code.
         cfg = _cloud_target_pipeline(tmp_path, S3_TARGET)
         result = runner.invoke(app, ["run", str(cfg), "--chunked"])
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         collapsed = " ".join(result.output.split())
         assert "Cloud delivery does not support --chunked" in collapsed, result.output
         assert "cannot run through" not in collapsed, result.output
+
+
+def _lat_lng_pipeline(tmp_path: Path) -> Path:
+    src = tmp_path / "places.csv"
+    src.write_text("pos\n" + "37.775938728915946,-122.41795063018799\n" * 3, encoding="utf-8")
+    cfg = {
+        "version": 2,
+        "global_settings": {"seed": 42},
+        "sources": {"places": csv_source(src)},
+        "tables": [
+            {
+                "name": "places",
+                "columns": [
+                    {
+                        "name": "pos",
+                        "strategy": "geo_generalize",
+                        "provider_config": {
+                            "type": "lat_lng",
+                            "cascade": ["h3_resolution_9", "suppress"],
+                            "k_threshold": 2,
+                        },
+                    }
+                ],
+            }
+        ],
+        "targets": {"places": {"type": "file", "format": "csv", "path": str(tmp_path / "out.csv")}},
+    }
+    p = tmp_path / "pipeline.yaml"
+    p.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    return p
+
+
+def test_lat_lng_missing_h3_reports_geo_extra(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A lat/lng pipeline on a base pip install names the geo extra, not a bare ImportError.
+
+    Only the h3 import is forced absent. Fails if the run preflight is removed while the
+    `h3` -> `geo` mapping stays: the engine then raises a plain ImportError with no module name."""
+    monkeypatch.setitem(sys.modules, "h3", None)
+    result = runner.invoke(app, ["run", str(_lat_lng_pipeline(tmp_path)), "--json"])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert '"error_kind": "missing_extra"' in result.output, result.output
+    assert '"extra": "geo"' in result.output, result.output
+    assert "pip install decoy-cli[geo]" in result.output, result.output

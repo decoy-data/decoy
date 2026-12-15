@@ -25,6 +25,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli import exit_codes
 
 runner = CliRunner()
 
@@ -69,9 +70,7 @@ class TestTopLevelYamlKeyLabelIsRejected:
         cfg = _generate_pipeline(tmp_path, top_level_key_label="customers_q4")
         result = runner.invoke(app, ["run", str(cfg)])
 
-        assert result.exit_code != 0, (
-            "a top-level YAML key_label: must not silently succeed"
-        )
+        assert result.exit_code != 0, "a top-level YAML key_label: must not silently succeed"
         assert "key_label" in result.output
         assert not (tmp_path / "employees.csv").exists(), (
             "a rejected config must not produce output"
@@ -96,16 +95,15 @@ class TestTopLevelYamlKeyLabelIsRejected:
         )
 
         # The resolver built fine (both flags valid); the failure is the
-        # schema rejecting the unknown top-level key. Pydantic's message
-        # names the offending field and the extra_forbidden rule.
+        # schema rejecting the unknown top-level key. The place names the
+        # offending field. The run prints the catalog line
+        # for the refusal and the place, never the engine's prose (it can quote a value).
         assert result.exit_code != 0
         assert "key_label" in result.output
-        assert "forbid" in result.output.lower() or "not permitted" in result.output.lower()
+        assert "the config has an error at this place" in result.output.lower()
         assert not (tmp_path / "employees.csv").exists()
 
-    def test_top_level_key_label_error_does_not_claim_yaml_support(
-        self, tmp_path: Path
-    ) -> None:
+    def test_top_level_key_label_error_does_not_claim_yaml_support(self, tmp_path: Path) -> None:
         """Regression guard for the doc/config mismatch itself: no CLI-owned
         message may claim a top-level YAML key_label: works. Uses both flags
         so the run reaches (and is rejected by) the schema."""
@@ -141,10 +139,10 @@ class TestKeyLabelFlagWorks:
 
         # _build_resolver raises typer.BadParameter, which Click/Typer
         # handles as its own UsageError -- exit code 2, distinct from the
-        # app's EXIT_USAGE=1 (that constant covers errors the run() body
+        # app's EXIT_INPUT=1 (that constant covers errors the run() body
         # raises itself and routes through the try/except at the bottom of
         # run(); a parameter-callback-time BadParameter never reaches it).
-        assert result.exit_code == 2, (
+        assert result.exit_code == exit_codes.EXIT_USAGE == 2, (
             f"expected Click UsageError exit code 2, got {result.exit_code}. "
             f"output={result.output!r}"
         )

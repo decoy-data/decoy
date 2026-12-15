@@ -1,7 +1,7 @@
 """`decoy init <csv> --preset generate`: fit a snapshot from a CSV and write a generate config.
 
 The snapshot and the config are one unit. The pair is validated from a temporary folder with the
-same relative layout first, then `_atomic.publish_local_targets` publishes both: a failure on
+same relative layout first, then `publish_init_files` (the init choke point) publishes both: a failure on
 either replace restores the old files or removes the new ones. Source patterns: dbt init
 (scaffold, then the user edits) and the stage-then-rename discipline in `_atomic.py`.
 """
@@ -10,22 +10,34 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 import typer
 import yaml
 
 from decoy import _atomic
-from decoy._atomic import LocalTarget, WriteMode
-from decoy._config_file import parse_config_mapping
+from decoy._atomic_batch import LocalTarget
+from decoy._config_file import load_pipeline
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.gen import _scaffold_text as _text
 from decoy.cli.gen._fit import FitSourceError, fit_exact_snapshot
 from decoy.cli.io import side_file_name
+from decoy.cli.project import (
+    confirm_overwrites,
+    guard_init_outputs,
+    init_text,
+    publish_init_files,
+)
 from decoy.ui.output import OutputMode, OutputState, emit_error, emit_json
 from decoy.ui.theme import code, hint, success
+
+if TYPE_CHECKING:
+    from decoy._atomic import AtomicWriteError
+    from decoy._safe_messages import SafeText
 
 _STDOUT = "-"
 _NAME_OK = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
@@ -39,7 +51,7 @@ _CONTROL = re.compile("[\x00-\x1f\x7f\x85\u2028\u2029]")
 class ScaffoldInvalid(Exception):
     """The candidate pair does not validate. `messages` hold names and locations only."""
 
-    def __init__(self, messages: list[str]) -> None:
+    def __init__(self, messages: list[SafeText]) -> None:
         super().__init__("scaffold failed validation")
         self.messages = messages
 
@@ -141,46 +153,32 @@ def _validate_pair(config_text: str, staged_snapshot: Path) -> list[str]:
 
     from decoy.cli.gate import GateRoute, run_gate_on_config
 
-    raw = parse_config_mapping(config_text)
+    candidate = staged_snapshot.parent / "pipeline.yaml"
+    raw = load_pipeline(candidate, text=config_text).config
     for column in raw["tables"][0]["generate_columns"]:
         column["snapshot_file"] = str(staged_snapshot)
-    result = run_gate_on_config(raw, staged_snapshot.parent / "pipeline.yaml", GateRoute.PLAIN)
+    result = run_gate_on_config(raw, candidate, GateRoute.PLAIN)
     problems = [f for f in result.findings if f.severity == "error"]
     prefix = f"tables.{raw['tables'][0]['name']}.generate_columns."
     opt_in = [
-        f.logical_path.removeprefix(prefix)
+        (f.logical_path or f.lookup_text or "").removeprefix(prefix)
         for f in problems
-        if f.code == opt_in_code and (f.logical_path or "").startswith(prefix)
+        if f.code == opt_in_code and (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     others = [
         f
         for f in problems
-        if f.code != opt_in_code or not (f.logical_path or "").startswith(prefix)
+        if f.code != opt_in_code or not (f.logical_path or f.lookup_text or "").startswith(prefix)
     ]
     if others:
-        raise ScaffoldInvalid(
-            [f.message + (f" (at {f.location})" if f.location else "") for f in others]
-        )
+        raise ScaffoldInvalid([_text.finding_text(f) for f in others])
     return opt_in
 
 
-def _fail(state: OutputState, text: str, hint_text: str | None = None) -> NoReturn:
+def _fail(state: OutputState, text: str | SafeText, hint_text: SafeText | None = None) -> NoReturn:
     """Print a usage error in the active mode and exit 1. Files and column names only."""
     emit_error(state, "init", text, hint=hint_text or None)
-    raise typer.Exit(code=EXIT_USAGE)
-
-
-def _confirm_overwrite(state: OutputState, existing: list[Path], yes: bool) -> None:
-    """Existing files need `--yes`; the interactive mode asks once per file, like `init`."""
-    for path in existing:
-        if yes:
-            return
-        if state.mode is not OutputMode.default:
-            _fail(state, f"{path} already exists.", "rerun with --yes to overwrite.")
-        state.console.print(f"This will overwrite {path} ({path.stat().st_size} bytes). Continue?")
-        if not typer.confirm("Overwrite?", default=False):
-            state.console.print(hint("aborted."))
-            raise typer.Exit(code=EXIT_USAGE)
+    raise typer.Exit(code=EXIT_INPUT)
 
 
 def _new_folders(folder: Path) -> list[Path]:
@@ -193,38 +191,39 @@ def _new_folders(folder: Path) -> list[Path]:
     return missing[::-1]
 
 
-def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) -> None:
+def scaffold_generate(
+    state: OutputState, csv: Path, out: Path, *, yes: bool, inputs: Sequence[Path]
+) -> None:
     """Fit `csv`, validate the pair, publish both files or neither. Exits 1 on any failure."""
     if str(out) == _STDOUT:
-        _fail(
-            state,
-            "init <csv> --preset generate writes a snapshot file beside the config, so the "
-            "config cannot go to stdout.",
-            "choose a file with -o, for example -o pipeline.yaml.",
-        )
-    for label, path in (("the CSV path", csv), ("the output path", out)):
+        _fail(state, *_text.to_stdout())
+    for is_csv, path in ((True, csv), (False, out)):
         if _CONTROL.search(str(path)):
-            _fail(
-                state,
-                f"{label} contains a control character, such as a line break.",
-                "rename the file or choose another path.",
-            )
+            _fail(state, *_text.control_character(csv=is_csv))
     if not csv.is_file():
-        _fail(state, f"{csv} does not exist.")
+        _fail(state, init_text.source_missing(csv))
     layout = layout_for(csv, out)
-    _confirm_overwrite(state, [p for p in (layout.snapshot, layout.config) if p.exists()], yes)
+    # Both outputs, before the fit: the snapshot name comes from the CSV, so it can hit an input.
+    guard_init_outputs(state, [layout.snapshot, layout.config], inputs)
+    replace = confirm_overwrites(
+        state,
+        [layout.snapshot, layout.config],
+        yes=yes,
+        refuse_existing=lambda p: _fail(state, *init_text.already_exists(p)),
+    )
 
-    failure: Exception | None = None
+    failure: FitSourceError | ResourceError | None = None
     try:
         fitted = fit_exact_snapshot(csv, row_limit=read_fit_max_rows())
     except (FitSourceError, ResourceError) as exc:
         failure = exc
     if failure is not None:  # raised outside the except block: no exception context
-        _fail(state, getattr(failure, "message", None) or str(failure))
+        _fail(state, failure.shown)
     snapshot_bytes = json.dumps(fitted.snapshot, indent=1).encode("utf-8")
 
     made = _new_folders(layout.config.parent)
-    problem = ""
+    problem: AtomicWriteError | None = None
+    failed = False
     atomic_code = ""
     kept: tuple[str, ...] = ()
     left: tuple[str, ...] = ()
@@ -234,7 +233,10 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
         layout.config.parent.mkdir(parents=True, exist_ok=True)
         try:
             _publish_pair(
+                state,
                 layout,
+                inputs,
+                replace,
                 snapshot_bytes,
                 build_config(layout, fitted.snapshot, fitted.rows_total),
                 opt_in,
@@ -243,7 +245,10 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
             # Nothing was changed. Publish again with the notice in the YAML header.
             opt_in = first.columns
             _publish_pair(
+                state,
                 layout,
+                inputs,
+                replace,
                 snapshot_bytes,
                 build_config(layout, fitted.snapshot, fitted.rows_total, opt_in),
                 opt_in,
@@ -251,54 +256,39 @@ def scaffold_generate(state: OutputState, csv: Path, out: Path, *, yes: bool) ->
     except ScaffoldInvalid as exc:
         invalid = exc
     except _atomic.AtomicWriteError as exc:
-        problem, atomic_code = _atomic.describe(exc), exc.code
+        problem, atomic_code = exc, exc.code
         kept, left = exc.kept, exc.left
     except OSError:
-        problem = "write failed"
+        failed = True
     # A sync failure means both files are in place, and an incomplete rollback means the old
     # data sits in a backup: neither may remove anything.
     keep_all = atomic_code in {_atomic.ATOMIC_SYNC_FAILED, _atomic.ATOMIC_ROLLBACK_INCOMPLETE}
-    if (invalid is not None or problem) and not keep_all:
+    if (invalid is not None or failed or problem is not None) and not keep_all:
         for folder in reversed(made):
             try:
                 folder.rmdir()
             except OSError:
                 break
     if invalid is not None:
-        shown = invalid.messages[:_SHOWN_FINDINGS]
-        more = len(invalid.messages) - len(shown)
-        _fail(
-            state,
-            "the generated config does not validate: "
-            + "; ".join(shown)
-            + (f" (and {more} more)" if more else ""),
-            "replace the column with a generator type (decoy explain generation) or remove it.",
-        )
-    if atomic_code == _atomic.ATOMIC_SYNC_FAILED:
-        _fail(
-            state,
-            f"the scaffold files were written, but the disk did not confirm them ({problem}).",
-            f"check {layout.config} and {layout.snapshot} before you use them.",
-        )
+        _fail(state, *_text.does_not_validate(invalid.messages, _SHOWN_FINDINGS))
+    if problem is not None and atomic_code == _atomic.ATOMIC_SYNC_FAILED:
+        _fail(state, *_text.not_confirmed(problem, layout.config, layout.snapshot))
     if atomic_code == _atomic.ATOMIC_ROLLBACK_INCOMPLETE:
-        parts = []
-        if kept:
-            parts.append(f"The old file is kept at {', '.join(kept)} in {layout.config.parent}.")
-        if left:
-            parts.append(f"A new file could not be removed: {', '.join(left)}.")
-        _fail(
-            state,
-            "could not write the scaffold and could not undo every file. " + " ".join(parts),
-            "rename a kept file back over the one it replaced; delete a left-over new file.",
-        )
-    if problem:
-        _fail(state, f"could not write the scaffold: {problem}. Nothing was changed.")
+        _fail(state, *_text.rollback_incomplete(kept, left, layout.config.parent))
+    if failed or problem is not None:
+        _fail(state, _text.not_written(problem))
 
     _report(state, csv, layout, fitted.rows_total, len(fitted.snapshot["columns"]), opt_in)
 
 
 def _publish_pair(
-    layout: Layout, snapshot_bytes: bytes, config_text: str, declared: list[str]
+    state: OutputState,
+    layout: Layout,
+    inputs: Sequence[Path],
+    replace: Collection[Path],
+    snapshot_bytes: bytes,
+    config_text: str,
+    declared: list[str],
 ) -> None:
     """Publish the snapshot and config as one unit after the gate passes on the staged pair.
 
@@ -311,20 +301,14 @@ def _publish_pair(
         if columns != declared:
             raise _OptIn(columns)
 
-    _atomic.publish_local_targets(
+    publish_init_files(
+        state,
         [
-            LocalTarget(
-                layout.snapshot,
-                snapshot_bytes,
-                WriteMode.REPLACE if layout.snapshot.exists() else WriteMode.CREATE_ONCE,
-                private=True,
-            ),
-            LocalTarget(
-                layout.config,
-                config_text.encode("utf-8"),
-                WriteMode.REPLACE if layout.config.exists() else WriteMode.CREATE_ONCE,
-            ),
+            LocalTarget(layout.snapshot, snapshot_bytes, private=True),
+            LocalTarget(layout.config, config_text.encode("utf-8")),
         ],
+        inputs,
+        replace=replace,
         check=check,
     )
 

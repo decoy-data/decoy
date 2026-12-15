@@ -1,0 +1,70 @@
+[[no_data]]
+command = "project new"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "project show"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "project list"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "models list"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "upgrade"
+reason = "reads no file given by the user: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "info"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "list"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "show"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[no_data]]
+command = "schema"
+reason = "prints reference text only: smoke run and marker check come in AC4c"
+
+[[known_leak]]
+cell = "validate-preflight-unreadable/human"
+surface = "stderr"
+marker = "CFG"
+closes = "AC3b"
+reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
+
+[[known_leak]]
+cell = "validate-preflight-unreadable/json"
+surface = "stdout.json:checks[].message"
+marker = "CFG"
+closes = "AC3b"
+reason = "the preflight source check shows the source path as the config spells it (a path slot, AC1d P2), and this cell names its folder with the marker; AC3b decides whether such a path counts as a leak"
+
+[[deliberate]]
+command = "fit"
+cell = "fit-include-values"
+place = "file:proj/snap.json#columns.state.stats.top_values[].value"
+marker = "CELL"
+reason = "fit --include-values writes the categorical column's top values into the snapshot on purpose (audit owner decision 5); only that member, and only with the flag"
+
+[[deliberate]]
+command = "run"
+cell = "run-passthrough-target"
+place = "file:proj/fixed_out/masked.csv"
+marker = "CELL"
+reason = "a passthrough column copies source cells into the target file, which is the product of that run (fixed --out-dir, one exact path); no other file or run may show a cell"
+
+[[deliberate]]
+command = "tokenize"
+cell = "tokenize-roundtrip"
+place = "file:proj/v.db"
+marker = "CELL"
+reason = "the token vault holds the source values it maps tokens back to, by design; only the vault file of a tokenize run"

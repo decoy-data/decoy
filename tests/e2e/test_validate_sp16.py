@@ -124,7 +124,9 @@ def test_validate_json_emits_messages_list_on_success(tmp_path: Path):
     result = runner.invoke(app, ["validate", "config", str(p), "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    assert "messages" in payload, f"Expected 'messages' key in JSON envelope. Got: {list(payload.keys())}"
+    assert "messages" in payload, (
+        f"Expected 'messages' key in JSON envelope. Got: {list(payload.keys())}"
+    )
     assert isinstance(payload["messages"], list)
 
 
@@ -223,9 +225,12 @@ def test_validate_human_readable_shows_warning_hint_when_target_exists(tmp_path:
 
 
 def test_validate_warning_keeps_bracketed_text(tmp_path: Path):
-    """A warning message is not authored markup: a target path under a
-    directory named `[ner]` must print verbatim, not lose `[ner]` to Rich's
-    tag parser. Rich wraps long lines, so compare with whitespace removed."""
+    """A warning message is not authored markup, and a path is not a value it prints.
+
+    A target path under a directory named `[ner]` is refused by the path slot, so the warning shows
+    `<withheld>` and the config place, never the path. The bracketed place `(targets.customers.path)`
+    must survive Rich's tag parser, and the directory name must not appear. Rich wraps long lines,
+    so compare with whitespace removed."""
     (tmp_path / "[ner]").mkdir()
     _cfg, p = _valid_v2_mask_config(tmp_path, out_name="[ner]/out.csv")
     existing_target = tmp_path / "[ner]" / "out.csv"
@@ -233,8 +238,12 @@ def test_validate_warning_keeps_bracketed_text(tmp_path: Path):
 
     result = runner.invoke(app, ["validate", "config", str(p)])
     assert result.exit_code == 0, result.output
+    flat = "".join(result.output.split())
     assert "warning:" in result.output, result.output
-    assert "".join(str(existing_target).split()) in "".join(result.output.split()), result.output
+    assert "alreadyexistsandwouldbeoverwritten:<withheld>(targets.customers.path)" in flat, (
+        result.output
+    )
+    assert "[ner]" not in result.output, result.output
 
 
 # ---------------------------------------------------------------------------

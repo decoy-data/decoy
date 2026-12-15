@@ -23,8 +23,8 @@ from decoy._atomic import (
     staged_local_target,
     write_local_target,
 )
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
-from decoy.cli.io import resolved_output_collisions
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
+from decoy.cli.io import OutputPlacement, Phrase, resolved_output_collisions, run_outputs
 from tests.e2e.project_layout.test_layout_gate import (
     COLLISION,
     _codes,
@@ -80,7 +80,7 @@ def test_a_vault_that_climbs_to_the_same_file_as_another_output_is_refused(
     if other != "target":
         args += [other, str(kernel)]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert not kernel.exists()
     assert not (tmp_path / "vault.bin").exists()
@@ -124,7 +124,7 @@ def test_a_vault_and_another_output_at_one_symlink_name_are_refused(
     if other != "target":
         args += [other, str(name)]
     result = runner.invoke(app, args)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert COLLISION in _codes(result.output)
     assert name.is_symlink()
     assert pointed.read_bytes() == b"old" if link == "live" else not pointed.exists()
@@ -157,7 +157,15 @@ def test_the_vault_is_published_in_the_folder_the_kernel_resolves(tmp_path: Path
     cfg = _vaulting(root, "m.csv")
     result = runner.invoke(app, ["run", str(cfg), "--json", "--vault", spelling])
     assert result.exit_code == EXIT_OK, result.output
-    assert sorted(p.name for p in kernel.parent.iterdir()) == ["deep", "vault.bin"]
+    folder = sorted(p.name for p in kernel.parent.iterdir())
+    # The strict stage takes `.vault.bin.decoy-lock` (the engine's persistent lock, rev 6.8
+    # section 19.1); a pass-through host takes no lock and keeps the old listing.
+    from decoy.cli.io._pointer import pointer_supported
+
+    assert folder == ([".vault.bin.decoy-lock"] if pointer_supported() else []) + [
+        "deep",
+        "vault.bin",
+    ]
     assert not list(tmp_path.glob(".vault.bin.*"))
 
 
@@ -208,5 +216,10 @@ def test_fd_alias_classification_uses_the_kernel_resolved_entry(tmp_path: Path) 
 def test_characterization_the_destination_key_never_raises_on_unencodable_paths(raw: str) -> None:
     """Passes today (`UnicodeEncodeError` is a `ValueError`, which the key already catches)."""
     typed = (("--vault", Path(raw)), ("--evidence-out", Path(raw)))
-    assert resolved_output_collisions({}, None, typed) in (None, ("--vault", "--evidence-out"))
+    outputs = run_outputs({}, OutputPlacement(typed=typed), Path("p.yaml"), None)
+    assert resolved_output_collisions(outputs) in (
+        None,
+        (Phrase.VAULT, Phrase.EVIDENCE_OUT),
+        (Phrase.EVIDENCE_OUT, Phrase.VAULT),
+    )
     assert json.dumps(raw)  # the cell's input is a plain str, not bytes

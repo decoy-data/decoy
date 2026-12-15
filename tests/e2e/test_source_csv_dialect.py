@@ -82,7 +82,9 @@ def _reference(tmp_path: Path) -> pd.DataFrame:
     return _out(ref)
 
 
-_DEFAULT_OUTPUT_SHA256 = "ca340c14e64a0e12770630e3b54c8dd0977c0f56e18d97473e8b5891b5b5cff8"
+# Regenerated: CSV writer moved to pyarrow (CSV-WRITE-FAST). Produced by running this test's
+# `_write` and `_config` helpers on the slice head and hashing `out.csv`.
+_DEFAULT_OUTPUT_SHA256 = "0e259619ce26dbea1f58d1277e563d7995896418b218c6e876f93265dc4adb9b"
 _HEADERLESS = {"has_header": False, "column_names": _NAMES}
 _DIALECTS = {
     "tab": ("\t", True, {"delimiter": "\t"}),
@@ -141,7 +143,7 @@ def test_default_dialect_unchanged(tmp_path: Path) -> None:
     # and the test mask secret. Produced by running those helpers on that commit and hashing
     # `out.csv`.
     assert hashlib.sha256(outs[0]).hexdigest() == _DEFAULT_OUTPUT_SHA256
-    assert outs[0].decode().splitlines()[0] == "id,name,age"
+    assert outs[0].decode().splitlines()[0] == '"id","name","age"'
 
 
 def test_report_source_without_config_equals_pandas(tmp_path: Path) -> None:
@@ -210,16 +212,18 @@ def test_headerless_misfit_fails_closed(
     reached: list[Any] = []
     import decoy_engine
 
-    real = decoy_engine.run_mask_pipeline_chunked
+    real = decoy_engine.run_pipeline
     monkeypatch.setattr(
         decoy_engine,
-        "run_mask_pipeline_chunked",
+        "run_pipeline",
         lambda *a, **k: reached.append(1) or real(*a, **k),
     )
     args = ["run", str(cfg)] + (["--chunked", "--chunk-size", "2"] if chunked else [])
     result = runner.invoke(app, args)
     assert result.exit_code == 1, result.output
-    assert f"error: {code}: source people " in " ".join(result.output.split()), result.output
+    # The gate's refusal names the source; the engine's text is replaced by the registry summary.
+    shown = "Source file column count mismatch." if reaches_engine else "source people "
+    assert f"error: {code}: {shown}" in " ".join(result.output.split()), result.output
     assert not (tmp_path / "out.csv").exists()
     assert reached == ([1] if reaches_engine else [])
     for leaked in ("zz_marker_a", "zz_marker_b", "Alice", "secret_name_file", str(tmp_path)):
@@ -262,19 +266,19 @@ def test_mask_data_override_keeps_dialect(tmp_path: Path, case: str) -> None:
 
 
 def test_init_tsv_declares_delimiter(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import decoy.cli._sources as sources
+    import decoy.cli.project._scan_scaffold as scaffold
 
     calls: list[dict] = []
-    real = sources.read_csv_frame
+    real = scaffold.scan_prepared_sources
 
-    def spy(table, src, base, **kw):
-        calls.append(dict(src))
-        return real(table, src, base, **kw)
+    def spy(config, **kw):
+        calls.append(dict(config["sources"]["data"]))
+        return real(config, **kw)
 
-    monkeypatch.setattr(sources, "read_csv_frame", spy)
+    monkeypatch.setattr(scaffold, "scan_prepared_sources", spy)
     tsv = _write(tmp_path / "data.tsv", delimiter="\t")
     out = tmp_path / "pipeline.yaml"
-    result = runner.invoke(app, ["init", str(tsv), "--output", str(out)])
+    result = runner.invoke(app, ["init", str(tsv), "--has-header", "--output", str(out)])
     assert result.exit_code == 0, result.output
     assert calls and calls[0].get("delimiter") == "\t"
     doc = yaml.safe_load(
@@ -297,7 +301,8 @@ def _report_payload(verb: str, source: Path, other: Path, config: Path | None) -
     assert result.exit_code in (0, 4), result.output
     payload = json.loads(result.stdout)
     report = payload.get("report", payload)
-    for volatile in ("generated_at", "source", "output", "masked"):
+    # `config_sha256` names the config file passed, and the two configs compared differ by design.
+    for volatile in ("generated_at", "source", "output", "masked", "config_sha256"):
         report.pop(volatile, None)
     return report
 
@@ -315,8 +320,15 @@ def test_report_verbs_read_declared_dialect(tmp_path: Path, verb: str) -> None:
     declared = _config(tmp_path, pipe, dialect={"delimiter": "|", **_HEADERLESS})
     assert _report_payload(verb, pipe, masked, declared) == expected
 
+    # Changed on purpose (C1a): the one declared table's own descriptor now reads the file given
+    # as --source, so a comma-headered declaration over a pipe-delimited file is refused, where it
+    # used to fall back to the default dialect and report on the wrong columns.
     elsewhere = _config(tmp_path, _write(tmp_path / "other.csv"), out="o2.csv")
-    assert _report_payload(verb, pipe, masked, elsewhere) != expected
+    args = ["report", verb]
+    args += [str(pipe), str(masked)] if verb == "fidelity" else [str(masked), "--source", str(pipe)]
+    refused = runner.invoke(app, [*args, "--config", str(elsewhere), "--json"])
+    assert refused.exit_code == 1
+    assert "source_file.undeclared_column" in refused.output
 
 
 @pytest.mark.parametrize("branch", ["declared", "fallback"])
@@ -351,4 +363,4 @@ def test_report_verbs_resolve_user_paths_against_cwd(
         assert payload["diagnostic"]["checks"][0]["missing_columns"] == []
     else:
         assert payload["command"] == "report integrity"
-        assert payload["report"]["schema_version"] == "post-scan-integrity/v2"
+        assert payload["report"]["schema_version"] == "post-scan-integrity/v3"

@@ -166,3 +166,33 @@ def test_the_completer_returns_plain_strings(
     monkeypatch.chdir(root)
     ctx = typer.Context(typer.main.get_command(app))
     assert completers.pipeline_names(ctx, "or") == ["orders"]
+
+
+def _decoy_project(tmp_path: Path, *names: str) -> Path:
+    root = _project(tmp_path)
+    for name in names:
+        folder = root / "pipelines" / name
+        folder.mkdir(parents=True)
+        (folder / "pipeline.decoy").write_text("pipeline p\n", encoding="utf-8")
+    return root
+
+
+def test_a_lone_decoy_member_is_offered(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _decoy_project(tmp_path, "orders")
+    monkeypatch.chdir(root)
+    assert _complete("decoy run o", 2) == ["orders"]
+
+
+def test_an_ambiguous_member_offers_no_names_but_still_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """AT-S4-4: no project name is offered and Tab does not raise; the paths still complete."""
+    root = _decoy_project(tmp_path, "orders")
+    (root / "pipelines" / "orders" / "pipeline.yaml").write_text("version: 2\n", encoding="utf-8")
+    healthy = root / "pipelines" / "other"
+    healthy.mkdir()
+    (healthy / "pipeline.yaml").write_text("version: 2\n", encoding="utf-8")
+    (root / "o-extra.yaml").write_text("x: 1\n", encoding="utf-8")
+    monkeypatch.chdir(root)
+    offered = _complete("decoy run o", 2)
+    assert offered == ["o-extra.yaml"]

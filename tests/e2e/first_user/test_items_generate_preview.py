@@ -15,7 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF
 from tests.run_outputs import latest_output
@@ -163,7 +163,7 @@ def test_rows_failure_on_a_per_parent_bound_hints_at_raising_rows(tmp_path: Path
 
     res = runner.invoke(app, ["run", str(cfg), "--rows", "5"])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert "raise --rows" in _flat(res.output)
     assert not (tmp_path / "children.csv").exists()
 
@@ -183,8 +183,8 @@ def test_rows_failure_on_a_per_parent_bound_hints_at_raising_rows(tmp_path: Path
         ["--notify", "webhook:https://hooks.example.com/x"],
         ["--vault", "v.bin"],
         ["--fidelity"],
-        ["--post-validate"],
-        ["--post-validate-enforce"],
+        ["--check-output"],
+        ["--check-output-enforce"],
     ],
 )
 def test_rows_refuses_a_conflicting_flag_before_any_work(tmp_path: Path, extra: list[str]) -> None:
@@ -230,7 +230,7 @@ def test_rows_refuses_an_enabled_quarantine_before_any_engine_call(
 
     res = runner.invoke(app, ["run", str(cfg), "--rows", "5"])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert "--rows" in _flat(res.output) and "quarantine" in _flat(res.output)
     assert calls == []
     assert _written(tmp_path) == before
@@ -254,7 +254,7 @@ def test_rows_refuses_a_mask_table(tmp_path: Path) -> None:
 
     res = runner.invoke(app, ["run", str(cfg), "--rows", "5", "--json"])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     payload = json.loads(res.stdout)
     assert payload["status"] == "error"
     assert "mask table" in payload["error"]
@@ -267,7 +267,7 @@ def test_rows_outside_1_to_1000_exits_1(tmp_path: Path, value: str) -> None:
 
     res = runner.invoke(app, ["run", str(cfg), "--rows", value])
 
-    assert res.exit_code == EXIT_USAGE, res.output
+    assert res.exit_code == EXIT_INPUT, res.output
     assert "1 to 1000" in _flat(res.output)
     assert not (tmp_path / "parents.csv").exists()
 

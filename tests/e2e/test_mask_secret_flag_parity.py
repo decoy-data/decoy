@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from decoy import _mask_secret_guidance as guidance
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF
 
@@ -141,7 +141,7 @@ def test_flag_and_yaml_ref_both_set_is_a_usage_error(tmp_path: Path, command: st
     fresh = tmp_path / "fresh.bin"
     argv = _commands(cfg, vault, masked, fresh)[command]
     result = runner.invoke(app, [*argv, "--mask-secret", "env:SOME_OTHER_NAME", "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     error = json.loads(result.stdout)["error"]
     assert "exactly one place" in error and "--mask-secret" in error, error
     assert "SOME_OTHER_NAME" not in result.output and TEST_MASK_SECRET not in result.output
@@ -166,7 +166,7 @@ def test_no_secret_refuses_with_the_constant_remedy_before_any_output(
     text = runner.invoke(app, argv)
     as_json = runner.invoke(app, [*argv, "--json"])
     quiet = runner.invoke(app, [*argv, "--quiet"])
-    assert text.exit_code == as_json.exit_code == quiet.exit_code == EXIT_USAGE, text.output
+    assert text.exit_code == as_json.exit_code == quiet.exit_code == EXIT_INPUT, text.output
     assert json.loads(as_json.stdout)["error"] == remedy
     assert " ".join(remedy.split()) in " ".join(text.output.split())
     assert quiet.stdout == ""
@@ -181,3 +181,17 @@ def test_help_names_the_flag(args: list[str]) -> None:
     assert result.exit_code == 0, result.output
     assert "--mask-secret" in result.output
     assert "same seed" not in " ".join(result.output.split())
+
+
+def test_report_vault_help_never_calls_the_seed_a_key() -> None:
+    """24zw: the help says the vault opens under the mask secret and the seed is not key material."""
+    result = runner.invoke(app, ["report", "vault", "--help"], terminal_width=200)
+    assert result.exit_code == 0
+    text = " ".join(result.output.split())
+    assert "derived from the config's seed" not in text
+    assert "global_settings.seed" not in text
+    assert "mask secret" in text
+    assert "derive" not in text
+    # The epilog (capital T) and the docstring (lowercase) must both say it.
+    assert "The seed is not key material." in text
+    assert "the seed is not key material" in text

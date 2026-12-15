@@ -1,7 +1,7 @@
 """E2E tests for the S3a `decoy scan` merge behaviors.
 
 These cover the behaviors unique to the profile+analyze merge (not already
-carried by the ported profile/storm tests): persist-only-on-`--output`,
+carried by the ported profile and saved-scan tests): persist-only-on-`--output`,
 `--output -` streaming, the PII-honesty framing (H4) in both human and JSON,
 and the privacy-safe field record (H5) that drops raw aggregates.
 """
@@ -16,6 +16,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from tests.sentry.release.test_retired_name_residual import RETIRED_NAME
 
 runner = CliRunner()
 
@@ -126,10 +127,13 @@ def test_scan_output_dash_streams_to_stdout(sample_csv: Path) -> None:
 
 
 def test_scan_output_dash_with_json_is_rejected(sample_csv: Path) -> None:
-    result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--output", "-", "--json"])
-    assert result.exit_code == 1  # EXIT_USAGE: invalid flag combination
+    result = runner.invoke(
+        app, ["scan", str(sample_csv), "--has-header", "--output", "-", "--json"]
+    )
+    assert result.exit_code == 2  # EXIT_USAGE: a flag rule, refused before the scan
     payload = _json.loads(result.stdout)
     assert payload["status"] == "error"
+    assert payload["code"] == "usage.scan_stream_json"
     assert payload["command"] == "scan"
     # The raw profile must NOT have streamed: the only stdout is the error envelope.
     assert "fields" not in payload
@@ -138,9 +142,26 @@ def test_scan_output_dash_with_json_is_rejected(sample_csv: Path) -> None:
 
 def test_scan_output_dash_with_quiet_is_rejected(sample_csv: Path) -> None:
     result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--output", "-", "-q"])
-    assert result.exit_code == 1  # EXIT_USAGE
+    assert result.exit_code == 2  # EXIT_USAGE
     # Quiet's contract holds: nothing on stdout (the rich profile never streamed).
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("spelling", ["-", "./-"])
+def test_scan_output_dash_spellings_are_one_stdout_under_json_and_quiet(
+    sample_csv: Path, spelling: str
+) -> None:
+    for flag, code in (
+        ("--json", "usage.scan_stream_json"),
+        ("--quiet", "usage.scan_stream_quiet"),
+    ):
+        argv = ["scan", str(sample_csv), "--has-header", "--output", spelling, flag]
+        result = runner.invoke(app, argv)
+        assert result.exit_code == 2, result.output
+        if flag == "--json":
+            assert _json.loads(result.stdout)["code"] == code  # one document, no profile
+        else:
+            assert result.stdout == ""
 
 
 # ---------------------------------------------------------------------------
@@ -149,7 +170,9 @@ def test_scan_output_dash_with_quiet_is_rejected(sample_csv: Path) -> None:
 
 
 def test_scan_show_fields_json_has_no_raw_aggregates(sample_csv: Path) -> None:
-    result = runner.invoke(app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"])
+    result = runner.invoke(
+        app, ["scan", str(sample_csv), "--has-header", "--show-fields", "--json"]
+    )
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
     for f in payload["fields"]:
@@ -157,8 +180,14 @@ def test_scan_show_fields_json_has_no_raw_aggregates(sample_csv: Path) -> None:
             assert banned not in f, f"privacy leak: {banned} in field record {f['name']}"
         # The allowed privacy-safe keys.
         assert set(f) <= {
-            "name", "dtype", "null_rate", "distinct_count",
-            "pii_score", "pii_candidate", "detector_hits",
+            "name",
+            "dtype",
+            "null_rate",
+            "distinct_count",
+            "pii_score",
+            "pii_candidate",
+            "detector_hits",
+            "model_hits",  # ids, a band and a rate bucket (INIT-SCAN-SCAFFOLD C12)
         }
 
 
@@ -172,7 +201,8 @@ def test_scan_rows_default_bounds_sample(large_csv: Path) -> None:
     result = runner.invoke(app, ["scan", str(large_csv), "--has-header", "--rows", "50", "--json"])
     assert result.exit_code == 0, result.output
     payload = _json.loads(result.stdout)
-    assert payload["row_count"] <= 50
+    assert payload["scanned_rows"] <= 50
+    assert payload["basis"] == "sample"
 
 
 def test_scan_rows_zero_full_scan(large_csv: Path) -> None:
@@ -184,7 +214,7 @@ def test_scan_rows_zero_full_scan(large_csv: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Removed surfaces -> "No such command"; storm integrity still works.
+# Removed surfaces -> "No such command"; report integrity still works.
 # ---------------------------------------------------------------------------
 
 
@@ -194,14 +224,14 @@ def test_top_level_profile_is_gone() -> None:
     assert "No such command" in result.output
 
 
-def test_storm_analyze_is_gone() -> None:
-    result = runner.invoke(app, ["storm", "analyze", "some.csv"])
+def test_old_analyze_verb_is_gone() -> None:
+    result = runner.invoke(app, [RETIRED_NAME, "analyze", "some.csv"])
     assert result.exit_code != 0
     assert "No such command" in result.output
 
 
 def test_report_integrity_registered() -> None:
-    # S4b: `storm integrity` relocated to `report integrity`.
+    # S4b: the old integrity verb relocated to `report integrity`.
     result = runner.invoke(app, ["report", "integrity", "--help"])
     assert result.exit_code == 0
     assert "--source" in result.output

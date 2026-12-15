@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -25,7 +26,7 @@ URL = f"https://user:{CANARY}@example.invalid/cli/version.json"
 @pytest.fixture
 def managed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(upgrade_mod, "_managed_home", lambda: tmp_path)
-    monkeypatch.setattr(upgrade_mod.release_key, "pinned_public_pem", lambda: "pem")
+    monkeypatch.setattr(upgrade_mod.key_rotation, "require_pinned_key", lambda: None)
 
 
 def _network_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -38,7 +39,11 @@ def _network_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 def _installer_failure(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(upgrade_mod, "_fetch", lambda url: b"AAAA")
     vd = upgrade_mod.vd
-    monkeypatch.setattr(vd, "verify_document", lambda *a, **k: True)
+    monkeypatch.setattr(
+        upgrade_mod.key_rotation,
+        "resolve_main_key",
+        lambda *a: SimpleNamespace(main_pem="pem", epoch=1, revoked=frozenset(), serial_floor=0),
+    )
     monkeypatch.setattr(vd, "parse_document", lambda b: {"latest": "99.0.0"})
     monkeypatch.setattr(vd, "newer_available", lambda *a, **k: True)
     monkeypatch.setattr(installer, "check_document_freshness", lambda *a, **k: None)

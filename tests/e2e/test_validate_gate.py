@@ -11,9 +11,9 @@ Coverage:
 G1. clean config -> exit 0, the report shows all three layers passing.
 G2. dedup -> `run_config_only_checks` is called EXACTLY ONCE for the default
     gate (not once per layer).
-G3. schema error -> EXIT_USAGE, and compile/preflight are NOT run (short-circuit).
-G4. a failed compile check -> EXIT_USAGE (aggregate, a compile-layer finding).
-G5. a missing source -> EXIT_USAGE (a preflight-layer finding).
+G3. schema error -> EXIT_INPUT, and compile/preflight are NOT run (short-circuit).
+G4. a failed compile check -> EXIT_INPUT (aggregate, a compile-layer finding).
+G5. a missing source -> EXIT_INPUT (a preflight-layer finding).
 G6. capacity fan-in -> EXIT_CAPACITY, and it OUTRANKS a co-occurring compile fail.
 G7. warnings + --fail-on-warning -> EXIT_WARNINGS; clean-but-warn without the
     flag -> 0.
@@ -27,6 +27,7 @@ compile suites (`test_preflight_command.py`, `test_preflight_capacity.py`,
 from __future__ import annotations
 
 import json as _json
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -40,7 +41,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_OK, EXIT_USAGE, EXIT_WARNINGS
+from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT, EXIT_OK, EXIT_WARNINGS
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -270,13 +271,13 @@ def test_gate_runs_config_only_checks_exactly_once(
 
 
 # ---------------------------------------------------------------------------
-# G3: schema error -> EXIT_USAGE and compile/preflight are NOT run
+# G3: schema error -> EXIT_INPUT and compile/preflight are NOT run
 # ---------------------------------------------------------------------------
 
 
 def test_gate_schema_error_short_circuits(tmp_path: Path) -> None:
     result = _gate(_schema_error_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     squashed = "".join(result.output.split())
     # Compile / preflight layers never ran -> not reported as "passed".
     assert "Compile:passed" not in squashed
@@ -301,12 +302,12 @@ def test_gate_schema_error_does_not_run_compile_or_preflight(
     monkeypatch.setattr(validate_mod, "_run_compile_layer", _fail_compile)
     monkeypatch.setattr(validate_mod, "_run_preflight_layer", _fail_preflight)
     result = _gate(_schema_error_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert tripped == {"compile": False, "preflight": False}
 
 
 # ---------------------------------------------------------------------------
-# G4: a failed compile check -> EXIT_USAGE
+# G4: a failed compile check -> EXIT_INPUT
 # ---------------------------------------------------------------------------
 
 
@@ -315,7 +316,7 @@ def test_gate_failed_compile_check_exits_usage(
 ) -> None:
     _patch_compile_error(monkeypatch)
     result = _gate(_clean_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = _json.loads(_gate(_clean_config(tmp_path), "--json").output)
     compile_errors = [
         m for m in payload["messages"] if m["layer"] == "compile" and m["severity"] == "error"
@@ -333,18 +334,18 @@ def test_gate_unique_column_is_a_warning_not_an_error(tmp_path: Path) -> None:
     assert [(m["layer"], m["severity"]) for m in warned] == [("compile", "warning")]
     assert _gate(cfg, "--fail-on-warning").exit_code == EXIT_WARNINGS
     direct = runner.invoke(app, ["validate", "compile", str(cfg), "--no-profile"])
-    assert direct.exit_code == EXIT_USAGE, direct.output
+    assert direct.exit_code == EXIT_INPUT, direct.output
     assert "cardinality_mode:unique" in "".join(direct.output.split())
 
 
 # ---------------------------------------------------------------------------
-# G5: a missing source -> EXIT_USAGE (preflight layer)
+# G5: a missing source -> EXIT_INPUT (preflight layer)
 # ---------------------------------------------------------------------------
 
 
 def test_gate_missing_source_exits_usage(tmp_path: Path) -> None:
     result = _gate(_missing_source_config(tmp_path))
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "DOES_NOT_EXIST" in "".join(result.output.split())
     payload = _json.loads(_gate(_missing_source_config(tmp_path), "--json").output)
     preflight_errors = [
@@ -417,6 +418,9 @@ def _patch_capacity_advisory(monkeypatch: pytest.MonkeyPatch) -> None:
             available_bytes=64 * 1024**3,
             message="relation-build floor nears its cap.",
             code=None,
+            floor_bytes=70 * 1024**3,
+            cap_bytes=80 * 1024**3,
+            binding_table="orders",
         )
 
     monkeypatch.setattr(engine_exec, "estimate_job_capacity", _warned)
@@ -511,16 +515,22 @@ def test_validate_config_reports_target_overwrite_from_the_gate(tmp_path: Path) 
             "location": "targets.customers.path",
         }
     ]
-    assert _config_cmd(cfg, "--fail-on-warning").exit_code == EXIT_WARNINGS
+    assert _config_cmd(cfg, "--fail-on-warning").exit_code == EXIT_WARNINGS == 7
 
 
-def test_validate_config_error_envelope_keeps_its_shape(tmp_path: Path) -> None:
+def test_validate_config_fail_on_warning_exits_seven(tmp_path: Path) -> None:
+    """AT-XA1a: one warning plus `--fail-on-warning` exits the literal 7, not Click's 2."""
+    cfg = _clean_config(tmp_path)
+    (tmp_path / "out.csv").write_text("x\n", encoding="utf-8")
+    assert _config_cmd(cfg, "--fail-on-warning").exit_code == 7
+
+
+def test_validate_config_error_document_has_no_error_key(tmp_path: Path) -> None:
     result = _config_cmd(_schema_error_config(tmp_path), "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = _json.loads(result.output)
-    assert set(payload) == {"command", "status", "config", "error", "messages"}
+    assert set(payload) == {"command", "status", "config", "messages", "checks_run"}
     assert payload["status"] == "error"
-    assert payload["error"] == payload["messages"][0]["message"]
     assert set(payload["messages"][0]) <= {"severity", "code", "message", "location"}
 
 
@@ -546,8 +556,111 @@ def test_corrupt_source_leaves_no_reader_text(tmp_path: Path, flags: tuple[str, 
         "decoy_engine.profile.profile_source", side_effect=ValueError(f"reader says {MARKER}")
     ):
         result = _gate(cfg, *flags)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert MARKER not in result.output
     if flags:
         codes = [m["code"] for m in _json.loads(result.output)["messages"]]
         assert "capacity_source_unprofilable" in codes
+
+
+# ---------------------------------------------------------------------------
+# VJ: both commands print one validation-result document
+# ---------------------------------------------------------------------------
+
+VJ_KEYS = {"command", "status", "config", "messages", "checks_run"}
+
+
+def _bad_yaml_config(tmp_path: Path) -> Path:
+    p = tmp_path / "broken.yaml"
+    p.write_text("a: [unclosed\n", encoding="utf-8")
+    return p
+
+
+def _warning_only_config(tmp_path: Path) -> Path:
+    cfg = _clean_config(tmp_path)
+    (tmp_path / "out.csv").write_text("x\n", encoding="utf-8")
+    return cfg
+
+
+def _both(config_path: Path, *extra: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    gate = runner.invoke(app, ["validate", str(config_path), "--json", *extra])
+    single = runner.invoke(app, ["validate", "config", str(config_path), "--json", *extra])
+    return _json.loads(gate.stdout), _json.loads(single.stdout)
+
+
+@pytest.mark.parametrize(
+    ("make", "extra", "status"),
+    [
+        (_schema_error_config, (), "error"),
+        (_warning_only_config, (), "ok"),
+        (_warning_only_config, ("--fail-on-warning",), "warn"),
+        (_clean_config, (), "ok"),
+    ],
+    ids=["schema-error", "warning-only", "warning-fail-on-warning", "clean"],
+)
+def test_vj1_both_commands_print_one_document_shape(
+    tmp_path: Path, make: Callable[[Path], Path], extra: tuple[str, ...], status: str
+) -> None:
+    """AT-VJ1. Mutation: put back the top-level `error` key or drop `checks_run` on one path."""
+    gate, single = _both(make(tmp_path), *extra)
+    assert set(gate) == set(single) == VJ_KEYS
+    assert gate["status"] == single["status"] == status
+    assert gate["command"] == "validate"
+    assert single["command"] == "validate config"
+    assert isinstance(gate["checks_run"], list)
+    assert isinstance(single["checks_run"], list)
+
+
+def test_vj1_a_bad_yaml_gives_the_same_key_set(tmp_path: Path) -> None:
+    gate, single = _both(_bad_yaml_config(tmp_path))
+    assert set(gate) == set(single) == VJ_KEYS
+    assert gate["status"] == single["status"] == "error"
+
+
+def test_vj1_a_failed_config_layer_still_lists_checks_run(tmp_path: Path) -> None:
+    gate, single = _both(_schema_error_config(tmp_path))
+    assert gate["checks_run"] == single["checks_run"] == []
+
+
+@pytest.mark.parametrize(
+    ("argv", "target", "command"),
+    [
+        (["validate"], "run_gate", "validate"),
+        (["validate", "config"], "run_config_gate", "validate config"),
+    ],
+    ids=["gate", "config"],
+)
+def test_vj2_an_unreadable_config_keeps_the_error_envelope(
+    tmp_path: Path, argv: list[str], target: str, command: str
+) -> None:
+    """AT-VJ2, a guard: an I/O error while the gate reads the file is an error object, not a result.
+
+    A missing, folder or unreadable path never gets this far: the argument check refuses it as
+    stderr text with no `--json` document. The `OSError` arm is reached by a file that fails
+    after that check.
+    """
+    cfg = _clean_config(tmp_path)
+    secret = tmp_path / "ghp_SECRETTOKEN123.yaml"  # credential-shaped operand
+    cfg.rename(secret)
+    with mock.patch(f"decoy.cli.validate.{target}", side_effect=PermissionError("denied")):
+        result = runner.invoke(app, [*argv, str(secret), "--json"])
+    assert result.exit_code != EXIT_OK
+    assert "SECRETTOKEN123" not in result.stdout
+    assert "SECRETTOKEN123" not in result.output
+    assert "SECRETTOKEN123" not in (result.stderr or "")
+    payload = _json.loads(result.stdout)
+    assert payload["command"] == command
+    assert payload["status"] == "error"
+    assert "error" in payload
+    assert "messages" not in payload
+    assert "checks_run" not in payload
+
+
+@pytest.mark.parametrize("argv", [["validate"], ["validate", "config"]], ids=["gate", "config"])
+def test_vj2_a_missing_path_is_refused_without_echoing_it(tmp_path: Path, argv: list[str]) -> None:
+    """A real missing path (no mock): refused, exit non-zero, the operand never printed."""
+    missing = tmp_path / "ghp_SECRETTOKEN123.yaml"
+    result = runner.invoke(app, [*argv, str(missing), "--json"])
+    assert result.exit_code != EXIT_OK
+    assert "SECRETTOKEN123" not in result.output
+    assert "SECRETTOKEN123" not in (result.stderr or "")

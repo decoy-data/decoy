@@ -11,10 +11,10 @@ surfaces it automatically without a CLI code change.
 Registry sources (all resolved at import time of the engine sub-package,
 not of this module):
 
-  Strategies  : decoy_engine.execution._strategies.SCALAR_HANDLERS
+  Strategies  : decoy_engine.execution.describe_mask_strategies()
   Providers   : decoy_engine.providers_v2.get_default_registry()
-  Checksums   : decoy_engine.checksums._KNOWN_SCHEMES
-  Validators  : decoy_engine.validators._registry._REGISTRY
+  Checksums   : decoy_engine.checksums.list_schemes()
+  Validators  : decoy_engine.validators.list_validators()
 
 `decoy doctor` checks hard and optional engine dependencies and exits
 non-zero when any hard requirement is missing.
@@ -27,7 +27,8 @@ import sys
 
 import typer
 
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE
+from decoy._safe_messages import render
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, success, warn
@@ -39,12 +40,9 @@ from decoy.ui.theme import accent, code, error, hint, success, warn
 
 def registered_strategies() -> list[dict[str, str]]:
     """Every registered mask strategy, name order: the data `list strategies` and `explain transforms` share."""
-    from decoy_engine.execution._strategies import SCALAR_HANDLERS
+    from decoy_engine.execution import describe_mask_strategies
 
-    return [
-        {"name": name, "class": type(handler).__name__}
-        for name, handler in sorted(SCALAR_HANDLERS.items())
-    ]
+    return [{"name": s.name, "class": s.class_name} for s in describe_mask_strategies()]
 
 
 def _strategies_list(
@@ -110,11 +108,12 @@ def _strategies_inspect(
     """Show details for one registered mask strategy."""
     state = setup_output(json_, quiet, verbose)
 
-    from decoy_engine.execution._strategies import SCALAR_HANDLERS
+    from decoy_engine.execution import describe_mask_strategies
 
-    handler = SCALAR_HANDLERS.get(name)
-    if handler is None:
-        known = sorted(SCALAR_HANDLERS.keys())
+    listings = {s.name: s for s in describe_mask_strategies()}
+    listing = listings.get(name)
+    if listing is None:
+        known = sorted(listings)
         if state.mode is OutputMode.json:
             emit_json(
                 state,
@@ -134,17 +133,13 @@ def _strategies_inspect(
                 "list strategies with",
                 code("decoy list strategies") + ".",
             )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
-    cls = type(handler)
-    # First non-blank line of the handler class docstring -- true facts only.
-    class_doc = (cls.__doc__ or "").strip()
-    summary = class_doc.splitlines()[0].strip() if class_doc else ""
-
+    summary = listing.summary
     record = {
         "name": name,
-        "class": cls.__name__,
-        "module": cls.__module__,
+        "class": listing.class_name,
+        "module": listing.module,
         "summary": summary,
     }
 
@@ -161,8 +156,8 @@ def _strategies_inspect(
     state.console.print(accent(f"Strategy: {name}"))
     table = make_table("Field", "Value")
     table.add_row("name", name)
-    table.add_row("class", cls.__name__)
-    table.add_row("module", cls.__module__)
+    table.add_row("class", listing.class_name)
+    table.add_row("module", listing.module)
     if summary:
         table.add_row("summary", summary)
     state.console.print(table)
@@ -191,7 +186,7 @@ def _providers_list(
         False, "--verbose", "-v", help="Enable debug-level CLI logs on stderr."
     ),
 ) -> None:
-    """List every registered generation provider in the engine."""
+    """List every registered provider, used by mask `provider:` columns and generate `type: provider` columns."""
     state = setup_output(json_, quiet, verbose)
 
     # Read the REAL engine registry at runtime.
@@ -243,6 +238,138 @@ def _providers_list(
         hint("Tip:"),
         "inspect one with",
         code("decoy show provider <name>") + ".",
+        "Providers serve mask",
+        code("provider:"),
+        "columns and generate",
+        code("type: provider"),
+        "columns. For",
+        code("type: faker"),
+        "use",
+        code("decoy list faker-types") + ".",
+    )
+
+
+# ---------------------------------------------------------------------------
+# generate catalog readers (dispatched from `decoy list generate-types` / `faker-types`)
+# ---------------------------------------------------------------------------
+
+
+def _generate_types_list(json_: bool, quiet: bool, verbose: bool) -> None:
+    """List every generate column type with its options, from the engine's live catalog."""
+    state = setup_output(json_, quiet, verbose)
+
+    from decoy.cli.gen import common_options, type_entries
+
+    entries = type_entries()
+    common = list(common_options())
+
+    if state.mode is OutputMode.json:
+        emit_json(
+            state,
+            {
+                "command": "list generate-types",
+                "status": "ok",
+                "count": len(entries),
+                "generate_types": entries,
+                "common_options": common,
+            },
+        )
+        return
+
+    if state.mode is OutputMode.quiet:
+        return
+
+    state.console.print(accent(f"Generate column types ({len(entries)}):"))
+    table = make_table("Type", "Required", "Optional")
+    for e in entries:
+        required = ", ".join(e["required"])
+        if e["one_of"]:
+            group = "one of: " + ", ".join(e["one_of"])
+            required = f"{required}; {group}" if required else group
+        table.add_row(e["type"], required or "none", ", ".join(e["optional"]) or "none")
+    state.console.print(table)
+    state.console.print()
+    state.console.print("Every type also accepts:", ", ".join(common) or "none")
+    state.console.print(
+        hint("Tip:"),
+        code("decoy explain generation"),
+        "shows the rules for each option.",
+    )
+
+
+def _faker_types_list(json_: bool, quiet: bool, verbose: bool) -> None:
+    """List every value a generate column's `faker_type` accepts, from the engine."""
+    state = setup_output(json_, quiet, verbose)
+
+    from decoy_engine import list_generate_faker_providers
+
+    names = list(list_generate_faker_providers())
+
+    if state.mode is OutputMode.json:
+        emit_json(
+            state,
+            {
+                "command": "list faker-types",
+                "status": "ok",
+                "count": len(names),
+                "faker_types": names,
+            },
+        )
+        return
+
+    if state.mode is OutputMode.quiet:
+        return
+
+    state.console.print(accent(f"Faker types ({len(names)}):"))
+    for name in names:
+        state.console.print(f"  {name}")
+    state.console.print()
+    state.console.print(
+        hint("Tip:"),
+        "use one as",
+        code("faker_type:"),
+        "on a generate column.",
+    )
+
+
+def _codesets_list(json_: bool, quiet: bool, verbose: bool) -> None:
+    """List every shipped code set a `lookup` column or the `code_set` strategy accepts."""
+    state = setup_output(json_, quiet, verbose)
+
+    from decoy_engine import code_set_catalog
+
+    catalog = code_set_catalog()
+
+    if state.mode is OutputMode.json:
+        emit_json(
+            state,
+            {
+                "command": "list codesets",
+                "status": "ok",
+                "count": len(catalog),
+                "codesets": [{"name": n, "description": d} for n, d in catalog.items()],
+            },
+        )
+        return
+
+    if state.mode is OutputMode.quiet:
+        return
+
+    state.console.print(accent(f"Code sets ({len(catalog)}):"))
+    table = make_table("Name", "Description")
+    for name, description in catalog.items():
+        table.add_row(name, description)
+    state.console.print(table)
+    state.console.print()
+    state.console.print(
+        hint("Tip:"),
+        "use one as",
+        code("codeset:"),
+        "on a",
+        code("type: lookup"),
+        "generate column, or as the mask",
+        code("code_set"),
+        "strategy.",
     )
 
 
@@ -288,7 +415,7 @@ def _providers_inspect(
                 "list providers with",
                 code("decoy list providers") + ".",
             )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     cap = registry.get_capabilities(name)
     record = {
@@ -351,10 +478,9 @@ def _checksums_list(
     """List every registered checksum scheme in the engine (SP-04)."""
     state = setup_output(json_, quiet, verbose)
 
-    # Read the REAL engine registry at runtime.
-    from decoy_engine.checksums import _KNOWN_SCHEMES
+    from decoy_engine.checksums import list_schemes
 
-    schemes = sorted(_KNOWN_SCHEMES)
+    schemes = list_schemes()
 
     if state.mode is OutputMode.json:
         emit_json(
@@ -404,10 +530,9 @@ def _validators_list(
     """List every registered job-level validator in the engine (SP-05)."""
     state = setup_output(json_, quiet, verbose)
 
-    # Read the REAL engine registry at runtime.
-    from decoy_engine.validators._registry import _REGISTRY
+    from decoy_engine.validators import list_validators
 
-    validator_names = sorted(_REGISTRY.keys())
+    validator_names = list_validators()
 
     if state.mode is OutputMode.json:
         emit_json(
@@ -489,7 +614,10 @@ def _resource_checks() -> list[dict]:
     try:
         r = _resources.resolve()
     except _resources.ResourceError as exc:
-        return [*extra, {"name": "resources", "kind": "soft", "status": "warn", "note": str(exc)}]
+        return [
+            *extra,
+            {"name": "resources", "kind": "soft", "status": "warn", "note": render(exc.shown)},
+        ]
     rows = (
         ("max-memory", f"{_resources.format_size(r.memory_bytes)} ({r.memory_source})"),
         ("threads", f"{r.threads} ({r.threads_source})"),
@@ -559,6 +687,11 @@ def doctor(
         checks.append({"name": pkg, "kind": "soft", "status": status, "note": note})
 
     checks.extend(_resource_checks())
+    from decoy.cli.io import leftover_scratch, scratch_doctor_row
+    from decoy.cli.models import doctor_rows
+
+    checks.extend(doctor_rows())
+    checks.append(scratch_doctor_row(leftover_scratch()))
 
     overall = "fail" if hard_failed else "pass"
 

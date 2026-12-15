@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from tests.e2e.test_tokenize_cli import _TOKENIZE_COLS
 from tests.e2e.test_tokenize_cli import _pipeline as _tokenize_pipeline
 
@@ -109,7 +109,7 @@ def test_a_vault_that_aliases_a_target_is_refused_before_any_folder(
     _no_source_read(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "b/tok.csv")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "layout.output_path_collision" in result.output
     assert _files(root) == before
 
@@ -121,7 +121,7 @@ def test_a_target_escaping_dir_is_refused_before_any_folder(
     _no_source_read(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "v.db")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "layout.output_path_escapes" in result.output
     assert _files(root) == before
 
@@ -136,7 +136,7 @@ def test_a_dir_that_is_a_file_is_refused_with_the_exact_envelope(
     _no_source_read(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "v.db", "--json")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     doc = json.loads(result.stdout)
     assert doc["status"] == "error"
     assert doc["code"] == "layout.output_dir_unusable"
@@ -165,7 +165,7 @@ def test_a_refusal_carries_its_code_and_every_finding_in_json(
 
     root = _project(tmp_path)
     result = _tokenize(root, monkeypatch, "--out-dir", "b", "--vault", "b/tok.csv", "--json")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     doc = json.loads(result.stdout)
     assert doc["code"] == "layout.output_path_collision"
     assert doc["error_kind"] == "validation"
@@ -195,7 +195,7 @@ def _engine_must_not_run(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _refused(result: Any, root: Path, before: set[str]) -> None:
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "layout.output_path_collision" in result.output
     assert _files(root) == before
 
@@ -211,7 +211,7 @@ def test_project_route_refuses_two_targets_on_one_path(
     _engine_must_not_run(monkeypatch)
     before = _files(root)
     result = _tokenize(root, monkeypatch, "--vault", "v.db")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "target_shared_destination" in result.output
     assert "targets.people.path" in result.output and "targets.people_b.path" in result.output
     assert "layout.output_path_collision" not in result.output
@@ -265,8 +265,9 @@ def test_project_route_with_distinct_absolute_targets_still_runs(
 def test_equal_targets_no_table_writes_are_refused(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, out_dir: bool
 ) -> None:
-    # Every file target takes part, as in `decoy run` and `decoy validate`. The spare targets
-    # share the real target's folder, so the collision is the first layout finding.
+    # Engine 0.28.6 refuses a target that no table writes (`target_table_unknown`) in its schema
+    # check, which tokenize runs before its layout check. Two such targets on one path are
+    # therefore refused for the unknown table, not for the shared path.
     root = _project(tmp_path)
     cfg = root / "pipelines" / "orders" / "pipeline.yaml"
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
@@ -278,9 +279,10 @@ def test_equal_targets_no_table_writes_are_refused(
     _engine_must_not_run(monkeypatch)
     before = _files(root)
     args = ("--out-dir", "b") if out_dir else ()
-    _refused(
-        _tokenize(root, monkeypatch, *args, "--vault", str(tmp_path / "vault.db")), root, before
-    )
+    result = _tokenize(root, monkeypatch, *args, "--vault", str(tmp_path / "vault.db"))
+    assert result.exit_code == EXIT_INPUT
+    assert "target_table_unknown" in result.output
+    assert _files(root) == before
 
 
 @pytest.mark.parametrize("out_dir", [False, True], ids=["project", "out-dir"])

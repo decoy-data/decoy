@@ -1,0 +1,9 @@
+# The one source of the egress constants for the QA sandboxes (plan 10a.1). The argv table in
+# scripts/qa/sandbox/argv.py builds every address and port from this file. squid.conf and
+# pf.qa.conf stay plain stock files, and a guard test proves they equal these values.
+proxy_port = 3128
+linux_subnet = "10.89.7.0/24"
+mac_subnet = "192.168.64.0/24"
+mac_proxy_address = "192.168.64.1"
+model_host = "api.anthropic.com"
+model_port = 443

@@ -1,0 +1,15 @@
+{
+ "sentry_id": "fresh-dir-exempt",
+ "created_in": "CLI-REL-S0a2",
+ "entries": {
+  "_fresh_dir": {
+   "reason": "the one place a release output directory is made and checked"
+  },
+  "pack_stage": {
+   "reason": "writes one tar file, never into a directory that may hold old files"
+  },
+  "stage": {
+   "reason": "assemble_stage deletes and rebuilds the stage directory before it writes"
+  }
+ }
+}

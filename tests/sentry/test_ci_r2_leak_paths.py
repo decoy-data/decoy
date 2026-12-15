@@ -26,7 +26,7 @@ from tests.ci_support import (
     write_clean_pipeline,
 )
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME
 
 CANARY_TABLE = "ENGINETABLE_e3c71b90"
 ROOT_MARK = "leakroot_r2_4f8a"
@@ -160,7 +160,7 @@ def test_symlink_loop_target_is_a_fixed_refusal_not_a_traceback(
     repo = _hostile_root(tmp_path)
     before = _snapshot(repo)
     proc = run_patched(repo, "", "--format", "json", flag, target)
-    assert proc.returncode == EXIT_USAGE, (proc.returncode, proc.stderr[-400:])
+    assert proc.returncode == EXIT_INPUT, (proc.returncode, proc.stderr[-400:])
     assert "Traceback" not in proc.stderr and "Error" not in proc.stderr
     assert proc.stdout == ""
     assert proc.stderr.startswith("error: ") and proc.stderr.count("\n") == 1
@@ -171,7 +171,7 @@ def test_symlink_loop_target_is_a_fixed_refusal_not_a_traceback(
 def test_overlong_path_component_is_a_fixed_refusal(tmp_path: Path, flag: str) -> None:
     repo = _repo(tmp_path)
     proc = run_patched(repo, "", "--format", "json", flag, "x" * 5000 + "/r.json")
-    assert proc.returncode == EXIT_USAGE, (proc.returncode, proc.stderr[-400:])
+    assert proc.returncode == EXIT_INPUT, (proc.returncode, proc.stderr[-400:])
     assert "Traceback" not in proc.stderr
     assert ROOT_MARK not in proc.stderr and str(tmp_path) not in proc.stderr
 
@@ -189,7 +189,7 @@ def _boom(self, *a, **k):
 Path.resolve = _boom
 """
     proc = run_patched(repo, patch, "--format", "json", flag, "poison/r.json")
-    assert proc.returncode == EXIT_USAGE, (proc.returncode, proc.stderr[-400:])
+    assert proc.returncode == EXIT_INPUT, (proc.returncode, proc.stderr[-400:])
     assert "Traceback" not in proc.stderr
     assert ROOT_MARK not in proc.stderr and str(tmp_path) not in proc.stderr
 
@@ -214,7 +214,7 @@ def test_failed_debug_log_flush_never_masks_a_worse_exit(tmp_path: Path) -> None
     write(repo, MANIFEST_NAME, "schema_version: nope\n")  # refused -> usage exit
     commit_all(repo)
     proc = run_patched(repo, _FLUSH_FAILS, "--format", "json", "--unsafe-debug-log", "dbg.txt")
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert "was written" not in proc.stderr
     assert "could not write the debug log" in proc.stderr
 

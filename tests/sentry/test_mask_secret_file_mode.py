@@ -33,7 +33,7 @@ from typer.testing import CliRunner
 from decoy import _mask_secret
 from decoy.__main__ import app
 from decoy._mask_secret_guidance import SECRET_REMEDIES
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 pytest.importorskip("cryptography")
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the mode check is POSIX only")
@@ -102,21 +102,28 @@ def _argv(surface: str, root: Path, ref: str, written: tuple[Path, Path] | None)
     raise AssertionError(f"no argv for surface {surface!r}")
 
 
-# Each place that admits a `file:` secret (a call to `admitted_key_provider`, keyed
-# `file::function::ordinal` and derived from the AST below) to the surface ids that exercise it
-# through the CLI, or the test functions in this module that exercise it through `decoy.mask()`.
+# Each place that admits a `file:` secret (a call to `admitted_key_provider` or
+# `admitted_prepared_secret`, keyed `file::function::ordinal` and derived from the AST below) to the
+# surface ids that exercise it through the CLI, or the test functions in this module that exercise
+# it through `decoy.mask()`.
 ADMISSION_SITES: dict[str, tuple[str, ...]] = {
     "cli/run/_prepare.py::prepare::1": ("run", "run_chunked"),
     "cli/tokenize.py::tokenize::1": ("tokenize",),
     "cli/unmask.py::unmask::1": ("unmask",),
-    "cli/report.py::_vault::1": ("report_vault",),
+    "cli/reports/_vault.py::_open::1": ("report_vault",),
     "api.py::mask::1": (
         "test_api_mask_refuses_an_unsafe_file",
         "test_api_mask_reads_the_checked_descriptor",
     ),
 }
 _SRC = Path(__file__).resolve().parents[2] / "src" / "decoy"
-_ADMITTER = "decoy._mask_secret.admitted_key_provider"
+# The one admission (`_mask_secret._admitted`) has two views: the provider and the prepared secret.
+_ADMITTERS = frozenset(
+    {
+        "decoy._mask_secret.admitted_key_provider",
+        "decoy._mask_secret.admitted_prepared_secret",
+    }
+)
 
 
 def admission_sites(files: Mapping[str, str]) -> list[str]:
@@ -125,7 +132,7 @@ def admission_sites(files: Mapping[str, str]) -> list[str]:
     for rel in sorted(files):
         seen: dict[str, int] = {}
         for site in sites(ast.parse(files[rel])):
-            if isinstance(site.node, ast.Call) and site.name == _ADMITTER:
+            if isinstance(site.node, ast.Call) and site.name in _ADMITTERS:
                 n = seen[site.scope] = seen.get(site.scope, 0) + 1
                 found.append(f"{rel}::{site.scope}::{n}")
     return found
@@ -172,7 +179,7 @@ def _no_output(root: Path) -> None:
 
 
 def _assert_refused(result, root: Path) -> None:
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert " ".join(UNSAFE_TEXT.split()) in " ".join(result.output.split())
     assert "Traceback" not in result.output
     _no_output(root)
@@ -190,7 +197,7 @@ def test_unsafe_mode_is_refused_with_no_output(
     argv = _argv(surface, root, f"{scheme}:{key}", written)
     _assert_refused(runner.invoke(app, argv), root)
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert json.loads(result.stdout)["error"] == UNSAFE_TEXT
     _no_output(root)
 
@@ -433,7 +440,7 @@ _SEEDED_ADMIT = (
 # (exit 1, constant text). On b9fd22db `report vault` already did; `unmask` reached its engine
 # entry first and printed `unmask failed: AttributeError` (exit 3). The guard keeps the CLI's
 # own file check from parsing the list (last round's crash in `_file_ref_locator`).
-_LIST_SETTINGS_EXIT = {"unmask": EXIT_USAGE, "report_vault": EXIT_USAGE}
+_LIST_SETTINGS_EXIT = {"unmask": EXIT_INPUT, "report_vault": EXIT_INPUT}
 
 
 @pytest.mark.parametrize("surface", ["unmask", "report_vault"])

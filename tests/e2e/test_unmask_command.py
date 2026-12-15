@@ -19,7 +19,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET_REF, with_mask_secret
 
@@ -90,9 +90,7 @@ def _assert_census_complete(config: Path, masked: Path, out: Path, *args: str) -
     real = [e for e in entries if e["status"] != "table_missing"]
     missing = [e for e in entries if e["status"] == "table_missing"]
 
-    plain_res = runner.invoke(
-        app, ["unmask", str(config), str(masked), "-o", str(out), *args]
-    )
+    plain_res = runner.invoke(app, ["unmask", str(config), str(masked), "-o", str(out), *args])
     assert plain_res.exit_code == 0, plain_res.output
     counts = _displayed_counts(plain_res.output)
 
@@ -223,7 +221,7 @@ class TestUnmaskErrors:
         masked = tmp_path / "masked.csv"
         masked.write_text("a\n1\n", encoding="utf-8")
         result = runner.invoke(app, ["unmask", str(bad), str(masked)])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
 
     def test_ambiguous_table_requires_flag(self, tmp_path: Path) -> None:
         cfg_path = _run_mask(tmp_path)
@@ -250,7 +248,7 @@ class TestUnmaskErrors:
         two_tables = tmp_path / "two.yaml"
         two_tables.write_text(yaml.safe_dump(cfg), encoding="utf-8")
         result = runner.invoke(app, ["unmask", str(two_tables), str(tmp_path / "masked.csv")])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "--table" in result.output
 
     def test_explicit_table_flag_resolves_ambiguity(self, tmp_path: Path) -> None:
@@ -276,11 +274,11 @@ class TestUnmaskErrors:
             app,
             ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "--table", "nope"],
         )
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
 
 
 class TestUnmaskVaultError:
-    """The CLI must map typed VaultError to EXIT_USAGE, not EXIT_RUNTIME."""
+    """The CLI must map typed VaultError to EXIT_INPUT, not EXIT_RUNTIME."""
 
     def _minimal_setup(self, tmp_path: Path) -> tuple[Path, Path, Path]:
         """Return (cfg_path, masked_path, vault_path) with minimum valid inputs."""
@@ -323,9 +321,7 @@ class TestUnmaskVaultError:
 
         return cfg_path, masked, vault_path
 
-    def test_vault_protocol_version_mismatch_exits_usage(
-        self, tmp_path: Path
-    ) -> None:
+    def test_vault_protocol_version_mismatch_exits_usage(self, tmp_path: Path) -> None:
         from decoy_engine import VaultError
 
         cfg_path, masked, vault_path = self._minimal_setup(tmp_path)
@@ -348,9 +344,8 @@ class TestUnmaskVaultError:
                 ],
             )
 
-        assert result.exit_code == EXIT_USAGE, (
-            f"Expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. "
-            f"output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"Expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         combined = (result.output or "") + (result.stderr if hasattr(result, "stderr") else "")
         assert "version" in combined.lower() or "mismatch" in combined.lower(), (
@@ -360,9 +355,7 @@ class TestUnmaskVaultError:
             f"Expected migration hint in output, got: {combined!r}"
         )
 
-    def test_vault_protocol_version_mismatch_json_exits_usage(
-        self, tmp_path: Path
-    ) -> None:
+    def test_vault_protocol_version_mismatch_json_exits_usage(self, tmp_path: Path) -> None:
         from decoy_engine import VaultError
 
         cfg_path, masked, vault_path = self._minimal_setup(tmp_path)
@@ -386,9 +379,8 @@ class TestUnmaskVaultError:
                 ],
             )
 
-        assert result.exit_code == EXIT_USAGE, (
-            f"Expected EXIT_USAGE ({EXIT_USAGE}), got {result.exit_code}. "
-            f"output={result.output!r}"
+        assert result.exit_code == EXIT_INPUT, (
+            f"Expected EXIT_INPUT ({EXIT_INPUT}), got {result.exit_code}. output={result.output!r}"
         )
         payload = json.loads(result.output)
         assert payload["status"] == "error"
@@ -399,25 +391,29 @@ class TestUnmaskVaultError:
     def test_engine_install_line_keeps_its_bracketed_extra(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        # Real engine path: with cryptography.fernet unimportable, load_vault
-        # raises vault_crypto_not_installed whose message ends in
-        # `pip install 'decoy-engine[vault]'`. The error print must not hand
-        # that to Rich's markup parser, which drops `[vault]` as a tag.
-        import sys
+        # A vault_crypto_not_installed message that ends in `pip install 'decoy-engine[vault]'`.
+        # The error print must not hand that to Rich's markup parser, which drops `[vault]` as a
+        # tag. Engine 0.28.5 no longer words its own message that way (the vault uses PyNaCl, a
+        # base dependency), so the engine call is patched to raise the old text.
+        from decoy_engine import VaultError
+
+        def _raise(*_args: object, **_kwargs: object) -> None:
+            raise VaultError(
+                code="vault_crypto_not_installed",
+                message="the vault needs a package; run pip install 'decoy-engine[vault]'",
+            )
 
         cfg_path, masked, vault_path = self._minimal_setup(tmp_path)
-        monkeypatch.setitem(sys.modules, "cryptography.fernet", None)
+        monkeypatch.setattr("decoy_engine.unmask_pipeline", _raise)
         result = runner.invoke(
             app, ["unmask", str(cfg_path), str(masked), "--vault", str(vault_path)]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         flat = _flatten(result.output)
         assert "vault_crypto_not_installed" in flat, flat
         assert "decoy-engine[vault]" in flat, flat
 
-    def test_other_vault_error_code_exits_usage(
-        self, tmp_path: Path
-    ) -> None:
+    def test_other_vault_error_code_exits_usage(self, tmp_path: Path) -> None:
         from decoy_engine import VaultError
 
         cfg_path, masked, vault_path = self._minimal_setup(tmp_path)
@@ -440,8 +436,8 @@ class TestUnmaskVaultError:
                 ],
             )
 
-        assert result.exit_code == EXIT_USAGE, (
-            f"Expected EXIT_USAGE ({EXIT_USAGE}) for vault_decrypt_failed, "
+        assert result.exit_code == EXIT_INPUT, (
+            f"Expected EXIT_INPUT ({EXIT_INPUT}) for vault_decrypt_failed, "
             f"got {result.exit_code}. output={result.output!r}"
         )
 
@@ -479,7 +475,7 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
     ) -> None:
         out_cfg = tmp_path / "pipeline.yaml"
         init_result = runner.invoke(
-            app, ["init", str(csv_with_pan), "--output", str(out_cfg), "--quiet"]
+            app, ["init", str(csv_with_pan), "--has-header", "--output", str(out_cfg), "--quiet"]
         )
         assert init_result.exit_code == 0, init_result.output
         # `decoy unmask` reads the secret from the YAML ref, so the run uses it too.
@@ -517,7 +513,11 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
         # And the round trip is real: the scaffolded PAN column comes back exactly.
         original = pd.read_csv(csv_with_pan, dtype=str)
         recovered = pd.read_csv(out, dtype=str)
-        pan = next(c for c in original.columns if c in recovered.columns and original[c].str.isdigit().all())
+        pan = next(
+            c
+            for c in original.columns
+            if c in recovered.columns and original[c].str.isdigit().all()
+        )
         assert list(recovered[pan]) == list(original[pan])
 
     def test_no_secret_unmask_of_the_scaffold_refuses_with_the_registered_code(
@@ -526,9 +526,15 @@ class TestUnmaskConsoleSurfacesReversedUnverified:
         """The job_seed reversal this class used to exercise no longer exists:
         without a secret the scaffold's keyed run is refused before any output."""
         out_cfg = tmp_path / "pipeline.yaml"
-        assert runner.invoke(app, ["init", str(csv_with_pan), "--output", str(out_cfg), "--quiet"]).exit_code == 0
+        assert (
+            runner.invoke(
+                app,
+                ["init", str(csv_with_pan), "--has-header", "--output", str(out_cfg), "--quiet"],
+            ).exit_code
+            == 0
+        )
         run_result = runner.invoke(app, ["run", str(out_cfg)])
-        assert run_result.exit_code == EXIT_USAGE, run_result.output
+        assert run_result.exit_code == EXIT_INPUT, run_result.output
         assert "keyed_strategy_requires_secret" in run_result.output
         assert not list(tmp_path.rglob("accounts.masked.csv"))
 
@@ -540,9 +546,9 @@ def _multitable_cfg(tmp_path: Path) -> tuple[Path, Path]:
     so unmasking the accounts file alone yields a `table_missing` pseudo-entry
     for orders. Returns (config_path, masked_accounts_path)."""
     src = tmp_path / "acc.csv"
-    pd.DataFrame(
-        {"card": ["4111111111111111", "4012888888881881", "5500005555555559"]}
-    ).to_csv(src, index=False)
+    pd.DataFrame({"card": ["4111111111111111", "4012888888881881", "5500005555555559"]}).to_csv(
+        src, index=False
+    )
     masked = tmp_path / "acc.masked.csv"
     cfg = {
         "version": 2,
@@ -572,9 +578,7 @@ def _multitable_cfg(tmp_path: Path) -> tuple[Path, Path]:
                 ],
             },
         ],
-        "targets": {
-            "accounts": {"type": "file", "format": "csv", "path": str(masked)}
-        },
+        "targets": {"accounts": {"type": "file", "format": "csv", "path": str(masked)}},
     }
     cfg_path = tmp_path / "pipeline.yaml"
     cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
@@ -597,9 +601,7 @@ class TestUnmaskSummaryIsCompleteCensus:
     ) -> None:
         cfg_path, masked = _multitable_cfg(tmp_path)
         out = tmp_path / "recovered.csv"
-        plain = _assert_census_complete(
-            cfg_path, masked, out, "--table", "accounts"
-        )
+        plain = _assert_census_complete(cfg_path, masked, out, "--table", "accounts")
         flat = _flatten(plain)
         # The absent table is surfaced as its OWN clause, never counted as a
         # column, and its note names the table (not the "*" placeholder).
@@ -631,43 +633,45 @@ class TestUnmaskSummaryIsCompleteCensus:
                         ],
                     }
                 ],
-                "targets": {
-                    "accounts": {"type": "file", "format": "csv", "path": str(out)}
-                },
+                "targets": {"accounts": {"type": "file", "format": "csv", "path": str(out)}},
             }
 
         src1 = tmp_path / "in1.csv"
-        pd.DataFrame({"email": [f"user{i}@x.com" for i in range(10)]}).to_csv(
-            src1, index=False
-        )
+        pd.DataFrame({"email": [f"user{i}@x.com" for i in range(10)]}).to_csv(src1, index=False)
         out1 = tmp_path / "out1.csv"
         cfg1 = tmp_path / "cfg1.yaml"
         cfg1.write_text(yaml.safe_dump(_cfg(src1, out1)), encoding="utf-8")
         vault_a = tmp_path / "vaultA.bin"
-        assert (
-            runner.invoke(app, ["run", str(cfg1), "--vault", str(vault_a)]).exit_code
-            == 0
-        )
+        assert runner.invoke(app, ["run", str(cfg1), "--vault", str(vault_a)]).exit_code == 0
 
         src2 = tmp_path / "in2.csv"
-        pd.DataFrame({"email": [f"alt{i}@x.com" for i in range(10)]}).to_csv(
-            src2, index=False
-        )
+        pd.DataFrame({"email": [f"alt{i}@x.com" for i in range(10)]}).to_csv(src2, index=False)
         out2 = tmp_path / "out2.csv"
         cfg2 = tmp_path / "cfg2.yaml"
         cfg2.write_text(yaml.safe_dump(_cfg(src2, out2)), encoding="utf-8")
         vault_b = tmp_path / "vaultB.bin"
-        assert (
-            runner.invoke(app, ["run", str(cfg2), "--vault", str(vault_b)]).exit_code
-            == 0
-        )
+        assert runner.invoke(app, ["run", str(cfg2), "--vault", str(vault_b)]).exit_code == 0
 
         out = tmp_path / "recovered.csv"
-        plain = _assert_census_complete(
-            cfg1, out1, out, "--vault", str(vault_b)
-        )
+        plain = _assert_census_complete(cfg1, out1, out, "--vault", str(vault_b))
         flat = _flatten(plain)
         # The vault_miss column is counted (not dropped to nowhere) and noted.
         assert "1 vault-miss" in flat, flat
         assert "0 column(s) reversed" in flat, flat
         assert "note: email:" in flat, flat
+
+
+class TestUnmaskArchiveTarget:
+    def test_zip_member_is_owner_only(self, tmp_path: Path) -> None:
+        import zipfile
+
+        cfg_path = _run_mask(tmp_path)
+        out = tmp_path / "recovered.csv.zip"
+        result = runner.invoke(
+            app, ["unmask", str(cfg_path), str(tmp_path / "masked.csv"), "--output", str(out)]
+        )
+        assert result.exit_code == 0, result.output
+        with zipfile.ZipFile(out) as archive:
+            (info,) = archive.infolist()
+            assert info.filename == "recovered.csv"
+            assert (info.external_attr >> 16) & 0o777 == 0o600

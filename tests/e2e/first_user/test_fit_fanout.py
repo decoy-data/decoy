@@ -15,7 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 
 runner = CliRunner()
 
@@ -100,7 +100,7 @@ class TestFitFanout:
         src = _visits_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "-o", str(out), "--fanout", "nosuch"])
-        assert result.exit_code == EXIT_USAGE
+        assert result.exit_code == EXIT_INPUT
         assert "nosuch" in result.output
         assert not out.exists()
 
@@ -112,8 +112,8 @@ class TestFitFanout:
         def _boom(*a: object, **k: object) -> None:
             raise AssertionError("the CSV was read")
 
-        monkeypatch.setattr("decoy.cli.fit.read_fit_csv", _boom)
-        monkeypatch.setattr("decoy.cli.fit.fit_exact_snapshot", _boom)
+        monkeypatch.setattr("decoy.cli.fit._command.read_fit_csv", _boom)
+        monkeypatch.setattr("decoy.cli.fit._command.fit_exact_snapshot", _boom)
         result = runner.invoke(
             app,
             [

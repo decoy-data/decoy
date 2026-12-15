@@ -18,7 +18,7 @@ import yaml
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_USAGE
 
 runner = CliRunner()
 _WIDE = {"COLUMNS": "10000"}
@@ -34,7 +34,7 @@ def _cond_rows() -> tuple[list[str], list[str]]:
     kids: list[str] = []
     for i, weight in enumerate(_PARENT_WEIGHTS, start=1):
         for j, share in enumerate((6, 3, 1)):
-            count = weight * 60 * share // 10
+            count = max(weight * 60 * share // 10, 10)  # the engine floors a cell under 10 rows
             parents += [f"SENTP{i:02d}"] * count
             kids += [f"SENTK{(i + j) % 6 + 1}"] * count
     return parents, kids
@@ -79,7 +79,7 @@ def test_at9_default_cap_warns_once_on_stderr(tmp_path: Path) -> None:
     assert err.count("warning:") == 1, err
     # The snapshot stores a pair sorted by name, and the line names it that way.
     assert "joint kid x parent: 36 combinations, 25 kept; 11 dropped by the cell cap" in err
-    assert "366 rows in all fall outside the kept ones" in err
+    assert "370 rows in all fall outside the kept ones" in err
     assert "Raise --joint-max-cells (at most 1000) to keep the 11." in err
     assert out.exists()
     _no_markers(result.stdout, _stderr(result))
@@ -94,7 +94,7 @@ def test_at9_default_cap_warning_in_json(tmp_path: Path) -> None:
     detail = warnings[0]["detail"]
     assert detail["cell_count"] == 36 and detail["cells_kept"] == 25
     assert detail["cap_dropped"] == 11 and detail["policy_dropped"] == 0
-    assert detail["other_count"] == 366
+    assert detail["other_count"] == 370
     _no_markers(result.stdout)
 
 
@@ -118,9 +118,9 @@ def test_at9_raised_cap_keeps_every_cell_and_warns_nothing(tmp_path: Path) -> No
 # --- AT-10: usage order and the bound -----------------------------------------------
 
 
-def _refused(tmp_path: Path, code: str, *args: str) -> None:
+def _refused(tmp_path: Path, code: str, *args: str, exit_code: int = EXIT_INPUT) -> None:
     result, out = _fit(tmp_path, *args, "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == exit_code, result.output
     payload = json.loads(result.stdout)
     assert payload["status"] == "error" and payload["code"] == code, payload
     assert not out.exists()
@@ -150,22 +150,33 @@ def test_at10_non_ascii_digit_forms_are_refused(tmp_path: Path, bad: str) -> Non
 
 
 def test_at10_cap_needs_joint(tmp_path: Path) -> None:
-    _refused(tmp_path, "fit_joint_max_cells_needs_joint", "--joint-max-cells", "36")
+    _refused(
+        tmp_path, "fit_joint_max_cells_needs_joint", "--joint-max-cells", "36", exit_code=EXIT_USAGE
+    )
 
 
 def test_at10_cap_needs_joint_also_with_epsilon(tmp_path: Path) -> None:
     args = ("--joint-max-cells", "36", "--epsilon", "1.0", "--delta", "1e-6", "--dp-text", "kid")
-    _refused(tmp_path, "fit_joint_max_cells_needs_joint", *args)
+    _refused(tmp_path, "fit_joint_max_cells_needs_joint", *args, exit_code=EXIT_USAGE)
 
 
 def test_at10_joint_with_epsilon_keeps_its_refusal(tmp_path: Path) -> None:
     args = ("--joint", "parent,kid", "--joint-max-cells", "36", "--epsilon", "1.0")
-    _refused(tmp_path, "dp_mode_joint_unsupported", *args, "--delta", "1e-6", "--dp-text", "kid")
+    _refused(
+        tmp_path,
+        "dp_mode_joint_unsupported",
+        *args,
+        "--delta",
+        "1e-6",
+        "--dp-text",
+        "kid",
+        exit_code=EXIT_USAGE,
+    )
 
 
 def test_at10_human_error_names_the_code(tmp_path: Path) -> None:
     result, _ = _fit(tmp_path, "--joint", "parent,kid", "--joint-max-cells", "0")
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "contingency_top_k_invalid" in _flat(_stderr(result))
     assert "Traceback" not in result.output
 
@@ -191,7 +202,7 @@ def _numeric_fit(folder: Path, *extra: str) -> tuple[Result, Path]:
 
 def test_at10_raised_cap_on_a_numeric_column_is_refused_in_json(tmp_path: Path) -> None:
     result, out = _numeric_fit(tmp_path, "--json")
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     payload = json.loads(result.stdout)
     assert payload["status"] == "error" and payload["code"] == "contingency_top_k_kind_unsupported"
     assert not out.exists()
@@ -199,7 +210,7 @@ def test_at10_raised_cap_on_a_numeric_column_is_refused_in_json(tmp_path: Path) 
 
 def test_at10_raised_cap_on_a_numeric_column_names_the_code_in_human_mode(tmp_path: Path) -> None:
     result, out = _numeric_fit(tmp_path)
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "contingency_top_k_kind_unsupported" in _flat(_stderr(result))
     assert "Traceback" not in result.output
     assert not out.exists()

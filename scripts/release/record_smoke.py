@@ -1,7 +1,7 @@
 """Append one canonical-smoke row to `docs/release/smoke-log.md` (REL-GATE design note 6).
 
     python scripts/release/record_smoke.py summary.json --candidate dist/candidate.json \\
-        --run https://github.com/louiskeep/decoy/actions/runs/123 --note "first 1.0.0 candidate"
+        --run https://github.com/decoy-data/decoy/actions/runs/123 --note "first 1.0.0 candidate"
 
 The summary is what `packaging_tools/smoke_install.py --from-dist` printed. A row is written only
 when the summary is green, its schema major is known, every field has its exact type, and it
@@ -28,14 +28,13 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from packaging_tools.candidate import (  # noqa: E402
-    GATED_TARGETS,
     SMOKE_STEPS,
     SUMMARY_SCHEMA,
+    identity_matches,
     read_candidate,
+    release_targets,
     strict_json,
 )
-
-from decoy.distribution.targets import SUPPORTED_TARGETS  # noqa: E402
 
 LOG = ROOT / "docs" / "release" / "smoke-log.md"
 CANONICAL_HEADING = "## Release candidate smoke"
@@ -55,7 +54,7 @@ _URL = re.compile(r"https://[A-Za-z0-9.-]+(?:/[A-Za-z0-9._~%/-]*)?")
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # The log is public and a summary is untrusted input: a platform cell is a supported,
 # ungated target tag, never a host or user name.
-PLATFORMS = frozenset(SUPPORTED_TARGETS) - frozenset(GATED_TARGETS)
+PLATFORMS = release_targets()
 
 
 class Refused(Exception):
@@ -95,10 +94,11 @@ def check_green(summary: dict[str, Any]) -> None:
 
 
 def check_match(summary: dict[str, Any], record: dict[str, str]) -> None:
-    if (
-        summary["cli_version"] != record["cli_version"]
-        or summary["sha256sums_sha256"] != record["sha256sums_sha256"]
-        or f"v{summary['engine_version']}" != record["engine_tag"]
+    if not identity_matches(
+        record,
+        cli_version=summary["cli_version"],
+        engine_version=summary["engine_version"],
+        sha256sums_sha256=summary["sha256sums_sha256"],
     ):
         raise Refused("smoke_candidate_mismatch")
 

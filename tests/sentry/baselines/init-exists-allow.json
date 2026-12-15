@@ -1,0 +1,12 @@
+{
+ "sentry_id": "init-exists-allow",
+ "created_in": "INIT-SCAN-SCAFFOLD-C3a",
+ "entries": {
+  "gen/_scaffold.py::_new_folders": {
+   "reason": "Lists the folders it created so a failed scaffold can roll them back; not an overwrite decision."
+  },
+  "project/_scaffold.py::_check_member_output": {
+   "reason": "Finds the nearest folder that exists to place a member; not an overwrite decision."
+  }
+ }
+}

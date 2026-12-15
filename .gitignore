@@ -18,3 +18,6 @@ decoy_demo/
 decoy_demo/
 test_demo_dir/
 .decoy/
+.hypothesis/
+*.key
+*.enc

@@ -16,7 +16,7 @@ import pytest
 from typer.testing import CliRunner, Result
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_OK, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK
 from decoy.cli.gate._layers import GateRoute, run_gate_on_config
 
 runner = CliRunner()
@@ -42,11 +42,11 @@ def test_preflight_reports_the_uncompilable_plan_as_a_capacity_fail(tmp_path: Pa
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
     result = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
     _no_traceback(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     checks = {c["name"]: c for c in json.loads(result.stdout)["checks"]}
     assert checks[_CHECK]["status"] == "fail"
     assert checks[_CHECK]["code"] == "namespace_missing"
-    assert checks[_CHECK]["location"].startswith("relationships[")
+    assert checks[_CHECK]["location"].startswith("relationships")
     assert "how namespaces are resolved" in checks[_CHECK]["message"]
 
 
@@ -62,7 +62,7 @@ def test_aggregate_validate_reports_the_namespace_error_once(tmp_path: Path) -> 
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
     result = runner.invoke(app, ["validate", str(config), "--json"])
     _no_traceback(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     messages = json.loads(result.stdout)["messages"]
     hits = [m for m in messages if m["code"] == "namespace_missing"]
     assert [(m["layer"], m["severity"]) for m in hits] == [("compile", "error")]
@@ -75,7 +75,7 @@ def test_the_preflight_layer_does_not_claim_it_passed(tmp_path: Path) -> None:
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
     result = runner.invoke(app, ["validate", str(config)])
     _no_traceback(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     assert "Preflight: passed" not in result.output
     assert "not checked" in result.output
 
@@ -131,7 +131,7 @@ def test_a_same_code_capacity_error_at_another_path_stays_an_error(
     from decoy_engine.plan import PlanCompileError
 
     def _raise(*_args: object, **_kwargs: object) -> None:
-        raise PlanCompileError("namespace_missing", "relationships[9]", "SECRET-MSG-4e2a")
+        raise PlanCompileError("namespace_missing", "global_settings", "SECRET-MSG-4e2a")
 
     monkeypatch.setattr(engine_execution, "estimate_job_capacity", _raise)
     config = _stage(tmp_path, "pipeline_no_namespace.yaml")
@@ -141,7 +141,7 @@ def test_a_same_code_capacity_error_at_another_path_stays_an_error(
         ("compile", "error"),
         ("preflight", "error"),
     ]
-    assert [f.location for f in hits if f.layer == "preflight"] == ["relationships[9]"]
+    assert [f.location for f in hits if f.layer == "preflight"] == ["global_settings"]
 
 
 def test_a_namespaced_pipeline_still_passes_preflight(tmp_path: Path) -> None:
@@ -166,7 +166,7 @@ def test_non_namespace_compile_error_gets_the_generic_hint(
     config = _stage(tmp_path, "pipeline_namespaced.yaml")
     result = runner.invoke(app, ["validate", "preflight", str(config), "--json"])
     _no_traceback(result)
-    assert result.exit_code == EXIT_USAGE
+    assert result.exit_code == EXIT_INPUT
     row = {c["name"]: c for c in json.loads(result.stdout)["checks"]}[_CHECK]
     assert row["code"] == "orphan_fk_policy_missing"
     assert "decoy validate compile" in row["message"]

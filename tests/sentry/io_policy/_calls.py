@@ -247,6 +247,16 @@ PATH_SLOT: dict[str, tuple[int, str] | None] = {
     "to_parquet": (0, "path"),
     "ParquetWriter": (0, "where"),
     "write_fixed_width": (2, "path"),
+    "write_csv": (1, "where"),
+    "CSVWriter": (0, "sink"),
+    "CompressedOutputStream": (0, "stream"),
+    "GzipFile": (0, "filename"),
+    "BZ2File": (0, "filename"),
+    "LZMAFile": (0, "filename"),
+    "ZipFile": (0, "file"),
+    "gzip.open": (0, "filename"),
+    "lzma.open": (0, "filename"),
+    "tarfile.open": (0, "name"),
     "write_text": None,
     "write_bytes": None,
 }
@@ -284,3 +294,35 @@ def is_staged_name(arg: ast.expr | None, names: frozenset[str]) -> bool:
         if len(arg.args) == 1 and not arg.keywords:
             arg = arg.args[0]
     return isinstance(arg, ast.Name) and arg.id in names
+
+
+_ANY_MODULE = {"read_csv", "read_parquet"}
+_PYARROW_PARQUET = {
+    "read_table",
+    "read_pandas",
+    "ParquetFile",
+    "ParquetDataset",
+    "read_schema",
+    "read_metadata",
+}
+_PYARROW_DATASET = {"dataset", "parquet_dataset"}
+_ENGINE = {"read_csv_source", "read_fixed_width", "resolve_csv_dialect"}
+
+
+def is_raw_reader(package: str, name: str) -> bool:
+    """The one qualified raw file-reader predicate: is `name` from `package` a watched reader.
+
+    Shared by G-ONE-CSV-READ (which lists where such a call may sit) and G-ONE-DECLARED-READ
+    (which derives its reader set from it). The watch table is in the csv sentry's docstring."""
+    if name in _ANY_MODULE:
+        return True
+    top = package.split(".")[0]
+    if top == "pandas":
+        return name.startswith("read_")
+    if top == "polars":
+        return name.startswith(("read_", "scan_"))
+    if package.startswith("pyarrow.parquet"):
+        return name in _PYARROW_PARQUET
+    if package == "pyarrow.dataset":
+        return name in _PYARROW_DATASET
+    return top == "decoy_engine" and name in _ENGINE

@@ -33,7 +33,7 @@ from tests.sentry.test_mask_secret_file_mode import (
 
 from decoy import _mask_secret
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 
 pytest.importorskip("cryptography")
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="the mode check is POSIX only")
@@ -65,7 +65,7 @@ def test_engine_refuses_a_secret_widened_after_the_cli_check(
     widened = _widen_after_cli_check(monkeypatch)
     result = runner.invoke(app, [*argv, "--json"])
     assert widened, "the CLI never checked the secret file"
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == UNSAFE_TEXT
     assert "Traceback" not in result.output
     _no_output(root)

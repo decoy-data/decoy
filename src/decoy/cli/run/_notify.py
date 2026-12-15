@@ -1,18 +1,25 @@
 """`decoy run` side channels that must never change the run: `--notify` and telemetry."""
 
+from __future__ import annotations
+
 import os
+from typing import TYPE_CHECKING
 
-import typer
-
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy._env_flags import env_int
+from decoy._safe_messages import SinkMissError, message_of
 from decoy.cli.extras import MissingExtraError, translate_missing_extra
-from decoy.cli.run._context import RunContext
-from decoy.ui.output import OutputMode, emit_json
-from decoy.ui.theme import error, warn
+from decoy.cli.run._context import RunContext, UsageRefusal
+from decoy.ui.output import OutputMode
+from decoy.ui.theme import warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
+
+_DEFAULT_SMTP_PORT = 587
 
 
 class _OtelSettingsUsageError(Exception):
-    """A refused --otel-endpoint / DECOY_OTEL_* setting; user error (exits EXIT_USAGE)."""
+    """A refused --otel-endpoint / DECOY_OTEL_* setting; user error (exits EXIT_INPUT)."""
 
 
 def _start_telemetry(flag_endpoint: str | None, state):
@@ -95,29 +102,36 @@ def _end_trace(otel, trace, *, ok: bool, error_class: str | None = None) -> None
 
 
 def parse_channels(ctx: RunContext) -> None:
-    """Parse the `--notify` specs into `ctx.notify_channels`; a bad spec exits EXIT_USAGE."""
+    """Parse the `--notify` specs into `ctx.notify_channels`; a bad spec exits EXIT_INPUT."""
     # Parse --notify specs BEFORE the run (D3): a bad spec is a usage error
     # the user can fix, never a run failure. Notification is a side effect
     # appended after the run reaches its terminal state; it must never
     # change what the run itself does.
     ctx.notify_channels = []
     if ctx.notify:
+        from decoy_engine.safe_output import SafeText
+
         from decoy.notify import NotifySpecError, parse_notify_spec
 
+        refusal = None
         try:
             ctx.notify_channels = [parse_notify_spec(spec) for spec in ctx.notify]
         except NotifySpecError as exc:
-            msg = str(exc)
-            if ctx.state.mode is OutputMode.json:
-                emit_json(
-                    ctx.state,
-                    {"command": "run", "status": "error", "config": ctx.config_str, "error": msg},
-                )
-            elif ctx.state.mode is not OutputMode.quiet:
-                # The message quotes the user's spec: print it verbatim (no markup) and
-                # unfolded, like the run error prints below.
-                ctx.state.err_console.print(error("error:"), msg, markup=False)
-            raise typer.Exit(code=EXIT_USAGE)
+            # Fixed text, never the spec. Raised below, outside this block, so it has no context.
+            refusal = UsageRefusal(
+                message_of(exc) or SafeText.const("--notify spec is not valid."), code=exc.code
+            )
+        if refusal is not None:
+            raise refusal
+
+
+def _smtp_port() -> tuple[int, str | None]:
+    """The SMTP port from `DECOY_NOTIFY_SMTP_PORT` and, when it is not a whole number, the
+    value-free message for the email channel. A bad port never stops the other channels."""
+    try:
+        return env_int("DECOY_NOTIFY_SMTP_PORT", _DEFAULT_SMTP_PORT), None
+    except ValueError as exc:
+        return _DEFAULT_SMTP_PORT, str(exc)
 
 
 def _dispatch_run_notifications(
@@ -129,7 +143,7 @@ def _dispatch_run_notifications(
     row_count: int | None,
     started_at,
     finished_at,
-    error_summary: str | None,
+    error_summary: SafeText | None,
     state,
 ) -> list[dict]:
     """Best-effort post-run notification fan-out (N3).
@@ -160,9 +174,11 @@ def _dispatch_run_notifications(
             error_summary=error_summary,
         )
         webhook_secret = os.environ.get("DECOY_NOTIFY_WEBHOOK_SECRET")
+        smtp_port, smtp_problem = _smtp_port()
         smtp = SmtpConfig(
             host=os.environ.get("DECOY_NOTIFY_SMTP_HOST", ""),
-            port=int(os.environ.get("DECOY_NOTIFY_SMTP_PORT") or 587),
+            port=smtp_port,
+            problem=smtp_problem,
             user=os.environ.get("DECOY_NOTIFY_SMTP_USER") or None,
             password=os.environ.get("DECOY_NOTIFY_SMTP_PASS") or None,
             from_addr=os.environ.get("DECOY_NOTIFY_SMTP_FROM") or None,
@@ -181,9 +197,12 @@ def _dispatch_run_notifications(
             {"kind": r.kind, "delivered": r.delivered, "target_host": r.target_host}
             for r in results
         ]
+    except SinkMissError:
+        raise  # only under strict checks: a test must see the miss
     except Exception as exc:  # notify must never take the run down (D2)
         if state.mode is not OutputMode.quiet:
+            # The type name only: the exception text can quote a URL, a header or a value.
             state.err_console.print(
-                warn("warning:"), f"notify dispatch failed: {exc}", markup=False
+                warn("warning:"), f"notify dispatch failed: {type(exc).__name__}", markup=False
             )
         return []

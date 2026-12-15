@@ -14,14 +14,17 @@ fpe columns. The secret is the decryption key; the config only names it.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import typer
 
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import coded_failure
 from decoy.cli._sources import read_file
-from decoy.cli.exit_codes import EXIT_RUNTIME, EXIT_USAGE, exit_code_for
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
+from decoy.cli.extras import refusal_text, secret_refusal_text
 from decoy.cli.io import (
     TargetFormatError,
     check_output_path,
@@ -33,8 +36,12 @@ from decoy.cli.io import (
     side_file_default,
     write_private_table,
 )
+from decoy.cli.reports import is_vault_code, vault_failure_text, vault_hint
 from decoy.ui.output import OutputMode, emit_error, emit_json, setup_output
 from decoy.ui.theme import code, success, warn
+
+if TYPE_CHECKING:
+    from decoy._safe_messages import SafeText
 
 _UNMASK_EPILOG = """\
 Examples:
@@ -69,7 +76,7 @@ See also: decoy run, decoy explain transforms.
 def unmask(
     config: str = pipeline_argument(
         help=(
-            "The pipeline config the mask run used. The mask secret (--mask-secret or "
+            "The pipeline file (.yaml or .decoy) the mask run used. The mask secret (--mask-secret or "
             "its global_settings.mask_secret_ref) must be the one that run used."
         ),
     ),
@@ -134,7 +141,9 @@ def unmask(
     ref = resolve_pipeline(config, state, "unmask")
     config_path = ref.yaml
 
-    def _emit_error(message: str, *, hint_text: str | None = None, code: str | None = None) -> None:
+    def _emit_error(
+        message: SafeText | str, *, hint_text: SafeText | str | None = None, code: str | None = None
+    ) -> None:
         emit_error(
             state, "unmask", message, code=code, hint=hint_text, context={"config": str(config)}
         )
@@ -148,14 +157,14 @@ def unmask(
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
         _emit_error(str(exc))
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if output is not None:
         try:
             check_output_path(output)
         except TargetFormatError as exc:
-            _emit_error(f"{exc.code}: {exc}")
-            raise typer.Exit(code=EXIT_USAGE)
+            _emit_error(coded_failure(exc))
+            raise typer.Exit(code=EXIT_INPUT)
 
     mask_tables = [
         t.get("name")
@@ -168,7 +177,7 @@ def unmask(
                 f"table {table!r} is not a mask table in this config "
                 f"(mask tables: {', '.join(mask_tables) or 'none'})."
             )
-            raise typer.Exit(code=EXIT_USAGE)
+            raise typer.Exit(code=EXIT_INPUT)
         target_table = table
     elif len(mask_tables) == 1:
         target_table = mask_tables[0]
@@ -178,10 +187,10 @@ def unmask(
             f"the one this file belongs to ({', '.join(mask_tables) or 'none'}).",
             hint_text="decoy unmask pipeline.yaml masked.csv --table <name>",
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     import pyarrow as pa
-    from decoy_engine import VaultError, unmask_pipeline
+    from decoy_engine import VaultError, reasons, unmask_pipeline
     from decoy_engine.errors import ConfigError
     from decoy_engine.execution import ExecutionError
     from decoy_engine.keyprovider import MaskSecretError
@@ -197,15 +206,15 @@ def unmask(
             owning_pipeline(config_path, raw.get("name"), ref.project),
         )
     except TargetFormatError as exc:
-        _emit_error(f"{exc.code}: {exc}")
-        raise typer.Exit(code=EXIT_USAGE)
+        _emit_error(coded_failure(exc))
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         df = read_file(masked, in_format, in_layout, table=target_table)
     except Exception as exc:
         # The type only: a parse error can quote a cell, and the path is not ours to print.
         _emit_error(f"could not read the masked file: {type(exc).__name__}")
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     declared = [
         c.get("name")
@@ -220,7 +229,7 @@ def unmask(
             "this table; check that the file and --table match the run and that the file "
             "is in the format the target declares."
         )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     try:
         # Admitted the way `run` admits it (an owner-only `file:` is checked on its open
@@ -234,33 +243,26 @@ def unmask(
             )
     except MaskSecretError as exc:
         # Before the class branches: a secret refusal gets its remedy whatever else it is.
-        _emit_error(_mask_secret_guidance.secret_error_text(exc, _mask_secret_guidance.UNMASK))
-        raise typer.Exit(code=EXIT_USAGE)
+        _emit_error(secret_refusal_text(exc, _mask_secret_guidance.UNMASK, raw))
+        raise typer.Exit(code=EXIT_INPUT)
     except PlanCompileError as exc:
-        from decoy.cli.extras import plan_compile_error_fields
-
-        err_code, message = plan_compile_error_fields(exc)
-        _emit_error(f"{err_code}: {message}")
-        raise typer.Exit(code=EXIT_USAGE)
-    except (ExecutionError, ConfigError) as exc:
-        _emit_error(f"{getattr(exc, 'code', type(exc).__name__)}: {getattr(exc, 'message', exc)}")
-        raise typer.Exit(code=EXIT_USAGE)
-    except VaultError as exc:
-        # A bad or mismatched vault is an input problem, not a CLI crash.
-        if getattr(exc, "code", None) == "vault_protocol_version_mismatch":
+        _emit_error(refusal_text(exc, raw))
+        raise typer.Exit(code=EXIT_INPUT)
+    except (ExecutionError, ConfigError, VaultError) as exc:
+        # The engine re-raises a vault's failure as an ExecutionError with the vault's own code.
+        failure_code = getattr(exc, "code", None)
+        if is_vault_code(failure_code):
             _emit_error(
-                f"{exc.code}: {exc.message}",
-                hint_text=(
-                    "the vault was written under a different engine protocol version; "
-                    "re-mask under the current engine, or unmask with the engine "
-                    "version that wrote the vault."
-                ),
+                vault_failure_text(exc),
+                code=failure_code,
+                hint_text=vault_hint(failure_code),
             )
-        else:
-            _emit_error(
-                f"{getattr(exc, 'code', type(exc).__name__)}: {getattr(exc, 'message', exc)}"
-            )
-        raise typer.Exit(code=EXIT_USAGE)
+            # A vault that fails authentication is a run-time failure; the rest is the input.
+            if failure_code == reasons.runtime.VAULT_TAMPERED:
+                raise typer.Exit(code=exit_code_for(exc))
+            raise typer.Exit(code=EXIT_INPUT)
+        _emit_error(coded_failure(exc))
+        raise typer.Exit(code=EXIT_INPUT)
     except Exception as exc:  # runtime failure, not a usage problem
         # The type only: a runtime error's text can quote a source or masked cell.
         _emit_error(f"unmask failed: {type(exc).__name__}")

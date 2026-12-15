@@ -29,12 +29,19 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.version import InvalidVersion, Version
 from tests.sentry.ci_scan._shell_tokens import (
+    _PIP_GLOBAL_VALUE,
     EXACT_PIN,
+    InstallArgs,
+    _skip_options,
     base,
+    code_lines,
     commands,
     env_mapping_index_names,
     index_env_names,
+    is_pip,
     parse_install_args,
     pip_install_args,
     tool_fetch,
@@ -61,8 +68,22 @@ ENGINE_URL = re.compile(r"git\+https://[^\s\"']*decoy-engine@[^\s\"']+")
 ENV_NAMES = ("UV_PROJECT_ENVIRONMENT", "DECOY_VENV", "DECOY_PYTHON")
 _HIDES = re.compile(r"\|\|\s*(true|:|exit(\s+0)?)\b|\bset\s+(\+e\b|\+o\s+errexit)|\bexit\s+0\b")
 _RUFF = re.compile(r"\bruff(\[[^\]]*\])?==|\buvx?\b[^\n]*\bruff\b")
-# Lock key in the policy -> the install gate `-r <that file>` provides.
-REQ_GATES = {"certified": "certified-closure", "ci_tools": "ci-tools"}
+# Lock key in the policy -> the install gate `-r <that file>` provides. Every release_* lock
+# (the build tools and each bundle target) provides release-locks; see requirement_gates.
+REQ_GATES = {
+    "certified": "certified-closure",
+    "ci_tools": "ci-tools",
+}
+# The release locks under [locks]: one per bundle target, plus the build tools.
+RELEASE_LOCK_PREFIX = "release_"
+RELEASE_PLATFORM = {
+    "release_linux_x86_64": "x86_64-unknown-linux-gnu",
+    "release_linux_aarch64": "aarch64-unknown-linux-gnu",
+    "release_macos_arm64": "aarch64-apple-darwin",
+}
+# `pip download` options that take a value and name no package.
+_DOWNLOAD_VALUE = {"-d", "--dest", "--platform", "--python-version", "--implementation", "--abi"}
+OWN_PACKAGES = {"decoy-engine", "decoy-cli", "decoy-engine-native"}
 CERT_KINDS = {"certified-engine-wheel": "certified", "drift-canary": "drift-canary"}
 
 
@@ -74,6 +95,15 @@ def _is_consumer(cmd: list[str], consumers: list[str]) -> bool:
     if pip_install_args(cmd) is not None or FETCH_SCRIPT in map(base, cmd):
         return False
     return any(base(t) in consumers or t.endswith(tuple(consumers)) for t in cmd)
+
+
+def requirement_gates(locks: dict[str, str]) -> dict[str, str]:
+    """Registered lock file -> the install gate that `-r <file>` provides."""
+    gates = {locks[k]: g for k, g in REQ_GATES.items()}
+    gates.update(
+        {v: "release-locks" for k, v in locks.items() if k.startswith(RELEASE_LOCK_PREFIX)}
+    )
+    return gates
 
 
 def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | None, list[str]]:
@@ -102,7 +132,7 @@ def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | Non
     if "--no-binary" in parsed.values or "--no-binary" in flags:
         found.append("source builds (--no-binary) resolve unpinned build dependencies")
     found += [f"unregistered constraint file ({c})" for c in cons if c != dev]
-    closures = {locks[k]: g for k, g in REQ_GATES.items()}
+    closures = requirement_gates(locks)
     found += [f"unregistered requirements file ({r})" for r in reqs if r not in closures]
     gate: str | None = None
     exact_pair = engines == 1 and wheels == 1 and not bare and not (cons or reqs)
@@ -112,6 +142,8 @@ def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | Non
             found.append("the ci-tools lock must be installed with --require-hashes")
         if gate == "ci-tools" and parsed.values.get("--only-binary") != [":all:"]:
             found.append("the ci-tools lock must be installed with --only-binary :all:")
+        if gate == "release-locks":
+            found += _release_flag_findings(parsed)
     elif exact_pair:
         gate = "certified-engine-wheel" if nodeps else "drift-canary"
     elif engines:
@@ -122,9 +154,240 @@ def classify_install(args: list[str], policy: dict[str, Any]) -> tuple[str | Non
         gate = "constrained-wheel" if wheels else None
     else:
         found.append(f"install without -c {dev}")
-    if nodeps and gate != "certified-engine-wheel":
+    if nodeps and gate not in {"certified-engine-wheel", "release-locks"}:
         found.append("--no-deps outside the certified engine-plus-wheel install")
     return gate, found
+
+
+def _release_flag_findings(parsed: InstallArgs) -> list[str]:
+    """What every use of a release lock must carry: hashes, wheels only, no dependency resolution."""
+    found = []
+    flags, values = parsed.flags, parsed.values
+    if "--require-hashes" not in flags:
+        found.append("a release lock must be used with --require-hashes")
+    if values.get("--only-binary") != [":all:"] and "--only-binary=:all:" not in flags:
+        found.append("a release lock must be used with --only-binary :all:")
+    if "--no-deps" not in flags:
+        found.append("a release lock must be used with --no-deps")
+    if "--dry-run" in flags:
+        found.append("a release lock must not be used with --dry-run (nothing is installed)")
+    if (
+        "--no-binary" in values
+        or "--no-binary" in flags
+        or any(f.startswith("--no-binary") for f in flags)
+    ):
+        found.append("source builds (--no-binary) resolve unpinned build dependencies")
+    found += [f"package index override ({o})" for o in parsed.index_overrides]
+    found += [f"constraint file ({c}) beside a release lock" for c in parsed.constraints]
+    found += [f"positional requirement ({p}) beside a release lock" for p in parsed.positionals]
+    found += [f"project install by pip (-e {e})" for e in parsed.editables]
+    return found
+
+
+_SHAPE_FLAGS = {"--require-hashes", "--no-deps"}
+_SHAPE_DOWNLOAD_VALUES = {
+    "-d",
+    "--dest",
+    "--platform",
+    "--python-version",
+    "--implementation",
+    "--abi",
+}
+_PYTHON = re.compile(r"python[0-9.]*")
+
+
+def _shape_option(
+    rest: list[str], k: int, verb: str, registered: set[str]
+) -> tuple[str, int] | None:
+    """The allowed option at rest[k] as (name, tokens used), or None when it is not allowed."""
+    tok, nxt = rest[k], rest[k + 1 : k + 2]
+    if tok in _SHAPE_FLAGS:
+        return tok, 1
+    if tok == "--only-binary=:all:":
+        return "--only-binary", 1
+    if tok == "--only-binary" and nxt == [":all:"]:
+        return tok, 2
+    if tok in {"-r", "--requirement"} and nxt and nxt[0] in registered:
+        return "-r", 2
+    if verb == "download" and tok in _SHAPE_DOWNLOAD_VALUES and nxt and not nxt[0].startswith("-"):
+        return tok, 2
+    return None
+
+
+def release_command_shape(cmd: list[str], registered: set[str]) -> str | None:
+    """`install` or `download` when `cmd` is exactly one allowed release-lock command, else None.
+    An allowlist, not a parser of every pip option: `pip|python -m pip`, the verb straight after,
+    then only --require-hashes, --no-deps, --only-binary :all:, (download only) -d/--platform/
+    --python-version/--implementation/--abi with a value, and one `-r <registered lock>`. Each at
+    most once. Any global option, extra word or other flag makes the command not allowed."""
+    if len(cmd) > 3 and _PYTHON.fullmatch(base(cmd[0])) and cmd[1:3] == ["-m", "pip"]:
+        i = 3
+    elif cmd and is_pip(base(cmd[0])):
+        i = 1
+    else:
+        return None
+    if i >= len(cmd) or cmd[i] not in {"install", "download"}:
+        return None
+    verb, rest, seen, k = cmd[i], cmd[i + 1 :], [], 0
+    while k < len(rest):
+        used = _shape_option(rest, k, verb, registered)
+        if used is None or used[0] in seen:
+            return None
+        seen.append(used[0])
+        k += used[1]
+    return verb if {"--require-hashes", "--no-deps", "--only-binary", "-r"} <= set(seen) else None
+
+
+def _mentions_release_lock(cmd: list[str], policy: dict[str, Any]) -> bool:
+    """Any step command that names a release lock or runs `pip ... download` must then be exactly
+    an allowed shape; this is what keeps unknown pip option forms from slipping past."""
+    locks = [v for k, v in policy["locks"].items() if k.startswith(RELEASE_LOCK_PREFIX)]
+    if any(lock in tok for tok in cmd for lock in locks):
+        return True
+    pip_at = [i for i, t in enumerate(cmd) if is_pip(base(t))]
+    return bool(pip_at) and "download" in cmd[pip_at[0] + 1 :]
+
+
+def _mask_findings(step: dict[str, Any], job: dict[str, Any]) -> list[str]:
+    """Why a step or job that supplies release-locks could pass while the install did not run or
+    failed: any continue-on-error value, an `if:`, or a run text that is not one command."""
+    found = []
+    for where, node in (("step", step), ("job", job)):
+        if node.get("continue-on-error") not in (None, False, "false"):
+            found.append(
+                f"continue-on-error on the {where} that supplies release-locks keeps the gate"
+                " after a failure"
+            )
+        if node.get("if") is not None:
+            found.append(f"an if: on the {where} that supplies release-locks can skip the install")
+    text = str(step.get("run", ""))
+    one_line = " ".join(code_lines(text))
+    if len(commands(text)) != 1 or re.search(r"[;&|`]|\$\(", one_line) or _HIDES.search(text):
+        found.append("the step that supplies release-locks must run exactly one allowed command")
+    return found
+
+
+def _pip_download_args(cmd: list[str]) -> list[str] | None:
+    """Arguments after `pip download`, with pip's global options (`pip -q download`) skipped the
+    way pip_install_args skips them before `install`; None when `cmd` is not a download."""
+    for i, tok in enumerate(cmd):
+        if not is_pip(tok):
+            continue
+        rest = cmd[i + 1 :]
+        j = _skip_options(rest, 0, _PIP_GLOBAL_VALUE)
+        if j < len(rest) and rest[j] == "download":
+            return rest[j + 1 :]
+    return None
+
+
+def release_download_gate(cmd: list[str], policy: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """The `release-locks` gate one `pip download` provides, or (None, []) when `cmd` is not one.
+    The core scanner only parses `pip install`, so the verb is read here; the arguments are then
+    sorted by the same shared parser."""
+    rest = _pip_download_args(cmd)
+    if rest is None:
+        return None, []
+    kept: list[str] = []
+    skip = False
+    for arg in rest:
+        if skip:
+            skip = False
+        elif arg in _DOWNLOAD_VALUE:
+            skip = True
+        else:
+            kept.append(arg)
+    parsed = parse_install_args(kept)
+    registered = {v for k, v in policy["locks"].items() if k.startswith(RELEASE_LOCK_PREFIX)}
+    found = _release_flag_findings(parsed)
+    found += [
+        f"unregistered requirements file ({r})" for r in parsed.requirements if r not in registered
+    ]
+    if len(parsed.requirements) != 1 or parsed.requirements[0] not in registered:
+        found.append("pip download needs exactly one registered release lock")
+    return "release-locks", found
+
+
+_SHA256 = re.compile(r"sha256:[0-9a-f]{64}")
+_COMMENT = re.compile(r"(^|\s+)#.*$")
+
+
+def lock_logical_lines(text: str) -> list[str]:
+    """pip's logical requirement lines: backslash continuations joined, comments dropped."""
+    out: list[str] = []
+    pending = ""
+    for raw in text.splitlines():
+        if raw.lstrip().startswith("#"):
+            if pending:
+                out.append(pending)
+                pending = ""
+            continue
+        line = raw.rstrip()
+        if line.endswith("\\"):
+            pending += line[:-1] + " "
+            continue
+        out.append(pending + line)
+        pending = ""
+    if pending:
+        out.append(pending)
+    return [m for ln in out if (m := _COMMENT.sub("", ln).strip())]
+
+
+def _lock_entry_findings(line: str) -> list[str]:
+    """One logical requirement of a release lock: exactly one `==` with a valid version, at least
+    one hash and every hash a full sha256 digest, and not one of our own packages."""
+    label = re.split(r"[\s=\[@;<>~!]", line, maxsplit=1)[0] or line
+    if line.startswith("-"):
+        return [f"{label}: an option line is not a requirement"]
+    req_text, *hashes = re.split(r"\s+--hash=", line)
+    hashes = [h.strip() for h in hashes]
+    try:
+        req = Requirement(req_text)
+    except InvalidRequirement:
+        return [f"{label} is not an exact pin (not a valid requirement)"]
+    found = []
+    specs = list(req.specifier)
+    try:
+        exact = len(specs) == 1 and specs[0].operator == "==" and bool(Version(specs[0].version))
+    except InvalidVersion:
+        exact = False
+    if req.url or not exact:
+        found.append(f"{req.name} is not an exact pin")
+    if not hashes:
+        found.append(f"{req.name} has no hash")
+    found += [
+        f"{req.name} has a hash that is not a full sha256 digest"
+        for h in hashes
+        if not _SHA256.fullmatch(h)
+    ]
+    if re.sub(r"[-_.]+", "-", req.name.lower()) in OWN_PACKAGES:
+        found.append(f"{req.name} is one of our own packages")
+    return found
+
+
+def release_lock_findings(root: Path, policy: dict[str, Any]) -> list[str]:
+    """Each registered release lock exists, pins every package exactly with hashes, names its
+    platform, and leaves out our own packages; no other lock file sits beside them."""
+    found: list[str] = []
+    registered = {k: v for k, v in policy["locks"].items() if k.startswith(RELEASE_LOCK_PREFIX)}
+    for key, rel in registered.items():
+        path = root / rel
+        if not path.is_file():
+            found.append(f"{key}: {rel} is missing")
+            continue
+        text = path.read_text(encoding="utf-8")
+        if platform := RELEASE_PLATFORM.get(key):
+            if f"--python-platform {platform}" not in text:
+                found.append(f"{key}: the lock header does not name --python-platform {platform}")
+        for entry in lock_logical_lines(text):
+            found += [f"{key}: {m}" for m in _lock_entry_findings(entry)]
+    folder = {(root / r).parent for r in registered.values()}
+    for directory in folder:
+        for stray in sorted(directory.glob("*.lock")):
+            if stray.relative_to(root).as_posix() not in registered.values():
+                found.append(
+                    f"{stray.relative_to(root).as_posix()} is not registered under [locks]"
+                )
+    return found
 
 
 def _is_site(policy: dict[str, Any], name: str, job: str, step: dict[str, Any], kind: str) -> bool:
@@ -148,6 +411,24 @@ def canary_event(policy: dict[str, Any], name: str, job: str) -> str | None:
 
 def _event_if(event: str | None, op: str) -> str:
     return f"github.event_name {op} '{event}'"
+
+
+def _release_command(cmd: list[str], policy: dict[str, Any]) -> tuple[bool, list[str], list[str]]:
+    """One command's release-lock handling: (handled, findings, gates). A command that names a
+    release lock or runs `pip download` but is not an allowed shape is a finding and provides
+    no gate; a `pip download` or such an install needs nothing further from the generic path."""
+    registered = {v for k, v in policy["locks"].items() if k.startswith(RELEASE_LOCK_PREFIX)}
+    bad = _mentions_release_lock(cmd, policy) and not release_command_shape(cmd, registered)
+    out = ["a release-lock command is not one of the allowed pip command shapes"] if bad else []
+    gate, found = release_download_gate(cmd, policy)
+    if gate:
+        return True, out + found, [] if bad else [gate]
+    args = pip_install_args(cmd)
+    if bad and args is not None:
+        install_gate, install_found = classify_install(args, policy)
+        keep = [install_gate] if install_gate and install_gate != "release-locks" else []
+        return True, out + install_found, keep
+    return False, out, []
 
 
 def _step_findings(
@@ -183,6 +464,11 @@ def _step_findings(
             tool = cmd[list(map(base, cmd)).index(FETCH_SCRIPT) + 1 :][:1]
             if not tool or tool[0] not in {t["name"] for t in policy.get("binary_tool", [])}:
                 out.append(f"{FETCH_SCRIPT} names a tool the policy does not register")
+        handled, rel_out, rel_gates = _release_command(cmd, policy)
+        out += rel_out
+        gates += rel_gates
+        if handled:
+            continue
         args = pip_install_args(cmd)
         if args is None:
             if any(lk in tok for tok in cmd for lk in policy["locks"].values()):
@@ -201,6 +487,9 @@ def _step_findings(
         if want and (gate == "drift-canary" or "drift-canary" in route):
             if event is None or step.get("if") != _event_if(event, want):
                 out.append(f"the {gate} install must run under `{_event_if(event, want)}`")
+    if "release-locks" in gates and (masks := _mask_findings(step, ctx["job_node"])):
+        out += masks
+        gates = [g for g in gates if g != "release-locks"]
     return [f"{job}: {m}" for m in out], gates
 
 
@@ -232,7 +521,7 @@ def scan_workflow(
         frozen = any(
             str((e or {}).get("UV_FROZEN")) == "1" for e in (wf.get("env"), job.get("env"))
         )
-        ctx = {"policy": policy, "role": role, "route": route, "frozen": frozen}
+        ctx = {"policy": policy, "role": role, "route": route, "frozen": frozen, "job_node": job}
         gate_at: dict[str, int] = {}
         installs = consumer_seen = False
         uses = [str(s.get("uses", "")) for s in steps]

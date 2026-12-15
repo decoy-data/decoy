@@ -21,12 +21,14 @@ from pathlib import Path
 import pytest
 import typer
 import typer.core
+from tests.command_tree import commands, options
 from tests.sentry.cli_text._banned_text import (
     ALLOWLIST,
     BANNED_USER_TEXT,
     CTX_GROUP_ARG,
     CTX_NAME_KWARG,
 )
+from tests.sentry.release.test_retired_name_residual import RETIRED_NAME, RETIRED_PATTERN
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
@@ -40,35 +42,26 @@ def _hits(text: str, exempt: frozenset[str] = frozenset()) -> list[str]:
     return [p.pattern for p in BANNED_USER_TEXT if p.pattern not in exempt and p.search(text)]
 
 
-def _walk(cmd: typer.core.TyperCommand, path: tuple[str, ...] = ()):
-    """Yield (path, command) for the whole tree, hidden commands included."""
-    yield path, cmd
-    if isinstance(cmd, typer.core.TyperGroup):
-        for name, sub in cmd.commands.items():
-            yield from _walk(sub, (*path, name))
-
-
 def _tree_texts(root: typer.core.TyperCommand | None = None) -> list[tuple[str, str]]:
-    root = root or typer.main.get_command(app)
     out: list[tuple[str, str]] = []
-    for path, cmd in _walk(root):
-        label = "decoy " + " ".join(path)
+    for c in commands(root):
+        label = "decoy " + " ".join(c.path)
         for field in ("help", "short_help", "epilog"):
-            value = getattr(cmd, field, None)
+            value = getattr(c.command, field, None)
             if value:
                 out.append((f"{label} {field}", value))
-        for param in cmd.params:
-            help_text = getattr(param, "help", None)
-            if help_text:
-                out.append((f"{label} option {param.name}", help_text))
+    for o in options(root):
+        help_text = getattr(o.param, "help", None)
+        if help_text:
+            out.append((f"decoy {' '.join(o.cmd.path)} option {o.param.name}", help_text))
     return out
 
 
 def _rendered_help_texts() -> list[tuple[str, str]]:
-    root = typer.main.get_command(app)
     out: list[tuple[str, str]] = []
-    for path, cmd in _walk(root):
-        if getattr(cmd, "hidden", False):
+    for c in commands():
+        path = c.path
+        if getattr(c.command, "hidden", False):
             continue
         result = runner.invoke(app, [*path, "--help"], terminal_width=200)
         label = "decoy " + " ".join(path)
@@ -80,10 +73,14 @@ def _rendered_help_texts() -> list[tuple[str, str]]:
 
 def _usage_texts(tmp_path: Path) -> list[tuple[str, str]]:
     out = []
-    for group, name in (("scan", "nofile.csv"), ("validate", "nofile.yaml")):
-        result = runner.invoke(app, [group, str(tmp_path / name)])
-        assert "Usage:" in result.output, f"decoy {group} printed no usage line"
-        assert f"decoy {group}" in result.output, f"usage does not carry `decoy {group}`"
+    # A missing pipeline file is an input error (exit 1); an unknown flag is the usage error.
+    # The guard writes it now, so the text is the `cli.usage` line, not Click's `Usage:` block.
+    for group, args in (
+        ("scan", ["x", "--no-such-flag"]),
+        ("validate", ["x", "--no-such-flag"]),
+    ):
+        result = runner.invoke(app, [group, *args])
+        assert "[cli.usage]" in result.output, f"decoy {group} printed no usage error"
         out.append((f"usage of decoy {group}", result.output))
     return out
 
@@ -318,3 +315,35 @@ def test_bite_exempt_string_with_a_second_banned_pattern_fails_on_that_pattern()
     synthetic = {("cli/synthetic.py", "_scan (FC-1)", r"(?<!\w)_scan\b", CTX_NAME_KWARG): (1, "t")}
     hits = _constant_hits("cli/synthetic.py", "_scan (FC-1)", CTX_NAME_KWARG, synthetic)
     assert hits == [r"FC-\d"]
+
+
+@pytest.mark.parametrize(
+    ("text", "pattern"),
+    [
+        ("see report.py:97 for the call", r"\b\w+\.py:\d+"),
+        ("measured on the source (BF1)", r"\bBF\d+\b"),
+        ("the platform's mask job already runs", r"the platform's"),
+    ],
+)
+def test_bite_each_di_pattern_catches_its_seeded_text(text: str, pattern: str) -> None:
+    assert pattern in {p.pattern for p in BANNED_USER_TEXT}
+    assert _hits(text) == [pattern]
+    without = [p for p in BANNED_USER_TEXT if p.pattern != pattern]
+    assert not [p for p in without if p.search(text)]
+
+
+def test_the_retired_name_is_in_the_banned_user_text_registry() -> None:
+    """AT-C2b: one object holds the spelling, and the registry carries it."""
+    assert RETIRED_PATTERN in BANNED_USER_TEXT
+
+
+def test_bite_the_retired_name_in_a_help_string_is_caught(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(
+        explain_mod._TOPICS,
+        "modes",
+        explain_mod._Topic(name="modes", summary=f"The {RETIRED_NAME.upper()} scan", body="x"),
+    )
+    assert _offenders(_explain_texts())
+    assert _hits(f"decoy {RETIRED_NAME} integrity") == [RETIRED_PATTERN.pattern]

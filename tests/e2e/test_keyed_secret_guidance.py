@@ -11,6 +11,8 @@ closed-set: no value, path or exception prose can ride along.
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from pathlib import Path
 
 import pandas as pd
@@ -19,7 +21,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.templates import get_template, list_templates
 from tests.csv_sources import csv_source
 from tests.keyed_secret import TEST_MASK_SECRET, TEST_MASK_SECRET_REF, with_mask_secret
@@ -30,12 +32,21 @@ CODE = "keyed_strategy_requires_secret"
 _ENGINE_API_SPEAK = ("key_provider", "run(", "Traceback", "job_seed")
 
 
+# Source dates the date_shift pipeline carries; no output may repeat one.
+_SOURCE_DATES = ("2021-03-04", "2020-11-30", "2019-07-15")
+
+
 def _keyed_pipeline(tmp_path: Path, *, strategy: str = "fpe", secret: bool = False) -> Path:
     src = tmp_path / "accounts.csv"
-    pd.DataFrame({"ssn": ["123456789", "987654321", "111223333"]}).to_csv(src, index=False)
+    values = (
+        list(_SOURCE_DATES) if strategy == "date_shift" else ["123456789", "987654321", "111223333"]
+    )
+    pd.DataFrame({"ssn": values}).to_csv(src, index=False)
     column: dict = {"name": "ssn", "strategy": strategy, "namespace": "ssn_ns"}
     if strategy == "fpe":
         column["provider_config"] = {"charset": "digits"}
+    if strategy == "date_shift":
+        column["provider_config"] = {"min_days": -30, "max_days": 30, "date_format": "%Y-%m-%d"}
     cfg: dict = {
         "version": 2,
         "global_settings": {"seed": 42},
@@ -65,42 +76,54 @@ def _assert_actionable(text: str, *, flag: bool) -> None:
 # ---- decoy run --------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("strategy", ["fpe", "hash"])
+@pytest.mark.parametrize("strategy", ["fpe", "hash", "date_shift"])
 def test_run_refusal_is_usage_and_names_the_cli_remedy(tmp_path: Path, strategy: str) -> None:
     cfg = _keyed_pipeline(tmp_path, strategy=strategy)
     result = runner.invoke(app, ["run", str(cfg)])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     _assert_actionable(result.output, flag=True)
     assert str(tmp_path) not in result.output
+    assert not any(date in result.output for date in _SOURCE_DATES)
     assert not (tmp_path / "out.csv").exists()
 
 
 def test_run_refusal_json_error_is_the_same_fixed_text(tmp_path: Path) -> None:
     (tmp_path / "a").mkdir()
     (tmp_path / "b").mkdir()
+    (tmp_path / "c").mkdir()
     errors = []
-    for sub, strategy in (("a", "fpe"), ("b", "hash")):
+    for sub, strategy in (("a", "fpe"), ("b", "hash"), ("c", "date_shift")):
         result = runner.invoke(
             app, ["run", str(_keyed_pipeline(tmp_path / sub, strategy=strategy)), "--json"]
         )
-        assert result.exit_code == EXIT_USAGE, result.output
+        assert result.exit_code == EXIT_INPUT, result.output
         payload = json.loads(result.stdout)
         assert payload["status"] == "error"
         errors.append(payload["error"])
     _assert_actionable(errors[0], flag=True)
     assert str(tmp_path) not in errors[0]
-    assert errors[0] == errors[1], "the refusal must be one closed-set text, not per-pipeline prose"
+    assert errors[0] == errors[1] == errors[2], (
+        "the refusal must be one closed-set text, not per-pipeline prose"
+    )
+    assert not any(date in errors[2] for date in _SOURCE_DATES)
 
 
-def test_run_refusal_chunked_matches_plain(tmp_path: Path) -> None:
+@pytest.mark.parametrize("strategy", ["fpe", "date_shift"])
+def test_run_refusal_chunked_matches_plain(tmp_path: Path, strategy: str) -> None:
     (tmp_path / "p").mkdir()
     (tmp_path / "c").mkdir()
-    plain = runner.invoke(app, ["run", str(_keyed_pipeline(tmp_path / "p")), "--json"])
-    chunked = runner.invoke(
-        app, ["run", str(_keyed_pipeline(tmp_path / "c")), "--chunked", "--json"]
+    plain = runner.invoke(
+        app, ["run", str(_keyed_pipeline(tmp_path / "p", strategy=strategy)), "--json"]
     )
-    assert plain.exit_code == chunked.exit_code == EXIT_USAGE, (plain.output, chunked.output)
+    chunked = runner.invoke(
+        app,
+        ["run", str(_keyed_pipeline(tmp_path / "c", strategy=strategy)), "--chunked", "--json"],
+    )
+    assert plain.exit_code == chunked.exit_code == EXIT_INPUT, (plain.output, chunked.output)
     assert json.loads(plain.stdout)["error"] == json.loads(chunked.stdout)["error"]
+    assert CODE in json.loads(chunked.stdout)["error"]
+    assert not (tmp_path / "p" / "out.csv").exists()
+    assert not (tmp_path / "c" / "out.csv").exists()
 
 
 # ---- decoy unmask -----------------------------------------------------------------------
@@ -110,7 +133,7 @@ def test_unmask_refusal_is_usage_and_names_the_config_key(tmp_path: Path, mask_s
     cfg = _keyed_pipeline(tmp_path)
     assert runner.invoke(app, ["run", str(cfg), "--mask-secret", mask_secret]).exit_code == 0
     result = runner.invoke(app, ["unmask", str(cfg), str(tmp_path / "out.csv")])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     # `decoy unmask` takes --mask-secret too, so its remedy names the flag and the config key.
     _assert_actionable(result.output, flag=True)
     assert "unmask failed" not in result.output
@@ -120,12 +143,17 @@ def test_unmask_refusal_is_usage_and_names_the_config_key(tmp_path: Path, mask_s
 # ---- the mask() library API -------------------------------------------------------------
 
 
-def test_mask_api_raises_its_documented_error_with_the_api_remedy(tmp_path: Path) -> None:
+@pytest.mark.parametrize("strategy", ["fpe", "date_shift"])
+def test_mask_api_raises_its_documented_error_with_the_api_remedy(
+    tmp_path: Path, strategy: str
+) -> None:
     from decoy.api import MaskSecretConfigError, mask
 
     with pytest.raises(MaskSecretConfigError) as info:
-        mask(config=_keyed_pipeline(tmp_path))
+        mask(config=_keyed_pipeline(tmp_path, strategy=strategy))
     text = str(info.value)
+    assert not (tmp_path / "out.csv").exists()
+    assert not any(date in text for date in _SOURCE_DATES)
     assert CODE in text and "mask_secret=" in text and "global_settings.mask_secret_ref" in text
     assert "env:" in text and "file:" in text
     for word in _ENGINE_API_SPEAK:
@@ -183,19 +211,107 @@ def test_init_preset_next_steps_name_the_secret_only_when_keyed(
     assert ("decoy explain keys" in result.output) is keyed, result.output
 
 
+def _printed_run_command(body: str) -> list[str]:
+    """The one `decoy run` line a scaffold header prints, as argv without the leading `decoy`."""
+    lines = [ln[1:].strip() for ln in body.splitlines() if ln.startswith("#   decoy run ")]
+    assert len(lines) == 1, body
+    argv = shlex.split(lines[0])
+    assert argv[0] == "decoy", lines
+    return argv[1:]
+
+
+@pytest.mark.companion_requirement
+@pytest.mark.parametrize("kind", ["decoy", "yaml"])
 def test_init_scaffold_of_a_keyed_file_names_the_secret(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    """The default `.decoy` scaffold and its `--yaml` twin both name the secret, and the run
+    command each header prints works as printed on a node with no companion (AT-B7)."""
+    monkeypatch.chdir(tmp_path)
+    cards = ["4111111111111111", "5500005555555559", "340000000000009"] * 10
+    pd.DataFrame({"card_number": cards}).to_csv(tmp_path / "cards.csv", index=False)
+    name = f"cards.{kind}"
+    flags = ["--yaml"] if kind == "yaml" else []
+    result = runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", *flags, "-o", name])
+    assert result.exit_code == 0, result.output
+    body = (tmp_path / name).read_text(encoding="utf-8")
+    from decoy_engine.secret_providers import secret_requirements_for_config
+
+    from decoy._config_file import load_pipeline
+
+    assert secret_requirements_for_config(load_pipeline(Path(name), text=body).config), body
+    assert "a mask secret is REQUIRED" in body
+    assert "--mask-secret env:DECOY_MASK_SECRET" in result.output, result.output
+
+    argv = _printed_run_command(body)
+    assert argv[0] == "run" and argv[1] == name, argv
+    assert "--no-native" in argv, argv
+    if kind == "decoy":  # the header's review step: remove the `?` after each checked line
+        reviewed = re.sub(r"[ \t]*\?$", "", body, flags=re.MULTILINE)
+        (tmp_path / name).write_text(reviewed, encoding="utf-8")
+    monkeypatch.setenv("DECOY_MASK_SECRET", TEST_MASK_SECRET)
+    assert not list(tmp_path.rglob("*.masked.csv"))
+    ran = runner.invoke(app, argv)
+    assert ran.exit_code == 0, ran.output
+    # `run` puts the target in the pipeline's run folder, so look below the working folder.
+    written = list(tmp_path.rglob("*.masked.csv"))
+    assert len(written) == 1, sorted(str(p) for p in tmp_path.rglob("*"))
+    masked = pd.read_csv(written[0], dtype=str)
+    assert len(masked) == len(cards)
+    assert not set(masked["card_number"]) & set(cards)
+
+
+def _init_cards(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *flags: str):
+    monkeypatch.chdir(tmp_path)
+    pd.DataFrame({"card_number": ["4111111111111111", "5500005555555559"] * 15}).to_csv(
+        tmp_path / "cards.csv", index=False
+    )
+    return runner.invoke(app, ["init", "cards.csv", "--has-header", "-y", *flags])
+
+
+@pytest.mark.parametrize("kind", ["decoy", "yaml"])
+@pytest.mark.parametrize(
+    ("out", "printed"),
+    [
+        ("plain-cards", "plain-cards"),  # a plain name prints as typed
+        ("./-cards", "<your-file>"),  # a leading dash would be read as an option
+        ("my cards", "<your-file>"),  # a space splits the argument
+        ("nb\u00a0cards", "<your-file>"),  # a nonbreaking space is not a printable header char
+    ],
+)
+def test_scaffold_commands_print_a_plain_file_name_or_the_placeholder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, out: str, printed: str
+) -> None:
+    """One allowlist at one formatter: a name outside [A-Za-z0-9._/-] (or starting with `-`) is
+    never printed, in the header or in the terminal `Next:` line, and init still succeeds."""
+    name = f"{out}.{kind}"
+    flags = ["--yaml"] if kind == "yaml" else []
+    result = _init_cards(tmp_path, monkeypatch, *flags, "-o", name)
+    assert result.exit_code == 0, result.output
+    body = (tmp_path / Path(name).name).read_text(encoding="utf-8")
+    argv = _printed_run_command(body)
+    assert argv[1] == (f"{printed}.{kind}" if printed != "<your-file>" else printed), argv
+    shown = " ".join(result.output.split())
+    assert f"decoy validate config {argv[1]}" in shown, result.output
+    if kind == "yaml":
+        assert f"decoy validate config {argv[1]}" in body
+
+
+@pytest.mark.companion_requirement
+def test_unkeyed_yaml_scaffold_prints_a_run_command_that_needs_no_secret(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    pd.DataFrame(
-        {"card_number": ["4111111111111111", "5500005555555559", "340000000000009"] * 10}
-    ).to_csv(tmp_path / "cards.csv", index=False)
-    result = runner.invoke(app, ["init", "cards.csv", "-y", "-o", "pipeline.yaml"])
+    pd.DataFrame({"note": ["alpha", "beta", "gamma"] * 10}).to_csv(tmp_path / "n.csv", index=False)
+    result = runner.invoke(app, ["init", "n.csv", "--has-header", "-y", "--yaml", "-o", "n.yaml"])
     assert result.exit_code == 0, result.output
-    body = (tmp_path / "pipeline.yaml").read_text(encoding="utf-8")
-    assert _engine_says_keyed(body), body
-    assert "a mask secret is REQUIRED" in body
-    assert "--mask-secret env:DECOY_MASK_SECRET" in result.output, result.output
+    body = (tmp_path / "n.yaml").read_text(encoding="utf-8")
+    assert "REQUIRED" not in body, body
+    lines = [ln for ln in body.splitlines() if "decoy run " in ln]
+    assert len(lines) == 1, body
+    assert "`decoy run n.yaml --no-native`" in lines[0], lines
+    ran = runner.invoke(app, ["run", "n.yaml", "--no-native"])
+    assert ran.exit_code == 0, ran.output
 
 
 # ---- decoy explain keys -----------------------------------------------------------------
@@ -218,7 +334,7 @@ def test_unmask_unresolvable_secret_ref_is_usage_not_runtime(
     assert runner.invoke(app, ["run", str(cfg)]).exit_code == 0
     monkeypatch.delenv("DECOY_TEST_MASK_SECRET")
     result = runner.invoke(app, ["unmask", str(cfg), str(tmp_path / "out.csv")])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert "missing_mask_secret" in result.output, result.output
     assert "unmask failed" not in result.output
 
@@ -282,5 +398,24 @@ def test_every_route_prints_its_fixed_refusal_text(
         ),
     }[route]
     result = runner.invoke(app, [*argv, "--json"])
-    assert result.exit_code == EXIT_USAGE, result.output
+    assert result.exit_code == EXIT_INPUT, result.output
     assert json.loads(result.stdout)["error"] == expected
+
+
+@pytest.mark.parametrize("route", ["run", "run --chunked"])
+def test_unkeyed_date_shift_is_refused_on_every_run_route(tmp_path: Path, route: str) -> None:
+    """An unkeyed `date_shift` is refused with the route's own fixed text, writes nothing
+    and echoes no source date. Without the refusal the engine would shift each date with an
+    offset derived from the value alone, which a reader of the output can invert."""
+    from decoy import _mask_secret_guidance as guidance
+
+    cfg = _keyed_pipeline(tmp_path, strategy="date_shift")
+    argv = {
+        "run": ["run", str(cfg)],
+        "run --chunked": ["run", str(cfg), "--chunked"],
+    }[route]
+    result = runner.invoke(app, [*argv, "--json"])
+    assert result.exit_code == EXIT_INPUT, result.output
+    assert json.loads(result.stdout)["error"] == guidance.RUN
+    assert not any(date in result.output for date in _SOURCE_DATES)
+    assert not (tmp_path / "out.csv").exists()

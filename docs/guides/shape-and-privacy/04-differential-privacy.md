@@ -65,7 +65,7 @@ the release you run. The steps match the certified CI job.
 Build the CLI wheel from the checkout:
 
 ```bash
-git clone https://github.com/louiskeep/decoy.git && cd decoy
+git clone https://github.com/decoy-data/decoy.git && cd decoy
 ```
 
 ```bash
@@ -85,7 +85,7 @@ source dp-env/bin/activate
 Install the engine from its git tag and the CLI wheel, with no dependencies:
 
 ```bash
-uv pip install --no-deps "git+https://github.com/louiskeep/decoy-engine@v0.26.0" dist/*.whl
+uv pip install --no-deps "git+https://github.com/decoy-data/decoy-engine@v0.28.16" dist/*.whl
 ```
 
 Install the pinned set from the lock file at the root of the checkout:
@@ -130,7 +130,7 @@ decoy fit customers.csv --epsilon 1.0 --delta 0.000001 \
 ```
 
 ```text
-notice: omitting 4 undeclared source column(s) from the DP release: customer_id, email, full_name, signup_date.
+notice: omitting 4 undeclared source column(s) from the DP release.
 OK customers.dp.json
   fitted on 499 of 499 rows; columns: amount (numeric), is_active (categorical), state (categorical), tier
 (categorical)

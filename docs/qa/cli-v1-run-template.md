@@ -34,12 +34,13 @@ blocked until their rows allow them.
 
 ## Results
 
-Copy the group's table from the checklist, one line per check per platform. Result is `pass`,
-`fail` or `blocked`.
+Copy the group's table from the checklist, one line per check per platform. Exit observed is the
+code the command gave, or `none` when the check runs no command. Result is `pass`, `fail` or
+`blocked`.
 
-| Id | Platform | Result | Notes (value-free) |
-|---|---|---|---|
-| | | | |
+| Id | Platform | Exit observed | Result | Notes (value-free) |
+|---|---|---|---|---|
+| | | | | |
 
 ## Failures
 
@@ -62,4 +63,4 @@ in the same change.
 
 - Checks run: N. Passed: N. Failed: N. Blocked: N.
 - Group verdict: pass (every check passed) or fail (rows filed above).
-- Marker sweep (`grep -rFf data/markers.txt` over captured output): clean / findings listed above.
+- Marker sweep (`python -m scripts.qa.sweep --needles data/markers.txt <captured files>` over captured output; exit 1 is clean): clean / findings listed above.

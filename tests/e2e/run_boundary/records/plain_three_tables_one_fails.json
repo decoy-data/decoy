@@ -1,0 +1,165 @@
+{
+  "exit_code": 3,
+  "json": {
+    "command": "run",
+    "config": "pipelines/orders/pipeline.yaml",
+    "error": "chunked_passthrough_value_unrepresentable: Chunked passthrough value unrepresentable.",
+    "hint": "rerun with --verbose for the full traceback.",
+    "mode": "mask",
+    "reason": {
+      "code": "chunked_passthrough_value_unrepresentable",
+      "context": {
+        "cleanup_state": null,
+        "counts": {},
+        "object_ref": null,
+        "operation": null,
+        "original_identity": null,
+        "publication_state": null,
+        "storage_ref": null,
+        "truncated": false
+      },
+      "kind": "failure",
+      "namespace": "runtime",
+      "outcome": "execution",
+      "phase": "unknown",
+      "registry_version": "<version>",
+      "retry_class": "unknown",
+      "schema_version": 1,
+      "severity": "error"
+    },
+    "result": {
+      "checks": [],
+      "command": "run",
+      "config": {
+        "file_sha256": "sha256:4827ec6689a24e5ac9e1e1d31c7b74d6d1d17ef266bdc693385def41cf0e7cee",
+        "name": "pipeline.yaml",
+        "semantic_hash": "24ddc59b1f0c3771b1047188b9cdb0671cac706f4f5bdd70f9476b1febc19cab"
+      },
+      "delivery": {
+        "mode": "in_place",
+        "outcome": "nothing",
+        "vault": "not_used"
+      },
+      "exit_code": 3,
+      "failure": {
+        "category": "runtime",
+        "error_class": "ExecutionError",
+        "reason": {
+          "code": "chunked_passthrough_value_unrepresentable",
+          "context": {
+            "cleanup_state": null,
+            "counts": {},
+            "object_ref": null,
+            "operation": null,
+            "original_identity": null,
+            "publication_state": null,
+            "storage_ref": null,
+            "truncated": false
+          },
+          "kind": "failure",
+          "namespace": "runtime",
+          "outcome": "execution",
+          "phase": "unknown",
+          "registry_version": "<version>",
+          "retry_class": "unknown",
+          "schema_version": 1,
+          "severity": "error"
+        }
+      },
+      "invocation_id": "<id>",
+      "links": {
+        "baseline": null,
+        "evidence": null,
+        "log": null
+      },
+      "pipeline_kind": "mask",
+      "producer": {
+        "cli_version": "<version>",
+        "engine_version": "<version>",
+        "event_schema": 1,
+        "registry_version": "<version>"
+      },
+      "route": {
+        "chunked": false,
+        "execution_mode": null,
+        "native": null,
+        "route_reason": null
+      },
+      "schema": "decoy-run-result/v1",
+      "status": "failed",
+      "tables": [
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": null,
+            "output": null,
+            "reason": null,
+            "state": "none"
+          },
+          "elapsed_s": null,
+          "index": 0,
+          "kind": "mask",
+          "name": "t1",
+          "outcome": "not_run",
+          "reason": null,
+          "row_errors": null,
+          "rows_out": null,
+          "rows_source": null
+        },
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": null,
+            "output": null,
+            "reason": null,
+            "state": "none"
+          },
+          "elapsed_s": null,
+          "index": 1,
+          "kind": "mask",
+          "name": "t2",
+          "outcome": "not_run",
+          "reason": null,
+          "row_errors": null,
+          "rows_out": null,
+          "rows_source": null
+        },
+        {
+          "delivery": {
+            "dropped_because": null,
+            "format": null,
+            "output": null,
+            "reason": null,
+            "state": "none"
+          },
+          "elapsed_s": null,
+          "index": 2,
+          "kind": "mask",
+          "name": "t3",
+          "outcome": "not_run",
+          "reason": null,
+          "row_errors": null,
+          "rows_out": null,
+          "rows_source": null
+        }
+      ],
+      "timings": {
+        "elapsed_s": "<seconds>",
+        "finished_at": "<time>",
+        "phases": [],
+        "started_at": "<time>"
+      },
+      "warnings": []
+    },
+    "result_status": {
+      "code": null,
+      "document": "built",
+      "file": "not_requested"
+    },
+    "status": "error"
+  },
+  "latest": "absent",
+  "scenario": "plain_three_tables_one_fails",
+  "stderr_codes": [],
+  "tree": {}
+}

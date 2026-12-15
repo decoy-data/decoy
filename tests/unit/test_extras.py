@@ -8,6 +8,8 @@ CLI-level behavior (exit codes, message shape) this logic feeds.
 
 from __future__ import annotations
 
+import sys
+
 import pytest
 from tests.csv_sources import csv_source
 
@@ -17,6 +19,7 @@ from decoy.cli.extras import (
     _match_extra,
     check_cloud_endpoints,
     check_cloud_endpoints_supported,
+    check_geo_extra,
     plan_compile_error_fields,
     require_extra,
     translate_missing_extra,
@@ -29,16 +32,19 @@ class TestMatchExtra:
         assert _match_extra("spacy") == "ner"
         assert _match_extra("boto3") == "cloud"
         assert _match_extra("botocore") == "cloud"
-        assert _match_extra("sklearn") == "ml"
-        assert _match_extra("lightgbm") == "ml"
+        # The classifier's packages are base engine dependencies (no `ml` extra), so a
+        # missing one is a broken install, never a missing extra.
+        assert _match_extra("sklearn") is None
+        assert _match_extra("lightgbm") is None
 
     def test_cryptography_is_not_mapped(self) -> None:
         # cryptography is a base engine dependency (FF1's
-        # AES-256 backend), not optional -- vault is a pyproject-only
-        # compatibility alias with no _MODULE_TO_EXTRA entry, so a real
-        # cryptography import failure is never mislabeled as "install
-        # [vault]" when it's actually a genuine broken install.
+        # AES-256 backend), not optional, so a real cryptography import
+        # failure is a genuine broken install, never a missing extra.
         assert _match_extra("cryptography") is None
+
+    def test_h3_maps_to_geo(self) -> None:
+        assert _match_extra("h3") == "geo"
 
     def test_dotted_prefix_match(self) -> None:
         # "google.cloud" is the registered key; a deeper submodule import
@@ -72,7 +78,7 @@ class TestRequireExtra:
         )
         with pytest.raises(MissingExtraError) as exc_info:
             require_extra("decoy_cli_test_fixture_not_a_real_module", why="PII autodetect (NER)")
-        assert "pip install decoy-cli[ner]" in str(exc_info.value)
+        assert "decoy models install ner" in str(exc_info.value)
         assert "PII autodetect (NER)" in str(exc_info.value)
 
     def test_unmapped_missing_module_reraises_plain_import_error(self) -> None:
@@ -157,7 +163,7 @@ class TestTranslateMissingExtra:
         exc = ModuleNotFoundError("No module named 'spacy'", name="spacy")
         translated = translate_missing_extra(exc)
         assert translated is not None
-        assert "pip install decoy-cli[ner]" in str(translated)
+        assert "decoy models install ner" in str(translated)
 
     def test_google_namespace_shell_absent_still_matches_cloud(self) -> None:
         # When the `google` namespace package itself is
@@ -274,7 +280,7 @@ class TestTranslateNerUnavailable:
         exc = NerUnavailableError(code="ner_spacy_not_installed", message="spaCy is not installed")
         translated = translate_ner_unavailable(exc)
         assert translated is not None
-        assert "pip install decoy-cli[ner]" in str(translated)
+        assert "decoy models install ner" in str(translated)
 
     def test_leaves_model_not_installed_untranslated(self) -> None:
         # spaCy IS present here, just not the requested model -- the fix is
@@ -306,7 +312,7 @@ class TestTranslateNerUnavailable:
         )
         translated = translate_ner_unavailable(exc)
         assert translated is not None
-        assert "pip install decoy-cli[ner]" in str(translated)
+        assert "decoy models install ner" in str(translated)
         assert translated.extra == "ner"
 
     def test_wrapped_plancompileerror_leaves_model_not_installed_untranslated(self) -> None:
@@ -330,14 +336,14 @@ class TestPlanCompileErrorFields:
         exc = PlanCompileError(
             code="ner_spacy_not_installed", path="tables.x.columns.y", message="spaCy missing"
         )
-        code, message = plan_compile_error_fields(exc)
+        code, message = plan_compile_error_fields(exc, None)
         assert code == "missing_extra"
-        assert "pip install decoy-cli[ner]" in message
+        assert "decoy models install ner" in str(message)
         # The [missing_extra] code prefix belongs to the
         # exception's __str__, not this rendered message -- callers already
         # display `code` and `message` as separate fields, so duplicating
         # the prefix into message would show it twice.
-        assert "[missing_extra]" not in message
+        assert "[missing_extra]" not in str(message)
 
     def test_unrelated_code_passes_through_unchanged(self) -> None:
         from decoy_engine.plan import PlanCompileError
@@ -345,6 +351,42 @@ class TestPlanCompileErrorFields:
         exc = PlanCompileError(
             code="unknown_provider", path="tables.x.columns.y", message="no such provider"
         )
-        code, message = plan_compile_error_fields(exc)
+        code, message = plan_compile_error_fields(exc, None)
         assert code == "unknown_provider"
-        assert message == "no such provider"
+        # The engine's message is not shown: a coded error shows its catalog text.
+        assert str(message) == "Unknown provider."
+
+
+def _geo_config(geo_type: str) -> dict:
+    return {
+        "tables": [
+            {
+                "name": "t",
+                "columns": [
+                    {
+                        "name": "p",
+                        "strategy": "geo_generalize",
+                        "provider_config": {"type": geo_type},
+                    }
+                ],
+            }
+        ]
+    }
+
+
+class TestCheckGeoExtra:
+    def test_lat_lng_without_h3_names_the_geo_extra(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(sys.modules, "h3", None)
+        with pytest.raises(MissingExtraError) as caught:
+            check_geo_extra(_geo_config("lat_lng"))
+        assert caught.value.extra == "geo"
+        assert "pip install decoy-cli[geo]" in str(caught.value)
+
+    def test_zip_mode_needs_no_h3(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setitem(sys.modules, "h3", None)
+        check_geo_extra(_geo_config("zip"))
+
+    def test_odd_shapes_are_ignored(self) -> None:
+        check_geo_extra({})
+        check_geo_extra({"tables": {"a": 1}})
+        check_geo_extra({"tables": [{"columns": "x"}, 3]})

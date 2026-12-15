@@ -2,7 +2,7 @@
 
 The CLI ships every topic the user might Google before reaching for
 `--help`: modes, transforms, disguises, output flags, pipeline schema,
-YAML authoring, STORM, master-key flow, and safety boundaries.
+YAML authoring, scanning, master-key flow, and safety boundaries.
 Each topic renders as a styled Panel with a one-line summary, a body,
 and a `See also:` line. Tab completion suggests topic names; unknown
 topics produce a `did you mean?` hint.
@@ -20,7 +20,7 @@ from rich.panel import Panel
 from rich.text import Text
 
 from decoy.cli import gen
-from decoy.cli.exit_codes import EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.ui.output import OutputMode, emit_json, setup_output
 from decoy.ui.table import make_table
 from decoy.ui.theme import accent, code, error, hint, info
@@ -53,10 +53,7 @@ _TOPICS: dict[str, _Topic] = {
             "mask table, one with `generate_columns:` is a generate table (the old\n"
             "top-level `mode:` key was removed). The --mode flag is\n"
             "now only a label for progress/JSON output; it does not override what the\n"
-            "tables declare.\n\n"
-            "V1 had two additional modes (graph + convert) that were removed.\n"
-            "YAML with `mode: graph` or `mode: convert`\n"
-            "is rejected by the V2 PipelineConfig validator with a typed error."
+            "tables declare."
         ),
         see_also=("decoy run --help", "decoy explain pipeline"),
     ),
@@ -81,7 +78,7 @@ _TOPICS: dict[str, _Topic] = {
             "  hipaa     The 18 PHI identifiers from 45 CFR 164.514(b)(2) -- Safe Harbor.\n\n"
             "Pick a Disguise by hand via `decoy show template hipaa` (gets the pipeline shape\n"
             "you'd start from) or by browsing the engine source under decoy_engine.disguises.\n\n"
-            "The V1 FORECAST recommender (which scored Disguises against a STORM scan and drafted\n"
+            "The V1 FORECAST recommender (which scored Disguises against a scan and drafted\n"
             "a pipeline) was retired; pick the Disguise by\n"
             "hand from the templates set for now."
         ),
@@ -146,11 +143,11 @@ _TOPICS: dict[str, _Topic] = {
         body=(
             "Start from a template, edit paths, validate, then run on a small fixture:\n\n"
             "  decoy list templates\n"
-            "  decoy show template minimal > pipeline.yaml\n"
+            "  decoy show template minimal --yaml > pipeline.yaml\n"
             "  decoy validate config pipeline.yaml\n"
             "  decoy run pipeline.yaml\n\n"
-            "Pick one top-level mode:\n"
-            "  mask      sources + tables + targets (V2 PipelineConfig shape).\n"
+            "Two kinds of table:\n"
+            "  mask      sources + tables with columns + targets (V2 PipelineConfig shape).\n"
             "  generate  tables with generate_columns + targets.\n\n"
             "Common V2 column shape (generate):\n\n"
             "  - name: parent_id\n"
@@ -169,16 +166,16 @@ _TOPICS: dict[str, _Topic] = {
             "a CLI flag, not a YAML field -- PipelineConfig forbids unknown top-level keys.\n"
             "For portable keyed MASKING, set `global_settings.mask_secret_ref` instead --\n"
             "see `decoy explain keys`.\n"
-            "Treat STORM scan JSON, reference files, and real input/output files as\n"
+            "Treat saved scan JSON, reference files, and real input/output files as\n"
             "sensitive artifacts."
         ),
         see_also=("decoy explain pipeline", "decoy list templates", "decoy validate config --help"),
     ),
-    "storm": _Topic(
-        name="storm",
+    "scan": _Topic(
+        name="scan",
         summary="Dataset analysis -- scan a CSV for PII before writing a mask.",
         body=(
-            "STORM (Statistical Top-down Risk Mapping) scans a dataset and produces a profile:\n"
+            "`decoy scan` reads a dataset and produces a profile:\n"
             "  - Per-column type, cardinality, null fraction, top values.\n"
             "  - PII detector hits (regex + named-entity recognition).\n"
             "  - Sentinel-value flags (the 999s, 99/99/9999s, NA-like literals that pollute stats).\n"
@@ -191,54 +188,31 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "keys": _Topic(
         name="keys",
-        summary="Two separate key mechanisms: --master-key for generation; a mask secret (--mask-secret/mask_secret_ref) is required for keyed masking.",
+        summary="--master-key for generation; --mask-secret (required) for masking.",
         body=(
-            "Decoy has two independent keyed-determinism mechanisms. They do not share a\n"
-            "secret and setting one has no effect on the other.\n\n"
-            "1) SYNTHETIC GENERATION (generate_columns:) -- `--master-key` / `--key-label`\n"
-            "   By default, generation is per-input deterministic: same seed -> same\n"
-            "   generated output within one run, but not portable across machines.\n"
-            "   With --master-key (32-byte hex) plus a --key-label, the engine derives\n"
-            "   generation keys from the master/label pair, so:\n"
-            "     - Same key + same label -> bitwise-identical generated output, anywhere.\n"
-            "     - Same key + different label -> different output (label is the namespace).\n"
-            "   Generate a key:\n"
-            "     python -c 'import secrets; print(secrets.token_hex(32))'\n"
-            "   Pass it via --master-key, the DECOY_MASTER_KEY env var, or both. The label\n"
-            "   is a CLI-only flag: `--key-label`. It is NOT a pipeline YAML field --\n"
-            "   PipelineConfig forbids unknown top-level keys, so a top-level `key_label:`\n"
-            "   in the YAML fails validation.\n\n"
-            "2) MASKING (mask: strategies) -- `--mask-secret` or `global_settings.mask_secret_ref`\n"
-            "   --master-key does NOT affect masking. Keyed masking strategies (fpe, hash,\n"
-            "   date_shift, and others) are keyed off a secret referenced two ways -- pick\n"
-            "   ONE (setting both is a usage error):\n"
-            "     decoy run pipeline.yaml --mask-secret env:DECOY_MASK_SECRET\n"
-            "   or in the YAML:\n"
-            "     global_settings:\n"
-            '       mask_secret_ref: "env:DECOY_MASK_SECRET"   # or "file:/path/to/secret"\n'
-            "   --mask-secret is an explicit flag only -- unlike --master-key it has NO env\n"
-            "   var, because the ref it carries already indirects through the environment\n"
-            "   (a second env layer would swallow the raw exported secret as the flag value).\n"
-            "   It is a completely separate secret from --master-key; the two are independent\n"
-            "   and setting one has no effect on the other.\n"
-            "   The ref points at a >=32-byte secret (hex or base64); the ENGINE resolves it\n"
-            "   from the referenced env var or file at run time and never logs or serializes\n"
-            "   the raw secret.\n"
-            "   A keyed masking strategy (fpe, hash, date_shift, tokenize, any\n"
-            "   `deterministic: true` or `vault: true` column, ...) with no mask secret is\n"
-            "   REJECTED before any data is read (keyed_strategy_requires_secret). There is\n"
-            "   no fallback to the public job_seed: that would let anyone with the config\n"
-            "   reproduce the mapping. The bundled gdpr, hipaa and pci templates are keyed.\n"
-            "   Make a throwaway secret for local development:\n"
-            "     export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
-            "     decoy run pipeline.yaml --mask-secret env:DECOY_MASK_SECRET\n"
-            "   For a lasting secret use an owner-only file (decoy has no implicit source:\n"
-            "   it never reads a default file or makes a key for you):\n"
-            "     umask 077; mkdir -p ~/.config/decoy\n"
-            "     openssl rand -hex 32 > ~/.config/decoy/mask.key\n"
-            "     decoy run pipeline.yaml --mask-secret file:$HOME/.config/decoy/mask.key\n"
-            "   `decoy unmask` and `decoy report vault` take the same --mask-secret (or the\n"
-            "   YAML ref); it must be the same secret the mask run used."
+            "Use --master-key (with --key-label) for GENERATION: generate_columns tables.\n"
+            "Use --mask-secret for MASKING: keyed strategies such as fpe, hash and date_shift.\n"
+            "The two are separate secrets. Setting one has no effect on the other.\n\n"
+            "GENERATION -- `--master-key` and `--key-label`\n"
+            "  By default the same seed gives the same output within one run. With a\n"
+            "  master key and a label, the same pair gives the same bytes on any machine.\n"
+            "  The key is 64 hex characters (32 bytes). Make one:\n"
+            "    python -c 'import secrets; print(secrets.token_hex(32))'\n"
+            "  Pass it as --master-key or in DECOY_MASTER_KEY. `--key-label` is a CLI flag,\n"
+            "  not a YAML field: a top-level `key_label:` fails validation.\n\n"
+            "MASKING -- `--mask-secret` or `global_settings.mask_secret_ref`\n"
+            "  Give the ref on the command line or in the YAML, not both:\n"
+            "    decoy run pipeline.yaml --mask-secret env:DECOY_MASK_SECRET\n"
+            '    mask_secret_ref: "env:DECOY_MASK_SECRET"   # or "file:/path/to/secret"\n'
+            "  The ref points at a secret of 32 bytes or more (hex or base64). The engine\n"
+            "  reads it at run time and never logs it. --mask-secret has no env var.\n"
+            "  A keyed strategy with no secret is rejected before any data is read\n"
+            "  (keyed_strategy_requires_secret). There is no fallback to the public seed.\n"
+            "  Make a throwaway secret for local use:\n"
+            "    export DECOY_MASK_SECRET=$(openssl rand -hex 32)\n"
+            "  For a lasting secret, write it to an owner-only file (umask 077) and pass\n"
+            "  --mask-secret file:/path. `decoy unmask` and `decoy report vault` need the\n"
+            "  same secret the mask run used."
         ),
         see_also=("decoy run --help",),
     ),
@@ -257,15 +231,23 @@ _TOPICS: dict[str, _Topic] = {
             "whose global_settings.mask_secret_ref names the SAME secret (and the same\n"
             "namespaces) the run used. Store the vault separately\n"
             "from the masked output and treat it as sensitive -- together they\n"
-            "re-identify every vaulted value. Needs the engine's vault extra\n"
-            "(cryptography). FPE columns are reversible on their own and do not use\n"
+            "re-identify every vaulted value. FPE columns are reversible on their own and do not use\n"
             "the vault.\n\n"
+            "The file is `decoy-vault/v3`. Its header (format, key version, entry\n"
+            "count) is bound into every encrypted segment, so editing the header, or\n"
+            "reordering, dropping or splicing segments, is refused with exit 3 and\n"
+            "`vault_tampered`. A wrong secret is refused first, with\n"
+            "`vault_key_mismatch`. See what a vault holds, without any values, with:\n\n"
+            "  decoy report vault vault.bin --config pipeline.yaml\n\n"
+            "An older `decoy-vault/v2` file still opens, read-only, but its header is\n"
+            "not authenticated; re-mask to get a v3 vault.\n\n"
             "This is not the token vault that `decoy tokenize` writes; that one is a\n"
             "plaintext SQLite file (see `decoy explain tokenize`)."
         ),
         see_also=(
             "decoy run --help",
             "decoy unmask --help",
+            "decoy report vault --help",
             "decoy explain keys",
             "decoy explain tokenize",
         ),
@@ -313,24 +295,44 @@ _TOPICS: dict[str, _Topic] = {
         name="chunked",
         summary="Stream large inputs through `decoy run --chunked` without loading them whole.",
         body=(
-            "By default a run loads the whole source into memory. For inputs too\n"
-            "large to fit, stream them chunk-by-chunk:\n\n"
+            "A plain run may keep an eligible source lazy, but it does not promise to.\n"
+            "--chunked does: it streams the source chunk-by-chunk and refuses when the\n"
+            "engine cannot, so use it for inputs too large to fit in memory:\n\n"
             "  decoy run pipeline.yaml --chunked --chunk-size 100000\n\n"
-            "Chunked output is byte-identical to a plain run for CSV targets. Only\n"
-            "value-keyed strategies qualify -- ones whose output depends only on the\n"
-            "input value, not on the rest of the column: hash, fpe, redact, truncate,\n"
-            "text_redact, date_shift, bucketize (plus faker/categorical when the\n"
-            "config declares an explicit pool). Anything that needs the whole column\n"
-            "(e.g. shuffle) is rejected with a usage error.\n\n"
-            "Sources and targets use their declared format (csv or parquet), independently\n"
-            "of each other. fixed_width sources and targets, and CSV targets inside a\n"
-            "zip or tar archive, are not supported with --chunked."
+            "A chunked run keeps one Arrow type per column for the whole run and writes\n"
+            "each passthrough column as the source holds it. Its rows and values match a\n"
+            "plain run. A CSV target is byte-identical, except that an empty Parquet\n"
+            "source leaves an existing CSV target untouched where a plain run writes a\n"
+            "header. A Parquet target writes each chunk separately, so its file bytes can\n"
+            "differ with --chunk-size.\n"
+            "--chunked can run compiled kernels when the decoy-engine-native companion is\n"
+            "installed, on the thread count --threads or the resource settings give. The Route line says `chunked stream (native)`,\n"
+            "`chunked stream (pandas)` or `chunked stream (mixed)`; see decoy explain\n"
+            "native.\n\n"
+            "Strategies that qualify are ones whose output does not depend on the rest of\n"
+            "the column, for example hash, fpe, redact, truncate, text_redact, date_shift\n"
+            "and bucketize. Deterministic faker columns qualify and need no pool_size.\n"
+            "A categorical column qualifies when it has a namespace and its categories\n"
+            "are declared in config (not taken from a profile). If it is deterministic\n"
+            "(`deterministic: true` or `allow_collisions: true`), any declared categories\n"
+            "work. If it is not deterministic, the categories must be strings, numeric\n"
+            "categories are refused, and the weights must be ones the engine can build\n"
+            "chunk-safe: very uneven weights such as [1, 1e-9, 1, 1] are refused. A\n"
+            "`when` condition on such a column works only in the engine's supported\n"
+            "form, and the column and every column it reads must hold text or null in\n"
+            "every chunk. Anything that needs\n"
+            "the whole column (e.g. shuffle) is rejected with a usage error.\n\n"
+            "If the engine cannot stream a config, the run exits 1 and says why. --explain-plan\n"
+            "works with --chunked. Sources and targets use their declared format, each on\n"
+            "its own: csv, parquet and fixed_width sources stream. Targets are csv or parquet:\n"
+            "a fixed_width target, and a CSV target inside a zip or tar archive, are\n"
+            "refused with --chunked."
         ),
         see_also=("decoy run --help", "decoy explain substrate"),
     ),
     "native": _Topic(
         name="native",
-        summary="Native-on-when-present: a compiled kernel speeds up masking when installed.",
+        summary="A default run needs the native companion; --no-native is the Python opt-out.",
         body=(
             "A plain, non-chunked, mask-only `decoy run` (or `decoy.mask()`) on a\n"
             "single non-FK table whose declared source format is csv, parquet or\n"
@@ -340,14 +342,14 @@ _TOPICS: dict[str, _Topic] = {
             "                                      group_key columns ran on the\n"
             "                                      decoy-engine-native companion\n"
             "                                      (needs it installed and healthy).\n"
-            "  unified slice (no compiled kernel)  the faster Arrow lane without the\n"
-            "                                      companion. passthrough/redact/\n"
+            "  unified slice (no compiled kernel)  the Arrow lane ran without executing\n"
+            "                                      a compiled kernel. passthrough/redact/\n"
             "                                      truncate have no compiled kernel,\n"
             "                                      so a table masked only with them\n"
             "                                      lands here at best.\n"
             "  pandas (legacy adapter)             the job did not qualify for either.\n\n"
-            "No flag is needed for the first two -- install the companion and\n"
-            "eligible jobs speed up automatically.\n\n"
+            "A default run needs a healthy companion and refuses without one (see\n"
+            "below). With one, eligible jobs take the first two routes with no flag.\n\n"
             "  --native      Require that a compiled kernel actually ran. Refuses\n"
             "                up front on --chunked, a generate/mixed config, or an\n"
             "                absent/broken companion; refuses AFTER the run, before\n"
@@ -356,19 +358,19 @@ _TOPICS: dict[str, _Topic] = {
             "                or a table masked only with passthrough/redact/truncate:\n"
             "                those get the unified-slice speedup by default but can\n"
             "                never satisfy --native on their own).\n"
-            "  --no-native   Force the legacy pandas adapter, bypassing the native\n"
-            "                lane entirely -- the rollback if something looks wrong.\n\n"
-            "A present-but-broken companion (a bad build, a mismatched ABI) is\n"
-            "treated as a deployment defect, not a fallback: by default `decoy run`\n"
-            "refuses closed with the classified reason rather than silently masking\n"
-            "on pandas. `--no-native` downgrades that refusal to a warned fallback.\n\n"
-            "No install path exists yet: decoy-engine-native has no PyPI release, so\n"
-            "there is no `decoy-cli[native]` extra and no published wheel to point at\n"
-            "(the engine repo's native-companion.yml CI workflow builds one per\n"
-            "commit, but it lands in CI, not anywhere pip can reach). Everything\n"
-            "above already works with a companion installed by other means (a local\n"
-            "build, a hand-copied wheel); the extra lands once a paired release\n"
-            "exists, forwarding to the engine's own ABI-pinned `decoy-engine[native]`.\n"
+            "  --no-native   The explicit Python opt-out: run on the legacy pandas\n"
+            "                adapter, bypassing the native lane entirely.\n\n"
+            "A default run refuses an absent or an unusable companion (a bad build, a\n"
+            "mismatched ABI) before it reads rows. On a source install, rerun with\n"
+            "--no-native to use Python. If a managed bundle fails its companion check,\n"
+            "repair it with `decoy upgrade --force`. `--native` refuses the same\n"
+            "states. A chunked table can fall back to pandas if its kernel cannot load.\n"
+            "The Route line says `chunked stream (pandas)` if no table ran a compiled\n"
+            "kernel, or `chunked stream (mixed)` if another table did.\n\n"
+            "The signed Decoy bundle includes the matching native companion. For a\n"
+            'source install, follow "Optional native companion" in docs/install.md to\n'
+            "build it from the engine tag pinned by the CLI. You can also run on Python\n"
+            "with `decoy run CONFIG --no-native`.\n"
             "`decoy info` and `decoy validate preflight` both report companion health\n"
             "without running anything; preflight also reports a config-shape\n"
             "possibility line, not a guarantee of the resolved route."
@@ -377,12 +379,16 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "substrate": _Topic(
         name="substrate",
-        summary="pandas is the only masking substrate; polars was removed.",
+        summary="Masking runs on pandas or compiled kernels; polars was removed.",
         body=(
-            "Masking runs on pandas. It is the only substrate for both plain and\n"
-            "--chunked runs, via the engine's unified run_pipeline (V2 path) and\n"
-            "its internal PandasExecutionAdapter. There is nothing to select:\n"
-            "the engine ships one execution adapter.\n\n"
+            "A plain run uses the engine's unified slice. It runs a compiled kernel\n"
+            "only when the decoy-engine-native companion is healthy and the table's\n"
+            "strategies have one; it can also run with no kernel, and otherwise falls\n"
+            "back to pandas (see decoy explain native). A --chunked run is the\n"
+            "strict stream of the same run, with the same rule. Being admitted is not running a\n"
+            "kernel: the Route line reports what executed, `chunked stream (native)`,\n"
+            "`(pandas)` or `(mixed)` for --chunked. --no-native forces pandas on both.\n"
+            "There is nothing to select beyond that.\n\n"
             "The polars masking substrate was removed from the engine: it was\n"
             "value-equal to pandas and not faster for the per-value keyed-crypto\n"
             "masking workload. (Polars is still used elsewhere in Decoy for FK\n"
@@ -400,7 +406,8 @@ _TOPICS: dict[str, _Topic] = {
             "DP fit is gated: it runs only on a certified platform and package set.\n"
             "On any other install `decoy fit --epsilon` exits 3 before reading a data\n"
             "row. Without --epsilon, `decoy fit` still works and withholds sensitive\n"
-            "column values by default; add --include-values to keep them.\n\n"
+            "column values by default and floors the other columns at 10 rows; add\n"
+            "--include-values to keep them.\n\n"
             "`decoy fit` captures a distribution snapshot that `type: statistical`\n"
             "generate columns sample from. --epsilon selects a second, disjoint mode\n"
             "that fits a dps-marginal/v3 release through the engine's OpenDP-backed\n"
@@ -434,7 +441,9 @@ _TOPICS: dict[str, _Topic] = {
             "  - `decoy scan --output` files. They hold counts, rates, types and detector\n"
             "    ids, never cell values, but column names and rates still describe your data.\n"
             "  - Fit snapshots from `decoy fit`. A plain run withholds the values of sensitive\n"
-            "    columns; `--include-values` keeps every column's values.\n"
+            "    columns and keeps no text label or extreme held by fewer than 10 rows in\n"
+            "    the others (true/false columns are kept as they are);\n"
+            "    `--include-values` keeps every column's values.\n"
             "  - Master keys and key labels (generation) and mask_secret_ref secrets\n"
             "    (masking) -- see `decoy explain keys`.\n"
             "  - Reference files and categorical policy values.\n\n"
@@ -452,37 +461,46 @@ _TOPICS: dict[str, _Topic] = {
             "`decoy` returns these exit codes. Scripts, Make recipes, and CI\n"
             "pipelines can switch on the integer value.\n\n"
             "  0   Success. The command did what it said. POSIX convention.\n"
-            "  1   Usage error. The caller's request was wrong: config did not\n"
+            "  1   Input error. The caller's request was wrong: config did not\n"
             "      validate, a path did not exist, an incompatible flag\n"
             "      combination was passed, or a `unique` generate column that\n"
-            "      the data cannot satisfy (`uniqueness_impossible`). The fix is\n"
-            "      in the user's input. Also an internal error that escaped a\n"
-            "      command (`error: internal error (<Type>)`; --verbose prints\n"
-            "      the traceback, DECOY_DEBUG=1 re-raises it; a traceback can\n"
-            "      hold row data).\n"
-            "  2   Warnings. The command ran clean except for advisory\n"
-            "      warnings, and --fail-on-warning was set (the warning-\n"
-            "      blocking CI gate). Without --fail-on-warning the same run\n"
-            "      exits 0.\n"
+            "      the data cannot satisfy (`uniqueness_impossible`), or a generate\n"
+            "      `formula` that raised on a row\n"
+            "      (`generate_formula_evaluation_failed`; no output is written).\n"
+            "      The fix is in the user's input. Also a prompt that got no input\n"
+            "      (end of input at a prompt).\n"
+            "  2   Usage. The command line is wrong: an unknown command or flag,\n"
+            "      a missing argument, a bad flag value, flags that cannot go\n"
+            "      together, or a bad `--master-key` or `--key-label` on\n"
+            "      `decoy run`. Click rejects most of these before the command runs.\n"
             "  3   Runtime error. A command caught a run-time failure: the\n"
             "      engine raised an unexpected error, an output write failed,\n"
             "      a transient I/O problem happened. The fix is in the CLI or\n"
-            "      engine, not the user's request.\n"
+            "      engine, not the user's request. Also an internal error that\n"
+            "      escaped a command (`error: internal error (<Type>)`; --verbose\n"
+            "      prints the traceback, DECOY_DEBUG=1 re-raises it; a traceback\n"
+            "      can hold row data).\n"
             "  4   Findings. The CLI ran cleanly but found data issues (e.g.\n"
             "      `decoy report integrity` flagged residual PII or FK\n"
-            "      preservation failures), or the post-scan gate withheld a\n"
-            "      run's output. The fix is in the data being checked, not\n"
+            "      preservation failures), the post-scan gate withheld a\n"
+            "      run's output, or `pre_scan: {on_findings: fail}` found a\n"
+            "      flagged column that is not masked (no masked output is published).\n"
+            "      The fix is in the data being checked, not\n"
             "      in the CLI invocation. Pattern source:\n"
             "      semgrep's exit-code split.\n"
-            "  5   Capacity. `decoy run` or `decoy validate preflight` refused\n"
+            "  5   Capacity. `decoy run`, `decoy demo` or `decoy validate preflight` refused\n"
             "      the job because it needs more memory than the host (or\n"
             "      budget) has, either hit mid-run or predicted up front. The\n"
             "      engine decides which refusals count: the out-of-core-FK\n"
             "      fan-in and memory gate, a faker pool or reorder budget that\n"
             "      is too small, a pool over its cache budget, generated output\n"
             "      that cannot fit the machine's memory\n"
-            "      (`generation_budget_exceeded`), and a process or worker that\n"
-            "      ran out of memory. A rejected budget setting, a disk or quota\n"
+            "      (`generation_budget_exceeded`), a large job with no foreign\n"
+            "      keys that would hold more memory than the host can give it\n"
+            "      (`nonfk_full_frame_capacity_exceeded`), and a process or\n"
+            "      worker that ran out of memory.\n"
+            "      `--max-memory` does not move the no-FK ceiling: give the job\n"
+            "      more memory or a smaller scope. A rejected budget setting, a disk or quota\n"
             "      limit and a routing refusal keep their usual exit. The fix is a\n"
             "      bigger host/cgroup ceiling or a smaller job. `decoy validate\n"
             "      preflight` v1 checks the out-of-core-FK route and the\n"
@@ -493,17 +511,18 @@ _TOPICS: dict[str, _Topic] = {
             "      exits 5 as well.\n"
             "  6   Partially delivered. `decoy run` wrote some tables and withheld\n"
             "      the rest. Reserved for best-effort delivery; no run exits 6 yet.\n"
-            "  130 Interrupted. Ctrl-C while a command runs (128 plus SIGINT).\n"
-            "      Ctrl-C at a confirmation prompt exits 1. Not part of the\n"
-            "      `decoy ci` exit-code set.\n\n"
+            "  7   Warnings. The command ran clean except for advisory\n"
+            "      warnings, and --fail-on-warning was set (the warning-\n"
+            "      blocking CI gate). Without --fail-on-warning the same run\n"
+            "      exits 0.\n"
+            "  130 Interrupted. Ctrl-C while a command runs or at a prompt\n"
+            "      (128 plus SIGINT). Not part of the `decoy ci` exit-code set.\n\n"
             "A command that reports several outcomes (`decoy ci check` across\n"
             "checks, `decoy run --all` across pipelines) exits with the first\n"
-            "of 5 > 3 > 1 > 6 > 4 > 2 > 0 that occurred; a child's 6 is kept.\n\n"
-            "Exit 2 also means a command-line usage error that Click rejects before\n"
-            "the command runs, and a bad `--master-key` or `--key-label` on `decoy run`.\n\n"
+            "of 5 > 3 > 2 > 1 > 6 > 4 > 7 > 0 that occurred; a child's 6 is kept.\n\n"
             "Integer values are stable across releases.\n"
-            "The named constants (EXIT_OK / EXIT_USAGE / EXIT_WARNINGS /\n"
-            "EXIT_RUNTIME / EXIT_FINDINGS / EXIT_CAPACITY / EXIT_PARTIAL) and the\n"
+            "The named constants (EXIT_OK / EXIT_INPUT / EXIT_USAGE /\n"
+            "EXIT_RUNTIME / EXIT_FINDINGS / EXIT_CAPACITY / EXIT_PARTIAL / EXIT_WARNINGS) and the\n"
             "order `PRECEDENCE` live in `decoy.cli.exit_codes` for callers that\n"
             "import them in Python."
         ),
@@ -558,30 +577,28 @@ _TOPICS: dict[str, _Topic] = {
     ),
     "extras": _Topic(
         name="extras",
-        summary="Optional install extras (cloud/ner/ml/vault) and what each adds.",
+        summary="Optional install extras (cloud/ner/geo/mimesis/otel) and what each adds.",
         body=(
-            "`pip install decoy-cli` (no extras) gives a working masker + generator against\n"
-            "local CSV/Parquet/DuckDB. A few heavier capabilities are opt-in by name:\n\n"
+            "The signed bundle already includes every extra below, with the en_core_web_sm\n"
+            "model. The install lines are for pip and source installs, where `decoy-cli`\n"
+            "alone gives a masker + generator for local CSV/Parquet/DuckDB:\n\n"
             "  cloud   The S3 / GCS SDK dependencies (boto3, google-cloud-storage).\n"
             "          pip install decoy-cli[cloud]\n"
-            "  ner     spaCy-based PII autodetect for text_mask / text_redact.\n"
-            "          pip install decoy-cli[ner]\n"
-            "          Also needs a downloaded model, a separate step:\n"
-            "          python -m spacy download en_core_web_sm\n"
-            "  ml      The STORM field-classifier (scikit-learn / lightgbm).\n"
-            "          pip install decoy-cli[ml]\n"
-            "  vault   Compatibility alias only; installs nothing extra.\n"
-            "          pip install decoy-cli[vault]\n"
-            "  all     Every extra above.\n"
-            "          pip install decoy-cli[all]\n\n"
-            "You don't have to plan ahead: run a pipeline that needs one of these without it\n"
-            "installed and decoy fails closed with the exact install line, not a raw traceback.\n\n"
-            "decoy run does not read from or write to S3/GCS yet: cloud installs the SDK\n"
-            "dependencies, but the CLI's execution path only reads/writes local files. A\n"
-            "config pointing a source or target at S3/GCS fails closed with a clear error\n"
-            "instead of silently dropping the job's output. vault's reversible-token\n"
-            "support has no CLI wiring today; the extra is kept only so an existing\n"
-            "pip install decoy-cli[vault] still resolves.\n\n"
+            "  ner     spaCy-based PII autodetect for text_mask / text_redact and the\n"
+            "          ner detector. Installs spaCy and the pinned model wheel:\n"
+            "          decoy models install ner   (offline: --from <wheel dir>)\n"
+            "          `decoy models list` shows what can run here.\n"
+            "  geo     H3 cells for geo_generalize with type: lat_lng.\n"
+            "  mimesis Mimesis for five providers: person_name, person_first_name,\n"
+            "          person_last_name, person_full_name and person_email.\n"
+            "          person_phone and person_dob stay on Faker.\n"
+            "  otel    OpenTelemetry trace export for decoy run --otel-endpoint.\n"
+            "  all     cloud, ner, geo and mimesis. otel stays separate for pip installs.\n"
+            "          Each installs with: pip install decoy-cli[<name>]\n\n"
+            "You don't have to plan ahead: a pipeline that needs ner or geo without it installed\n"
+            "fails closed with the install line. Without mimesis those five providers use Faker.\n\n"
+            "decoy run does not read or write S3/GCS yet: cloud installs the SDK dependencies\n"
+            "only. A config that points a source or target at S3/GCS fails closed with an error.\n\n"
             "For an isolated install that never collides with your other Python environments:\n\n"
             "  uv tool install decoy-cli\n"
             "  pipx install decoy-cli"
@@ -594,7 +611,10 @@ _TOPICS: dict[str, _Topic] = {
 # What the common strategies do. A name the engine no longer registers is never printed, and a
 # registered name with no entry here is still listed, so the list itself is the engine's.
 _STRATEGY_NOTES = {
-    "faker": "A realistic fake value of a chosen `provider` (person_email, ...). The most common pick.",
+    "faker": (
+        "A realistic fake value of a chosen `provider` (person_email, ...). The most common pick; "
+        "equal source values get different fakes unless the column is deterministic."
+    ),
     "hash": "A deterministic hash: the same input gives the same output. Joins survive.",
     "redact": "Literal text in place of the value, e.g. 'XXX-XX-XXXX'.",
     "categorical": "A pick from an explicit category list, optionally weighted.",
@@ -708,7 +728,7 @@ def explain(
     """Explain a Decoy concept in plain English.
 
     Built-in topics: modes, transforms, generation, disguises, output, pipeline,
-    yaml, storm, keys, vault, chunked, substrate, differential-privacy, security,
+    yaml, scan, keys, vault, chunked, substrate, differential-privacy, security,
     completion. Run with no topic to see the full list.
     """
     state = setup_output(json_, quiet, verbose)
@@ -755,7 +775,7 @@ def explain(
                     "list every topic with",
                     code("decoy explain") + ".",
                 )
-        raise typer.Exit(code=EXIT_USAGE)
+        raise typer.Exit(code=EXIT_INPUT)
 
     if state.mode is OutputMode.json:
         emit_json(

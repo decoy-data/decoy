@@ -28,4 +28,4 @@ You must obtain prior written permission from Decoy Labs LLC to:
 
 ## Reporting misuse
 
-Please report apparent trademark misuse to **legal@decoy.dev** (TODO: confirm inbox).
+Please report apparent trademark misuse to **support@trydecoy.com**.

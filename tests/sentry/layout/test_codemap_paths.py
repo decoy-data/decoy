@@ -23,12 +23,15 @@ HEADER = ("Kind", "Goes in", "File naming", "Tests", "Sentries and registries")
 KINDS = frozenset(
     {
         "Command module",
+        "Benchmark tooling (not shipped)",
+        "Decoy language compiler (one module per compile stage; statement kinds lower in their own module)",
         "Command-private helpers",
         "Local record library (LIB): root rule, store, and later refs, index, scratch and logs; commands import the facade, never its `_` modules",
         "Generation CLI helpers (the exact fit shared by `fit` and `init`, the `run --rows` preview, the CSV generate scaffold; the flat `cli/` is frozen)",
         "`decoy run` internals (phases, error arm, summary, evidence, notifications, vault commit)",
         "`decoy scan` internals (argument resolution, engine call, card and `--json`)",
         "Pre-run check gate shared by `validate`, `ci check` and `run`",
+        "Command-line usage rules (flag pairs that cannot go together)",
         "Source readers and target writers (owner rule 2026-11-06: new ones go here from now on)",
         "Project layout services: project root finder and `.decoy/` setup, pipeline names and claims, run folders, `out/`, the Windows path budget, the `layout.*` descriptors. Everything outside `src/decoy/cli/io/` imports them from the public `decoy.cli.io` package",
         "Exit codes",
@@ -41,6 +44,7 @@ KINDS = frozenset(
         "Build-host release tools (not shipped in the wheel)",
         "Packaged templates",
         "Private shared filesystem or process primitives used by more than one package",
+        "Shared first-party outbound policy",
         "Notifications, telemetry",
         "First-user QA item tests, grouped by behavior",
         "Sentry test",
@@ -48,6 +52,7 @@ KINDS = frozenset(
         "Shared cross-suite test helpers (constants and lookups used by more than one test folder)",
         "Developer environment scripts",
         "Release scripts",
+        "QA tooling (not shipped)",
         "Release runbooks, logs and maps",
         "CI install, vendor and lane policy",
         "Composite CI actions",
@@ -57,8 +62,8 @@ KINDS = frozenset(
         "QA checklists and run templates",
     }
 )
-# Paths the map marks `(target)`. A new or misspelled target is red. None is open since C3
-# created the layer files.
+# Paths the map marks `(target)`. A new or misspelled target is red. The QA-BETA slices
+# (docs/plans/2026-11-20-qa-beta-program.md) have created theirs, so the set is empty.
 TARGETS: frozenset[str] = frozenset()
 _TARGET = re.compile(r"`([^`]+)` \(target\)")
 

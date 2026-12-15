@@ -1,0 +1,27 @@
+# Tester image: a clean Ubuntu with the agent CLI, the submission client and nothing else.
+# Build context is the repository root. The launcher runs the image by digest, read-only, and
+# refuses a pass when the SHA-256 of the two copied modules differs from the repository files.
+FROM ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
+
+ARG NODE_VERSION=22.12.0
+ARG NODE_SHA256=22982235e1b71fa8850f82edd09cdae7e3f32df1764a9ec298c72d25ef2c164f
+ARG AGENT_CLI_VERSION=2.1.341
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl xz-utils python3 \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSLO "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+    && echo "${NODE_SHA256}  node-v${NODE_VERSION}-linux-x64.tar.xz" | sha256sum -c - \
+    && tar -xJf "node-v${NODE_VERSION}-linux-x64.tar.xz" -C /usr/local --strip-components=1 \
+    && rm "node-v${NODE_VERSION}-linux-x64.tar.xz" \
+    && npm install -g "@anthropic-ai/claude-code@${AGENT_CLI_VERSION}" \
+    && npm cache clean --force
+
+# Same layout as scripts/qa, so qa-submit finds its two modules next to its parent folder.
+COPY scripts/qa/submission.py /opt/qa/submission.py
+COPY scripts/qa/io.py /opt/qa/io.py
+COPY --chmod=0755 scripts/qa/image/qa-submit.py /opt/qa/image/qa-submit.py
+COPY --chmod=0755 scripts/qa/image/qa-entry.sh /usr/local/bin/qa-entry
+RUN ln -s /opt/qa/image/qa-submit.py /usr/local/bin/qa-submit
+
+ENTRYPOINT ["/usr/local/bin/qa-entry"]

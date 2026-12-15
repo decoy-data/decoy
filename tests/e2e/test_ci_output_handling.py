@@ -11,7 +11,7 @@ import json
 import os
 from pathlib import Path
 
-from decoy.cli.exit_codes import EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_OK, EXIT_RUNTIME, EXIT_USAGE
 from tests.ci_support import (
     MANIFEST_NAME,
     assert_valid_sarif,
@@ -23,6 +23,7 @@ from tests.ci_support import (
     write,
     write_clean_pipeline,
 )
+from tests.scan_docs import scan_set_doc
 
 PATTERN = {
     "id": "pii.seeded-test-identifier",
@@ -46,7 +47,7 @@ def test_default_manifest_is_the_literal_dot_decoy_ci_yaml(tmp_path: Path) -> No
     # no search: a differently named manifest in the same directory is not picked up
     (repo / MANIFEST_NAME).rename(repo / "other.yaml")
     missing = run_decoy(["ci", "check", "--format", "json"], repo)
-    assert missing.returncode == EXIT_USAGE
+    assert missing.returncode == EXIT_INPUT
     assert parse_stdout(missing)["checks"][0]["reason_code"] == "ci.manifest_unreadable"
 
 
@@ -64,7 +65,7 @@ def test_output_to_a_symlink_is_refused_and_the_target_is_untouched(tmp_path: Pa
     victim = write(repo, "victim.txt", "do not touch\n")
     os.symlink(victim, repo / "report.json")
     proc = ci_check(repo, "--format", "json", "--output", "report.json")
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert victim.read_text(encoding="utf-8") == "do not touch\n"
     assert "regular file" in proc.stderr
 
@@ -74,7 +75,7 @@ def test_output_outside_the_repository_is_refused(tmp_path: Path) -> None:
     outside = tmp_path / "outside.json"
     for target in ("../outside.json", str(outside)):
         proc = ci_check(repo, "--format", "json", "--output", target)
-        assert proc.returncode == EXIT_USAGE, proc.stderr
+        assert proc.returncode == EXIT_INPUT, proc.stderr
         assert "inside the repository" in proc.stderr
     assert not outside.exists()
 
@@ -82,7 +83,7 @@ def test_output_outside_the_repository_is_refused(tmp_path: Path) -> None:
 def test_output_into_a_missing_directory_is_refused(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     proc = ci_check(repo, "--format", "json", "--output", "nope/report.json")
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert not (repo / "nope").exists()
 
 
@@ -125,7 +126,7 @@ def test_outside_a_git_work_tree_the_manifest_directory_is_the_root(tmp_path: Pa
 def test_an_empty_selection_is_refused_not_a_pass(tmp_path: Path) -> None:
     repo = _repo(tmp_path, ci_manifest(validation=False))
     proc = ci_check(repo, "--format", "json")
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert parse_stdout(proc)["status"] == "refused"
 
 
@@ -142,7 +143,7 @@ def test_precommit_context_marks_artifact_checks_not_applicable(tmp_path: Path) 
 
 def test_drift_inputs_that_cannot_be_compared_are_refused_not_ignored(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
-    good = {"fields": [{"name": "a", "pii_score": 0.1}], "quasi_identifier_groups": []}
+    good = scan_set_doc([{"name": "a", "pii_score": 0.1}])
     write(repo, "good.json", json.dumps(good))
     write(repo, "broken.json", "{not json")
     write(repo, "shape.json", json.dumps({"fields": 5}))
@@ -156,7 +157,7 @@ def test_drift_inputs_that_cannot_be_compared_are_refused_not_ignored(tmp_path: 
         write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=extra))
         proc = ci_check(repo, "--format", "json")
         report = parse_stdout(proc)
-        assert proc.returncode == EXIT_USAGE, proc.stderr
+        assert proc.returncode == EXIT_INPUT, proc.stderr
         assert (report["status"], report["checks"][0]["reason_code"]) == ("refused", reason)
 
 
@@ -166,7 +167,7 @@ def test_evidence_that_is_not_a_manifest_object_is_refused(tmp_path: Path) -> No
     extra = "  evidence:\n    - {id: e, manifest: build/evidence.json}\n"
     write(repo, MANIFEST_NAME, ci_manifest(validation=False, extra_checks=extra))
     proc = ci_check(repo, "--format", "json")
-    assert proc.returncode == EXIT_USAGE
+    assert proc.returncode == EXIT_INPUT
     assert parse_stdout(proc)["checks"][0]["reason_code"] == "ci.evidence_unreadable"
 
 
@@ -175,7 +176,7 @@ def test_a_pipeline_that_is_not_utf8_is_a_finding_not_a_crash(tmp_path: Path) ->
     write(repo, "pipeline.yaml", b"version: 2\nname: caf\xe9\n")
     proc = ci_check(repo, "--format", "json")
     report = parse_stdout(proc)
-    assert proc.returncode == EXIT_USAGE, proc.stderr
+    assert proc.returncode == EXIT_INPUT, proc.stderr
     assert [f["rule_id"] for f in report["findings"]] == ["validate.yaml.not_utf8"]
 
 
