@@ -353,3 +353,43 @@ def test_r6_an_empty_or_pipeline_only_sibling_under_out_is_misplaced_output(
     source = checks.read_source(cell, world.corpus)
     found = checks.judge(cell, ex, world.needles, world.refusal, source=source)
     assert ("I4", "misplaced-output") in {(v.invariant, v.kind) for v in found}
+
+
+# Review round 7 (Codex R7 at eb88af83) --------------------------------------------------------
+
+
+def test_r7_1_the_layout_inventory_covers_a_real_one_table_run(world, tmp_path) -> None:
+    import subprocess
+    import sys
+
+    cell = runner.make_cell(world, "generate", entry(0, GEN), "0" * 64)
+    work = tmp_path / "work"
+    work.mkdir()
+    (work / cells.PIPELINE).write_text(cell.config_text())
+    env = {**os.environ, "HOME": str(work), "DECOY_HOME": str(work / "home")}
+    done = subprocess.run(
+        [sys.executable, "-m", "decoy", *cell.argv, "--no-native"],
+        cwd=work, env=env, capture_output=True, check=False,
+    )  # fmt: skip
+    assert done.returncode == 0, done.stderr[-300:]
+    files, _, run, stray = runner._collect(work, cell)
+    assert stray == () and run != cells.NO_RUN and f"{run}/customers.csv" in files
+
+
+def test_r7_2_a_preview_that_leaves_a_stray_folder_is_still_an_i4(world) -> None:
+    cell = runner.make_cell(world, "generate", entry(0, GEN, rows="--rows 100"), "0" * 64)
+    ex = Execution(0, "preview rows\n", "", {}, stray=("out/other",))
+    found = checks.judge(cell, ex, world.needles, world.refusal)
+    assert ("I4", "misplaced-output") in {(v.invariant, v.kind) for v in found}
+
+
+def test_r7_3_a_key_in_a_time_txt_inside_the_run_folder_is_found(world, tmp_path) -> None:
+    work = tmp_path / "work"
+    (work / RUN).mkdir(parents=True)
+    (work / cells.PIPELINE).write_text("{}")
+    (work / RUN / "time.txt").write_bytes(b"leak pass-secret-0042")
+    cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
+    files, extra, run, _ = runner._collect(work, cell)
+    assert f"{RUN}/time.txt" in extra
+    ex = Execution(0, "", "", files, extra=extra, run=run)
+    assert checks._secret_scan(ex, {}, [b"pass-secret-0042"])

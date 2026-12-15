@@ -45,7 +45,7 @@ from decoy.cli.io._member_file import (
     member_path_name,
     same_member_claim,
 )
-from decoy.cli.io._pointer import latest_shown, swap_latest
+from decoy.cli.io._pointer import _LATEST_FILE, _LATEST_LINK, latest_shown, lock_name, swap_latest
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._small_file import read_small_bytes
 from decoy.safe_url import remote_location
@@ -349,6 +349,13 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
     if slug == stem and is_valid_name(slug) and _taken(root, slug, yaml_rel) is None:
         return PipelineName(slug, False, yaml_rel)
     return PipelineName(_derived(root, yaml_rel, stem), False, yaml_rel)
+
+
+def layout_files(run_id: str) -> tuple[frozenset[str], frozenset[str]]:
+    """The names the layout itself keeps, not outputs: in `out/`, and in `out/<name>/` while run
+    `run_id` is the newest. The one inventory of them; a reader of a project tree asks here."""
+    kept = {_CLAIM_NAME, _LATEST_FILE, _LATEST_LINK, lock_name(_LATEST_FILE), lock_name(run_id)}
+    return frozenset({".gitignore"}), frozenset(kept)
 
 
 def project_out_folder(root: Path) -> Path:

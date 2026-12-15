@@ -56,7 +56,7 @@ from scripts.qa.scan import ScanInputs
 from scripts.qa.sweep import RefusalSet, read_needles
 from scripts.qa.textio import Refused
 
-from decoy.cli.io import LayoutError, is_run_id, pipeline_identity
+from decoy.cli.io import LayoutError, is_run_id, layout_files, pipeline_identity
 
 TESTER = "l4"
 CHARTER = "matrix-runner"
@@ -93,10 +93,12 @@ def _run_folder(work: Path, spec: cells.CellSpec) -> tuple[str, str]:
 
 def _stray(work: Path, name: str, run: str, delivered: set[str]) -> list[str]:
     """Every entry under `out/`, empty folders and links too, that the layout does not document:
-    the allowed set is `out/`, `out/<pipeline>/`, the run folder and what is in it, the CLI's own
-    pipeline-folder files, and the delivered files. A default-placement cell only."""
+    the allowed set is `out/`, `out/<pipeline>/`, the run folder and what is in it, the files the
+    CLI's layout inventory names, and the delivered files. A default-placement cell only."""
     pipeline = f"out/{name}"
-    own = {pipeline, *(f"{pipeline}/{n}" for n in ("PIPELINE", "LATEST", "current")), *delivered}
+    in_out, in_pipeline = layout_files(run.rpartition("/")[2])  # the CLI's own inventory
+    own = {pipeline, *delivered}
+    own |= {f"out/{n}" for n in in_out} | {f"{pipeline}/{n}" for n in in_pipeline}
     entries = (e.relative_to(work).as_posix() for e in sorted((work / "out").rglob("*")))
     return [e for e in entries if e not in own and not e.startswith(f"{run}/") and e != run]
 
@@ -113,7 +115,8 @@ def _collect(
     stray = [] if "--out-dir" in spec.argv else _stray(work, name, run, delivered)
     files: dict[str, bytes] = {}
     extra: dict[str, tuple[str, bytes]] = {}
-    for path in sorted(p for p in work.rglob("*") if p.is_file() and p.name != "time.txt"):
+    stamp = work / "time.txt"  # the harness's own file; a `time.txt` anywhere else is output
+    for path in sorted(p for p in work.rglob("*") if p.is_file() and p != stamp):
         name = path.relative_to(work).as_posix()
         if name == cells.PIPELINE:
             continue

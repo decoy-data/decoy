@@ -180,8 +180,6 @@ def _outputs(spec: CellSpec, ex: Execution) -> tuple[dict[str, Rows], list[Viola
     out: dict[str, Rows] = {}
     found: list[Violation] = []
     tables, artifacts = expected(spec, ex.run)
-    if ex.stray:
-        found.append(_v("I4", "out", "misplaced-output"))
     for table, (path, columns) in tables.items():
         target = spec.config["targets"][table]  # type: ignore[index]
         if any(k != path and posixpath.basename(k) == posixpath.basename(path) for k in ex.extra):
@@ -338,6 +336,7 @@ def judge(
         reason_code=spec.reason_code, json_text=json_text,
     )  # fmt: skip
     found = [Violation("I6", "stderr", "-", verdict.reason)] if verdict.finding else []
+    found += [_v("I4", "out", "misplaced-output")] * bool(ex.stray)  # a preview has strays too
     found += _text(spec, ex, needles, refusal)
     out: dict[str, Rows] = {}
     if ex.code == 0 and spec.expect == "pass":
