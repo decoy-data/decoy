@@ -277,7 +277,7 @@ def test_r4_1_a_work_root_copy_does_not_stand_in_for_the_documented_run_folder(
     rows = source_rows(world)
     (work / "people.csv").write_bytes(masked(rows))  # a valid copy in the wrong place
     cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
-    files, extra, run = runner._collect(work, cell)
+    files, extra, run, _ = runner._collect(work, cell)
     assert (files, run) == ({}, RUN)
     ex = Execution(0, "", "", files, extra=extra, run=run)
     source = checks.read_source(cell, world.corpus)
@@ -302,7 +302,7 @@ def test_r4_1_two_run_folders_or_none_leave_the_tables_missing(world, tmp_path) 
     (other / "out/other/20260101T000000000000Z-0a0b0c0d").mkdir(parents=True)
     (other / "out/other/20260101T000000000000Z-0a0b0c0d/people.csv").write_bytes(b"x\n")
     (other / cells.PIPELINE).write_text("{}")
-    files, extra, run = runner._collect(other, cell)
+    files, extra, run, _ = runner._collect(other, cell)
     assert (files, run) == ({}, cells.NO_RUN) and list(extra) == [
         "out/other/20260101T000000000000Z-0a0b0c0d/people.csv"
     ]
@@ -321,7 +321,35 @@ def test_r4_2_a_delivered_parquet_is_scanned_next_to_an_empty_same_name_file(
     pq.write_table(delivered, work / RUN / "people.parquet")
     (work / "people.parquet").write_bytes(b"")  # same name, empty, elsewhere
     cell = runner.make_cell(world, "mask", entry(0, target_format="parquet"), "0" * 64)
-    files, extra, run = runner._collect(work, cell)
+    files, extra, run, _ = runner._collect(work, cell)
     assert set(files) == {f"{RUN}/people.parquet"} and "people.parquet" in extra
     ex = Execution(0, "", "", files, extra=extra, run=run)
     assert checks._secret_scan(ex, {}, [b"pass-secret-0042"])
+
+
+# Review round 6 (Codex R6 at 5a21398a) --------------------------------------------------------
+
+
+@pytest.mark.parametrize("sibling", ["out/other/20260101T000000000000Z-0a0b0c0d", "out/other"])
+def test_r6_an_empty_or_pipeline_only_sibling_under_out_is_misplaced_output(
+    world, tmp_path, sibling
+) -> None:
+    work = tmp_path / "work"
+    (work / RUN).mkdir(parents=True)
+    (work / cells.PIPELINE).write_text("{}")
+    cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
+    (work / RUN / "people.csv").write_bytes(masked(source_rows(world)))
+    files, extra, run, stray = runner._collect(work, cell)
+    assert stray == ()  # the documented layout alone is clean, with the CLI's own files
+    (work / "out/pipeline/PIPELINE").write_text("pipeline.yaml\n")
+    (work / "out/pipeline/LATEST").write_text(RUN.rsplit("/", 1)[1])
+    assert runner._collect(work, cell)[3] == ()
+    (work / sibling).mkdir(parents=True, exist_ok=True)
+    if sibling == "out/other":
+        (work / sibling / "PIPELINE").write_text("pipeline.yaml\n")
+    files, extra, run, stray = runner._collect(work, cell)
+    assert stray and all(s.startswith("out/other") for s in stray)
+    ex = Execution(0, "", "", files, extra=extra, run=run, stray=stray)
+    source = checks.read_source(cell, world.corpus)
+    found = checks.judge(cell, ex, world.needles, world.refusal, source=source)
+    assert ("I4", "misplaced-output") in {(v.invariant, v.kind) for v in found}

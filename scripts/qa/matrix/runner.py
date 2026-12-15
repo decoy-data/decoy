@@ -76,30 +76,41 @@ def corpus_revision() -> str:
     return hashlib.sha256(Path(findings.MANIFEST).read_bytes()).hexdigest()
 
 
-def _run_folder(work: Path, spec: cells.CellSpec) -> str:
-    """The one `out/<pipeline>/<run-id>` the cell created, or `NO_RUN` when there is not exactly
-    one. `<pipeline>` is the name the CLI's layout gives this cell's pipeline file, from the same
-    function; any other `out/<x>/` folder is not the run folder. An `--out-dir` cell has none by
-    design: its folder is named in its argv."""
+def _run_folder(work: Path, spec: cells.CellSpec) -> tuple[str, str]:
+    """The cell's pipeline name and the one `out/<pipeline>/<run-id>` it created (`NO_RUN` when
+    there is not exactly one). `<pipeline>` is the name the CLI's layout gives this cell's
+    pipeline file, from the same function. An `--out-dir` cell has no run folder by design: its
+    folder is named in its argv."""
     if "--out-dir" in spec.argv:
-        return ""
+        return "", ""
     try:
         name = pipeline_identity(work / cells.PIPELINE, spec.config.get("name"))[1].name
     except LayoutError:
-        return cells.NO_RUN
+        return "", cells.NO_RUN
     runs = [p for p in work.glob(f"out/{name}/*") if p.is_dir() and is_run_id(p.name)]
-    return runs[0].relative_to(work).as_posix() if len(runs) == 1 else cells.NO_RUN
+    return name, runs[0].relative_to(work).as_posix() if len(runs) == 1 else cells.NO_RUN
+
+
+def _stray(work: Path, name: str, run: str, delivered: set[str]) -> list[str]:
+    """Every entry under `out/`, empty folders and links too, that the layout does not document:
+    the allowed set is `out/`, `out/<pipeline>/`, the run folder and what is in it, the CLI's own
+    pipeline-folder files, and the delivered files. A default-placement cell only."""
+    pipeline = f"out/{name}"
+    own = {pipeline, *(f"{pipeline}/{n}" for n in ("PIPELINE", "LATEST", "current")), *delivered}
+    entries = (e.relative_to(work).as_posix() for e in sorted((work / "out").rglob("*")))
+    return [e for e in entries if e not in own and not e.startswith(f"{run}/") and e != run]
 
 
 def _collect(
     work: Path, spec: cells.CellSpec
-) -> tuple[dict[str, bytes], dict[str, tuple[str, bytes]], str]:
+) -> tuple[dict[str, bytes], dict[str, tuple[str, bytes]], str, tuple[str, ...]]:
     """The expected tables and artifacts, and every other file the run left, each by its full path
-    in the work folder (never a base name), with the surface an other file is swept as. The run
-    folder the tables were looked for in comes last."""
-    run = _run_folder(work, spec)
+    in the work folder (never a base name), with the surface an other file is swept as. Then the
+    run folder the tables were looked for in, and the entries of `out/` that are not allowed."""
+    name, run = _run_folder(work, spec)
     tables, artifacts = cells.expected(spec, run)
     delivered = {path for path, _ in tables.values()} | set(artifacts)
+    stray = [] if "--out-dir" in spec.argv else _stray(work, name, run, delivered)
     files: dict[str, bytes] = {}
     extra: dict[str, tuple[str, bytes]] = {}
     for path in sorted(p for p in work.rglob("*") if p.is_file() and p.name != "time.txt"):
@@ -117,7 +128,7 @@ def _collect(
             extra[name] = ("run-result-files", blob)
         else:  # a file nothing classified is still swept
             extra[name] = ("logs", blob)
-    return files, extra, run
+    return files, extra, run, tuple(stray)
 
 
 def subprocess_execute(spec: cells.CellSpec, *, timeout: float, decoy: str) -> Execution:
@@ -155,10 +166,10 @@ def subprocess_execute(spec: cells.CellSpec, *, timeout: float, decoy: str) -> E
             peak = max(1, int(stamp.read_text().split()[-1]) // 1024)
         except (OSError, ValueError, IndexError):
             peak = 1
-        files, extra, run = _collect(work, spec)
+        files, extra, run, stray = _collect(work, spec)
         return Execution(
             proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"),
-            files, wall, peak, timed_out, extra, run,
+            files, wall, peak, timed_out, extra, run, stray,
         )  # fmt: skip
 
 

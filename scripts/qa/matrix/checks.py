@@ -65,6 +65,7 @@ class Execution:
     timed_out: bool = False
     extra: Mapping[str, tuple[str, bytes]] = field(default_factory=dict)
     run: str = ""  # the run folder the tables are expected in; see `cells.expected`
+    stray: tuple[str, ...] = ()  # entries of `out/` the layout does not document
 
 
 def read_csv(blob: bytes, delimiter: str = ",", columns: Collection[str] | None = None) -> Rows:
@@ -179,6 +180,8 @@ def _outputs(spec: CellSpec, ex: Execution) -> tuple[dict[str, Rows], list[Viola
     out: dict[str, Rows] = {}
     found: list[Violation] = []
     tables, artifacts = expected(spec, ex.run)
+    if ex.stray:
+        found.append(_v("I4", "out", "misplaced-output"))
     for table, (path, columns) in tables.items():
         target = spec.config["targets"][table]  # type: ignore[index]
         if any(k != path and posixpath.basename(k) == posixpath.basename(path) for k in ex.extra):
