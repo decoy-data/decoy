@@ -1807,7 +1807,7 @@ components = []
 [[wheel]]
 filename = "botocore-1.44.23-py3-none-any.whl"
 sha256 = "881ae605df66fd9e45da8c8147ca20807a553bdf253da7432321db5c51b4bac8"
-review = { by = "claude-builder-agent", date = "2026-12-15", upstream = ["https://github.com/boto/botocore/blob/1.44.23/NOTICE", "https://github.com/boto/botocore/blob/1.44.23/botocore/cacert.pem"] }
+review = { by = "claude-licence-reviewer-agent", date = "2026-12-15", upstream = ["https://github.com/boto/botocore/blob/1.44.23/NOTICE", "https://github.com/boto/botocore/blob/1.44.23/botocore/cacert.pem"] }
 components = [
   { name = "botocore/cacert.pem", spdx = "MPL-2.0", decision = "BUNDLE-COPYLEFT-4", text = "wheel:botocore-1.44.23.dist-info/NOTICE", covers = ["notice:botocore-1.44.23.dist-info/NOTICE"] },
 ]
@@ -1815,9 +1815,9 @@ components = [
 [[wheel]]
 filename = "setuptools-84.2.1-py3-none-any.whl"
 sha256 = "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2"
-review = { by = "claude-builder-agent", date = "2026-12-15", upstream = ["https://github.com/pypa/setuptools/tree/v84.2.1/setuptools/_vendor", "https://github.com/pypa/setuptools/blob/v84.2.1/setuptools/config/_validate_pyproject/NOTICE"] }
+review = { by = "claude-licence-reviewer-agent", date = "2026-12-15", upstream = ["https://github.com/pypa/setuptools/tree/v84.2.1/setuptools/_vendor", "https://github.com/pypa/setuptools/blob/v84.2.1/setuptools/config/_validate_pyproject/NOTICE"] }
 components = [
-  { name = "autocommand", spdx = "LGPL-3.0-only", decision = "BUNDLE-COPYLEFT-4", text = "wheel:setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE", covers = ["vendored:autocommand-2.2.2"] },
+  { name = "autocommand", spdx = "LGPL-3.0-or-later", decision = "BUNDLE-COPYLEFT-4", text = "wheel:setuptools/_vendor/autocommand-2.2.2.dist-info/LICENSE", covers = ["vendored:autocommand-2.2.2"] },
   { name = "validate-pyproject", spdx = "MPL-2.0", decision = "BUNDLE-COPYLEFT-4", text = "wheel:setuptools/config/_validate_pyproject/NOTICE", covers = ["notice:setuptools/config/NOTICE", "notice:setuptools/config/_validate_pyproject/NOTICE"] },
 ]
 
