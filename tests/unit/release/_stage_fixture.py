@@ -13,6 +13,7 @@ import types
 from pathlib import Path
 from typing import Any
 
+import pytest
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -98,7 +99,7 @@ def make_interpreter_archive(
     return archive
 
 
-def pin_archive(monkeypatch: Any, archive: Path) -> str:
+def pin_archive(monkeypatch: pytest.MonkeyPatch, archive: Path) -> str:
     """Make ``archive`` the one `assemble_stage` accepts as the pin. Only the archive check sees the
     patched pin; the licence gate still reads the real pin and the real reviewed rows."""
     from packaging_tools import build_bundle
