@@ -166,6 +166,12 @@ _FSL_NAME = "Functional Source License, Version 1.1, Apache 2.0 Future License"
 ALLOWED_ID_SENTENCES: dict[str, dict[str, int]] = {
     "NOTICE": {
         f"Licensed under the {_FSL_NAME} (FSL-1.1-ALv2).": 1,
+        # Third-party notices for the signed bundle (copyleft parts owner-approved 2026-12-14).
+        "A package that ships no licence file there has its reviewed licence text in "
+        "THIRD_PARTY_LICENSES/<name>-<version>/ at the bundle root (today: dp-accounting, "
+        "Apache-2.0).": 1,
+        "tqdm is under the MIT licence, and the files its licence names are under the Mozilla "
+        "Public License 2.0.": 1,
     },
     "LICENSING.md": {
         "Decoy (the `decoy-cli` command-line tool; the `decoy-engine` library and "
