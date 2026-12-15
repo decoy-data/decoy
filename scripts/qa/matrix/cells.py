@@ -38,6 +38,11 @@ CATEGORIES = ("A", "B", "C")
 PIPELINE = "pipeline.yaml"
 MIB = 1024 * 1024
 GENERATE_ROWS = 200
+# The engine's id for plain decimals written as text (`src/decoy/lang/_shapes.py`, DECIMAL_FORMAT).
+DECIMAL_FORMAT = "decimal/plain/v1"
+TEXT_SOURCES = frozenset({"csv", "tsv", "fixed-width"})  # numbers arrive as text
+# A fixed-width target column must hold the longest corpus cell (free text runs past 100 characters).
+FIXED_WIDTH = 256
 # Corpus shapes that satisfy a need. A combined shape serves both, so a cell that needs both has
 # a fixture in every format and tier.
 FREE_TEXT = frozenset({"free_text", "parent_child_text"})
@@ -243,7 +248,7 @@ def _key_columns(built: shapes.Built) -> dict[str, set[str]]:
     return keys
 
 
-def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool):
+def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool, text: bool):
     """`(strategy, extra config, I1 rule or None)` for one non-key column under one mix."""
     ns = {"namespace": f"{table}_{col.name}"}
     if mix == "hash" and col.kind == "text":
@@ -260,7 +265,12 @@ def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool):
         rule = Rule("categorical", allowed=CATEGORIES)
         return "categorical", {**ns, "provider_config": cfg}, rule
     if mix == "bucket_trunc" and col.kind == "float":
-        return "bucketize", {"provider_config": {"width": 50}}, None  # outputs are not enumerable
+        # outputs are not enumerable; a text source needs the number's declared shape
+        shape = {
+            "logical_type": "decimal",
+            "parse_format": {"id": DECIMAL_FORMAT, "precision": 12, "scale": 2},
+        }
+        return "bucketize", {"provider_config": {"width": 50}, **(shape if text else {})}, None
     if mix == "bucket_trunc" and col.kind == "text":
         return "truncate", {"provider_config": {"length": 3}}, Rule("truncate", prefix=3)
     if mix == "text_redact" and col.name == "body":
@@ -272,7 +282,7 @@ def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool):
     return None
 
 
-def _mask_tables(mix: str, built: shapes.Built):
+def _mask_tables(mix: str, built: shapes.Built, text: bool):
     keys = _key_columns(built)
     tables, rules = [], {}
     for table in built.tables:
@@ -281,7 +291,7 @@ def _mask_tables(mix: str, built: shapes.Built):
             chosen = (
                 None
                 if col.name in keys[table.name]
-                else _column_plan(mix, table.name, col, first_text)
+                else _column_plan(mix, table.name, col, first_text, text)
             )
             if chosen is None:
                 columns.append({"name": col.name, "strategy": "passthrough"})
@@ -297,7 +307,10 @@ def _mask_tables(mix: str, built: shapes.Built):
 
 
 def _layout(table: shapes.Table) -> dict[str, object]:
-    cols = [{"name": c.name, "start": 40 * i, "width": 40} for i, c in enumerate(table.columns)]
+    cols = [
+        {"name": c.name, "start": FIXED_WIDTH * i, "width": FIXED_WIDTH}
+        for i, c in enumerate(table.columns)
+    ]
     return {"columns": cols}
 
 
@@ -352,7 +365,9 @@ def _relationships(built: shapes.Built) -> list[dict[str, object]]:
 
 def _mask_config(values: Mapping[str, str], item: Item, corpus: Path, layout_of: LayoutOf):
     built = shapes.build(item.shapes[0], 5, 0)
-    tables, rules = _mask_tables(MASK["strategy_mix"][values["strategy_mix"]].tag, built)
+    tables, rules = _mask_tables(
+        MASK["strategy_mix"][values["strategy_mix"]].tag, built, item.format in TEXT_SOURCES
+    )
     kind = MASK["target_format"][values["target_format"]].tag
     config: dict[str, object] = {
         "version": 2,

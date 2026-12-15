@@ -117,3 +117,42 @@ def test_an_ignored_flag_pair_differs_only_in_the_ignored_parameter() -> None:
     assert spec.partner.config == spec.config
     gone = set(spec.argv) - set(spec.partner.argv)
     assert gone and gone <= {"--threads", "1", "4", "--max-memory", "1MiB"}
+
+
+def test_a_fixed_width_target_is_wide_enough_for_free_text() -> None:
+    entry = next(e for e in entries("mask") if e["values"]["target_format"] == "fixed-width")
+    spec = build("mask", entry)
+    target = next(iter(spec.config["targets"].values()))
+    longest = max(
+        len(c)
+        for t in shapes.build("free_text", 30, 0).tables
+        for col in t.columns
+        for c in map(str, col.values)
+    )
+    assert target["format"] == "fixed_width"
+    assert all(c["width"] >= longest for c in target["layout"]["columns"])
+
+
+def test_bucketize_on_a_text_source_declares_the_number_shape_the_cli_asks_for() -> None:
+    """Pinned from the S4 smoke: `decoy validate config` refused a bucketize column read from
+    text with `column_shape_required`, then refused a `parse_format` that lacked an `id`."""
+    for source, declared in (
+        ("csv", True),
+        ("tsv", True),
+        ("fixed-width", True),
+        ("parquet", False),
+    ):
+        entry = next(
+            e
+            for e in entries("mask")
+            if e["values"]["strategy_mix"] == "bucketize and truncate"
+            and e["values"]["source"] == source
+        )
+        spec = build("mask", entry)
+        column = next(
+            c for t in spec.config["tables"] for c in t["columns"] if c["strategy"] == "bucketize"
+        )
+        assert ("logical_type" in column) is declared
+        if declared:
+            assert column["logical_type"] == "decimal"
+            assert column["parse_format"] == {"id": "decimal/plain/v1", "precision": 12, "scale": 2}
