@@ -56,7 +56,7 @@ from scripts.qa.scan import ScanInputs
 from scripts.qa.sweep import RefusalSet, read_needles
 from scripts.qa.textio import Refused
 
-from decoy.cli.io import is_run_id
+from decoy.cli.io import LayoutError, is_run_id, pipeline_identity
 
 TESTER = "l4"
 CHARTER = "matrix-runner"
@@ -78,10 +78,16 @@ def corpus_revision() -> str:
 
 def _run_folder(work: Path, spec: cells.CellSpec) -> str:
     """The one `out/<pipeline>/<run-id>` the cell created, or `NO_RUN` when there is not exactly
-    one (an `--out-dir` cell has none by design: its folder is named in its argv)."""
-    runs = [p for p in work.glob("out/*/*") if p.is_dir() and is_run_id(p.name)]
+    one. `<pipeline>` is the name the CLI's layout gives this cell's pipeline file, from the same
+    function; any other `out/<x>/` folder is not the run folder. An `--out-dir` cell has none by
+    design: its folder is named in its argv."""
     if "--out-dir" in spec.argv:
         return ""
+    try:
+        name = pipeline_identity(work / cells.PIPELINE, spec.config.get("name"))[1].name
+    except LayoutError:
+        return cells.NO_RUN
+    runs = [p for p in work.glob(f"out/{name}/*") if p.is_dir() and is_run_id(p.name)]
     return runs[0].relative_to(work).as_posix() if len(runs) == 1 else cells.NO_RUN
 
 

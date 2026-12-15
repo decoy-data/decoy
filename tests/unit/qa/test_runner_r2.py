@@ -273,6 +273,7 @@ def test_r4_1_a_work_root_copy_does_not_stand_in_for_the_documented_run_folder(
 ) -> None:
     work = tmp_path / "work"
     (work / RUN).mkdir(parents=True)  # the documented folder, left empty
+    (work / cells.PIPELINE).write_text("{}")
     rows = source_rows(world)
     (work / "people.csv").write_bytes(masked(rows))  # a valid copy in the wrong place
     cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
@@ -287,12 +288,24 @@ def test_r4_1_a_work_root_copy_does_not_stand_in_for_the_documented_run_folder(
 
 def test_r4_1_two_run_folders_or_none_leave_the_tables_missing(world, tmp_path) -> None:
     cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
-    work = tmp_path / "work"
+    work, empty = tmp_path / "work", tmp_path / "empty"
+    for folder in (work, empty):
+        folder.mkdir()
+        (folder / cells.PIPELINE).write_text("{}")
     for name in ("20260101T000000000000Z-0a0b0c0d", "20260101T000000000000Z-1a1b1c1d"):
         (work / "out/pipeline" / name).mkdir(parents=True)
         (work / "out/pipeline" / name / "people.csv").write_bytes(b"x\n")
     assert runner._collect(work, cell)[2] == cells.NO_RUN
-    assert runner._collect(tmp_path / "empty", cell)[2] == cells.NO_RUN
+    assert runner._collect(empty, cell)[2] == cells.NO_RUN
+    other = tmp_path / "other"  # a run folder under another pipeline name is not this cell's
+    other.mkdir()
+    (other / "out/other/20260101T000000000000Z-0a0b0c0d").mkdir(parents=True)
+    (other / "out/other/20260101T000000000000Z-0a0b0c0d/people.csv").write_bytes(b"x\n")
+    (other / cells.PIPELINE).write_text("{}")
+    files, extra, run = runner._collect(other, cell)
+    assert (files, run) == ({}, cells.NO_RUN) and list(extra) == [
+        "out/other/20260101T000000000000Z-0a0b0c0d/people.csv"
+    ]
 
 
 def test_r4_2_a_delivered_parquet_is_scanned_next_to_an_empty_same_name_file(
@@ -303,6 +316,7 @@ def test_r4_2_a_delivered_parquet_is_scanned_next_to_an_empty_same_name_file(
 
     work = tmp_path / "work"
     (work / RUN).mkdir(parents=True)
+    (work / cells.PIPELINE).write_text("{}")
     delivered = pa.table({"id": [1]}).replace_schema_metadata({b"note": b"pass-secret-0042"})
     pq.write_table(delivered, work / RUN / "people.parquet")
     (work / "people.parquet").write_bytes(b"")  # same name, empty, elsewhere
