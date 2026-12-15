@@ -740,7 +740,7 @@ def _receipt_wheels(wheels: object) -> set[tuple[str, str]]:
     has a field that is not a non-empty string or a sha256, or has a filename that is not a wheel."""
     if not isinstance(wheels, list) or not wheels:
         raise ValueError("wheels")
-    found = set()
+    found: set[tuple[str, str]] = set()
     for item in wheels:
         if (
             not isinstance(item, dict)
@@ -753,7 +753,7 @@ def _receipt_wheels(wheels: object) -> set[tuple[str, str]]:
             name, version, _, _ = parse_wheel_filename(item["filename"])
         except InvalidWheelFilename:
             raise ValueError("wheel") from None
-        found.add((canonicalize_name(name), _version_key(str(version))))
+        found.add((str(canonicalize_name(name)), _version_key(str(version))))
     return found
 
 
