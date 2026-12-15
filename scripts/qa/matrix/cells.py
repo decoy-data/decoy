@@ -30,6 +30,7 @@ from scripts.qa.corpus import formats, shapes
 from scripts.qa.corpus.manifest import Item
 from scripts.qa.invariants.i1_leaks import Rule
 from scripts.qa.matrix import plan
+from scripts.qa.matrix.cases import cell_id
 
 SECRET_ENV = "DECOY_QA_MASK_SECRET"
 MASTER_ENV = "DECOY_MASTER_KEY"
@@ -158,11 +159,6 @@ def check_run_list(matrix: plan.Matrix, runs: list[Mapping[str, object]]) -> Non
         for param, value in values.items():
             if value not in PIECES[matrix.name][param]:
                 raise CellError(f"{param} has a value the table does not map")
-
-
-def cell_id(matrix: str, position: int) -> str:
-    """The matrix name and the three-digit position in the run list."""
-    return f"{matrix}-{position:03d}"
 
 
 def cell_secret(case: str) -> str:

@@ -258,14 +258,40 @@ def run(
     return Result(True, "reproduced")
 
 
+def _l4(record_file: Path, cases_dir: Path | None) -> Result | None:
+    """Verify a stored L4 finding: its case, exit and verdict line come from the validated record,
+    and the host's replay script runs against the pinned case index. None when it is not one."""
+    from scripts.qa import findings
+    from scripts.qa.matrix import cases
+
+    record = findings.read_record(record_file.read_text(encoding="utf-8"))
+    if record.get("layer") != "L4" or findings.KINDS[str(record["kind"])].repro != "required":
+        return None
+    env = {"PYTHONPATH": ROOT, "DECOY_CASES": str(cases_dir)}
+    return run(
+        cases.replay_argv(str(record["coordinate"])), int(record["exit"]),  # type: ignore[call-overload]
+        str(record["signature"]), real=_real_decoy(), replay=True, extra_env=env,
+    )  # fmt: skip
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("--recorded-exit", type=int, required=True)
-    ap.add_argument("--signature", required=True)
+    ap.add_argument("--recorded-exit", type=int)
+    ap.add_argument("--signature")
+    ap.add_argument("--record", type=Path, help="a stored L4 finding record (with --cases)")
+    ap.add_argument("--cases", type=Path, help="the pinned case index folder of the pass")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
-    cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
-    result = run(cmd, args.recorded_exit, args.signature, real=_real_decoy())
+    if args.record is not None:
+        result = _l4(args.record, args.cases) if args.cases is not None else None
+        if result is None:
+            sys.stderr.write("not run: an L4 record and its case index folder are needed\n")
+            return 2
+    else:
+        if args.recorded_exit is None or args.signature is None:
+            ap.error("--recorded-exit and --signature are needed without --record")
+        cmd = args.command[1:] if args.command[:1] == ["--"] else args.command
+        result = run(cmd, args.recorded_exit, args.signature, real=_real_decoy())
     sys.stdout.write(f"{result.reason}\n")
     if result.reproduced:
         return 0

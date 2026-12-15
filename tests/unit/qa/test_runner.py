@@ -11,6 +11,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -21,10 +22,10 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-from scripts.qa import findings, passes, repro
+from scripts.qa import findings, passes, repro, results, session_record
 from scripts.qa.corpus import generate
 from scripts.qa.corpus.manifest import load_manifest
-from scripts.qa.matrix import cases, plan, runner
+from scripts.qa.matrix import cases, cells, checks, plan, runner
 from scripts.qa.matrix.checks import Execution
 from scripts.qa.sweep import RefusalSet, read_needles
 from scripts.qa.textio import Refused
@@ -32,6 +33,7 @@ from scripts.qa.textio import Refused
 ROOT = Path(__file__).resolve().parents[3]
 SEED = 7
 ITEM = "single-csv-s"
+FWF = "single-fixed-width-s"
 SPEC = f"""
 pass_id = "pass-1"
 platform = "linux-x86_64"
@@ -39,7 +41,7 @@ bundle_digest = "sha256:00ab"
 cli_version = "1.0.0"
 engine_version = "1.0.0"
 corpus_seed = {SEED}
-corpus_items = ["{ITEM}"]
+corpus_items = ["{ITEM}", "{FWF}"]
 
 [[testers]]
 id = "l1-lib"
@@ -48,6 +50,7 @@ persona = ""
 group = "library"
 brief = "checklist-pass"
 checklist_group = "LIB"
+corpus_item = "{ITEM}"
 """
 MASK = next(m for m in plan.load(ROOT / "docs/qa/matrix.toml") if m.name == "mask")
 GEN = next(m for m in plan.load(ROOT / "docs/qa/matrix.toml") if m.name == "generate")
@@ -84,11 +87,12 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     corpus, docs, run_root = tmp_path / "corpus", tmp_path / "docs", tmp_path / "runs"
     items = {i.id: i for i in load_manifest(findings.MANIFEST)}
     generate.generate_item(items[ITEM], corpus, SEED)
+    generate.generate_item(items[FWF], corpus, SEED)
     docs.mkdir()
     (docs / "cli-reference.md").write_text("line\n")
     run_root.mkdir(mode=0o700)
     passes.init(passes.load_spec(SPEC), run_root, corpus, docs)
-    run = runner.load_pass("pass-1", run_root, tmp_path / "found", corpus, "tok-1")
+    run = runner.load_pass("pass-1", run_root, tmp_path / "found", "tok-1")
     # `1` and `M` are in the refusal set: a fixed text field must not trip on a flag or a tier.
     run = dataclasses.replace(run, refusal=RefusalSet.build(["1", "M"]))
     return run
@@ -287,7 +291,10 @@ def test_an_ignored_flag_pair_with_one_changed_byte_is_an_i3_finding(world) -> N
     def execute(cell) -> Execution:
         data = masked(rows)
         return Execution(
-            0, "", "", {"people.csv": data if "--threads" in cell.argv else data + b" "}
+            0,
+            "",
+            "",
+            {"people.csv": data if "--threads" in cell.argv else data.replace(b"H", b"G", 1)},
         )
 
     assert runner.run_matrix(world, runlist(MASK, e), execute) == {"mask-000": "fail"}
@@ -327,6 +334,10 @@ config = json.load(open("pipeline.yaml"))
 out = argv[argv.index("--out-dir") + 1] if "--out-dir" in argv else "out"
 os.makedirs(out, exist_ok=True)
 RETAIN = {retain}
+if {echo}:
+    sys.stderr.write("key=" + os.environ.get("DECOY_QA_MASK_SECRET", "") + "\\n")
+os.makedirs(out, exist_ok=True)
+open(out + "/LATEST", "w").write(os.urandom(8).hex())
 if not config["sources"]:
     sys.stderr.write("note: {needle}\\n" if {leak} else "")
     with open(out + "/customers.csv", "w", newline="") as f:
@@ -350,17 +361,19 @@ for table in config["tables"]:
 
 
 def through(tmp_path: Path, script: Path):
-    prefix = [str(install(tmp_path, script))]
+    decoy = str(install(tmp_path, script) / "decoy")
 
     def execute(cell) -> Execution:
-        return runner.subprocess_execute(cell, timeout=120, path_prefix=prefix)
+        return runner.subprocess_execute(cell, timeout=120, decoy=decoy)
 
     return execute
 
 
-def stub(tmp_path: Path, name: str, *, retain: bool, leak: bool, needle: str) -> Path:
+def stub(
+    tmp_path: Path, name: str, *, retain: bool, leak: bool, needle: str, echo: bool = False
+) -> Path:
     path = tmp_path / f"{name}.py"
-    path.write_text(FAKE.format(retain=retain, leak=leak, needle=needle))
+    path.write_text(FAKE.format(retain=retain, leak=leak, needle=needle, echo=echo))
     return path
 
 
@@ -427,3 +440,214 @@ def test_the_replay_refuses_an_index_that_does_not_match_its_case(world, tmp_pat
     case_file.write_text(json.dumps(doc))
     with pytest.raises(Refused):
         runner.replay(case_file.stem, index, good(world))
+
+
+# Review round 1 (Codex R1 at 3e3b8e73) --------------------------------------------------------
+
+PAIR = ["mask-chunked-threads-output-equal"]
+
+
+def l4_candidate(coordinate: str, ident: str = "l4-aaaaaaaaaaaa") -> dict:
+    return {
+        "id": ident, "kind": "bug", "command": "decoy run", "config": "mask-000",
+        "expected": "I1 holds", "actual": "I1 same-row", "exit": 0,
+        "signature": "recurred I1", "coordinate": coordinate,
+    }  # fmt: skip
+
+
+def test_an_l4_repro_is_only_ever_the_host_template(world) -> None:
+    planted_run(world)
+    (bug,) = bugs(world)
+    folder = world.findings_root / "pass-1"
+    # A genuine host script reads back even though the refusal set holds `m` (its fixed text is
+    # never rescanned) ...
+    findings.check_stored(folder, bug["id"], world.needles, world.refusal, None)
+    # ... a caller-supplied L4 script is refused at write, and an altered one at read.
+    ctx = world.context(_cell(world), bug=True)
+    with pytest.raises(Refused):
+        findings.write(
+            world.findings_root, "pass-1", l4_candidate(bug["coordinate"]), world.needles,
+            world.refusal, context=ctx, artifacts={"repro.sh": b"decoy run\n"},
+        )  # fmt: skip
+    (folder / f"{bug['id']}.repro.sh").write_bytes(b"decoy run\n")
+    with pytest.raises(Refused):
+        findings.check_stored(folder, bug["id"], world.needles, world.refusal, None)
+
+
+def test_a_case_shaped_coordinate_on_a_non_l4_record_is_scanned_for_values(world) -> None:
+    coordinate = "m" + "a" * 16
+    refusal = RefusalSet.build([coordinate])
+    ctx = findings.HarnessContext(
+        tester="l4", layer="L2", persona="", group="run", platform="linux-x86_64",
+        cli_version="1.0.0", engine_version="1.0.0", bundle_digest="sha256:00ab", corpus_item=ITEM,
+    )  # fmt: skip
+    with pytest.raises(Refused):
+        findings.write(
+            world.findings_root, "pass-1", l4_candidate(coordinate), world.needles, refusal,
+            context=ctx, artifacts={"repro.sh": b"decoy run\n"},
+        )  # fmt: skip
+
+
+def test_the_sheet_and_the_findings_pass_the_stored_checks(world) -> None:
+    planted_run(world)
+    session_record.open_store(world.findings_root, world.folder)  # paired before the first write
+    sheet = next((world.findings_root / "pass-1" / "results").glob("*.toml"))
+    ident = sheet.name.removesuffix(".results.toml")
+    scope = session_record.stored_sheet_scope(world.folder, world.findings_root, ident)
+    assert results.read_stored(sheet.read_bytes(), scope, world.needles)["mask-000"][0] == "fail"
+    for record in records(world).values():
+        findings.check_stored(
+            world.findings_root / "pass-1", record["id"], world.needles, world.refusal, None
+        )  # fmt: skip
+
+
+@pytest.mark.parametrize("bad", ["../runs/pass-1", "pass-1/", "..", "pass-1/../pass-1"])
+def test_a_pass_argument_that_leaves_the_run_root_is_refused(world, bad: str) -> None:
+    with pytest.raises(Refused):
+        runner.load_pass(bad, world.folder.parent, world.findings_root, "tok-1")
+    with pytest.raises(Refused):
+        runner.load_pass(str(world.folder), world.folder.parent, world.findings_root, "tok-1")
+
+
+def test_a_cell_cannot_use_an_item_outside_the_saved_pass_or_a_path_lookup(world, tmp_path) -> None:
+    with pytest.raises(cells.CellError):
+        runner.make_cell(world, "mask", entry(0, source="tsv"), "0" * 64)  # not a saved item
+    assert runner.bundle_binary(tmp_path) is None
+    (tmp_path / "decoy").write_text("#!/bin/sh\n")
+    assert runner.bundle_binary(tmp_path) is None  # not executable
+    (tmp_path / "decoy").chmod(0o700)
+    assert runner.bundle_binary(tmp_path) == (tmp_path / "decoy").resolve()
+
+
+def test_the_repro_command_verifies_an_l4_finding(world, tmp_path, monkeypatch, capsys) -> None:
+    needle = read_needles((world.folder / "needles.txt").read_text())[0].decode()
+    buggy = stub(tmp_path, "buggy", retain=True, leak=False, needle=needle)
+    fixed = stub(tmp_path, "fixed", retain=False, leak=False, needle=needle)
+    execute = through(tmp_path, buggy)
+    assert runner.run_matrix(world, runlist(MASK, entry(0, threads="--threads 1")), execute)
+    (bug,) = bugs(world)
+    record = world.findings_root / "pass-1" / f"{bug['id']}.toml"
+    args = ["--record", str(record), "--cases", str(world.folder / runner.CASES_DIR)]
+    path = os.environ["PATH"]
+    monkeypatch.setenv("PATH", f"{install(tmp_path, buggy)}{os.pathsep}{path}")
+    assert repro.main(args) == 0
+    assert capsys.readouterr().out.strip() == "recurred"
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.setenv("PATH", f"{install(other, fixed)}{os.pathsep}{path}")
+    assert repro.main(args) == 1
+    assert capsys.readouterr().out.strip() == "not recurred"
+
+
+def test_a_partner_timeout_keeps_the_crash_of_the_first_run(world) -> None:
+    pair = entry(0, chunked="--chunked", threads="--threads 4") | {"ignored_flag_checks": PAIR}
+
+    def execute(cell) -> Execution:
+        if "--threads" in cell.argv:
+            return Execution(3, "", "", {})  # a crash with no refusal text
+        return Execution(-9, "", "", {}, timed_out=True)
+
+    assert runner.run_matrix(world, runlist(MASK, pair), execute) == {"mask-000": "fail"}
+    assert [b["signature"] for b in bugs(world)] == ["recurred I6"]
+    assert len(list((world.findings_root / "pass-1" / "events").glob("*.toml"))) == 1
+
+
+def test_a_fixed_width_source_is_read_and_a_bad_output_is_a_finding(world) -> None:
+    cell = runner.make_cell(world, "mask", entry(0, source="fixed-width"), "0" * 64)
+    source = checks.read_source(cell, world.corpus)["people"]
+    ok = lambda c: Execution(0, "", "", {"people.csv": masked(source)})  # noqa: E731
+    assert runner.run_matrix(world, runlist(MASK, entry(0, source="fixed-width")), ok) == {
+        "mask-000": "pass"
+    }
+
+
+def test_an_unreadable_output_is_a_finding_not_an_abort(tmp_path, world) -> None:
+    bad = lambda c: Execution(0, "", "", {"people.parquet": b"not parquet"})  # noqa: E731
+    states = runner.run_matrix(world, runlist(MASK, entry(0, target_format="parquet")), bad)
+    assert states == {"mask-000": "fail"}
+    assert [b["signature"] for b in bugs(world)] == ["recurred I5"]
+
+
+def typed_parquet(rows: list[dict], *, age_as_text: bool) -> bytes:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    cols: dict[str, list] = {}
+    for name in rows[0]:
+        values = [r[name] for r in rows]
+        if name in ("id", "age"):
+            values = [int(v) for v in values]
+            values = [str(v) for v in values] if name == "age" and age_as_text else values
+        if name == "balance":
+            values = [float(v) for v in values]
+        cols[name] = values
+    sink = io.BytesIO()
+    pq.write_table(pa.table(cols), sink)
+    return sink.getvalue()
+
+
+def test_missing_outputs_orphan_keys_and_wrong_types_are_findings(world) -> None:
+    rows = [dict(r) for r in csv.DictReader(io.StringIO(masked(source_rows(world)).decode()))]
+
+    def execute(cell) -> Execution:
+        if cell.position == 0:
+            return Execution(0, "", "", {})  # exit 0 and no configured table
+        return Execution(
+            0, "", "", {"people.parquet": typed_parquet(rows, age_as_text=cell.position == 2)}
+        )
+
+    parquet = {"target_format": "parquet"}
+    blob = runlist(MASK, entry(0, **parquet), entry(1, **parquet), entry(2, **parquet))
+    states = runner.run_matrix(world, blob, execute)
+    assert states == {"mask-000": "fail", "mask-001": "pass", "mask-002": "fail"}
+    assert sorted(b["signature"] for b in bugs(world)) == ["recurred I4", "recurred I5"]
+
+
+def test_a_generated_table_that_is_missing_or_orphaned_is_a_finding(world) -> None:
+    def table(rows: int, parent: int) -> bytes:
+        return csv_bytes(
+            ["orders_id", "label", "customers_id"], [[i, "A", parent] for i in range(rows)]
+        )
+
+    def customers() -> bytes:
+        return csv_bytes(["customers_id", "label"], [[i, "A"] for i in range(200)])
+
+    def execute(cell) -> Execution:
+        if cell.position == 0:
+            return Execution(0, "", "", {})
+        return Execution(0, "", "", {"customers.csv": customers(), "orders.csv": table(200, 9999)})
+
+    both = {"tables": "parent and child"}
+    blob = runlist(GEN, entry(0, GEN, **both), entry(1, GEN, **both))
+    assert runner.run_matrix(world, blob, execute) == {
+        "generate-000": "fail",
+        "generate-001": "fail",
+    }
+    assert sorted(b["signature"] for b in bugs(world)) == ["recurred I2", "recurred I4"]
+
+
+def csv_bytes(header: list[str], rows: list[list]) -> bytes:
+    buf = io.StringIO(newline="")
+    out = csv.writer(buf, lineterminator="\n")
+    out.writerow(header)
+    out.writerows(rows)
+    return buf.getvalue().encode()
+
+
+def test_a_healthy_pair_in_the_default_run_folder_files_no_i3_bug(world, tmp_path) -> None:
+    """The real executor, a stand-in decoy that writes a fresh `LATEST` each run: only the
+    configured data outputs are compared, so identical data is no difference."""
+    needle = read_needles((world.folder / "needles.txt").read_text())[0].decode()
+    good_stub = stub(tmp_path, "good", retain=False, leak=False, needle=needle)
+    pair = entry(0, chunked="--chunked", threads="--threads 4") | {"ignored_flag_checks": PAIR}
+    states = runner.run_matrix(world, runlist(MASK, pair), through(tmp_path, good_stub))
+    assert states == {"mask-000": "pass"}
+    assert bugs(world) == []
+
+
+def test_a_cell_key_echoed_to_stderr_is_a_finding(world, tmp_path) -> None:
+    needle = read_needles((world.folder / "needles.txt").read_text())[0].decode()
+    echo = stub(tmp_path, "echo", retain=False, leak=False, needle=needle, echo=True)
+    states = runner.run_matrix(world, runlist(MASK, entry(0)), through(tmp_path, echo))
+    assert states == {"mask-000": "fail"}
+    assert [b["signature"] for b in bugs(world)] == ["recurred I7"]

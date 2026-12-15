@@ -1,15 +1,13 @@
 """Finding records: the host-side choke point for a tester's candidate, and the one publisher
 (plan 5.6, 5.7).
 
-The command line (`write`, `publish`) is `scripts/qa/findings_cli.py`; `python -m scripts.qa.findings`
-still reaches it. A tester never runs this module: it submits with `qa-submit`, which checks structure
-only. After the sandbox exits, the launcher passes each candidate to `write` (or `write_workflow`).
-Every write path scans with `ScanInputs.load`: the needles, the refusal set and the agent token.
+The command line is `scripts/qa/findings_cli.py`. A tester never runs this module: it submits with
+`qa-submit`, which checks structure only. The launcher passes each candidate to `write` (or
+`write_workflow`), and every write path scans with `ScanInputs.load`.
 
-Every kind rule lives in one registry, `KINDS`: a record's required, optional and forbidden fields,
-its repro policy and its triage destination. `EVENTS` is the registry of harness events, which are
-not findings and have no kind (`write_event`). The id grammar, the submission types, the file
-suffixes and the size limits come from `submission.py`.
+Every kind rule lives in one registry, `KINDS`: a record's fields, repro policy and triage
+destination. `EVENTS` registers harness events (`write_event`), which are not findings. The id
+grammar, submission types, suffixes and size limits come from `submission.py`.
 
 `write` refuses a record that holds a needle or any scalar from the pass's refusal set, in any
 field or attached artifact, and an id that holds marker text. The launcher's context file fills
@@ -23,12 +21,12 @@ A `workflow-candidate` (persona P3) is one `<id>.workflow.yml` and no record, sc
 and stored under `<pass>/workflows/`; it is never triaged.
 
 `publish` is the only QA code that writes under `docs/records` or posts to Slack. It checks every
-stored record with `check_stored` and sweeps the pass record and the Slack text first. A hit stops
-publication, as does a finding with no verdict or a verdict with no finding. The pass record lists
-the findings, a timing table, the coverage of each assigned group and the event counts.
+stored record and sweeps the pass record and the Slack text first; a hit, an untriaged finding or
+an orphan verdict stops it.
 
-Every refusal is a `Refused` with a fixed message that names the field and never the value. It is
-raised outside any handler, so it has no `__cause__` and no `__context__` that could carry text.
+An L4 `bug` has no tester-written repro: the host renders `repro.sh` from the record's case id, and
+`check_stored` compares the stored script with that rendering. Every refusal is a `Refused` with a
+fixed message that names the field, never the value, raised outside any handler.
 """
 
 from __future__ import annotations
@@ -165,7 +163,7 @@ KINDS: dict[str, FindingKind] = {
         ),
     )
 }
-# Harness and process events are not findings: a name, the tester, a step and a count, no text.
+# Events are not findings: a name, the tester, a step and a count, no text.
 EVENTS = derived_ids.EVENTS
 # Events an earlier launcher wrote: no longer emitted, but a pass that holds one still publishes.
 READ_ONLY_EVENTS = frozenset({"export-failed", "recovery-blocked"})
@@ -173,7 +171,6 @@ EVENT_FIELDS: dict[str, type] = {"event": str, "tester": str, "step": str, "coun
 MAX_EVENT_COUNT = 1_000_000
 
 
-# Each grammar is defined once; the id grammar is the submission descriptor's.
 ID_PATTERN = submission.ID_PATTERN
 VERSION_PATTERN = r"[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?(?:[-+.][0-9A-Za-z.-]{1,31})?"
 ID = submission.ID
@@ -183,7 +180,6 @@ PERSONA = re.compile(r"|P[1-9][0-9]?")
 DIGEST = re.compile(r"sha256:[0-9a-f]{2,64}")
 TIERS = frozenset({"V1", "V2-LOG"})
 SIZE_TIERS = frozenset({"S", "M", "L"})
-# The route enumeration (plan 15.2.2): a fixed label can never carry pasted text into Markdown.
 ROUTES = frozenset(
     ("pandas", "native", "chunked", "out-of-core", "subset-on", "subset-off", "bundle-linux-x86-64")
 )
@@ -227,14 +223,10 @@ CONTEXT_FIELDS = (
     "layer", "persona", "group", "platform", "cli_version", "engine_version", "bundle_digest",
     "corpus_item", "checklist_group",
 )  # fmt: skip
-# `corpus_item` is set only when the launcher has one; `checklist_group` for layer L1 only.
 CONTEXT_OPTIONAL = frozenset({"corpus_item", "checklist_group"})
-# The invariants of `scripts/qa/invariants/`, one module each. A finding may cite one as its source.
 INVARIANT_IDS = frozenset(f"I{n}" for n in range(1, 8))
 DOC_REF = re.compile(r"(docs/[A-Za-z0-9_./-]+):([1-9][0-9]*)")
-# The pass folder's read-only copy of the public docs; a `doc` reference is checked against it.
 DOCS_SNAPSHOT = "docs-snapshot"
-# The triager's vocabulary. A tester never writes a verdict.
 TRIAGE = ("confirmed", "not-reproduced", "duplicate", "v1", "v2-log", "docs-only")
 VERDICT_FIELDS: dict[str, type] = {"id": str, "triage": str}
 COORDINATE = re.compile(r"[a-z0-9][a-z0-9/-]{0,63}")
@@ -451,6 +443,7 @@ def check_record(
     *,
     tester: str | None = None,
     reading: bool = False,
+    case: str | None = None,
 ) -> None:
     """The one per-field guard: `write` runs it before it stores, `check_stored` on each stored
     record (`reading`: an older L1 record may lack `checklist_group`)."""
@@ -462,7 +455,7 @@ def check_record(
             # Structural fields passed their grammar above; only free text gets the scalar lookup.
             # A reference that matches the doc rule is metadata like a version: needles only.
             plain = name in STRUCTURAL or (name in ("doc", "expected") and doc_ref_ok(text, docs))
-            plain = plain or (name == "coordinate" and cases.CASE_ID.fullmatch(text) is not None)
+            plain = plain or cases.bound_coordinate(record, name, text, case)
             _guard(text, name, needles, None if plain else refusal)
 
 
@@ -516,16 +509,17 @@ def write(
     if set(candidate) & set(CONTEXT_FIELDS):
         raise Refused("the candidate sets a field that only the harness sets")
     record = {**candidate, **context.fields()}
-    check_record(record, needles, refusal, docs, tester=context.tester)
+    check_record(record, needles, refusal, docs, tester=context.tester, case=replay_case)
     if expected_id is not None and record["id"] != expected_id:
         raise Refused("the record id is not the issued id of its file")
+    spec = KINDS[str(record["kind"])]
     host = {}
-    if replay_case is not None:
+    if replay_case is not None or (context.layer == "L4" and spec.repro == "required"):
+        # An L4 repro is only ever the host's fixed template, bound to the record's case.
         if REPRO in artifacts or context.layer != "L4" or record.get("coordinate") != replay_case:
-            raise Refused("the replay case does not fit an L4 record without its own repro")
+            raise Refused("an L4 repro is rendered by the host from the record's own case")
         host = {REPRO: cases.render_replay(replay_case)}
     artifacts = {**artifacts, **host}
-    spec = KINDS[str(record["kind"])]
     if (spec.repro == "required") != (REPRO in artifacts) or set(artifacts) - {REPRO}:
         raise Refused("the artifacts do not match the kind's repro policy")
     ident = str(record["id"])
@@ -715,14 +709,20 @@ def check_stored(
     record = read_record(blob.decode("utf-8", "replace"))
     if record["id"] != ident:
         raise ReaderError("a record's id does not match its file name")
-    check_record(record, needles, refusal, docs, reading=True)
+    l4 = record.get("layer") == "L4" and KINDS[str(record["kind"])].repro == "required"
+    check_record(
+        record, needles, refusal, docs, reading=True, case=str(record["coordinate"]) if l4 else None
+    )
     repro = folder / f"{ident}.{REPRO}"
     if (KINDS[str(record["kind"])].repro == "required") != repro.is_file():
         raise Refused("the artifacts do not match the kind's repro policy")
     sizes = {f"{ident}{submission.RECORD_SUFFIX}": len(blob)}
     if repro.is_file():
         sizes[f"{ident}{submission.REPRO_SUFFIX}"] = repro.stat().st_size
-        scan_blob(f"artifact {REPRO}", repro.read_bytes(), needles, refusal)
+        if l4 and repro.read_bytes() != cases.render_replay(str(record["coordinate"])):
+            raise Refused("an L4 repro is not the host's rendering of its case")
+        if not l4:
+            scan_blob(f"artifact {REPRO}", repro.read_bytes(), needles, refusal)
     _check_files(ident, sizes)
     return record
 
