@@ -158,7 +158,11 @@ DIR --corpus-root DIR [--tier T] [--cells N]` runs it (slice S4). A cell id is t
 three-digit position in the run list, such as `mask-007`. The runner keeps the exact run list in the
 pass folder and refuses a different one for the same pass. Each violation of I1 to I7 is filed as a
 `bug` finding whose repro is `python -m scripts.qa.matrix.runner --replay CASE_ID`; a timeout is a
-`stall` event and no finding.
+`stall` event and no finding. The runner checks the pass's corpus copy and the bundle's version
+before it runs. A cell that exits 0 must leave exactly its configured columns and the evidence file
+its flags ask for, and a cell key may not appear in any output. A subset cell shows as `blocked`
+until slice S5 matches its rows. To check a stored finding, run `python -m scripts.qa.repro --record
+FILE --cases DIR/matrix-cases --bundle DIR`.
 
 Mask matrix:
 

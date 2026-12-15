@@ -278,6 +278,15 @@ def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool, tex
     return None
 
 
+def expected(spec: CellSpec) -> tuple[dict[str, frozenset[str]], tuple[str, ...]]:
+    """What a successful run must leave: each table's exact column set, and the files its flags
+    ask for. The one allowlist the output gate reads."""
+    key = "generate_columns" if spec.matrix == "generate" else "columns"
+    columns = {t["name"]: frozenset(c["name"] for c in t[key]) for t in spec.config["tables"]}  # type: ignore[attr-defined]
+    flags = zip(spec.argv, spec.argv[1:])
+    return columns, tuple(Path(v).name for f, v in flags if f == "--evidence-out")
+
+
 def _mask_tables(mix: str, built: shapes.Built, text: bool):
     keys = _key_columns(built)
     tables, rules = [], {}

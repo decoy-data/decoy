@@ -258,19 +258,29 @@ def run(
     return Result(True, "reproduced")
 
 
-def _l4(record_file: Path, cases_dir: Path | None) -> Result | None:
+def _l4(record_file: Path, cases_dir: Path, bundle: Path) -> Result | None:
     """Verify a stored L4 finding: its case, exit and verdict line come from the validated record,
-    and the host's replay script runs against the pinned case index. None when it is not one."""
+    and the host's replay script runs against the pinned case index with the bundle's own decoy.
+    The index path is resolved here, because the child runs in a fresh home. None when the record
+    is not an L4 bug or the bundle has no decoy."""
     from scripts.qa import findings
-    from scripts.qa.matrix import cases
+    from scripts.qa.matrix import cases, runner
 
     record = findings.read_record(record_file.read_text(encoding="utf-8"))
-    if record.get("layer") != "L4" or findings.KINDS[str(record["kind"])].repro != "required":
+    binary = runner.bundle_binary(bundle)
+    if (
+        record.get("layer") != "L4"
+        or findings.KINDS[str(record["kind"])].repro != "required"
+        or not binary
+    ):
         return None
-    env = {"PYTHONPATH": ROOT, "DECOY_CASES": str(cases_dir)}
+    env = {
+        "PYTHONPATH": ROOT, runner.CASES_ENV: str(cases_dir.resolve()),
+        runner.BUNDLE_ENV: str(bundle.resolve()),
+    }  # fmt: skip
     return run(
         cases.replay_argv(str(record["coordinate"])), int(record["exit"]),  # type: ignore[call-overload]
-        str(record["signature"]), real=_real_decoy(), replay=True, extra_env=env,
+        str(record["signature"]), real=[str(binary)], replay=True, extra_env=env,
     )  # fmt: skip
 
 
@@ -280,12 +290,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--signature")
     ap.add_argument("--record", type=Path, help="a stored L4 finding record (with --cases)")
     ap.add_argument("--cases", type=Path, help="the pinned case index folder of the pass")
+    ap.add_argument("--bundle", type=Path, help="the release bundle the pass ran (with --record)")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args(argv)
     if args.record is not None:
-        result = _l4(args.record, args.cases) if args.cases is not None else None
+        ready = args.cases is not None and args.bundle is not None
+        result = _l4(args.record, args.cases, args.bundle) if ready else None
         if result is None:
-            sys.stderr.write("not run: an L4 record and its case index folder are needed\n")
+            sys.stderr.write(
+                "not run: an L4 record, its case index folder and its bundle are needed\n"
+            )
             return 2
     else:
         if args.recorded_exit is None or args.signature is None:

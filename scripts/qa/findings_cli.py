@@ -29,7 +29,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from scripts.qa import derived_ids, passes, results, session_record, submission, tokenfile
+from scripts.qa import passes, results, session_record, submission, tokenfile
 from scripts.qa.findings import (
     DOCS_SNAPSHOT,
     ID,
@@ -44,7 +44,7 @@ from scripts.qa.findings import (
     read_record,
     read_triage,
     write,
-    write_event,
+    write_next_event,
     write_triage,
 )
 from scripts.qa.session_record import Store
@@ -242,15 +242,7 @@ def _hit_event(store: Store, ident: str) -> None:
         tester = ident.rpartition("-")[0]
     if not TESTER_ID.fullmatch(tester):
         return
-    for n in range(1, derived_ids.EVENT_COUNTER_MAX + 1):
-        try:
-            write_event(
-                store.root, store.pass_id, derived_ids.event_id(tester, "publish-hit", n),
-                "publish-hit", tester, "check", 1,
-            )  # fmt: skip
-        except FileExistsError:
-            continue
-        return
+    write_next_event(store.root, store.pass_id, tester, "publish-hit", "check")
 
 
 def _check_cli(args: argparse.Namespace, store: Store, scan: ScanInputs) -> int:

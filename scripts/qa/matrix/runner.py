@@ -19,7 +19,8 @@ At the end the runner saves its session (`testers/l4/s<N>/session.toml`) so `fin
 
 `--corpus-root` is accepted for the documented command line; the cells read the pass snapshot.
 
-`--replay` re-runs one case from the pinned case index (`DECOY_CASES`, a folder the launcher owns)
+`--replay` re-runs one case from the pinned case index (`DECOY_CASES`, a folder the launcher owns,
+whose parent is the pass) with the bundle in `DECOY_BUNDLE`
 and prints `recurred I<n>` for each invariant that fails again, or `not recurred`. It starts decoy
 by name so the shim of `repro.run` can attest the run.
 """
@@ -35,6 +36,7 @@ import signal
 import subprocess
 import sys
 import time
+import types
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,7 +52,7 @@ from scripts.qa.io import (
 from scripts.qa.matrix import cases, cells, checks, plan
 from scripts.qa.matrix.checks import Execution
 from scripts.qa.scan import ScanInputs
-from scripts.qa.sweep import RefusalSet
+from scripts.qa.sweep import RefusalSet, read_needles
 from scripts.qa.textio import Refused
 
 TESTER = "l4"
@@ -58,6 +60,7 @@ CHARTER = "matrix-runner"
 CASES_DIR = "matrix-cases"
 RUN_LIST = cases.RUN_LIST
 CASES_ENV = "DECOY_CASES"
+BUNDLE_ENV = "DECOY_BUNDLE"
 DEFAULT_TIMEOUT = 3600.0
 TIME_BIN = "/usr/bin/time"
 # The kinds are read from the registry by what they need, so no kind name is copied here.
@@ -91,6 +94,8 @@ def _collect(
             extra[name] = ("logs", blob)
         elif path.suffix == ".json":
             extra[name] = ("run-result-files", blob)
+        else:  # a file nothing classified is still swept
+            extra[name] = ("logs", blob)
     return files, extra
 
 
@@ -111,7 +116,7 @@ def subprocess_execute(
             **spec.env,
         }
         argv = [decoy, *spec.argv]
-        if os.access(TIME_BIN, os.X_OK):
+        if sys.platform == "linux" and os.access(TIME_BIN, os.X_OK):  # BSD time has no -f
             argv = [TIME_BIN, "-f", "%M", "-o", str(stamp), *argv]
         started = time.monotonic()
         # A new session lets the timeout kill the whole group.
@@ -164,9 +169,18 @@ class Pass:
         )  # fmt: skip
 
 
-def load_pass(pass_id: str, run_root: Path, findings_root: Path, token: str | bytes | None) -> Pass:
+def _version_of(argv: list[str], *, timeout: float) -> types.SimpleNamespace:
+    """`argv` run with the bundle's `--version`, as the `code` and `out` that `check_bundle` reads."""
+    done = subprocess.run(argv, capture_output=True, timeout=timeout, check=False)
+    return types.SimpleNamespace(code=done.returncode, out=done.stdout)
+
+
+def load_pass(
+    pass_id: str, run_root: Path, findings_root: Path, token: str | bytes | None, binary: Path
+) -> Pass:
     """The pass `pass_id` under `run_root`. The id must fit its grammar and the folder must sit
-    directly under the root, so an absolute or climbing argument reads and writes nothing."""
+    directly under the root, so an absolute or climbing argument reads and writes nothing. The
+    corpus copy and `binary` must be what the pass saved, the way preflight checks them."""
     if findings.PASS_ID.fullmatch(pass_id) is None:
         raise Refused("the pass id is not valid")
     root = Path(run_root).resolve()
@@ -176,6 +190,8 @@ def load_pass(pass_id: str, run_root: Path, findings_root: Path, token: str | by
     saved = passes.read_saved(folder)
     if saved.spec.pass_id != pass_id:
         raise Refused("the saved pass is not this pass")
+    passes.check_corpus(saved, folder)
+    passes.check_bundle(_version_of, binary, saved.spec.cli_version)
     scan = ScanInputs.load(folder, token)
     items = tuple(i for i in load_manifest(findings.MANIFEST) if i.id in saved.spec.corpus_items)
     return Pass(
@@ -205,12 +221,16 @@ def make_cell(
     )  # fmt: skip
 
 
-def evaluate(run: Pass, cell: cells.CellSpec, execute: Execute) -> tuple[Execution, list, int]:
+def evaluate(
+    run: Pass, cell: cells.CellSpec, execute: Execute
+) -> tuple[Execution, list, int, bool]:
     """Run a cell and its pair (for I3) and judge each execution on its own.
 
-    Returns the first execution, every violation, and how many executions stalled. A stalled run
-    is not judged, but it never hides what the other execution showed."""
-    needles = (*run.needles, *(v.encode() for v in cell.env.values()))  # the cell's own keys
+    Returns the first execution, every violation, how many executions stalled, and whether a
+    checker failed. A stalled run is not judged, but it never hides what the other execution
+    showed, and a checker that raises leaves the cell blocked, never passed."""
+    keys = [k for c in (cell, cell.partner) if c for v in c.env.values() for k in read_needles(v)]
+    needles = (*run.needles, *keys)  # the cell's own keys, in each form they can take
     runs = [(cell, execute(cell))]
     if cell.partner is not None:
         runs.append((cell.partner, execute(cell.partner)))
@@ -219,12 +239,17 @@ def evaluate(run: Pass, cell: cells.CellSpec, execute: Execute) -> tuple[Executi
     if cell.item is not None and any(ex.code == 0 and not ex.timed_out for _, ex in runs):
         source = checks.read_source(cell, run.corpus)
     found: list = []
+    broke = False
     other = runs[1][1] if len(runs) > 1 else None
     for i, (spec, ex) in enumerate(runs):
-        found += checks.judge(
-            spec, ex, needles, run.refusal, source=source, partner=other if i == 0 else None
-        )  # fmt: skip
-    return runs[0][1], found, stalls
+        try:
+            found += checks.judge(
+                spec, ex, needles, run.refusal, source=source, partner=other if i == 0 else None,
+                keys=tuple(keys),
+            )  # fmt: skip
+        except Exception:  # a checker that cannot read the product output proves nothing
+            broke = True
+    return runs[0][1], found, stalls, broke
 
 
 def _exit(code: int) -> int:
@@ -280,7 +305,7 @@ def pin_run_list(folder: Path, blob: bytes) -> str:
 def _write_case(run: Pass, cell: cells.CellSpec, entry: Mapping[str, object], digest: str) -> None:
     doc = {
         "matrix": cell.matrix, "entry": entry, "run_list": digest, "revision": corpus_revision(),
-        "seed": run.spec.corpus_seed, "bundle": run.spec.bundle_digest, "pass_dir": str(run.folder),
+        "seed": run.spec.corpus_seed, "bundle": run.spec.bundle_digest,
     }  # fmt: skip
     publish_or_same(
         run.folder / CASES_DIR / f"{cell.case}.json",
@@ -311,16 +336,13 @@ def run_matrix(
     chosen = chosen[:limit]
     entries: dict[str, tuple[str, str]] = {}
     ids: list[str] = []
-    stalls = 0
     for entry in chosen:
         cell = make_cell(run, matrix.name, entry, digest)
         _write_case(run, cell, entry, digest)
-        ex, found, stalled = evaluate(run, cell, execute)
+        ex, found, stalled, broke = evaluate(run, cell, execute)
         for _ in range(stalled):
-            stalls += 1
-            ev = derived_ids.event_id(TESTER, "stall", stalls)
-            findings.write_event(
-                run.findings_root, run.spec.pass_id, ev, "stall", TESTER, "matrix", 1
+            findings.write_next_event(
+                run.findings_root, run.spec.pass_id, TESTER, "stall", "matrix"
             )
         seen: dict[str, str] = {}
         for v in found:
@@ -329,7 +351,7 @@ def run_matrix(
         ids += seen.values()
         if seen:
             entries[cell.cell_id] = (results.FAIL, next(iter(seen.values())))
-        elif stalled:
+        elif stalled or broke or cell.subset:  # subset rows are matched in S5, so none passes yet
             entries[cell.cell_id] = (results.BLOCKED, "")
         else:
             entries[cell.cell_id] = (results.PASS, "")
@@ -347,16 +369,17 @@ def run_matrix(
     return {k: v[0] for k, v in entries.items()}
 
 
-def replay(case: str, index: Path, execute: Execute) -> list[str]:
+def replay(case: str, index: Path, binary: Path, execute: Execute) -> list[str]:
     """Re-run one pinned case. Returns the invariants that fail again, in order.
 
-    The index names the pass and the case. Everything else is read from the pass: its saved spec,
-    its pinned run list and the current manifest, and each must still give this case id."""
+    The pass is the folder that holds the index, wherever the index sits on this node. Everything
+    else is read from the pass: its saved spec, its pinned run list and the current manifest, and
+    each must still give this case id."""
     if cases.CASE_ID.fullmatch(case) is None:
         raise Refused("not a case id")
     doc = json.loads((Path(index) / f"{case}.json").read_text(encoding="utf-8"))
-    pass_dir = Path(doc["pass_dir"])
-    run = load_pass(pass_dir.name, pass_dir.parent, Path(index), None)
+    pass_dir = Path(index).resolve().parent
+    run = load_pass(pass_dir.name, pass_dir.parent, Path(index), None, binary)
     pinned = (run.folder / RUN_LIST).read_bytes()
     digest = hashlib.sha256(pinned).hexdigest()
     entry = next(
@@ -371,7 +394,7 @@ def replay(case: str, index: Path, execute: Execute) -> list[str]:
     cell = make_cell(run, matrix, entry, digest)
     if cell.case != case:
         raise Refused("the case index does not match the case id")
-    _, found, _ = evaluate(run, cell, execute)
+    _, found, _, _ = evaluate(run, cell, execute)
     return sorted({v.invariant for v in found})
 
 
@@ -398,15 +421,16 @@ def main(argv: Sequence[str] | None = None) -> int:
     ap.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT)
     args = ap.parse_args(argv)
     if args.replay:
-        index = os.environ.get(CASES_ENV)
-        if not index:
-            sys.stderr.write(f"not run: {CASES_ENV} is not set\n")
+        index, bundle = os.environ.get(CASES_ENV), os.environ.get(BUNDLE_ENV)
+        found_binary = bundle_binary(Path(bundle)) if bundle else None
+        if not index or found_binary is None:
+            sys.stderr.write(f"not run: {CASES_ENV} and {BUNDLE_ENV} are needed\n")
             return 2
 
         def by_name(cell: cells.CellSpec) -> Execution:
             return subprocess_execute(cell, timeout=args.timeout)
 
-        failed = replay(args.replay, Path(index), by_name)
+        failed = replay(args.replay, Path(index), found_binary, by_name)
         sys.stdout.write("".join(f"recurred {i}\n" for i in failed) or "not recurred\n")
         return 0
     needed = (args.run_list, args.pass_id, args.run_root, args.findings_root, args.bundle)
@@ -416,7 +440,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "not run: a run list, pass, run root, findings root and a bundle with its decoy are needed\n"
         )
         return 2
-    run = load_pass(args.pass_id, args.run_root, args.findings_root, tokenfile.read_token())
+    run = load_pass(args.pass_id, args.run_root, args.findings_root, tokenfile.read_token(), binary)
 
     def execute(cell: cells.CellSpec) -> Execution:
         return subprocess_execute(cell, timeout=args.timeout, decoy=str(binary))

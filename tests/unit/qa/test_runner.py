@@ -11,7 +11,6 @@ import dataclasses
 import hashlib
 import io
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -82,6 +81,15 @@ def table(rows: list[dict]) -> bytes:
     return buf.getvalue().encode()
 
 
+def bundle(tmp_path: Path) -> Path:
+    """A bundle whose `decoy` names the version the pass saved."""
+    folder = tmp_path / "bundle"
+    folder.mkdir(exist_ok=True)
+    (folder / "decoy").write_text('#!/bin/sh\necho "decoy 1.0.0"\n')
+    (folder / "decoy").chmod(0o700)
+    return folder
+
+
 @pytest.fixture
 def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     corpus, docs, run_root = tmp_path / "corpus", tmp_path / "docs", tmp_path / "runs"
@@ -92,7 +100,9 @@ def world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     (docs / "cli-reference.md").write_text("line\n")
     run_root.mkdir(mode=0o700)
     passes.init(passes.load_spec(SPEC), run_root, corpus, docs)
-    run = runner.load_pass("pass-1", run_root, tmp_path / "found", "tok-1")
+    run = runner.load_pass(
+        "pass-1", run_root, tmp_path / "found", "tok-1", bundle(tmp_path) / "decoy"
+    )
     # `1` and `M` are in the refusal set: a fixed text field must not trip on a flag or a tier.
     run = dataclasses.replace(run, refusal=RefusalSet.build(["1", "M"]))
     return run
@@ -330,6 +340,9 @@ def test_tier_filters_before_the_cell_limit_and_keeps_positions(world) -> None:
 FAKE = """
 import csv, hashlib, json, os, sys
 argv = sys.argv[1:]
+if argv == ["--version"]:
+    print("decoy 1.0.0")
+    sys.exit(0)
 config = json.load(open("pipeline.yaml"))
 out = argv[argv.index("--out-dir") + 1] if "--out-dir" in argv else "out"
 os.makedirs(out, exist_ok=True)
@@ -389,7 +402,11 @@ def install(tmp_path: Path, script: Path) -> Path:
 def replay_result(world, tmp_path: Path, bug: dict, script: Path) -> repro.Result:
     text = (world.findings_root / "pass-1" / f"{bug['id']}.repro.sh").read_text()
     command = ["sh", "-c", text.replace("python", sys.executable, 1)]
-    env = {"PYTHONPATH": str(ROOT), runner.CASES_ENV: str(world.folder / runner.CASES_DIR)}
+    env = {
+        "PYTHONPATH": str(ROOT),
+        runner.CASES_ENV: str(world.folder / runner.CASES_DIR),
+        runner.BUNDLE_ENV: str(install(tmp_path, script)),
+    }
     return repro.run(
         command,
         bug["exit"],
@@ -439,7 +456,7 @@ def test_the_replay_refuses_an_index_that_does_not_match_its_case(world, tmp_pat
     doc["entry"]["index"] = 5
     case_file.write_text(json.dumps(doc))
     with pytest.raises(Refused):
-        runner.replay(case_file.stem, index, good(world))
+        runner.replay(case_file.stem, index, bundle(tmp_path) / "decoy", good(world))
 
 
 # Review round 1 (Codex R1 at 3e3b8e73) --------------------------------------------------------
@@ -504,9 +521,21 @@ def test_the_sheet_and_the_findings_pass_the_stored_checks(world) -> None:
 @pytest.mark.parametrize("bad", ["../runs/pass-1", "pass-1/", "..", "pass-1/../pass-1"])
 def test_a_pass_argument_that_leaves_the_run_root_is_refused(world, bad: str) -> None:
     with pytest.raises(Refused):
-        runner.load_pass(bad, world.folder.parent, world.findings_root, "tok-1")
+        runner.load_pass(
+            bad,
+            world.folder.parent,
+            world.findings_root,
+            "tok-1",
+            bundle(world.folder.parent.parent) / "decoy",
+        )
     with pytest.raises(Refused):
-        runner.load_pass(str(world.folder), world.folder.parent, world.findings_root, "tok-1")
+        runner.load_pass(
+            str(world.folder),
+            world.folder.parent,
+            world.findings_root,
+            "tok-1",
+            bundle(world.folder.parent.parent) / "decoy",
+        )
 
 
 def test_a_cell_cannot_use_an_item_outside_the_saved_pass_or_a_path_lookup(world, tmp_path) -> None:
@@ -527,14 +556,13 @@ def test_the_repro_command_verifies_an_l4_finding(world, tmp_path, monkeypatch, 
     assert runner.run_matrix(world, runlist(MASK, entry(0, threads="--threads 1")), execute)
     (bug,) = bugs(world)
     record = world.findings_root / "pass-1" / f"{bug['id']}.toml"
-    args = ["--record", str(record), "--cases", str(world.folder / runner.CASES_DIR)]
-    path = os.environ["PATH"]
-    monkeypatch.setenv("PATH", f"{install(tmp_path, buggy)}{os.pathsep}{path}")
+    cases_dir = ["--cases", str(world.folder / runner.CASES_DIR)]
+    args = ["--record", str(record), *cases_dir, "--bundle", str(install(tmp_path, buggy))]
     assert repro.main(args) == 0
     assert capsys.readouterr().out.strip() == "recurred"
     other = tmp_path / "other"
     other.mkdir()
-    monkeypatch.setenv("PATH", f"{install(other, fixed)}{os.pathsep}{path}")
+    args = ["--record", str(record), *cases_dir, "--bundle", str(install(other, fixed))]
     assert repro.main(args) == 1
     assert capsys.readouterr().out.strip() == "not recurred"
 
@@ -651,3 +679,142 @@ def test_a_cell_key_echoed_to_stderr_is_a_finding(world, tmp_path) -> None:
     states = runner.run_matrix(world, runlist(MASK, entry(0)), through(tmp_path, echo))
     assert states == {"mask-000": "fail"}
     assert [b["signature"] for b in bugs(world)] == ["recurred I7"]
+
+
+# Review round 2 (Codex R2 at bfc20c7e) --------------------------------------------------------
+
+
+def manifest(stamp: str, rows: int = 1) -> bytes:
+    """A valid evidence manifest whose run-specific fields differ from run to run."""
+    doc = {
+        "schema_version": "cli-local-1", "run_timestamp": stamp, "pipeline_path": f"/w{stamp}/p",
+        "pipeline_fingerprint": "f", "input_fingerprints": {}, "output_fingerprints": {},
+        "row_counts": {"people": rows}, "manifest_hash": "h",
+    }  # fmt: skip
+    return json.dumps(doc).encode()
+
+
+def only_bug(run: runner.Pass, blob: bytes, entries: dict, execute) -> list[str]:
+    assert runner.run_matrix(run, blob, execute) == entries
+    return sorted(b["signature"] for b in bugs(run))
+
+
+def test_r2_1_the_runner_refuses_a_binary_or_snapshot_that_is_not_the_pass(world, tmp_path) -> None:
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "decoy").write_text('#!/bin/sh\necho "decoy 9.9.9"\n')
+    (other / "decoy").chmod(0o700)
+    with pytest.raises(Refused):  # another release's executable
+        runner.load_pass(
+            "pass-1", world.folder.parent, world.findings_root, "tok-1", other / "decoy"
+        )
+    (world.corpus / ITEM / "people.csv").write_bytes(b"changed\n")
+    with pytest.raises(Refused):  # a snapshot file replaced after init
+        runner.load_pass(
+            "pass-1", world.folder.parent, world.findings_root, "tok-1", bundle(tmp_path) / "decoy"
+        )
+
+
+def test_r2_2_the_repro_command_resolves_a_relative_cases_path(
+    world, tmp_path, monkeypatch, capsys
+) -> None:
+    needle = read_needles((world.folder / "needles.txt").read_text())[0].decode()
+    buggy = stub(tmp_path, "buggy", retain=True, leak=False, needle=needle)
+    mask = entry(0, threads="--threads 1")
+    assert runner.run_matrix(world, runlist(MASK, mask), through(tmp_path, buggy))
+    (bug,) = bugs(world)
+    record = world.findings_root / "pass-1" / f"{bug['id']}.toml"
+    monkeypatch.chdir(world.folder.parent)
+    args = ["--record", str(record), "--cases", "pass-1/matrix-cases"]
+    assert repro.main([*args, "--bundle", str(install(tmp_path, buggy))]) == 0
+    assert capsys.readouterr().out.strip() == "recurred"
+    assert "pass_dir" not in next((world.folder / runner.CASES_DIR).glob("*.json")).read_text()
+
+
+def test_r2_3_a_ragged_csv_row_is_an_i5_finding_and_the_next_cell_runs(world) -> None:
+    rows = source_rows(world)
+
+    def execute(cell) -> Execution:
+        blob = masked(rows)
+        if cell.position == 0:  # one data row with a surplus field
+            head, first, rest = blob.split(b"\n", 2)
+            blob = b"\n".join([head, first + b",x", rest])
+        return Execution(0, "", "", {"people.csv": blob})
+
+    blob = runlist(MASK, entry(0), entry(1))
+    states = {"mask-000": "fail", "mask-001": "pass"}
+    assert only_bug(world, blob, states, execute) == ["recurred I5"]
+
+
+def test_r2_4_a_missing_column_or_evidence_file_is_a_finding(world) -> None:
+    rows = source_rows(world)
+
+    def execute(cell) -> Execution:
+        if cell.position == 0:  # a masked table that lost a column
+            return Execution(0, "", "", {"people.csv": table([{"id": r["id"]} for r in rows])})
+        if cell.position == 1:  # evidence asked for and never written
+            return Execution(0, "", "", {"people.csv": masked(rows)})
+        return Execution(0, "", "", {"people.csv": masked(rows), "evidence.json": b"{}"})
+
+    ev = {"evidence": "--evidence-out"}
+    blob = runlist(MASK, entry(0), entry(1, **ev), entry(2, **ev))
+    states = {"mask-000": "fail", "mask-001": "fail", "mask-002": "fail"}
+    assert only_bug(world, blob, states, execute) == ["recurred I4", "recurred I5", "recurred I5"]
+
+
+def test_r2_6_healthy_evidence_pair_files_no_i3_or_i7_bug(world) -> None:
+    rows = source_rows(world)
+    seen = iter("abcd")
+
+    def execute(cell) -> Execution:
+        files = {"people.csv": masked(rows), "evidence.json": manifest(next(seen))}
+        return Execution(0, "", "", files)
+
+    pair = entry(0, chunked="--chunked", threads="--threads 4", evidence="--evidence-out")
+    pair["ignored_flag_checks"] = PAIR
+    assert only_bug(world, runlist(MASK, pair), {"mask-000": "pass"}, execute) == []
+
+
+def test_r2_7_a_cell_key_in_a_data_cell_is_an_i7_finding(world) -> None:
+    rows = source_rows(world)
+
+    def execute(cell) -> Execution:
+        leaked = [{**r, "note": next(iter(cell.env.values()))} for r in masked_rows(rows)]
+        return Execution(0, "", "", {"people.csv": table(leaked)})
+
+    assert only_bug(world, runlist(MASK, entry(0)), {"mask-000": "fail"}, execute) == [
+        "recurred I7"
+    ]
+
+
+def masked_rows(rows: list[dict]) -> list[dict]:
+    return list(csv.DictReader(io.StringIO(masked(rows).decode(), newline="")))
+
+
+def test_r2_8_a_second_invocation_that_stalls_again_still_saves_its_sheet(world) -> None:
+    def stuck(cell) -> Execution:
+        return Execution(-9, "", "", {}, timed_out=True)
+
+    blob = runlist(MASK, entry(0), entry(1))
+    assert runner.run_matrix(world, blob, stuck, limit=1) == {"mask-000": "blocked"}
+    assert runner.run_matrix(world, blob, stuck, limit=2) == {
+        "mask-000": "blocked",
+        "mask-001": "blocked",
+    }
+    assert len(list((world.findings_root / "pass-1" / "events").glob("*.toml"))) == 3
+
+
+def test_a_subset_cell_is_blocked_until_its_rows_are_matched(world, monkeypatch) -> None:
+    real = runner.make_cell
+    monkeypatch.setattr(
+        runner, "make_cell", lambda *a, **k: dataclasses.replace(real(*a, **k), subset=True)
+    )
+    assert runner.run_matrix(world, runlist(MASK, entry(0)), good(world)) == {"mask-000": "blocked"}
+
+
+def test_a_checker_that_raises_blocks_the_cell_instead_of_passing_it(world, monkeypatch) -> None:
+    def broken(*a, **k):
+        raise TypeError("cannot read")
+
+    monkeypatch.setattr(checks, "judge", broken)
+    assert runner.run_matrix(world, runlist(MASK, entry(0)), good(world)) == {"mask-000": "blocked"}
