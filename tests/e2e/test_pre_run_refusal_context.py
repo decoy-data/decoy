@@ -13,6 +13,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._display import Loc
+from decoy._safe_messages import legacy_text
 from decoy.cli.exit_codes import EXIT_CAPACITY, EXIT_INPUT
 from decoy.cli.gate import GateFinding, PreRunCheckError
 from tests.e2e.first_user.test_items_error_envelope import SCHEMA
@@ -95,8 +96,12 @@ def test_tokenize_emits_the_first_layout_code_and_every_message(tmp_path: Path) 
     raw["tables"][0]["columns"][1] = {"name": "email", "strategy": "tokenize", "namespace": "ns"}
     cfg.write_text(yaml.dump(raw), encoding="utf-8")
     findings = [
-        GateFinding("config", "error", "layout.first_code", "first", Loc.of("targets")),
-        GateFinding("config", "error", "layout.second_code", "second", Loc.of("targets")),
+        GateFinding(
+            "config", "error", "layout.first_code", legacy_text("first"), Loc.of("targets")
+        ),
+        GateFinding(
+            "config", "error", "layout.second_code", legacy_text("second"), Loc.of("targets")
+        ),
     ]
     with mock.patch("decoy.cli.tokenize.layout_findings", return_value=findings):
         result = runner.invoke(
