@@ -300,3 +300,12 @@ def test_a_marked_problem_reaches_refuse_with_its_text(capsys) -> None:
     with pytest.raises(typer.Exit):
         refuse(_state(), "fmt", [Problem("code.x", legacy_text("marked"), legacy_text("fix"))])
     assert capsys.readouterr().err.splitlines()[:2] == ["error: [code.x] marked", "  hint: fix"]
+
+
+def test_a_plain_later_problem_is_a_sink_miss_in_json_mode(capsys) -> None:
+    from decoy.cli.lang._shared import Problem, refuse
+
+    problems = [Problem("code.x", legacy_text("first")), Problem("code.y", "plain second")]
+    with pytest.raises(SinkMissError):
+        refuse(_state(json_=True), "fmt", problems)
+    assert capsys.readouterr().out == ""

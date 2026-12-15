@@ -30,7 +30,7 @@ import json
 from pathlib import Path
 from typing import NamedTuple
 
-from tests.sentry.io_policy import Bindings, bindings, leaf, qualified
+from tests.sentry.io_policy import Bindings, bindings, qualified
 
 ROOT = Path(__file__).resolve().parents[4]
 SRC = ROOT / "src" / "decoy"
@@ -302,6 +302,7 @@ TABLE_B = (
         Row(_PRE, f"_PreflightAccumulator.{name}", ("message",), "_CheckResult")
         for name in ("add_pass", "add_warn", "add_fail")
     ),
+    Row("src/decoy/cli/lang/_shared.py", "refuse", ("p.message", "p.hint"), "check"),
     Row(_GATE, "GateFinding.text", ("self.message",), "check"),
     Row(_GATE, "GateFinding.__post_init__", ("self.hint",), "check"),
 )
@@ -328,7 +329,15 @@ def _is_wanted(call: ast.Call, via: str, bound: Bindings) -> bool:
     The checker is matched on what it resolves to, so `other.checked(x)` is not the checker."""
     if via == "check":
         return qualified(call, bound) in CHECKERS
-    return leaf(call, bound) == via
+    func = call.func
+    if isinstance(func, ast.Name):
+        return func.id == via and func.id not in bound  # a same-module name, not an import
+    return (
+        isinstance(func, ast.Attribute)
+        and func.attr == via
+        and isinstance(func.value, ast.Name)
+        and func.value.id == "self"
+    )
 
 
 def _reaches(call: ast.Call, param: str) -> bool:

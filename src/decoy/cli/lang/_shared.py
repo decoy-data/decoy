@@ -22,7 +22,7 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy._config_file import ConfigFileError, config_refusal
-from decoy._safe_messages import legacy_text
+from decoy._safe_messages import checked_or_legacy_str, legacy_text
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
 
@@ -81,6 +81,10 @@ def refuse(
 
     `--json` writes one error object for the first problem with all of them under `problems`;
     the other modes print one `error:` line each."""
+    for p in problems:  # every problem reaches a sink, the later ones through `context`
+        checked_or_legacy_str(p.message, site="refuse_problem")
+        if p.hint is not None:
+            checked_or_legacy_str(p.hint, site="refuse_problem")
     first = problems[0]
     if state.mode is OutputMode.json:
         emit_error(
