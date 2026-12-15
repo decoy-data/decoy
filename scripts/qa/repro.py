@@ -44,6 +44,7 @@ from scripts.qa.io import (
     private_scratch_dir,
     publish_private_once,
 )
+from scripts.qa.matrix import cases
 
 TIMEOUT = 120
 # A short signature such as "error" recurs by luck, so it proves nothing.
@@ -224,7 +225,7 @@ def run(
             "PATH": f"{shim_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "HOME": str(home),
             "DECOY_HOME": str(home / "decoy"),
-            **({"DECOY_SHIM": str(shim_dir / "decoy")} if replay else {}),  # cases.SHIM_ENV
+            **({cases.SHIM_ENV: str(shim_dir / "decoy")} if replay else {}),
             **(extra_env or {}),
         }
         # A new session lets the timeout kill the whole group, so a grandchild that keeps the
@@ -265,7 +266,7 @@ def _l4(record_file: Path, cases_dir: Path, bundle: Path) -> Result | None:
     The index path is resolved here, because the child runs in a fresh home. None when the record
     is not an L4 bug or the bundle has no decoy."""
     from scripts.qa import findings
-    from scripts.qa.matrix import cases, runner
+    from scripts.qa.matrix import runner
 
     record = findings.read_record(record_file.read_text(encoding="utf-8"))
     binary = runner.bundle_binary(bundle)

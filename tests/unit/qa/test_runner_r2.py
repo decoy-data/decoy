@@ -11,7 +11,7 @@ import os
 
 import pytest
 from scripts.qa import repro
-from scripts.qa.matrix import checks, runner
+from scripts.qa.matrix import cases, cells, checks, runner
 from scripts.qa.matrix.checks import Execution
 from scripts.qa.sweep import read_needles
 from scripts.qa.textio import Refused
@@ -193,7 +193,7 @@ def test_r3_1_a_direct_replay_runs_the_verified_binary_not_the_first_decoy_on_pa
     monkeypatch.setenv("PATH", f"{install(tmp_path, buggy)}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv(runner.CASES_ENV, str(world.folder / runner.CASES_DIR))
     monkeypatch.setenv(runner.BUNDLE_ENV, str(install(other, fixed)))
-    monkeypatch.delenv("DECOY_SHIM", raising=False)
+    monkeypatch.delenv(cases.SHIM_ENV, raising=False)
     assert runner.main(["--replay", bug["coordinate"]]) == 0
     assert capsys.readouterr().out == "not recurred\n"
 
@@ -261,3 +261,53 @@ def test_r3_4_a_binary_cell_is_scanned_as_the_bytes_it_holds() -> None:
 def test_r3_4_a_planted_marker_in_a_passthrough_column_is_not_a_pass_secret() -> None:
     needles = [b"qamark0042", b"real-pass-secret"]
     assert runner.secrets_of(needles) == (b"real-pass-secret",)
+
+
+# Review round 4 (Codex R4 at b8d126dd) --------------------------------------------------------
+
+RUN = "out/pipeline/20260101T000000000000Z-0a0b0c0d"
+
+
+def test_r4_1_a_work_root_copy_does_not_stand_in_for_the_documented_run_folder(
+    world, tmp_path
+) -> None:
+    work = tmp_path / "work"
+    (work / RUN).mkdir(parents=True)  # the documented folder, left empty
+    rows = source_rows(world)
+    (work / "people.csv").write_bytes(masked(rows))  # a valid copy in the wrong place
+    cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
+    files, extra, run = runner._collect(work, cell)
+    assert (files, run) == ({}, RUN)
+    ex = Execution(0, "", "", files, extra=extra, run=run)
+    source = checks.read_source(cell, world.corpus)
+    found = checks.judge(cell, ex, world.needles, world.refusal, source=source)
+    kinds = {(v.invariant, v.kind) for v in found}
+    assert {("I4", "missing-output"), ("I4", "misplaced-output")} <= kinds
+
+
+def test_r4_1_two_run_folders_or_none_leave_the_tables_missing(world, tmp_path) -> None:
+    cell = runner.make_cell(world, "mask", entry(0), "0" * 64)
+    work = tmp_path / "work"
+    for name in ("20260101T000000000000Z-0a0b0c0d", "20260101T000000000000Z-1a1b1c1d"):
+        (work / "out/pipeline" / name).mkdir(parents=True)
+        (work / "out/pipeline" / name / "people.csv").write_bytes(b"x\n")
+    assert runner._collect(work, cell)[2] == cells.NO_RUN
+    assert runner._collect(tmp_path / "empty", cell)[2] == cells.NO_RUN
+
+
+def test_r4_2_a_delivered_parquet_is_scanned_next_to_an_empty_same_name_file(
+    world, tmp_path
+) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    work = tmp_path / "work"
+    (work / RUN).mkdir(parents=True)
+    delivered = pa.table({"id": [1]}).replace_schema_metadata({b"note": b"pass-secret-0042"})
+    pq.write_table(delivered, work / RUN / "people.parquet")
+    (work / "people.parquet").write_bytes(b"")  # same name, empty, elsewhere
+    cell = runner.make_cell(world, "mask", entry(0, target_format="parquet"), "0" * 64)
+    files, extra, run = runner._collect(work, cell)
+    assert set(files) == {f"{RUN}/people.parquet"} and "people.parquet" in extra
+    ex = Execution(0, "", "", files, extra=extra, run=run)
+    assert checks._secret_scan(ex, {}, [b"pass-secret-0042"])

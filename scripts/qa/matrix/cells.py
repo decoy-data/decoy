@@ -282,13 +282,20 @@ def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool, tex
 ARTIFACT_FLAGS = {"--evidence-out": "evidence", "--vault": "vault"}
 
 
-def expected(spec: CellSpec) -> tuple[dict[str, tuple[str, frozenset[str]]], dict[str, str]]:
-    """What a successful run must leave, by delivery path in the work folder: each table with its
-    exact column set, and each file its flags ask for with its kind. The one allowlist the
-    collector, the output gate and I3 all read."""
+# Stands for the default run folder when the cell did not create exactly one; no run can match it.
+NO_RUN = "out/<pipeline>/<run-id>"
+
+
+def expected(
+    spec: CellSpec, run: str = ""
+) -> tuple[dict[str, tuple[str, frozenset[str]]], dict[str, str]]:
+    """What a successful run must leave, by full path in the work folder: each table with its
+    exact column set, and each file its flags ask for with its kind. `run` is the one run folder
+    the cell created (`out/<pipeline>/<run-id>`, see `decoy.cli.io._pipelines`); `--out-dir` names
+    its own folder. The one allowlist the collector, the output gate and I3 all read."""
     key = "generate_columns" if spec.matrix == "generate" else "columns"
     flags = list(zip(spec.argv, spec.argv[1:]))
-    folder = next((v for f, v in flags if f == "--out-dir"), "")
+    folder = next((v for f, v in flags if f == "--out-dir"), run)
     tables = {
         t["name"]: (
             posixpath.join(folder, Path(spec.config["targets"][t["name"]]["path"]).name),  # type: ignore[index]

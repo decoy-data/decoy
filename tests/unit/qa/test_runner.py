@@ -344,7 +344,7 @@ if argv == ["--version"]:
     print("decoy 1.0.0")
     sys.exit(0)
 config = json.load(open("pipeline.yaml"))
-out = argv[argv.index("--out-dir") + 1] if "--out-dir" in argv else "out"
+out = argv[argv.index("--out-dir") + 1] if "--out-dir" in argv else "out/pipeline/20260101T000000000000Z-" + os.urandom(4).hex()
 os.makedirs(out, exist_ok=True)
 RETAIN = {retain}
 if {echo}:

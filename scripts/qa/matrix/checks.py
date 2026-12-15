@@ -14,6 +14,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import posixpath
 import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
@@ -63,6 +64,7 @@ class Execution:
     peak_rss_mib: int = 1
     timed_out: bool = False
     extra: Mapping[str, tuple[str, bytes]] = field(default_factory=dict)
+    run: str = ""  # the run folder the tables are expected in; see `cells.expected`
 
 
 def read_csv(blob: bytes, delimiter: str = ",", columns: Collection[str] | None = None) -> Rows:
@@ -176,9 +178,11 @@ def _outputs(spec: CellSpec, ex: Execution) -> tuple[dict[str, Rows], list[Viola
     check judges a table of another shape."""
     out: dict[str, Rows] = {}
     found: list[Violation] = []
-    tables, artifacts = expected(spec)
+    tables, artifacts = expected(spec, ex.run)
     for table, (path, columns) in tables.items():
         target = spec.config["targets"][table]  # type: ignore[index]
+        if any(k != path and posixpath.basename(k) == posixpath.basename(path) for k in ex.extra):
+            found.append(_v("I4", table, "misplaced-output"))  # a same-name file anywhere else
         if path not in ex.files:
             found.append(_v("I4", table, "missing-output"))
             continue
@@ -344,7 +348,9 @@ def judge(
         )
     found += _secret_scan(ex, out, keys)
     if partner is not None and not partner.timed_out:
-        declared = {path for path, _ in expected(spec)[0].values()}
-        data = lambda e: {n: b for n, b in e.files.items() if n in declared}  # noqa: E731
-        found += i3_repeat.compare(data(ex), data(partner))
+
+        def data(e: Execution, s: CellSpec) -> dict[str, bytes]:
+            return {t: e.files[p] for t, (p, _) in expected(s, e.run)[0].items() if p in e.files}
+
+        found += i3_repeat.compare(data(ex, spec), data(partner, spec.partner or spec))
     return found

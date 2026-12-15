@@ -56,6 +56,8 @@ from scripts.qa.scan import ScanInputs
 from scripts.qa.sweep import RefusalSet, read_needles
 from scripts.qa.textio import Refused
 
+from decoy.cli.io import is_run_id
+
 TESTER = "l4"
 CHARTER = "matrix-runner"
 CASES_DIR = "matrix-cases"
@@ -74,15 +76,24 @@ def corpus_revision() -> str:
     return hashlib.sha256(Path(findings.MANIFEST).read_bytes()).hexdigest()
 
 
+def _run_folder(work: Path, spec: cells.CellSpec) -> str:
+    """The one `out/<pipeline>/<run-id>` the cell created, or `NO_RUN` when there is not exactly
+    one (an `--out-dir` cell has none by design: its folder is named in its argv)."""
+    runs = [p for p in work.glob("out/*/*") if p.is_dir() and is_run_id(p.name)]
+    if "--out-dir" in spec.argv:
+        return ""
+    return runs[0].relative_to(work).as_posix() if len(runs) == 1 else cells.NO_RUN
+
+
 def _collect(
     work: Path, spec: cells.CellSpec
-) -> tuple[dict[str, bytes], dict[str, tuple[str, bytes]]]:
-    """The expected tables and artifacts by delivery path in the work folder, and every other file
-    the run left by its path, with the surface it is swept as."""
-    tables, artifacts = cells.expected(spec)
-    named = {path for path, _ in tables.values()}
-    delivered = named | set(artifacts)
-    nested = "--out-dir" not in spec.argv
+) -> tuple[dict[str, bytes], dict[str, tuple[str, bytes]], str]:
+    """The expected tables and artifacts, and every other file the run left, each by its full path
+    in the work folder (never a base name), with the surface an other file is swept as. The run
+    folder the tables were looked for in comes last."""
+    run = _run_folder(work, spec)
+    tables, artifacts = cells.expected(spec, run)
+    delivered = {path for path, _ in tables.values()} | set(artifacts)
     files: dict[str, bytes] = {}
     extra: dict[str, tuple[str, bytes]] = {}
     for path in sorted(p for p in work.rglob("*") if p.is_file() and p.name != "time.txt"):
@@ -90,11 +101,8 @@ def _collect(
         if name == cells.PIPELINE:
             continue
         blob = path.read_bytes()
-        key = name
-        if nested and name.startswith("out/") and path.name in named:
-            key = path.name  # the default run folder is `out/<name>/<run-id>`: unpredictable
-        if key in delivered and key not in files:
-            files[key] = blob
+        if name in delivered:
+            files[name] = blob
         elif path.name == "vault.bin":
             extra[name] = ("vault-files", blob)
         elif name.startswith("home/") or path.suffix == ".log":
@@ -103,7 +111,7 @@ def _collect(
             extra[name] = ("run-result-files", blob)
         else:  # a file nothing classified is still swept
             extra[name] = ("logs", blob)
-    return files, extra
+    return files, extra, run
 
 
 def subprocess_execute(spec: cells.CellSpec, *, timeout: float, decoy: str) -> Execution:
@@ -141,10 +149,10 @@ def subprocess_execute(spec: cells.CellSpec, *, timeout: float, decoy: str) -> E
             peak = max(1, int(stamp.read_text().split()[-1]) // 1024)
         except (OSError, ValueError, IndexError):
             peak = 1
-        files, extra = _collect(work, spec)
+        files, extra, run = _collect(work, spec)
         return Execution(
             proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace"),
-            files, wall, peak, timed_out, extra,
+            files, wall, peak, timed_out, extra, run,
         )  # fmt: skip
 
 
