@@ -384,7 +384,10 @@ def check_wheel_inventory(
                 evidence = wheel_evidence(archive, pure=not platform)
                 if not platform and not evidence:
                     continue
-                matching = _matching_rows(rows, wheel)
+                digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+                matching = reviewed_row(rows, wheel.name, digest)
+                if matching is None:
+                    raise StepFailed(CODE)
                 components = matching.get("components", [])
                 claims = [x for c in components for x in c.get("covers", [])]
                 if len(claims) != len(set(claims)) or set(claims) != evidence:
@@ -406,13 +409,15 @@ def _row_cleared(package: str, version: str, row: dict, decisions: Decisions) ->
     )
 
 
-def _matching_rows(rows: list[dict], wheel: Path) -> dict:
-    """The one `[[wheel]]` row for the exact filename and sha256 of ``wheel``."""
-    digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
-    found = [r for r in rows if r.get("filename") == wheel.name and r.get("sha256") == digest]
-    if len(found) != 1:
-        raise StepFailed("bundle_legal_file_missing")
-    return found[0]
+def reviewed_row(rows: list[dict], filename: str, sha256: str) -> dict | None:
+    """The one `[[wheel]]` row for the exact filename and sha256, or None when no row names the
+    filename. The one lookup of assembly, the stage check and the signing check. A filename with
+    rows but none for this sha256, or two rows for the pair, refuse, in any row order."""
+    named = [r for r in rows if r.get("filename") == filename]
+    exact = [r for r in named if r.get("sha256") == sha256]
+    if len(exact) > 1 or (named and not exact):
+        raise StepFailed(CODE)
+    return exact[0] if exact else None
 
 
 def pinned_runtime_sha256(target: str, *, policy: Path = INSTALL_POLICY) -> str:
@@ -683,24 +688,16 @@ def verify_stage_licences(
         for key, record in _distributions(stage)
     }
     for wheel in wheels:
-        rows = [
-            r
-            for r in data.get("wheel", [])
-            if r.get("filename") == wheel["filename"] and r.get("sha256") == wheel["sha256"]
-        ]
+        row = reviewed_row(data.get("wheel", []), wheel["filename"], wheel["sha256"])
         package, version, platform = _wheel_identity(Path(wheel["filename"]))
         record = records.get((package, _version_key(version)))
-        if not rows:
+        if row is None:
             if platform:
                 raise StepFailed(CODE)
             continue
-        if (
-            len(rows) != 1
-            or record is None
-            or not _row_cleared(package, version, rows[0], decisions)
-        ):
+        if record is None or not _row_cleared(package, version, row, decisions):
             raise StepFailed(CODE)
-        for component in rows[0].get("components", []):
+        for component in row.get("components", []):
             kind, _, path = str(component.get("text", "")).partition(":")
             if kind == "staged":
                 texts.append(source / path)
@@ -783,13 +780,6 @@ def _receipt_wheels(wheels: object) -> set[tuple[str, str]]:
     return found
 
 
-def _wheels_match_rows(wheels: list[dict], allowlist: Path) -> bool:
-    """A receipt wheel with a `[[wheel]]` row of the same filename has the row's sha256."""
-    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("wheel", [])
-    reviewed = {r.get("filename"): r.get("sha256") for r in rows}
-    return all(reviewed.get(w["filename"], w["sha256"]) == w["sha256"] for w in wheels)
-
-
 def check_review_receipt(
     stage: Path,
     *,
@@ -817,7 +807,6 @@ def check_review_receipt(
             == pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY)
             and receipt["review_sha256"] == review_sha256(allowlist=allowlist, staged=staged)
             and _receipt_wheels(receipt["wheels"]) == _installed_identities(stage)
-            and _wheels_match_rows(receipt["wheels"], allowlist or LICENCES_TOML)
             and receipt["payload_sha256"] == payload_sha256(stage)
         )
     except (OSError, ValueError, KeyError, TypeError):

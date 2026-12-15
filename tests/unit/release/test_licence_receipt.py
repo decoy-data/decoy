@@ -438,3 +438,36 @@ def test_the_payload_check_runs_inside_the_stage_check(parts, monkeypatch):
     (stage / "python/x").mkdir(parents=True)
     (stage / "python/x/pip-1.whl").write_bytes(b"PK")
     _refused(CODE, sl.verify_stage_licences, stage, target="linux-x86_64", wheels=[])
+
+
+@pytest.mark.parametrize(
+    "conflicting_first", [True, False], ids=["conflict-first", "conflict-last"]
+)
+def test_two_rows_for_one_filename_give_one_outcome_in_either_order(
+    parts, monkeypatch, conflicting_first
+):
+    """Another row for the same filename with another sha256 does not change the row the exact
+    pair selects: assembly, the stage check and signing agree whatever the row order."""
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+    text = sl.LICENCES_TOML.read_text(encoding="utf-8")
+    head, marker, block = text.rpartition("\n[[wheel]]\n")
+    other = block.replace(block.split('sha256 = "')[1][:64], "1" * 64)
+    rows = [marker + other, marker + block]
+    rows = rows if conflicting_first else rows[::-1]
+    sl.LICENCES_TOML.write_text(head + "".join(rows), encoding="utf-8")
+    _rewritten(stage, parts)
+    assert sl.check_wheel_inventory(parts["wheels"], allowlist=sl.LICENCES_TOML) == []
+    sl.check_review_receipt(stage, target="linux-x86_64")
+    _sign(stage, parts["tmp"])
+
+
+def test_a_known_filename_with_another_digest_is_refused_at_assembly_and_signing(
+    parts, monkeypatch
+):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+    text = sl.LICENCES_TOML.read_text(encoding="utf-8")
+    sha = text.rpartition('sha256 = "')[2][:64]
+    sl.LICENCES_TOML.write_text(text.replace(sha, "1" * 64), encoding="utf-8")
+    _rewritten(stage, parts)
+    _refused(CODE, sl.check_wheel_inventory, parts["wheels"], allowlist=sl.LICENCES_TOML)
+    _all_refuse(stage, parts)

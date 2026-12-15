@@ -211,7 +211,10 @@ LIBOTHER = '{ name = "libother", spdx = "MPL-2.0", ' + _NOTICE
 def widget_wheel(pool: Path) -> str:
     """The platform wheel ``widget`` in ``pool``. Returns its sha256."""
     path = pool / WIDGET_WHEEL
-    path.write_bytes(wheel_bytes("widget", "1.0"))
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("widget-1.0.dist-info/METADATA", "Name: widget\nVersion: 1.0\n")
+        archive.writestr("widget-1.0.dist-info/NOTICE", "widget notice\n")
+        archive.writestr("widget-1.0.dist-info/RECORD", "widget-1.0.dist-info/METADATA,,\n")
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
