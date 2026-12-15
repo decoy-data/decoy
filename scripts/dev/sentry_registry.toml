@@ -202,6 +202,11 @@ baseline = "tests/sentry/baselines/cli-exception-text-copies.json"
 kind = "from_scan"
 
 [[sentry]]
+id = "sink-untyped-text"
+baseline = "tests/sentry/baselines/sink-untyped-text.json"
+kind = "from_scan"
+
+[[sentry]]
 id = "env-reads"
 baseline = "tests/sentry/baselines/env-reads.json"
 kind = "from_scan"

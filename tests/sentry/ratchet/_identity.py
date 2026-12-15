@@ -77,6 +77,7 @@ NO_INFERENCE: dict[str, str] = {
     "fresh-dir-exempt": "a bare helper name with no location part",
     "f31-canary-exceptions": "a canary cell id, not a site",
     "cli-exception-text-copies": _UNREVIEWED,
+    "sink-untyped-text": _UNREVIEWED,
     "member-file-names-allow": _UNREVIEWED,
     "member-name-sites-allow": _UNREVIEWED,
     "init-exists-allow": _UNREVIEWED,

@@ -1,0 +1,470 @@
+{
+ "sentry_id": "sink-untyped-text",
+ "created_in": "F31-AC1h-S0",
+ "entries": {
+  "__main__.py::_report_crash::hint::literal::71863fba56b1": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "__main__.py::_report_crash::message::fstring::47f306fcd2ae": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "__main__.py::_report_crash::message::fstring::ee84507c0885": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "__main__.py::_report_crash::traceback_note::ifexp::79c87bd2c022": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::_refuse::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::_safe_target::message::literal::a71c2fe3a067": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::_safe_target::message::literal::aba566508b6c": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::_safe_target::message::literal::c1ef03f3e6be": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::_safe_target::message::literal::f7cecaf957e6": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::check::message::literal::d55fc6384ba7": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/ci.py::check::message::literal::e9a9ae1a5cfa": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/compile_explain.py::_simple_error::msg": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/demo.py::_demo::hint::literal::5b66d1f0536f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit._emit_dp_refused::hint::literal::67c1856abec1": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit._emit_dp_refused::hint_text::literal::70f748437a8b": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit._emit_dp_refused::message::literal::6ff6c01f15b9": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit._emit_error::hint_text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit._emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit._unreadable::message::fstring::8d8bc7e602ec": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit::hint_text::literal::2abd97d5dcc5": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit::hint_text::literal::2f52bdf27230": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit::message::fstring::6749e590d73e": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit::message::fstring::8484e79ab28e": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit::message::fstring::e8e87e9a8a7f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/fit/_command.py::fit::message::literal::1d64f9a121ae": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/gate/_layers.py::GateFinding.text::checked_or_legacy_str::bridge": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/gate/_layers.py::GateFinding::hint": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/gate/_layers.py::GateFinding::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/gate/_models.py::model_finding::message::fstring::f00d7cd74651": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/gen/_scaffold.py::_fail::text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/gen/_scaffold.py::scaffold_generate::text::unresolved::15a4b5b2912d": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 6
+  },
+  "cli/lang/_shared.py::publish_text::hint::ifexp::03984e553ed8": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/lang/_shared.py::publish_text::message::fstring::7a0ec686afb9": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/preflight/_result.py::_CheckResult::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/preflight/_result.py::_PreflightAccumulator.add_fail::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/preflight/_result.py::_PreflightAccumulator.add_pass::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/preflight/_result.py::_PreflightAccumulator.add_warn::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/preflight/_result.py::_checked::checked_or_legacy_str::bridge": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/reference.py::show::message::fstring::1d1eb9938a38": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity._emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::fstring::668f531d42e6": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::fstring::6a11562becee": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::fstring::b10e01e94ff7": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::fstring::c466008bfdab": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::fstring::c631499a9be3": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::fstring::f69ed3cbdb3e": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_fidelity.py::_fidelity::message::unresolved::27bd4f6bb9a0": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_integrity.py::_integrity::hint::ifexp::5b66d1f0536f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_integrity.py::_integrity::hint::unresolved::826fbd015b9a": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_integrity.py::_integrity::message::unresolved::de7f5631b334": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/report/_verify.py::_verify::message::fstring::aa554a73319b": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/reports/_vault.py::vault_command._emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/reports/_vault.py::vault_command::hint_text::unresolved::3af6e5c742dc": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/reports/_vault.py::vault_command::message::str::369f92da40f3": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/reports/_vault.py::vault_command::message::unresolved::f499d5428a9d": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/run/_result.py::HumanLine::text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/run/_result.py::finish_error::hint::unresolved::a31597d4ebfd": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/run/_result.py::finish_error::text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/run/_result.py::report_error::checked_or_legacy_str::bridge": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 3
+  },
+  "cli/run/_result.py::report_error::hint": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/run/_result.py::report_error::text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/subset.py::_fail_runtime::hint::literal::5b66d1f0536f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/subset.py::_fail_runtime::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/subset.py::_fail_usage::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize._emit_error::hint_text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize._emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::hint_text::literal::ba952df2b3df": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::hint_text::unresolved::6dd623e74ed5": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::2faeb34c8509": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::55987a8c4469": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::569e1dbb765d": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::7c71a3b48cac": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::9c6d0e2224eb": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::bc5891e1a8be": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::cdc36d4e95b0": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::e82959b85f7a": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::fstring::ed5dfc213133": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::literal::8c731726d3c0": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::detokenize::message::unresolved::3759ff558cff": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize._emit_error::hint_text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize._emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::hint_text::literal::0cc530736061": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::hint_text::literal::f3909a07ca2a": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::hint_text::unresolved::c5bfef5f693a": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::fstring::234e0ba6fe76": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::fstring::25dcbc1d61cd": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::fstring::98b151667271": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::fstring::bc5ae5b798e9": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::literal::248215b161ee": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::literal::978bd999bd1e": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::literal::dc3abca73f5f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::str::328b614c2f01": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/tokenize.py::tokenize::message::unresolved::ed8e62ed97f0": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask._emit_error::hint_text": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask._emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::hint_text::literal::dfd62f3862db": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::hint_text::unresolved::a8bbf0ab215f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::fstring::046937dcbf8b": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::fstring::41102e7b4219": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::fstring::5d002a423fde": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::fstring::718e72f56e5b": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::fstring::d501687d1b7f": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::literal::25e3693734c1": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::str::484a0f6486c3": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/unmask.py::unmask::message::unresolved::b951e0ed844e": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/validate.py::_gate::hint::unresolved::826fbd015b9a": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/validate.py::_gate::message::unresolved::de7f5631b334": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/validate.py::config::hint::unresolved::826fbd015b9a": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "cli/validate.py::config::message::unresolved::de7f5631b334": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "ui/output.py::emit_crash_document::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "ui/output.py::emit_crash_text::hint": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "ui/output.py::emit_crash_text::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "ui/output.py::emit_crash_text::traceback_note": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "ui/output.py::emit_error::checked_or_legacy_str::bridge": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 2
+  },
+  "ui/output.py::emit_error::hint": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  },
+  "ui/output.py::emit_error::message": {
+   "reason": "plain text at an error sink recorded when the sink text ratchet landed (F31 AC1h S0, approved by the owner on 2026-12-15); type the text at its source and delete this entry, never raise it",
+   "max": 1
+  }
+ }
+}
