@@ -224,6 +224,7 @@ def run(
             "PATH": f"{shim_dir}{os.pathsep}{os.environ.get('PATH', '')}",
             "HOME": str(home),
             "DECOY_HOME": str(home / "decoy"),
+            **({"DECOY_SHIM": str(shim_dir / "decoy")} if replay else {}),  # cases.SHIM_ENV
             **(extra_env or {}),
         }
         # A new session lets the timeout kill the whole group, so a grandchild that keeps the

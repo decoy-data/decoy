@@ -21,8 +21,9 @@ At the end the runner saves its session (`testers/l4/s<N>/session.toml`) so `fin
 
 `--replay` re-runs one case from the pinned case index (`DECOY_CASES`, a folder the launcher owns,
 whose parent is the pass) with the bundle in `DECOY_BUNDLE`
-and prints `recurred I<n>` for each invariant that fails again, or `not recurred`. It starts decoy
-by name so the shim of `repro.run` can attest the run.
+and prints `recurred I<n>` for each invariant that fails again, or `not recurred`. It runs the
+verified bundle binary by absolute path, or the witness shim named in `DECOY_SHIM` when `repro.run`
+attests the run.
 """
 
 from __future__ import annotations
@@ -76,9 +77,12 @@ def corpus_revision() -> str:
 def _collect(
     work: Path, spec: cells.CellSpec
 ) -> tuple[dict[str, bytes], dict[str, tuple[str, bytes]]]:
-    """The configured data outputs (and the evidence file) by base name, and every other file the
-    run left, by its path in the work folder, with the surface it is swept as."""
-    data = {Path(t["path"]).name for t in spec.config["targets"].values()}  # type: ignore[attr-defined]
+    """The expected tables and artifacts by delivery path in the work folder, and every other file
+    the run left by its path, with the surface it is swept as."""
+    tables, artifacts = cells.expected(spec)
+    named = {path for path, _ in tables.values()}
+    delivered = named | set(artifacts)
+    nested = "--out-dir" not in spec.argv
     files: dict[str, bytes] = {}
     extra: dict[str, tuple[str, bytes]] = {}
     for path in sorted(p for p in work.rglob("*") if p.is_file() and p.name != "time.txt"):
@@ -86,8 +90,11 @@ def _collect(
         if name == cells.PIPELINE:
             continue
         blob = path.read_bytes()
-        if path.name in data or path.name == "evidence.json":
-            files[path.name] = blob
+        key = name
+        if nested and name.startswith("out/") and path.name in named:
+            key = path.name  # the default run folder is `out/<name>/<run-id>`: unpredictable
+        if key in delivered and key not in files:
+            files[key] = blob
         elif path.name == "vault.bin":
             extra[name] = ("vault-files", blob)
         elif name.startswith("home/") or path.suffix == ".log":
@@ -99,18 +106,16 @@ def _collect(
     return files, extra
 
 
-def subprocess_execute(
-    spec: cells.CellSpec, *, timeout: float, decoy: str = "decoy", path_prefix: Sequence[str] = ()
-) -> Execution:
-    """Run one cell in a fresh home and folder. `decoy` is the bundle's binary by absolute path;
-    only a replay starts it by name, so the launcher's shim on PATH can attest the run."""
+def subprocess_execute(spec: cells.CellSpec, *, timeout: float, decoy: str) -> Execution:
+    """Run one cell in a fresh home and folder. `decoy` is an absolute path: the verified bundle
+    binary, or the launcher's witness shim that forwards to it. There is no PATH lookup."""
     with private_scratch_dir() as work:
         publish_private_once(work / cells.PIPELINE, spec.config_text().encode("utf-8"))
         home = work / "home"
         home.mkdir()
         stamp = work / "time.txt"
         env = {
-            "PATH": os.pathsep.join([*path_prefix, os.environ.get("PATH", "")]),
+            "PATH": os.environ.get("PATH", ""),
             "HOME": str(home),
             "DECOY_HOME": str(home / "decoy"),
             **spec.env,
@@ -152,6 +157,7 @@ class Pass:
     folder: Path
     findings_root: Path
     needles: tuple[bytes, ...]
+    secrets: tuple[bytes, ...]  # the needles that are not corpus markers
     refusal: RefusalSet
     corpus: Path
     items: tuple[Item, ...]
@@ -167,6 +173,12 @@ class Pass:
             cli_version=s.cli_version, engine_version=s.engine_version,
             bundle_digest=s.bundle_digest, corpus_item=item,
         )  # fmt: skip
+
+
+def secrets_of(needles: Sequence[bytes]) -> tuple[bytes, ...]:
+    """The pass secrets: every needle that is not a planted corpus marker. A marker may sit in a
+    passthrough column by design; a secret may not appear in any output."""
+    return tuple(n for n in needles if not passes.MARKER.fullmatch(n.decode("utf-8", "replace")))
 
 
 def _version_of(argv: list[str], *, timeout: float) -> types.SimpleNamespace:
@@ -195,7 +207,7 @@ def load_pass(
     scan = ScanInputs.load(folder, token)
     items = tuple(i for i in load_manifest(findings.MANIFEST) if i.id in saved.spec.corpus_items)
     return Pass(
-        saved.spec, folder, Path(findings_root), scan.needles, scan.refusal,
+        saved.spec, folder, Path(findings_root), scan.needles, secrets_of(scan.needles), scan.refusal,
         folder / findings.CORPUS_COPY, items,
     )  # fmt: skip
 
@@ -229,8 +241,11 @@ def evaluate(
     Returns the first execution, every violation, how many executions stalled, and whether a
     checker failed. A stalled run is not judged, but it never hides what the other execution
     showed, and a checker that raises leaves the cell blocked, never passed."""
-    keys = [k for c in (cell, cell.partner) if c for v in c.env.values() for k in read_needles(v)]
-    needles = (*run.needles, *keys)  # the cell's own keys, in each form they can take
+    cell_keys = [
+        k for c in (cell, cell.partner) if c for v in c.env.values() for k in read_needles(v)
+    ]
+    keys = (*run.secrets, *cell_keys)  # every secret the run holds, in each form it can take
+    needles = (*run.needles, *cell_keys)
     runs = [(cell, execute(cell))]
     if cell.partner is not None:
         runs.append((cell.partner, execute(cell.partner)))
@@ -245,7 +260,7 @@ def evaluate(
         try:
             found += checks.judge(
                 spec, ex, needles, run.refusal, source=source, partner=other if i == 0 else None,
-                keys=tuple(keys),
+                keys=keys,
             )  # fmt: skip
         except Exception:  # a checker that cannot read the product output proves nothing
             broke = True
@@ -423,14 +438,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.replay:
         index, bundle = os.environ.get(CASES_ENV), os.environ.get(BUNDLE_ENV)
         found_binary = bundle_binary(Path(bundle)) if bundle else None
+        decoy = os.environ.get(cases.SHIM_ENV) or str(found_binary)
         if not index or found_binary is None:
             sys.stderr.write(f"not run: {CASES_ENV} and {BUNDLE_ENV} are needed\n")
             return 2
 
-        def by_name(cell: cells.CellSpec) -> Execution:
-            return subprocess_execute(cell, timeout=args.timeout)
+        def by_path(cell: cells.CellSpec) -> Execution:
+            return subprocess_execute(cell, timeout=args.timeout, decoy=decoy)
 
-        failed = replay(args.replay, Path(index), found_binary, by_name)
+        failed = replay(args.replay, Path(index), found_binary, by_path)
         sys.stdout.write("".join(f"recurred {i}\n" for i in failed) or "not recurred\n")
         return 0
     needed = (args.run_list, args.pass_id, args.run_root, args.findings_root, args.bundle)

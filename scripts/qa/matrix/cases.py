@@ -20,6 +20,8 @@ from pathlib import Path
 CASE_ID = re.compile(r"[gm][0-9a-f]{16}")
 # The `corpus_item` of a generate case. It is a name for "no input", not a manifest item.
 NO_INPUT = "generate-no-input"
+# The launcher's witness shim, set only in a witnessed replay; a direct replay has none.
+SHIM_ENV = "DECOY_SHIM"
 RUN_LIST = "matrix-runlist.json"  # in the run pass folder: the exact list the runner pinned
 REPLAY_TEMPLATE = "python -m scripts.qa.matrix.runner --replay {case}\n"
 

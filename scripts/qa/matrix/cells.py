@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import posixpath
 import sys
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
@@ -278,13 +279,24 @@ def _column_plan(mix: str, table: str, col: shapes.Column, first_text: bool, tex
     return None
 
 
-def expected(spec: CellSpec) -> tuple[dict[str, frozenset[str]], tuple[str, ...]]:
-    """What a successful run must leave: each table's exact column set, and the files its flags
-    ask for. The one allowlist the output gate reads."""
+ARTIFACT_FLAGS = {"--evidence-out": "evidence", "--vault": "vault"}
+
+
+def expected(spec: CellSpec) -> tuple[dict[str, tuple[str, frozenset[str]]], dict[str, str]]:
+    """What a successful run must leave, by delivery path in the work folder: each table with its
+    exact column set, and each file its flags ask for with its kind. The one allowlist the
+    collector, the output gate and I3 all read."""
     key = "generate_columns" if spec.matrix == "generate" else "columns"
-    columns = {t["name"]: frozenset(c["name"] for c in t[key]) for t in spec.config["tables"]}  # type: ignore[attr-defined]
-    flags = zip(spec.argv, spec.argv[1:])
-    return columns, tuple(Path(v).name for f, v in flags if f == "--evidence-out")
+    flags = list(zip(spec.argv, spec.argv[1:]))
+    folder = next((v for f, v in flags if f == "--out-dir"), "")
+    tables = {
+        t["name"]: (
+            posixpath.join(folder, Path(spec.config["targets"][t["name"]]["path"]).name),  # type: ignore[index]
+            frozenset(c["name"] for c in t[key]),
+        )
+        for t in spec.config["tables"]  # type: ignore[attr-defined]
+    }
+    return tables, {v: ARTIFACT_FLAGS[f] for f, v in flags if f in ARTIFACT_FLAGS}
 
 
 def _mask_tables(mix: str, built: shapes.Built, text: bool):

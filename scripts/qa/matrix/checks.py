@@ -15,7 +15,7 @@ import csv
 import io
 import json
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -32,10 +32,11 @@ from scripts.qa.invariants import (
     i7_errors,
 )
 from scripts.qa.matrix.cells import CellSpec, expected
-from scripts.qa.sweep import NothingRead, RefusalSet, Registry, hits, load_registry, sweep
+from scripts.qa.sweep import NothingRead, RefusalSet, hits, load_registry, sweep
 
 from decoy.cli import evidence
 
+SURFACE = {"evidence": "evidence-manifests", "vault": "vault-files"}  # by artifact kind
 EXPECT = {"pass": "success", "refused": "refusal", "usage": "usage"}
 _EMAIL = re.compile(r"\S+@example\.invalid")
 _PHONE = re.compile(r"555-\d+")
@@ -64,10 +65,14 @@ class Execution:
     extra: Mapping[str, tuple[str, bytes]] = field(default_factory=dict)
 
 
-def read_csv(blob: bytes, delimiter: str = ",") -> Rows:
-    """Rows by the header; a row of another width is malformed, never a shifted or dropped cell."""
+def read_csv(blob: bytes, delimiter: str = ",", columns: Collection[str] | None = None) -> Rows:
+    """Rows by the header. A header with a repeated or unexpected name, or a row of another width,
+    is malformed before any dict is built, so no cell is shifted, merged or dropped."""
     lines = list(csv.reader(io.StringIO(blob.decode("utf-8-sig"), newline=""), delimiter=delimiter))
-    if any(len(r) != len(lines[0]) for r in lines[1:]):
+    head = lines[0] if lines else []
+    if len(set(head)) != len(head) or (columns is not None and set(head) != set(columns)):
+        raise ValueError("bad header")
+    if any(len(r) != len(head) for r in lines[1:]):
         raise ValueError("ragged row")
     return [dict(zip(lines[0], r)) for r in lines[1:]]
 
@@ -91,13 +96,18 @@ def read_fixed(blob: bytes, layout: Mapping[str, object]) -> Rows:
     return rows[1:] if rows and rows[0] == names else rows
 
 
-def read_table(name: str, blob: bytes, layout: Mapping[str, object] | None = None) -> Rows | None:
+def read_table(
+    name: str,
+    blob: bytes,
+    layout: Mapping[str, object] | None = None,
+    columns: Collection[str] | None = None,
+) -> Rows | None:
     """The rows of one file by its suffix, or None for a file that is not a data table."""
     suffix = name.rsplit(".", 1)[-1]
     if suffix == "csv":
-        return read_csv(blob)
+        return read_csv(blob, ",", columns)
     if suffix == "tsv":
-        return read_csv(blob, "\t")
+        return read_csv(blob, "\t", columns)
     if suffix == "parquet":
         return read_parquet(blob)
     if suffix == "fwf" and layout is not None:
@@ -160,33 +170,35 @@ def _v(invariant: str, table: str, kind: str) -> Violation:
 
 
 def _outputs(spec: CellSpec, ex: Execution) -> tuple[dict[str, Rows], list[Violation]]:
-    """The one gate every later check reads through. A target that is missing, unreadable or does
-    not hold exactly the expected columns, and an artifact that is missing or not a valid evidence
-    manifest, is a violation and leaves the table out, so no check judges a table of another shape."""
+    """The one gate every later check reads through. Each table must be delivered where `expected`
+    says, readable, with exactly its columns, and each requested artifact must be there (evidence
+    must be a valid manifest). Anything else is a violation, and a bad table is left out, so no
+    check judges a table of another shape."""
     out: dict[str, Rows] = {}
     found: list[Violation] = []
-    columns, artifacts = expected(spec)
-    for table, target in spec.config["targets"].items():  # type: ignore[attr-defined]
-        name = Path(target["path"]).name
-        if name not in ex.files:
+    tables, artifacts = expected(spec)
+    for table, (path, columns) in tables.items():
+        target = spec.config["targets"][table]  # type: ignore[index]
+        if path not in ex.files:
             found.append(_v("I4", table, "missing-output"))
             continue
         try:
-            rows = read_table(name, ex.files[name], target.get("layout")) or []
+            rows = read_table(path, ex.files[path], target.get("layout"), columns) or []
         except Exception:  # any decoder's error on bad product output is a finding, not a crash
             found.append(_v("I5", table, "unreadable"))
             continue
-        if rows and set(rows[0]) != columns[table]:
+        if rows and set(rows[0]) != columns:
             found.append(_v("I5", table, "columns"))
             continue
         out[table] = rows
-    for name in artifacts:
-        try:
-            evidence.check_manifest(json.loads(ex.files[name]))
-        except KeyError:
-            found.append(_v("I4", name, "missing-artifact"))
-        except ValueError:  # `ManifestError` is one
-            found.append(_v("I5", name, "malformed-artifact"))
+    for path, kind in artifacts.items():
+        if path not in ex.files:
+            found.append(_v("I4", kind, "missing-artifact"))
+        elif kind == "evidence":
+            try:
+                evidence.check_manifest(json.loads(ex.files[path]))
+            except ValueError:  # `ManifestError` is one
+                found.append(_v("I5", kind, "malformed-artifact"))
     return out, found
 
 
@@ -266,22 +278,17 @@ def _generated(spec: CellSpec, ex: Execution, out: Mapping[str, Rows]) -> list[V
     return found
 
 
-def _registry() -> Registry:
-    """The surface registry, with a manifest's row counts not read as key values: they collide
-    with sequential keys, as the run summary's do."""
-    reg = load_registry()
-    quiet = replace(reg.surfaces["evidence-manifests"], numeric_matches=False)
-    return replace(reg, surfaces={**reg.surfaces, "evidence-manifests": quiet})
-
-
-def _text(ex: Execution, needles: Sequence[bytes], refusal: RefusalSet) -> list[Violation]:
+def _text(
+    spec: CellSpec, ex: Execution, needles: Sequence[bytes], refusal: RefusalSet
+) -> list[Violation]:
     texts = {k: v for k, v in (("stdout", ex.stdout), ("stderr", ex.stderr)) if v}
     found = i7_errors.check_text(texts, needles, refusal) if texts else []
     captures = dict(ex.extra)
-    captures |= {n: ("evidence-manifests", b) for n, b in ex.files.items() if n.endswith(".json")}
+    artifacts = expected(spec)[1]
+    captures |= {p: (SURFACE[k], ex.files[p]) for p, k in artifacts.items() if p in ex.files}
     if captures:
         try:
-            leaks = sweep(captures, needles, _registry(), refusal)
+            leaks = sweep(captures, needles, load_registry(), refusal)
         except NothingRead:
             leaks = []
         found += [Violation("I7", s.surface, s.coordinate, "file") for s in leaks]
@@ -289,8 +296,9 @@ def _text(ex: Execution, needles: Sequence[bytes], refusal: RefusalSet) -> list[
 
 
 def _secret_scan(ex: Execution, out: Mapping[str, Rows], keys: Sequence[bytes]) -> list[Violation]:
-    """The cell's own keys in the raw bytes of every collected file and in every decoded cell of
-    a gated table. A key has no business in any of them, whatever the strategy."""
+    """The one scan for the run's secrets: the pass secrets and the cell's keys in every form. It
+    reads the raw bytes of every collected file and every decoded cell of a gated table, a binary
+    cell as the bytes it holds."""
     blobs = {**ex.files, **{n: b for n, (_, b) in ex.extra.items()}}
     found = [
         Violation("I7", "output-data-files", f"{n}/-/-", "key")
@@ -298,7 +306,8 @@ def _secret_scan(ex: Execution, out: Mapping[str, Rows], keys: Sequence[bytes]) 
         if hits(b, keys)
     ]
     for table, rows in out.items():
-        if any(hits(str(v).encode(), keys) for r in rows for v in r.values()):
+        cells = (v for r in rows for v in r.values())
+        if any(hits(v if isinstance(v, bytes) else str(v).encode(), keys) for v in cells):
             found.append(_v("I7", table, "key"))
     return found
 
@@ -322,7 +331,7 @@ def judge(
         reason_code=spec.reason_code, json_text=json_text,
     )  # fmt: skip
     found = [Violation("I6", "stderr", "-", verdict.reason)] if verdict.finding else []
-    found += _text(ex, needles, refusal)
+    found += _text(spec, ex, needles, refusal)
     out: dict[str, Rows] = {}
     if ex.code == 0 and spec.expect == "pass":
         gated = "--rows" not in spec.argv  # a preview writes no tables
@@ -335,7 +344,7 @@ def judge(
         )
     found += _secret_scan(ex, out, keys)
     if partner is not None and not partner.timed_out:
-        declared = {Path(t["path"]).name for t in spec.config["targets"].values()}  # type: ignore[attr-defined]
+        declared = {path for path, _ in expected(spec)[0].values()}
         data = lambda e: {n: b for n, b in e.files.items() if n in declared}  # noqa: E731
         found += i3_repeat.compare(data(ex), data(partner))
     return found
