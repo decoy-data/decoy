@@ -170,7 +170,6 @@ def test_required_refusals_are_cli_owned() -> None:
     names = {t.__name__ for t in _errors._cli_refusal_types()}
     assert {
         "_VaultUsageError",
-        "_ChunkedVaultError",
         "_VaultWriteError",
         "OutDirUsageError",
         "PreRunCheckError",
@@ -208,8 +207,6 @@ def test_usage_types_single_source(tmp_path: Path) -> None:
         _execute._ChunkedQuarantineError,
         TargetFormatError,
         LayoutError,
-        _execute._ChunkedReportFlagError,
-        _vault._ChunkedVaultError,
         _vault._VaultUsageError,
         _prepare._MaskSecretUsageError,
         _notify._OtelSettingsUsageError,

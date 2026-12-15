@@ -16,7 +16,7 @@ render from `ExecutionResult.quality_metrics`:
                              (plan P1-2); the CLI does the mapping after the
                              outputs are written.
 
-`--chunked` combined with any of the four is rejected EXIT_INPUT (the chunked
+`--chunked` combined with any of the four is rejected EXIT_USAGE (the chunked
 path returns no ExecutionResult -- plan P2-3). A default run (no new flags) is
 unchanged (regression net).
 """
@@ -30,7 +30,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_INPUT, EXIT_USAGE
+from decoy.cli.exit_codes import EXIT_FINDINGS, EXIT_USAGE
 from tests.csv_sources import csv_source
 
 runner = CliRunner()
@@ -394,7 +394,7 @@ def test_check_output_enforce_json_envelope_on_findings(leaky_config: Path):
 )
 def test_chunked_plus_report_flag_rejected_usage(clean_config: Path, flag: str, tmp_path: Path):
     result = runner.invoke(app, ["run", str(clean_config), "--chunked", flag])
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == EXIT_USAGE, result.output
     assert "--chunked" in result.stderr
     assert flag in result.stderr
     # Rejected up front -- no masked output written.

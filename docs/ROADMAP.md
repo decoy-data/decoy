@@ -106,7 +106,7 @@ candidates that have no plan yet (91 in all), and the health file lists 31 maint
 | [Install, packaging and release](roadmap/groups/release.md) | 88 F44 CLI half, 90 REL-PKG, 91 REL-WEB, 92 REL-DOCS, PRE-FREEZE, 93 REL-GATE, 94 CLI-REL, RELEASE-HYGIENE, QA-BETA, PERF-GUIDE | 89 WIN-FEAS (1.0.1), 6 WIN-RUNNER (1.0.1), 90a REL-IMAGE, PIP-NATIVE-EXTRA (1.x), DOCTOR-NATIVE | 24zr SETUP-NER-JSON |
 | [Codebase health and CI](roadmap/groups/health.md) | 3 CI-E2, 24zo CI-SELECT-GAP, F31-AUDIT, REPO-CLEANUP | TNR-PLAN, TNR-ROUTES, TNR-DESCRIPTORS, TNR-REDACT-CATALOG, TNR-LIFECYCLE, TNR-TEST-SIZE, TNR-API-MANIFEST, TNR-REL-FALLBACK, RATCHET-BURNDOWN, STRUCTURE-REVIEW (last) | ENGINE-ARCH, SEC-SCANS, 24ze DUP-GUARDS, 24zl PROP-GUARDS, 46 H-1 C0, 47 H-1 C1, 48 H-1 E1.1, 49 H-1 E6a, 50 H-1 E0r, 51 H-1 E1.2, then E1.3, 52 H-1 E2 and E4, 53 H-1 C3, 54 H-1 E7 |
 
-Placed items SCAN-DELIMITER, OPTIONAL-TABLES, CSV-TARGET-DIALECT, CSV-SOURCE-ENCODING, SRC-PREFIX and SRC-OUT-COMPARE have a slot in the [placement table](roadmap/releases-1x/section-5.md#corrective-themes-placed-elsewhere).
+SRC-PREFIX is in 1.1 (decided 2026-12-14). Placed items SCAN-DELIMITER, OPTIONAL-TABLES, CSV-TARGET-DIALECT, CSV-SOURCE-ENCODING and SRC-OUT-COMPARE have a slot in the [placement table](roadmap/releases-1x/section-5.md#corrective-themes-placed-elsewhere).
 
 **Generation speed program (1.x, decided 2026-12-10).** The goal is the fastest path for every generation provider and strategy on every generate route. A change that alters output for the same seed waits for BEHAVIOR-VERSION (1.1). The plan is the generate speed catalog, in the engine repo once it merges. Build steps, in order:
 

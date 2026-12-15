@@ -15,7 +15,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 
 runner = CliRunner()
 
@@ -129,7 +129,7 @@ class TestFitFanout:
                 "x",
             ],
         )
-        assert result.exit_code == EXIT_INPUT, result.output
+        assert result.exit_code == EXIT_USAGE, result.output
         assert "--fanout" in result.output
         assert "--epsilon" in result.output
 

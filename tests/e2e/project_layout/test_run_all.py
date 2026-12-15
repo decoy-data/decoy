@@ -24,6 +24,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
+from decoy.cli import usage
 from decoy.cli.run import _flow
 from decoy.cli.run import run as run_command
 from tests.csv_sources import csv_source
@@ -377,7 +378,7 @@ def test_a_flag_that_names_one_file_is_refused_with_all(tmp_path, monkeypatch, f
     root = _fake_project(tmp_path, ["alpha", "beta"])
     spy = _spy(monkeypatch)
     result = _run_all(root, *flag)
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert flag[0] in _flat(result.output)
     assert spy.calls == []
 
@@ -386,7 +387,7 @@ def test_a_name_with_all_is_refused(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["alpha", "beta"])
     spy = _spy(monkeypatch)
     result = runner.invoke(app, ["--project", str(root), "run", "alpha", "--all"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert spy.calls == []
     assert _runs(root, "alpha") == []
 
@@ -395,8 +396,8 @@ def test_an_unknown_name_with_all_gets_the_no_pipeline_refusal(tmp_path, monkeyp
     root = _fake_project(tmp_path, ["alpha"])
     spy = _spy(monkeypatch)
     result = runner.invoke(app, ["--project", str(root), "run", "nosuch", "--all"])
-    assert result.exit_code == 1
-    assert "takes no pipeline name" in _flat(result.output)
+    assert result.exit_code == 2
+    assert "[usage.all_takes_no_name]" in _flat(result.output)
     assert "layout.pipeline_unknown" not in result.output
     assert spy.calls == []
 
@@ -405,7 +406,7 @@ def test_a_path_with_all_is_refused(tmp_path, monkeypatch) -> None:
     root = _fake_project(tmp_path, ["alpha"])
     spy = _spy(monkeypatch)
     result = runner.invoke(app, ["run", str(root / "pipelines/alpha/pipeline.yaml"), "--all"])
-    assert result.exit_code == 1
+    assert result.exit_code == 2
     assert spy.calls == []
 
 
@@ -464,6 +465,14 @@ _TABLES = (
 FORWARDED = [flag for table in _TABLES for flag, _field in table]
 
 
+def _field_of(operand: str) -> str:
+    """The `run` parameter a flag-rule operand names: an option spelling, or the argument."""
+    for name, param in inspect.signature(run_command).parameters.items():
+        if operand in (getattr(param.default, "param_decls", None) or ()) or operand == name:
+            return name
+    raise AssertionError(operand)
+
+
 def test_every_forwarded_flag_has_a_sample() -> None:
     assert set(SAMPLES) == set(FORWARDED)
 
@@ -483,7 +492,7 @@ def test_each_forwarded_flag_reaches_every_child(tmp_path, monkeypatch, flag: st
 def test_every_run_option_is_forwarded_refused_or_named_as_excluded() -> None:
     """A new `run` option must be classified: a child that silently ignores it is a bug."""
     forwarded = {field for table in _TABLES for _flag, field in table}
-    refused = {field for _flag, field in _flow.REFUSED_WITH_ALL}
+    refused = {_field_of(f) for f in usage.refused_with("run", "--all") if f.startswith("-")}
     excluded = set(_flow.NOT_FORWARDED)
     params = set(inspect.signature(run_command).parameters)
     assert forwarded.isdisjoint(refused) and forwarded.isdisjoint(excluded)
@@ -497,7 +506,9 @@ def test_the_flag_spellings_are_declared_options_of_run() -> None:
         for param in inspect.signature(run_command).parameters.values()
         for decl in (getattr(param.default, "param_decls", None) or ())
     }
-    spelled = {flag for table in (*_TABLES, _flow.REFUSED_WITH_ALL) for flag, _f in table}
+    spelled = {flag for table in _TABLES for flag, _f in table} | {
+        flag for flag in usage.refused_with("run", "--all") if flag.startswith("-")
+    }
     assert spelled <= declared
 
 

@@ -148,12 +148,6 @@ def test_k3_a_gate_refusal_with_a_str_finding_reads_as_before(tmp_path: Path) ->
     ("flags", "shown"),
     [
         (["--rows", "5000"], "--rows must be a whole number from 1 to 1000."),
-        (
-            ["--rows", "5", "--chunked", "--vault", "v.bin"],
-            "--rows previews generate tables and writes nothing, so it cannot be combined with "
-            "--chunked, --vault.",
-        ),
-        (["--sample-root", "x"], "--sample-root needs --sample."),
         (["--notify", "bogus"], "--notify expects 'kind:target' (kind in webhook, slack, email)."),
         (["--notify", "carrier:x"], "--notify kind must be one of webhook, slack, email."),
         (["--notify", "slack:"], "--notify slack: target is empty."),

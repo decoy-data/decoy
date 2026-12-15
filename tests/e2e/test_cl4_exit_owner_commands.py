@@ -99,6 +99,6 @@ def test_fit_joint_max_cells_validation_stays_1(tmp_path: Path) -> None:
     good = tmp_path / "good.csv"
     good.write_text("a,b\n1,2\n", encoding="utf-8")
 
-    result = runner.invoke(app, ["fit", str(good), "--joint-max-cells", "0"])
+    result = runner.invoke(app, ["fit", str(good), "--joint", "a,b", "--joint-max-cells", "0"])
 
     assert result.exit_code == EXIT_INPUT, result.output

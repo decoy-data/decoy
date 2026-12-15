@@ -13,7 +13,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.command_tree import json_leaf_commands
 
 SCHEMA_PATH = (
@@ -129,7 +129,7 @@ INIT_FAILURES: dict[str, list[str]] = {
 # The text each row must hit. Without `-o` the project check would pre-empt the intended refusal.
 INIT_FAILURE_TEXT = {
     "unknown preset": "unknown preset",
-    "preset to stdout under json": "-o - prints the pipeline on stdout",
+    "preset to stdout under json": "--output and --json are mutually exclusive.",
     "missing input": "does not exist",
     "overwrite refused": "already exists",
     "scaffold overwrite refused": "is one of the input files",
@@ -149,12 +149,20 @@ def test_init_json_failure_is_one_schema_valid_error_object(files: Path, name: s
     jsonschema = pytest.importorskip("jsonschema")
     result = runner.invoke(app, [*INIT_FAILURES[name], "--json"])
 
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == (EXIT_USAGE if name in INIT_USAGE_ROWS else EXIT_INPUT), (
+        result.output
+    )
     lines = result.stdout.strip().splitlines()
     assert len(lines) == 1, result.stdout
     payload = json.loads(lines[0])
     jsonschema.validate(payload, SCHEMA)
     assert payload["command"] == "init"
+    if name in INIT_USAGE_ROWS:
+        assert payload["code"] == "usage.init_stdout_json"
+
+
+# The one init failure that is a usage error (exit 2, from the FLAG_RULES table).
+INIT_USAGE_ROWS = {"preset to stdout under json"}
 
 
 # Default mode asks before it overwrites, so only the two refusals that never prompt run there.
@@ -191,7 +199,7 @@ def test_fit_json_keeps_the_code_out_of_the_error_text(files: Path) -> None:
         app, ["fit", GOOD_CSV, "--joint-max-cells", "36", "--json"], catch_exceptions=False
     )
 
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     payload = json.loads(result.stdout)
     assert payload["code"] == "fit_joint_max_cells_needs_joint"
     assert not payload["error"].startswith(payload["code"])
@@ -245,7 +253,7 @@ def test_a_failure_prints_to_stderr_under_quiet(files: Path, name: str) -> None:
 def test_multi_scan_prints_the_hint_under_quiet(files: Path) -> None:
     result = runner.invoke(app, [*QUIET_CASES["scan multi"], "--quiet"])
 
-    assert result.exit_code == EXIT_INPUT
+    assert result.exit_code == EXIT_USAGE
     assert "hint: " in result.stderr
 
 

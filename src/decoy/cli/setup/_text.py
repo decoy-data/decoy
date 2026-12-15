@@ -25,12 +25,6 @@ def needs_terminal() -> SafeText:
     return _typed(SafeText.const("setup needs a terminal; pass --yes to accept."))
 
 
-def ner_from_needs_install() -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(SafeText.const("--ner-from needs --ner install, not --ner skip."))
-
-
 def writable_hint() -> SafeText:
     from decoy_engine.safe_output import SafeText
 

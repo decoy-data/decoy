@@ -291,9 +291,13 @@ def test_standalone_kinds_reach_the_json() -> None:
 
 
 def test_chunked_refuses_the_vault_flag_not_the_vault_column() -> None:
-    """The product gate reads the live flag (`ctx.vault`), so the vault-column mix runs chunked."""
-    gate = (ROOT / "src/decoy/cli/run/_prepare.py").read_text(encoding="utf-8")
-    assert "if ctx.chunked and ctx.vault is not None:" in gate
+    """The flag table refuses the `--vault` flag with `--chunked`, so the vault-column mix runs chunked."""
+    from decoy.cli.usage._flag_rules import FLAG_RULES
+
+    assert any(
+        r.path == "run" and r.kind == "exclusive" and set(r.flags) == {"--chunked", "--vault"}
+        for r in FLAG_RULES
+    )
     mask = MATRICES["mask"]
     vault_mix = "redact with vault column"
     pair = {"chunked": "--chunked", "strategy_mix": vault_mix}

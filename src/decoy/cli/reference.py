@@ -255,17 +255,6 @@ def _typed(text: object) -> SafeText:
     return cast("SafeText", text)
 
 
-def _yaml_only_for_templates(kind: str) -> SafeText:
-    from decoy_engine.safe_output import SafeText
-
-    return _typed(
-        SafeText.literal_template(
-            "--yaml applies to `show template` only, not `show {kind}`.",
-            names={"kind": token_slot(kind)},
-        )
-    )
-
-
 def _no_detail_view(kind: str) -> SafeText:
     from decoy_engine.safe_output import SafeText
 
@@ -328,7 +317,7 @@ def show(
     yaml_: bool = typer.Option(
         False,
         "--yaml",
-        help="(template only) Print the YAML body instead of the .decoy body.",
+        help="(template only) Print the YAML body instead of the .decoy body. Any other kind: exit 2.",
     ),
     quiet: bool = typer.Option(
         False, "--quiet", "-q", help="Suppress stdout. Errors still go to stderr."
@@ -344,11 +333,6 @@ def show(
     Note: `decoy scan show SCAN FIELD` is a different `show` -- it reports a
     field from a saved scan, not a reference item.
     """
-    if yaml_ and kind in ("strategy", "provider", "schema"):
-        state = setup_output(json_, quiet, verbose)
-        emit_error(state, "show", _yaml_only_for_templates(kind))
-        raise typer.Exit(code=EXIT_INPUT)
-
     if kind == "schema":
         # schema takes no NAME and uniquely accepts --output. Concrete bools.
         if name is not None:

@@ -186,6 +186,9 @@ def test_human_mode_text_is_unchanged(tmp_path: Path) -> None:
     preview = runner.invoke(app, ["run", cfg, "--rows", "5"])
     assert preview.exit_code == 1
     assert preview.stderr.strip().startswith("error: --rows previews generate tables only")
+    conflict = runner.invoke(app, ["run", cfg, "--rows", "5", "--chunked"])
+    assert conflict.exit_code == 2
+    assert conflict.stderr.strip().startswith("error: [usage.rows_flag]")
     argv, patcher, _ = _case("x8", tmp_path)
     failed = _invoke([a for a in argv if a != "--json"], patcher)
     assert failed.exit_code == 3
@@ -236,7 +239,7 @@ def test_no_document_limits(tmp_path: Path) -> None:
     assert "result" not in parse.stdout
 
     conflict = runner.invoke(app, ["run", cfg, "--json", "--quiet"])
-    assert conflict.exit_code == 1
+    assert conflict.exit_code == 2
     assert "result" not in conflict.stdout
 
     guard = mock.patch("decoy.distribution.runtime_guard.enforce", return_value="zz_refused")

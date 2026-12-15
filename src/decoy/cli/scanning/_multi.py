@@ -39,6 +39,7 @@ from decoy.cli.scanning._engine_call import (
 )
 from decoy.cli.scanning._layout import _check_layout_columns, _parse_layout
 from decoy.cli.scanning._save import ScanSaveRequest
+from decoy.cli.usage import is_stdout_output
 from decoy.safe_url import Locator
 from decoy.ui.card import render_card
 from decoy.ui.output import (
@@ -628,12 +629,9 @@ def run_scan(
     """The body of `decoy scan SOURCES...`. Exits through `typer.Exit`."""
     given = [str(Locator(str(p))) for p in sources]
     where: dict[str, Any] = {"source": given[0]} if len(given) == 1 else {"sources": given}
-    streamed = out is not None and str(out) == "-"
+    streamed = is_stdout_output(out)
     gate_refusal: tuple[SafeText, str | None] | None = None
     try:
-        if streamed and state.mode is not OutputMode.default:
-            flag = "json" if state.mode is OutputMode.json else "quiet"
-            raise ScanUsageError(*_scan_text.stream_conflict(flag))
         descriptors, paths = resolve_sources(
             sources, fmt=fmt, layout=layout, has_header=has_header, column_names=column_names
         )

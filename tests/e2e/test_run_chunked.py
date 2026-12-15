@@ -15,7 +15,7 @@ import pytest
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.chunked_fixtures import (
     FAKER_NO_POOL_COLUMNS,
     FAKER_POOL_COLUMNS,
@@ -105,9 +105,7 @@ class TestRunChunked:
         assert not (tmp_path / "out.csv").exists()
 
 
-_CHUNKED_VAULT_REFUSAL = (
-    "chunked runs cannot write a token vault; rerun without --chunked or without --vault"
-)
+_CHUNKED_VAULT_REFUSAL = "--chunked and --vault are mutually exclusive."
 
 
 @pytest.mark.parametrize("mode", ["text", "json"])
@@ -115,8 +113,8 @@ def test_chunked_with_vault_is_refused_before_any_output(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
     """The engine (B-6) refuses a chunked entry with a vault writer: a chunked stream
-    publishes output before the vault it re-identifies by exists. The CLI says so first,
-    before admission, the vault writer or any engine entry runs."""
+    publishes output before the vault it re-identifies by exists. The flag-rule table says so
+    first (exit 2), before admission, the vault writer or any engine entry runs."""
     import decoy_engine
     import decoy_engine.secret_providers
 
@@ -140,13 +138,15 @@ def test_chunked_with_vault_is_refused_before_any_output(
     argv = ["run", str(cfg), "--chunked", "--vault", str(vault)]
     result = runner.invoke(app, [*argv, "--json"] if mode == "json" else argv)
 
-    assert result.exit_code == EXIT_INPUT, result.output
+    assert result.exit_code == EXIT_USAGE, result.output
     assert calls == []
     assert not (tmp_path / "out.csv").exists()
     assert not vault.exists()
     if mode == "json":
         import json
 
-        assert json.loads(result.stdout)["error"] == _CHUNKED_VAULT_REFUSAL
+        document = json.loads(result.stdout)
+        assert document["error"] == _CHUNKED_VAULT_REFUSAL
+        assert document["code"] == "usage.chunked_vault"
     else:
         assert _CHUNKED_VAULT_REFUSAL in " ".join(result.output.split())

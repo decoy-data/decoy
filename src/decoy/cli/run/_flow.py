@@ -86,15 +86,8 @@ FORWARD_SWITCHES = (  # sent when on
     ("--check-output", "check_output"),
     ("--check-output-enforce", "check_output_enforce"),
 )
-# Each names one file, so `--all` would write it once per pipeline: refused with exit 1.
-REFUSED_WITH_ALL = (
-    ("--evidence-out", "evidence_out"),
-    ("--integrity-out", "integrity_out"),
-    ("--vault", "vault"),
-    ("--result", "result"),
-    ("--out-dir", "out_dir"),
-    ("--sample-root", "sample_root"),  # names one table of one pipeline
-)
+# Options `--all` refuses (each names one file) are rows of `decoy.cli.usage.FLAG_RULES`, so no
+# table here lists them; the census test reads them back through `usage.refused_with`.
 # Handled apart from forwarding: `ctx`, `config` and `all_` pick the pipelines; the child always
 # gets `--json`, so `json_` and `quiet` (mutually exclusive with it) are not passed; the master
 # key goes by environment, never argv.
@@ -135,16 +128,12 @@ def _fan_out(ctx: RunContext) -> NoReturn:
 
     Outside the envelope: the parent binds no pipeline, and each child writes its own document.
     """
-    refused = [flag for flag, field in REFUSED_WITH_ALL if getattr(ctx, field) is not None]
-    if not refused and not ctx.named:
-        _note_leftover_scratch(ctx)
+    _note_leftover_scratch(ctx)
     _refuse_bad_argv_key(ctx)
     key = {"DECOY_MASTER_KEY": ctx.master_key} if ctx.master_key is not None else {}
     run_all(
         ctx.state,
         ctx.cli,
-        named=ctx.named,
-        refused=refused,
         flags=_child_flags(ctx),
         env=key,
     )

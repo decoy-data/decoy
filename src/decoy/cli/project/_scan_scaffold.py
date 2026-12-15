@@ -38,7 +38,6 @@ from decoy.cli.project._init_errors import (
     HEADER_SUSPECT_CODE,
     OUTPUT_EXISTS,
     REMOTE_SOURCE,
-    SCAN_FLAG_WITH_PRESET,
     SCAN_FLAG_WITHOUT_SOURCE,
     SOURCE_EMPTY,
     ScaffoldError,
@@ -187,8 +186,6 @@ def check_destination(
     An early, cheap refusal before the scan; the writer runs the same guard again. Returns the
     outputs whose overwrite is confirmed, for the writer.
     """
-    if destination.is_stdout and state.mode is OutputMode.json:
-        refuse(state, _init_text.stdout_with_json())
     out = destination.yaml
     if out is None:
         return frozenset()
@@ -265,14 +262,13 @@ def classify_tokens(
 ) -> bool:
     """True when the positional tokens are data files to scan, never a pipeline name.
 
-    One rule: a scan flag or a fixed-width suffix says "scan". With a preset a scan flag is
-    refused; with nothing to scan it is refused too, before placement can prompt or write.
+    One rule: a scan flag or a fixed-width suffix says "scan". With nothing to scan a scan flag
+    is refused, before placement can prompt or write.
     """
     if source is not None and not source.strip():  # an unset shell variable is not "absent"
         refuse(state, _init_text.source_empty(), code=SOURCE_EMPTY)
     flags = o.given_flags()
-    if flags and preset is not None:
-        refuse(state, _init_text.flags_with_preset(flags), code=SCAN_FLAG_WITH_PRESET)
+    # A scan flag beside `--preset` never gets here: the flag table refuses it from argv.
     if flags and preset is None and source is None and not given:
         refuse(state, _init_text.flags_without_source(flags), code=SCAN_FLAG_WITHOUT_SOURCE)
     suffix = any(is_fixed_width_path(Path(t)) for t in given)

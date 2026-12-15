@@ -31,7 +31,7 @@ import yaml
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, EXIT_USAGE
 from decoy.cli.fit._args import _build_typed_frame, _map_flag_token
 from tests.dp_env import expected_dp_refusal_code_required, foreign_platform
 
@@ -149,32 +149,32 @@ class TestFitDpModeSelectionFailClosed:
     def test_delta_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--delta", "1e-6"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
         assert "--delta" in result.output
 
     def test_dp_number_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-number", "amount:0:200"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_flag_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-flag", "is_active"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_dp_text_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-text", "state"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
 
     def test_allow_omit_without_epsilon_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--dp-allow-omit"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_not_selected" in result.output
         assert "--dp-allow-omit" in result.output
 
@@ -183,13 +183,13 @@ class TestFitDpModeSelectionFailClosed:
         result = runner.invoke(
             app, ["fit", str(src), "--epsilon", "1.0", "--dp-number", "amount:0:200"]
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_delta_required" in result.output
 
     def test_epsilon_without_carriers_exits_usage(self, tmp_path: Path) -> None:
         src = _dp_source_csv(tmp_path)
         result = runner.invoke(app, ["fit", str(src), "--epsilon", "1.0", "--delta", "1e-6"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_no_carriers" in result.output
 
     def test_epsilon_with_joint_exits_usage_before_csv_read(self, tmp_path: Path) -> None:
@@ -212,7 +212,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state,is_active",
             ],
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_joint_unsupported" in result.output
         assert not out.exists()
 
@@ -236,7 +236,7 @@ class TestFitDpModeSelectionFailClosed:
                 "state",
             ],
         )
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert "dp_mode_parse_dates_unsupported" in result.output
         assert not out.exists()
 
@@ -562,7 +562,7 @@ class TestFitDpNoArtifactOnFailure:
         src = _dp_source_csv(tmp_path)
         out = tmp_path / "snapshot.json"
         result = runner.invoke(app, ["fit", str(src), "--output", str(out), "--delta", "1e-6"])
-        assert result.exit_code == EXIT_INPUT
+        assert result.exit_code == EXIT_USAGE
         assert not out.exists()
 
     def test_existing_output_not_overwritten_on_engine_failure(self, tmp_path: Path) -> None:

@@ -289,7 +289,8 @@ def run(
             "the same rules as --evidence-out: it may not equal an output, the quarantine "
             "file, --evidence-out or --vault, and may not sit under the project's out/ "
             "folder. An existing file is replaced. A failed write is a warning and does not "
-            "change the exit code. Not accepted with --all."
+            "change the exit code. Not accepted with --all. A flag conflict found from the "
+            "command line alone (exit 2) writes no result: the run never started."
         ),
     ),
     integrity_out: Path = INTEGRITY_OUT_OPTION,
@@ -319,7 +320,7 @@ def run(
         "--native",
         help=(
             "Require that a compiled native kernel actually executed. Refuses "
-            "up front (no run) on --chunked or a generate/mixed config, or on an "
+            "up front (no run) on a generate/mixed config, or on an "
             "absent/broken decoy-engine-native companion. Refuses AFTER the run, "
             "before any output is written, if the job finished without positive "
             "compiled-kernel evidence (e.g. an FK table or a table masked only with "
@@ -330,7 +331,8 @@ def run(
             "native_require_not_a_candidate, native_require_vault_active, "
             "native_require_absent (or another companion status), "
             "native_require_no_evidence. "
-            "Mutually exclusive with --no-native. See: decoy explain native."
+            "Mutually exclusive with --no-native and with --chunked (exit 2; --chunked gives "
+            "native_require_not_a_candidate). See: decoy explain native."
         ),
     ),
     no_native: bool = typer.Option(
@@ -339,7 +341,7 @@ def run(
         help=(
             "Force the legacy pandas adapter, bypassing the unified slice "
             "entirely -- the documented rollback for native-on-when-present. "
-            "Mutually exclusive with --native. See: decoy explain native."
+            "Mutually exclusive with --native (exit 2). See: decoy explain native."
         ),
     ),
     explain_plan: bool = typer.Option(
@@ -465,14 +467,13 @@ def run(
     counted on stderr and never stop it. There is no flag to skip the check.
     """
     state = setup_output(json_, quiet, verbose)
-    # `--all` takes no pipeline: its refusal comes before a lookup that could fail first.
+    # `--all` takes no pipeline (a flag rule refuses `--all` with one before this runs).
     ref = None if all_ else resolve_pipeline(config, state, "run")
     _flow.execute(
         RunContext(
             state=state,
             pipeline=ref,
             all_=all_,
-            named=config is not None,
             cli=ctx,
             mode=mode,
             json_=json_,

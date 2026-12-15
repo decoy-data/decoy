@@ -18,7 +18,7 @@ from typer.testing import CliRunner
 
 from decoy import _atomic
 from decoy.__main__ import app
-from decoy.cli.exit_codes import EXIT_INPUT
+from decoy.cli.exit_codes import EXIT_INPUT, EXIT_USAGE
 from tests.run_outputs import latest_output
 
 runner = CliRunner()
@@ -81,7 +81,8 @@ def test_stdout_with_json_is_refused(tmp_path: Path, monkeypatch: pytest.MonkeyP
 
     res = runner.invoke(app, ["init", "--preset", "generate", "-o", "-", "--json"])
 
-    assert res.exit_code == EXIT_INPUT, res.output
+    assert res.exit_code == EXIT_USAGE, res.output
+    assert json.loads(res.stdout)["code"] == "usage.init_stdout_json"
     assert not (tmp_path / "-").exists()
     assert _listing(tmp_path) == []
 

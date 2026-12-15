@@ -37,19 +37,6 @@ class _VaultWriteError(SafeMessageError):
     """The vault could not be made durable (exits EXIT_RUNTIME); its text is constant."""
 
 
-class _ChunkedVaultError(Exception):
-    """--chunked with --vault; user error (exits EXIT_INPUT).
-
-    A chunked stream writes each output chunk before the vault that re-identifies it
-    exists, so the engine refuses a chunked entry with a vault writer
-    (`vault_requires_resident_output`). The CLI refuses first, before any work."""
-
-
-_CHUNKED_VAULT_MESSAGE = (
-    "chunked runs cannot write a token vault; rerun without --chunked or without --vault"
-)
-
-
 VAULT_COMMIT_FAILED_HINT = (
     "the vault file was left in place and no output was written; remove the vault file "
     "before rerunning, or the rerun is refused with vault_exists."

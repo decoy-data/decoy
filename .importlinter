@@ -44,7 +44,6 @@ ignore_imports =
     decoy.ci.rule_codes -> decoy.cli.io
     decoy.ci.runner -> decoy.cli.exit_codes
     decoy.ci.staged -> decoy.cli.exit_codes
-    decoy.ui.output -> decoy.cli.exit_codes
 
 # Inside cli.io the leaf modules sit below `_layout`, `_placement` and `_pipelines`. A leaf that
 # imports one of them, even inside a function, is a cycle that import-linter's layers contract
