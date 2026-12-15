@@ -218,7 +218,7 @@ def test_an_unavailable_ner_model_refuses_with_its_install_hint(
 def test_report_integrity_refuses_an_unavailable_ner_model_with_the_install_hint(
     json_: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import click
+    import typer
     from decoy_engine import ModelStatus
 
     from decoy.cli.io import report_detectors
@@ -228,10 +228,10 @@ def test_report_integrity_refuses_an_unavailable_ner_model_with_the_install_hint
     config = {"post_scan": {"detectors": ["regex", "ner"]}}
     with (
         mock.patch("decoy.cli.io._integrity_report._load", return_value=(None, refused)),
-        pytest.raises((click.exceptions.Exit, SystemExit)) as raised,
+        pytest.raises(typer.Exit) as raised,
     ):
         report_detectors(setup_output(json_, False, False), config, {})
-    assert getattr(raised.value, "exit_code", getattr(raised.value, "code", None)) == 1
+    assert raised.value.exit_code == 1
     out, err = capsys.readouterr()
     if json_:
         doc = json.loads(out)
