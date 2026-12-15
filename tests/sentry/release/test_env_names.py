@@ -53,7 +53,7 @@ KNOWN = {
     "DECOY_LIBRARY",  # .get on a conditional with os.environ
     "DECOY_NOTIFY_SMTP_PORT",  # a decoy._env_flags reader
 }
-EXPECTED_COUNT = 23
+EXPECTED_COUNT = 24
 
 
 def _union(sets: Iterable[set[str]]) -> set[str]:
