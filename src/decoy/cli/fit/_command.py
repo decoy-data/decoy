@@ -10,7 +10,7 @@ import typer
 
 from decoy._atomic import AtomicWriteError, WriteMode, describe, write_local_target
 from decoy._resources import ResourceError, read_fit_max_rows
-from decoy._safe_messages import failure_text, own_text, render
+from decoy._safe_messages import failure_text, legacy_text, own_text, render
 from decoy._safe_slots import count_slot
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.fit._args import (
@@ -35,10 +35,10 @@ from decoy.ui.theme import code, hint, success, warn
 if TYPE_CHECKING:
     from decoy._safe_messages import SafeText
 
-_DP_REFUSED_LINE = (
+_DP_REFUSED_LINE = legacy_text(
     "DP fit is not available on this install: it runs only on a certified platform and package set."
 )
-_DP_REFUSED_HINT = (
+_DP_REFUSED_HINT = legacy_text(
     "run decoy fit without --epsilon for an exact snapshot (add --include-values to "
     "sample sensitive columns as categories; the file then holds real data). A DP "
     "release needs a certified install; see decoy explain differential-privacy."
@@ -355,7 +355,9 @@ def fit(
             # Named override: the engine type is a flag validator here, and the owner map's 3
             # for it is right for a snapshot that fails at run time (24ze G-C1 carries it).
             _emit_error(
-                f"--joint-max-cells must be a whole number from 1 to {MAX_CONTINGENCY_TOP_K}.",
+                legacy_text(
+                    f"--joint-max-cells must be a whole number from 1 to {MAX_CONTINGENCY_TOP_K}."
+                ),
                 err_code=exc.code,
             )
             raise typer.Exit(code=EXIT_INPUT)
@@ -363,7 +365,7 @@ def fit(
 
     def _unreadable() -> None:
         # No str(exc): a pandas parse error can quote a source cell.
-        _emit_error(f"could not read {source} as a CSV.")
+        _emit_error(legacy_text(f"could not read {source} as a CSV."))
         raise typer.Exit(code=EXIT_INPUT)
 
     # DP mode ingests every cell as its literal CSV lexeme: dtype=str disables
@@ -411,8 +413,10 @@ def fit(
                 ),
                 err_code="dp_columns_omitted",
                 hint_text=(
-                    "declare each with --dp-number/--dp-flag/--dp-text, or pass "
-                    "--dp-allow-omit to release only the declared columns."
+                    legacy_text(
+                        "declare each with --dp-number/--dp-flag/--dp-text, or pass "
+                        "--dp-allow-omit to release only the declared columns."
+                    )
                 ),
             )
             raise typer.Exit(code=EXIT_INPUT)
@@ -431,9 +435,13 @@ def fit(
         missing_declared = sorted(set(column_schema) - set(dp_header))
         if missing_declared:
             _emit_error(
-                f"declared DP column(s) not in the CSV: {', '.join(missing_declared)}.",
+                legacy_text(
+                    f"declared DP column(s) not in the CSV: {', '.join(missing_declared)}."
+                ),
                 err_code="dp_schema_column_missing",
-                hint_text="each --dp-number/--dp-flag/--dp-text column must name a column in the source CSV.",
+                hint_text=legacy_text(
+                    "each --dp-number/--dp-flag/--dp-text column must name a column in the source CSV."
+                ),
             )
             raise typer.Exit(code=EXIT_INPUT)
 
@@ -493,7 +501,7 @@ def fit(
         # reads would reach the typed frame with names nobody checked.
         if list(df.columns) != dp_header:
             _emit_error(
-                "the CSV changed while it was being read; run the command again.",
+                legacy_text("the CSV changed while it was being read; run the command again."),
                 err_code="dp_source_changed",
             )
             raise typer.Exit(code=EXIT_INPUT)
@@ -518,7 +526,9 @@ def fit(
             out_path, json.dumps(snapshot, indent=1).encode("utf-8"), WriteMode.REPLACE
         )
     except AtomicWriteError as exc:
-        _emit_error(f"could not write the snapshot: {describe(exc)}", err_code=exc.code)
+        _emit_error(
+            legacy_text(f"could not write the snapshot: {describe(exc)}"), err_code=exc.code
+        )
         raise typer.Exit(code=EXIT_RUNTIME)
 
     if withheld and snapshot.get("value_policy") == "raw" and state.mode is not OutputMode.quiet:

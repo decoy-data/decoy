@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from decoy._display import Loc
+from decoy._safe_messages import legacy_text
 from decoy.cli.gate._layers import GateFinding
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ def model_finding(status: ModelStatus, block: str = "post_scan") -> GateFinding:
 
     reason = status.reason or ""
     cause = f", cause: {status.cause}" if status.cause else ""
-    message = (
+    message = legacy_text(
         f"{block} asks for the {status.source} model {status.model_id or '(invalid name)'}, "
         f"which cannot run here ({reason}{cause}); {hint(status)}"
     )

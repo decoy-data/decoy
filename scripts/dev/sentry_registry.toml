@@ -184,7 +184,6 @@ id = "one-error-emitter"
 baseline = "tests/sentry/baselines/one-error-emitter.json"
 approved_growth = [
   { key = "__main__.py::_root::b2f1d2b2f3a5", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
-  { key = "cli/ci.py::_refuse::9a71c75e8320", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::05437ff1a7a8", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::1af312bc376c", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::2cf8a25a9d29", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
@@ -193,6 +192,10 @@ approved_growth = [
   { key = "cli/ci.py::check::b4ef47e3d22f", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/ci.py::check::e3f0dc10bccf", decision = "owner 2026-11-25 standing tech ratchet: legacy raw typer.echo(err=True) site recorded when X-A1 widened the sentry; converts to emit_error later" },
   { key = "cli/io/_pipelines.py::resolve_pipeline::d2d43a478bc6", decision = "owner 2026-11-24 standing: re-home after X-A1 fixed refusal text; same site" },
+  { key = "cli/ci.py::_refuse::9c9b2919e345", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/preflight/_render.py::_emit_preflight_result::6c0f825ad862", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/validate.py::_emit_gate::a7cbc89a087a", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
+  { key = "cli/validate.py::_emit_result::81f07bbf860c", decision = "owner 2026-11-24 standing: re-home after the F31 AC1h S0 sink edit; same site" },
 ]
 kind = "from_scan"
 

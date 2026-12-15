@@ -22,6 +22,7 @@ from decoy._atomic import (
     write_local_target,
 )
 from decoy._config_file import ConfigFileError, config_refusal
+from decoy._safe_messages import legacy_text
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.ui.output import JsonValue, OutputMode, OutputState, emit_error
 
@@ -36,6 +37,13 @@ class Problem:
     code: str
     message: str
     hint: str | None = None
+
+    def __post_init__(self) -> None:
+        # The one constructor of a problem: every message and hint here is old plain text until
+        # the lang commands are typed.
+        object.__setattr__(self, "message", legacy_text(self.message))
+        if self.hint is not None:
+            object.__setattr__(self, "hint", legacy_text(self.hint))
 
     def as_json(self) -> dict[str, JsonValue]:
         out: dict[str, JsonValue] = {"code": self.code, "message": self.message}
@@ -116,6 +124,6 @@ def publish_text(state: OutputState, command: str, path: Path, text: str) -> Non
     except OSError as exc:
         failure = f"could not write the file: {type(exc).__name__}"
     if failure is not None:
-        hint = "the old file is kept." if existed else "no file was written."
-        emit_error(state, command, f"file not written: {failure}", hint=hint)
+        hint = legacy_text("the old file is kept." if existed else "no file was written.")
+        emit_error(state, command, legacy_text(f"file not written: {failure}"), hint=hint)
         raise typer.Exit(code=EXIT_RUNTIME)

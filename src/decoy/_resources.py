@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy._atomic import WriteMode, write_atomic
-from decoy._safe_messages import SafeMessageError, name_text
+from decoy._safe_messages import SafeMessageError, legacy_text, name_text
 from decoy.distribution.layout import decoy_home
 
 if TYPE_CHECKING:
@@ -86,7 +86,9 @@ class ResourceError(SafeMessageError):
         self.code = code
 
 
-_ENGINE_FREE_TEXT = "a resource setting is not usable; the engine could not load to name which."
+_ENGINE_FREE_TEXT = legacy_text(
+    "a resource setting is not usable; the engine could not load to name which."
+)
 
 
 def _where_text(where: str) -> SafeText:

@@ -509,6 +509,7 @@ _PLAIN_CRASH_CALLS = {
     "emit_crash_document",
     "_settle",
     "emit_crash_text",
+    "legacy_text",
 }
 
 

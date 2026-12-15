@@ -20,7 +20,7 @@ from typer.testing import CliRunner
 
 from decoy.__main__ import app
 from decoy._display import Loc
-from decoy._safe_messages import render
+from decoy._safe_messages import legacy_text, render
 from decoy.cli.exit_codes import EXIT_INPUT
 from decoy.cli.extras import install_line, plan_compile_error_fields
 from decoy.cli.gate import GateFinding, GateResult, PreRunCheckError
@@ -392,7 +392,7 @@ def test_k3_a_typed_first_finding_builds_a_typed_summary() -> None:
 def test_k3_a_str_first_finding_keeps_the_old_summary() -> None:
     from decoy._safe_messages import message_of
 
-    finding = GateFinding("config", "error", "some_code", "bad field")
+    finding = GateFinding("config", "error", "some_code", legacy_text("bad field"))
     exc = PreRunCheckError.from_result(GateResult([finding], frozenset({"config"}), False))
     assert str(exc).startswith("1 error(s) found before the run; first: bad field.")
     assert message_of(exc) is None

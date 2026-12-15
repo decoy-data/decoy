@@ -21,9 +21,11 @@ from typing import TYPE_CHECKING, Any, cast
 
 from decoy._row_sample import sample_positions
 from decoy._safe_messages import (
+    LegacyText,
     SafeMessageError,
     failure_text,
     joined,
+    legacy_text,
     name_text,
 )
 from decoy._safe_slots import count_slot
@@ -85,11 +87,11 @@ def _numeric_bins_text(top: int) -> SafeText:
     )
 
 
-def _unreadable_text(source: object) -> str:
+def _unreadable_text(source: object) -> LegacyText:
     """The refusal for a CSV that cannot be parsed. `source` is the path the user typed on the
     command line (an operand, not data); nothing from the file or from the parser's error is
     added, because a pandas parse error can quote a cell."""
-    return f"could not read {source} as a CSV."
+    return legacy_text(f"could not read {source} as a CSV.")
 
 
 def _changed_text() -> SafeText:

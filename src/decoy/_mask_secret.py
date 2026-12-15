@@ -32,7 +32,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, NoReturn
 
-from decoy._safe_messages import SafeMessageError
+from decoy._safe_messages import SafeMessageError, legacy_text
 
 if TYPE_CHECKING:
     from decoy_engine.safe_output import SafeText
@@ -42,13 +42,13 @@ if TYPE_CHECKING:
 # calling it malformed.
 _REF_SCHEMES = frozenset({"env", "file", "vault"})
 
-BOTH_SET = (
+BOTH_SET = legacy_text(
     "--mask-secret was passed but the YAML already sets "
     "global_settings.mask_secret_ref. Set the masking "
     "secret in exactly one place: drop --mask-secret, or "
     "remove mask_secret_ref from the config."
 )
-INVALID = (
+INVALID = legacy_text(
     "Invalid global_settings.mask_secret_ref or --mask-secret: expected an "
     "'env:NAME' or 'file:/PATH' reference to a >=32-byte secret. It "
     "is a REFERENCE, never the raw secret. "
@@ -74,7 +74,7 @@ class MaskSecretFlagError(SafeMessageError):
 # The engine's `secret_provider_unknown` refusal text, repeated here because the tier contract
 # keeps this module from importing `_mask_secret_guidance`, which owns it
 # (`SECRET_REMEDIES["secret_provider_unknown"]`); a test pins the two equal.
-UNKNOWN_PROVIDER = (
+UNKNOWN_PROVIDER = legacy_text(
     "secret_provider_unknown: the reference names a secret provider this CLI does not "
     "register (it reads env: and file: references). See `decoy explain keys`."
 )

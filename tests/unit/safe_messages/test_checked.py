@@ -14,6 +14,7 @@ from decoy._safe_messages import (
     checked,
     checked_or_legacy_str,
     label_of,
+    legacy_text,
     render,
 )
 
@@ -85,6 +86,15 @@ def test_c2_production_logs_once_per_site_and_exception_type(
     assert CANARY not in caplog.text
 
 
+def test_c3_the_switch_makes_a_plain_str_a_sink_miss_and_a_marker_passes() -> None:
+    marked = legacy_text("plain text")
+    assert checked_or_legacy_str(marked, site=SITE) is marked
+    with pytest.raises(SinkMissError) as caught:
+        checked_or_legacy_str("plain text", site=SITE)
+    assert caught.value.site == SITE
+
+
+@pytest.mark.plain_sink_text
 def test_c3_the_legacy_check_passes_an_exact_plain_str_unchanged() -> None:
     plain = "plain text"
     assert checked_or_legacy_str(plain, site=SITE) is plain

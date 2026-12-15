@@ -23,6 +23,7 @@ or a token; both surface counts and column/namespace names only.
 
 from __future__ import annotations
 
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,7 +32,7 @@ import typer
 from decoy import _mask_secret, _mask_secret_guidance
 from decoy._atomic import AtomicWriteError, describe
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import coded_failure
+from decoy._safe_messages import coded_failure, legacy_text
 from decoy.cli._sources import read_file, refusal_message, resolved_source_config
 from decoy.cli._token_vault import LocalTokenVault, TokenVaultError, iter_tokenize_columns
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
@@ -66,10 +67,10 @@ from decoy.ui.progress import spinner
 from decoy.ui.theme import code, hint, success, warn
 
 if TYPE_CHECKING:
-    from decoy._safe_messages import SafeText
+    pass
 
 
-_TOKENIZE_EPILOG = """\
+TOKENIZE_EPILOG = """\
 Examples:
 
   decoy tokenize pipeline.yaml --vault tokens.db --mask-secret env:DECOY_MASK_SECRET
@@ -102,7 +103,7 @@ See also: decoy detokenize, decoy run, decoy explain tokenize.
 
 _FORMAT_NAMES = {"csv": "CSV", "parquet": "Parquet", "fixed_width": "fixed width"}
 
-_DETOKENIZE_EPILOG = """\
+DETOKENIZE_EPILOG = """\
 Examples:
 
   decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db
@@ -194,12 +195,7 @@ def tokenize(
     config_path = resolve_pipeline(config, state, "tokenize").yaml
     config_str = str(config)
 
-    def _emit_error(
-        message: SafeText | str, *, hint_text: SafeText | str | None = None, code: str | None = None
-    ) -> None:
-        emit_error(
-            state, "tokenize", message, code=code, hint=hint_text, context={"config": config_str}
-        )
+    _emit_error = partial(emit_error, state, "tokenize", context={"config": config_str})
 
     try:
         raw = load_config_mapping(config_path)
@@ -229,9 +225,11 @@ def tokenize(
         gs = raw.get("global_settings")
         if isinstance(gs, dict) and gs.get("mask_secret_ref") is not None:
             _emit_error(
-                "--mask-secret was passed but the YAML already sets "
-                "global_settings.mask_secret_ref. Set the masking secret in "
-                "exactly one place."
+                legacy_text(
+                    "--mask-secret was passed but the YAML already sets "
+                    "global_settings.mask_secret_ref. Set the masking secret in "
+                    "exactly one place."
+                )
             )
             raise typer.Exit(code=EXIT_INPUT)
 
@@ -262,9 +260,11 @@ def tokenize(
             tok_cols.append((table["name"], col, ns))
     if not tok_cols:
         _emit_error(
-            "no column declares `strategy: tokenize` in this config; tokenize "
-            "has nothing to write to the vault.",
-            hint_text="add `strategy: tokenize` (with a `namespace:`) to a column.",
+            legacy_text(
+                "no column declares `strategy: tokenize` in this config; tokenize "
+                "has nothing to write to the vault."
+            ),
+            hint=legacy_text("add `strategy: tokenize` (with a `namespace:`) to a column."),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -274,8 +274,10 @@ def tokenize(
     missing_ns = [f"{t}.{c}" for (t, c, ns) in tok_cols if not ns]
     if missing_ns:
         _emit_error(
-            "these tokenize columns have no `namespace:` (the token is keyed on "
-            f"it, so it is required): {', '.join(missing_ns)}."
+            legacy_text(
+                "these tokenize columns have no `namespace:` (the token is keyed on "
+                f"it, so it is required): {', '.join(missing_ns)}."
+            )
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -292,11 +294,15 @@ def tokenize(
     effective_ref = (config_dict.get("global_settings") or {}).get("mask_secret_ref")
     if effective_ref is None:
         _emit_error(
-            "tokenize_requires_secret: tokenize needs a mask secret so tokens are "
-            "not derivable from the public pipeline seed. Pass --mask-secret "
-            "env:NAME (or file:/PATH to a >=32-byte secret), or set "
-            "global_settings.mask_secret_ref in the config.",
-            hint_text="decoy tokenize pipeline.yaml --vault tokens.db --mask-secret env:DECOY_MASK_SECRET",
+            legacy_text(
+                "tokenize_requires_secret: tokenize needs a mask secret so tokens are "
+                "not derivable from the public pipeline seed. Pass --mask-secret "
+                "env:NAME (or file:/PATH to a >=32-byte secret), or set "
+                "global_settings.mask_secret_ref in the config."
+            ),
+            hint=legacy_text(
+                "decoy tokenize pipeline.yaml --vault tokens.db --mask-secret env:DECOY_MASK_SECRET"
+            ),
         )
         raise typer.Exit(code=EXIT_INPUT)
     # Binds MaskSecretError for the run_pipeline failure handler below, which maps a well-shaped
@@ -319,7 +325,7 @@ def tokenize(
         emit_error(
             state,
             "tokenize",
-            str(refusal),
+            legacy_text(str(refusal)),
             code=findings[0].code,
             context={"config": config_str, **refusal.context_members()},
         )
@@ -398,7 +404,7 @@ def tokenize(
         _emit_error(refusal_text(exc, config_dict))
         raise typer.Exit(code=EXIT_INPUT)
     except AtomicWriteError as exc:
-        _emit_error(f"could not write the output: {describe(exc)}")
+        _emit_error(legacy_text(f"could not write the output: {describe(exc)}"))
         raise typer.Exit(code=EXIT_RUNTIME)
     except NotDelivered as exc:
         _emit_error(vault_kept_text(exc))
@@ -414,16 +420,20 @@ def tokenize(
         # embed a source cell value. Surface the type only -- never the message.
         if committed:
             _emit_error(
-                f"tokenize failed with an unexpected {type(exc).__name__} while writing "
-                "the output; the vault was committed first, so it holds this run's "
-                "mappings. Earlier tables' outputs may already be written; a failed table's "
-                "output is unchanged. Re-run."
+                legacy_text(
+                    f"tokenize failed with an unexpected {type(exc).__name__} while writing "
+                    "the output; the vault was committed first, so it holds this run's "
+                    "mappings. Earlier tables' outputs may already be written; a failed table's "
+                    "output is unchanged. Re-run."
+                )
             )
         else:
             _emit_error(
-                f"tokenize failed with an unexpected {type(exc).__name__}; the run was "
-                "aborted before the vault was committed, so it holds no mappings from "
-                "this run. No output was written."
+                legacy_text(
+                    f"tokenize failed with an unexpected {type(exc).__name__}; the run was "
+                    "aborted before the vault was committed, so it holds no mappings from "
+                    "this run. No output was written."
+                )
             )
         raise typer.Exit(code=EXIT_RUNTIME) from exc
     finally:
@@ -540,12 +550,7 @@ def detokenize(
     config_path = ref.yaml
     config_str = str(config)
 
-    def _emit_error(
-        message: SafeText | str, *, hint_text: SafeText | str | None = None, code: str | None = None
-    ) -> None:
-        emit_error(
-            state, "detokenize", message, code=code, hint=hint_text, context={"config": config_str}
-        )
+    _emit_error = partial(emit_error, state, "detokenize", context={"config": config_str})
 
     try:
         raw = load_config_mapping(config_path)
@@ -589,13 +594,19 @@ def detokenize(
         )
     ]
     if not tok_tables:
-        _emit_error("no column declares `strategy: tokenize` in this config; nothing to reverse.")
+        _emit_error(
+            legacy_text(
+                "no column declares `strategy: tokenize` in this config; nothing to reverse."
+            )
+        )
         raise typer.Exit(code=EXIT_INPUT)
     if table is not None:
         if table not in tok_tables:
             _emit_error(
-                f"table {table!r} has no tokenize column in this config "
-                f"(tokenize tables: {', '.join(tok_tables)})."
+                legacy_text(
+                    f"table {table!r} has no tokenize column in this config "
+                    f"(tokenize tables: {', '.join(tok_tables)})."
+                )
             )
             raise typer.Exit(code=EXIT_INPUT)
         target_table = table
@@ -603,9 +614,13 @@ def detokenize(
         target_table = tok_tables[0]
     else:
         _emit_error(
-            f"config has {len(tok_tables)} tokenize tables; pass --table to pick "
-            f"the one this file belongs to ({', '.join(tok_tables)}).",
-            hint_text="decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db --table <name>",
+            legacy_text(
+                f"config has {len(tok_tables)} tokenize tables; pass --table to pick "
+                f"the one this file belongs to ({', '.join(tok_tables)})."
+            ),
+            hint=legacy_text(
+                "decoy detokenize pipeline.yaml tokenized.csv --vault tokens.db --table <name>"
+            ),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -635,8 +650,10 @@ def detokenize(
     # recovered PII. An explicit --output is the operator's deliberate choice.
     if output is None and out_path.exists():
         _emit_error(
-            f"detokenize_output_exists: {out_path} already exists; refusing to "
-            "overwrite it. Move it aside or pass --output.",
+            legacy_text(
+                f"detokenize_output_exists: {out_path} already exists; refusing to "
+                "overwrite it. Move it aside or pass --output."
+            ),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -644,8 +661,10 @@ def detokenize(
     missing_ns = [c for (c, ns) in columns if not ns]
     if missing_ns:
         _emit_error(
-            "these tokenize columns have no `namespace:` (required to reverse): "
-            f"{', '.join(missing_ns)}."
+            legacy_text(
+                "these tokenize columns have no `namespace:` (required to reverse): "
+                f"{', '.join(missing_ns)}."
+            )
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -662,10 +681,12 @@ def detokenize(
         # leakable cell value. Surface the expected format only -- never the raw
         # codec error, which a CSV/Parquet decoder can echo file bytes into.
         _emit_error(
-            f"detokenize_unreadable_target: could not read {tokenized} as "
-            f"{_FORMAT_NAMES[in_format]}. detokenize reads the file in the format "
-            "tokenize wrote it (the target's declared format, otherwise by extension: "
-            ".parquet or .pq, else CSV)."
+            legacy_text(
+                f"detokenize_unreadable_target: could not read {tokenized} as "
+                f"{_FORMAT_NAMES[in_format]}. detokenize reads the file in the format "
+                "tokenize wrote it (the target's declared format, otherwise by extension: "
+                ".parquet or .pq, else CSV)."
+            )
         )
         raise typer.Exit(code=EXIT_INPUT) from exc
 
@@ -674,9 +695,11 @@ def detokenize(
     absent = [c for (c, _ns) in columns if c not in df.columns]
     if absent:
         _emit_error(
-            "detokenize_column_missing: the input does not contain these configured "
-            f"tokenize columns: {', '.join(absent)}; no output written. Check that "
-            "the file and --table match the tokenize run."
+            legacy_text(
+                "detokenize_column_missing: the input does not contain these configured "
+                f"tokenize columns: {', '.join(absent)}; no output written. Check that "
+                "the file and --table match the tokenize run."
+            )
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -726,9 +749,11 @@ def detokenize(
 
     if misses:
         _emit_error(
-            "fail-closed: some tokens could not be reversed from this vault "
-            f"({'; '.join(misses)}); no output written. Check that --vault and the "
-            "config namespaces match the tokenize run.",
+            legacy_text(
+                "fail-closed: some tokens could not be reversed from this vault "
+                f"({'; '.join(misses)}); no output written. Check that --vault and the "
+                "config namespaces match the tokenize run."
+            ),
         )
         raise typer.Exit(code=EXIT_INPUT)
 
@@ -741,11 +766,11 @@ def detokenize(
         # own suffix.
         write_private_table(df, format_for_path(out_path), out_path)
     except AtomicWriteError as exc:
-        _emit_error(f"could not write the output: {describe(exc)}")
+        _emit_error(legacy_text(f"could not write the output: {describe(exc)}"))
         raise typer.Exit(code=EXIT_RUNTIME) from exc
     except Exception as exc:
         # Value-free: a write failure is a path/permission problem, not a cell value.
-        _emit_error(f"could not write {out_path}.")
+        _emit_error(legacy_text(f"could not write {out_path}."))
         raise typer.Exit(code=EXIT_RUNTIME) from exc
 
     if state.mode is OutputMode.json:
@@ -768,7 +793,3 @@ def detokenize(
     total_reversed = sum(e.get("reversed", 0) for e in entries)
     state.console.print(success("OK"), code(str(out_path)))
     state.console.print(f"  {len(entries)} column(s) reversed, {total_reversed} value(s).")
-
-
-TOKENIZE_EPILOG = _TOKENIZE_EPILOG
-DETOKENIZE_EPILOG = _DETOKENIZE_EPILOG

@@ -59,8 +59,8 @@ def _emit_preflight_result(
         return
 
     # Human-readable: print warnings then failures, then overall result.
-    # Each check as plain text, so the print below reads a `str` message.
-    for chk in (c.plain() for c in acc.checks):
+    # The print below reads `chk.text`, the message after the safe-text check.
+    for chk in acc.checks:
         if chk.name in (CAPACITY_CHECK, "native.companion"):
             continue  # rendered separately below, at every status (not just warn/fail)
         # markup=False on every message print in this function: a check
@@ -70,10 +70,10 @@ def _emit_preflight_result(
         # verbatim. The styled labels are Text objects and keep their style.
         if chk.status == "warn":
             loc_hint = f" ({chk.location})" if chk.location else ""
-            state.err_console.print(warn("warning:"), chk.message + loc_hint, markup=False)
+            state.err_console.print(warn("warning:"), chk.text + loc_hint, markup=False)
         elif chk.status == "fail":
             loc_hint = f" ({chk.location})" if chk.location else ""
-            state.err_console.print(error("fail:"), chk.message + loc_hint, markup=False)
+            state.err_console.print(error("fail:"), chk.text + loc_hint, markup=False)
 
     # The capacity line always prints, regardless of pass/warn/fail: OK, not
     # checked, and not applicable are all informative outcomes an operator

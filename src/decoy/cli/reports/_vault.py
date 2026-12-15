@@ -14,6 +14,7 @@ import typer
 
 from decoy import _mask_secret
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
+from decoy._safe_messages import legacy_text
 from decoy.cli.exit_codes import EXIT_INPUT, exit_code_for
 from decoy.cli.io import pipeline_option, resolve_pipeline
 from decoy.cli.reports._refusal import vault_failure_text, vault_hint
@@ -116,7 +117,7 @@ def vault_command(
     try:
         _mask_secret.apply_mask_secret(raw, mask_secret)
     except _mask_secret.MaskSecretFlagError as exc:
-        _emit_error(str(exc))
+        _emit_error(legacy_text(str(exc)))
         raise typer.Exit(code=EXIT_INPUT)
 
     from decoy_engine import VaultError
@@ -129,7 +130,7 @@ def vault_command(
         opened = _open(raw, vault)
     except _NoSecretError:
         # A vault is always keyed; there is no seed fallback to open it with.
-        _emit_error(_mask_secret_guidance.REPORT_VAULT)
+        _emit_error(legacy_text(_mask_secret_guidance.REPORT_VAULT))
         raise typer.Exit(code=EXIT_INPUT)
     except MaskSecretError as exc:
         _emit_error(secret_refusal_text(exc, _mask_secret_guidance.REPORT_VAULT, raw))

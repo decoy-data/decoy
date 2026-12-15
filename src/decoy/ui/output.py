@@ -23,7 +23,7 @@ from rich.text import Text
 from rich.traceback import Trace, Traceback
 
 from decoy._env_flags import no_color
-from decoy._safe_messages import checked_or_legacy_str, render
+from decoy._safe_messages import LegacyText, checked_or_legacy_str, render
 from decoy.ui.theme import DECOY_THEME, error, hint
 
 if TYPE_CHECKING:
@@ -242,7 +242,7 @@ def is_reason_code(code: object) -> bool:
 _HINT_STYLE = hint
 
 
-def emit_crash_document(command: str, message: str, *, code: str) -> None:
+def emit_crash_document(command: str, message: str | LegacyText, *, code: str) -> None:
     """Write the `--json` failure document for a crash, with no Rich console.
 
     A console can fail to build (a bad `COLUMNS`), and the crash path must not depend on one.
@@ -252,16 +252,27 @@ def emit_crash_document(command: str, message: str, *, code: str) -> None:
     emit_error(_JsonOnly(), command, message, code=code)
 
 
-def emit_crash_text(message: str, *, hint: str, traceback_note: str | None = None) -> None:
+def emit_crash_text(
+    message: str | LegacyText,
+    *,
+    hint: str | LegacyText,
+    traceback_note: str | LegacyText | None = None,
+) -> None:
     """Write a crash's human lines to stderr as plain text, with no Rich.
 
     Rich turns a closed stderr into `SystemExit(1)`, which would replace the crash exit code.
     A write that fails raises `OSError`; the caller drops it. `traceback_note` is given only for
     `--verbose`: the note, then the active exception's traceback (call from an `except` block).
     """
-    sys.stderr.write(f"error: {message}\n  hint: {hint}\n")
-    if traceback_note is not None:
-        sys.stderr.write(f"{traceback_note}\n")
+    site = "ui.emit_crash_text"
+    shown = render(checked_or_legacy_str(message, site=site))
+    advice = render(checked_or_legacy_str(hint, site=site))
+    note = (
+        None if traceback_note is None else render(checked_or_legacy_str(traceback_note, site=site))
+    )
+    sys.stderr.write(f"error: {shown}\n  hint: {advice}\n")
+    if note is not None:
+        sys.stderr.write(f"{note}\n")
         sys.excepthook(*sys.exc_info())
     sys.stderr.flush()
 

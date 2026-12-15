@@ -45,6 +45,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from hypothesis import settings as hypothesis_settings
 from hypothesis.database import DirectoryBasedExampleDatabase
 
+from decoy._safe_messages import STRICT_PLAIN_TEXT
+
 # Registers the xdist-worker report scrubber (a lone surrogate in a captured log would otherwise
 # abort a parallel run with an INTERNALERROR). Inert outside an xdist worker.
 from tests._xdist_safe_reports import pytest_report_to_serializable  # noqa: F401
@@ -190,6 +192,19 @@ def _companion_requirement_waived(request, monkeypatch):
     get the real check."""
     if request.node.get_closest_marker("companion_requirement") is None:
         waive_companion_requirement(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _strict_plain_text(request, monkeypatch):
+    """Every test runs with plain text at an error sink as a crash (F31 AC1h S0).
+
+    The switch is an env var, so a child interpreter that copies `os.environ` is strict too.
+    A test marked `plain_sink_text` pins the bytes of the old plain-text path and runs with the
+    switch removed, as production does."""
+    if request.node.get_closest_marker("plain_sink_text") is None:
+        monkeypatch.setenv(STRICT_PLAIN_TEXT, "1")
+    else:
+        monkeypatch.delenv(STRICT_PLAIN_TEXT, raising=False)
 
 
 @pytest.fixture(autouse=True)

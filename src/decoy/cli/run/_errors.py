@@ -15,6 +15,7 @@ from decoy._safe_messages import (
     checked,
     coded,
     label_of,
+    legacy_text,
     message_of,
     store_text,
 )
@@ -68,10 +69,10 @@ def config_caused_generation_codes() -> frozenset[str]:
     )
 
 
-_CAPACITY_HINT = (
+_CAPACITY_HINT = legacy_text(
     "this job needs more memory than this host has; use a larger tier or reduce the job."
 )
-_VERBOSE_HINT = "rerun with --verbose for the full traceback."
+_VERBOSE_HINT = legacy_text("rerun with --verbose for the full traceback.")
 
 
 class OutDirUsageError(LayoutError):
@@ -244,9 +245,9 @@ def _safe_error_text(
     elif isinstance(exc, AtomicWriteError):
         return _clipped(atomic_write_text(exc.code, exc.errno))
     elif isinstance(exc, LayoutError):
-        return f"{exc.code}: {exc.message}"
+        return legacy_text(f"{exc.code}: {exc.message}")
     elif failure.fixed_text:
-        return cap_error_text(str(exc))
+        return legacy_text(cap_error_text(str(exc)))
     elif failure.summary is not None:
         return _clipped(failure.summary)
     else:
@@ -495,7 +496,7 @@ def _capacity_line(error_text: SafeText | str) -> SafeText | str:
     from decoy_engine.safe_output import SafeText
 
     if isinstance(error_text, str):
-        return f"capacity: {error_text}"
+        return legacy_text(f"capacity: {error_text}")
     return _typed(SafeText.literal_template("capacity: {text}", texts={"text": error_text}))
 
 

@@ -12,6 +12,7 @@ import copy
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, cast
 
+from decoy._safe_messages import legacy_text
 from decoy._safe_slots import count_slot
 
 if TYPE_CHECKING:
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 
 ROWS_MIN = 1
 ROWS_MAX = 1000
-RAISE_ROWS_HINT = "raise --rows so the scaled tables can meet the per-parent bound."
+RAISE_ROWS_HINT = legacy_text("raise --rows so the scaled tables can meet the per-parent bound.")
 
 
 def refusal(rows: int, has_mask_table: bool) -> SafeText | None:

@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Callable, Optional, cast
 
 import typer
 
+from decoy._safe_messages import legacy_text
 from decoy._safe_slots import token_slot
 from decoy.cli.cockpit import (
     _checksums_list,
@@ -340,7 +341,9 @@ def show(
             # The NAME is the user's own argv, echoed as typed (a legacy plain str until AC1h): no slot
             # prints brackets, and `a[vault]b` must show verbatim.
             shown = display_path(name)  # a URL argument must not echo its credentials
-            msg = f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
+            msg = legacy_text(
+                f"`show schema` takes no NAME (got {shown!r}); use `show schema [--output FILE]`."
+            )
             emit_error(state, "show schema", msg)
             raise typer.Exit(code=EXIT_INPUT)
         _schema(output=output, json_=json_, quiet=quiet, verbose=verbose)

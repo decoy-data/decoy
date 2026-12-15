@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any
 
 import pyarrow as pa
 
-from decoy._safe_messages import SafeMessageError, failure_text
+from decoy._safe_messages import LegacyText, SafeMessageError, failure_text, legacy_text
 
 if TYPE_CHECKING:
     from decoy_engine import DeclarationRequest, PreparedDeclaredSources
@@ -92,11 +92,11 @@ def remote_source_names(config_dict: dict[str, Any]) -> list[str]:
     ]
 
 
-def refusal_message(exc: Exception) -> str:
+def refusal_message(exc: Exception) -> LegacyText:
     """An engine refusal's text without its leading `code: `, for a printer that shows the code itself."""
     text = str(exc)
     code = getattr(exc, "code", None)
-    return text.removeprefix(f"{code}: ") if code else text
+    return legacy_text(text.removeprefix(f"{code}: ") if code else text)
 
 
 def _read_refusal(exc: Exception) -> Any:

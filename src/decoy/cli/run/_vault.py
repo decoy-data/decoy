@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from decoy._atomic import destination_entry
-from decoy._safe_messages import SafeMessageError
+from decoy._safe_messages import SafeMessageError, legacy_text
 from decoy._safe_slots import count_slot
 from decoy.cli.run._context import ParameterRefusal
 from decoy.ui.usage_text import safe_text_class
@@ -37,7 +37,7 @@ class _VaultWriteError(SafeMessageError):
     """The vault could not be made durable (exits EXIT_RUNTIME); its text is constant."""
 
 
-VAULT_COMMIT_FAILED_HINT = (
+VAULT_COMMIT_FAILED_HINT = legacy_text(
     "the vault file was left in place and no output was written; remove the vault file "
     "before rerunning, or the rerun is refused with vault_exists."
 )

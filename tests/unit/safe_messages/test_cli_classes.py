@@ -12,7 +12,7 @@ from tests.e2e.test_run_error_arms import _config
 from typer.testing import CliRunner
 
 from decoy.__main__ import app
-from decoy._safe_messages import SinkMissError, message_of
+from decoy._safe_messages import SinkMissError, legacy_text, message_of
 from decoy.cli.gate import PreRunCheckError
 from decoy.cli.gate._layers import GateFinding
 from decoy.cli.io import OUTPUT_DIR_UNUSABLE, TargetTableMissingError
@@ -136,7 +136,9 @@ def test_k3_each_class_shows_its_typed_text_in_both_modes(
 
 
 def test_k3_a_gate_refusal_with_a_str_finding_reads_as_before(tmp_path: Path) -> None:
-    exc = PreRunCheckError.from_findings([GateFinding("config", "error", "some_code", "bad field")])
+    exc = PreRunCheckError.from_findings(
+        [GateFinding("config", "error", "some_code", legacy_text("bad field"))]
+    )
     result = _run(tmp_path, exc, "--json")
     assert _error(result) == (
         "1 error(s) found before the run; first: bad field. "

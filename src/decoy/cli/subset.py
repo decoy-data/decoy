@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, cast
 import typer
 
 from decoy._config_file import ConfigFileError, config_refusal, load_config_mapping
-from decoy._safe_messages import failure_text, label_of
+from decoy._safe_messages import failure_text, label_of, legacy_text
 from decoy.cli._sources import resolved_source_config
 from decoy.cli.exit_codes import EXIT_INPUT, EXIT_RUNTIME, exit_code_for
 from decoy.cli.gate import config_failure_text
@@ -494,7 +494,7 @@ def _fail_runtime(state, config_str: str, *, code_: str, message: str | SafeText
         "subset",
         message,
         code=code_,
-        hint="rerun with --verbose for the full traceback.",
+        hint=legacy_text("rerun with --verbose for the full traceback."),
         context={"error_kind": "runtime", "config": config_str},
     )
 
