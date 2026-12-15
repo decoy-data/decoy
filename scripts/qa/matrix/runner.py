@@ -96,9 +96,9 @@ def _stray(work: Path, name: str, run: str, delivered: set[str]) -> list[str]:
     the allowed set is `out/`, `out/<pipeline>/`, the run folder and what is in it, the files the
     CLI's layout inventory names, and the delivered files. A default-placement cell only."""
     pipeline = f"out/{name}"
-    in_out, in_pipeline = layout_files(run.rpartition("/")[2])  # the CLI's own inventory
+    names = layout_files(run.rpartition("/")[2])  # the CLI's own inventory
     own = {pipeline, *delivered}
-    own |= {f"out/{n}" for n in in_out} | {f"{pipeline}/{n}" for n in in_pipeline}
+    own |= {f"out/{n}" for n in names.in_out} | {f"{pipeline}/{n}" for n in names.in_pipeline}
     entries = (e.relative_to(work).as_posix() for e in sorted((work / "out").rglob("*")))
     return [e for e in entries if e not in own and not e.startswith(f"{run}/") and e != run]
 

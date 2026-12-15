@@ -45,7 +45,8 @@ from decoy.cli.io._member_file import (
     member_path_name,
     same_member_claim,
 )
-from decoy.cli.io._pointer import _LATEST_FILE, _LATEST_LINK, latest_shown, lock_name, swap_latest
+from decoy.cli.io._pointer import latest_shown, swap_latest
+from decoy.cli.io._project import layout_files
 from decoy.cli.io._run_id import is_run_id
 from decoy.cli.io._small_file import read_small_bytes
 from decoy.safe_url import remote_location
@@ -55,7 +56,6 @@ if TYPE_CHECKING:
 
 MAX_RUN_ID_LENGTH = 55
 WINDOWS_PATH_LIMIT = 259
-_CLAIM_NAME = "PIPELINE"
 _SLUG_MAX = 56
 _SLUG_BAD = re.compile(r"[^A-Za-z0-9_.-]+")
 _DASH_RUNS = re.compile(r"-{2,}")
@@ -241,7 +241,7 @@ def prepare_out(root: Path) -> tuple[Path, tuple[LayoutWarning, ...]]:
     physical = out.resolve()
     if not _inside(physical, root.resolve()) or _same_dir(physical, root):
         raise OUTPUT_PATH_ESCAPES.error(path=out, base=root)
-    target = physical / ".gitignore"
+    target = physical / layout_files("").gitignore
     failed = False
     try:
         write_local_target(target, b"*\n", WriteMode.CREATE_ONCE)
@@ -296,7 +296,7 @@ def _derived(root: Path, yaml_rel: str, stem: str) -> str:
 
 def read_claim(out: Path, name: str) -> str | None:
     """The YAML path `out/<name>/PIPELINE` names, or None when there is no claim."""
-    raw = read_small_bytes(out / name / _CLAIM_NAME) or b""
+    raw = read_small_bytes(out / name / layout_files("").claim) or b""
     # Only the writer's newline goes: spaces are valid at either end of a POSIX path.
     return raw.decode("utf-8", errors="replace").removesuffix("\n") or None
 
@@ -351,13 +351,6 @@ def pipeline_name_for(root: Path, yaml: Path, declared: object) -> PipelineName:
     return PipelineName(_derived(root, yaml_rel, stem), False, yaml_rel)
 
 
-def layout_files(run_id: str) -> tuple[frozenset[str], frozenset[str]]:
-    """The names the layout itself keeps, not outputs: in `out/`, and in `out/<name>/` while run
-    `run_id` is the newest. The one inventory of them; a reader of a project tree asks here."""
-    kept = {_CLAIM_NAME, _LATEST_FILE, _LATEST_LINK, lock_name(_LATEST_FILE), lock_name(run_id)}
-    return frozenset({".gitignore"}), frozenset(kept)
-
-
 def project_out_folder(root: Path) -> Path:
     """`<root>/out/` as a path only: nothing is made, read or resolved."""
     return root / "out"
@@ -385,7 +378,9 @@ def write_claim(folder: Path, yaml_rel: str) -> str | None:
     reader never sees an empty claim and two racing first runs leave one winner, which the loser
     reads and compares. Raises `AtomicWriteError` (a mount without hard links is one).
     """
-    created = write_atomic(folder, _CLAIM_NAME, f"{yaml_rel}\n".encode(), WriteMode.CREATE_ONCE)
+    created = write_atomic(
+        folder, layout_files("").claim, f"{yaml_rel}\n".encode(), WriteMode.CREATE_ONCE
+    )
     if created:
         return None
     existing = read_claim(folder.parent, folder.name)
