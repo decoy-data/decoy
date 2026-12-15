@@ -7,6 +7,7 @@ the review data of the checkout.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -323,3 +324,135 @@ def test_the_bundles_own_projects_need_no_row(tmp_path):
         ("decoy-engine-native", "0.1.0"),
     )
     sl.check_package_rows(stage, allowlist=allow)
+
+
+# --- reviewed wheel rows at signing --------------------------------------------------------------
+# V1 covers accidental mistakes. A deliberate edit of a stage plus a rewritten receipt and manifest is
+# a V2 item (an authenticated payload digest bound to the target and the checkout revision).
+
+WIDGET_WHEEL = "widget-1.0-cp312-cp312-manylinux_2_28_x86_64.whl"
+WIDGET_TAG = "cp312-cp312-manylinux_2_28_x86_64"
+FIXTURE_DECISION = (
+    '[[decision]]\nid = "FX"\nby = "owner"\ndate = "2026-12-14"\napproves = [\n'
+    '  { package = "widget", version = "1.0", component = "libwidget", spdx = "MPL-2.0" },\n]\n'
+)
+LIBWIDGET = '{ name = "libwidget", spdx = "MPL-2.0", text = "wheel:widget-1.0.dist-info/NOTICE", decision = "FX", covers = [] }'
+LIBOTHER = '{ name = "libother", spdx = "MPL-2.0", text = "wheel:widget-1.0.dist-info/NOTICE", decision = "FX", covers = [] }'
+
+
+def _widget_wheel(pool: Path) -> str:
+    from tests.unit.release._stage_fixture import wheel_bytes
+
+    path = pool / WIDGET_WHEEL
+    path.write_bytes(wheel_bytes("widget", "1.0"))
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _with_widget(
+    parts,
+    monkeypatch,
+    *,
+    components: list[str] | None = None,
+    decisions: str = FIXTURE_DECISION,
+    notice: bool = True,
+    tag: str = WIDGET_TAG,
+) -> Path:
+    """A sealed stage that also installs a platform wheel ``widget`` with its own reviewed row (when
+    ``components`` is given), under a fixture copy of `licences.toml` that holds the decision rows."""
+    stage = _sealed(parts, monkeypatch)
+    write_dist_info(stage / SITE, "widget", "1.0")
+    record = stage / SITE / "widget-1.0.dist-info"
+    (record / "WHEEL").write_text(f"Wheel-Version: 1.0\nTag: {tag}\n", encoding="utf-8")
+    if notice:
+        (record / "NOTICE").write_text("widget notice\n", encoding="utf-8")
+    sha = _widget_wheel(parts["wheels"])
+    extra = decisions + '\n[[package]]\nname = "widget"\nversion = "1.0"\nspdx = "MIT"\n'
+    if components is not None:
+        extra += (
+            f'\n[[wheel]]\nfilename = "{WIDGET_WHEEL}"\nsha256 = "{sha}"\n'
+            'review = { by = "fixture", date = "2026-12-14", upstream = ["https://example.org/widget"] }\n'
+            "components = [\n" + ",\n".join(f"  {c}" for c in components) + ",\n]\n"
+        )
+    fixture = parts["tmp"] / "licences-widget.toml"
+    fixture.write_bytes(sl.LICENCES_TOML.read_bytes() + b"\n" + extra.encode())
+    monkeypatch.setattr(sl, "LICENCES_TOML", fixture)
+    _rewritten(stage, parts)
+    return stage
+
+
+def _signers(stage: Path, parts):
+    """Both reach `check_review_receipt`: the direct call, and `finish_bundle` with a key."""
+    return [
+        lambda: sl.check_review_receipt(stage, target="linux-x86_64"),
+        lambda: _sign(stage, parts["tmp"]),
+    ]
+
+
+def _all_refuse(stage: Path, parts) -> None:
+    for signer in _signers(stage, parts):
+        _refused(CODE, signer)
+    assert not list((parts["tmp"] / "signed").glob("*.sig"))
+
+
+def test_a_cleared_platform_wheel_row_is_signed(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+    sl.check_review_receipt(stage, target="linux-x86_64")
+    _sign(stage, parts["tmp"])
+
+
+def test_a_wheel_owned_notice_that_is_missing_refuses_the_key(parts, monkeypatch):
+    """The package LICENSE is present, so only the row's own text is missing."""
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET], notice=False)
+    assert (stage / SITE / "widget-1.0.dist-info" / "LICENSE").is_file()
+    _all_refuse(stage, parts)
+
+
+def test_an_empty_wheel_owned_notice_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+    (stage / SITE / "widget-1.0.dist-info" / "NOTICE").write_bytes(b"")
+    _rewritten(stage, parts)
+    _all_refuse(stage, parts)
+
+
+def test_a_component_citing_an_absent_decision_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET], decisions="")
+    _all_refuse(stage, parts)
+
+
+def test_a_decision_missing_one_tuple_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET, LIBOTHER])
+    _all_refuse(stage, parts)
+
+
+def test_a_row_without_a_complete_review_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+    text = sl.LICENCES_TOML.read_text(encoding="utf-8").replace('by = "fixture", ', "")
+    sl.LICENCES_TOML.write_text(text, encoding="utf-8")
+    _rewritten(stage, parts)
+    _all_refuse(stage, parts)
+
+
+def test_a_platform_wheel_with_no_row_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch)
+    _all_refuse(stage, parts)
+
+
+def test_a_platform_wheel_with_a_row_for_other_tags_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET], tag="cp312-cp312-win_amd64")
+    _all_refuse(stage, parts)
+
+
+def test_a_receipt_wheel_digest_that_differs_from_the_row_refuses_the_key(parts, monkeypatch):
+    stage = _with_widget(parts, monkeypatch, components=[LIBWIDGET])
+    receipt = json.loads((stage / sl.RECEIPT_NAME).read_bytes())
+    (item,) = [w for w in receipt["wheels"] if w["filename"] == WIDGET_WHEEL]
+    item["sha256"] = "0" * 64
+    (stage / sl.RECEIPT_NAME).write_bytes(canonical_bytes(receipt))
+    _refused(CODE, sl.check_review_receipt, stage, target="linux-x86_64")
+
+
+def test_the_payload_check_runs_inside_the_stage_check(parts, monkeypatch):
+    stage = _sealed(parts, monkeypatch)
+    (stage / "python/x").mkdir(parents=True)
+    (stage / "python/x/pip-1.whl").write_bytes(b"PK")
+    _refused(CODE, sl.verify_stage_licences, stage, target="linux-x86_64")

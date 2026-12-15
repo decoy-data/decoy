@@ -358,3 +358,12 @@ def test_an_untyped_error_text_never_becomes_the_public_code(
         run.sign()
     assert err.value.code == "release_tool_failed" and str(err.value) == "release_tool_failed"
     assert err.value.__cause__ is None and err.value.__suppress_context__
+
+
+def test_a_platform_wheel_with_no_row_is_refused_before_the_key(run: Run) -> None:
+    def platform_wheel(stage: Path) -> None:
+        for record in (stage / "python/lib/python3.12/site-packages").glob("dep_k_*.dist-info"):
+            (record / "WHEEL").write_text("Tag: cp312-cp312-manylinux_2_28_x86_64\n")
+
+    tars = [run.make_stage("linux-x86_64", mutate=platform_wheel), *run.tars[1:3]]
+    _clean_refusal(run, "bundle_legal_file_missing", stage_tars=tars)

@@ -20,8 +20,8 @@ refuses. Nothing is approved by a string prefix or by a free-text field.
 install, and it writes `LICENCE_REVIEW.json` at the stage root. `check_review_receipt` is the signing
 side: `finish_bundle` (with a key) and `sign_set` recompute the runtime pin, the review data digest and
 `payload_sha256` (one digest of every staged file, made by one function for writer and checker) and
-refuse a stage that differs, so a stage cached before a review changed, or edited after the gate with
-its manifest regenerated, is never signed.
+refuse a stage that differs, so a stage cached before a review changed, or damaged by accident after
+the gate, is never signed. A deliberate edit with a rewritten receipt is a V2 item.
 
 A pure wheel needs a `[[wheel]]` row only when `pure_evidence` finds vendored copyleft code or a
 copyleft NOTICE in it; the same claim and exact-tuple rules apply.
@@ -128,11 +128,7 @@ Decisions = dict[str, frozenset[tuple[str, str, str, str]]]
 
 def _has_text(path: Path) -> bool:
     """A licence file that exists and is not empty. The one test for installed and staged texts."""
-    return (
-        path.is_file()
-        and path.name.upper().startswith(_LICENCE_PREFIXES)
-        and path.stat().st_size > 0
-    )
+    return path.name.upper().startswith(_LICENCE_PREFIXES) and _has_bytes(path)
 
 
 def _distributions(stage: Path) -> list[tuple[str, Path]]:
@@ -400,17 +396,25 @@ def check_wheel_inventory(
                 texts = [_component_text(c, archive, staged) for c in components]
         except (OSError, zipfile.BadZipFile, UnicodeDecodeError):
             raise StepFailed("bundle_legal_file_missing") from None
-        if not all(component_cleared(package, version, c, decisions) for c in components):
+        if not _row_cleared(package, version, matching, decisions):
             raise StepFailed("bundle_legal_file_missing")
         shipped += [t for t in texts if t is not None]
     return shipped
 
 
+def _row_cleared(package: str, version: str, row: dict, decisions: Decisions) -> bool:
+    """The one approval rule of a `[[wheel]]` row: its review is complete and every component
+    passes `component_cleared`. Assembly and the stage check both use it, so they cannot drift."""
+    return _review_ok(row.get("review")) and all(
+        component_cleared(package, version, c, decisions) for c in row.get("components", [])
+    )
+
+
 def _matching_rows(rows: list[dict], wheel: Path) -> dict:
-    """The one reviewed `[[wheel]]` row for the exact filename and sha256 of ``wheel``."""
+    """The one `[[wheel]]` row for the exact filename and sha256 of ``wheel``."""
     digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
     found = [r for r in rows if r.get("filename") == wheel.name and r.get("sha256") == digest]
-    if len(found) != 1 or not _review_ok(found[0].get("review")):
+    if len(found) != 1:
         raise StepFailed("bundle_legal_file_missing")
     return found[0]
 
@@ -650,6 +654,10 @@ def _installed_tags(record: Path) -> frozenset[str]:
     return frozenset(line.partition(":")[2].strip() for line in lines if line.startswith("Tag:"))
 
 
+def _has_bytes(path: Path) -> bool:
+    return path.is_file() and path.stat().st_size > 0
+
+
 def _same_bytes(path: Path, expected: Path) -> bool:
     return path.is_file() and path.read_bytes() == expected.read_bytes()
 
@@ -662,31 +670,48 @@ def verify_stage_licences(
     staged: Path | None = None,
     policy: Path | None = None,
 ) -> None:
-    """The read-only licence check of a stage, from the checkout alone: nothing the stage carries is
-    believed. The runtime row of ``target`` passes; every installed distribution has its reviewed
-    `[[package]]` row; each has a licence text in its own `dist-info` or the reviewed staged text,
-    byte for byte; the staged component texts of the runtime row and of each `[[wheel]]` row whose
-    name, version and tags are installed are in the stage, byte for byte. `licence_gate` runs it after
-    it copied the texts, and `check_review_receipt` runs it again on the stage a key would sign, so an
-    edited stage fails even when its receipt was rewritten to match."""
+    """The one read-only licence check of a stage, from the checkout alone. V1 guards against
+    accidental mistakes (a lost or empty text, an unreviewed or undecided wheel, a wheel or
+    `ensurepip` left in the payload). A deliberate edit with a rewritten receipt and manifest is a
+    V2 item: an authenticated payload digest bound to the target and the checkout revision.
+
+    The runtime row of ``target`` passes; the payload is clean; every installed distribution has its
+    `[[package]]` row and a licence text, its own or the reviewed staged one byte for byte. An
+    installed `[[wheel]]` row (name, version, tags) must pass `_row_cleared`; its `wheel:` texts
+    are non-empty stage files and its `staged:` texts are in the stage byte for byte. A platform
+    distribution with no row is refused. `licence_gate` and `check_review_receipt` run it."""
     allow, source = allowlist or LICENCES_TOML, staged or STAGED_DIR
     texts = check_runtime_record(
         target, allowlist=allow, policy=policy or INSTALL_POLICY, staged=source
     )
+    check_payload_clean(stage)
     check_package_rows(stage, allowlist=allow)
+    data = tomllib.loads(allow.read_text(encoding="utf-8"))
+    decisions = read_decisions(data)
     installed = {
         (key.rpartition("-")[0], _version_key(key.rpartition("-")[2])): record
         for key, record in _distributions(stage)
     }
-    for row in tomllib.loads(allow.read_text(encoding="utf-8")).get("wheel", []):
+    matched = set()
+    for row in data.get("wheel", []):
         name, version, _, tags = parse_wheel_filename(row["filename"])
-        record = installed.get((canonicalize_name(name), _version_key(str(version))))
-        if record is not None and _installed_tags(record) == {str(t) for t in tags}:
-            texts += [
-                source / str(c["text"]).partition(":")[2]
-                for c in row.get("components", [])
-                if str(c.get("text", "")).startswith("staged:")
-            ]
+        identity = (canonicalize_name(name), _version_key(str(version)))
+        record = installed.get(identity)
+        if record is None or _installed_tags(record) != {str(t) for t in tags}:
+            continue
+        matched.add(identity)
+        if not _row_cleared(str(identity[0]), str(version), row, decisions):
+            raise StepFailed(CODE)
+        for component in row.get("components", []):
+            kind, _, path = str(component.get("text", "")).partition(":")
+            if kind == "staged":
+                texts.append(source / path)
+            elif not _has_bytes(record.parent / path):
+                raise StepFailed(CODE)
+    for identity, record in installed.items():
+        platform = any(t.rpartition("-")[2] != "any" for t in _installed_tags(record))
+        if platform and identity not in matched and identity[0] != NATIVE_COMPANION:
+            raise StepFailed(CODE)
     for key, record in _distributions(stage):
         if any(_has_text(f) for f in record.rglob("*")):
             continue
@@ -757,6 +782,13 @@ def _receipt_wheels(wheels: object) -> set[tuple[str, str]]:
     return found
 
 
+def _wheels_match_rows(wheels: list[dict], allowlist: Path) -> bool:
+    """A receipt wheel with a `[[wheel]]` row of the same filename has the row's sha256."""
+    rows = tomllib.loads(allowlist.read_text(encoding="utf-8")).get("wheel", [])
+    reviewed = {r.get("filename"): r.get("sha256") for r in rows}
+    return all(reviewed.get(w["filename"], w["sha256"]) == w["sha256"] for w in wheels)
+
+
 def check_review_receipt(
     stage: Path,
     *,
@@ -765,12 +797,14 @@ def check_review_receipt(
     staged: Path | None = None,
     policy: Path | None = None,
 ) -> None:
-    """Refuse a stage that is not the one the review cleared. Nothing the stage says about itself is
-    trusted: the runtime pin, the review data and the payload digest are recomputed from the
-    checkout and from the stage's own files, `verify_stage_licences` runs again on the stage (so a
-    rewritten receipt cannot vouch for an edited stage), the receipt's wheels must be exactly the distributions
-    installed in the stage (and not empty), and the payload holds no wheel and no `ensurepip`. Run
-    before a key signs the stage."""
+    """Refuse a stage that is not the one the review cleared. V1 guards against accidental
+    mistakes: a stage built from other review data, a lost or emptied licence text, a wheel that
+    was not reviewed. The runtime pin, the review data and the payload digest are recomputed from
+    the checkout and the stage's files, `verify_stage_licences` runs again on the stage, the
+    receipt's wheels are exactly the distributions installed in the stage (and not empty), and each
+    keeps the sha256 its reviewed row names. The payload digest is the one guard for a wheel notice
+    or SBOM that no component cites. A deliberate edit with a rewritten receipt is a V2 item (an
+    authenticated digest bound to the target and revision). Run before a key signs."""
     verify_stage_licences(stage, target=target, allowlist=allowlist, staged=staged, policy=policy)
     try:
         receipt = json.loads((stage / RECEIPT_NAME).read_bytes())
@@ -783,13 +817,13 @@ def check_review_receipt(
             == pinned_runtime_sha256(target, policy=policy or INSTALL_POLICY)
             and receipt["review_sha256"] == review_sha256(allowlist=allowlist, staged=staged)
             and _receipt_wheels(receipt["wheels"]) == _installed_identities(stage)
+            and _wheels_match_rows(receipt["wheels"], allowlist or LICENCES_TOML)
             and receipt["payload_sha256"] == payload_sha256(stage)
         )
     except (OSError, ValueError, KeyError, TypeError):
         ok = False
     if not ok:
         raise StepFailed(CODE)
-    check_payload_clean(stage)
 
 
 def licence_gate(
@@ -816,7 +850,6 @@ def licence_gate(
     check_stage_carries_wheel_notices(stage, wheels_dir)
     stage_missing_licences(stage, source=source)
     stage_component_texts(stage, texts)
-    check_payload_clean(stage)
     verify_stage_licences(stage, target=target, allowlist=allow, staged=source, policy=policy)
     write_review_receipt(
         stage, target=target, wheels_dir=wheels_dir, allowlist=allow, staged=source, policy=policy
